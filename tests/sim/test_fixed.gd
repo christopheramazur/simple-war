@@ -66,6 +66,30 @@ func test_sqrt_and_length() -> void:
 	assert_eq(Fixed.distance(ONE, ONE, 4 * ONE, 5 * ONE), 5 * ONE)
 
 
+## sw-txnj.15: length_within is the squared form of length <= r. Checked on a
+## grid that includes the rounding boundary r*r + r (where isqrt_round steps up).
+func test_length_within_matches_length() -> void:
+	# Reference: round(sqrt(n)) in floats, since Fixed.isqrt is off at n = 2.
+	for r in [0, 1, 2, 3, 7, 8 * ONE, 15 * ONE]:
+		for x in range(-40, 41):
+			for y in range(-40, 41):
+				for dv in [-1, 0, 1]:
+					var xx: int = x * 97 + dv
+					var yy: int = y * 89
+					var n: int = xx * xx + yy * yy
+					var want: bool = int(floor(sqrt(float(n)) + 0.5)) <= r
+					assert_eq(Fixed.length_within(xx, yy, r), want, "x %d y %d r %d" % [xx, yy, r])
+	# Around the rounding boundary n = r*r + r: every lattice point with x*x + y*y = n.
+	for r in [1, 2, 5, 20]:
+		for n in [r * r + r - 1, r * r + r, r * r + r + 1]:
+			for x in range(0, int(floor(sqrt(float(n)))) + 1):
+				var rem: int = n - x * x
+				var y: int = int(floor(sqrt(float(rem))))
+				if y * y == rem:
+					var want2: bool = int(floor(sqrt(float(n)) + 0.5)) <= r
+					assert_eq(Fixed.length_within(x, y, r), want2, "x %d y %d r %d" % [x, y, r])
+
+
 func test_sin_cos_exact_points() -> void:
 	assert_eq(Fixed.fsin(0), 0)
 	assert_eq(Fixed.fsin(Fixed.ANGLE_QUARTER), ONE)

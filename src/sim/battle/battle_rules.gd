@@ -337,12 +337,16 @@ const AWARENESS: int = 8 * Fixed.ONE
 
 
 func los(ax: int, ay: int, bx: int, by: int) -> bool:
-	if Fixed.distance(ax, ay, bx, by) <= AWARENESS:
+	if Fixed.length_within(bx - ax, by - ay, AWARENESS):
 		return true
-	var x0 := clampi(Fixed.to_int_floor(ax), 0, width - 1)
-	var y0 := clampi(Fixed.to_int_floor(ay), 0, height - 1)
-	var x1 := clampi(Fixed.to_int_floor(bx), 0, width - 1)
-	var y1 := clampi(Fixed.to_int_floor(by), 0, height - 1)
+	return los_cells(
+		clampi(Fixed.to_int_floor(ax), 0, width - 1), clampi(Fixed.to_int_floor(ay), 0, height - 1),
+		clampi(Fixed.to_int_floor(bx), 0, width - 1), clampi(Fixed.to_int_floor(by), 0, height - 1))
+
+
+## The terrain part of los(): a line trace between two clamped cells. Depends
+## only on the cells and the static terrain, so a caller may memoize it.
+func los_cells(x0: int, y0: int, x1: int, y1: int) -> bool:
 	var dx := absi(x1 - x0)
 	var dy := -absi(y1 - y0)
 	var sx := 1 if x0 < x1 else -1

@@ -54,7 +54,7 @@ class MS extends MovementSystem:
 			for urow in Centroids.units_of(state, row):
 				if u.hp[urow] > 0 and u.weapon[urow] >= 0 and u.fpos[urow] != FiringPositions.HAS and u.fpos[urow] != FiringPositions.UNACHIEVABLE:
 					var trow := FiringPositions.engaging(state, row)
-					var k := "%s fpos%d far%s" % [state.rules.unit_index.find_key(u.tmpl[urow]) if "unit_index" in state.rules else str(u.tmpl[urow]), u.fpos[urow], FiringPositions._too_far(state, urow, row, trow)]
+					var k := "%s fpos%d far%s" % [state.rules.unit_index.find_key(u.tmpl[urow]) if "unit_index" in state.rules else str(u.tmpl[urow]), u.fpos[urow], FiringPositions._too_far(state, urow, row, trow, MovementSystem.slot_point(state, urow, row))]
 					lack[k] = int(lack.get(k, 0)) + 1
 
 
@@ -115,6 +115,7 @@ func _initialize() -> void:
 		sim.runner.step(s)
 	print("n=%d fp(extra call) %.3f ms/t  movement(incl. its own fp call) %.3f  combat %.3f" % [n, fp.us / 300000.0, mv.us / 300000.0, cb.us / 300000.0])
 	print("next_waypoint calls %d (far %d) %.3f ms/t" % [tr.calls, tr.far, tr.us / 300000.0])
+	print("hash %s" % s.state_hash().hex_encode())
 	print(ms.plans)
 	print(ms.lack)
 	print("  movement split ms/t: fp %.3f routes %.3f anchors %.3f units %.3f" % [ms.t[0] / 300000.0, ms.t[1] / 300000.0, ms.t[2] / 300000.0, ms.t[3] / 300000.0])

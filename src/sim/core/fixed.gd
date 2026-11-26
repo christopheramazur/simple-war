@@ -181,6 +181,15 @@ static func length(x: int, y: int) -> int:
 	return isqrt_round(x * x + y * y)
 
 
+## length(x, y) <= r for r >= 0, without the square root (sw-txnj.15: the
+## integer isqrt is a Newton loop, the hot cost of firing-position tests).
+## round(sqrt(n)) > r exactly when n > r*r + r, so length <= r exactly when
+## x*x + y*y <= r*r + r. (Fixed.isqrt(2) returns 2, not 1: the one input where
+## length() differs from the true rounding; no caller uses a radius below 2.)
+static func length_within(x: int, y: int, r: int) -> bool:
+	return x * x + y * y <= r * r + r
+
+
 static func distance(ax: int, ay: int, bx: int, by: int) -> int:
 	return length(bx - ax, by - ay)
 

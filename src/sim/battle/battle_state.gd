@@ -58,6 +58,10 @@ var fx_had_mods: bool = false
 ## Derived cache, rebuilt every tick by Centroids: squad row -> unit rows.
 ## Not state: never hashed or saved.
 var squad_units: Dictionary = {}
+## Derived cache, sw-txnj.15: FiringPositions' line-of-sight memo, cell pair
+## -> 0/1 (BattleRules.los_cells is a pure function of static terrain). Cleared
+## when large. Not state: never hashed or saved.
+var los_memo: Dictionary = {}
 ## Presentation trace (sw-aba), off unless a viewer asks: when `trace_shots`,
 ## combat appends every shot (SHOT_STRIDE: tick, shooter unit, victim unit,
 ## hit 0/1) to `shot_trace`, and health every hit applied (HIT_STRIDE: tick,

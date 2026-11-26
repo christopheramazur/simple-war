@@ -23,6 +23,10 @@ extends RefCounted
 ##   distance; an indirect standing mode needs nothing more, else one line of
 ##   fire trace to the nearest such unit (sw-txnj.3: ~same find rate as tracing
 ##   every unit, 2.3x cheaper).
+## - Cost (sw-txnj.15: the ring search is skipped when no target unit is within
+##   range + coherency of the anchor; terrain lines of sight are memoized per
+##   cell pair in BattleState.los_memo; a unit's slot and shooter terms are
+##   computed once per evaluation; the output is unchanged).
 ## - Cost (sw-txnj.3 recommendations): a unit is re-evaluated every CADENCE
 ##   ticks, staggered by row. A unit holding a position re-checks only that
 ##   point. At most SEARCH_CAP full searches per tick per battle, taken from
@@ -51,6 +55,8 @@ const SEARCH_CAP: int = 2
 const STAND_OFF: int = BattleRules.BH_STAND_OFF
 const REACH_SLACK: int = 10 * Fixed.ONE
 const HYSTERESIS_S: int = BattleRules.BH_HYSTERESIS_S
+## Line-of-sight memo entries kept per battle before it is cleared (sw-txnj.15).
+const LOS_MEMO_MAX: int = 1 << 16
 
 
 ## Index into the BattleRules.bh_* arrays of squad `row`'s behaviour under
@@ -129,16 +135,17 @@ static func update(state: BattleState) -> void:
 				var dy := fy[urow] - sq.ay[row]
 				if dx * dx + dy * dy > r2:
 					p = LACKS
-				elif on_cadence and u.fired_tick[urow] < state.tick - cadence 						and not point_shot(state, urow, trow, fx[urow], fy[urow]):
+				elif on_cadence and u.fired_tick[urow] < state.tick - cadence and not _shot_from(state, _shooter(state, urow), trow, fx[urow], fy[urow]):
 					# A unit that fired within the cadence has its shot: the
 					# fire pass just checked it (no trace needed).
 					p = LACKS
 			if p == NONE or (p != HAS and on_cadence):
-				if _too_far(state, urow, row, trow):
+				var slot := MovementSystem.slot_point(state, urow, row)
+				if _too_far(state, urow, row, trow, slot):
 					p = LACKS
-				elif _near(state, urow, row, trow, fx, fy):
+				elif _near(state, urow, row, trow, slot, _shooter(state, urow), fx, fy):
 					p = HAS
-				elif _min_blocked(state, urow, row, trow):
+				elif _min_blocked(state, urow, row, trow, slot):
 					p = UNACHIEVABLE
 				else:
 					if p == NONE:
@@ -189,27 +196,25 @@ static func _anchors(state: BattleState, targets: Dictionary) -> void:
 
 
 ## True if the unit's slot is too far from the target for any ring to reach.
-static func _too_far(state: BattleState, urow: int, row: int, trow: int) -> bool:
+static func _too_far(state: BattleState, urow: int, row: int, trow: int, slot: PackedInt64Array) -> bool:
 	var sq := state.squads
-	var slot := MovementSystem.slot_point(state, urow, row)
 	var reach := state.rules.wp_range[state.units.weapon[urow]] + MovementSystem.coherency_m(state, row) + REACH_SLACK
-	return Fixed.distance(slot[0], slot[1], sq.cx[trow], sq.cy[trow]) > reach
+	return not Fixed.length_within(sq.cx[trow] - slot[0], sq.cy[trow] - slot[1], reach)
 
 
 ## The first two candidates, cheap enough to test uncapped: the unit's own
 ## spot (inside coherency), then its slot. Writes fx, fy on success.
-static func _near(state: BattleState, urow: int, row: int, trow: int, fx: PackedInt64Array, fy: PackedInt64Array) -> bool:
+static func _near(state: BattleState, urow: int, row: int, trow: int, slot: PackedInt64Array, sh: PackedInt64Array, fx: PackedInt64Array, fy: PackedInt64Array) -> bool:
 	var sq := state.squads
 	var u := state.units
 	var radius := MovementSystem.coherency_m(state, row)
 	var odx := u.x[urow] - sq.ax[row]
 	var ody := u.y[urow] - sq.ay[row]
-	if odx * odx + ody * ody <= radius * radius and point_shot(state, urow, trow, u.x[urow], u.y[urow]):
+	if odx * odx + ody * ody <= radius * radius and _shot_from(state, sh, trow, u.x[urow], u.y[urow]):
 		fx[urow] = u.x[urow]
 		fy[urow] = u.y[urow]
 		return true
-	var slot := MovementSystem.slot_point(state, urow, row)
-	if point_shot(state, urow, trow, slot[0], slot[1]):
+	if _shot_from(state, sh, trow, slot[0], slot[1]):
 		fx[urow] = slot[0]
 		fy[urow] = slot[1]
 		return true
@@ -232,19 +237,32 @@ static func _search(state: BattleState, urow: int, row: int, trow: int, fx: Pack
 	var max_x := Fixed.from_int(r.width) - 1
 	var max_y := Fixed.from_int(r.height) - 1
 	var profile := r.ut_movement[u.tmpl[urow]]
+	var sh := _shooter(state, urow)
+	# Exact prune (sw-txnj.15): a candidate shoots only from within coherency
+	# of the anchor and at a target unit within range of it, so a target unit
+	# farther than range + coherency from the anchor makes every ring fail.
+	var reach := radius + r.wp_range[u.weapon[urow]]
+	if not _any_unit_within(state, trow, ax, ay, reach * reach):
+		return LACKS
 	var toward := Fixed.atan2(sq.cy[trow] - gy, sq.cx[trow] - gx)
 	var spread := Fixed.ANGLE_HALF / (ANGLES - 1)
+	# The angle directions are the same on every ring: take their cos and sin once.
+	var dir_x := PackedInt64Array()
+	var dir_y := PackedInt64Array()
+	for j in ANGLES:
+		# 0, +1, -1, +2, -2 ... across the forward half circle.
+		var idx := (j + 1) / 2
+		var sgn := 1 if j % 2 == 1 else -1
+		var ang := (toward + sgn * idx * spread) & Fixed.ANGLE_MASK
+		dir_x.append(Fixed.fcos(ang))
+		dir_y.append(Fixed.fsin(ang))
 	for k in range(1, MAX_RINGS + 1):
 		var rad := k * STEP
 		if rad > radius:
 			break
 		for j in ANGLES:
-			# 0, +1, -1, +2, -2 ... across the forward half circle.
-			var idx := (j + 1) / 2
-			var sgn := 1 if j % 2 == 1 else -1
-			var ang := (toward + sgn * idx * spread) & Fixed.ANGLE_MASK
-			var px := gx + Fixed.mul(rad, Fixed.fcos(ang))
-			var py := gy + Fixed.mul(rad, Fixed.fsin(ang))
+			var px := gx + Fixed.mul(rad, dir_x[j])
+			var py := gy + Fixed.mul(rad, dir_y[j])
 			if px < 0 or py < 0 or px > max_x or py > max_y:
 				continue
 			var cdx := px - ax
@@ -253,7 +271,7 @@ static func _search(state: BattleState, urow: int, row: int, trow: int, fx: Pack
 				continue
 			if MovementSystem._blocked(r, profile, px, py):
 				continue
-			if point_shot(state, urow, trow, px, py):
+			if _shot_from(state, sh, trow, px, py):
 				fx[urow] = px
 				fy[urow] = py
 				return HAS
@@ -261,15 +279,27 @@ static func _search(state: BattleState, urow: int, row: int, trow: int, fx: Pack
 	return LACKS
 
 
+## True if some living unit of squad `trow` is within squared distance `d2`
+## of (ax, ay): the ring search's prune (sw-txnj.15).
+static func _any_unit_within(state: BattleState, trow: int, ax: int, ay: int, d2: int) -> bool:
+	var u := state.units
+	for t in Centroids.units_of(state, trow):
+		if u.hp[t] > 0:
+			var dx := u.x[t] - ax
+			var dy := u.y[t] - ay
+			if dx * dx + dy * dy <= d2:
+				return true
+	return false
+
+
 ## True if every living target unit is inside the unit's minimum range (plus
 ## its squad's stand-off) from its slot: advancing can't help, so it has no
 ## achievable position and doesn't hold the anchor.
-static func _min_blocked(state: BattleState, urow: int, row: int, trow: int) -> bool:
+static func _min_blocked(state: BattleState, urow: int, row: int, trow: int, slot: PackedInt64Array) -> bool:
 	var mn := _min_range(state, urow)
 	if mn <= 0:
 		return false
 	var u := state.units
-	var slot := MovementSystem.slot_point(state, urow, row)
 	var near := 1 << 62
 	for t in Centroids.units_of(state, trow):
 		if u.hp[t] > 0:
@@ -292,16 +322,30 @@ static func _min_range(state: BattleState, urow: int) -> int:
 ## plus the stand-off, and an indirect standing mode or a clear line to the
 ## nearest such unit.
 static func point_shot(state: BattleState, urow: int, trow: int, px: int, py: int) -> bool:
+	return _shot_from(state, _shooter(state, urow), trow, px, py)
+
+
+## What a shot by unit `urow` needs, computed once per unit per evaluation
+## (sw-txnj.15): [0 if its weapon has no standing mode, else 1, range squared,
+## minimum range (stand-off included) squared, 1 if the mode is indirect].
+static func _shooter(state: BattleState, urow: int) -> PackedInt64Array:
 	var r := state.rules
-	var u := state.units
-	var w := u.weapon[urow]
+	var w := state.units.weapon[urow]
 	var m := r.pick_mode(w, false)
 	if w < 0 or m < 0:
-		return false
+		return PackedInt64Array([0, 0, 0, 0])
 	var rng := r.wp_range[w]
 	var mn := _min_range(state, urow)
-	var rng2 := rng * rng
-	var mn2 := mn * mn
+	return PackedInt64Array([1, rng * rng, mn * mn, 1 if r.md_indirect[m] != 0 else 0])
+
+
+## point_shot from a precomputed shooter (see _shooter).
+static func _shot_from(state: BattleState, sh: PackedInt64Array, trow: int, px: int, py: int) -> bool:
+	if sh[0] == 0:
+		return false
+	var u := state.units
+	var rng2 := sh[1]
+	var mn2 := sh[2]
 	var best := -1
 	var best_d := 1 << 62
 	for t in Centroids.units_of(state, trow):
@@ -312,9 +356,33 @@ static func point_shot(state: BattleState, urow: int, trow: int, px: int, py: in
 		var d := dx * dx + dy * dy
 		if d > rng2 or d < mn2:
 			continue
-		if r.md_indirect[m] != 0:
+		if sh[3] != 0:
 			return true
 		if d < best_d:
 			best_d = d
 			best = t
-	return best >= 0 and r.los(px, py, u.x[best], u.y[best])
+	return best >= 0 and _los(state, px, py, u.x[best], u.y[best])
+
+
+## BattleRules.los with the terrain trace memoized per cell pair in
+## state.los_memo (sw-txnj.15): the same answer, without re-tracing a line the
+## units have already asked about. Clearing the memo never changes a result.
+static func _los(state: BattleState, ax: int, ay: int, bx: int, by: int) -> bool:
+	var r := state.rules
+	if Fixed.length_within(bx - ax, by - ay, BattleRules.AWARENESS):
+		return true
+	var x0 := clampi(Fixed.to_int_floor(ax), 0, r.width - 1)
+	var y0 := clampi(Fixed.to_int_floor(ay), 0, r.height - 1)
+	var x1 := clampi(Fixed.to_int_floor(bx), 0, r.width - 1)
+	var y1 := clampi(Fixed.to_int_floor(by), 0, r.height - 1)
+	var cells := r.width * r.height
+	var key := (y0 * r.width + x0) * cells + y1 * r.width + x1
+	var memo: Dictionary = state.los_memo
+	var known: int = memo.get(key, -1)
+	if known >= 0:
+		return known == 1
+	if memo.size() >= LOS_MEMO_MAX:
+		memo.clear()
+	var seen := r.los_cells(x0, y0, x1, y1)
+	memo[key] = 1 if seen else 0
+	return seen
