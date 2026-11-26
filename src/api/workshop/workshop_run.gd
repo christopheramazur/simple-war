@@ -48,6 +48,9 @@ var turns_run: int = 0
 ## When set before play, every frame also gets a WorkshopDebug frame
 ## (frame -> Dictionary of plain data) for the debug overlay.
 var debug: bool = false
+## The viewer the debug frames are taken for (0 = all-seeing; a player's
+## fog-safe view otherwise, see WorkshopDebug.capture).
+var debug_viewer: int = 0
 var debug_frames: Dictionary = {}
 ## The debug capture's own route planner (the battle's cache is untouched).
 var _debug_routes: BattleRoute
@@ -69,13 +72,15 @@ static func loader_for(package: String) -> PackageLoader:
 
 
 ## Builds the battle and, when `play`, runs it (false: placed, not run).
-## `with_debug` records a WorkshopDebug frame per frame (debug_frames).
+## `with_debug` records a WorkshopDebug frame per frame (debug_frames), as
+## `debug_viewer` sees the battle (0 = all-seeing).
 static func execute(sc: WorkshopScenario, variant_name: String = WorkshopScenario.BASE, play: bool = true,
-		with_debug: bool = false) -> WorkshopRun:
+		with_debug: bool = false, debug_viewer: int = 0) -> WorkshopRun:
 	var run := WorkshopRun.new()
 	run.scenario = sc
 	run.variant = variant_name
 	run.debug = with_debug
+	run.debug_viewer = debug_viewer
 	if not sc.is_valid():
 		run.errors.append_array(sc.errors)
 		return run
@@ -265,7 +270,7 @@ func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
 	if debug:
 		if _debug_routes == null:
 			_debug_routes = BattleRoute.new()
-		debug_frames[f] = WorkshopDebug.capture(st, _debug_routes)
+		debug_frames[f] = WorkshopDebug.capture(st, _debug_routes, debug_viewer)
 	frame_turn.append(turn)
 	frame_tick.append(tick)
 	frame_abs.append(abs_tick)
