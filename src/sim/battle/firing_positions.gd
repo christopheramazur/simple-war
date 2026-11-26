@@ -26,15 +26,17 @@ extends RefCounted
 ## - Cost (sw-txnj.15: the ring search is skipped when no target unit is within
 ##   range + coherency of the anchor; terrain lines of sight are memoized per
 ##   cell pair in BattleState.los_memo; a unit's slot and shooter terms are
-##   computed once per evaluation; the output is unchanged).
+##   computed once per evaluation; the output is unchanged; sw-txnj.15 EVAL_CAP changes it only where it bites).
 ## - Cost (sw-txnj.3 recommendations): a unit is re-evaluated every CADENCE
 ##   ticks, staggered by row. A unit holding a position re-checks only that
-##   point. At most SEARCH_CAP full searches per tick per battle, taken from
-##   the due list rotated by the tick (stateless round robin). A unit whose
-##   slot is beyond range + coherency + REACH_SLACK of the target centroid
-##   lacks a position without a search. The own spot and the slot are tried
-##   uncapped (a unit's first evaluation among them, so a squad that engages
-##   standing doesn't step forward first); only ring searches are capped.
+##   point. At most EVAL_CAP re-evaluations per tick per battle (sw-txnj.15),
+##   taken from the candidate list rotated by the tick; a deferred unit keeps
+##   its code. First evaluations (NONE) are never capped, so a squad that
+##   engages standing doesn't step forward first. At most SEARCH_CAP full
+##   searches per tick, taken from the due list rotated by the tick (stateless
+##   round robin). A unit whose slot is beyond range + coherency + REACH_SLACK
+##   of the target centroid lacks a position without a search. The own spot and
+##   the slot are tried uncapped (_near).
 ## - Anchor (fp_stop): stops once no armed unit is NONE or LACKS; once stopped
 ##   it moves again only after some unit has lacked a position for
 ##   HYSTERESIS_S (fp_lack = the tick the lack began, -1 none).
@@ -52,6 +54,9 @@ const MAX_RINGS: int = 3
 const ANGLES: int = 7
 const CADENCE: int = BattleRules.BH_CADENCE
 const SEARCH_CAP: int = 2
+## Re-evaluations (units that already hold or lack a position) per tick per
+## battle; first evaluations are never capped (sw-txnj.15).
+const EVAL_CAP: int = 3
 const STAND_OFF: int = BattleRules.BH_STAND_OFF
 const REACH_SLACK: int = 10 * Fixed.ONE
 const HYSTERESIS_S: int = BattleRules.BH_HYSTERESIS_S
@@ -106,8 +111,13 @@ static func update(state: BattleState) -> void:
 	var fpos: PackedByteArray = u.take_column(&"fpos")
 	var fx: PackedInt64Array = u.take_column(&"fx")
 	var fy: PackedInt64Array = u.take_column(&"fy")
-	var due := PackedInt64Array()
-	var due_t := PackedInt64Array()
+	# Pass 1: cheap tests per unit; the units that need an evaluation are listed
+	# in candidate order. Pass 2 evaluates them (sw-txnj.15).
+	var cand_u := PackedInt64Array()
+	var cand_r := PackedInt64Array()
+	var cand_t := PackedInt64Array()
+	var cand_p := PackedByteArray()
+	var cand_c := PackedByteArray()
 	var targets := {}
 	for row in sq.count():
 		var trow := engaging(state, row)
@@ -140,19 +150,37 @@ static func update(state: BattleState) -> void:
 					# fire pass just checked it (no trace needed).
 					p = LACKS
 			if p == NONE or (p != HAS and on_cadence):
-				var slot := MovementSystem.slot_point(state, urow, row)
-				if _too_far(state, urow, row, trow, slot):
-					p = LACKS
-				elif _near(state, urow, row, trow, slot, _shooter(state, urow), fx, fy):
-					p = HAS
-				elif _min_blocked(state, urow, row, trow, slot):
-					p = UNACHIEVABLE
-				else:
-					if p == NONE:
-						p = LACKS
-					due.append(urow)
-					due_t.append(trow)
+				# A first evaluation (NONE) always runs; a re-evaluation is
+				# budgeted (EVAL_CAP per tick) and keeps its code when deferred.
+				cand_u.append(urow)
+				cand_r.append(row)
+				cand_t.append(trow)
+				cand_p.append(p)
+				cand_c.append(0 if p == NONE else 1)
 			fpos[urow] = p
+	var run := _budget(cand_c, state.tick)
+	var due := PackedInt64Array()
+	var due_t := PackedInt64Array()
+	for i in cand_u.size():
+		if run[i] == 0:
+			continue
+		var urow := cand_u[i]
+		var row := cand_r[i]
+		var trow := cand_t[i]
+		var p := int(cand_p[i])
+		var slot := MovementSystem.slot_point(state, urow, row)
+		if _too_far(state, urow, row, trow, slot):
+			p = LACKS
+		elif _near(state, urow, row, trow, slot, _shooter(state, urow), fx, fy):
+			p = HAS
+		elif _min_blocked(state, urow, row, trow, slot):
+			p = UNACHIEVABLE
+		else:
+			if p == NONE:
+				p = LACKS
+			due.append(urow)
+			due_t.append(trow)
+		fpos[urow] = p
 	var n := due.size()
 	if n > 0:
 		var start := state.tick % n
@@ -277,6 +305,30 @@ static func _search(state: BattleState, urow: int, row: int, trow: int, fx: Pack
 				return HAS
 	# No candidate: the anchor has to close.
 	return LACKS
+
+
+## Which candidates run this tick (sw-txnj.15): every first evaluation (flag
+## 0 in `capped`), and EVAL_CAP of the re-evaluations (flag 1), taken from the
+## re-evaluation list rotated by the tick (stateless round robin). A deferred
+## candidate keeps its code and is evaluated on a later tick.
+static func _budget(capped: PackedByteArray, tick: int) -> PackedByteArray:
+	var run := PackedByteArray()
+	run.resize(capped.size())
+	var again := PackedInt64Array()
+	for i in capped.size():
+		if capped[i] == 0:
+			run[i] = 1
+		else:
+			again.append(i)
+	var n := again.size()
+	if n <= EVAL_CAP:
+		for i in n:
+			run[again[i]] = 1
+	else:
+		var start := tick % n
+		for k in EVAL_CAP:
+			run[again[(start + k) % n]] = 1
+	return run
 
 
 ## True if some living unit of squad `trow` is within squared distance `d2`

@@ -236,3 +236,21 @@ func test_flicker_does_not_restart_the_anchor() -> void:
 			st.units.put_column(&"fpos", col))
 	assert_eq(moved[0], 0, "the anchor never moved")
 	assert_eq(s.squads.ax[row], ax)
+
+
+## The re-evaluation budget (sw-txnj.15): first evaluations always run, exactly
+## EVAL_CAP re-evaluations run per tick, and every re-evaluation runs within
+## as many ticks as there are re-evaluations.
+func test_eval_budget_defers_only_re_evaluations() -> void:
+	var capped := PackedByteArray([0, 1, 1, 1, 1, 1, 1, 1, 1])
+	var seen := {}
+	for tick in 8:
+		var run := FiringPositions._budget(capped, tick)
+		assert_eq(run[0], 1, "a first evaluation always runs")
+		var n := 0
+		for i in range(1, capped.size()):
+			if run[i] == 1:
+				n += 1
+				seen[i] = true
+		assert_eq(n, FiringPositions.EVAL_CAP, "EVAL_CAP re-evaluations at tick %d" % tick)
+	assert_eq(seen.size(), capped.size() - 1, "every re-evaluation runs within 8 ticks")
