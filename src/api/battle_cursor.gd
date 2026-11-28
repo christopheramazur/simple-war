@@ -51,17 +51,57 @@ var _resolved: bool = false
 ## Keyframe ticks ascending (0 = the turn's start) -> {"state", "hash", "log"}.
 var _keys: Dictionary = {}
 var _key_ticks: PackedInt64Array = PackedInt64Array()
+## Mid-turn order batches: tick -> batch (see add_orders). Applied once the
+## copy is at that tick, before it steps on.
+var _timed: Dictionary = {}
 ## The real turn's log (SimEvent data), restored up to a keyframe's length.
 var _log: Array = []
 
 
 ## The turn-start record the cursor needs, taken just before the turn runs
 ## (after the turn's orders are applied). The recorder calls `keyframe`
-## after every tick, then `seal` once the turn has resolved.
+## after every tick, `add_orders` for each mid-turn order batch, then `seal`
+## once the turn has resolved.
 static func capture(state: BattleState) -> Dictionary:
 	return {"version": VERSION, "state": state.snapshot(), "start_hash": state.state_hash_hex(),
 		"data_hash": state.rules.data_hash, "scenario": state.rules.scenario_id,
-		"ticks": state.rules.ticks_per_turn, "keys": [], "end_hash": "", "log": []}
+		"ticks": state.rules.ticks_per_turn, "keys": [], "orders": {}, "end_hash": "", "log": []}
+
+
+## Records the mid-turn order batch given after `tick` ticks of the turn
+## (`batch` as made by `order_batch`). Replayed by seeks at that tick.
+static func add_orders(record: Dictionary, tick: int, batch: Dictionary) -> void:
+	if record.is_empty() or tick <= 0:
+		return
+	(record["orders"] as Dictionary)[tick] = batch
+
+
+## A mid-turn order batch: `grants` are the [target, player] sight grants
+## the orders' checks needed, `by_player` maps each player to its orders.
+static func order_batch(grants: Array, by_player: Dictionary) -> Dictionary:
+	return {"grants": grants, "by_player": by_player}
+
+
+## Replays an order batch on `state` as WorkshopRun gave it: the sight
+## grants first (the real run validates each order after its grant, then
+## applies the batch per player in player order).
+static func apply_orders(state: BattleState, batch: Dictionary) -> void:
+	for g: Array in batch.get("grants", []):
+		grant_sight(state, g[0], g[1])
+	var by_player: Dictionary = batch.get("by_player", {})
+	for p in state.players:
+		if by_player.has(p):
+			BattleOrders.apply(state, p, by_player[p])
+
+
+## Marks squad `target` as seen by `player` for the order check (cross-check
+## only). Vision runs again on the next tick, so it is not carried into the sim.
+static func grant_sight(state: BattleState, target: int, player: int) -> void:
+	var sq := state.squads
+	var row := sq.row_of(target)
+	var col: PackedInt64Array = sq.take_column(&"seen_by")
+	col[row] |= BattleSquads.bit(player)
+	sq.put_column(&"seen_by", col)
 
 
 ## Called by the recorder after tick `t` (1-based) of the turn; keeps a
@@ -113,6 +153,7 @@ func _init(snapshot: Variant, rules: BattleRules) -> void:
 		_keys[int(k["tick"])] = k
 		_key_ticks.append(int(k["tick"]))
 	_key_ticks.sort()
+	_timed = _rec.get("orders", {})
 	_log = _rec.get("log", [])
 	_rules = rules.forecast_copy()
 	# Start from the battle's answers (every plan the turn used), writing
@@ -155,6 +196,11 @@ func _seek(tick: int, resolve: bool) -> BattleState:
 	if t < _at or (_resolved and (t < ticks or not resolve)) or _at < base - KEY_EVERY:
 		_restore(base)
 	while available() and _at < t:
+		# A mid-turn batch lands after its tick, before the next one runs
+		# (the recorder's tick hook order). The frame at that tick is the
+		# state before it, so only a step past it sees the orders.
+		if _timed.has(_at):
+			BattleCursor.apply_orders(_state, _timed[_at])
 		_sim.runner.step(_state)
 		_at += 1
 		if _keys.has(_at) and _state.state_hash_hex() != String(_keys[_at]["hash"]):

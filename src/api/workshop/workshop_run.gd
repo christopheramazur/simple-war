@@ -53,8 +53,8 @@ var debug_frames: Dictionary = {}
 var _debug_routes: BattleRoute
 ## With `debug`, also what the behaviour workshop plays and inspects
 ## (sw-tho3.8): per frame an OverworldSession.playback_frame, and per turn
-## a BattleCursor record (BattleCursor.capture, keyframed and sealed), or {}
-## for a turn with mid-turn scripted orders, which a cursor cannot replay.
+## a BattleCursor record (BattleCursor.capture, keyframed, with its mid-turn
+## order batches, and sealed).
 var playback_frames: Array[PackedInt64Array] = []
 var cursor_records: Dictionary = {}
 var _cursors: Dictionary = {}
@@ -207,7 +207,7 @@ func _play(script: Dictionary) -> void:
 		_turn = t
 		_k = 0
 		_seen = 0
-		_start = BattleCursor.capture(state) if debug and not _has_timed(t) else {}
+		_start = BattleCursor.capture(state) if debug else {}
 		sim.execute_turn(state)
 		if debug:
 			BattleCursor.seal(_start, state)
@@ -222,8 +222,11 @@ func _play(script: Dictionary) -> void:
 ## names the batch in errors. An order with `unchecked` (cross-check only)
 ## is validated as if its squad saw the target: 01's table B runs set orders
 ## without the sight check, and this is how the workshop reproduces them.
-func _orders(label: String, list: Array) -> bool:
+## `batch` (optional) receives what was applied (BattleCursor.order_batch),
+## for a cursor to replay the mid-turn orders.
+func _orders(label: String, list: Array, batch: Dictionary = {}) -> bool:
 	var by_player := {}
+	var grants := []
 	for i in list.size():
 		var o: Dictionary = (list[i] as Dictionary).duplicate(true)
 		o["squad"] = sids[o["squad"]]
@@ -232,6 +235,7 @@ func _orders(label: String, list: Array) -> bool:
 		var player := state.squads.player[state.squads.row_of(o["squad"])]
 		if o.get("unchecked", false) and o.has("target"):
 			_grant_sight(o["target"], player)
+			grants.append([o["target"], player])
 		o.erase("unchecked")
 		var err := BattleOrders.validate(state, player, o)
 		if not err.is_empty():
@@ -243,17 +247,14 @@ func _orders(label: String, list: Array) -> bool:
 	for p in state.players:
 		if by_player.has(p):
 			BattleOrders.apply(state, p, by_player[p])
+	batch.merge(BattleCursor.order_batch(grants, by_player), true)
 	return true
 
 
 ## Marks `target` as seen by `player` for the order check (cross-check only).
 ## Vision runs again on the next tick, so this is not carried into the sim.
 func _grant_sight(target: int, player: int) -> void:
-	var sq := state.squads
-	var row := sq.row_of(target)
-	var col: PackedInt64Array = sq.take_column(&"seen_by")
-	col[row] |= BattleSquads.bit(player)
-	sq.put_column(&"seen_by", col)
+	BattleCursor.grant_sight(state, target, player)
 
 
 func _on_tick(st: BattleState) -> void:
@@ -266,7 +267,9 @@ func _on_tick(st: BattleState) -> void:
 		# Mid-turn orders: given once _k ticks of this turn have run.
 		var due := Vector2i(_turn, _k)
 		if _timed.has(due):
-			_orders("script turn %d@%d" % [_turn, _k], _timed[due])
+			var batch := {}
+			_orders("script turn %d@%d" % [_turn, _k], _timed[due], batch)
+			BattleCursor.add_orders(_start, _k, batch)
 	else:
 		var f := _frame(st, _turn, -1, -1)
 		snapshots[f] = BattleProbe.snapshot(st, 0)
@@ -309,13 +312,6 @@ func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
 		duty_armed[key] = a
 		duty_fired[key] = b
 	return f
-
-
-func _has_timed(turn: int) -> bool:
-	for k: Vector2i in _timed:
-		if k.x == turn:
-			return true
-	return false
 
 
 ## The whole run as one OverworldSession.playback entry, all-seeing (needs
@@ -381,8 +377,6 @@ func cursor_reason(f: int) -> String:
 	var c := cursor_of(f)
 	if c == null:
 		return "no such frame"
-	if not c.available() and _has_timed(maxi(frame_turn[f], 1)):
-		return "turn %d has mid-turn scripted orders, which the cursor cannot replay" % maxi(frame_turn[f], 1)
 	return c.reason
 
 

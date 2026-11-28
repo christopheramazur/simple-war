@@ -150,16 +150,30 @@ func test_card_reads_the_cursor_state_at_the_frame() -> void:
 	assert_eq(st.tick, w.run.frame_abs[25] + 1, "the state after that tick")
 
 
-func test_mid_turn_orders_explain_the_missing_state() -> void:
-	var w := _scene("retarget_mid", "res://data/sim/workshop/dps_retarget.json")
+func test_mid_turn_orders_replay_in_the_cursor() -> void:
+	# retarget_mid gives 1@50: the cursor applies it after tick 50 of turn 1.
+	var path := "res://data/sim/workshop/dps_retarget.json"
+	var sc := WorkshopScenario.load_file(path)
+	var run := WorkshopRun.execute(sc, "retarget_mid", true, true)
+	var fresh := WorkshopRun.execute(sc, "retarget_mid")
+	assert_true(run.is_ok(), "\n".join(run.errors))
+	assert_eq((run.cursor_records[1]["orders"] as Dictionary).keys(), [50], "the 1@50 batch is recorded")
+	assert_true(run.cursor_of(run.frame_at(1, 0)).verify(), "turn 1 re-simulates to the recorded hashes")
+	var n := run.frame_turn.size()
+	for f in [run.frame_at(1, 10), run.frame_at(1, 49), run.frame_at(1, 50), run.frame_at(1, 51),
+			run.frame_at(1, -1), run.frame_at(2, 0), n - 1]:
+		var st := run.state_at(f)
+		assert_not_null(st, "frame %d: %s" % [f, run.cursor_reason(f)])
+		if st == null:
+			continue
+		assert_eq(_state_positions(st), _rec_positions(fresh.recorder.frames[f]), "frame %d positions" % f)
+	# The card reads the cursor state for a turn with mid-turn orders too.
+	var w := _scene("retarget_mid", path)
 	assert_eq(w.error, "", w.error)
 	w.inspect(int(w.run.sids["rifles"]))
 	w.seek_frame(10)
-	assert_null(w.run.state_at(10))
-	assert_string_contains(w.run.cursor_reason(10), "mid-turn")
-	var lbl := w._card_box.get_child(0) as Label
-	assert_not_null(lbl)
-	assert_string_contains(lbl.text, "mid-turn")
+	assert_not_null(w.run.state_at(10))
+	assert_true(w._card_box.get_child(0) is VBoxContainer, "a SquadCard shows, not a notice")
 
 
 func test_f5_reloads_at_the_same_frame() -> void:
