@@ -158,6 +158,10 @@ var _target: Dictionary = {}
 ## The turn being played back ({} when not): {"t", "obs", "walks",
 ## "battles", "turn"}.
 var _play: Dictionary = {}
+## Movement points a turn's playback stands for (sw-ll4.26.6): at the default
+## the turn's playback time (turn_seconds), so 20 points a second at the
+## default 5 seconds. Moves longer than this stretch it.
+const PLAY_SPAN_MP: int = 100
 ## The playback frame the battle panel's card was last built for (-1 none):
 ## the card rebuilds only when the shown moment changes (sw-ll4.27.3).
 var _play_card_frame: int = -1
@@ -2370,10 +2374,11 @@ func _start_play(before: Dictionary, turn: int) -> void:
 	var after := session.observe(player)
 	# Movement resolves on a timeline of movement points (GDD 02 §2.9), and
 	# the playback keeps it: the turn stands for `span` points, so everyone
-	# moves at one speed and a short move ends early.
-	var span := session.rules.convoy_mp
-	for mp in session.rules.cm_mp:
-		span = maxi(span, mp)
+	# moves at one speed and a short move ends early. The span is a fixed
+	# pace (sw-ll4.26.6), not the largest allowance in the rules: a move of N
+	# points takes N / span of the turn whatever units exist, and a move
+	# longer than the span stretches it so the walk still fits the turn.
+	var span := PLAY_SPAN_MP
 	var walks := {"commanders": {}, "detachments": {}, "gone": [], "span": span}
 	var owner_of := {}
 	for e: Dictionary in after.get("events", []):
