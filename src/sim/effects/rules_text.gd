@@ -2,108 +2,8 @@ class_name RulesText
 extends RefCounted
 ## Rules text generated from compiled bundles (E1Q5). Every phrase goes
 ## through a translation key ("fx.<name>", "stat.<id>", "pool.<name>",
-## "damage.<type>"); the English below is only the fallback until the
-## translation tables exist. Authors never write rules text, only flavour.
-
-const EN: Dictionary = {
-	"fx.flat": "{sign}{amount}{unit} {stat}",
-	"fx.increased": "{amount}% increased {stat}",
-	"fx.reduced": "{amount}% reduced {stat}",
-	"fx.more": "{amount}% more {stat}",
-	"fx.less": "{amount}% less {stat}",
-	"fx.override": "{stat} is {amount}{unit}",
-	"fx.damage": "Deals {amount} {damage_type} damage",
-	"fx.heal": "Restores {amount} HP",
-	"fx.pool_flow": "{sign}{amount} {pool}",
-	"fx.apply_bundle": "Applies {bundle}",
-	"fx.order.hold": "Halts",
-	"fx.order.fall_back": "Falls back",
-	"fx.order.attack": "Attacks {who}",
-	"fx.order.who.other": "them",
-	"fx.order.who.source": "the source",
-	"fx.order.who.allies": "the nearest ally",
-	"fx.order.who.enemies": "the nearest enemy",
-	"fx.order.who.squads": "the nearest squad",
-	"ab.toggle": "Toggle.",
-	"ab.reaction": "Reaction.",
-	"ab.cost": "Costs {amount} {pool}.",
-	"ab.upkeep": "Sinks {amount} {pool} per second while on; switches off at {band} {pool}.",
-	"ab.cooldown": "Cooldown {seconds} s.",
-	"ab.charges": "{n} uses per battle.",
-	"ab.ready": "Readies for {seconds} s (sinks {prowess} Prowess per second), then:",
-	"ab.lose_on": "Lost on {events}.",
-	"ab.lose.move": "moving",
-	"ab.lose.attack": "attacking",
-	"ab.lose.damaged": "taking damage",
-	"ab.lose.casualty": "a casualty",
-	"ab.range": "Range {range} m.",
-	"ab.radius": "Area: radius {radius} m around the target point.",
-	"ab.or": " or ",
-	"fx.when.apply": "On application: {text}",
-	"fx.when.expire": "When it ends: {text}",
-	"fx.when.every": "Every {seconds} s: {text}",
-	"fx.when.attack": "On attack: {text}",
-	"fx.when.hit": "On hit: {text}",
-	"fx.when.damaged": "When damaged: {text}",
-	"fx.when.kill": "On kill: {text}",
-	"fx.when.casualty": "When the squad takes a casualty: {text}",
-	"fx.when.accumulator": "Every {threshold} {event}: {text}",
-	"fx.target.source": "{text} to the source",
-	"fx.target.other": "{text} to them",
-	"fx.target.allies": "{text} to allies{within}",
-	"fx.target.enemies": "{text} to enemies{within}",
-	"fx.target.squads": "{text} to squads{within}",
-	"fx.within": " within {range} m",
-	"fx.per.selector": "{text} per {who}{within}",
-	"fx.per.pool": "{text} per {each} {pool}",
-	"fx.per.accumulator": "{text} per {each} counted",
-	"fx.who.allies": "ally",
-	"fx.who.enemies": "enemy",
-	"fx.who.squads": "squad",
-	"fx.cond.band_at_least": "{text} while {pool} is at least {band}",
-	"fx.cond.band_at_most": "{text} while {pool} is at most {band}",
-	"fx.cond.moving": "{text} while moving",
-	"fx.cond.not_moving": "{text} while stationary",
-	"fx.cond.firing": "{text} while firing",
-	"fx.cond.not_firing": "{text} while not firing",
-	"fx.cond.hp_below": "{text} below {pct}% HP",
-	"fx.cond.on_feature": "{text} in {features}",
-	"fx.cooldown": "{text} (at most once every {seconds} s)",
-	"fx.duration.seconds": "Lasts {seconds} s.",
-	"fx.duration.turns": "Lasts {turns} turns.",
-	"fx.stacks": "Stacks up to {n} times.",
-	"fx.event.second": "seconds",
-	"fx.event.attack": "shots",
-	"fx.event.hit": "hits",
-	"fx.event.damaged": "HP lost",
-	"fx.event.casualty": "casualties",
-	"fx.event.distance": "metres",
-	"fx.event_one.second": "second",
-	"fx.event_one.attack": "shot",
-	"fx.event_one.hit": "hit",
-	"fx.event_one.damaged": "HP lost",
-	"fx.event_one.casualty": "casualty",
-	"fx.event_one.distance": "metre",
-	"fx.next_in": "Next in {n} {event}",
-	"stat.unit.hp": "Max HP",
-	"stat.unit.proficiency_pct": "Proficiency",
-	"stat.weapon.modes.*.accuracy": "Accuracy",
-	"stat.weapon.modes.*.damage": "Damage",
-	"stat.weapon.range": "Range",
-	"stat.defense.evasion_pct": "Evasion",
-	"stat.defense.flat": "Flat Reduction",
-	"stat.defense.resist_pct.kinetic": "Kinetic Resistance",
-	"stat.defense.resist_pct.energy": "Energy Resistance",
-	"stat.defense.resist_pct.explosive": "Explosive Resistance",
-	"stat.defense.resist_pct.magic": "Magic Resistance",
-	"stat.movement.walk": "Walk Speed",
-	"stat.movement.run": "Run Speed",
-	"stat.squad.sight": "Sight",
-	"stat.squad.capture_rate": "Capture Rate",
-	"stat.squad.concealment_pct": "Concealment",
-	"stat.squad.detection_radius": "Detection Radius",
-}
-
+## "damage.<type>"); the English lives in locales/en.csv, loaded at startup.
+## Authors never write rules text, only flavour.
 
 ## One line per effect, then duration and stacking lines.
 static func bundle_lines(fx: EffectRules, b: int, registry: StatRegistry, tps: int) -> PackedStringArray:
@@ -223,15 +123,13 @@ static func ability_lines(r: BattleRules, ab: int) -> PackedStringArray:
 
 ## Display name of a stat: its translation, else a readable form of its ID.
 static func stat_name(id: String) -> String:
-	var fallback: String = EN.get("stat." + id, "")
-	if fallback.is_empty():
-		var parts := id.split(".")
-		var leaf := parts[parts.size() - 1]
-		if leaf in ["capacity", "start_pct", "neutral_pct", "drift_pct_per_s", "instinct_cost"] and parts.size() >= 2:
-			leaf = parts[parts.size() - 2] + " " + leaf
-		fallback = leaf.replace("_pct", "").replace("_", " ").capitalize()
-		if id.begins_with("defense.resist_pct."):
-			fallback += " Resistance"
+	var parts := id.split(".")
+	var leaf := parts[parts.size() - 1]
+	if leaf in ["capacity", "start_pct", "neutral_pct", "drift_pct_per_s", "instinct_cost"] and parts.size() >= 2:
+		leaf = parts[parts.size() - 2] + " " + leaf
+	var fallback := leaf.replace("_pct", "").replace("_", " ").capitalize()
+	if id.begins_with("defense.resist_pct."):
+		fallback += " Resistance"
 	return _t("stat." + id, fallback)
 
 
@@ -270,12 +168,12 @@ static func _num(v: int) -> String:
 
 
 static func _f(key: String, args: Dictionary) -> String:
-	return _t(key, EN.get(key, key)).format(args)
+	return _t(key, key).format(args)
 
 
 ## A single word or phrase by key, English table as fallback.
 static func _w(key: String) -> String:
-	return _t(key, EN.get(key, key.get_slice(".", key.get_slice_count(".") - 1)))
+	return _t(key, key.get_slice(".", key.get_slice_count(".") - 1))
 
 
 static func _t(key: String, fallback: String) -> String:
