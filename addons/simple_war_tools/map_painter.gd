@@ -229,10 +229,13 @@ func remove_selected() -> void:
 	if scenario == null or selected.is_empty():
 		return
 	scenario.begin()
-	if selected["kind"] == "zone":
-		scenario.remove_zone(selected["index"])
-	else:
-		scenario.remove_side(selected["index"])
+	match selected["kind"]:
+		"zone":
+			scenario.remove_zone(selected["index"])
+		"placed":
+			scenario.unplace(selected["index"])
+		_:
+			scenario.remove_side(selected["index"])
 	select_object({})
 	changed()
 
@@ -758,6 +761,23 @@ func _add_selection_box() -> void:
 			_object_box.add_child(_field({"radius": "Radius (m)", "vp": "Points", "threshold": "Threshold", "decay": "Decay", "buffer": "Buffer"}[key], sp))
 		_object_box.add_child(_button("Repeat on mirror side", _repeat_on_mirror, "Copy this zone to the mirrored cell, players 1 and 2 swapped (needs a mirror on the map)"))
 		_object_box.add_child(_button("Delete zone", remove_selected, "Delete key"))
+	elif selected["kind"] == "placed" and i < scenario.placed.size():
+		var p: Dictionary = scenario.placed[i]
+		var where := Label.new()
+		where.text = "%s at %d, %d" % [_squad_name(str(p["squad"])), p["x"], p["y"]]
+		where.clip_text = true
+		_object_box.add_child(where)
+		var lock := CheckBox.new()
+		lock.name = "PlacedLocked"
+		lock.text = "Locked: the player cannot move it in deployment"
+		lock.button_pressed = bool(p.get("locked", false))
+		lock.toggled.connect(func(on: bool) -> void:
+			scenario.begin()
+			scenario.set_placed_locked(i, on)
+			changed())
+		_object_box.add_child(lock)
+		_object_box.add_child(_hint("Drag it on the map to move it, inside its side's area."))
+		_object_box.add_child(_button("Unplace", remove_selected, "Take the squad back to its automatic place (Delete key)"))
 	elif selected["kind"] == "side" and i < scenario.sides.size():
 		var sd: Dictionary = scenario.sides[i]
 		var pl := _spin(1, 8, int(sd["player"]))
@@ -774,12 +794,22 @@ func _add_selection_box() -> void:
 		var squads: Array = sd["squads"]
 		_object_box.add_child(_hint("Squads (%d). With none, the commanders bring their own." % squads.size()))
 		for j in squads.size():
+			var squad := str(squads[j])
 			var row := HBoxContainer.new()
 			var l := Label.new()
-			l.text = _squad_name(str(squads[j]))
+			var k := scenario.placed_index(i, squad)
+			l.text = _squad_name(squad) + ("" if k < 0 else "  (%d, %d)" % [scenario.placed[k]["x"], scenario.placed[k]["y"]])
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			l.clip_text = true
 			row.add_child(l)
+			if k < 0:
+				row.add_child(_button("Place", func() -> void: _place_squad(i, squad), "Put this squad on the free cell of the side's area nearest its middle; drag it on the map to move it"))
+			else:
+				row.add_child(_button("Unplace", func() -> void:
+					scenario.begin()
+					scenario.unplace(k)
+					_fill_object_box()
+					changed(), "Take the squad back to its automatic place"))
 			row.add_child(_button("×", func() -> void:
 				scenario.begin()
 				scenario.remove_squad(i, j)
@@ -804,6 +834,19 @@ func _add_selection_box() -> void:
 		_object_box.add_child(add_row)
 		_object_box.add_child(_button("Repeat on mirror side", _repeat_on_mirror, "Copy this side to the mirrored area for the other player, facing turned the same way (needs a mirror on the map)"))
 		_object_box.add_child(_button("Delete side", remove_selected, "Delete key"))
+
+
+## Places side `i`'s squad on the free cell nearest its area's middle (the
+## Place button). Refused, with why, if the area is full.
+func _place_squad(i: int, squad: String) -> void:
+	if scenario == null:
+		return
+	var at := scenario.free_cell(i)
+	if at.x < 0:
+		_say("No free cell in this side's area for %s." % _squad_name(squad))
+		return
+	_edit(func() -> String: return scenario.place_squad(i, squad, at.x, at.y))
+	_fill_object_box()
 
 
 ## Repeats the selected zone or side on the mirrored side of the map, and
@@ -1100,6 +1143,8 @@ class MapView:
 		_held_moved = false
 		if hit["kind"] == "zone":
 			_held_base = Vector2i(s.zones[hit["index"]]["x"], s.zones[hit["index"]]["y"])
+		elif hit["kind"] == "placed":
+			_held_base = Vector2i(s.placed[hit["index"]]["x"], s.placed[hit["index"]]["y"])
 		else:
 			var r := s.area_rect(hit["index"])
 			_held_base = r.size if _held_resize else r.position
@@ -1116,6 +1161,8 @@ class MapView:
 		var i: int = _held["index"]
 		if _held["kind"] == "zone":
 			s.move_zone(i, clampi(to.x, 0, c.width - 1), clampi(to.y, 0, c.height - 1))
+		elif _held["kind"] == "placed":
+			s.move_placed(i, to.x, to.y)  # kept in its side's area; a squad already there stays put
 		elif _held_resize:
 			var at := s.area_rect(i).position
 			s.resize_area(i, clampi(to.x, 1, c.width - at.x), clampi(to.y, 1, c.height - at.y))
@@ -1312,6 +1359,15 @@ class MapView:
 			draw_colored_polygon(PackedVector2Array([tip + dir * 7.0, tip + dir.orthogonal() * 5.0, tip - dir.orthogonal() * 5.0]), Color(col.lightened(0.5), 0.9))
 			if chosen:
 				draw_rect(Rect2(box.end - Vector2(8, 8), Vector2(8, 8)), INK)
+		for i in s.placed.size():
+			var p: Dictionary = s.placed[i]
+			var col: Color = TeamPalette.color(int(p["side"]))
+			var cell_box := Rect2(origin + Vector2(int(p["x"]), int(p["y"])) * zoom, Vector2.ONE * zoom).grow(-zoom * 0.15)
+			var chosen: bool = live and sel.get("kind", "") == "placed" and sel["index"] == i
+			draw_rect(cell_box, col)
+			draw_rect(cell_box, INK if chosen else Color(1, 1, 1, 0.85), false, 2.0 if chosen else 1.0)
+			draw_string(font, cell_box.position + Vector2(zoom + 3, zoom * 0.8), painter._squad_name(str(p["squad"])),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.9))
 		for i in s.zones.size():
 			var z: Dictionary = s.zones[i]
 			var at := origin + (Vector2(int(z["x"]), int(z["y"])) + Vector2(0.5, 0.5)) * zoom
