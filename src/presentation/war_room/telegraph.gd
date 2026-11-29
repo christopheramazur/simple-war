@@ -21,7 +21,8 @@ static func label(t: Dictionary) -> String:
 const CAVEAT := "Forecast assumes the enemy keeps its current orders."
 
 
-## A planning-forecast contact (IntentForecast "contacts"): the summary says
+## The mark on a forecast contact (IntentForecast "contacts"; Options "Forecast
+## detail", sw-czg): the summary says
 ## who comes out ahead; numbers (same damage_text as playback) only at
 ## higher verbosity, so planning isn't a hunt for the exact best number.
 static func contact_label(ct: Dictionary, numbers: bool = false) -> String:
@@ -31,4 +32,13 @@ static func contact_label(ct: Dictionary, numbers: bool = false) -> String:
 		if dealt == 0 and taken == 0:
 			return "⚔"
 		return "⚔ " + ("favourable" if dealt > taken else "costly" if taken > dealt else "even")
-	return "⚔ deal %s · take %s" % [BattleFx.damage_text(dealt), BattleFx.damage_text(taken)]
+	var parts := PackedStringArray()
+	if ct.has("tick"):
+		parts.append("t%d" % int(ct["tick"]))
+	if ct.has("dealt") or ct.has("taken"):
+		parts.append("deal %s" % BattleFx.damage_text(dealt))
+		parts.append("take %s" % BattleFx.damage_text(taken))
+	var r: Array = ct.get("reactions", [])
+	if not r.is_empty():
+		parts.append("%d reaction%s" % [r.size(), "" if r.size() == 1 else "s"])
+	return "⚔ " + " · ".join(parts) if not parts.is_empty() else "⚔"

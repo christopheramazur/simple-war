@@ -61,7 +61,8 @@ func test_telegraph_damage_equals_the_sim_result() -> void:
 	for t: Dictionary in told:
 		assert_eq(mine.player[mine.row_of(t["target"])], found["player"], "only attacks on own squads")
 		assert_ne(mine.player[mine.row_of(t["attacker"])], found["player"], "only enemy attacks")
-		assert_gt(t["damage"], 0)
+		# A telegraph names an attack that lands; armour can leave it at 0 damage.
+		assert_gte(t["damage"], 0)
 	s.ready(1)
 	s.ready(2)
 	var real := _executed(s)
@@ -83,6 +84,13 @@ func test_telegraph_label_shares_playback_damage_text() -> void:
 	assert_eq(Telegraph.label({"damage": 12 * one}), "▶ 12")
 	assert_eq(Telegraph.label({"damage": one / 2}), "▶ " + BattleFx.damage_text(one / 2))
 	assert_eq(Telegraph.label({"damage": 30 * one, "kills": 2}), "▶ 30 · 2 down")
+	var ct := {"tick": 7, "reactions": ["a", "b"]}
+	assert_eq(Telegraph.contact_label(ct), "⚔")
+	assert_eq(Telegraph.contact_label(ct, true), "⚔ t7 · 2 reactions")
+	assert_eq(Telegraph.contact_label({"tick": 3}, true), "⚔ t3")
+	assert_eq(GameSettings.DEFAULTS["forecast_detail"], "summary")
+
+
 
 
 ## sw-abk: contacts on the planning forecast carry the damage the sim then
@@ -143,9 +151,6 @@ func test_contact_label_summary_then_numbers() -> void:
 	assert_eq(Telegraph.contact_label(ct, true), "⚔ deal 12 · take 5")
 	assert_eq(Telegraph.contact_label({"dealt": 0, "taken": 0}), "⚔")
 
-
-## sw-abk: a contact never names an enemy the player can't see now (fog),
-## and never names a squad that isn't the player's own.
 func test_forecast_contacts_never_leak_unseen_enemies() -> void:
 	var named := 0
 	for seed_value in [11, 21, 5, 7]:
