@@ -135,3 +135,15 @@ func test_the_form_needs_a_map_or_scenario_first() -> void:
 	p.open_trigger("drill_hangar_opens")
 	assert_false(p._tf_body.visible)
 	assert_string_contains(p._tf_head.text, "Choose a map or scenario")
+
+
+func test_selecting_a_trigger_node_loads_the_form_and_stays_on_the_tab() -> void:
+	var p := await _loaded("drill_hangar_opens", "hangar_drill")
+	p.open_trigger("drill_hangar_held")
+	p._tabs.current_tab = 0
+	var node := WarGraphNode.new(1)
+	node.kind = "trigger"
+	node.node_name = "drill_hangar_opens"
+	p._on_graph_selected({"graph_element": node})
+	assert_eq(p._tf_id, "drill_hangar_opens", "the form shows the node's trigger")
+	assert_eq(p._tabs.current_tab, p._trig_page.get_index(), "the Triggers tab stays shown")
