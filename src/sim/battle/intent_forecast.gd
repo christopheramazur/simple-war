@@ -16,6 +16,10 @@ extends RefCounted
 ## Ghost positions per squad over the turn (the last one is its end).
 const SAMPLES: int = 5
 
+## Shown wherever a contact forecast is, not only in a tooltip (sw-abk). The
+## Game API's contact fact carries it too (RelationFacts, sw-bafi.4).
+const CAVEAT := "Forecast assumes the enemy keeps its current orders."
+
 
 ## {"ghosts": own squad ID -> PackedInt64Array [x0, y0, x1, y1, ...] (fixed,
 ## SAMPLES points), "contacts": [{"squad" (own), "target", "tick",

@@ -69,6 +69,10 @@ var _reactions_allowed: bool = true
 var _opportunities: Dictionary = {}
 ## Reaction window: engagement ID -> Reactions.forecast_all telegraphs (sw-7o7).
 var _telegraphs: Dictionary = {}
+## Planning: engagement ID -> {player: the last forecast_battle result} (sw-bafi.4).
+## battle_relation joins the contacts from it; cleared on a draft change in the
+## battle and at Reveal.
+var _forecasts: Dictionary = {}
 ## Set on entering the reaction window: ready the players with nothing to
 ## react to (done in _pump, outside the clock's call stack).
 var _auto_ready: bool = false
@@ -458,6 +462,7 @@ func submit_battle_orders(player: int, engagement_id: int, orders: Array) -> Pac
 		else:
 			errs.append("order %d: %s" % [i, e])
 	b.orders[player] = kept
+	_drafts_changed(engagement_id)
 	_log(player, "battle_orders", {"engagement": engagement_id, "orders": kept})
 	return errs
 
@@ -503,16 +508,28 @@ func _sync_deploying() -> void:
 func _deploy_draft_changed(engagement_id: int) -> void:
 	_opportunities.erase(engagement_id)
 	_telegraphs.erase(engagement_id)
+	_drafts_changed(engagement_id)
+
+
+## A draft of one battle changed (orders, deployment, arrivals): its cached
+## forecasts no longer describe what the player would submit (sw-bafi.4).
+func _drafts_changed(engagement_id: int) -> void:
+	_forecasts.erase(engagement_id)
 
 
 ## The planning forecast for one of the player's battles (IntentForecast):
 ## the coming battle turn with these drafted orders, as the player knows
-## it. Nothing is submitted or changed. Planning only ({} otherwise).
+## it. Nothing is submitted or changed. Planning only ({} otherwise). The
+## result is kept as the player's forecast for this battle (battle_relation).
 func forecast_battle(player: int, engagement_id: int, orders: Array) -> Dictionary:
 	var b: OverworldBattle = battles.get(engagement_id)
 	if clock.phase != PulseClock.Phase.PLANNING or b == null or not b.state.players.has(player):
 		return {}
-	return IntentForecast.run(b.state, _battle_sim, player, orders, b.deploys.get(player, []))
+	var fc := IntentForecast.run(b.state, _battle_sim, player, orders, b.deploys.get(player, []))
+	var per: Dictionary = _forecasts.get(engagement_id, {})
+	per[player] = fc
+	_forecasts[engagement_id] = per
+	return fc
 
 
 ## forecast_battle as a job for a worker thread (IntentForecast.job): an
@@ -523,6 +540,22 @@ func forecast_job(player: int, engagement_id: int, orders: Array) -> Callable:
 	if clock.phase != PulseClock.Phase.PLANNING or b == null or not b.state.players.has(player):
 		return Callable()
 	return IntentForecast.job(b.state, player, orders, b.deploys.get(player, []))
+
+
+## Facts between two squads of one battle, as `player` sees them (sw-bafi.4,
+## U1 C4): SquadRelation.facts, plus in Planning the `contact` fact from the
+## player's last forecast_battle for this battle (cleared on a draft change;
+## carries IntentForecast.CAVEAT), and in the reaction window the `reaction`
+## fact (RelationFacts). [] in Execute, for a player not in the battle, or
+## when either squad is unseen.
+func battle_relation(player: int, engagement_id: int, a: int, other: int) -> Array:
+	var bt: OverworldBattle = battles.get(engagement_id)
+	if bt == null or clock.phase == PulseClock.Phase.EXECUTE or not bt.state.players.has(player):
+		return []
+	var fc: Dictionary = _forecasts.get(engagement_id, {}).get(player, {})
+	var opps := reaction_opportunities(player).filter(
+		func(o: Dictionary) -> bool: return o["engagement"] == engagement_id)
+	return RelationFacts.facts(bt.state, player, a, other, clock.phase, fc.get("contacts", []), opps)
 
 
 ## Sends a squad from a staying commander's army into its battle. `place`
@@ -541,6 +574,8 @@ func reinforce(player: int, commander_id: int, squad_id: int, place: Dictionary 
 			err = OverworldBattles.place_error(state, b, player, squad_id, place)
 		if err.is_empty():
 			err = OverworldOrders.reinforce(state, player, commander_id, squad_id, _in_field(b, commander_id))
+			if err.is_empty():
+				_drafts_changed(state.commanders.get_value(commander_id, &"engagement"))
 	if err.is_empty():
 		var payload := {"commander": commander_id, "squad": squad_id}
 		if not place.is_empty():
@@ -592,6 +627,7 @@ func submit_arrival(player: int, engagement_id: int, placements: Array) -> Packe
 		var k := d.duplicate()
 		k["squad"] = pc["squad"]
 		kept.append(k)
+	_drafts_changed(engagement_id)
 	_log(player, "arrival", {"engagement": engagement_id, "placements": kept})
 	return errs
 
@@ -788,6 +824,7 @@ func _on_pulse(point: StringName, _turn: int) -> void:
 func _on_phase(phase: PulseClock.Phase, _turn: int) -> void:
 	match phase:
 		PulseClock.Phase.REVEAL:
+			_forecasts.clear()
 			_reveal_battles()
 			clock.config.reaction_enabled = _reactions_allowed and not battles.is_empty()
 		PulseClock.Phase.REACTION:
