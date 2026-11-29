@@ -165,3 +165,47 @@ func test_battles_are_counted_for_bonus_time() -> void:
 	var counts: Dictionary = s.clock.snapshot()["battles"]
 	assert_eq(counts[1], 1, "player 1 fights a battle this turn")
 	assert_eq(counts[2], 0)
+
+
+## The reaction forecast's run is kept as the real turn when nothing changed
+## (sw-kd5): twin war-room sessions, one keeping it and one running every turn
+## fresh, reach the same hashes and the same playback, with and without a
+## reaction queued.
+func test_kept_forecast_turn_matches_a_fresh_turn() -> void:
+	var kept_quiet := 0
+	for react in [false, true]:
+		var reacted := 0
+		var kept := _session()
+		var fresh := _session()
+		fresh.reuse_forecast_turn = false
+		var fighter := ZoneController.new(1)
+		for i in 24:
+			for s: OverworldSession in [kept, fresh]:
+				s.keep_playback = true
+				match s.clock.phase:
+					PulseClock.Phase.PLANNING:
+						if s.battles.is_empty():
+							continue
+						var eid: int = s.battles.keys()[0]
+						s.submit_battle_orders(1, eid, fighter.orders(s.observe_battle(1, eid)))
+					PulseClock.Phase.REACTION:
+						for eid: int in s.battles:
+							s.telegraphs(1, eid)  # the focused battle's lazy forecast
+						var opps := s.reaction_opportunities(1)
+						if react and not opps.is_empty():
+							var o: Dictionary = opps[0]
+							assert_eq(s.submit_reaction(1, o["engagement"], o["squad"], o["reactions"][0], o["trigger"]), "")
+							reacted += 1
+				_ready_all(s)
+			assert_eq(kept.turn_hashes, fresh.turn_hashes, "turn %d (react %s)" % [i, react])
+			for eid: int in fresh._playback:
+				assert_eq((kept._playback[eid] as Dictionary)["frames"], (fresh._playback[eid] as Dictionary)["frames"])
+				assert_eq((kept._playback[eid] as Dictionary)["hits"], (fresh._playback[eid] as Dictionary)["hits"])
+		assert_eq(fresh.kept_turns, 0)
+		assert_gt(kept.kept_turns, 0, "some forecast turn was kept (react %s)" % react)
+		if react:
+			assert_gt(reacted, 0, "a reaction was queued")
+			assert_lt(kept.kept_turns, kept_quiet, "a reaction makes its turn run fresh")
+		else:
+			kept_quiet = kept.kept_turns
+		assert_eq(kept.state_hash_hex(), fresh.state_hash_hex())

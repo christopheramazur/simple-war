@@ -86,6 +86,17 @@ var keep_playback: bool = false
 ## Off for headless runs: a battle with no reaction ability then skips the
 ## forecast's scratch turn (sw-kd5).
 var want_telegraphs: bool = true
+## Whether a battle turn the reaction forecast already ran is kept as the
+## real turn when nothing changed since (sw-kd5). Off only to test that the
+## kept turn matches a fresh one.
+var reuse_forecast_turn: bool = true
+## Reaction window: engagement ID -> {"hash" (the battle's state_hash when
+## forecast), "state" (the turn's result on a copy), "record" (its playback
+## or null), "playback" (keep_playback then)}. Dropped once the turn runs.
+var _turn_ahead: Dictionary = {}
+## Battle turns taken from the reaction forecast instead of run again
+## (sw-kd5). A count for tests and profiling; not state.
+var kept_turns: int = 0
 ## Engagement ID -> {"rules", "players", "frames", "shots", "volleys",
 ## "hits", "start" (BattleCursor.capture)} of the last turn.
 var _playback: Dictionary = {}
@@ -690,7 +701,7 @@ func telegraphs(player: int, engagement_id: int) -> Array:
 	if want_telegraphs and not _telegraphs.has(engagement_id) and battles.has(engagement_id):
 		# Lazy (sw-pcl): the scratch turn runs only for a battle someone asks about
 		# (the focused one), not for every battle at REACTION.
-		_telegraphs[engagement_id] = Reactions.forecast_all((battles[engagement_id] as OverworldBattle).state, _battle_sim)["telegraphs"]
+		_telegraphs[engagement_id] = _forecast(engagement_id)["telegraphs"]
 	return (_telegraphs.get(engagement_id, []) as Array).filter(
 		func(t: Dictionary) -> bool: return t["player"] == player)
 
@@ -830,15 +841,16 @@ func _on_phase(phase: PulseClock.Phase, _turn: int) -> void:
 		PulseClock.Phase.REACTION:
 			_opportunities = {}
 			_telegraphs = {}
+			_turn_ahead = {}
 			var ids: Array = battles.keys()
 			ids.sort()
 			for eid: int in ids:
-				var bstate := (battles[eid] as OverworldBattle).state
-				var fc := Reactions.forecast_all(bstate, _battle_sim, false)
+				if not Reactions.any_reactions((battles[eid] as OverworldBattle).state):
+					_opportunities[eid] = []  # nothing to react with: no forecast turn (sw-kd5)
+					continue  # telegraphs() forecasts lazily for a battle that is looked at (sw-pcl)
+				var fc := _forecast(eid)
 				_opportunities[eid] = fc["opportunities"]
-				if Reactions.any_reactions(bstate):
-					_telegraphs[eid] = fc["telegraphs"]  # the scratch turn ran anyway
-				# else: telegraphs() computes them lazily for a battle that is looked at (sw-pcl)
+				_telegraphs[eid] = fc["telegraphs"]
 			_auto_ready = true
 		PulseClock.Phase.EXECUTE:
 			_execute_pending = true
@@ -858,6 +870,7 @@ func _pump() -> void:
 		_telegraphs = {}
 		PerfRecorder.begin(&"sim_battles")
 		_run_battles()
+		_turn_ahead = {}
 		PerfRecorder.end(&"sim_battles")
 		PerfRecorder.begin(&"sim_overworld")
 		last_events = OverworldTurn.resolve(state)
@@ -921,7 +934,13 @@ func _run_battles() -> void:
 	_playback = {}
 	for eid: int in ids:
 		var b: OverworldBattle = battles[eid]
-		if keep_playback:
+		var ahead: Dictionary = _turn_ahead.get(eid, {})
+		if _turn_kept(b, ahead):
+			kept_turns += 1
+			b.state.copy_from(ahead["state"])  # the forecast already ran this turn (sw-kd5)
+			if keep_playback:
+				_playback[eid] = ahead["record"]
+		elif keep_playback:
 			_record_turn(eid, b)
 		else:
 			_battle_sim.execute_turn(b.state)
@@ -934,6 +953,29 @@ func _run_battles() -> void:
 		bus.unregister_context(b.context_id)
 		battles.erase(eid)
 		_band_history.erase(eid)
+
+
+## Reaction forecast for battle `eid` (Reactions.forecast_all's result). Its
+## run is the coming turn on a copy, kept in _turn_ahead so Execute can use
+## it instead of running the turn again (sw-kd5). Not kept while a tick hook
+## watches the sim: the hook must see the real turn.
+func _forecast(eid: int) -> Dictionary:
+	var b: OverworldBattle = battles[eid]
+	if not reuse_forecast_turn or _battle_sim.tick_hook.is_valid():
+		return Reactions.forecast_all(b.state, _battle_sim)
+	var turn := Callable()
+	if keep_playback:
+		turn = func(sim: BattleSim, st: BattleState) -> Dictionary: return record_turn(sim, st)
+	var run := Reactions.forecast_run(b.state, _battle_sim, turn)
+	_turn_ahead[eid] = {"hash": b.state.state_hash(), "state": run["state"], "record": run["record"], "playback": keep_playback}
+	return run["forecast"]
+
+
+## Whether the forecast's turn `ahead` is this battle's real turn: forecast
+## with the same playback setting, no tick hook now, and the battle unchanged
+## since (no reaction queued: same state hash).
+func _turn_kept(b: OverworldBattle, ahead: Dictionary) -> bool:
+	return not ahead.is_empty() and ahead["playback"] == keep_playback and not _battle_sim.tick_hook.is_valid() 		and ahead["hash"] == b.state.state_hash()
 
 
 ## Runs one battle turn, keeping a frame per tick (and one before the
