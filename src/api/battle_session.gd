@@ -33,10 +33,15 @@ var input_log: Array = []
 var initial_snapshot: Dictionary = {}
 
 var _orders: Dictionary = {}
+## Deployment placements this Planning: player -> Array (BattleDeploy).
+var _deploys: Dictionary = {}
 var _opportunities: Array = []
 var _telegraphs: Array = []
 var _execute_pending: bool = false
 var _replaying: bool = false
+## The last forecast() per player (sw-bafi.4): the contacts relation() joins
+## in Planning. Cleared on that player's draft change and at Reveal.
+var _forecasts: Dictionary = {}
 
 
 ## Creates a session at turn 1, Planning. Returns null if the data is invalid.
@@ -60,6 +65,7 @@ func _setup(r: BattleRules, scenario: String, seed_in: int, hash_hex: String, cl
 	data_hash = hash_hex
 	sim = BattleSim.new()
 	state = BattleSetup.create(1, rules, seed_in, jitter)
+	state.deploying = rules.deployment_open
 	bus = PulseBus.new()
 	bus.register_context(state)
 	TransferSystem.new().attach(bus)
@@ -106,8 +112,29 @@ func submit_orders(player: int, orders: Array) -> PackedStringArray:
 		else:
 			errors.append("order %d: %s" % [i, err])
 	_orders[player] = kept
+	_forecasts.erase(player)
 	_log(player, "orders", kept)
 	return errors
+
+
+## Replaces the player's deployment placements (Planning, while the battle
+## is deploying; BattleDeploy): [{squad, x, y, facing}]. Returns errors;
+## valid placements are kept. They apply at Reveal; squads not placed keep
+## their automatic places.
+func submit_deployment(player: int, placements: Array) -> PackedStringArray:
+	var errors := PackedStringArray()
+	if clock.phase != PulseClock.Phase.PLANNING or is_over() or not state.deploying:
+		errors.append("deployment is only accepted during planning while the battle is deploying")
+		return errors
+	if not state.players.has(player):
+		errors.append("unknown player")
+		return errors
+	var c := BattleDeploy.check(state, player, placements)
+	_deploys[player] = c["kept"]
+	_forecasts.erase(player)
+	clock.set_deploying(player, 1 if not (c["kept"] as Array).is_empty() else 0)
+	_log(player, "battle_deploy", c["kept"])
+	return c["errors"]
 
 
 ## Sets a player's auto-off rule for a toggle ability (R8Q2); see
@@ -146,7 +173,21 @@ func advance(ms: int) -> void:
 func forecast(player: int, orders: Array) -> Dictionary:
 	if clock.phase != PulseClock.Phase.PLANNING or not state.players.has(player):
 		return {}
-	return IntentForecast.run(state, sim, player, orders)
+	var fc := IntentForecast.run(state, sim, player, orders, _deploys.get(player, []))
+	_forecasts[player] = fc
+	return fc
+
+
+## Facts between two squads, as `player` sees them (sw-bafi.4, U1 C4):
+## SquadRelation.facts, plus in Planning the `contact` fact from the player's
+## last forecast() (cleared on a draft change; carries IntentForecast.CAVEAT),
+## and in the reaction window the `reaction` fact (RelationFacts). [] in
+## Execute, for a player not in the battle, or when either squad is unseen.
+func relation(player: int, a: int, b: int) -> Array:
+	if clock.phase == PulseClock.Phase.EXECUTE or not state.players.has(player):
+		return []
+	var fc: Dictionary = _forecasts.get(player, {})
+	return RelationFacts.facts(state, player, a, b, clock.phase, fc.get("contacts", []), reaction_opportunities(player))
 
 
 ## Reaction opportunities for the player during the reaction window.
@@ -187,6 +228,9 @@ func submit_reaction(player: int, squad: int, reaction: String, trigger: int) ->
 func _on_phase(phase: PulseClock.Phase, _turn: int) -> void:
 	match phase:
 		PulseClock.Phase.REVEAL:
+			_forecasts.clear()
+			BattleDeploy.reveal(state, _deploys)
+			_deploys.clear()
 			for p in state.players:
 				BattleOrders.apply(state, p, _orders.get(p, []))
 			_orders.clear()
@@ -235,18 +279,22 @@ func observe(player: int) -> Dictionary:
 
 ## The clock-free part of observe, for any battle state (also battles run by
 ## the overworld session on the shared pulse).
-static func observe_state(state: BattleState, player: int) -> Dictionary:
+## While the battle is deploying, squads of players other than `player` and
+## its `allies` are left out even if seen (BattleDeploy.hides).
+static func observe_state(state: BattleState, player: int, allies: PackedInt64Array = PackedInt64Array()) -> Dictionary:
 	var rules := state.rules
 	var sq := state.squads
 	var u := state.units
-	var me := BattleSquads.bit(player)
+	var all_seeing := player <= 0  # player 0 sees every active squad (replays)
+	var me := 0 if all_seeing else BattleSquads.bit(player)
 	var squads := []
 	var visible := {}
 	var by_id := {}
 	for row in sq.count():
 		var sid := sq.id_at(row)
 		var own := sq.player[row] == player
-		if not own and (sq.seen_by[row] & me == 0 or not sq.is_active(row)):
+		if not own and (not sq.is_active(row) or (not all_seeing and sq.seen_by[row] & me == 0)
+				or BattleDeploy.hides(state, player, row, allies)):
 			continue
 		visible[sid] = true
 		var d := {
@@ -264,12 +312,15 @@ static func observe_state(state: BattleState, player: int) -> Dictionary:
 			d["engaged"] = sq.engaged[row]
 			d["hp_lost"] = sq.hp_lost[row]
 			d["hp_max"] = sq.hp_max[row]
+			d["locked"] = state.pinned.has(sid)  # the scenario places it (BattleDeploy)
 			d["abilities"] = Abilities.view(state, sid)
 			var pools := {}
 			for p in 5:
 				pools[DataSchema.SIMPL[p]] = {
 					"value": Pools.value(state, row, p), "capacity": Pools.capacity(state, row, p),
 					"band": DataSchema.BANDS[Pools.band(state, row, p)],
+						# Net flow per source over the battle (sw-1jy.6).
+						"ledger": state.ledger_of(sid, p),
 				}
 			d["pools"] = pools
 			# The compiled band floors (read-only), so pool meters can place
@@ -280,7 +331,7 @@ static func observe_state(state: BattleState, player: int) -> Dictionary:
 			var et := sq.engaged[row]
 			var trow := sq.row_of(et)
 			if d["activity"] == BattleActivity.Squad.ENGAGED and trow >= 0 \
-					and sq.is_active(trow) and sq.seen_by[trow] & me != 0:
+					and sq.is_active(trow) and (all_seeing or sq.seen_by[trow] & me != 0):
 				d["target"] = et
 		squads.append(d)
 	var units := []
@@ -336,7 +387,26 @@ static func observe_state(state: BattleState, player: int) -> Dictionary:
 		"width": rules.width, "height": rules.height,
 		"squads": squads, "units": units, "zones": zones, "scores": scores, "events": events,
 		"result": state.result.duplicate(true),
+		"deploying": state.deploying, "areas": deploy_areas(state), "area": deploy_area_of(state, player),
 	}
+
+
+## Every side's deployment area (public scenario data): [{player, facing,
+## deploy: [x, y, w, h]}].
+static func deploy_areas(state: BattleState) -> Array:
+	var out := []
+	for side: Dictionary in state.rules.sides:
+		out.append({"player": int(side["player"]), "facing": int(side["facing"]),
+			"deploy": Array(side["deploy"] as PackedInt64Array)})
+	return out
+
+
+## The player's own deployment area [x, y, w, h] ([] for replays and players
+## with no side in the battle).
+static func deploy_area_of(state: BattleState, player: int) -> Array:
+	if player <= 0:
+		return []
+	return Array(BattleDeploy.area(state, player))
 
 
 ## Activity bits of observed units and playback frames (sw-aba).
@@ -368,7 +438,8 @@ func inspect(player: int, squad_id: int) -> Dictionary:
 	if row < 0:
 		return {}
 	var own := state.squads.player[row] == player
-	if not own and (state.squads.seen_by[row] & BattleSquads.bit(player) == 0 or not state.squads.is_active(row)):
+	if not own and (state.squads.seen_by[row] & BattleSquads.bit(player) == 0 or not state.squads.is_active(row)
+			or BattleDeploy.hides(state, player, row)):
 		return {}
 	return Inspection.squad(state, squad_id, player)
 
@@ -380,7 +451,7 @@ static func _event_visible(e: SimEvent, player: int, visible: Dictionary) -> boo
 	if d.has("player") and not d.has("squad"):
 		return true
 	if e.type in [&"squad_revealed", &"squad_hidden"]:
-		return d["player"] == player
+		return d["player"] == player and (visible.has(d["squad"]) or e.type == &"squad_hidden")
 	for key in ["squad", "target", "by", "trigger"]:
 		if d.has(key) and visible.has(d[key]):
 			return true
@@ -395,7 +466,7 @@ func save() -> PackedByteArray:
 	var data := {
 		"version": SAVE_VERSION, "scenario": scenario_id, "seed": seed_value, "jitter": deploy_jitter, "data_hash": data_hash,
 		"clock_config": _config_dict(clock.config), "initial": initial_snapshot, "inputs": input_log.duplicate(true),
-		"state": state.snapshot(), "clock": clock.snapshot(), "orders": _orders.duplicate(true),
+		"state": state.snapshot(), "clock": clock.snapshot(), "orders": _orders.duplicate(true), "deploys": _deploys.duplicate(true),
 		"opportunities": _opportunities.duplicate(true), "telegraphs": _telegraphs.duplicate(true), "hash": state.state_hash().hex_encode(),
 	}
 	return var_to_bytes(data).compress(FileAccess.COMPRESSION_GZIP)
@@ -419,6 +490,7 @@ static func load_save(bytes: PackedByteArray, templates: TemplateTable, hash_hex
 	Centroids.update(s.state)
 	s.clock.restore(data["clock"])
 	s._orders = data["orders"]
+	s._deploys = data.get("deploys", {})
 	s._opportunities = data["opportunities"]
 	s._telegraphs = data.get("telegraphs", [])
 	s.input_log = data["inputs"]
@@ -451,6 +523,8 @@ func replay_inputs(inputs: Array) -> void:
 				submit_orders(i["player"], i["payload"])
 			"ready":
 				ready(i["player"])
+			"battle_deploy", "deploy":  # "deploy": logs from before sw-bafi.11
+				submit_deployment(i["player"], i["payload"])
 			"advance":
 				advance(i["payload"])
 			"auto_off":

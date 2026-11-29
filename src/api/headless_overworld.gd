@@ -17,6 +17,7 @@ extends RefCounted
 
 ## Plays until `turns` overworld turns have resolved. Returns the session.
 static func play(session: OverworldSession, controllers: Dictionary, turns: int) -> OverworldSession:
+	session.want_telegraphs = false  # no UI: skip the forecast turn when nothing can react (sw-kd5)
 	var guard := 0
 	while session.turns_resolved() < turns and guard < turns * 5:
 		guard += 1
@@ -46,9 +47,26 @@ static func plan_for(session: OverworldSession, p: int, controller: Object) -> v
 		session.set_route(p, o["commander"], o["route"])
 		if not String(o.get("activity", "")).is_empty():
 			session.set_activity(p, o["commander"], o["activity"], o.get("option", ""))
+	if controller.has_method("economy"):
+		for e: Dictionary in controller.economy(session.observe(p), session):
+			if e.has("output"):
+				session.set_output(p, e["feature"], e["output"])
+			if e.has("commander"):
+				session.set_supply_line(p, e["feature"], -1, e["commander"])
+			if e.has("buy"):  # a remote buy (sw-63wt.11); the session logs it for replay, a refused one does nothing
+				session.set_owner_action(p, e["feature"], "buy", e["buy"])
+	var eids: Array = session.battles.keys()
+	eids.sort()
+	if controller.has_method("deploy"):
+		for eid: int in eids:
+			var dobs := session.observe_battle(p, eid)
+			if dobs.get("deploying", false):
+				if controller.has_method("set_battle_rules"):
+					controller.set_battle_rules((session.battles[eid] as OverworldBattle).state.rules)
+				var placements: Array = controller.deploy(dobs)
+				if not placements.is_empty():  # none: the automatic places (no log entry)
+					session.submit_battle_deployment(p, eid, placements)
 	if controller.has_method("battle_orders"):
-		var eids: Array = session.battles.keys()
-		eids.sort()
 		for eid: int in eids:
 			var bo := session.observe_battle(p, eid)
 			if not bo.is_empty():

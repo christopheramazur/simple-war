@@ -5,7 +5,6 @@ extends RefCounted
 ## All distances are fixed (Fixed.ONE per battlefield unit); all rates are per
 ## tick. GDD 03 §3.2-3.5.
 
-const DAMAGE_TYPES: Array[String] = DataSchema.DAMAGE_TYPES
 const SYSTEMS: Array[String] = DataSchema.SIMPL
 const BANDS: Array[String] = DataSchema.BANDS
 const SHAPES: Array[String] = ["line", "column", "wedge", "blob"]
@@ -15,9 +14,14 @@ const TARGETING: Array[String] = ["none", "self", "squad", "point"]
 var errors: PackedStringArray = PackedStringArray()
 ## Stat registry (shared, derived from the schema) and compiled bundles.
 var stats: StatRegistry
+## Damage types are data: the tags flagged damage_type (O1Q10), in
+## DataSchema.damage_types order. A weapon's or effect's type is an index here.
+var damage_types: Array[String] = []
+## Stat id of each type's resistance, parallel to damage_types.
+var resist_stats: Array[StringName] = []
 var fx: EffectRules
 
-static var _registry: StatRegistry
+static var _registries: Dictionary = {}  # damage types joined -> StatRegistry
 var scenario_id: String
 var data_hash: String
 
@@ -30,6 +34,16 @@ var morale_gen: int = 0
 var morale_leech_pct: int = 10
 var sinks: Dictionary = {}
 var floats: Dictionary = {}
+## DamagePipeline.preview of an unmodified unit, by (damage << 24 | type << 16
+## | defence profile). A pure function of these rules; filled lazily.
+var preview_memo: Dictionary = {}
+## Targeting policy, an index in DataSchema.FIRE_POLICIES (ruleset
+## fire.policy, default nearest). A squad's fire_policy column overrides it.
+var fire_policy: int = 0
+## Ruleset defaults of the squad fire stats (fire.discipline_pct,
+## fire.coordination_pct; sw-pd2l.5), whole percent.
+var fire_discipline_pct: int = 58
+var fire_coordination_pct: int = 70
 
 # --- features / terrain ---
 var feature_ids: PackedStringArray = PackedStringArray()
@@ -63,6 +77,18 @@ var rt_cost: Array[PackedInt32Array] = []
 var sq_route_class: PackedInt64Array = PackedInt64Array()
 ## Fixed. How far an attack target may move before the route is planned again.
 var route_replan: int = 8 * Fixed.ONE
+## Fixed. How far past its point an engaged attack-move may close (U1Q29).
+var chase_leash: int = 15 * Fixed.ONE
+## Separation radius by size class, fixed metres (ruleset separation_m,
+## U1Q10, GDD 02 §2.14 Separation and coherency).
+var separation: Dictionary = {}
+## Separation hash cell, fixed metres: 2 m, or the widest crowding distance
+## a template needs (Separation.CROWD_PCT of its radius) if that is more, so
+## the 3 x 3 stencil finds every pair.
+var sep_cell: int = 2 * Fixed.ONE
+## Ticks. How recent a volley must be for the "under fire" relation (U1 Q6;
+## default one second). Read models only: no system reads it.
+var recent_fire_ticks: int = 10
 ## Plans and caches routes for this battlefield. Not state: see BattleRoute.
 ## The only mutable part of the rules: concurrent forecasts must not share
 ## its writes, so they plan into a private copy (forecast_copy).
@@ -74,7 +100,7 @@ var df_block_chance: PackedInt64Array = PackedInt64Array()
 var df_block_amount: PackedInt64Array = PackedInt64Array()
 var df_flat: PackedInt64Array = PackedInt64Array()
 var df_percent: PackedInt64Array = PackedInt64Array()
-## [profile * DAMAGE_TYPES.size() + type]
+## [profile * damage_types.size() + type]
 var df_resist: PackedInt64Array = PackedInt64Array()
 var df_floor: PackedInt64Array = PackedInt64Array()
 var df_absorb_flat: PackedInt64Array = PackedInt64Array()
@@ -123,6 +149,8 @@ var ab_ready_prowess: PackedInt64Array = PackedInt64Array()  ## Prowess Vacuum p
 var ab_lose_on: Array[PackedStringArray] = []
 var ab_range: PackedInt64Array = PackedInt64Array()        ## fixed, -1 = unlimited
 var ab_targeting: PackedInt64Array = PackedInt64Array()    ## TARGETING index
+var ab_radius: PackedInt64Array = PackedInt64Array()       ## point burst radius, fixed
+var ab_affects: PackedStringArray = PackedStringArray()    ## point burst sides: all / allies / enemies
 ## True when some ability is lost on damage or casualties (HealthSystem
 ## only reports to Abilities then).
 var ab_lost_on_hits: bool = false
@@ -139,6 +167,8 @@ var weapon_index: Dictionary = {}
 var defense_index: Dictionary = {}
 var ut_proficiency: PackedInt64Array = PackedInt64Array()
 var ut_leader: PackedByteArray = PackedByteArray()
+## Separation radius per unit template, fixed metres (its size_class).
+var ut_sep: PackedInt64Array = PackedInt64Array()
 
 # --- squad templates ---
 var squad_ids: PackedStringArray = PackedStringArray()
@@ -148,7 +178,51 @@ var sq_cr: PackedInt64Array = PackedInt64Array()
 var sq_sight: PackedInt64Array = PackedInt64Array()
 var sq_shape: PackedInt64Array = PackedInt64Array()
 var sq_spacing: PackedInt64Array = PackedInt64Array()
+## Coherency radius per squad template, fixed metres (sw-txnj.4): explicit
+## `formation.coherency`, else the formation's half-width + 4 m.
+var sq_coherency: PackedInt64Array = PackedInt64Array()
+## Squad footprint per squad template, fixed metres (sw-txnj.13): the
+## formation's width (twice its half-width), at least one spacing. Friendly
+## squads ordered to one point are spread one footprint apart.
+var sq_footprint: PackedInt64Array = PackedInt64Array()
 var sq_archetype: PackedInt64Array = PackedInt64Array()
+## Squad behaviours (GDD 02 §2.15, sw-txnj.9), compiled per squad template x
+## battle order: index bh_at(template, order), order = BattleSquads.Order
+## (DataSchema.BATTLE_ORDERS). A template's `behaviours` map names one per
+## order; unset orders, and components a behaviour leaves out, take the
+## default, which is the built closing-to-fire behaviour (sw-txnj.5): the
+## formation's coherency, a 5 m stand-off past a minimum range, re-evaluation
+## every 5 ticks, 1 s hysteresis, the ruleset's chase leash under Attack-move
+## only, moving fire allowed, units standing while they fire. Read by
+## MovementSystem, FiringPositions and CombatSystem for the squad's current
+## order (sw-txnj.10); bh_separate is read by Separation (§2.14, sw-txnj.17).
+const BH_ORDERS: int = 6
+const BH_STAND_OFF: int = 5 * Fixed.ONE
+const BH_CADENCE: int = 5
+const BH_HYSTERESIS_S: int = 1
+## Behaviour template ID per entry, "" = the default.
+var bh_ids: PackedStringArray = PackedStringArray()
+## Coherency radius for firing positions, fixed metres.
+var bh_coherency: PackedInt64Array = PackedInt64Array()
+## Stand-off kept beyond a weapon's minimum range, fixed metres.
+var bh_stand_off: PackedInt64Array = PackedInt64Array()
+## Firing-position re-evaluation interval, ticks.
+var bh_cadence: PackedInt64Array = PackedInt64Array()
+## How long a unit lacks a position before a stopped anchor moves, ticks.
+var bh_hysteresis: PackedInt64Array = PackedInt64Array()
+## keep_distance band to the engaged squad, fixed metres; -1 = unbounded.
+var bh_keep_min: PackedInt64Array = PackedInt64Array()
+var bh_keep_max: PackedInt64Array = PackedInt64Array()
+## Chase leash past the order point, fixed metres; -1 = none.
+var bh_leash: PackedInt64Array = PackedInt64Array()
+## 1 = moving fire modes may fire under this order.
+var bh_fire_on_move: PackedByteArray = PackedByteArray()
+## 1 = units with a shot stand while they fire / the squad stands while a
+## unit reloads.
+var bh_stand_firing: PackedByteArray = PackedByteArray()
+var bh_stand_reloading: PackedByteArray = PackedByteArray()
+## Separation radius, fixed metres; -1 = the size-class default (§2.14).
+var bh_separate: PackedInt64Array = PackedInt64Array()
 ## Member unit template indices, expanded (one entry per model), leader first.
 var sq_members: Array[PackedInt64Array] = []
 ## Innate bundles (EffectRules indices) applied at spawn, per template.
@@ -160,6 +234,12 @@ var sq_abilities: Array[PackedInt64Array] = []
 ## Bases for the concealment and detection stats (R7Q4), fixed.
 var sq_concealment: PackedInt64Array = PackedInt64Array()
 var sq_detection: PackedInt64Array = PackedInt64Array()
+## Fire discipline per squad template (prowess policy, sw-pd2l.5): the bases
+## of squad.fire.discipline_pct and squad.fire.coordination_pct (fixed
+## percent), and datalink (1: coordination ignores Prowess efficacy).
+var sq_fire_discipline: PackedInt64Array = PackedInt64Array()
+var sq_fire_coordination: PackedInt64Array = PackedInt64Array()
+var sq_fire_datalink: PackedByteArray = PackedByteArray()
 ## Pool parameters per squad template, [squad * 5 + system], fixed points.
 var sq_pool_cap: PackedInt64Array = PackedInt64Array()
 var sq_pool_start: PackedInt64Array = PackedInt64Array()
@@ -168,6 +248,9 @@ var sq_pool_drift: PackedInt64Array = PackedInt64Array()
 
 # --- scenario ---
 var ticks_per_turn: int = 100
+## Scenario `deployment`: true = open (a deployment step in turn-1 Planning,
+## BattleDeploy), false = fixed (squads start at their automatic places).
+var deployment_open: bool = true
 var zone_ids: PackedStringArray = PackedStringArray()
 var zn_x: PackedInt64Array = PackedInt64Array()
 var zn_y: PackedInt64Array = PackedInt64Array()
@@ -180,7 +263,8 @@ var zn_vp: PackedInt64Array = PackedInt64Array()
 var zn_locked: PackedByteArray = PackedByteArray()
 ## Scripted triggers (TriggerRules, battle context).
 var triggers: TriggerRules
-## Per side: {player, deploy: [x, y, w, h] fixed, facing, squads: PackedInt64Array}
+## Per side: {player, deploy: [x, y, w, h] fixed, facing, squads: PackedInt64Array,
+## placed: [{squad (template index), x, y (fixed), facing, locked}]} (sw-tdz).
 var sides: Array[Dictionary] = []
 var turn_limit: int = 10
 var primary_influence: bool = true
@@ -208,11 +292,17 @@ func is_valid() -> bool:
 ## on a worker thread, a run on the caller's) must never share its writes
 ## (sw-ll4.26.2).
 func forecast_copy() -> BattleRules:
+	# The line-of-sight field is shared read-only: build it here, on the
+	# caller's thread, never lazily from two threads at once.
+	los_ready()
 	var c := BattleRules.new()
 	for p in get_property_list():
 		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			c.set(p.name, get(p.name))
 	c.routes = BattleRoute.new()
+	c.los_cache = PackedInt64Array()
+	c.preview_memo = {}
+	c.los_ready()
 	return c
 
 
@@ -282,13 +372,157 @@ const MAX_STAMP_DEPTH: int = 3
 const AWARENESS: int = 8 * Fixed.ONE
 
 
+## Exact integer form of `Fixed.distance(...) <= AWARENESS`: Fixed.length
+## rounds the square root to nearest, so it is <= A exactly when the squared
+## length is <= A * A + A. Saves the square root on every trace (sw-03qj).
+const AWARENESS_SQ_LIMIT: int = AWARENESS * AWARENESS + AWARENESS
+## Slots in the line-of-sight answer cache (a power of two; 8 bytes each).
+const LOS_CACHE_SLOTS: int = 1 << 13
+## The longest jump the distance field stores (it is a byte).
+const LOS_DIST_MAX: int = 255
+
+## Line of sight at scale (sw-arse). Derived from the terrain: never hashed
+## or saved, so a restored or forecast battle rebuilds the same thing.
+## - los_dist: per cell, the Chebyshev distance to the nearest cell that
+##   blocks line of sight (0 on one, capped at LOS_DIST_MAX); width * height
+##   bytes. The blocker walk visits cells one apart in Chebyshev distance
+##   along its major axis, so from a cell d away from every blocker it skips
+##   d - 1 cells: a walk over open ground is a few jumps (_jump_los).
+## - los_cache: answers per (from cell, to cell), direct mapped,
+##   LOS_CACHE_SLOTS slots of (key << 1 | answer), -1 empty: 64 KiB per
+##   battle, where the sw-03qj dictionary memo could grow to 2^18 entries. A
+##   cache: an overwritten slot never changes an answer.
+## Both are built on the first trace (los_ready). Terrain is fixed once a
+## battle is set up: code that changes terrain after a trace calls
+## clear_los_memo(). A forecast copy shares the field (read only) and starts
+## its own cache (forecast_copy), since copies may run on a worker thread.
+var los_dist: PackedByteArray = PackedByteArray()
+var los_cache: PackedInt64Array = PackedInt64Array()
+
+
+## Drops the derived line-of-sight data and rebuilds it from the terrain.
+func clear_los_memo() -> void:
+	los_dist = PackedByteArray()
+	los_cache = PackedInt64Array()
+	los_ready()
+
+
+## Builds the line-of-sight field and cache if they are missing. Call it
+## before handing the rules to another thread (forecast_copy does).
+func los_ready() -> void:
+	if los_cache.size() != LOS_CACHE_SLOTS:
+		los_cache = PackedInt64Array()
+		los_cache.resize(LOS_CACHE_SLOTS)
+		los_cache.fill(-1)
+	var n := width * height
+	if los_dist.size() == n:
+		return
+	var d := PackedByteArray()
+	d.resize(n)
+	for c in n:
+		d[c] = 0 if f_blocks_los[terrain[c]] == 1 else LOS_DIST_MAX
+	# Two chamfer passes with unit weights: exact for the Chebyshev metric.
+	var w := width
+	for y in height:
+		for x in w:
+			var c := y * w + x
+			var v := d[c]
+			if v == 0:
+				continue
+			if x > 0:
+				v = mini(v, d[c - 1] + 1)
+			if y > 0:
+				v = mini(v, d[c - w] + 1)
+				if x > 0:
+					v = mini(v, d[c - w - 1] + 1)
+				if x < w - 1:
+					v = mini(v, d[c - w + 1] + 1)
+			d[c] = v
+	for y in range(height - 1, -1, -1):
+		for x in range(w - 1, -1, -1):
+			var c := y * w + x
+			var v := d[c]
+			if v == 0:
+				continue
+			if x < w - 1:
+				v = mini(v, d[c + 1] + 1)
+			if y < height - 1:
+				v = mini(v, d[c + w] + 1)
+				if x < w - 1:
+					v = mini(v, d[c + w + 1] + 1)
+				if x > 0:
+					v = mini(v, d[c + w - 1] + 1)
+			d[c] = v
+	los_dist = d
+
+
 func los(ax: int, ay: int, bx: int, by: int) -> bool:
-	if Fixed.distance(ax, ay, bx, by) <= AWARENESS:
+	var ex := bx - ax
+	var ey := by - ay
+	if ex * ex + ey * ey <= AWARENESS_SQ_LIMIT:
 		return true
-	var x0 := clampi(Fixed.to_int_floor(ax), 0, width - 1)
-	var y0 := clampi(Fixed.to_int_floor(ay), 0, height - 1)
-	var x1 := clampi(Fixed.to_int_floor(bx), 0, width - 1)
-	var y1 := clampi(Fixed.to_int_floor(by), 0, height - 1)
+	# Fixed.to_int_floor, inlined: los runs hundreds of times per tick.
+	var x0 := clampi(ax >> Fixed.FRAC_BITS, 0, width - 1)
+	var y0 := clampi(ay >> Fixed.FRAC_BITS, 0, height - 1)
+	var x1 := clampi(bx >> Fixed.FRAC_BITS, 0, width - 1)
+	var y1 := clampi(by >> Fixed.FRAC_BITS, 0, height - 1)
+	if los_cache.size() != LOS_CACHE_SLOTS or los_dist.size() != width * height:
+		los_ready()
+	var key := (y0 * width + x0) * (width * height) + y1 * width + x1
+	var slot := (key ^ (key >> 13) ^ (key >> 27)) & (LOS_CACHE_SLOTS - 1)
+	var e := los_cache[slot]
+	if e >= 0 and e >> 1 == key:
+		return e & 1 == 1
+	var sight := _jump_los(x0, y0, x1, y1)
+	los_cache[slot] = (key << 1) | (1 if sight else 0)
+	return sight
+
+
+## _walk_los with jumps over open ground (sw-arse); same answer for every
+## pair of cells (test_jump_los_answers_like_the_walk). The walk's i-th cell
+## has a closed form: with a = |dx| >= b = |dy| it is (x0 + sx * i, y0 + sy *
+## floor((2bi + a) / 2a)), and the same with the axes swapped when b > a
+## (the walk's tie-breaks; test_walk_cells_have_a_closed_form). Cells i and
+## i + k are k apart in Chebyshev distance, so from a cell at distance d
+## from every blocker the next blocker is cell i + d at the earliest. Reads
+## los_dist (los_ready first).
+func _jump_los(x0: int, y0: int, x1: int, y1: int) -> bool:
+	var a := absi(x1 - x0)
+	var b := absi(y1 - y0)
+	var sx := 1 if x0 < x1 else -1
+	var sy := 1 if y0 < y1 else -1
+	var dist := los_dist
+	var w := width
+	var blocked := 0
+	var i := 1
+	var a2 := 2 * a
+	var b2 := 2 * b
+	if a >= b:
+		while i < a:
+			var d := dist[(y0 + sy * ((b2 * i + a) / a2)) * w + x0 + sx * i]
+			if d == 0:
+				blocked += 1
+				if blocked > LOS_DEPTH:
+					return false
+				i += 1
+			else:
+				i += d
+	else:
+		while i < b:
+			var d := dist[(y0 + sy * i) * w + x0 + sx * ((a2 * i + b) / b2)]
+			if d == 0:
+				blocked += 1
+				if blocked > LOS_DEPTH:
+					return false
+				i += 1
+			else:
+				i += d
+	return true
+
+
+## The blocker walk between two cells (the endpoints themselves never
+## block): the reference rule, which _jump_los answers for the sim.
+func _walk_los(x0: int, y0: int, x1: int, y1: int) -> bool:
 	var dx := absi(x1 - x0)
 	var dy := -absi(y1 - y0)
 	var sx := 1 if x0 < x1 else -1
@@ -383,12 +617,19 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 		var sorted_list: PackedStringArray = by_kind[k]
 		sorted_list.sort()
 		by_kind[k] = sorted_list
-	if _registry == null:
-		_registry = StatRegistry.from_schema()
-	stats = _registry
+	damage_types = DataSchema.damage_types(t)
+	resist_stats.clear()
+	for dt in damage_types:
+		resist_stats.append(StringName("defense.resist_pct." + dt))
+	var reg_key := ",".join(damage_types)
+	if not _registries.has(reg_key):
+		_registries[reg_key] = StatRegistry.from_schema(damage_types)
+	stats = _registries[reg_key]
 	_compile_features(t, by_kind.get("feature", PackedStringArray()))
 	fx = EffectRules.compile(t, stats, tps, feature_ids)
 	errors.append_array(fx.errors)
+	if damage_types.is_empty():
+		errors.append("no damage types: tag at least one tag with damage_type: true")
 	var mv_index := _compile_movement(t, by_kind.get("movement", PackedStringArray()))
 	var df_index := _compile_defense(t, by_kind.get("defense", PackedStringArray()))
 	var wp_index := _compile_weapons(t, by_kind.get("weapon", PackedStringArray()))
@@ -573,8 +814,19 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	morale_gen = Fixed.round_div(DataSchema.to_fixed(rs.get("morale_rate_per_s"), 0) * morale_interval, tps)
 	morale_leech_pct = int(rs.get("morale_leech_pct", 10))
 	route_replan = DataSchema.to_fixed(rs.get("route_replan_m"), 8 * Fixed.ONE)
+	chase_leash = DataSchema.to_fixed(rs.get("chase_leash_m"), 15 * Fixed.ONE)
+	var sep: Dictionary = rs.get("separation_m", {})
+	var sep_default := {"small": "0.4", "medium": "0.6", "large": "1.2", "huge": "2.4"}
+	separation = {}
+	for k: String in DataSchema.SIZE_CLASSES:
+		separation[k] = DataSchema.to_fixed(sep.get(k, sep_default[k]))
+	recent_fire_ticks = int(rs.get("relation_recent_fire_ticks", tps))
 	sinks = rs.get("sinks", {})
 	floats = rs.get("floats", {})
+	var fire: Dictionary = rs.get("fire", {})
+	fire_policy = maxi(0, DataSchema.FIRE_POLICIES.find(str(fire.get("policy", "nearest"))))
+	fire_discipline_pct = int(fire.get("discipline_pct", 58))
+	fire_coordination_pct = int(fire.get("coordination_pct", 70))
 	_pool_defaults = rs.get("pool_defaults", {})
 
 
@@ -619,7 +871,7 @@ func _compile_defense(t: TemplateTable, ids: PackedStringArray) -> Dictionary:
 		var res: Dictionary = v.get("resist_pct", {})
 		var flo: Dictionary = v.get("floor", {})
 		var ab: Dictionary = v.get("absorb", {})
-		for dt in DAMAGE_TYPES:
+		for dt in damage_types:
 			df_resist.append(int(res.get(dt, 0)))
 			df_floor.append(DataSchema.to_fixed(flo.get(dt, 0)))
 			var a: Dictionary = ab.get(dt, {})
@@ -635,7 +887,7 @@ func _compile_weapons(t: TemplateTable, ids: PackedStringArray) -> Dictionary:
 		index[tid] = wp_range.size()
 		wp_range.append(DataSchema.to_fixed(v["range"]))
 		wp_min_range.append(DataSchema.to_fixed(v.get("min_range", 0)))
-		wp_type.append(DAMAGE_TYPES.find(v["damage_type"]))
+		wp_type.append(damage_types.find(v["damage_type"]))
 		wp_magazine.append(int(v.get("magazine", 0)))
 		wp_reload.append(int(v.get("reload_ticks", 0)))
 		var modes: Dictionary = v["modes"]
@@ -701,6 +953,10 @@ func _compile_abilities(t: TemplateTable, ids: PackedStringArray) -> Dictionary:
 		ab_range.append(DataSchema.to_fixed(act["range"]) if act.has("range") else -1)
 		var targeting := TARGETING.find(act.get("targeting", "none"))
 		ab_targeting.append(targeting)
+		ab_radius.append(DataSchema.to_fixed(act.get("radius", 0)))
+		ab_affects.append(String(act.get("affects", "all")))
+		if TARGETING[targeting] == "point" and (toggle or reaction or DataSchema.to_fixed(act.get("radius", 0)) <= 0):
+			errors.append("%s: a point ability is not a toggle or reaction and needs a radius" % tid)
 		if reaction and (toggle or ready > 0):
 			errors.append("%s: a reaction acts at once (no toggle, no ready_s)" % tid)
 		if TARGETING[targeting] == "squad" and toggle:
@@ -721,6 +977,9 @@ func _compile_units(t: TemplateTable, ids: PackedStringArray, mv: Dictionary, df
 		ut_weapon.append(wp[v["weapon"]] if v.has("weapon") else -1)
 		ut_proficiency.append(int(v.get("proficiency_pct", 100)))
 		ut_leader.append(1 if (v.get("tags", []) as Array).has("leader") else 0)
+		var sep_r: int = separation.get(str(v.get("size_class", "medium")), 0)
+		ut_sep.append(sep_r)
+		sep_cell = maxi(sep_cell, sep_r * Separation.CROWD_PCT / 100)
 		ut_bundles.append(_bundle_list(v))
 	return index
 
@@ -749,6 +1008,11 @@ func _compile_squads(t: TemplateTable, ids: PackedStringArray, ut: Dictionary, a
 					others.append(ui)
 		leaders.append_array(others)
 		sq_members.append(leaders)
+		var half := Formation.half_width(sq_shape[-1], leaders.size(), sq_spacing[-1])
+		var default_coherency := half + Fixed.from_int(4)
+		sq_coherency.append(DataSchema.to_fixed(form["coherency"]) if form.has("coherency") else default_coherency)
+		sq_footprint.append(maxi(2 * half, sq_spacing[-1]))
+		_compile_behaviours(t, tid, v.get("behaviours", {}), sq_coherency[-1])
 		sq_bundles.append(_bundle_list(v))
 		sq_keywords.append(PackedStringArray(v.get("keywords", [])))
 		var abl := PackedInt64Array()
@@ -757,6 +1021,10 @@ func _compile_squads(t: TemplateTable, ids: PackedStringArray, ut: Dictionary, a
 		sq_abilities.append(abl)
 		sq_concealment.append(DataSchema.to_fixed(v.get("concealment_pct", 0)))
 		sq_detection.append(DataSchema.to_fixed(v.get("detection_radius", 0)))
+		var sfire: Dictionary = v.get("fire", {})
+		sq_fire_discipline.append(Fixed.from_int(int(sfire.get("discipline_pct", fire_discipline_pct))))
+		sq_fire_coordination.append(Fixed.from_int(int(sfire.get("coordination_pct", fire_coordination_pct))))
+		sq_fire_datalink.append(1 if sfire.get("datalink", false) else 0)
 		var pools: Dictionary = v.get("pools", {})
 		for s in SYSTEMS:
 			var d: Dictionary = _pool_defaults.get(s, {})
@@ -769,8 +1037,54 @@ func _compile_squads(t: TemplateTable, ids: PackedStringArray, ut: Dictionary, a
 			sq_pool_drift.append(Fixed.round_div(drift_pct * cap, 100 * tps))
 
 
+## Index into the bh_* arrays of squad template `st` under `order`
+## (BattleSquads.Order).
+func bh_at(st: int, order: int) -> int:
+	return st * BH_ORDERS + order
+
+
+## Appends one bh_* entry per battle order for the squad template `tid`
+## (sw-txnj.9): the default, overridden by the components of the behaviour
+## its `behaviours` map names for that order.
+func _compile_behaviours(t: TemplateTable, tid: String, by_order: Dictionary, coherency: int) -> void:
+	for o in BH_ORDERS:
+		var order_name: String = DataSchema.BATTLE_ORDERS[o]
+		var bid := str(by_order.get(order_name, ""))
+		var comps := {}
+		if not bid.is_empty():
+			if not t.has(bid) or t.kind_of(bid) != "behaviour":
+				errors.append("%s: behaviours/%s names unknown behaviour '%s'" % [tid, order_name, bid])
+				bid = ""
+			else:
+				for entry: Dictionary in t.values_of(bid).get("components", []):
+					comps[str(entry.get("c", ""))] = entry
+		bh_ids.append(bid)
+		var fp: Dictionary = comps.get("firing_position", {})
+		if fp.has("coherency_m"):
+			bh_coherency.append(DataSchema.to_fixed(fp["coherency_m"]))
+		else:
+			bh_coherency.append(maxi(coherency + DataSchema.to_fixed(fp.get("extra_m"), 0), 0))
+		bh_stand_off.append(DataSchema.to_fixed(fp.get("stand_off_m"), BH_STAND_OFF))
+		bh_cadence.append(int(fp.get("cadence_ticks", BH_CADENCE)))
+		bh_hysteresis.append(Fixed.to_int_floor(DataSchema.to_fixed(fp.get("hysteresis_s"), Fixed.from_int(BH_HYSTERESIS_S)) * tps))
+		var kd: Dictionary = comps.get("keep_distance", {})
+		bh_keep_min.append(DataSchema.to_fixed(kd.get("min_m"), -1))
+		bh_keep_max.append(DataSchema.to_fixed(kd.get("max_m"), -1))
+		var default_leash := chase_leash if o == BattleSquads.Order.ATTACK_MOVE else -1
+		bh_leash.append(DataSchema.to_fixed(comps["leash"].get("chase_m"), default_leash) if comps.has("leash") else default_leash)
+		bh_fire_on_move.append(1 if comps.get("fire_on_move", {}).get("allow", true) else 0)
+		var sw: Dictionary = comps.get("stand_while", {})
+		bh_stand_firing.append(1 if sw.get("firing", true) else 0)
+		bh_stand_reloading.append(1 if sw.get("reloading", false) else 0)
+		var sep_m: int = DataSchema.to_fixed(comps["separate"].get("radius_m"), -1) if comps.has("separate") else -1
+		bh_separate.append(sep_m)
+		if sep_m > 0:  # the broadphase cell must cover the widest crowd distance
+			sep_cell = maxi(sep_cell, sep_m * Separation.CROWD_PCT / 100)
+
+
 func _compile_scenario(t: TemplateTable, sc: Dictionary) -> void:
 	ticks_per_turn = int(sc["ticks_per_turn"])
+	deployment_open = sc.get("deployment", "open") != "fixed"
 	if not _compile_terrain(t, sc):
 		return
 	for r: Dictionary in sc.get("terrain", []):
@@ -795,7 +1109,9 @@ func _compile_scenario(t: TemplateTable, sc: Dictionary) -> void:
 			"facing": int(s.get("facing", 0)) & Fixed.ANGLE_MASK,
 			"deploy": PackedInt64Array([DataSchema.to_fixed(d["x"]), DataSchema.to_fixed(d["y"]), DataSchema.to_fixed(d["w"]), DataSchema.to_fixed(d["h"])]),
 			"squads": squads,
+			"placed": [],
 		})
+	_compile_placed(sc.get("placed", []))
 	var vic: Dictionary = sc["victory"]
 	turn_limit = int(vic.get("turn_limit", 10))
 	primary_influence = vic.get("primary", "influence") == "influence"
@@ -803,3 +1119,54 @@ func _compile_scenario(t: TemplateTable, sc: Dictionary) -> void:
 	annihilation = vic.get("annihilation", true)
 	withdrawal = vic.get("withdrawal", true)
 	loser_hook = (sc.get("end_hooks", {}) as Dictionary).get("loser", "scatter")
+
+
+## Scenario `placed` (sw-tdz, U1Q31): {side, squad, x, y, facing?, locked?}
+## puts a squad of its side at a point. That is its automatic place, which
+## the player may move in the deployment step unless `locked`. Refused: a
+## side the scenario doesn't have, a squad its side doesn't list, a squad
+## placed twice on one side, a point outside its side's area or with no cell
+## the squad can enter there, and two entries on one cell. `facing` defaults
+## to the side's. Called after the sides and the terrain are compiled.
+func _compile_placed(list: Array) -> void:
+	var cells := {}
+	var seen := {}
+	for p: Dictionary in list:
+		var pl := int(p["side"])
+		var what := "scenario '%s': placed squad '%s' on side %d" % [scenario_id, p["squad"], pl]
+		var si := -1
+		for i in sides.size():
+			if int(sides[i]["player"]) == pl:
+				si = i
+		if si < 0:
+			errors.append("%s: no side has player %d" % [what, pl])
+			continue
+		var side := sides[si]
+		var st := squad_index(p["squad"])
+		if not (side["squads"] as PackedInt64Array).has(st):
+			errors.append("%s: the side does not list it" % what)
+			continue
+		var key := "%d|%d" % [pl, st]
+		if seen.has(key):
+			errors.append("%s: squad placed twice" % what)
+			continue
+		seen[key] = true
+		var x := DataSchema.to_fixed(p["x"])
+		var y := DataSchema.to_fixed(p["y"])
+		var rect := side["deploy"] as PackedInt64Array
+		if x < rect[0] or y < rect[1] or x > rect[0] + rect[2] or y > rect[1] + rect[3]:
+			errors.append("%s: outside its side's deployment area" % what)
+			continue
+		if BattleDeploy.open_point_in(self, st, x, y, rect).is_empty():
+			errors.append("%s: no cell the squad can enter in its side's area" % what)
+			continue
+		var cell := "%d,%d" % [Fixed.to_int_floor(x), Fixed.to_int_floor(y)]
+		if cells.has(cell):
+			errors.append("scenario '%s': two placed squads on cell %s" % [scenario_id, cell])
+			continue
+		cells[cell] = true
+		(side["placed"] as Array).append({
+			"squad": st, "x": x, "y": y,
+			"facing": int(p.get("facing", side["facing"])) & Fixed.ANGLE_MASK,
+			"locked": bool(p.get("locked", false)),
+		})

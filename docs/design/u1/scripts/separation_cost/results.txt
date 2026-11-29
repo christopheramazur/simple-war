@@ -1,0 +1,11 @@
+# sw-txnj.12, 2026-11-26, Godot 4.7.2 headless, desktop; 300 ticks, mean (worst) per tick
+squads 4 units 32: separation 0.028 ms/tick (worst 0.08), pushes/tick 0.2
+squads 20 units 104: separation 0.092 ms/tick (worst 0.32), pushes/tick 0.7
+squads 40 units 208: separation 0.160 ms/tick (worst 0.66), pushes/tick 1.6
+
+# sw-f9hs, 2026-11-29, main b4a3275 (this script, unchanged), 3 runs at 208 units: 0.173, 0.183, 0.175 ms/tick mean (worst 0.69-1.01); pushes/tick 1.0
+# sw-f9hs, 2026-11-29, sw-txnj.20 snapshot (autopilot/sw-txnj.20, its script: flag off then on): 208 units off 0.170 ms (worst 0.90), on 0.201 ms (worst 0.77), pushes/tick off 1.4, on 2.7
+# The 0.38 ms/tick in sw-txnj.20's notes did not reproduce on either build; see sw-f9hs notes.
+squads 4 units 32: separation 0.027 ms/tick (worst 0.16), pushes/tick 0.0
+squads 20 units 104: separation 0.105 ms/tick (worst 0.43), pushes/tick 0.7
+squads 40 units 208: separation 0.173 ms/tick (worst 0.60), pushes/tick 1.0

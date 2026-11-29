@@ -24,17 +24,21 @@ import tempfile
 import threading
 import time
 import tomllib
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
-from hx import background, quota, swarm
+from hx import background, clock, quota, swarm
 from hx.swarm import ROOT, file_lock, git
 
 CFG = ROOT / "harness" / "config" / "autopilot.toml"
 STATE = ROOT / "harness" / "data" / "autopilot"
 WEEK = 7 * 86400
-RESULT = re.compile(r"^\s*\**RESULT:?\**:?\s*(done|partial|blocked)\b[\s\-—–:]*(.*)$", re.I | re.M)
+RESULT = re.compile(r"^\s*\**RESULT:?\**:?\s*(done|partial|blocked|escalate)\b[\s\-—–:]*(.*)$", re.I | re.M)
 STOPPED, LIMITED, TIMED_OUT = "stopped", "limit", "timeout"
+# The API could not be reached: claude exhausted its retries and answered with a synthetic, zero-usage message
+# (2026-11-24: 14 beads were each charged two attempts and labelled autopilot-failed during one outage).
+API_DOWN = "api_down"
+API_DOWN_BACKOFF_S = 900
 
 
 def cfg() -> dict:
@@ -42,7 +46,7 @@ def cfg() -> dict:
 
 
 def now() -> datetime:
-    return datetime.now(timezone.utc)
+    return clock.now()  # AEST: nothing reads these times back, people read them
 
 
 def _append(p: Path, text: str) -> None:
@@ -52,7 +56,7 @@ def _append(p: Path, text: str) -> None:
 
 
 def log(msg: str) -> None:
-    _append(STATE / "autopilot.log", f"{now():%Y-%m-%d %H:%M:%S}Z {msg}\n")
+    _append(STATE / "autopilot.log", f"{clock.stamp(fmt='%Y-%m-%d %H:%M:%S')} {msg}\n")
 
 
 def event(kind: str, **kw) -> None:
@@ -207,13 +211,46 @@ def pick(c: dict, skip: set[str]) -> dict | None:
     tried = {j["bead"] for j in jobs() if j.get("attempts", 0) >= b["max_attempts"]}
     busy = [j.get("bead_text", "") for j in swarm.jobs() if j["status"] in ("queued", "running", "done", "partial")]
     rules = {"workers": {"refill_exclude_labels": b["exclude_labels"], "refill_exclude_parents": b["exclude_parents"]}}
-    return swarm.pick_ready(swarm._bd_json("ready"), swarm._bd_json("list", "--status=open,in_progress,blocked", "--limit", "0"),
+    ready = swarm._bd_json("ready")
+    only = set(b.get("include_labels") or [])
+    if only:  # a focus: only beads carrying one of these labels
+        ready = [x for x in ready if only & set(x.get("labels") or [])]
+    return swarm.pick_ready(ready, swarm._bd_json("list", "--status=open,in_progress,blocked", "--limit", "0"),
                             busy, rules, skip | tried)
 
 
 # ---------------------------------------------------------------- one bead
 
-def prompt_for(bead: str, show: str, branch: str, wt: Path, j: dict, c: dict) -> str:
+def tier(c: dict, b: dict, j: dict) -> str:
+    """"large" (the planning model) for beads labelled large, with a long description, or escalated by an earlier
+    attempt (the small model said so, or ran out of time); else "default"."""
+    lg = c["claude"].get("large")
+    if not lg:
+        return "default"
+    if j.get("tier") == "large" or set(b.get("labels") or []) & set(lg.get("labels", [])):
+        return "large"
+    return "large" if len(b.get("description") or "") >= lg.get("min_description_chars", 10**9) else "default"
+
+
+def session_cfg(c: dict, t: str) -> dict:
+    """The config with [claude] resolved for tier `t` ([claude.large] overrides model, effort, turns, timeout)."""
+    cl = {k: v for k, v in c["claude"].items() if k != "large"}
+    if t == "large":
+        cl.update({k: v for k, v in c["claude"].get("large", {}).items() if k in ("model", "effort", "max_turns", "timeout_s")})
+    return {**c, "claude": cl}
+
+
+TIER_RULES = {
+    "default": """- If after a first look the bead is too large or long-horizon to finish well in your turns (many files or
+  systems, a design to work out, several dependent steps), stop before editing and reply `RESULT: escalate - <why>`;
+  a planning model then takes it. Do not escalate work you can finish.""",
+    "large": """- You were given this bead because it is large or long-horizon: plan before editing, and coordinate. Hand
+  well-scoped, independent pieces to subagents (Agent tool, model "haiku") with exact files and done-criteria, then
+  review their diffs and run the tests yourself. Keep the design decisions and the integration for yourself.""",
+}
+
+
+def prompt_for(bead: str, show: str, branch: str, wt: Path, j: dict, c: dict, t: str = "default") -> str:
     earlier = ""
     if j.get("attempts"):
         earlier = (f"\n- This is attempt {j['attempts'] + 1}. The branch keeps the earlier attempts' commits "
@@ -239,18 +276,20 @@ so never ask one. Decide the way AGENTS.md §6 says, and record the decision in 
 - If the bead needs the user (a design decision the GDD and harness/DESIGN.md don't settle, an account, a login),
   append a note saying exactly what is needed and stop.
 - You have about {c['claude']['max_turns']} turns. Commit each working step, so a run that is cut off keeps its work.
+{TIER_RULES[t] if c["claude"].get("tiered") else ""}
 
 # The last line of your final reply must be exactly one of
 RESULT: done - <one sentence: what changed and which tests passed>
 RESULT: partial - <one sentence: what is left>
-RESULT: blocked - <one sentence: what a person must do>
-"""
+RESULT: blocked - <one sentence: what a person must do>""" + ("""
+RESULT: escalate - <one sentence: why this needs the planning model>""" if t == "default" and c["claude"].get("tiered") else "") + "\n"
 
 
 def claude_cmd(cl: dict) -> list[str]:
     if cl["permission_mode"] == "bypassPermissions":
         raise ValueError("autopilot never runs with bypassPermissions; use auto")
-    return [claude_exe(), "-p", "--model", cl["model"], "--permission-mode", cl["permission_mode"],
+    effort = ["--effort", cl["effort"]] if cl.get("effort") else []
+    return [claude_exe(), "-p", "--model", cl["model"], *effort, "--permission-mode", cl["permission_mode"],
             "--max-turns", str(cl["max_turns"]), "--output-format", "stream-json", "--verbose"]
 
 
@@ -275,7 +314,10 @@ def run_claude(c: dict, prompt: str, wt: Path, logf: Path, stop_flag) -> dict:
                     o = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                if o.get("type") == "rate_limit_event":
+                if o.get("type") == "system" and o.get("subtype") == "api_retry":
+                    if o.get("attempt", 0) >= o.get("max_retries", 1 << 30):
+                        out["api_down"] = True
+                elif o.get("type") == "rate_limit_event":
                     snaps = snapshots_from(o, time.time())
                     record(snaps)
                     five = next((s for s in snaps if s.window == "five_hour"), None)
@@ -308,6 +350,9 @@ def run_claude(c: dict, prompt: str, wt: Path, logf: Path, stop_flag) -> dict:
     except subprocess.TimeoutExpired:
         out["rc"] = -9
     reader.join(30)
+    if out["end"] == "exit" and out.pop("api_down", False) and not out["result"] and not out["cost_usd"]:
+        out["end"] = API_DOWN
+    out.pop("api_down", None)
     return out
 
 
@@ -338,11 +383,16 @@ def prepare_worktree(bead: str) -> tuple[Path, str, bool]:
     swarm.fill_gitlinks(wt)
     if continued:
         save_wip(wt, bead, "uncommitted work from the previous attempt")
+        # A resumed bead often waited on another bead to land (a dependency, or a blocked "needs X on main"):
+        # bring main in so the session starts from it. A conflict is left for the session (and the merge gate).
+        with file_lock("git"):
+            if swarm.merge_main(wt, branch).returncode:
+                log(f"{bead}: main does not merge cleanly into {branch}; the session starts from the old branch")
     return wt, branch, continued
 
 
 def _note(bead: str, text: str) -> None:
-    swarm._bd("update", bead, f"--append-notes=autopilot {now():%Y-%m-%d %H:%M}Z: {text}")
+    swarm._bd("update", bead, f"--append-notes=autopilot {clock.stamp()}: {text}")
 
 
 def run_bead(c: dict, b: dict, stop_flag=lambda: False) -> dict:
@@ -366,29 +416,49 @@ def run_bead(c: dict, b: dict, stop_flag=lambda: False) -> dict:
     save_job(j)
     _state({"current": bead, "since": j["started"]})
     event("start", bead=bead, attempt=j["attempts"] + 1, continued=continued)
+    t = tier(c, b, j)
+    cs = session_cfg(c, t)
+    cs["claude"]["tiered"] = "large" in c["claude"]
+    j["tier"], j["model"] = t, cs["claude"]["model"]
+    event("tier", bead=bead, tier=t, model=cs["claude"]["model"], effort=cs["claude"].get("effort"))
     t0 = time.time()
-    res = run_claude(c, prompt_for(bead, show, branch, wt, j, c), wt, STATE / "logs" / bead / f"{stamp}.jsonl", stop_flag)
+    res = run_claude(cs, prompt_for(bead, show, branch, wt, j, cs, t), wt, STATE / "logs" / bead / f"{stamp}.jsonl", stop_flag)
     save_wip(wt, bead, f"autopilot session ended ({res['end']}, rc={res['rc']})")
     commits = int(git("rev-list", "--count", f"main..{branch}").stdout.strip() or 0)
-    counts = res["end"] not in (STOPPED, LIMITED)  # not the bead's fault: does not use up an attempt
+    if t == "default" and "large" in c["claude"] and (res["result"] == "escalate" or res["end"] == TIMED_OUT):
+        j["tier"] = "large"  # the next attempt runs on the planning model
+    # not the bead's fault (stop, plan limit) or a hand-up to the planning model: does not use up an attempt
+    counts = res["end"] not in (STOPPED, LIMITED, API_DOWN) and res["result"] != "escalate"
     j.update(attempts=j["attempts"] + (1 if counts else 0), minutes=round((time.time() - t0) / 60),
              turns=res["turns"], cost_usd=res["cost_usd"], commits=commits, end=res["end"], status="idle")
     outcome = res["result"] or (res["end"] if res["end"] != "exit" else "no_result")
     detail = res["summary"]
-    if res["result"] == "done" and res["end"] == "exit" and commits:
+    # Partial or blocked work is merged too when it passes the gate: it is usually finished except for a piece
+    # that waits on another bead, and left on its branch it was lost (19 beads by 2026-11-23). The bead stays open.
+    merged = False
+    if res["result"] in ("done", "partial", "blocked") and res["end"] == "exit" and commits:
         try:
             names, push_err = swarm.merge_branch(branch, wt, c["merge"]["test_timeout_s"], swarm.PROTECTED)
-            swarm._bd("close", bead, f"--reason=merged to main by hx autopilot ({', '.join(names) or 'docs only'} green): {detail}"[:900])
-            outcome, j["status"] = "merged", "merged"
+            merged = True
             if push_err:
                 detail += f" (push failed: {push_err})"
         except ValueError as e:
             outcome, detail = "merge_failed", str(e)[:1200]
     elif res["result"] == "done" and not commits:
         outcome, detail = "no_commits", "reported done but committed nothing"
-    if j["status"] != "merged":
+    if merged and res["result"] == "done":
+        swarm._bd("close", bead, f"--reason=merged to main by hx autopilot ({', '.join(names) or 'docs only'} green): {detail}"[:900])
+        outcome, j["status"] = "merged", "merged"
+    elif merged:
+        # what is done is on main; what is left needs a look (often a follow-up bead the session filed)
         swarm._bd("unclaim", bead)
-        if outcome == "blocked":
+        outcome = f"merged_{res['result']}"
+        swarm._bd("update", bead, "--add-label=" + ("autopilot-blocked" if res["result"] == "blocked" else "autopilot-partial"))
+    else:
+        swarm._bd("unclaim", bead)
+        if res["result"] == "escalate":
+            outcome = "escalated"
+        elif outcome == "blocked":
             swarm._bd("update", bead, "--add-label=autopilot-blocked")
         elif j["attempts"] >= c["beads"]["max_attempts"]:
             swarm._bd("update", bead, "--add-label=autopilot-failed")
@@ -415,6 +485,11 @@ def stop_requested() -> bool:
     return (STATE / "STOP").exists()
 
 
+def drain_requested() -> bool:
+    """`stop --after-bead`: let the running bead finish, start no other."""
+    return (STATE / "DRAIN").exists()
+
+
 def _sleep_until(t: float) -> None:
     while time.time() < t and not stop_requested():
         time.sleep(min(5.0, max(0.1, t - time.time())))
@@ -427,7 +502,7 @@ def run_loop(once: bool = False, bead: str | None = None) -> list[dict]:
     skip: set[str] = set()
     last_wait = ""
     log(f"autopilot started (pid {os.getpid()})")
-    while not stop_requested():
+    while not stop_requested() and not drain_requested():
         c = cfg()
         decision, why, until = gate(c, readings(), time.time())
         if decision == "probe":
@@ -441,7 +516,7 @@ def run_loop(once: bool = False, bead: str | None = None) -> list[dict]:
                 continue
         if decision == "wait":
             if why != last_wait:
-                event("wait", why=why, until=datetime.fromtimestamp(until, timezone.utc).isoformat(timespec="minutes"))
+                event("wait", why=why, until=clock.local(until).isoformat(timespec="minutes"))
                 log(f"waiting: {why}")
                 last_wait = why
             if once:
@@ -461,6 +536,12 @@ def run_loop(once: bool = False, bead: str | None = None) -> list[dict]:
             skip.add(b["id"])
         if once or bead:
             break
+        if j.get("outcome") == API_DOWN:  # don't churn through the queue while the API is unreachable
+            log(f"the API could not be reached ({b['id']}); trying again in {API_DOWN_BACKOFF_S // 60} min")
+            _sleep_until(time.time() + API_DOWN_BACKOFF_S)
+    if drain_requested():
+        (STATE / "DRAIN").unlink(missing_ok=True)
+        log("autopilot drained: stopped after the bead")
     log("autopilot stopped")
     return done
 
@@ -490,6 +571,7 @@ def start() -> int:
     if (n := pid()):
         return n
     (STATE / "STOP").unlink(missing_ok=True)
+    (STATE / "DRAIN").unlink(missing_ok=True)
     env = dict(os.environ, PYTHONPATH=str(ROOT / "harness" / "src"), PYTHONUTF8="1")
     proc = background.spawn([sys.executable, "-m", "hx.cli", "autopilot", "run"], ROOT / "harness", env,
                             STATE / "autopilot.out")
@@ -498,10 +580,14 @@ def start() -> int:
     return proc.pid
 
 
-def stop(wait_s: float = 120) -> dict:
-    """Asks the loop to stop: a running session is ended, its work kept as a WIP commit, the bead unclaimed."""
+def stop(wait_s: float = 120, after_bead: bool = False) -> dict:
+    """Asks the loop to stop: a running session is ended, its work kept as a WIP commit, the bead unclaimed.
+    `after_bead`: the running bead finishes first and no other starts; returns at once."""
     n = pid()
     STATE.mkdir(parents=True, exist_ok=True)
+    if after_bead and n:
+        (STATE / "DRAIN").write_text(now().isoformat(), encoding="utf-8")
+        return {"was_running": True, "exited": False, "draining": True}
     (STATE / "STOP").write_text(now().isoformat(), encoding="utf-8")
     deadline = time.time() + wait_s
     while n and pid() == n and time.time() < deadline:
@@ -517,7 +603,7 @@ def status() -> dict:
     s = json.loads(s_file.read_text(encoding="utf-8")) if s_file.exists() else {}
     return {"pid": pid(), "current": s.get("current"), "since": s.get("since"), "gate": decision, "why": why,
             "readings": {w: {"pct": r.used_pct, "age_min": round((time.time() - r.ts) / 60),
-                             "resets": datetime.fromtimestamp(r.resets_at, timezone.utc).isoformat(timespec="minutes")}
+                             "resets": clock.local(r.resets_at).isoformat(timespec="minutes")}
                          for w, r in latest.items()},
             "recent": [{k: j.get(k) for k in ("bead", "outcome", "attempts", "minutes", "turns", "finished")}
                        for j in sorted(jobs(), key=lambda j: j.get("finished") or "", reverse=True)[:8]]}

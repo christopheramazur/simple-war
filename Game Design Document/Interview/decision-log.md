@@ -40,6 +40,7 @@ Append-only record of decisions settled in the design interview (task sw-d46), o
 ## Settled (Round 3)
 - R3Q1 ~60 s default plan budget; keep reserve top-up shape; cadence is general case, not max reserve. Need mitigation for players in many battles. Reaction window is a "treat" for players in battles: does NOT draw reserve; can be asymmetric (more battles → more reaction time). Encourage engaging with parallelism.
 - R3Q2 Playback NOT counted against timers. Watching real-time execution locks out overworld view/interaction; ranked likely skips to results after reactions. After resolve: a brief per-turn change summary step.
+  - Amended by U1Q32 (2026-11-24): watching locks out planning and activity, not viewing; the camera and every information view work during playback.
 - R3Q3 Commanders have abilities (not all battlefield / not every category). Commanders anchor armies; the ARMY's presence enables reinforcements. Future maybe: army drops battleforce without commander (limited). Reactions tied to commander: start with it.
 - R3Q4 Reactions = restricted orders triggered by interactions arising from revealed orders (e.g., A and B come into range). Involved squads get a reaction opportunity if player is attentive. UI: radial popup w/ clear icons on reactable squads; scrollable reaction queue. Cost to squad and/or commander. One reaction timing, no counter-reactions except niche abilities. Stats wave needed (tabletop abstractions remain).
 - R3Q5 Not one Pressure gauge: multiple systems — Morale, Endurance, Reflex, Mythos. Goal: don't overwhelm; designers tune squads/engagements to "feel right" without prescriptive optimization.
@@ -288,3 +289,68 @@ The owner reviewed the proposals, changed the map format and said to start build
   - Overworld maps need no new format: their passes are already a shape list.
 - O1Q6 stands, with the editor saving painted cells as merged rectangles and placing stamps as objects.
 - O1Q8 settled and built (sw-ll4.4): squads route on the 1-metre cells, one straight leg at a time. An attacker aims at where its target was until the target has moved 8 m (`route_replan_m`), where it used to follow it every tick.
+
+## Round U1: owner brief (2026-11-23)
+The owner's brief (`docs/design/u1/brief.md`) asked for features to be fleshed out for the swarm and the autopilot, with research and review delegated. Five drafts and an integration plan (`docs/design/u1/00-synthesis.md`) turned it into proposals, now labelled in the documents. "Settled" entries are the owner's statements; the proposals and open questions await review. Answers get the next IDs after U1Q27, in the order answered, with the question's label beside them.
+
+### Settled (Round U1)
+- U1Q1 Whether attack-move, run or hold change damage output is unclear. Anything but walking straight at the enemy seems to lower it sharply. Confirm it.
+- U1Q2 Picking a target and retargeting also seem to lower damage output. Confirm it.
+- U1Q3 A framework for judging battles' visual clarity at several stages is a priority.
+- U1Q4 Use the local Bonsai model to judge stills or short recordings where it can, because there will be a lot of visual work.
+- U1Q5 A workshop for single components of unit behaviour is wanted, usable both visually and through the API.
+- U1Q6 During execution the player can still zoom and move the map.
+- U1Q7 During execution the player can select squads.
+- U1Q8 With one squad selected and another hovered, a tooltip or a right-click comparison menu shows their current and possible interactions (in or out of range, targeting, fleeing), from what is actually going on.
+- U1Q9 Battles get a deployment step at the start.
+- U1Q10 Movement and commands need refining. Flesh out coherency and collision rules for pathfinding and clustering.
+- U1Q11 An infantry squad on attack-move that sees an enemy it can't yet attack, and has movement left, uses that movement to reach a position it can attack from, like marines on attack-move in StarCraft II.
+- U1Q12 Other squads may have other default behaviours per command. Build behaviours to be composable where possible.
+- U1Q13 Getting U1Q11's feel right comes before building the rest.
+- U1Q14 For a squad firing at an enemy squad, there is an optimal spread of its attacks that kills the most units.
+- U1Q15 Under optimal Prowess conditions the attacker fires in that optimal way.
+- U1Q16 The worse arrangements are overkill and fire spread so thin that nothing dies.
+- U1Q17 At Neutral Prowess a squad focuses on a few units with some fuzz, scaled by its base Prowess: high is better, low is worse.
+- U1Q18 A Surging squad overkills less (it swaps targets faster). A Fraying one overkills more.
+- U1Q19 Long-term and hard, but worth it for distinct gameplay modes and feel.
+- U1Q20 Hexes are much larger: composable entities that hold and show the feature entities they are made of.
+- U1Q21 Features have a default arrangement in a hex. Map creation can override it; play cannot.
+- U1Q22 On a hex with a road, the arrangement keeps its shape, offset out of the road's way by the road's direction.
+- U1Q23 Each of several features on a hex is selectable on the map and in the hex's sidebar, and is highlighted in both.
+- U1Q24 Some owned features can be used without a commander present: buying items and squads, and updating rally points.
+- U1Q25 Overworld movement comes down a bit, caravans especially. Overworld vision goes up a bit.
+- U1Q26 Controlled hexes give at least self-vision. Features add more by kind (mine 1, barracks 2, village or caravan 3, more with scouts in a caravan), with sensible configurable defaults per entity.
+- U1Q27 A caravan is an entity. Its payload is components that systems read to grant behaviours and capabilities.
+
+### Proposed (Round U1, awaiting review)
+- Closing to fire: attack-move and attack close until units carrying the squad's fire quorum (100% of standing damage per second) each have a shot, with a stand-off, a 15 m attack-move leash, hysteresis and a 3 m per-unit step-out; no moving volley on arrival; a Retarget keeps the run flag (Rules Spec §2.15). Quorum and step-out superseded by U1Q29.
+- Separation and coherency: separation between squads without body blocking, friendly destination spacing, a coherency radius with anchor slow-down, and shared routes for multi-select orders (Rules Spec §2.14).
+- The behaviour vocabulary: orders run behaviours composed from a closed set of components, with archetype defaults, as a `behaviour` template kind (Rules Spec §2.15, Data Model §3.4).
+- Visual assessment and the behaviour workshop: staged captures checked against a truth snapshot, a rubric and judges (Bonsai where the vision bench trusts it), and workshop scenarios as data with gate, pending and explore status, plus an F6 scene (Harness §5.6, §5.7; Systems Architecture §4.9).
+- Pair relations and playback relations: relation facts from the simulation's own functions, fog-filtered, shown on hover and in a comparison menu, in Planning and during playback; camera, hover and selection during playback (Rules Spec §2.2, §2.6; Systems Architecture §4.4).
+- The deployment model: hidden, simultaneous placement in the Planning that drafts battle turn 1 (Rules Spec §2.4; open question OQ-3). Settled by U1Q30, U1Q31.
+- Fire distribution via discipline and coordination: kill priority, covered units, and Prowess-scaled focus quality and coordination, with `nearest` kept as today's policy (Rules Spec §2.6, §2.8; Data Model §3.3, §3.4).
+- Hex composition and layout: features drawn by layer in slots, road offsets, map `at` overrides, per-feature selection, and a larger hex view with detail bands (Rules Spec §2.9; Data Model §3.5; Systems Architecture §4.8, §4.9).
+- Owner actions: remote buy (with a markup), rally point and output, from anywhere during Planning (Rules Spec §2.9; Systems Architecture §4.4).
+- Bands and caravans: garrison and caravan band templates, payload contributions such as scouts adding caravan sight, and one reader of effective overworld stats (Rules Spec §2.9; Data Model §3.5; Systems Architecture §4.2).
+- The tuning numbers: slower overworld movement (caravans 30 points) and more sight by kind (features, bands, commanders), measured on `skirmish_mirror` (U1 draft 05).
+- The non-blocking defaults in the synthesis §3b (fire quorum by standing damage per second, separation only, frame strips, local golden images, the remote-buy markup and the rest) apply unless the owner says otherwise.
+
+### Open questions (Round U1)
+Each blocks the U1 tasks named in the synthesis §3a. The recommended default follows each.
+- OQ-1 (answered: U1Q28) Volley phase: keep lockstep volleys, or stagger each unit's hit accumulator by formation slot? Default: keep lockstep for now; decide after a spike measures both with focus fire in place.
+- OQ-2 (answered: U1Q29) Attack-move feel: squad anchor quorum (100% of standing damage per second) plus a 3 m step-out and a 15 m leash, or true per-unit stopping that leaves formation? Default: the quorum model, judged in the workshop scene once closing to fire lands.
+- OQ-3 (answered: U1Q30) Deployment model: deploy in the same Planning that drafts battle turn 1, hidden and simultaneous, anywhere in the side's area, with every side's area shown (turn-1 orders can't target enemy squads)? Default: yes; a separate deployment pulse can become a clock option later.
+- OQ-4 (answered: U1Q31) Placed squads (sw-tdz): accept that task's six suggested answers, plus "placed entries are deployment defaults; `locked: true` pins them"? Default: yes to all.
+- OQ-5 (answered: U1Q32) Overworld camera during playback: may it pan and zoom while a turn plays (no selection, no orders)? This amends R3Q2. Default: allow the camera only.
+- OQ-6 (answered: U1Q33) Switch the default fire policy from `nearest` to `prowess`, a global balance change? Default: accept after the Pressure Lab sweep, in one commit with a new baseline era.
+
+### Settled (Round U1 answers, 2026-11-24)
+The owner answered OQ-1 to OQ-6. Owner's words and readings: `docs/design/u1/answers.md`. Where an answer differs from the synthesis's recommendation, it supersedes the synthesis on that point.
+- U1Q28 (OQ-1) Units of a squad with a homogeneous attack profile attack as they come into range, so a moving squad's attacks are staggered. Reading: each unit opens fire on its own the first tick it meets the conditions; no squad quorum and no artificial slot stagger; squads already in range at the start may volley together.
+- U1Q29 (OQ-2) Each unit moves to find a firing position within the squad's coherency, and attacks as it meets the conditions to. Reading: per-unit firing positions within the coherency radius of the anchor; the anchor advances while any armed unit lacks one (1 s hysteresis); the 15 m attack-move leash stays; replaces the fire quorum and the 3 m step-out.
+- U1Q30 (OQ-3) Yes: deployment happens in the Planning that drafts battle turn 1, hidden and simultaneous, anywhere in the side's area, with every side's area shown; turn-1 orders can't target unseen enemy squads.
+- U1Q31 (OQ-4) Yes: sw-tdz's six suggested answers for placed squads stand, and placed entries are deployment defaults that `locked: true` pins.
+- U1Q32 (OQ-5) Allow camera controls and information panels, tooltips and the like during playback and execution, but no planning or activity. Reading: battle and overworld; every camera control and information view works, orders, routes, reactions, deployments, purchases, owner actions, rally changes and production choices don't. Amends R3Q2.
+- U1Q33 (OQ-6) Yes: the default fire policy switches to `prowess` after the Pressure Lab sweep, in one commit with a new baseline era.
+- GDD settlement (sw-08jt.8, 2026-11-27): no owner answers beyond U1Q28–U1Q33. The deployment text that U1Q30 applies as written (Rules Spec §2.4 Reveal, Reinforcements, Scenario switch, Determinism, Time, and Order at Reveal; Data Model §3.5 `deployment`) had its "proposed" tags removed and now carries U1Q30, except Reveal and Reinforcements, which stay proposed for now. Joining late stays proposed: main's sw-bafi.13 added a rule for two joiners in one Reveal (ascending player order), which no owner answer covers. Reveal and Reinforcements sit on the lines directly above and below that edit, so tagging them here made the branch conflict with main; they take U1Q30 once main's Joining late text is merged (one-line tag change each). Still proposed, and waiting for review or a later answer: the placement details not named in a reading (AI and guard placement, formation shape, selection carried into Planning), Fire distribution's kill priority, Prowess fire discipline, the Pair relations fog rules, the coherency default, Stand-off, Firing on arrival and Fog in §2.15, and the workshop, relation, hex and owner-action items in Systems Architecture and Data Model. The E-track points named on beads (E2 halted caravans, E3 payload behaviours, E5 zoom, E8 remote_markup) have no owner answer in the repo, so their text stays as it is until the owner answers.

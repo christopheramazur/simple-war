@@ -4,7 +4,7 @@ extends RefCounted
 ## R8Q10). Terms are package data (kind "term"), so mods add their own.
 ## Every string goes through a translation key: "term.<id>.name",
 ## "term.<id>.text" and "glossary.<key>" for value phrases, with the data's
-## (or EN's) English as the fallback until translation tables exist.
+## English lives in locales/en.csv; an untranslated key shows its own name.
 ##
 ## Context-aware values: a term's `context` says where its live value comes
 ## from, read from what the UI already holds for the hovered squad:
@@ -20,34 +20,23 @@ extends RefCounted
 ## `change` is 1 when the value is modified for the better (shown green with
 ## ▲), -1 for the worse (red, ▼): never colour alone.
 
-const EN: Dictionary = {
-	"glossary.value.bad_hit": "({hp} HP)",
-	"glossary.value.any_hit": "(Any Hit)",
-	"glossary.value.modified": "{value} (base {base})",
-	"glossary.value.pool": "{band} · {value} / {capacity}",
-	"glossary.value.units": "{alive} of {start} units",
-	"glossary.see": "See also: {terms}",
-	# Squad activity and hold-fire reasons (sw-ll4.27.2, BattleActivity codes).
-	"activity.idle": "Standing by",
-	"activity.moving": "Moving to a point",
-	"activity.closing_in": "Closing in on the target",
-	"activity.engaged": "Firing at {target}",
-	"activity.ready": "In position, weapons cycling",
-	"activity.holding": "Holding position",
-	"activity.falling_back": "Falling back (holds fire)",
-	"activity.withdrawing": "Withdrawing (holds fire)",
-	"hold.none": "Ready to fire",
-	"hold.unarmed": "No weapon",
-	"hold.falling_back": "Holds fire while falling back",
-	"hold.reloading": "Reloading ({n} ticks left)",
-	"hold.cooldown": "Cooling down ({n} ticks left)",
-	"hold.no_moving_fire": "Cannot fire while moving",
-	"hold.min_range": "Target inside minimum range",
-	"hold.out_of_range": "Target beyond range",
-	"hold.no_los": "No line of fire",
-	"hold.not_spotted": "Target not spotted by our side",
-	"hold.no_target": "No target in reach",
-}
+## Pressure-ledger source tags resolve through "ledger.source.<tag>" in
+## locales/en.csv; prefixed sources ("legend_*", "ability_*", "effect:*") fall
+## back to "ledger.prefix.<kind>" with the name filled in.
+const LEDGER_PREFIX_KEYS: Dictionary = {"legend_": "ledger.prefix.legend", "ability_": "ledger.prefix.ability", "effect:": "ledger.prefix.effect"}
+
+
+## The display text of a ledger source tag, through the translation table
+## ("ledger.source.<tag>") with a fallback for untranslated tags.
+static func ledger_source_text(source: String) -> String:
+	var key := "ledger.source." + source
+	var s := String(TranslationServer.translate(key))
+	if s != key:
+		return s
+	for pre: String in LEDGER_PREFIX_KEYS:
+		if source.begins_with(pre):
+			return _f(LEDGER_PREFIX_KEYS[pre], {"name": source.substr(pre.length()).replace("_", " ").capitalize()})
+	return source.replace("_", " ").capitalize()
 
 
 ## The display text of a squad activity code (BattleActivity.Squad);
@@ -254,11 +243,11 @@ static func _word_char(c: String) -> bool:
 
 
 static func _f(key: String, args: Dictionary) -> String:
-	return _t(key, EN.get(key, key)).format(args)
+	return _t(key, key).format(args)
 
 
 static func _w(key: String) -> String:
-	return _t(key, EN.get(key, key))
+	return _t(key, key)
 
 
 static func _t(key: String, fallback: String) -> String:

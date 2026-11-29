@@ -5,11 +5,15 @@ extends RefCounted
 ##
 ## Order dict (all positions are raw fixed ints):
 ##   {"squad": id, "type": "hold"|"move"|"attack_move"|"attack"|"fall_back"|"withdraw",
-##    "x": fx, "y": fy, "target": squad_id, "run": bool,
+##    "x": fx, "y": fy, "target": squad_id, "run": bool, "cluster": int,
 ##    "abilities": [{"id": ability, "on": bool} | {"id": ability, "target": squad_id}]}
 ## Abilities are planning orders validated against their activation
 ## (E3Q7); toggles such as Detection and Concealment switch at execute
 ## start (R8Q2). See Abilities.validate_use.
+## "cluster" (optional, move and attack-move only) marks one shared order:
+## the move and attack-move orders in one list with the same cluster key form
+## an order cluster (GDD 02 §2.14 Clusters, sw-txnj.14). The key means
+## nothing beyond the list.
 
 const TYPES: Dictionary = {
 	"hold": BattleSquads.Order.HOLD,
@@ -24,8 +28,13 @@ const FALL_BACK_DISTANCE: int = 20 * Fixed.ONE
 
 
 ## Returns the errors; valid orders in the list are still applied.
+## Squads ordered to one point are then spread over its rings (see
+## _spread_points), so the points stored in the orders are the ones the
+## squads walk to and the forecast ghosts show.
 static func apply(state: BattleState, player: int, orders: Array) -> PackedStringArray:
 	var errors := PackedStringArray()
+	var moved := PackedInt64Array()
+	var clusters := {}
 	for i in orders.size():
 		var o: Variant = orders[i]
 		var err := validate(state, player, o)
@@ -33,7 +42,124 @@ static func apply(state: BattleState, player: int, orders: Array) -> PackedStrin
 			errors.append("order %d: %s" % [i, err])
 			continue
 		_apply_one(state, o)
+		if o.get("type", "hold") in ["move", "attack_move"]:
+			var row := state.squads.row_of(o["squad"])
+			moved.append(row)
+			if o.has("cluster"):
+				if not clusters.has(o["cluster"]):
+					clusters[o["cluster"]] = PackedInt64Array()
+				clusters[o["cluster"]].append(row)
+	for rows: PackedInt64Array in clusters.values():
+		_form_cluster(state, rows)
+	_spread_points(state, moved)
 	return errors
+
+
+## Order clusters (sw-txnj.14): the rows given one shared order share one
+## cluster value, the squad ID of the lowest row. Squads still holding that
+## value from an earlier order leave it. A cluster of one is no cluster.
+static func _form_cluster(state: BattleState, rows: PackedInt64Array) -> void:
+	if rows.size() < 2:
+		return
+	var sq := state.squads
+	rows.sort()
+	var id := sq.id_at(rows[0])
+	var col: PackedInt64Array = sq.take_column(&"cluster")
+	for r in col.size():
+		if col[r] == id:
+			col[r] = -1
+	for r in rows:
+		col[r] = id
+	sq.put_column(&"cluster", col)
+
+
+## Squad footprints (GDD 02 §2.14, sw-txnj.13). The squads in `moved` have
+## just been given their points. A point that another friendly squad is
+## already walking to (within half a footprint) moves to the nearest free
+## ring position one footprint away, then the lowest cell index in that
+## ring. Squads earlier in `moved` keep their points; a later one takes a
+## free ring around them. Squads whose points are unchanged keep them. No
+## free position in reach: the squad keeps its point.
+static func _spread_points(state: BattleState, moved: PackedInt64Array) -> void:
+	var sq := state.squads
+	# Rows still to be resolved in this batch: they don't yet hold their
+	# final points, so they don't block anyone.
+	var pending := {}
+	for row in moved:
+		pending[row] = true
+	for row in moved:
+		if not pending.has(row):
+			continue
+		pending.erase(row)
+		var fp: int = state.rules.sq_footprint[sq.tmpl[row]]
+		var x := sq.tx[row]
+		var y := sq.ty[row]
+		if fp <= 0 or not _point_taken(state, row, x, y, fp, pending):
+			continue
+		var q := _free_ring_point(state, row, x, y, fp, pending)
+		if not q.is_empty():
+			set_order(state, row, sq.order[row], q[0], q[1], sq.target[row], sq.run[row])
+
+
+## True if another friendly squad that is walking to a point (move or
+## attack-move) has its point within half a footprint of (x, y).
+static func _point_taken(state: BattleState, row: int, x: int, y: int, fp: int, pending: Dictionary) -> bool:
+	var sq := state.squads
+	var me := sq.player[row]
+	for r in sq.count():
+		if r == row or sq.player[r] != me or not sq.is_active(r) or pending.has(r):
+			continue
+		if not (sq.order[r] in [BattleSquads.Order.MOVE, BattleSquads.Order.ATTACK_MOVE]):
+			continue
+		if Fixed.distance(x, y, sq.tx[r], sq.ty[r]) < fp / 2:
+			return true
+	return false
+
+
+## The free point nearest to (x, y) on the rings one footprint apart around
+## it: ring k holds the points k footprints away on the square grid, the
+## lowest ring with a free, enterable point wins. Within a ring the point
+## nearest to (x, y) wins, then the one nearest the squad's anchor (its
+## approach side, so a follower doesn't walk round the point), then the
+## lowest cell index. Empty if none lies on the battlefield.
+static func _free_ring_point(state: BattleState, row: int, x: int, y: int, fp: int, pending: Dictionary) -> PackedInt64Array:
+	var r := state.rules
+	var sq := state.squads
+	var cls: int = r.sq_route_class[sq.tmpl[row]]
+	var w := Fixed.from_int(r.width)
+	var h := Fixed.from_int(r.height)
+	var reach := maxi(r.width, r.height) * Fixed.ONE / fp + 1
+	for k in range(1, reach + 1):
+		var best := PackedInt64Array()
+		var best_key := PackedInt64Array()
+		for dy in range(-k, k + 1):
+			for dx in range(-k, k + 1):
+				if maxi(absi(dx), absi(dy)) != k:
+					continue
+				var qx := x + dx * fp
+				var qy := y + dy * fp
+				if qx < 0 or qy < 0 or qx >= w or qy >= h:
+					continue
+				var cell := Fixed.to_int_floor(qy) * r.width + Fixed.to_int_floor(qx)
+				var key := PackedInt64Array([dx * dx + dy * dy, Fixed.distance(qx, qy, sq.ax[row], sq.ay[row]), cell])
+				if not best_key.is_empty() and not _key_less(key, best_key):
+					continue
+				if not r.routes.passable(r, cls, qx, qy):
+					continue
+				if _point_taken(state, row, qx, qy, fp, pending):
+					continue
+				best_key = key
+				best = PackedInt64Array([qx, qy])
+		if not best.is_empty():
+			return best
+	return PackedInt64Array()
+
+
+static func _key_less(a: PackedInt64Array, b: PackedInt64Array) -> bool:
+	for i in a.size():
+		if a[i] != b[i]:
+			return a[i] < b[i]
+	return false
 
 
 static func validate(state: BattleState, player: int, o: Variant) -> String:
@@ -65,8 +191,10 @@ static func validate(state: BattleState, player: int, o: Variant) -> String:
 		var trow := state.squads.row_of(tid)
 		if state.squads.player[trow] == player or not state.squads.is_active(trow):
 			return "invalid target"
-		if state.squads.seen_by[trow] & BattleSquads.bit(player) == 0:
+		if state.squads.seen_by[trow] & BattleSquads.bit(player) == 0 or BattleDeploy.hides(state, player, trow):
 			return "target not visible"
+	if o.has("cluster") and typeof(o["cluster"]) != TYPE_INT:
+		return "cluster must be an integer"
 	if o.has("run") and typeof(o["run"]) != TYPE_BOOL:
 		return "run must be true or false"
 	var abl: Variant = o.get("abilities", [])
@@ -102,6 +230,10 @@ static func _apply_one(state: BattleState, o: Dictionary) -> void:
 			tx = 0 if _own_edge_is_west(state, sq.player[row]) else Fixed.from_int(state.rules.width)
 			ty = sq.cy[row]
 	set_order(state, row, t, tx, ty, target, run)
+	# A new order leaves any cluster; apply forms this order's clusters.
+	var cl: PackedInt64Array = sq.take_column(&"cluster")
+	cl[row] = -1
+	sq.put_column(&"cluster", cl)
 	for a: Dictionary in o.get("abilities", []):
 		# Re-checked: an earlier entry may have spent the cost or charge.
 		if Abilities.validate_use(state, row, a).is_empty():
@@ -122,15 +254,8 @@ static func set_order(state: BattleState, row: int, t: int, tx: int, ty: int, ta
 static func fall_back_point(state: BattleState, row: int) -> PackedInt64Array:
 	var sq := state.squads
 	var me := sq.player[row]
-	var best := -1
-	var best_d := 1 << 62
-	for r in sq.count():
-		if sq.player[r] == me or not sq.is_active(r) or sq.seen_by[r] & BattleSquads.bit(me) == 0:
-			continue
-		var d := Fixed.distance(sq.cx[row], sq.cy[row], sq.cx[r], sq.cy[r])
-		if d < best_d:
-			best_d = d
-			best = r
+	var best := nearest_visible_enemy(state, row)
+	var best_d := Fixed.distance(sq.cx[row], sq.cy[row], sq.cx[best], sq.cy[best]) if best >= 0 else 0
 	var dir_x := -Fixed.ONE if _own_edge_is_west(state, me) else Fixed.ONE
 	var dir_y := 0
 	if best >= 0 and best_d > 0:
@@ -142,6 +267,24 @@ static func fall_back_point(state: BattleState, row: int) -> PackedInt64Array:
 		Fixed.clamp_fixed(sq.cx[row] + Fixed.mul(dir_x, FALL_BACK_DISTANCE), 0, w),
 		Fixed.clamp_fixed(sq.cy[row] + Fixed.mul(dir_y, FALL_BACK_DISTANCE), 0, h),
 	])
+
+
+## The row of the nearest active enemy squad the squad's player sees (centre
+## to centre), or -1: the threat a fall back runs from. Pure; the relation
+## read model (SquadRelation) asks the same question.
+static func nearest_visible_enemy(state: BattleState, row: int) -> int:
+	var sq := state.squads
+	var me := sq.player[row]
+	var best := -1
+	var best_d := 1 << 62
+	for r in sq.count():
+		if sq.player[r] == me or not sq.is_active(r) or sq.seen_by[r] & BattleSquads.bit(me) == 0:
+			continue
+		var d := Fixed.distance(sq.cx[row], sq.cy[row], sq.cx[r], sq.cy[r])
+		if d < best_d:
+			best_d = d
+			best = r
+	return best
 
 
 static func _own_edge_is_west(state: BattleState, player: int) -> bool:

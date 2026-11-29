@@ -3,7 +3,8 @@
 Godot_v4.6-stable_win64.exe
 Godot_*.exe
 *.translation
-export_presets.cfg
+# The locale table is registered in project.godot, so a checkout needs its compiled form without an import pass.
+!locales/en.en.translation
 # *.uid and *.import are committed on purpose (Godot 4 guidance): they hold the stable resource IDs that
 # scenes and scripts reference (Dialogic preloads by uid://), so a fresh checkout or worktree needs them.
 
@@ -44,3 +45,10 @@ simple-war.code-workspace
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Generated per checkout and left untracked on main (sw-8dzf); tracking it breaks the autopilot fast-forward (sw-bafi.9).
+tests/sim/test_archetype_behaviours.gd.uid
+tests/sim/test_battle_placed.gd.uid
+
+# Visual captures and golden sets (sw-tho3.13): generated per machine (U1 OQ5), never committed.
+data/visual/

@@ -129,3 +129,40 @@ func test_label_and_tooltip() -> void:
 	assert_eq(l._tip._value.text, "▲ (7.5 HP)", "never colour alone")
 	l._on_unhover("term:term_bad_hit")
 	assert_false(l._tip.visible)
+
+
+func test_tooltip_stays_inside_the_window() -> void:
+	# sw-dqj: near the right and bottom edges the tip flips left or above and
+	# is clamped, so its laid-out rect never leaves the window.
+	var g := _g()
+	var l := GlossaryLabel.new()
+	l.glossary = g
+	l.context = {"inspection": {"units": [{"stats": [{"stat": "unit.hp", "value": 15 * ONE, "base": 10 * ONE}]}]}}
+	add_child_autofree(l)
+	l.set_linked("Mind the Bad Hit.")
+	l._on_hover("term:term_bad_hit")
+	var win := l.get_viewport_rect()
+	var cursors := [
+		win.end - Vector2(4, 4),
+		Vector2(win.end.x - 4, win.position.y + 4),
+		Vector2(win.position.x + 4, win.end.y - 4),
+		win.position + Vector2(4, 4),
+		win.end + Vector2(50, 50),
+	]
+	for cursor: Vector2 in cursors:
+		l._place_tip(cursor)
+		await get_tree().process_frame
+		l._place_tip(cursor)
+		var r := Rect2(l._tip.global_position, l._tip.size)
+		assert_true(r.position.x >= win.position.x and r.position.y >= win.position.y,
+			"top-left inside for cursor %s" % cursor)
+		assert_true(r.end.x <= win.end.x and r.end.y <= win.end.y,
+			"bottom-right inside for cursor %s: %s in %s" % [cursor, r, win])
+	# Away from the edges the tip keeps the cursor offset.
+	var mid := win.position + win.size * 0.5
+	l._place_tip(mid)
+	assert_eq(l._tip.global_position, mid + Vector2(14, 18))
+	# Near the bottom-right corner it flips to the cursor's left and above.
+	l._place_tip(win.end - Vector2(4, 4))
+	assert_lt(l._tip.global_position.x, win.end.x - 4, "flipped left of the cursor")
+	assert_lt(l._tip.global_position.y, win.end.y - 4, "flipped above the cursor")

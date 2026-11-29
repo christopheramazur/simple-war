@@ -26,7 +26,8 @@ extends Control
 ## turn is played out over that long (commanders and convoys walk their hexes,
 ## battles replay tick by tick) before the next Planning is shown. Space or
 ## Esc skips it; a left click inspects the squad under it (its card shows)
-## and no click issues orders. The game itself has already resolved: playback
+## and selects it as Planning does (sw-bafi.2), but no click or key issues
+## orders ("Orders open in Planning"). The game itself has already resolved: playback
 ## only delays what is drawn.
 ##
 ## Planning in the focused battle (sw-ip8.3, GDD 01 Input and UI, 02 §2.2):
@@ -89,6 +90,9 @@ var replay: MatchReplay
 ## Replay: play the next turn as soon as one has been shown.
 var auto_play: bool = false
 var _end_button: Button
+## Replay: the side watched before the all-seeing view (player 0).
+var _watched: int = 1
+var _turn_slider: HSlider
 ## Write a match log (MatchLog) for sessions this room makes from a map.
 @export var record_match: bool = true
 var match_log: MatchLog
@@ -106,6 +110,9 @@ var _menu: VBoxContainer
 var _cmds: VBoxContainer
 var _hud: Label
 var _dirty: bool = false
+## Observations shared by the panels of one refresh (state cannot change inside it).
+var _obs_cache: Dictionary = {}
+var _caching: bool = false
 ## Engagement ID -> BattlePlanner, and -> its latest forecast.
 var planners: Dictionary = {}
 var _forecasts: Dictionary = {}
@@ -121,6 +128,7 @@ var _reacted: Dictionary = {}
 var _turn_seen: int = -1
 var _attack_armed: bool = false
 var _planning_input: PlanningInput
+var _gamepad_cursor: GamepadCursor
 var _radial: ReactionRadial
 var _radial_opp: Dictionary = {}
 var _orders_box: VBoxContainer
@@ -133,6 +141,9 @@ var _banner_text: Label
 ## Messages from triggers, newest last: [translated text].
 var messages: PackedStringArray = PackedStringArray()
 var _log_turn: int = -1
+## Dialogues a trigger started and not yet played (sw-62i): dialogue IDs.
+var _dialogues: PackedStringArray = PackedStringArray()
+var _dialogue_panel: DialoguePanel
 ## The left column shown in a battle: scores and the squad card.
 ## Where the panels are (data/ui/layouts/war_room.json).
 var layout: UiLayout
@@ -152,7 +163,10 @@ var _play: Dictionary = {}
 var _play_card_frame: int = -1
 ## The screen's windows (sw-ijp.2): modals, the playback blocker, the hover card.
 var ui: UiRoot
-var _blocker: UiWindow
+var _blocker: PlaybackBlocker
+## The side column's scrolling list (commanders, the commander panel, battles):
+## open during overworld playback (sw-bafi.9).
+var _side_scroll: Control
 ## What the player knows about the hex under the cursor.
 var _hover_card: PanelContainer
 var _hover_win: UiWindow
@@ -198,7 +212,7 @@ func _ready() -> void:
 	contexts = ViewContexts.new(player)
 	contexts.changed.connect(_queue_refresh)
 	contexts.camera_changed.connect(_on_camera_changed)
-	contexts.sync(session.observe(player))
+	contexts.sync(_obs())
 	match demo_view:
 		"battle":
 			contexts.tab_in()
@@ -214,7 +228,7 @@ func _ready() -> void:
 				pl.select(pl.own_squads())
 				pl.move_to(pl.selection_centre() + Vector2(35, 8), true)
 		"move":  # the overworld with a free commander selected: its reach
-			for cmd: Dictionary in session.observe(player).get("commanders", []):
+			for cmd: Dictionary in _obs().get("commanders", []):
 				if cmd["player"] == player and cmd["engagement"] < 0:
 					contexts.select_commander(cmd["id"])
 					break
@@ -276,14 +290,18 @@ func _build_ui() -> void:
 	_terrain_colors = ContextView.feature_colors(session.templates)
 	_main = ContextView.new()
 	_main.terrain_colors = _terrain_colors
+	_main.feature_info = ContextView.hex_feature_info(session.templates)
 	_main.art = ArtSet.core()
 	_main.commander_ids = session.rules.commander_ids
 	_main.hex_clicked.connect(_on_hex_clicked)
 	_main.battle_pressed.connect(_on_battle_pressed)
 	_main.battle_box.connect(_on_battle_box)
+	_main.deploy_dragged.connect(_on_deploy_dragged)
+	_main.deploy_faced.connect(_on_deploy_faced)
 	_main.zoomed.connect(func(f: float) -> void: contexts.zoom_by(f))
 	_main.battle_camera.connect(func(z: float, c: Vector2) -> void: contexts.set_battle_camera(z, c))
 	_main.hex_hovered.connect(_on_hex_hovered)
+	_main.feature_hovered.connect(func(fid: int) -> void: _commander_box.set_hover_feature(fid))
 	_main.squad_hovered.connect(_on_squad_hovered)
 	panels["map"] = _main
 	_pip_layer = Control.new()
@@ -296,7 +314,7 @@ func _build_ui() -> void:
 	_hover_card.minimum_size_changed.connect(_hover_card.reset_size)
 	_hover_win = UiWindow.new()
 	_hover_win.layer = UiWindow.Layer.HUD
-	_hover_win.contexts = PackedStringArray(["overworld"])
+	_hover_win.contexts = PackedStringArray(["overworld", "playback"])
 	_hover_win.wanted = false
 	_hover_win.add_child(_hover_card)
 	_radial = ReactionRadial.new()
@@ -306,6 +324,10 @@ func _build_ui() -> void:
 	_planning_input = PlanningInput.new()
 	_planning_input.command.connect(_on_command)
 	add_child(_planning_input)
+	# Pad cursor (sw-wut): drives the same pointer path as the mouse, so it
+	# goes last to draw over the panels.
+	_gamepad_cursor = GamepadCursor.new()
+	add_child(_gamepad_cursor)
 	_hud = UiTheme.label("", "HudLabel", true)
 	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panels["hud"] = _hud
@@ -324,6 +346,10 @@ func _build_ui() -> void:
 	_commander_box.rally_requested.connect(rally)
 	_commander_box.supply_line_requested.connect(supply_line)
 	_commander_box.activity_requested.connect(set_activity)
+	_commander_box.feature_selected.connect(select_feature)
+	_commander_box.owner_action_requested.connect(owner_action)
+	_commander_box.owner_buy_cancel_requested.connect(cancel_owner_buy)
+	_commander_box.feature_hovered.connect(func(fid: int) -> void: _main.set_hover_feature(fid))
 	panels["commander"] = _commander_box
 	_orders_box = VBoxContainer.new()
 	panels["orders"] = _orders_box
@@ -376,6 +402,33 @@ func _build_ui() -> void:
 		side_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		side_pick.pressed.connect(view_next_player)
 		watch.add_child(side_pick)
+		var all_seeing := Button.new()
+		all_seeing.name = "AllSeeing"
+		all_seeing.text = "No fog"
+		all_seeing.tooltip_text = "See everything, as no player does"
+		all_seeing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		all_seeing.pressed.connect(toggle_all_seeing)
+		watch.add_child(all_seeing)
+		var back := Button.new()
+		back.name = "StepBack"
+		back.text = "Back a turn"
+		back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		back.pressed.connect(step_back)
+		watch.add_child(back)
+		var slider := HSlider.new()
+		slider.name = "TurnSlider"
+		slider.min_value = 1
+		slider.max_value = replay.turns() + 1
+		slider.step = 1
+		slider.value = 1
+		slider.custom_minimum_size = Vector2(120, 0)
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.tooltip_text = "Jump to the start of a turn"
+		slider.value_changed.connect(func(v: float) -> void:
+			if int(v) != session.turns_resolved() + 1:
+				go_to_turn(int(v)))
+		_turn_slider = slider
+		watch.add_child(slider)
 		panels["replay_controls"] = watch
 	var tools := HBoxContainer.new()
 	var controls := Button.new()
@@ -397,8 +450,13 @@ func _build_ui() -> void:
 	save.text = "Save"
 	save.tooltip_text = "Save the game as it is now. Load it from the main menu."
 	save.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	save.pressed.connect(save_game)
+	var save_name := LineEdit.new()
+	save_name.name = "SaveName"
+	save_name.placeholder_text = "Save name (optional)"
+	save_name.editable = replay == null
+	save.pressed.connect(func() -> void: save_game(save_name.text))
 	save.disabled = replay != null
+	tools.add_child(save_name)
 	tools.add_child(save)
 	panels["tools"] = tools
 	panels["main_menu"] = null
@@ -409,19 +467,69 @@ func _build_ui() -> void:
 		panels["main_menu"] = back
 	layout = UiLayout.build(UiLayout.spec("war_room", panels.keys()), panels, self, use_settings)
 	var stage: Control = layout.regions.get("stage", self)
+	_dialogue_panel = DialoguePanel.new()
+	_dialogue_panel.visible = false
+	_dialogue_panel.z_index = 100
+	_dialogue_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_dialogue_panel.picked.connect(_on_dialogue_picked)
+	_dialogue_panel.closed.connect(_next_dialogue)
+	add_child(_dialogue_panel)
 	ui = UiRoot.new()  # its own, last, so it draws and hears keys first
 	add_child(ui)
 	ui.open(_hover_win, stage)
-	# While a turn plays out, the blocker keeps clicks from the panels (no
-	# orders mid-turn); a left click in a battle inspects the squad under it
-	# instead of skipping (sw-ll4.27.4). Space and Esc still skip.
-	_blocker = UiWindow.new()
+	# While a turn plays out, the blocker keeps input from the side panels (no
+	# orders mid-turn). Over a battle the stage is left to the view: a left
+	# click inspects the squad under it, the wheel zooms and middle-drag pans
+	# (sw-bafi.1). Space and Esc still skip.
+	_side_scroll = _commander_box
+	while _side_scroll != null and not _side_scroll is ScrollContainer:
+		_side_scroll = _side_scroll.get_parent() as Control
+	_blocker = PlaybackBlocker.new()
 	_blocker.layer = UiWindow.Layer.BLOCKER
 	_blocker.contexts = PackedStringArray(["playback"])
 	_blocker.mouse_filter = Control.MOUSE_FILTER_STOP
-	_blocker.gui_input.connect(_on_playback_clicked)
 	ui.open(_blocker)
 	_sync_ui_context()
+
+
+## The dialogue on screen, "" when none.
+func current_dialogue() -> String:
+	return _dialogues[0] if _dialogue_panel != null and _dialogue_panel.visible and not _dialogues.is_empty() else ""
+
+
+## Queues a started dialogue and shows it if none is open.
+func queue_dialogue(id: String) -> void:
+	if replay != null or session.locked or id in _dialogues or session.state.dialogues.get(id, "") == Dialogue.END:
+		return
+	_dialogues.append(id)
+	if _dialogues.size() == 1:
+		_show_dialogue()
+
+
+func _show_dialogue() -> void:
+	if _dialogues.is_empty():
+		return
+	var err := session.dialogue_begin(player, _dialogues[0])
+	if not err.is_empty():
+		_note(err)
+		_dialogues.remove_at(0)
+		_show_dialogue()
+		return
+	_dialogue_panel.show_view(session.dialogue_view(_dialogues[0]))
+
+
+func _on_dialogue_picked(choice: int) -> void:
+	var id := _dialogues[0]
+	var err := session.dialogue_pick(player, id, choice)
+	if not err.is_empty():
+		_note(err)
+	_dialogue_panel.show_view(session.dialogue_view(id))
+
+
+func _next_dialogue() -> void:
+	if not _dialogues.is_empty():
+		_dialogues.remove_at(0)
+	_show_dialogue()
 
 
 ## Opens or closes the controls list.
@@ -437,6 +545,18 @@ func _sync_ui_context() -> void:
 	var view := &"overworld" if contexts.focus == ViewContexts.OVERWORLD else &"battle"
 	layout.set_view(view)
 	ui.context = &"playback" if not _play.is_empty() else view
+	# A battle's stage stays open during playback (inspect, zoom, pan;
+	# sw-bafi.1). On the overworld the side panels' lists open too, so the
+	# commanders, hexes and battles can be inspected: every planning control
+	# in them is disabled with the reason (sw-bafi.9). The footer stays covered.
+	if _blocker != null:
+		var open: Array[Control] = []
+		var stage: Control = layout.regions.get("stage")
+		if stage != null:
+			open.append(stage)
+		if contexts.focus == ViewContexts.OVERWORLD and _side_scroll != null:
+			open.append(_side_scroll)
+		_blocker.uncovered = open
 
 
 func _clear(parent: Node) -> void:
@@ -464,10 +584,85 @@ func _queue_refresh() -> void:
 		_refresh.call_deferred()
 
 
+var _log_key := 0  ## hash of the events shown, so the log rebuilds only when it changes
+
+
 func _refresh() -> void:
 	PerfRecorder.begin(&"ui_refresh")
+	_obs_cache = {}
+	_caching = true
 	_refresh_inner()
+	_caching = false
+	_obs_cache = {}
 	PerfRecorder.end(&"ui_refresh")
+
+
+## session.observe(player), computed once per refresh (read-only for callers).
+func _obs() -> Dictionary:
+	if not _caching:
+		return session.observe(player)
+	if not _obs_cache.has(-2):
+		_obs_cache[-2] = session.observe(player)
+	return _obs_cache[-2]
+
+
+## session.observe_battle(player, eid), computed once per refresh.
+func _obs_battle(eid: int) -> Dictionary:
+	if not _caching:
+		return _read_battle(eid)
+	if not _obs_cache.has(eid):
+		_obs_cache[eid] = _read_battle(eid)
+	return _obs_cache[eid]
+
+
+## The battle as this player sees it: observe_battle with, in Planning, the
+## squads of its arriving at the next Reveal merged in (_merge_arrival); a
+## joining side, with no battle observation yet, sees only those.
+func _read_battle(eid: int) -> Dictionary:
+	return _merge_arrival(eid, session.observe_battle(player, eid))
+
+
+## Adds this player's arrivals in Planning (sw-bafi.18 joiners, sw-bafi.19
+## reinforcements of a side already fighting) to a battle observation: the
+## squads of session.arrival as own squads at their shown places, marked
+## "arriving", under display IDs (ARRIVAL_BASE + overworld ID, so they never
+## meet a battle squad's ID), and the area as "arrival_area". The planner
+## places them like deployment; _on_deploy maps the IDs back for
+## submit_arrival. A joiner's view (no observation) is built from the arrival
+## alone and marked "arrival", so it sends no orders. `obs` unchanged when
+## nothing of this player's arrives there in Planning.
+func _merge_arrival(eid: int, obs: Dictionary) -> Dictionary:
+	if session.clock.phase != PulseClock.Phase.PLANNING:
+		return obs
+	var a := session.arrival(player, eid)
+	var r := _battle_rules(eid)
+	if a.is_empty() or r == null:
+		return obs
+	var squads := []
+	for q: Dictionary in a["squads"]:
+		var st := int(q["tmpl"])
+		var size: int = r.sq_members[st].size()
+		squads.append({"id": ARRIVAL_BASE + int(q["squad"]), "player": player, "template": r.squad_ids[st],
+			"name": r.sq_names[st], "size": size, "alive": size, "destroyed": false, "withdrawn": false,
+			"abilities": [], "x": q["x"], "y": q["y"], "facing": q["facing"], "placed": q["placed"], "arriving": true})
+	var out := obs.duplicate()
+	if obs.is_empty():
+		out = {"engagement": eid, "player": player, "phase": session.phase_name(), "arrival": true,
+			"width": r.width, "height": r.height, "deploying": false, "areas": [], "squads": [], "units": []}
+	out["squads"] = (out.get("squads", []) as Array) + squads
+	out["arrival_area"] = a["area"]
+	return out
+
+
+## Arrival placements from the planner (display IDs) for submit_arrival
+## (overworld IDs).
+static func _arrival_placements(placements: Array) -> Array:
+	var out := []
+	for d: Dictionary in placements:
+		var e := d.duplicate()
+		e["squad"] = int(d["squad"]) - ARRIVAL_BASE
+		out.append(e)
+	return out
 
 
 func _refresh_inner() -> void:
@@ -485,6 +680,7 @@ func _refresh_inner() -> void:
 		_radial.hide()
 	_sync_ui_context()
 	if not _play.is_empty():
+		_refresh_playback_side()
 		_show_play()
 		return
 	_show_main()
@@ -493,11 +689,27 @@ func _refresh_inner() -> void:
 	_refresh_commanders()
 	_refresh_orders()
 	_refresh_reactions()
-	_commander_box.show_selection(session, player, _own_selected(), contexts.selected_plot, _own_detachment())
+	_commander_box.locked_reason = ""
+	_commander_box.show_selection(session, player, _own_selected(), contexts.selected_plot, _own_detachment(), contexts.selected_feature)
 	_refresh_log()
 	_refresh_phase_banner()
 	_refresh_battle_panel()
 	_refresh_hud()
+
+
+## Overworld playback leaves the side lists open (sw-bafi.9): they show the
+## selection as it is now, to inspect, with every planning control disabled
+## and the reason on it. The event log waits for the end of the playback. A
+## battle's playback keeps the side panels covered and as they were (C1).
+func _refresh_playback_side() -> void:
+	if contexts.focus != ViewContexts.OVERWORLD:
+		return
+	_refresh_menu()
+	_refresh_commanders()
+	_refresh_orders()
+	_refresh_reactions()
+	_commander_box.locked_reason = PLANNING_ONLY_NOTE
+	_commander_box.show_selection(session, player, _own_selected(), contexts.selected_plot, _own_detachment(), contexts.selected_feature)
 
 
 ## The battle camera moved: only the main view redraws.
@@ -515,20 +727,25 @@ func _show_main() -> void:
 	if contexts.focus == ViewContexts.OVERWORLD:
 		var extra := _overworld_extra()
 		extra["summaries"] = _battle_summaries()
-		_main.show_overworld(session.observe(player), session.rules.feature_ids, contexts, extra)
+		_main.show_overworld(_obs(), session.rules.feature_ids, contexts, extra)
 		return
-	var obs := session.observe_battle(player, contexts.focus)
+	var obs := _obs_battle(contexts.focus)
 	var pl := planner(contexts.focus)
 	pl.sync(obs)
 	_main.title = battle_name(contexts.focus)
 	var fc: Dictionary = _forecasts.get(contexts.focus, {})
-	_main.show_battle(obs, {"selected": pl.selection, "drafts": pl.drafts, "ghosts": fc.get("ghosts", {}),
+	var deploy := _deploy_overlay(pl)
+	if not deploy.is_empty():
+		obs = pl.deploy_view(obs)
+	_main.show_battle(obs, {"deploy": deploy, "selected": pl.selection, "drafts": pl.drafts, "ghosts": fc.get("ghosts", {}),
 		"contacts": fc.get("contacts", []), "reactable": _reactable(contexts.focus), "inspected": _inspected,
 		"triggers": _triggers(contexts.focus), "telegraphs": session.telegraphs(player, contexts.focus), "terrain": _battle_rules(contexts.focus), "pending": _pending.has(contexts.focus)})
 
 
 ## The status line and what the mouse and keys do right now.
 func _refresh_hud() -> void:
+	if _turn_slider != null:
+		_turn_slider.set_value_no_signal(session.turns_resolved() + 1)
 	var where := "Overworld" if contexts.focus == ViewContexts.OVERWORLD else battle_name(contexts.focus)
 	var status := "%s  ·  %s  ·  turn %d" % [where, session.phase_name().capitalize(), session.turns_resolved() + 1]
 	if contexts.followed >= 0:
@@ -540,9 +757,48 @@ func _refresh_hud() -> void:
 
 ## Watches as another player: that player's fog, battles and armies.
 func view_as(p: int) -> void:
-	if not session.players().has(p) or p == player:
+	if (p != 0 or replay == null) and not session.players().has(p) or p == player:
 		return
 	player = p
+	_reset_view()
+
+
+## Replay: the all-seeing view (player 0, no fog) on and off; off goes back
+## to the player watched before.
+func toggle_all_seeing() -> void:
+	if replay == null:
+		return
+	if player == 0:
+		view_as(_watched if session.players().has(_watched) else int(session.players()[0]))
+	else:
+		_watched = player
+		view_as(0)
+
+
+## Replay: goes to the start of turn `n` (1 = the beginning), going back by
+## running the recording again from the start.
+func go_to_turn(n: int) -> void:
+	if replay == null:
+		return
+	if not _play.is_empty():
+		skip_playback()
+	var replaced := replay.seek(n - 1)
+	if replaced:
+		session = replay.session
+		driver.session = session
+		driver.stats = {"turns": 0, "battles": 0, "players": {}}
+		_results_shown = false
+	_turn_seen = session.turns_resolved()
+	auto_play = false
+	_hud_note = ""
+	_reset_view()
+
+
+func step_back() -> void:
+	go_to_turn(session.turns_resolved())
+
+
+func _reset_view() -> void:
 	if contexts.changed.is_connected(_queue_refresh):
 		contexts.changed.disconnect(_queue_refresh)
 		contexts.camera_changed.disconnect(_on_camera_changed)
@@ -556,7 +812,7 @@ func view_as(p: int) -> void:
 	messages = PackedStringArray()
 	if _alerts != null:
 		_alerts.dismiss_all()
-	contexts.sync(session.observe(player))
+	contexts.sync(_obs())
 	_queue_refresh()
 
 
@@ -569,11 +825,13 @@ func view_next_player() -> void:
 ## What the mouse and keys do in the present context, in one line.
 func hints() -> String:
 	if not _play.is_empty():
+		if contexts.focus == ViewContexts.OVERWORLD:
+			return "Turn %d is playing out.  Space or Esc: skip to the end  ·  click a commander or a hex: inspect it  ·  wheel: zoom  ·  routes and orders: %s" % [int(_play["turn"]), PLANNING_ONLY_NOTE]
 		return "Turn %d is playing out.  Space or Esc: skip to the end  ·  click a squad: its card" % int(_play["turn"])
 	if replay != null:
 		var where := "the recording has ended" if replay.at_end() else "turn %d of %d" % [session.turns_resolved() + 1, replay.turns()]
 		var odd := "" if replay.diverged_turn < 0 else "  ·  WARNING: turn %d did not match the recording" % replay.diverged_turn
-		return "Replay, watching as player %d (%s)%s  ·  Space: next turn  ·  V: the other side  ·  Tab: go to a battle  ·  click a squad, a commander or a hex to inspect it" % [player, where, odd]
+		return "Replay, watching %s (%s)%s  ·  Space: next turn  ·  V: the other side  ·  Tab: go to a battle  ·  click a squad, a commander or a hex to inspect it" % ["with no fog" if player == 0 else "as player %d" % player, where, odd]
 	if not _target.is_empty():
 		return "Click the hex or one of your commanders to send %s there.  Right click or Esc: cancel" % _target["what"]
 	if contexts.focus == ViewContexts.OVERWORLD:
@@ -585,6 +843,15 @@ func hints() -> String:
 	if session.clock.phase == PulseClock.Phase.REACTION:
 		return "Reaction window: click a marked squad to react  ·  Space: play the turn"
 	var pl := _focused_planner()
+	if deploying_now(pl) and not pl.deploying and not _attack_armed:
+		if pl.selection.is_empty():
+			return ARRIVAL_HINT
+		if not pl.selection.filter(pl.can_place).is_empty():
+			return "Arrival: drag a selected arriving squad to place the group (offsets kept)  ·  Drag the knob or E / Shift+E: turn (8 directions)  ·  Arrows or left stick: nudge  ·  Arriving squads take orders after the Reveal  ·  Space: end turn"
+	elif deploying_now(pl) and not _attack_armed:
+		if pl.selection.is_empty():
+			return "Deployment: drag one of your squads inside your lit area to place it  ·  Left click or drag a box: select squads  ·  Turn-1 orders work as in Planning  ·  Space: end turn (squads you leave keep their automatic places)"
+		return "Deployment: drag a selected squad to place the group (offsets kept)  ·  Drag the knob or E / Shift+E: turn (8 directions)  ·  Arrows or left stick: nudge  ·  Right click: turn-1 move  ·  Space: end turn"
 	if _attack_armed:
 		return "ATTACK-MOVE: right click where to go; the squads fight what they meet"
 	if pl != null and not pl.selection.is_empty():
@@ -621,7 +888,7 @@ func _overworld_extra() -> Dictionary:
 		var path := session.path(player, cid, _hover_plot, via)
 		var costs := 0
 		var known: Dictionary = reach["reach"]
-		var obs_costs := session.observe(player)
+		var obs_costs := _obs()
 		for p in path:
 			costs += _step_cost(p, known, obs_costs)
 		out["preview"] = path
@@ -638,7 +905,7 @@ func _step_cost(p: int, _known: Dictionary, _obs: Dictionary) -> int:
 
 ## The selected commander's planned route.
 func _route_of(cid: int) -> PackedInt64Array:
-	return (session.observe(player).get("routes", {}) as Dictionary).get(cid, PackedInt64Array())
+	return (_obs().get("routes", {}) as Dictionary).get(cid, PackedInt64Array())
 
 
 func _on_hex_hovered(p: int) -> void:
@@ -668,7 +935,15 @@ func _refresh_battle_panel() -> void:
 			if r == null:
 				r = rec["rules"]
 	var ctx := {"rules": r, "weapon_names": _weapon_names(r), "glossary": glossary}
-	_battle_box.show_battle(battle_name(eid), session.observe_battle(player, eid), squad, insp, player,
+	var bobs := _obs_battle(eid)
+	if id >= 0 and _play.is_empty() and int(squad.get("player", -1)) == player:
+		for p: int in (bobs.get("scores", {}) as Dictionary):
+			if p != player:  # what an opponent that can see this squad is shown (E2Q12)
+				var theirs := session.inspect_battle(p, eid, id)
+				if not theirs.is_empty():
+					ctx["opponent_insp"] = theirs
+				break
+	_battle_box.show_battle(battle_name(eid), bobs, squad, insp, player,
 		r.tps if r != null else 10, false, ctx)
 
 
@@ -683,10 +958,14 @@ func _weapon_names(r: BattleRules) -> Dictionary:
 	return out
 
 
+## The squad under the cursor changed: its card shows (planning, and during
+## playback too, where the card is for the shown moment). The view emits only
+## on a change; a repeat of the same id is ignored (sw-bafi.1).
 func _on_squad_hovered(id: int) -> void:
+	if id == _hovered:
+		return
 	_hovered = id
-	if _play.is_empty():
-		_refresh_battle_panel()
+	_refresh_battle_panel()
 
 
 ## The card for the hex under the cursor: what the player knows is there
@@ -697,7 +976,9 @@ func _refresh_hover_card() -> void:
 	if ui == null:
 		return
 	_sync_ui_context()
-	var info := session.inspect_plot(player, _hover_plot) if _hover_plot >= 0 and ui.context == &"overworld" else {}
+	# Overworld playback too: the hex shows what the player knows now (sw-bafi.9).
+	var over := ui.context == &"overworld" or (ui.context == &"playback" and contexts.focus == ViewContexts.OVERWORLD)
+	var info := session.inspect_plot(player, _hover_plot) if _hover_plot >= 0 and over else {}
 	_hover_win.wanted = bool(info.get("known", false))
 	if not _hover_win.wanted:
 		return
@@ -713,7 +994,7 @@ func card_squad() -> int:
 	if eid == ViewContexts.OVERWORLD:
 		return -1
 	var known := {}
-	for sq: Dictionary in session.observe_battle(player, eid).get("squads", []):
+	for sq: Dictionary in _obs_battle(eid).get("squads", []):
 		if not (sq.get("destroyed", false) or sq.get("withdrawn", false)):
 			known[sq["id"]] = true
 	var pl := planner(eid)
@@ -733,6 +1014,10 @@ func _battle_rules(eid: int) -> BattleRules:
 ## can't do (sw-ip8.7).
 func _refresh_phase_banner() -> void:
 	var ph := session.clock.phase
+	if session.state.outcome.is_empty() and deploying_now(_focused_planner()):
+		_phase_banner.visible = true
+		_phase_text.text = DEPLOY_BANNER if _focused_planner().deploying else ARRIVAL_BANNER
+		return
 	_phase_banner.visible = ph == PulseClock.Phase.REACTION and session.state.outcome.is_empty()
 	if _phase_banner.visible:
 		_phase_text.text = "Reaction window: moves are locked. React to the marked contacts (Halt · Fall back · Retarget) or press Space to play the turn. Moves you draw now are queued and sent in the next Planning phase."
@@ -755,7 +1040,7 @@ func _refresh_pips() -> void:
 		_pip_layer.add_child(pip)
 		var sum := session.battle_summary(player, eid)
 		pip.view.title = battle_name(eid) + ("" if sum.is_empty() else " · " + EventText.battle_summary(sum))
-		pip.view.show_battle(session.observe_battle(player, eid), {"terrain": _battle_rules(eid)})
+		pip.view.show_battle(_obs_battle(eid), {"terrain": _battle_rules(eid)})
 
 
 func _refresh_menu() -> void:
@@ -810,7 +1095,7 @@ func _battle_summaries() -> Dictionary:
 
 func _refresh_commanders() -> void:
 	_clear(_cmds)
-	for cmd: Dictionary in session.observe(player).get("commanders", []):
+	for cmd: Dictionary in _obs().get("commanders", []):
 		if cmd["player"] != player:
 			continue
 		var b := Button.new()
@@ -828,9 +1113,20 @@ func _refresh_commanders() -> void:
 
 # --- input ---------------------------------------------------------------------
 
-func _on_hex_clicked(p: int, button: int, shift: bool = false) -> void:
+## An overworld click on hex p; `feature` is the site picked under the
+## cursor (ContextView.pick_at: -1 when a mover token or open ground is
+## there, so a token wins over a site, and a site over the hex).
+func _on_hex_clicked(p: int, button: int, shift: bool = false, feature: int = -1) -> void:
 	if not _play.is_empty():
-		return  # playback: no orders or selection changes (sw-ll4.27.4)
+		# Playback: a left click selects to inspect (the panels show it with
+		# their actions disabled); a right click would plan, so it is refused
+		# with the reason (sw-bafi.9 U1 C8).
+		_target = {}
+		if button == MOUSE_BUTTON_LEFT and p >= 0:
+			_select_at(p, feature)
+		elif button == MOUSE_BUTTON_RIGHT:
+			_refused_in_playback()
+		return
 	if not _target.is_empty():
 		if p >= 0 and button == MOUSE_BUTTON_LEFT:
 			send_to(p)
@@ -840,6 +1136,12 @@ func _on_hex_clicked(p: int, button: int, shift: bool = false) -> void:
 		return
 	if button == MOUSE_BUTTON_RIGHT and _own_detachment() >= 0:
 		_steer(p, shift)
+		return
+	if button == MOUSE_BUTTON_RIGHT and _rally_feature() >= 0:
+		if p >= 0:
+			set_rally_point(p)
+		else:
+			contexts.deselect_all()
 		return
 	if button == MOUSE_BUTTON_RIGHT:
 		var cid := _own_selected()
@@ -851,11 +1153,18 @@ func _on_hex_clicked(p: int, button: int, shift: bool = false) -> void:
 		else:
 			contexts.deselect_all()
 		return
-	if p < 0:
+	if p >= 0:
+		_select_at(p, feature)
+
+
+## A left click on hex p: the site picked under the cursor (sw-63wt.7);
+## else a commander; clicking its hex again selects the garrison or convoy
+## there (sw-kys.8); else the hex.
+func _select_at(p: int, feature: int = -1) -> void:
+	var obs := _obs()
+	if feature >= 0:
+		contexts.select_feature(feature, p, obs)
 		return
-	# A commander first; clicking its hex again selects the garrison or
-	# convoy there (sw-kys.8).
-	var obs := session.observe(player)
 	var det := -1
 	for d: Dictionary in obs.get("detachments", []):
 		if int(d["plot"]) == p and int(d["player"]) == player and int(d["engagement"]) < 0 and int(d["id"]) != contexts.selected_detachment:
@@ -872,6 +1181,35 @@ func _on_hex_clicked(p: int, button: int, shift: bool = false) -> void:
 		contexts.select_detachment(det)
 		return
 	contexts.select_hex(p)
+
+
+## Selects a site on plot p (its panel row, or a click on the map; U1Q23).
+## Remembered and enemy sites are selectable to inspect.
+func select_feature(fid: int, p: int) -> void:
+	contexts.select_feature(fid, p, _obs())
+
+
+## The selected feature if it is one of the player's producing sites (it
+## has a rally point a right click sets), else -1.
+func _rally_feature() -> int:
+	var fid := contexts.selected_feature
+	if fid < 0 or not (_obs().get("production", {}) as Dictionary).has(fid):
+		return -1
+	return fid
+
+
+## Right click with a producing own site selected (U1Q23): its output goes
+## to hex p, or to the player's commander standing there. "" or why not.
+func set_rally_point(p: int) -> String:
+	if _refused_in_playback():
+		return PLANNING_ONLY_NOTE
+	var fid := _rally_feature()
+	if fid < 0:
+		return "no producing site selected"
+	var row := session.state.features.row_of(fid)
+	var name := session.rules.hf_names[session.state.features.tmpl[row]] if row >= 0 else "site"
+	_target = {"kind": "line", "id": fid, "what": "what the %s makes" % name}
+	return send_to(p)
 
 
 ## The selected detachment if it is the player's own and not fighting, else -1.
@@ -895,7 +1233,7 @@ func _steer(p: int, shift: bool) -> String:
 	if p == here and not shift:
 		return halt_detachment()
 	if not shift:
-		for cmd: Dictionary in session.observe(player).get("commanders", []):
+		for cmd: Dictionary in _obs().get("commanders", []):
 			if cmd["plot"] == p and cmd["player"] == player:
 				rally(did, -1, int(cmd["id"]), "convoy %d" % (did & 0xffff))
 				return ""
@@ -906,6 +1244,8 @@ func _steer(p: int, shift: bool) -> String:
 ## turns as it takes). With `append`, the hex is a waypoint after its
 ## route. "" or why not.
 func steer_to(p: int, append: bool = false) -> String:
+	if _refused_in_playback():
+		return PLANNING_ONLY_NOTE
 	var did := _own_detachment()
 	if did < 0:
 		return "no convoy selected"
@@ -921,6 +1261,8 @@ func steer_to(p: int, append: bool = false) -> String:
 
 ## Halts the selected detachment where it is. "" or why not.
 func halt_detachment() -> String:
+	if _refused_in_playback():
+		return PLANNING_ONLY_NOTE
 	var did := _own_detachment()
 	if did < 0:
 		return "no convoy selected"
@@ -931,7 +1273,7 @@ func halt_detachment() -> String:
 
 
 func _convoy_route_of(did: int) -> PackedInt64Array:
-	return (session.observe(player).get("convoy_routes", {}) as Dictionary).get(did, PackedInt64Array())
+	return (_obs().get("convoy_routes", {}) as Dictionary).get(did, PackedInt64Array())
 
 
 # --- planning ------------------------------------------------------------------
@@ -940,10 +1282,23 @@ func _convoy_route_of(did: int) -> PackedInt64Array:
 func planner(eid: int) -> BattlePlanner:
 	if not planners.has(eid):
 		var pl := BattlePlanner.new(player)
-		pl.sync(session.observe_battle(player, eid))
+		pl.rules = _battle_rules(eid)
+		pl.sync(_obs_battle(eid))
 		pl.changed.connect(_on_draft.bind(eid))
+		pl.deploy_changed.connect(_on_deploy.bind(eid))
+		pl.selection_changed.connect(_on_selection.bind(eid))
 		planners[eid] = pl
 	return planners[eid]
+
+
+## The selection changed. In Planning it goes through the drafts as it always
+## has (submit and forecast, which keeps the forecast warm); elsewhere it only
+## redraws, so a selection never queues orders (sw-bafi.2).
+func _on_selection(eid: int) -> void:
+	if _play.is_empty() and session.clock.phase == PulseClock.Phase.PLANNING:
+		_on_draft(eid)
+	else:
+		_queue_refresh()
 
 
 ## Drafts changed: submit them and refresh the forecast. Outside Planning
@@ -951,6 +1306,9 @@ func planner(eid: int) -> BattlePlanner:
 ## when Planning returns (sw-ip8.7).
 func _on_draft(eid: int) -> void:
 	if not session.battles.has(eid):
+		return
+	if _obs_battle(eid).get("arrival", false):
+		_queue_refresh()  # a joiner gives no orders before Reveal, only placements
 		return
 	var orders: Array = planner(eid).orders()
 	if session.clock.phase == PulseClock.Phase.PLANNING:
@@ -963,6 +1321,77 @@ func _on_draft(eid: int) -> void:
 		_hud_note = "moves are locked until Planning: your drawn orders are queued"
 		_note("%s orders drawn in the %s phase (queued for Planning): %s" % [battle_name(eid), session.phase_name(), _orders_text(orders)])
 	_queue_refresh()
+
+
+## Whether the player can place squads in the focused battle now: Planning
+## of a deploying battle with an own area, not watching a replay or playback.
+func deploying_now(pl: BattlePlanner) -> bool:
+	return pl != null and pl.can_deploy() and replay == null and _play.is_empty() 		and session.clock.phase == PulseClock.Phase.PLANNING
+
+
+## The battle view's deployment overlay ({} unless deploying_now).
+func _deploy_overlay(pl: BattlePlanner) -> Dictionary:
+	if not deploying_now(pl):
+		return {}
+	return {"player": player, "areas": pl.areas, "own": pl.placeable(), "snap": pl.snap}
+
+
+## Deployment placements changed: submit them. Battle squads' placements go
+## through submit_battle_deployment while the battle deploys, arriving
+## squads' through submit_arrival (their only ways to the game). The draft
+## stays in the planner either way.
+func _on_deploy(eid: int) -> void:
+	var pl: BattlePlanner = planners.get(eid)
+	if pl == null or not session.battles.has(eid) or session.clock.phase != PulseClock.Phase.PLANNING:
+		return
+	var errs := PackedStringArray()
+	var parts := PackedStringArray()
+	if pl.deploying and pl.area.size != Vector2.ZERO:
+		var placements := pl.deployment()
+		var e := session.submit_battle_deployment(player, eid, placements)
+		errs.append_array(e)
+		parts.append("deployment: %s%s" % [_placements_text(placements), "" if e.is_empty() else " - refused: " + "; ".join(e)])
+	if pl.arrival_area.size != Vector2.ZERO:
+		var placements := _arrival_placements(pl.arrival())
+		var e := session.submit_arrival(player, eid, placements)
+		errs.append_array(e)
+		parts.append("arrival: %s%s" % [_placements_text(placements), "" if e.is_empty() else " - refused: " + "; ".join(e)])
+	if not _obs_battle(eid).get("arrival", false):
+		_forecast(eid, pl.orders())  # the ghosts start from the placed squads (sw-bafi.17)
+	_hud_note = "" if errs.is_empty() else "placement refused: " + "; ".join(errs)
+	_note("%s %s" % [battle_name(eid), "; ".join(parts)])
+	_queue_refresh()
+
+
+func _placements_text(placements: Array) -> String:
+	if placements.is_empty():
+		return "automatic"
+	var parts := PackedStringArray()
+	for d: Dictionary in placements:
+		parts.append("squad %d at (%.0f, %.0f) facing %d°" % [int(d["squad"]) & 0xffff, float(d["x"]) / ContextView.ONE,
+			float(d["y"]) / ContextView.ONE, roundi(float(d["facing"]) / Fixed.ANGLE_FULL * 360.0)])
+	return ", ".join(parts)
+
+
+## A squad (or the selected group) dragged in the battle view while deploying.
+func _on_deploy_dragged(ids: Array, anchor: int, delta: Vector2) -> void:
+	var pl := _focused_planner()
+	if deploying_now(pl):
+		pl.drag(ids, anchor, delta)
+
+
+## The facing handle dragged while deploying.
+func _on_deploy_faced(ids: Array, toward: Vector2) -> void:
+	var pl := _focused_planner()
+	if deploying_now(pl):
+		pl.face(ids, toward)
+
+
+## "Reset to automatic": the focused battle's placements dropped.
+func reset_deployment() -> void:
+	var pl := _focused_planner()
+	if deploying_now(pl):
+		pl.reset_deployment()
 
 
 ## Forecasts a battle's drafts on a worker thread; the ghosts show when it
@@ -1020,6 +1449,7 @@ func wait_forecasts() -> void:
 ## A new turn: forecasts and reactions start over; drafts too, except
 ## those queued while orders were locked.
 func _new_turn() -> void:
+	_obs_cache = {}
 	_turn_seen = session.turns_resolved()
 	for eid: int in planners:
 		if not _pending.has(eid):
@@ -1074,7 +1504,14 @@ func _on_battle_pressed(at: Vector2, button: int, shift: bool, ctrl: bool, alt: 
 		_inspected = hit  # any squad in sight: its card (empty ground closes it)
 		_queue_refresh()
 	if not _play.is_empty():
-		return  # playback: inspection only, no selection or orders (sw-ll4.27.4)
+		# Playback: selection and inspection, never orders (sw-bafi.2). The
+		# card is for the moment shown, so it is built now (sw-bafi.1).
+		if button == MOUSE_BUTTON_LEFT:
+			_playback_click(pl, hit, shift, ctrl)
+		else:
+			_refuse_orders()
+		_refresh_battle_panel()
+		return
 	if session.clock.phase == PulseClock.Phase.REACTION:
 		if button == MOUSE_BUTTON_LEFT and hit >= 0:
 			if pl.own_squads().has(hit):
@@ -1106,8 +1543,57 @@ func _on_battle_pressed(at: Vector2, button: int, shift: bool, ctrl: bool, alt: 
 
 func _on_battle_box(rect: Rect2, add: bool) -> void:
 	var pl := _focused_planner()
-	if pl != null and session.clock.phase == PulseClock.Phase.PLANNING and _play.is_empty():
+	if pl == null:
+		return
+	if not _play.is_empty():
+		# Playback: the squads drawn inside the box (their metres are the
+		# moment's, not the planner's last Planning).
+		pl.select(_main.squads_in(rect), add)
+	elif session.clock.phase == PulseClock.Phase.PLANNING:
 		pl.select_box(rect, add)
+
+
+## A left click on the battlefield during playback selects like Planning does:
+## an own squad (shift adds, ctrl toggles), empty ground clears (sw-bafi.2).
+func _playback_click(pl: BattlePlanner, hit: int, shift: bool, ctrl: bool) -> void:
+	if hit >= 0:
+		if _selectable(pl).has(hit):
+			pl.select([hit], shift, ctrl)
+	elif not shift and not ctrl:
+		pl.deselect()
+
+
+## The own squads a selection may take now. In playback, only those drawn at
+## the moment shown: a squad that died this turn stays in the planner's list
+## until the next Planning (sw-bafi.2).
+func _selectable(pl: BattlePlanner) -> Array[int]:
+	if _play.is_empty():
+		return pl.own_squads()
+	var drawn := _main.drawn_ids()
+	var out: Array[int] = []
+	for id: int in pl.own_squads():
+		if drawn.has(id):
+			out.append(id)
+	return out
+
+
+## An order action during playback is refused, with the reason shown in the
+## status line (sw-bafi.2).
+func _refuse_orders() -> void:
+	_hud_note = ORDERS_LOCKED_NOTE
+	_queue_refresh()
+
+
+## A planning or activity action (route, rally, supply line, battleforce,
+## activity, pick-up, reaction, reinforcement) while a turn plays out: it is
+## refused, with the reason in the status line (sw-bafi.9 U1 C8). True if
+## refused; nothing in the session or the drafts changes.
+func _refused_in_playback() -> bool:
+	if _play.is_empty():
+		return false
+	_hud_note = PLANNING_ONLY_NOTE
+	_queue_refresh()
+	return true
 
 
 ## GUIDE commands (PlanningInput).
@@ -1120,7 +1606,15 @@ func _on_command(name: StringName, arg: int) -> void:
 			contexts.set_bookmark(arg)
 			return
 	var pl := _focused_planner()
-	if pl == null or session.clock.phase != PulseClock.Phase.PLANNING or not _play.is_empty():
+	if pl == null:
+		return
+	if name == &"recall_group":
+		pl.recall_group(arg)  # a selection, not an order: any time (sw-bafi.2)
+		return
+	if not _play.is_empty():
+		_refuse_orders()
+		return
+	if session.clock.phase != PulseClock.Phase.PLANNING:
 		return
 	match name:
 		&"hold", &"fall_back", &"withdraw":
@@ -1132,8 +1626,9 @@ func _on_command(name: StringName, arg: int) -> void:
 			pl.toggle_run()
 		&"abilities":
 			_queue_refresh()
-		&"recall_group":
-			pl.recall_group(arg)
+		&"rotate", &"rotate_back":
+			if deploying_now(pl):
+				pl.rotate(pl.selection, arg)
 		&"assign_group":
 			pl.assign_group(arg)
 		&"add_group":
@@ -1152,29 +1647,43 @@ func reserves_ready(eid: int) -> int:
 ## The reserves of each of the player's commanders in the battle: a button to
 ## send each in, or what stops it (sw-dek).
 func _add_reserves(eid: int) -> void:
+	var panel := UiPanel.build("reserves", reserves_model(eid))
+	panel.action_invoked.connect(_on_panel_action)
+	_orders_box.add_child(panel)
+
+
+## The reserves panel's view model (read-only): per commander a title and a
+## row per squad with its text, whether it is disabled and the ids to send.
+func reserves_model(eid: int) -> Dictionary:
+	var groups := []
 	for g: Dictionary in session.reserves(player, eid):
 		var cid: int = g["commander"]
 		var open: int = g["open"]
-		_orders_box.add_child(_title("%s: reserves (%s)" % [EventText.commander(cid),
-			"battleforce full" if open == 0 else "room for %d more" % open]))
+		var squads := []
 		for q: Dictionary in g["squads"]:
 			var what := "%s  %d/%d" % [EventText.squad_name(session.rules.squad_ids[int(q["tmpl"])]), int(q["alive"]), int(q["size"])]
 			var why := String(q["why"])
-			var b := Button.new()
-			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			b.disabled = q["sent"] or not why.is_empty()
+			var text := "%s: %s" % [what, why]
 			if q["sent"]:
-				b.text = "✓ %s: joins next battle turn" % what
+				text = "✓ %s: joins next battle turn" % what
 			elif why.is_empty():
-				b.text = "Send in %s" % what
-				b.pressed.connect(send_reserve.bind(cid, int(q["squad"])))
-			else:
-				b.text = "%s: %s" % [what, why]
-			_orders_box.add_child(b)
+				text = "Send in %s" % what
+			squads.append({"text": text, "disabled": q["sent"] or not why.is_empty(), "commander": cid, "squad": int(q["squad"])})
+		groups.append({"title": "%s: reserves (%s)" % [EventText.commander(cid),
+			"battleforce full" if open == 0 else "room for %d more" % open], "squads": squads})
+	return {"groups": groups}
+
+
+## Actions by id from data-driven panels.
+func _on_panel_action(action: String, args: Array) -> void:
+	if action == "send_reserve":
+		send_reserve(int(args[0]), int(args[1]))
 
 
 ## Sends a squad from the commander's army into its battle.
 func send_reserve(cid: int, squad: int) -> String:
+	if _refused_in_playback():
+		return PLANNING_ONLY_NOTE
 	var err := session.reinforce(player, cid, squad)
 	_hud_note = err
 	_note("%s: send in squad %d%s" % [EventText.commander(cid), squad & 0xffff, "" if err.is_empty() else " - refused: " + err])
@@ -1188,6 +1697,16 @@ func _refresh_orders() -> void:
 	if pl == null or session.clock.phase != PulseClock.Phase.PLANNING:
 		return
 	_add_reserves(contexts.focus)
+	if deploying_now(pl):
+		var what := "Deployment" if pl.deploying else "Arrival"
+		_orders_box.add_child(_title("%s (%d placed)" % [what, pl.placements.size()]))
+		var reset := Button.new()
+		reset.name = "ResetDeployment"
+		reset.text = "Reset to automatic"
+		reset.tooltip_text = "Put every squad back in its automatic place in your %s area" % what.to_lower()
+		reset.disabled = pl.placements.is_empty()
+		reset.pressed.connect(reset_deployment)
+		_orders_box.add_child(reset)
 	_orders_box.add_child(_title("Orders (%d selected)" % pl.selection.size()))
 	if pl.selection.is_empty():
 		return
@@ -1196,13 +1715,16 @@ func _refresh_orders() -> void:
 			["Withdraw (⇧W)", &"withdraw"], ["Run (R)", &"run"]]:
 		var b := Button.new()
 		b.text = c[0]
+		b.tooltip_text = OrderTips.tip(String(c[1]))
 		b.pressed.connect(_on_command.bind(c[1], 0))
 		row.add_child(b)
 	_orders_box.add_child(row)
 	var menu := pl.ability_menu()
 	if menu.is_empty():
 		return
-	_orders_box.add_child(_title("Abilities (Q)"))
+	var abt := _title("Abilities (Q)")
+	abt.tooltip_text = OrderTips.tip("abilities")
+	_orders_box.add_child(abt)
 	var abl := HFlowContainer.new()
 	for m: Dictionary in menu:
 		var b := Button.new()
@@ -1255,7 +1777,7 @@ func _open_radial(eid: int, squad: int) -> void:
 
 
 func _squad_obs(eid: int, squad: int) -> Dictionary:
-	for sq: Dictionary in session.observe_battle(player, eid).get("squads", []):
+	for sq: Dictionary in _obs_battle(eid).get("squads", []):
 		if sq["id"] == squad:
 			return sq
 	return {}
@@ -1266,7 +1788,7 @@ func _on_reaction_chosen(r: String) -> void:
 
 
 func _react(o: Dictionary, r: String) -> void:
-	if o.is_empty():
+	if o.is_empty() or _refused_in_playback():
 		return
 	var err := session.submit_reaction(player, o["engagement"], o["squad"], r, o["trigger"])
 	if err.is_empty():
@@ -1299,6 +1821,9 @@ func _refresh_reactions() -> void:
 			b.text = "%s %s" % [ReactionRadial.glyph(r), r.capitalize()]
 			b.toggle_mode = true
 			b.button_pressed = r == queued
+			if not _play.is_empty():
+				b.disabled = true
+				b.tooltip_text = PLANNING_ONLY_NOTE
 			b.pressed.connect(_react.bind(o, r))
 			row.add_child(b)
 		line.add_child(row)
@@ -1334,6 +1859,22 @@ func _input(event: InputEvent) -> void:
 ## Arrow keys: how far one press (or key repeat) pans the battle camera.
 const PAN_STEP: float = 60.0
 
+## The phase banner while the focused battle deploys (sw-bafi.12).
+const DEPLOY_BANNER: String = "Deployment: place your squads; the enemy can't see them until Reveal"
+## The banner while only arriving squads can be placed (sw-bafi.19).
+const ARRIVAL_BANNER: String = "Arrival: place your arriving squads in your arrival area; they enter the battle at the Reveal"
+const ARRIVAL_HINT: String = "Arrival: drag an arriving squad inside your lit arrival area to place it  ·  Left click or drag a box: select squads  ·  Space: end turn (squads you leave arrive at their automatic places)"
+## Display IDs of arriving squads in the battle view: this plus the overworld
+## squad ID, above any battle squad ID (_merge_arrival).
+const ARRIVAL_BASE: int = 1 << 48
+
+## The status line's reason when an order is asked for during playback (sw-bafi.2).
+const ORDERS_LOCKED_NOTE: String = "Orders open in Planning"
+
+## The reason on every overworld planning or activity control while a turn
+## plays out (disabled buttons' tooltips, refused actions; sw-bafi.9).
+const PLANNING_ONLY_NOTE: String = "Available in Planning"
+
 ## The war room's GUIDE actions (DefaultKeys.war_room), enabled while it is
 ## in the tree. Name -> GUIDEAction is `keys.actions`.
 var keys: GuideKeys
@@ -1351,6 +1892,11 @@ func _bind_keys() -> void:
 	keys.on(&"next_player", func() -> void: _key_command(_on_next_player_key))
 	keys.on(&"deselect_all", func() -> void: _key_command(contexts.deselect_all))
 	keys.on(&"end_turn", func() -> void: _hotkey_free(_on_end_turn_key))
+	keys.on(&"zoom_in", func() -> void: _key_command(func() -> void: contexts.zoom_by(1.25)))
+	keys.on(&"zoom_out", func() -> void: _key_command(func() -> void: contexts.zoom_by(0.8)))
+	keys.on(&"next_squad", func() -> void: _hotkey_free(_cycle_squad.bind(1)))
+	keys.on(&"previous_squad", func() -> void: _hotkey_free(_cycle_squad.bind(-1)))
+	keys.on(&"inspect_squad", func() -> void: _hotkey_free(_toggle_inspect))
 	keys.enable(self)
 
 
@@ -1388,8 +1934,46 @@ func _focus_first_control() -> void:
 
 
 func _on_pan(dir: Vector2) -> void:
-	if contexts != null and _keys_free() and contexts.focus != ViewContexts.OVERWORLD:
-		_main.pan_camera(dir * PAN_STEP)
+	if contexts == null or not _keys_free() or contexts.focus == ViewContexts.OVERWORLD:
+		return
+	# Deploying with squads selected: the arrows and the left stick nudge
+	# them instead (pad placement until sw-wut).
+	var pl := _focused_planner()
+	if deploying_now(pl) and not pl.selection.filter(pl.can_place).is_empty():
+		pl.nudge(dir)
+		return
+	_main.pan_camera(dir * PAN_STEP)
+
+
+## Gamepad / key squad selection (sw-dqq): steps through the focused
+## battle's own squads, selects the one reached and shows its card. Selection
+## works in playback too (sw-bafi.2), over the squads drawn at the moment shown.
+func _cycle_squad(dir: int) -> void:
+	var pl := _focused_planner()
+	if pl == null:
+		return
+	var ids := _selectable(pl)
+	if ids.is_empty():
+		return
+	var cur: int = _inspected if ids.has(_inspected) else (pl.selection[0] if not pl.selection.is_empty() else -1)
+	var i := ids.find(cur)
+	var next: int = ids[posmod(i + dir, ids.size())] if i >= 0 else ids[0 if dir > 0 else ids.size() - 1]
+	_inspected = next
+	if not _play.is_empty() or session.clock.phase in [PulseClock.Phase.PLANNING, PulseClock.Phase.REACTION]:
+		pl.select([next])
+	_queue_refresh()
+
+
+## The card button: shows the selected squad's card, or hides it again.
+func _toggle_inspect() -> void:
+	var pl := _focused_planner()
+	if pl == null:
+		return
+	if _inspected >= 0:
+		_inspected = -1
+	elif not pl.selection.is_empty():
+		_inspected = pl.selection[0]
+	_queue_refresh()
 
 
 func _on_cancel_key() -> void:
@@ -1434,6 +2018,8 @@ func _own_selected() -> int:
 ## waypoint: the way there starts where the planned route ends. "" or why
 ## not.
 func route_to(p: int, append: bool = false) -> String:
+	if _refused_in_playback():
+		return PLANNING_ONLY_NOTE
 	var cid := _own_selected()
 	if cid < 0:
 		return "no commander selected"
@@ -1457,6 +2043,8 @@ func route_to(p: int, append: bool = false) -> String:
 
 ## Clears the selected commander's route. "" or why not.
 func clear_route() -> String:
+	if _refused_in_playback():
+		return PLANNING_ONLY_NOTE
 	var cid := _own_selected()
 	if cid < 0:
 		return "no commander selected"
@@ -1469,6 +2057,8 @@ func clear_route() -> String:
 ## Sends one of the player's detachments to a plot or a commander (both -1
 ## halts it). "" or why not.
 func rally(detachment: int, to_plot: int, to_commander: int, what: String) -> String:
+	if _refused_in_playback():
+		return PLANNING_ONLY_NOTE
 	_hud_note = session.rally(player, detachment, to_plot, to_commander)
 	_note("send %s to %s%s" % [what, _dest_text(to_plot, to_commander), "" if _hud_note.is_empty() else " - refused: " + _hud_note])
 	_queue_refresh()
@@ -1478,6 +2068,8 @@ func rally(detachment: int, to_plot: int, to_commander: int, what: String) -> St
 ## Sends a producing feature's output to a plot or a commander (both -1
 ## clears the line). "" or why not.
 func supply_line(feature: int, to_plot: int, to_commander: int, what: String) -> String:
+	if _refused_in_playback():
+		return PLANNING_ONLY_NOTE
 	_hud_note = session.set_supply_line(player, feature, to_plot, to_commander)
 	_note("supply line: %s sends to %s%s" % [what, _dest_text(to_plot, to_commander), "" if _hud_note.is_empty() else " - refused: " + _hud_note])
 	_queue_refresh()
@@ -1493,6 +2085,8 @@ func _dest_text(to_plot: int, to_commander: int) -> String:
 ## Arms "send to" for a detachment ("rally") or a producing feature's
 ## output ("line"): the next hex clicked is where it goes.
 func arm_target(kind: String, id: int, what: String) -> void:
+	if _refused_in_playback():
+		return
 	_target = {"kind": kind, "id": id, "what": what}
 	_hud_note = ""
 	_queue_refresh()
@@ -1501,10 +2095,12 @@ func arm_target(kind: String, id: int, what: String) -> void:
 ## Sends the armed detachment or supply line to plot p, or to the player's
 ## commander standing on it. "" or why not.
 func send_to(p: int) -> String:
+	if _refused_in_playback():
+		return PLANNING_ONLY_NOTE
 	if _target.is_empty():
 		return "nothing to send"
 	var cid := -1
-	for cmd: Dictionary in session.observe(player).get("commanders", []):
+	for cmd: Dictionary in _obs().get("commanders", []):
 		if cmd["plot"] == p and cmd["player"] == player:
 			cid = cmd["id"]
 	var err := ""
@@ -1526,6 +2122,8 @@ var _hud_note: String = ""
 ## Battleforce for the selected commander: preset "" (strongest first),
 ## "none" (no battleforce: disperses Angels) or a named preset.
 func set_battleforce(preset: String, lead: bool) -> String:
+	if _refused_in_playback():
+		return PLANNING_ONLY_NOTE
 	var cid := _own_selected()
 	if cid < 0:
 		return "no commander selected"
@@ -1540,6 +2138,8 @@ func set_battleforce(preset: String, lead: bool) -> String:
 ## Plans the selected commander's activity where its route ends (recruit,
 ## hire, refit, ...; "" clears it). Returns "" or why it was refused.
 func set_activity(activity: String, option: String = "") -> String:
+	if _refused_in_playback():
+		return PLANNING_ONLY_NOTE
 	var cid := _own_selected()
 	if cid < 0:
 		return "no commander selected"
@@ -1549,6 +2149,33 @@ func set_activity(activity: String, option: String = "") -> String:
 		"" if err.is_empty() else " - refused: " + err])
 	_queue_refresh()
 	return err
+
+
+## An owner action on the selected feature (U1Q24, sw-63wt.10): a buy of
+## `option` (a squad or item ID), or an output choice (its index). "" or why not.
+func owner_action(fid: int, action: String, option: String) -> String:
+	if _refused_in_playback():
+		return PLANNING_ONLY_NOTE
+	var err := session.set_owner_action(player, fid, action, option) if action == "buy" else session.set_output(player, fid, int(option))
+	_owner_note(fid, "buy %s" % option.replace("_", " ") if action == "buy" else "output %s" % option, err)
+	return err
+
+
+## Cancels one planned buy of the selected feature (sw-63wt.10). "" or why not.
+func cancel_owner_buy(fid: int, index: int) -> String:
+	if _refused_in_playback():
+		return PLANNING_ONLY_NOTE
+	var err := session.cancel_owner_buy(player, fid, index)
+	_owner_note(fid, "planned buy cancelled", err)
+	return err
+
+
+func _owner_note(fid: int, what: String, err: String) -> void:
+	_hud_note = err
+	var row := session.state.features.row_of(fid)
+	var name := session.rules.hf_names[session.state.features.tmpl[row]] if row >= 0 else "site"
+	_note("%s: %s%s" % [name, what, "" if err.is_empty() else " - refused: " + err])
+	_queue_refresh()
 
 
 ## Battle start/end and losses go to the persistent alert panel (sw-9un).
@@ -1572,10 +2199,13 @@ func _alert_from(e: Dictionary, d: Dictionary, line: String) -> void:
 func _refresh_log() -> void:
 	if session.turns_resolved() != _log_turn:
 		_log_turn = session.turns_resolved()
-		var obs := session.observe(player)
+		var obs := _obs()
 		for e: Dictionary in obs.get("events", []):
 			var d: Dictionary = e["data"] if e.has("data") else e
-			if e["type"] in [&"trigger_message", &"mission_ended"]:
+			if e["type"] == &"dialogue_started":
+				if int(d.get("player", 0)) in [0, player]:
+					queue_dialogue(String(d.get("dialogue", "")))
+			elif e["type"] in [&"trigger_message", &"mission_ended"]:
 				messages.append(_say(String(d.get("key", "")), String(d.get("text", ""))))
 			elif EventText.in_feed(e["type"]):
 				_name_feature(d, obs)
@@ -1583,14 +2213,17 @@ func _refresh_log() -> void:
 				if not line.is_empty():
 					messages.append("T%d · %s" % [_log_turn, line])
 					_alert_from(e, d, line)
-	_clear(_log_box)
-	if not messages.is_empty():
-		_log_box.add_child(_title("Events"))
-		for i in range(messages.size() - 1, maxi(messages.size() - 14, 0) - 1, -1):
-			var l := _title(messages[i])
-			l.theme_type_variation = &""
-			_log_box.add_child(l)
-	var outcome: Dictionary = session.observe(player).get("outcome", {})
+	var log_key := hash(messages)
+	if log_key != _log_key or _log_box.get_child_count() == 0 and not messages.is_empty():
+		_log_key = log_key
+		_clear(_log_box)
+		if not messages.is_empty():
+			_log_box.add_child(_title("Events"))
+			for i in range(messages.size() - 1, maxi(messages.size() - 14, 0) - 1, -1):
+				var l := _title(messages[i])
+				l.theme_type_variation = &""
+				_log_box.add_child(l)
+	var outcome: Dictionary = _obs().get("outcome", {})
 	_banner.visible = not outcome.is_empty()
 	if _banner.visible:
 		var won: bool = outcome["outcome"] == "won"
@@ -1629,14 +2262,14 @@ func play_again() -> void:
 	queue_free()
 
 
-## Saves the game to a new slot (MatchDriver.save_game). Returns the path
-## or "".
-func save_game() -> String:
+## Saves the game to a slot (MatchDriver.save_game; a blank name makes one
+## from the map and the turn). Returns the path or "".
+func save_game(slot: String = "") -> String:
 	if replay != null:
 		_hud_note = "a replay can't be saved"
 		_queue_refresh()
 		return ""
-	var path := driver.save_game()
+	var path := driver.save_game(slot.strip_edges())
 	_hud_note = "could not save: " + MatchDriver.last_error if path.is_empty() else "saved as " + path.get_file().get_basename()
 	_note(_hud_note)
 	_queue_refresh()
@@ -1656,12 +2289,14 @@ func _name_feature(d: Dictionary, obs: Dictionary) -> void:
 ## Moves a detachment's squads on the selected commander's hex into its
 ## army, until the army is full. "" or the first refusal.
 func pick_up(detachment_id: int) -> String:
+	if _refused_in_playback():
+		return PLANNING_ONLY_NOTE
 	var cid := _own_selected()
 	if cid < 0:
 		return "no commander selected"
 	var err := ""
 	var n := 0
-	for det: Dictionary in session.observe(player).get("detachments", []):
+	for det: Dictionary in _obs().get("detachments", []):
 		if int(det["id"]) == detachment_id:
 			for q: Dictionary in det.get("squads", []):
 				err = session.transfer_squad(player, int(q["id"]), cid)
@@ -1670,7 +2305,7 @@ func pick_up(detachment_id: int) -> String:
 				n += 1
 	_hud_note = err
 	_note("pick up: %s took %d squad%s%s" % [EventText.commander(cid), n, "" if n == 1 else "s", "" if err.is_empty() else " - stopped: " + err])
-	contexts.sync(session.observe(player))
+	contexts.sync(_obs())
 	_queue_refresh()
 	return err
 
@@ -1694,7 +2329,8 @@ func _end_turn() -> void:
 	_note("end turn (%s)" % session.phase_name())
 	var before := session.observe(player)
 	var resolved := session.turns_resolved()
-	session.keep_playback = turn_time() > 0.0
+	# A recording keeps its turns for the relations at a frame (sw-bafi.5).
+	session.keep_playback = turn_time() > 0.0 or replay != null
 	var played := false
 	if replay != null:
 		played = replay.step()
@@ -1714,7 +2350,7 @@ func _end_turn() -> void:
 	if played and turn_time() > 0.0:
 		_start_play(before, resolved + 1)
 		return
-	contexts.sync(session.observe(player))
+	contexts.sync(_obs())
 	_queue_refresh()
 
 
@@ -1777,6 +2413,7 @@ func _start_play(before: Dictionary, turn: int) -> void:
 	_radial.hide()
 	_refresh_hover_card()
 	_refresh_battle_panel()  # the card shows the turn being played, not the last planning
+	_refresh_playback_side()  # the side lists lock at once (sw-bafi.9)
 	set_process(true)
 	_show_play()
 
@@ -1803,7 +2440,8 @@ func _show_play() -> void:
 	elif battles.has(eid):
 		_main.title = battle_name(eid)
 		_main.set_camera(contexts.zoom, contexts.battle_centre)
-		_main.show_playback(battles[eid], t, session.observe_battle(player, eid), _inspected)
+		var selected: Array = (planners[eid] as BattlePlanner).selection if planners.has(eid) else []
+		_main.show_playback(battles[eid], t, _obs_battle(eid), _inspected, selected)
 		# The squad card follows the shown moment: rebuild it when the frame
 		# changes, not on every draw (sw-ll4.27.3).
 		var frames: Array = (battles[eid] as Dictionary).get("frames", [])
@@ -1816,27 +2454,10 @@ func _show_play() -> void:
 	for pip in _pip_layer.get_children():
 		if pip is PipPanel and battles.has((pip as PipPanel).engagement):
 			var e := (pip as PipPanel).engagement
-			(pip as PipPanel).view.show_playback(battles[e], t, session.observe_battle(player, e))
+			(pip as PipPanel).view.show_playback(battles[e], t, _obs_battle(e))
 	_phase_banner.show()
 	_phase_text.text = "Turn %d is playing out (%d%%).  Space or Esc to skip." % [int(_play["turn"]), int(t * 100.0)]
 	_refresh_hud()
-
-
-## A click while the turn plays out (the blocker hears it): a left click in
-## a battle inspects the squad under it — its card shows in the battle panel
-## for the moment being shown — and nothing else. No click skips or orders
-## (sw-ll4.27.4); Space and Esc skip.
-func _on_playback_clicked(e: InputEvent) -> void:
-	var mb := e as InputEventMouseButton
-	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
-		return
-	if _play.is_empty() or contexts.focus == ViewContexts.OVERWORLD:
-		return
-	var global: Vector2 = _blocker.get_global_transform_with_canvas() * mb.position
-	var local: Vector2 = _main.get_global_transform_with_canvas().affine_inverse() * global
-	_inspected = _main.squad_at(_main.to_battle(local))
-	_refresh_battle_panel()
-	_queue_refresh()
 
 
 ## Ends the playback: the view shows the present again.
@@ -1845,9 +2466,11 @@ func skip_playback() -> void:
 		return
 	_play = {}
 	_play_card_frame = -1
+	if _hud_note in [ORDERS_LOCKED_NOTE, PLANNING_ONLY_NOTE]:
+		_hud_note = ""  # the refusal was for playback; Planning takes orders again
 	_refresh_hover_card()
 	set_process(false)
-	contexts.sync(session.observe(player))
+	contexts.sync(_obs())
 	_queue_refresh()
 	if auto_play and replay != null and not replay.at_end():
 		end_turn_requested.emit.call_deferred()

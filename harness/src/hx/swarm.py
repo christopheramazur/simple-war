@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from hx import background, paths
+from hx import background, clock, paths
 
 MODEL = "hx/nous/qwen4-max"            # the only model the swarm may run
 GATEWAY_MODEL = "nous/qwen4-max"
@@ -164,7 +164,7 @@ def send_mail(to: str, sender: str, body: str) -> list[str]:
     if not names:
         raise ValueError(f"unknown recipient {to!r}; use one of {sorted(set(groups) | {n for g in groups.values() for n in g})}")
     for n in names:
-        _write(STATE / "mail" / n / f"{stamp()}-{sender}-{os.getpid()}.md", f"From: {sender} ({now():%Y-%m-%d %H:%M}Z)\n\n{body.strip()}\n")
+        _write(STATE / "mail" / n / f"{stamp()}-{sender}-{os.getpid()}.md", f"From: {sender} ({clock.stamp()})\n\n{body.strip()}\n")
     return names
 
 
@@ -247,6 +247,38 @@ def fill_gitlinks(wt: Path) -> list[str]:
     return done
 
 
+def merge_main(wt: Path, branch: str) -> subprocess.CompletedProcess:
+    """`git merge main` in the worktree. If untracked files are in the way (a gitlink folder that fill_gitlinks
+    copied in and main has since made plain files, as sw-c9l did with GD-Agentic-Skills; or generated .uid files),
+    clear them and try once more: they are copies or generated, and main's tracked version wins. Caller holds the
+    git lock; on failure the merge is aborted."""
+    import shutil
+    args = ("merge", "--no-edit", "-m", f"Merge main into {branch}", "main")
+    r = git(*args, cwd=wt)
+    out = r.stdout + r.stderr
+    if not r.returncode or "untracked working tree files would be overwritten" not in out:
+        if r.returncode:
+            git("merge", "--abort", cwd=wt)
+        return r
+    git("merge", "--abort", cwd=wt)
+    main_tree = git("ls-tree", "-r", "-t", "--name-only", "main", cwd=wt).stdout.splitlines()
+    main_set = set(main_tree)
+    for line in git("ls-files", "-s", cwd=wt).stdout.splitlines():  # gitlinks that main now tracks as folders
+        if line.startswith("160000 "):
+            path = line.split("	", 1)[1]
+            if path in main_set and (wt / path).is_dir():
+                shutil.rmtree(wt / path, ignore_errors=True)
+    for line in out.splitlines():
+        if line.startswith("	"):
+            f = wt / line.strip()
+            if f.is_file() and line.strip() in main_set:
+                f.unlink(missing_ok=True)
+    r = git(*args, cwd=wt)
+    if r.returncode:
+        git("merge", "--abort", cwd=wt)
+    return r
+
+
 RESPAWNABLE = DONE | {"failed", "partial", "done"}
 
 
@@ -306,7 +338,9 @@ def spawn_worker(bead: str, note: str = "", fresh: bool = False) -> dict:
 
 def _checks_for(changed: list[str]) -> list[list[str]]:
     checks = []
-    if any(not f.startswith(("harness/", "docs/", ".beads/")) for f in changed):
+    # the Godot check's own tooling counts as game code: a lint change that only ran pytest turned main red (sw-iqv)
+    if any(not f.startswith(("harness/", "docs/", ".beads/")) or f.startswith("harness/godot/")
+           or f == "harness/src/hx/commands/godot.py" for f in changed):
         # not ["bash", "harness/bin/hx", ...]: Windows resolves a bare "bash" in System32 (WSL) before PATH
         # a fresh worktree has no .godot import cache: GUT cannot see class_names until an import runs
         checks.append(["uv", "run", "--project", "harness", "--quiet", "hx", "godot", "check"])
@@ -333,9 +367,8 @@ def merge_branch(branch: str, wt: Path, timeout: int, protected: frozenset[str] 
         with file_lock("git"):
             if git("rev-list", "--count", f"HEAD..{branch}").stdout.strip() in ("", "0"):
                 raise ValueError(f"{branch} has no commits that main lacks; reject it or re-spawn")
-            r = git("merge", "--no-edit", "-m", f"Merge main into {branch}", "main", cwd=wt)
+            r = merge_main(wt, branch)
             if r.returncode:
-                git("merge", "--abort", cwd=wt)
                 raise ValueError("main does not merge cleanly into the branch. Redo it on the new main, or ask the "
                                  "worker to resolve it: " + (r.stdout + r.stderr)[-400:])
         changed = git("diff", "--name-only", "main...HEAD", cwd=wt).stdout.split()
@@ -349,6 +382,7 @@ def merge_branch(branch: str, wt: Path, timeout: int, protected: frozenset[str] 
                 raise MergeRed(" ".join(c[-2:]), f"tests failed on the merged branch ({' '.join(c[-2:])}); main is "
                                f"untouched. Send it back to a worker or reject it. Tail:\n" + (t.stdout + t.stderr)[-1500:])
         with file_lock("git"):
+            clear_generated_uids(branch)
             ff = git("merge", "--ff-only", branch)
             if ff.returncode:
                 if git("merge-base", "--is-ancestor", "HEAD", branch).returncode:
@@ -358,8 +392,36 @@ def merge_branch(branch: str, wt: Path, timeout: int, protected: frozenset[str] 
             p = git("push", "-q", "origin", "HEAD")
             git("worktree", "remove", "--force", str(wt))
             git("branch", "-D", branch)
+        if any(c[-2:] == ["godot", "check"] for c in checks):
+            refresh_import(env, timeout)
         return [" ".join(c[-2:]) for c in checks], ("" if not p.returncode else p.stderr[-200:])
     raise ValueError("main kept moving during the tests; run the merge again")
+
+
+def clear_generated_uids(branch: str, root: Path = ROOT) -> list[str]:
+    """Delete untracked Godot `.uid` files in the main checkout that `branch` adds. Godot writes them on import
+    (refresh_import, an open editor), so a branch that commits the same file would otherwise fail the fast-forward
+    ("untracked working tree files would be overwritten"). They are generated, so the branch's copy wins."""
+    added = git("diff", "--name-only", "--diff-filter=A", "HEAD", branch, cwd=root).stdout.split()
+    untracked = set(git("ls-files", "--others", "--", *[f for f in added if f.endswith(".uid")], cwd=root).stdout.split()) \
+        if any(f.endswith(".uid") for f in added) else set()
+    for f in untracked:
+        (root / f).unlink(missing_ok=True)
+    return sorted(untracked)
+
+
+def refresh_import(env: dict[str, str], timeout: int) -> None:
+    """Re-import the main checkout after a merge fast-forwarded it. Only the worktree was imported by the gate, so a
+    class_name or asset the merge added is missing from main's .godot cache until something imports it: the game
+    run from this checkout then fails to compile scripts that use it (a skirmish wouldn't start). Best effort."""
+    try:
+        r = subprocess.run(["uv", "run", "--project", "harness", "--quiet", "hx", "godot", "check"], cwd=ROOT,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           stdin=subprocess.DEVNULL, timeout=timeout, env=env)
+        if r.returncode:
+            event("import_failed", tail=(r.stdout + r.stderr)[-300:])
+    except (OSError, subprocess.TimeoutExpired) as e:
+        event("import_failed", tail=str(e)[-300:])
 
 
 def merge_worker(bead: str) -> str:
@@ -382,7 +444,7 @@ def merge_worker(bead: str) -> str:
 
 
 def ask(question: str, sender: str) -> None:
-    _append(DOCS / "questions.md", f"\n## {now():%Y-%m-%d %H:%M}Z from {sender}\n{question.strip()}\n")
+    _append(DOCS / "questions.md", f"\n## {clock.stamp()} from {sender}\n{question.strip()}\n")
     send_mail("designers", sender, f"QUESTION (answer it with `hx swarm mail {sender} \"...\"`):\n{question}")
 
 
@@ -623,7 +685,7 @@ def compose(role: str, role_files: str | list[str], extra: str = "", inbox: str 
     mail = take_mail(role) if inbox is None else inbox
     status = (DOCS / "STATUS.md").read_text(encoding="utf-8") if (DOCS / "STATUS.md").exists() else "(no status yet)"
     ctx = (f"# Run context (generated by the supervisor)\n"
-           f"- You are: **{role}**. Generation {s['generation']}. Time now: {now():%Y-%m-%d %H:%M} UTC. "
+           f"- You are: **{role}**. Generation {s['generation']}. Time now: {clock.stamp()}. "
            f"The run ends {c['run']['end_at']}.\n"
            f"- Repo (main checkout): `{ROOT.as_posix()}`. Your journal: `docs/swarm/journals/{role}.md`.\n\n"
            f"## Your inbox (new since your last turn)\n{mail or '(empty)'}\n\n"
@@ -669,7 +731,7 @@ def turn_stub(text: str, commits: list[str], rc: int, seconds: int, now_: dateti
     lines = [_ANSI.sub("", ln).strip() for ln in text.splitlines()]
     actions = [ln[:160] for ln in lines if _ACTION.match(ln)][-8:]
     what = "killed at its time limit" if rc == -9 else "ended because the swarm stopped"
-    out = [f"## {(now_ or now()):%Y-%m-%dT%H:%MZ} turn {what} after {seconds // 60} min (supervisor note)",
+    out = [f"## {clock.stamp(now_ or now())} turn {what} after {seconds // 60} min (supervisor note)",
            "- last actions:" if actions else "- last actions: none recorded"]
     out += [f"  - `{a}`" for a in actions]
     out.append("- commits this turn: " + ("; ".join(commits[:8]) if commits else "none"))
@@ -1439,7 +1501,7 @@ def write_status() -> None:
     rl = sum("RateLimit" in (r.get("error") or "") for r in gw)
     lines = [
         "# Swarm status", "",
-        f"Updated {now():%Y-%m-%d %H:%M} UTC. Generation {s['generation']}, audit alert streak {s['alert_streak']}. "
+        f"Updated {clock.stamp()}. Generation {s['generation']}, audit alert streak {s['alert_streak']}. "
         f"Supervisor {'running' if supervisor_pid() else 'stopped'}.", "",
         "| | |", "|---|---|",
         f"| Turns per role | {', '.join(f'{k}: {v}' for k, v in sorted(s['turns'].items()) if not k.startswith(('worker-', 'research-'))) or '-'} |",
@@ -1465,10 +1527,10 @@ STATUS_DETAILS = "<!-- details: agents see only the summary above -->"
 def _audit_line(e: dict) -> str:
     t = datetime.fromisoformat(e["ts"])
     if e.get("by") == "rules":  # the deterministic audit (sw-0zi.4) writes no report
-        return f"{t:%m-%d %H:%M} UTC **{e['verdict']}** (rules)"
+        return f"{clock.stamp(t, '%m-%d %H:%M')} **{e['verdict']}** (rules)"
     f = _audit_report(t)
     link = f" ([report](audits/{f.name}))" if f else ""
-    return f"{t:%m-%d %H:%M} UTC **{e['verdict']}** (auditor){link}"
+    return f"{clock.stamp(t, '%m-%d %H:%M')} **{e['verdict']}** (auditor){link}"
 
 
 def _audit_report(t: datetime) -> Path | None:

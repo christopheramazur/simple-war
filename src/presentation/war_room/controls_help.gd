@@ -22,22 +22,57 @@ static func help() -> Array:
 Mouse wheel: zoom; zooming in on a battle hex enters it
 %s: deselect everything" % [end, nxt, prev, focus, cancel, deselect]],
 		["Overworld", "Left click: select a commander or a hex (the panel on the right says what is there)
+Left click a site: select it (or click its row in the panel); a commander or convoy token on top of it is picked first. Remembered sites show as last seen; enemy sites are for inspection
+Right click with one of your producing sites selected: set its rally point (a hex, or one of your commanders)
 Right click: move the selected commander there. Lit hexes are in reach this turn; the number is the movement cost
 %s + right click: add a waypoint, so the route goes there next
 Right click the commander itself: clear its route
 %s: follow the selected commander
-Garrisons, convoys and producing features: select their hex, press \"Send to\", then click a hex or one of your commanders" % [k.text_of(&"route_via"), follow]],
+Garrisons, convoys and producing sites: select them, press \"Send to\" or \"Set rally point…\", then click a hex or one of your commanders" % [k.text_of(&"route_via"), follow]],
 		["Battle", "Left click or drag a box: select your squads (Shift adds, Ctrl toggles, double click selects the type)
 Left click any squad: show its card on the left. Hovering shows its weapon range
 Right click: move the selection there (Alt: in a new line). Right click an enemy: attack it
 %s
 %s
 %s" % [_planning_line(), "1-9: recall a control group · Ctrl+1-9: make one · Shift+1-9: add to one", "F1-F4: go to a camera bookmark · Ctrl+F1-F4: set one"]],
+		["Deployment", "Turn 1 of a battle: place your squads anywhere in your lit area; the hatched areas are the enemy's, and neither side sees the other until Reveal
+Drag one of your squads to place it (a drop outside your area lands on its edge; a cross marks ground it can't stand on, the ghost shows where it goes instead)
+Select several (box or Shift) and drag one of them: the group moves and keeps its shape
+Drag the knob in front of a selected squad, or press E / Shift+E: turn it (eight directions)
+Arrows or the left stick: nudge the selected squads · %s / %s: next / previous squad
+\"Reset to automatic\" puts every squad back. Squads you leave keep their automatic places; turn-1 orders work as in Planning" % [k.text_of(&"next_squad"), k.text_of(&"previous_squad")]],
+		["Controller", _controller_text(k)],
 		["Reaction window", "Marked squads can react to an enemy: click one, or use the Reactions list on the right. Moves are locked until the turn has played"],
 		["Playback", "While a turn plays out: %s or %s skips to its end
 Left click a squad (yours or a visible enemy): its card shows for the moment being shown
 Clicks issue no orders — the turn has already resolved" % [end, cancel]],
 	]
+
+
+## The gamepad bindings of the same actions, by device-neutral names. Squads
+## are picked by cycling or by the pad cursor (sw-wut, GamepadCursor): the
+## right stick moves a pointer, and the buttons click where it stands.
+static func _controller_text(k: GuideKeys) -> String:
+	var p := PlanningInput.new()
+	var orders: PackedStringArray = []
+	for a: Array in [[&"hold", "hold"], [&"attack_move", "attack-move"], [&"fall_back", "fall back"], [&"run", "run"], [&"withdraw", "withdraw"], [&"abilities", "abilities"]]:
+		orders.append("%s %s" % [" / ".join(p.pad_names.get(a[0], [])), a[1]])
+	p.free()
+	return "Pan: %s, %s, %s, %s (left stick)
+Zoom: %s / %s
+Cursor (right stick): a pointer for the battle. %s clicks where it stands; hold it and move to drag a box or a squad; %s is a right click (move or attack)
+%s: end the turn or skip playback · %s / %s: next / previous battle · %s: leave a battle · %s: follow commander
+%s / %s: select next / previous own squad (battle) · %s: show or hide its card
+%s: focus the buttons and the Reactions list, then the Dpad walks them and %s presses one
+%s: deselect everything · Hold %s: route via the planned route
+Orders: %s" % [k.pad_text_of(&"pan_up"), k.pad_text_of(&"pan_down"), k.pad_text_of(&"pan_left"), k.pad_text_of(&"pan_right"),
+		k.pad_text_of(&"zoom_in"), k.pad_text_of(&"zoom_out"),
+		GuideKeys.pad_text(GuideKeys.pad(JOY_BUTTON_A)), GuideKeys.pad_text(GuideKeys.pad(JOY_BUTTON_RIGHT_SHOULDER)),
+		k.pad_text_of(&"end_turn"), k.pad_text_of(&"next_battle"), k.pad_text_of(&"previous_battle"), k.pad_text_of(&"cancel"), k.pad_text_of(&"follow"),
+		k.pad_text_of(&"next_squad"), k.pad_text_of(&"previous_squad"), k.pad_text_of(&"inspect_squad"),
+		k.pad_text_of(&"focus_controls"), k.pad_text_of(&"inspect_squad"),
+		k.pad_text_of(&"deselect_all"), k.pad_text_of(&"route_via"),
+		" · ".join(orders)]
 
 
 ## "H hold · A attack-move ..." from the planning context's own keys.
@@ -49,7 +84,8 @@ static func _planning_line() -> String:
 		for m: GUIDEActionMapping in p.context.mappings:
 			if m.action.name == a[0]:
 				for im: GUIDEInputMapping in m.input_mappings:
-					ims.append(GuideKeys.key_text(im.input))
+					if im.input is GUIDEInputKey:
+						ims.append(GuideKeys.key_text(im.input))
 		parts.append("%s %s" % [" / ".join(ims), a[1]])
 	p.free()
 	return " · ".join(parts)
@@ -95,6 +131,15 @@ static func window() -> UiWindow:
 		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bodies.append(body)
 		col.add_child(body)
+	col.add_child(UiTheme.label("Battle orders (hover for details)", "AccentLabel"))
+	var pi := PlanningInput.new()
+	for id in OrderTips.ids():
+		var k := OrderTips.key_of(id, pi)
+		var row := UiTheme.label("%s%s" % [OrderTips.name_of(id), (" (%s)" % k) if k != "" else ""], "SmallLabel")
+		row.mouse_filter = Control.MOUSE_FILTER_STOP
+		row.tooltip_text = OrderTips.tip(id, pi)
+		col.add_child(row)
+	pi.free()
 	var close := Button.new()
 	close.text = "Close"
 	close.focus_mode = Control.FOCUS_NONE  # Space stays "end turn"
