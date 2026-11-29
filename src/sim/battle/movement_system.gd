@@ -12,6 +12,18 @@ extends SimSystem
 
 ## Units within this distance of their slot count as arrived.
 const ARRIVE: int = Fixed.ONE / 8
+## A chasing squad at the end of its route plans again once its target has
+## moved this far.
+const CHASE_STEP: int = Fixed.ONE
+## A chasing squad this close to its target walks straight when the line is
+## clear, without planning a route.
+const CHASE_STRAIGHT: int = 32 * Fixed.ONE
+## A cluster member whose place by its lead's leg end is blocked tries this
+## many points closer to the lead (sw-txnj.14).
+const FOLLOW_STEPS: int = 8
+
+## Separation between squads (sw-txnj.12); scratch only, no state.
+var _separation := Separation.new()
 
 
 func system_name() -> StringName:
@@ -20,16 +32,25 @@ func system_name() -> StringName:
 
 func run(ctx: SimContext) -> void:
 	var state := ctx as BattleState
-	_plan_routes(state)
-	_move_anchors(state)
+	FiringPositions.update(state)
+	var leads := cluster_leads(state)
+	_plan_routes(state, leads)
+	_move_anchors(state, leads)
 	_move_units(state)
+	_separation.run(state)
 
 
 ## Gives every squad that wants to move the leg it walks this tick. A new
 ## leg is planned when the squad has none, when its destination has changed
 ## (an attack target must move route_replan first), or when it has walked
 ## the leg it had.
-func _plan_routes(state: BattleState) -> void:
+## A member of an order cluster (sw-txnj.14) walking its order point while
+## its lead walks a waypoint leg takes the lead's leg instead, kept at its
+## offset from the lead (_follow_leg); it re-derives it when the lead plans
+## a new leg (a member that reaches its leg's end waits there for it).
+func _plan_routes(state: BattleState, leads: Dictionary = {}) -> void:
+	if leads.is_empty():
+		leads = cluster_leads(state)
 	var r := state.rules
 	var sq := state.squads
 	# Tie-breaks run in each side's canonical frame (sw-0nl): a side facing
@@ -42,20 +63,62 @@ func _plan_routes(state: BattleState) -> void:
 	var wy: PackedInt64Array = sq.take_column(&"wy")
 	var rx: PackedInt64Array = sq.take_column(&"rx")
 	var ry: PackedInt64Array = sq.take_column(&"ry")
+	# Rows that walk their order point, and rows given a new leg this tick.
+	# A lead is the lowest row of its cluster, so it is planned first.
+	var on_point := {}
+	var planned := {}
 	for row in sq.count():
 		if not sq.is_active(row) or sq.alive[row] == 0:
 			continue
 		var dest := _destination(state, row)
 		if dest.is_empty():
 			continue
+		if dest[0] == sq.tx[row] and dest[1] == sq.ty[row]:
+			on_point[row] = true
+		var lead := _lead_of(state, leads, row)
+		var fresh := lead >= 0 and planned.has(lead)
+		if lead >= 0 and on_point.has(row) and on_point.has(lead) and route[lead] == 1:
+			if route[row] == 0 or fresh or rx[row] != dest[0] or ry[row] != dest[1]:
+				var follow := _follow_leg(state, row, lead, wx[lead], wy[lead])
+				if not follow.is_empty():
+					wx[row] = follow[0]
+					wy[row] = follow[1]
+					route[row] = 1
+					rx[row] = dest[0]
+					ry[row] = dest[1]
+					planned[row] = true
+					continue
+				# No straight line to the lead's leg: plan its own way.
+				route[row] = 0
+			else:
+				continue
+		# Chasing a squad (Attack, or Attack-move closing on its engaged
+		# squad) replans only once the target has moved route_replan.
+		var chasing := sq.order[row] == BattleSquads.Order.ATTACK 			or (sq.order[row] == BattleSquads.Order.ATTACK_MOVE and sq.engaged[row] >= 0)
 		var plan := route[row] == 0
 		if not plan:
 			var drift := Fixed.distance(dest[0], dest[1], rx[row], ry[row])
-			var allowed := r.route_replan if sq.order[row] == BattleSquads.Order.ATTACK else 0
+			var allowed := r.route_replan if chasing else 0
 			plan = drift > allowed
 			if not plan and Fixed.distance(sq.ax[row], sq.ay[row], wx[row], wy[row]) <= ARRIVE:
-				plan = route[row] == 1 or drift > ARRIVE
+				# A chase that reached its last leg follows its target in 1 m
+				# steps: re-planning on every jitter of the target's centroid
+				# (a fresh plan each tick, uncached) cost ~1 ms/tick at 200
+				# units (sw-txnj.5).
+				plan = route[row] == 1 or drift > (CHASE_STEP if chasing else ARRIVE)
+		# A cluster member re-plans when its lead does (onto its last leg).
+		plan = plan or fresh
 		if not plan:
+			continue
+		planned[row] = true
+		if chasing and Fixed.distance(sq.ax[row], sq.ay[row], dest[0], dest[1]) <= CHASE_STRAIGHT 				and r.routes.straight_clear(r, r.sq_route_class[sq.tmpl[row]], sq.ax[row], sq.ay[row], dest[0], dest[1]):
+			# A short chase on clear ground walks straight: a fresh plan from
+			# a new cell each time is uncached (~2 ms, sw-txnj.5).
+			wx[row] = dest[0]
+			wy[row] = dest[1]
+			route[row] = 2
+			rx[row] = dest[0]
+			ry[row] = dest[1]
 			continue
 		var leg := r.routes.next_waypoint(r, r.sq_route_class[sq.tmpl[row]], sq.ax[row], sq.ay[row], dest[0], dest[1], frames.get(sq.player[row], 0))
 		wx[row] = leg[0]
@@ -70,9 +133,46 @@ func _plan_routes(state: BattleState) -> void:
 	sq.put_column(&"ry", ry)
 
 
-func _move_anchors(state: BattleState) -> void:
+## Each walking squad steps toward its leg's end at its pace. An order
+## cluster (sw-txnj.14) walks at the pace of its slowest walking member, and
+## while a member lags the lead by more than its coherency radius (straggles)
+## the rest of the cluster walks at half that pace, the way an anchor waits
+## for its units (sw-txnj.4).
+func _move_anchors(state: BattleState, leads: Dictionary = {}) -> void:
+	if leads.is_empty():
+		leads = cluster_leads(state)
 	var r := state.rules
 	var sq := state.squads
+	# Who walks this tick and how fast, decided before the anchor columns are
+	# taken (_destination reads them).
+	var walks := PackedByteArray()
+	walks.resize(sq.count())
+	var speeds := PackedInt64Array()
+	speeds.resize(sq.count())
+	var pace := {}
+	var lagging := {}
+	var stragglers := {}
+	for row in sq.count():
+		if not sq.is_active(row) or sq.alive[row] == 0:
+			continue
+		var dest := _destination(state, row)
+		if dest.is_empty():
+			continue
+		walks[row] = 1
+		var speed := _squad_speed(state, row, sq.ax[row], sq.ay[row])
+		# sw-txnj.4: the anchor waits for stragglers, at half speed, while any
+		# unit is out of coherency, so squads don't string out around corners.
+		if out_of_coherency(state, row, sq.ax[row], sq.ay[row]):
+			speed = speed / 2
+		speeds[row] = speed
+		var c := _cluster_of(state, leads, row)
+		if c < 0 or Fixed.distance(sq.ax[row], sq.ay[row], sq.wx[row], sq.wy[row]) <= ARRIVE:
+			continue
+		pace[c] = mini(pace.get(c, speed), speed)
+		var lead: int = leads[c]
+		if lead != row and dest[0] == sq.tx[row] and dest[1] == sq.ty[row] and straggles(state, row, lead):
+			lagging[c] = true
+			stragglers[row] = true
 	var ax: PackedInt64Array = sq.take_column(&"ax")
 	var ay: PackedInt64Array = sq.take_column(&"ay")
 	var facing: PackedInt64Array = sq.take_column(&"facing")
@@ -80,9 +180,7 @@ func _move_anchors(state: BattleState) -> void:
 	var withdrawn_rows := PackedInt64Array()
 	for row in sq.count():
 		moving[row] = 0
-		if not sq.is_active(row) or sq.alive[row] == 0:
-			continue
-		if _destination(state, row).is_empty():
+		if walks[row] == 0:
 			continue
 		var dx := sq.wx[row] - ax[row]
 		var dy := sq.wy[row] - ay[row]
@@ -91,7 +189,12 @@ func _move_anchors(state: BattleState) -> void:
 			if sq.order[row] == BattleSquads.Order.WITHDRAW and sq.route[row] == 2:
 				withdrawn_rows.append(row)
 			continue
-		var speed := _squad_speed(state, row, ax[row], ay[row])
+		var speed := speeds[row]
+		var c := _cluster_of(state, leads, row)
+		if pace.has(c):
+			speed = pace[c]
+			if lagging.has(c) and not stragglers.has(row):
+				speed = speed / 2
 		if speed <= 0:
 			continue
 		var step := mini(speed, dist)
@@ -118,56 +221,225 @@ func _move_anchors(state: BattleState) -> void:
 		_withdraw(state, row)
 
 
+## Order clusters (sw-txnj.14, GDD 02 §2.14 Clusters): cluster value -> its
+## lead row, the lowest active row of the cluster still on a move or
+## attack-move order. A lead that dies or takes another order hands the lead
+## to the next row, so the plan survives it.
+static func cluster_leads(state: BattleState) -> Dictionary:
+	var sq := state.squads
+	var leads := {}
+	for row in sq.count():
+		var c := sq.cluster[row]
+		if c >= 0 and not leads.has(c) and _clustered(state, row):
+			leads[c] = row
+	return leads
+
+
+static func _clustered(state: BattleState, row: int) -> bool:
+	var sq := state.squads
+	return sq.cluster[row] >= 0 and sq.is_active(row) and sq.alive[row] > 0 \
+		and (sq.order[row] == BattleSquads.Order.MOVE or sq.order[row] == BattleSquads.Order.ATTACK_MOVE)
+
+
+## The cluster value of a squad in a live cluster (the lead too), or -1.
+static func _cluster_of(state: BattleState, leads: Dictionary, row: int) -> int:
+	if not _clustered(state, row) or not leads.has(state.squads.cluster[row]):
+		return -1
+	return state.squads.cluster[row]
+
+
+## The lead row of a cluster member, or -1 (not in a cluster, or the lead).
+static func _lead_of(state: BattleState, leads: Dictionary, row: int) -> int:
+	var c := _cluster_of(state, leads, row)
+	if c < 0 or leads[c] == row:
+		return -1
+	return leads[c]
+
+
+## A member's place by its lead: the lead's (x, y) plus the member's offset
+## from the lead, the difference of their order points; empty off the map.
+static func cluster_place(state: BattleState, row: int, lead: int, x: int, y: int) -> PackedInt64Array:
+	var r := state.rules
+	var sq := state.squads
+	var px := x + sq.tx[row] - sq.tx[lead]
+	var py := y + sq.ty[row] - sq.ty[lead]
+	if px < 0 or py < 0 or px >= Fixed.from_int(r.width) or py >= Fixed.from_int(r.height):
+		return PackedInt64Array()
+	return PackedInt64Array([px, py])
+
+
+## A member's leg while its lead walks to (lx, ly): its place by that point,
+## else the point nearest it on the line from there to (lx, ly), in
+## FOLLOW_STEPS steps, that it can stand on and walk to straight (the
+## members close up on the lead to file through a doorway), else empty (it
+## plans its own way).
+static func _follow_leg(state: BattleState, row: int, lead: int, lx: int, ly: int) -> PackedInt64Array:
+	var r := state.rules
+	var sq := state.squads
+	var cls: int = r.sq_route_class[sq.tmpl[row]]
+	var ox := sq.tx[row] - sq.tx[lead]
+	var oy := sq.ty[row] - sq.ty[lead]
+	var w := Fixed.from_int(r.width)
+	var h := Fixed.from_int(r.height)
+	for k in range(FOLLOW_STEPS, -1, -1):
+		var px := lx + ox * k / FOLLOW_STEPS
+		var py := ly + oy * k / FOLLOW_STEPS
+		if px < 0 or py < 0 or px >= w or py >= h or not r.routes.passable(r, cls, px, py):
+			continue
+		if r.routes.straight_clear(r, cls, sq.ax[row], sq.ay[row], px, py):
+			return PackedInt64Array([px, py])
+	return PackedInt64Array()
+
+
+## True if a cluster member lags its lead: it is farther from its order
+## point than the lead is from its own by more than its coherency radius
+## (straight lines). A member ahead of the lead, waiting at a doorway, never
+## holds the cluster back.
+static func straggles(state: BattleState, row: int, lead: int) -> bool:
+	var sq := state.squads
+	var behind := Fixed.distance(sq.ax[row], sq.ay[row], sq.tx[row], sq.ty[row]) 		- Fixed.distance(sq.ax[lead], sq.ay[lead], sq.tx[lead], sq.ty[lead])
+	return behind > coherency_m(state, row)
+
+
+## Coherency radius of a squad, fixed metres (sw-txnj.4, U1Q29): data per
+## formation, compiled into BattleRules.sq_coherency, which the squad's
+## behaviour for its current order may replace or widen (bh_coherency,
+## sw-txnj.10). Firing positions (A3) search within it.
+static func coherency_m(state: BattleState, row: int) -> int:
+	return state.rules.bh_coherency[FiringPositions.bh(state, row)]
+
+
+## True if any living unit stands farther than the squad's coherency radius
+## from the anchor at (ax, ay).
+static func out_of_coherency(state: BattleState, row: int, ax: int, ay: int) -> bool:
+	var radius := coherency_m(state, row)
+	var u := state.units
+	for urow in Centroids.units_of(state, row):
+		if u.hp[urow] > 0 and Fixed.length(u.x[urow] - ax, u.y[urow] - ay) > radius:
+			return true
+	return false
+
+
 ## Destination of the anchor this tick, or empty to stand still.
+## Attack-move and Attack stand while every armed unit has a firing position
+## (FiringPositions, GDD 02 §2.15 Closing to fire); weapons cycle per unit.
+## Engaged and closing, Attack-move walks its route to its point, and within
+## its chase leash of the point heads for the engaged squad, never more than
+## the leash from the point; Attack follows its target with no leash.
+## The squad's behaviour for its order (sw-txnj.10, GDD 02 §2.15 Squad
+## behaviours) sets the leash (bh_leash, -1 = none: an engaged Attack-move
+## heads straight for the engaged squad; only Attack-move has an order point
+## to leash to), a keep_distance band to the engaged squad, and whether the
+## anchor also stands while a unit reloads.
 func _destination(state: BattleState, row: int) -> PackedInt64Array:
 	var sq := state.squads
 	match sq.order[row]:
 		BattleSquads.Order.MOVE, BattleSquads.Order.FALL_BACK, BattleSquads.Order.WITHDRAW:
 			return PackedInt64Array([sq.tx[row], sq.ty[row]])
 		BattleSquads.Order.ATTACK_MOVE:
-			if sq.engaged[row] >= 0 and (_firing(state, row) or _has_shot(state, row)):
+			var erow := engaged_row(state, row)
+			if erow < 0:
+				return PackedInt64Array([sq.tx[row], sq.ty[row]])
+			var away := _back_off(state, row, erow)
+			if not away.is_empty():
+				return away
+			if _holds(state, row, erow):
 				return PackedInt64Array()
-			return PackedInt64Array([sq.tx[row], sq.ty[row]])
+			# Along its route to the point; within the leash of the point it
+			# closes on the engaged squad, never past the leash (U1Q29).
+			var leash := state.rules.bh_leash[FiringPositions.bh(state, row)]
+			if leash < 0:
+				return PackedInt64Array([sq.cx[erow], sq.cy[erow]])
+			if Fixed.distance(sq.ax[row], sq.ay[row], sq.tx[row], sq.ty[row]) > leash:
+				return PackedInt64Array([sq.tx[row], sq.ty[row]])
+			return leash_point(sq.tx[row], sq.ty[row], sq.cx[erow], sq.cy[erow], leash)
 		BattleSquads.Order.ATTACK:
 			var trow := sq.row_of(sq.target[row])
 			if trow < 0 or not sq.is_active(trow):
 				return PackedInt64Array()
-			if sq.engaged[row] == sq.target[row] and (_firing(state, row) or _has_shot(state, row)):
-				return PackedInt64Array()
+			var erow := engaged_row(state, row)
+			if erow >= 0:
+				var away := _back_off(state, row, erow)
+				if not away.is_empty():
+					return away
+				if _holds(state, row, erow):
+					return PackedInt64Array()
 			return PackedInt64Array([sq.cx[trow], sq.cy[trow]])
 	return PackedInt64Array()
 
 
-## Engaged squads stop to fight only while they are actually shooting: fired
-## within the last FIRING_HOLD_S, or a weapon is still reloading or cooling
-## down from a shot (a mortar's 6 s cycle, sw-kys.6). Otherwise they keep
-## closing, so a squad that sees its target but has no unit-level line of
-## fire never stalls.
-const FIRING_HOLD_S: int = 2
+## The squad row that squad `row` closes on under its attack order:
+## FiringPositions.engaging, also while its behaviour takes no firing
+## positions (stand_while firing = false, outside its keep_distance band).
+static func engaged_row(state: BattleState, row: int) -> int:
+	return FiringPositions.engaging(state, row, true)
 
 
-func _firing(state: BattleState, row: int) -> bool:
-	var ft := state.squads.fired_tick[row]
-	if ft < 0:
+## True if the anchor of squad `row`, engaged with `erow`, stands this tick:
+## its units hold firing positions (fp_stop), or its behaviour stands while a
+## unit reloads and one does; never while the engaged squad is farther than
+## its keep_distance max_m.
+static func _holds(state: BattleState, row: int, erow: int) -> bool:
+	var r := state.rules
+	var sq := state.squads
+	var i := FiringPositions.bh(state, row)
+	var mx := r.bh_keep_max[i]
+	if mx >= 0 and Fixed.distance(sq.ax[row], sq.ay[row], sq.cx[erow], sq.cy[erow]) > mx:
 		return false
-	if state.tick - ft <= FIRING_HOLD_S * state.rules.tps:
+	if sq.fp_stop[row] == 1:
 		return true
+	if r.bh_stand_reloading[i] == 0:
+		return false
 	var u := state.units
 	for urow in Centroids.units_of(state, row):
-		if u.hp[urow] > 0 and (u.cooldown[urow] > 0 or u.reload[urow] > 0):
+		if u.hp[urow] > 0 and u.weapon[urow] >= 0 and u.reload[urow] > 0:
 			return true
 	return false
 
 
-## An engaged squad stops once it has a shot: its target within reach and a
-## unit carrying an indirect weapon, or a unit with a clear line to the
-## target's centre. Weapons that can't fire on the move (mortars, rockets)
-## need this to open fire under attack orders at all (sw-kys.6); a squad
-## whose units are all blocked keeps closing. The scan stops at the first
-## unit with a shot (usually the first one).
-func _has_shot(state: BattleState, row: int) -> bool:
-	var trow := state.squads.row_of(state.squads.engaged[row])
-	return trow >= 0 and LineOfFire.check(state, row, trow) == LineOfFire.SHOT
+## keep_distance min_m (sw-txnj.10): the point straight away from the
+## engaged squad's centroid at min_m, clamped to the map, while the anchor
+## is closer than that; else empty.
+static func _back_off(state: BattleState, row: int, erow: int) -> PackedInt64Array:
+	var r := state.rules
+	var sq := state.squads
+	var mn := r.bh_keep_min[FiringPositions.bh(state, row)]
+	if mn < 0:
+		return PackedInt64Array()
+	var ex := sq.cx[erow]
+	var ey := sq.cy[erow]
+	var d := Fixed.distance(sq.ax[row], sq.ay[row], ex, ey)
+	if d >= mn or d <= 0:
+		return PackedInt64Array()
+	return PackedInt64Array([
+		Fixed.clamp_fixed(ex + Fixed.mul_ratio(sq.ax[row] - ex, mn, d), 0, Fixed.from_int(r.width) - 1),
+		Fixed.clamp_fixed(ey + Fixed.mul_ratio(sq.ay[row] - ey, mn, d), 0, Fixed.from_int(r.height) - 1)])
+
+
+## (tx, ty) moved toward (ex, ey) by at most `leash`: where an engaged
+## attack-move closes to (U1Q29 leash).
+static func leash_point(px: int, py: int, ex: int, ey: int, leash: int) -> PackedInt64Array:
+	var d := Fixed.distance(px, py, ex, ey)
+	if d <= leash:
+		return PackedInt64Array([ex, ey])
+	return PackedInt64Array([px + Fixed.mul_ratio(ex - px, leash, d), py + Fixed.mul_ratio(ey - py, leash, d)])
+
+
+## The unit's formation slot (fixed x, y), clamped to the map. Slots are laid
+## out for the units the squad spawned with, not its full template strength:
+## survivors hold the first slots of that line (sw-uyv). 0 = a state without
+## the column; fall back to full strength.
+static func slot_point(state: BattleState, urow: int, srow: int) -> PackedInt64Array:
+	var r := state.rules
+	var sq := state.squads
+	var st := sq.tmpl[srow]
+	var members := sq.form_size[srow]
+	if members <= 0:
+		members = r.sq_members[st].size()
+	var off := Formation.offset(r.sq_shape[st], state.units.slot[urow], members, r.sq_spacing[st], sq.facing[srow])
+	return PackedInt64Array([
+		Fixed.clamp_fixed(sq.ax[srow] + off[0], 0, Fixed.from_int(r.width) - 1),
+		Fixed.clamp_fixed(sq.ay[srow] + off[1], 0, Fixed.from_int(r.height) - 1)])
 
 
 ## Pace of the slowest living member at the anchor's terrain.
@@ -211,26 +483,48 @@ func _move_units(state: BattleState) -> void:
 	var moving: PackedByteArray = u.take_column(&"moving")
 	var max_x := Fixed.from_int(r.width) - 1
 	var max_y := Fixed.from_int(r.height) - 1
+	var frames := {}
+	for side: Dictionary in r.sides:
+		frames[int(side["player"])] = Fixed.ANGLE_HALF if int(side["facing"]) == Fixed.ANGLE_HALF else 0
 	for row in u.count():
 		moving[row] = 0
 		var srow := sq.row_of(u.squad[row])
 		if srow < 0 or not sq.is_active(srow):
 			continue
-		var st := sq.tmpl[srow]
-		# Lay slots out for the units the squad spawned with, not its full
-		# template strength: survivors hold the first slots of that line
-		# (sw-uyv). 0 = a state without the column; fall back to full strength.
-		var members := sq.form_size[srow]
-		if members <= 0:
-			members = r.sq_members[st].size()
-		var off := Formation.offset(r.sq_shape[st], u.slot[row], members, r.sq_spacing[st], sq.facing[srow])
-		var gx := Fixed.clamp_fixed(sq.ax[srow] + off[0], 0, max_x)
-		var gy := Fixed.clamp_fixed(sq.ay[srow] + off[1], 0, max_y)
+		# Its firing position under attack orders (sw-txnj.5), else its slot.
+		var gx: int
+		var gy: int
+		if u.fpos[row] == FiringPositions.HAS:
+			gx = u.fx[row]
+			gy = u.fy[row]
+		else:
+			var slot := slot_point(state, row, srow)
+			gx = slot[0]
+			gy = slot[1]
+		# sw-txnj.4: a unit more than its coherency radius from the anchor
+		# heads straight for the anchor until it is back inside.
+		var straggling := Fixed.length(x[row] - sq.ax[srow], y[row] - sq.ay[srow]) > coherency_m(state, srow)
+		if straggling:
+			gx = Fixed.clamp_fixed(sq.ax[srow], 0, max_x)
+			gy = Fixed.clamp_fixed(sq.ay[srow], 0, max_y)
+		var at_fpos := u.fpos[row] == FiringPositions.HAS and gx == u.fx[row] and gy == u.fy[row]
 		var dx := gx - x[row]
 		var dy := gy - y[row]
 		var dist := Fixed.length(dx, dy)
 		var profile := r.ut_movement[u.tmpl[row]]
-		if dist <= ARRIVE:
+		# sw-txnj.12: a crowded unit (another squad's unit beside it) of a
+		# squad whose anchor stands this tick stands within its separation
+		# radius of its goal, so it doesn't step back into that unit (and
+		# fire on the move) every other tick. A walking squad's units keep
+		# walking.
+		var nudged := u.crowded[row] == 1 and sq.moving[srow] == 0 and dist <= Separation.radius(state, row, srow)
+		if dist <= ARRIVE or nudged:
+			if at_fpos and not nudged:
+				# sw-txnj.16: a firing position is validated at the point, so the
+				# unit stands on it. Stopping up to ARRIVE short left a shotgun
+				# just outside its 15 m range, holding 'o' for good.
+				x[row] = gx
+				y[row] = gy
 			speed[row] = 0
 			# Settle facing toward the squad's facing.
 			facing[row] = _turn(facing[row], sq.facing[srow], r.mv_turn[profile])
@@ -240,8 +534,54 @@ func _move_units(state: BattleState) -> void:
 		var step := mini(speed[row], dist)
 		if step <= 0:
 			continue
-		x[row] = Fixed.clamp_fixed(x[row] + Fixed.mul_ratio(dx, step, dist), 0, max_x)
-		y[row] = Fixed.clamp_fixed(y[row] + Fixed.mul_ratio(dy, step, dist), 0, max_y)
+		var nx := Fixed.clamp_fixed(x[row] + Fixed.mul_ratio(dx, step, dist), 0, max_x)
+		var ny := Fixed.clamp_fixed(y[row] + Fixed.mul_ratio(dy, step, dist), 0, max_y)
+		# sw-txnj.18: terrain stands between the unit and its goal (a doorway
+		# narrower than the formation, its anchor round a corner): walk the
+		# squad's route toward the goal, from the shared cached planner,
+		# instead of pinning against the wall. A straggler checks the whole
+		# line to its anchor (corner-safe, BattleRoute.straight_clear), so it
+		# doesn't flip between the route and a line that clips a corner a
+		# few steps on; a unit going to its slot routes only when its step
+		# is blocked.
+		var blocked := _blocked(r, profile, nx, ny) and not _blocked(r, profile, x[row], y[row])
+		var route_class := r.sq_route_class[sq.tmpl[srow]]
+		if blocked or (straggling and not r.routes.straight_clear(r, route_class, x[row], y[row], gx, gy)):
+			var leg := r.routes.next_waypoint(r, route_class, x[row], y[row], gx, gy, frames.get(sq.player[srow], 0))
+			var lx := leg[0] - x[row]
+			var ly := leg[1] - y[row]
+			var ld := Fixed.length(lx, ly)
+			if ld > 0:
+				# Step along the leg; if that clips a wall corner, the slide
+				# below works along the leg too, not back along the wall.
+				var ls := mini(step, ld)
+				nx = Fixed.clamp_fixed(x[row] + Fixed.mul_ratio(lx, ls, ld), 0, max_x)
+				ny = Fixed.clamp_fixed(y[row] + Fixed.mul_ratio(ly, ls, ld), 0, max_y)
+				dx = lx
+				dy = ly
+		if _blocked(r, profile, nx, ny) and not _blocked(r, profile, x[row], y[row]):
+			# Terrain collision (§2.14): slide along the wall on one axis if
+			# that is open (x first), else stand still. A unit already on an
+			# impassable cell is free to leave it.
+			if not _blocked(r, profile, nx, y[row]):
+				ny = y[row]
+			elif not _blocked(r, profile, x[row], ny):
+				nx = x[row]
+			else:
+				speed[row] = 0
+				continue
+		# sw-txnj.17 (U1Q28): a unit that reaches its firing position this
+		# tick stands on it, so it fires in standing mode on the arrival
+		# tick. Its moving flag stays 0: a moving volley would start a
+		# cooldown the unit does not need.
+		if at_fpos and Fixed.distance(nx, ny, gx, gy) <= ARRIVE:
+			x[row] = gx
+			y[row] = gy
+			speed[row] = 0
+			facing[row] = _turn(facing[row], Fixed.atan2(dy, dx), r.mv_turn[profile])
+			continue
+		x[row] = nx
+		y[row] = ny
 		facing[row] = _turn(facing[row], Fixed.atan2(dy, dx), r.mv_turn[profile])
 		moving[row] = 1
 	u.put_column(&"x", x)
@@ -249,6 +589,11 @@ func _move_units(state: BattleState) -> void:
 	u.put_column(&"facing", facing)
 	u.put_column(&"speed", speed)
 	u.put_column(&"moving", moving)
+
+
+## True if a unit with this movement profile can't enter the cell under a point.
+static func _blocked(r: BattleRules, profile: int, x: int, y: int) -> bool:
+	return r.mv_cost[profile * r.feature_count() + r.feature_at(x, y)] <= 0
 
 
 static func _turn(current: int, desired: int, max_step: int) -> int:

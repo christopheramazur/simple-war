@@ -19,6 +19,19 @@ signal supply_line_requested(feature: int, plot: int, commander: int, what: Stri
 ## Plan (or, with "", clear) the commander's activity where its route ends:
 ## recruit a squad, hire a commander (option = template ID), refit, ...
 signal activity_requested(activity: String, option: String)
+## A feature row was clicked: select that site (U1Q23), on its hex.
+signal feature_selected(feature: int, plot: int)
+## The pointer entered (feature ID) or left (-1) a feature row, so the map
+## rings that site; set_hover_feature is the other way round.
+signal feature_hovered(feature: int)
+## An owner action on the selected feature (sw-63wt.10): "buy" (option = the
+## recruits squad or sells item ID) or "output" (option = the output index).
+signal owner_action_requested(feature: int, action: String, option: String)
+## Cancel one planned buy of a feature (index into its "buys").
+signal owner_buy_cancel_requested(feature: int, index: int)
+
+## Feature rows are selection, not orders: playback's lock leaves them on.
+const SELECT_ROW := &"select_row"
 
 
 ## Defined terms for the hoverable titles.
@@ -28,19 +41,45 @@ var player: int = 1
 var commander: int = -1
 var plot: int = -1
 var detachment: int = -1
+## The selected feature (ViewContexts.selected_feature; -1 = none).
+var feature: int = -1
+## Feature ID -> its row button, for linked hover.
+var _rows: Dictionary = {}
+var _hover_feature: int = -1
+## While a turn plays out: the reason every action control here is disabled
+## ("Available in Planning"); "" in Planning (sw-bafi.9 U1 C8). The panel
+## still shows everything, so the selection can be inspected.
+var locked_reason: String = ""
 
 
 ## Shows the selected commander (`commander_id`, -1 for none), or else the
 ## selected hex (`plot_id`, -1 for none), as `for_player` knows them.
-func show_selection(of_session: OverworldSession, for_player: int, commander_id: int, plot_id: int, detachment_id: int = -1) -> void:
+func show_selection(of_session: OverworldSession, for_player: int, commander_id: int, plot_id: int, detachment_id: int = -1, feature_id: int = -1) -> void:
 	session = of_session
 	player = for_player
 	commander = commander_id
 	plot = plot_id
 	detachment = detachment_id
+	feature = feature_id
+	_rows = {}
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
+	_build()
+	if not locked_reason.is_empty():
+		_lock(self)
+
+
+## Disables every action control under `node`, its tooltip saying why.
+func _lock(node: Node) -> void:
+	for c in node.get_children():
+		if c is BaseButton and not c.has_meta(SELECT_ROW):
+			(c as BaseButton).disabled = true
+			(c as Control).tooltip_text = locked_reason
+		_lock(c)
+
+
+func _build() -> void:
 	var cid := commander
 	var obs := session.observe(player)
 	if cid < 0 and detachment >= 0:
@@ -122,7 +161,7 @@ func _movement_info(me: Dictionary, obs: Dictionary) -> void:
 		var n := (det.get("squads", []) as Array).size()
 		if n == 0:
 			continue
-		var what := "%s at %s (%d squad%s)" % ["convoy" if bool(det["convoy"]) else "garrison", EventText.hex(int(det["plot"]), session.rules), n, "" if n == 1 else "s"]
+		var what := "%s at %s (%d squad%s)" % [band_word(det), EventText.hex(int(det["plot"]), session.rules), n, "" if n == 1 else "s"]
 		if int(det.get("dest_commander", -1)) == cid:
 			add_child(_dim_label("On its way here: " + what))
 			continue
@@ -200,7 +239,7 @@ func _army_info(me: Dictionary, obs: Dictionary) -> void:
 		if sq.is_empty():
 			continue
 		var b := Button.new()
-		b.text = "Pick up %d squad%s from the %s here" % [sq.size(), "" if sq.size() == 1 else "s", "convoy" if bool(det["convoy"]) else "garrison"]
+		b.text = "Pick up %d squad%s from the %s here" % [sq.size(), "" if sq.size() == 1 else "s", band_word(det)]
 		b.disabled = others.size() >= cap
 		b.pressed.connect(pick_up_requested.emit.bind(int(det["id"])))
 		add_child(b)
@@ -218,7 +257,7 @@ func _detachment_info(obs: Dictionary) -> void:
 		return
 	var r := session.rules
 	var convoy := bool(me["convoy"])
-	add_child(_title("%s %d at %s" % ["Convoy" if convoy else "Garrison", detachment & 0xffff, EventText.hex(int(me["plot"]), r)]))
+	add_child(_title("%s %d at %s" % [band_word(me).capitalize(), detachment & 0xffff, EventText.hex(int(me["plot"]), r)]))
 	for q: Dictionary in me.get("squads", []):
 		add_child(_dim_label("  %s  %d/%d units" % [EventText.squad_name(r.squad_ids[int(q["tmpl"])]), int(q.get("alive", 0)), int(q.get("size", 0))]))
 	var route: PackedInt64Array = (obs.get("convoy_routes", {}) as Dictionary).get(detachment, PackedInt64Array())
@@ -229,6 +268,8 @@ func _detachment_info(obs: Dictionary) -> void:
 			"" if route.is_empty() else " (%d hex%s to go)" % [route.size(), "" if route.size() == 1 else "es"]]))
 	else:
 		add_child(_dim_label("Holding this hex."))
+	if me.has("sight"):
+		add_child(_dim_label(sight_text(me["sight"])))
 	add_child(_dim_label("Moves %d points a turn. Right click a hex to send it; it keeps going on later turns. Convoys take no hexes and do no activities." % r.convoy_mp))
 	if convoy and int(me["engagement"]) < 0 and session.clock.phase == PulseClock.Phase.PLANNING:
 		var halt := Button.new()
@@ -250,17 +291,12 @@ func _hex_info(obs: Dictionary) -> void:
 		add_child(_dim_label("Unexplored."))
 		return
 	for f: Dictionary in plot.get("features", []):
-		var t := int(f["tmpl"])
-		var name := r.hf_names[t] if t >= 0 and t < r.hf_names.size() else "feature"
-		var owner := int(f.get("owner", 0))
-		add_child(_dim_label("  %s%s" % [name, "" if owner <= 0 else " · " + EventText.side(owner, player)]))
-		if (obs.get("production", {}) as Dictionary).has(int(f["id"])) and session.clock.phase == PulseClock.Phase.PLANNING:
-			_line_buttons(int(f["id"]), name, obs)
+		_feature_row(f, p, obs)
 	for det: Dictionary in obs.get("detachments", []):
 		if int(det["plot"]) != p:
 			continue
 		var sq: Array = det.get("squads", [])
-		var what := "convoy" if bool(det["convoy"]) else "garrison"
+		var what := band_word(det)
 		if int(det["player"]) == player:
 			var names := sq.map(func(q: Dictionary) -> String: return EventText.squad_name(r.squad_ids[int(q["tmpl"])]))
 			var dest := ""
@@ -288,17 +324,117 @@ func _hex_info(obs: Dictionary) -> void:
 		add_child(_dim_label("  (last seen; not in sight now)"))
 
 
-## A producing feature's rally point: where its output is sent, and the
-## buttons to set or clear it.
-func _line_buttons(fid: int, name: String, obs: Dictionary) -> void:
-	var line: Dictionary = (obs.get("supply_lines", {}) as Dictionary).get(fid, {})
-	var where := "stays here as a garrison"
-	if int(line.get("commander", -1)) >= 0:
-		where = "goes to " + EventText.commander(int(line["commander"]))
-	elif int(line.get("plot", -1)) >= 0:
-		where = "goes to " + EventText.hex(int(line["plot"]), session.rules)
-	add_child(_dim_label("    What it makes " + where + "."))
+## One feature of the selected hex (sw-63wt.7, U1Q23): a row that selects
+## it (hover rings it on the map), with a producing own site's rally point
+## buttons on the same row. The selected one lists what it does below
+## (HexCard.feature_lines), and "last seen" when out of sight.
+func _feature_row(f: Dictionary, p: int, obs: Dictionary) -> void:
+	var r := session.rules
+	var fid := int(f["id"])
+	var t := int(f["tmpl"])
+	var name := r.hf_names[t] if t >= 0 and t < r.hf_names.size() else "feature"
+	var owner := int(f.get("owner", 0))
+	var chosen := fid == feature
 	var row := HBoxContainer.new()
+	var pick := Button.new()
+	pick.flat = not chosen
+	pick.toggle_mode = true
+	pick.button_pressed = chosen
+	pick.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pick.text = "%s%s%s" % ["▸ " if chosen else "  ", name, "" if owner <= 0 else " · " + EventText.side(owner, player)]
+	pick.tooltip_text = "Select this site." if not chosen else "Selected."
+	pick.set_meta(SELECT_ROW, true)
+	pick.pressed.connect(feature_selected.emit.bind(fid, p))
+	pick.mouse_entered.connect(feature_hovered.emit.bind(fid))
+	pick.mouse_exited.connect(feature_hovered.emit.bind(-1))
+	row.add_child(pick)
+	_rows[fid] = pick
+	add_child(row)
+	var producing := (obs.get("production", {}) as Dictionary).has(fid)
+	# A rally point is set for a producing site, or any own site that allows one.
+	var rallies := session.rules.has_owner_action(t, "rally") and int(f.get("owner", 0)) == player
+	if (producing or rallies) and session.clock.phase == PulseClock.Phase.PLANNING and not session.locked:
+		_line_buttons(fid, name, obs, row)
+	_paint_row(fid)
+	if not chosen:
+		return
+	var info := session.inspect_feature(player, fid)
+	var detail := HexCard.feature_lines(info, r, player) if not info.is_empty() else []
+	for l: Array in detail.slice(1):
+		add_child(_dim_label("    " + String(l[0])))
+	for l: Array in HexCard.selection_notes(info, player, int(obs.get("turn", -1))):
+		add_child(_dim_label("    " + String(l[0])))
+	if producing and session.clock.phase == PulseClock.Phase.PLANNING:
+		add_child(_dim_label("    Right click a hex, or one of your commanders, to set its rally point."))
+	_owner_block(info)
+
+
+## The selected owned feature's owner actions (U1Q24, sw-63wt.10): each
+## planned buy as a pending line with its own Cancel, a button per buy
+## option (its price with the remote markup, or the reason it can't be
+## bought now), the output choices and the rally point. Only the owner sees
+## them, and a replay shows none. During playback the buttons are disabled
+## with the reason (locked_reason, through _lock).
+func _owner_block(info: Dictionary) -> void:
+	if info.is_empty() or int(info["owner"]) != player or session.locked:
+		return
+	var fid := int(info["id"])
+	var actions: Array = info.get("actions", [])
+	var buys: Array = info.get("buys", [])
+	if actions.is_empty() and buys.is_empty():
+		return
+	add_child(_title("Owner actions"))
+	if not locked_reason.is_empty():
+		add_child(_dim_label("Owner actions are off: %s." % locked_reason.to_lower()))
+	for i in buys.size():
+		var b: Dictionary = buys[i]
+		var row := HBoxContainer.new()
+		var line := _dim_label("Planned: buy %s for %d Value" % [b["name"], int(b["price"])])
+		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(line)
+		var cancel := Button.new()
+		cancel.text = "Cancel"
+		cancel.tooltip_text = "Cancel this planned buy. Nothing is paid."
+		cancel.pressed.connect(owner_buy_cancel_requested.emit.bind(fid, i))
+		row.add_child(cancel)
+		add_child(row)
+	for a: Dictionary in actions:
+		match String(a["action"]):
+			"buy":
+				var buy := Button.new()
+				buy.text = "Buy %s: %d Value (%d plus %d%% remote)" % [a["name"], int(a["price"]), int(a["cost"]), int(a["markup"])]
+				buy.disabled = not String(a["reason"]).is_empty()
+				buy.tooltip_text = "Bought from here, paid when the turn resolves." if not buy.disabled else String(a["reason"]).capitalize()
+				buy.pressed.connect(owner_action_requested.emit.bind(fid, "buy", String(a["option"])))
+				add_child(buy)
+				if buy.disabled:
+					add_child(_dim_label("    Can't buy: %s." % a["reason"]))
+			"output":
+				var turns := int(a["turns"])
+				var out := Button.new()
+				out.text = "%sMake %s (%d turn%s, %d Value)" % ["✓ " if bool(a["selected"]) else "", a["name"], turns, "" if turns == 1 else "s", int(a["cost"])]
+				out.disabled = bool(a["selected"])
+				out.pressed.connect(owner_action_requested.emit.bind(fid, "output", String(a["option"])))
+				add_child(out)
+			"rally":
+				add_child(_dim_label("Rally point: %s." % _line_where(info.get("line", {}))))
+
+
+## Where a supply line sends its output ("stays here as a garrison" if none).
+func _line_where(line: Dictionary) -> String:
+	if int(line.get("commander", -1)) >= 0:
+		return "goes to " + EventText.commander(int(line["commander"]))
+	if int(line.get("plot", -1)) >= 0:
+		return "goes to " + EventText.hex(int(line["plot"]), session.rules)
+	return "stays here as a garrison"
+
+
+## A feature's rally point: where its output is sent (a line under the
+## row), and the buttons to set or clear it on its row.
+func _line_buttons(fid: int, name: String, obs: Dictionary, row: HBoxContainer) -> void:
+	var line: Dictionary = (obs.get("supply_lines", {}) as Dictionary).get(fid, {})
+	var where := _line_where(line)
 	var send := Button.new()
 	send.text = "Set rally point…"
 	send.tooltip_text = "Then click a hex, or one of your commanders to supply that army."
@@ -309,7 +445,28 @@ func _line_buttons(fid: int, name: String, obs: Dictionary) -> void:
 		clear.text = "Clear"
 		clear.pressed.connect(supply_line_requested.emit.bind(fid, -1, -1, name))
 		row.add_child(clear)
-	add_child(row)
+	var makes := (obs.get("production", {}) as Dictionary).has(fid)
+	add_child(_dim_label("    %s %s." % ["What it makes" if makes else "Rally point", where]))
+
+
+## Highlights a feature's row from outside (its site hovered on the map;
+## -1 clears), without rebuilding the panel.
+func set_hover_feature(fid: int) -> void:
+	var was := _hover_feature
+	_hover_feature = fid
+	_paint_row(was)
+	_paint_row(fid)
+
+
+func _paint_row(fid: int) -> void:
+	var b: Button = _rows.get(fid)
+	if b != null and is_instance_valid(b):
+		b.modulate = Color(1.25, 1.2, 0.9) if fid == _hover_feature and fid != feature else Color.WHITE
+
+
+## Whether a feature row is lit as hovered (tests).
+func row_hovered(fid: int) -> bool:
+	return _rows.has(fid) and fid == _hover_feature
 
 
 func _dim_label(text: String) -> Label:
@@ -322,3 +479,23 @@ func _title(text: String) -> GlossaryLabel:
 	l.theme_type_variation = &"DimLabel"
 	l.set_linked(text)
 	return l
+
+
+## "Sight 4 (caravan 3, scout team +1)": a band's sight with its terms
+## (OverworldStats.sight); payload terms carry a sign.
+static func sight_text(sight: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for t: Dictionary in sight.get("terms", []):
+		var name := String(t["name"]).to_lower()
+		parts.append("%s +%d" % [name, int(t["amount"])] if bool(t.get("payload", false)) else "%s %d" % [name, int(t["amount"])])
+	var text := "Sight %d" % int(sight["value"])
+	if not parts.is_empty():
+		text += " (%s)" % ", ".join(parts)
+	return text + "."
+
+
+## "convoy" for a caravan (moving or halted, U1Q27), else "garrison".
+static func band_word(det: Dictionary) -> String:
+	if det.has("band"):
+		return "convoy" if String(det["band"]) == OverworldRules.BAND_CARAVAN else "garrison"
+	return "convoy" if bool(det.get("convoy", false)) else "garrison"

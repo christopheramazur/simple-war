@@ -56,6 +56,14 @@ static func describe(e: Dictionary, rules: OverworldRules, viewer: int = 0) -> S
 				if d.has("tmpl") else "%s produced a squad %s." % [who, at]
 		&"item_produced":
 			return "%s produced supplies %s." % [_feature(d, rules, who), at]
+		&"squad_bought":
+			return "%s bought a %s %s." % [who, squad_name(_tmpl(d, rules)), at] if d.has("tmpl") else "%s bought a squad %s." % [who, at]
+		&"item_bought":
+			return "%s bought supplies %s." % [who, at]
+		&"owner_action_cancelled":
+			var what := squad_name(String(d.get("option", "")))
+			return "%s buy of %s %s was cancelled (%s)." % [_possessive(who), what, at, String(d.get("reason", ""))] if d.has("reason") \
+				else "%s buy of %s %s was cancelled." % [_possessive(who), what, at]
 		&"squad_picked_up":
 			return "%s picked up a squad %s." % [commander(int(d["commander"])) if d.has("commander") else who, at]
 		&"squad_transferred":
@@ -123,7 +131,7 @@ static func describe(e: Dictionary, rules: OverworldRules, viewer: int = 0) -> S
 
 ## Whether the feed shows this event type.
 static func in_feed(type: StringName) -> bool:
-	return not QUIET.has(type) and type != &"trigger_message" and type != &"mission_ended"
+	return not QUIET.has(type) and type not in [&"trigger_message", &"dialogue_started", &"mission_ended"]
 
 
 static func side(p: int, viewer: int) -> String:
@@ -183,9 +191,7 @@ static func _commander_name(d: Dictionary, rules: OverworldRules) -> String:
 
 # --- battle glance summaries (sw-1jy.5) --------------------------------------
 
-## Placeholder band glyphs: word + icon together, never colour alone (GDD 01
-## Accessibility). Art direction may replace them (README Open topic 3).
-const BAND_ICONS: Dictionary = {"broken": "✖", "fraying": "▼", "neutral": "■", "primed": "▲", "surging": "★"}
+## Band glyphs come from BandGlyphs (word + icon together, never colour alone).
 ## Trend marks; "new" (no record yet) has none.
 const TREND_MARKS: Dictionary = {"worsening": "↘", "improving": "↗", "steady": "→", "new": ""}
 
@@ -214,7 +220,7 @@ static func battle_summary(sum: Dictionary) -> String:
 	var band := String(sum["band"])
 	var trend := String(sum["trend"])
 	var mark := String(TREND_MARKS.get(trend, ""))
-	return "%s %s · %s%s" % [BAND_ICONS.get(band, "?"), band_word(band), trend_word(trend),
+	return "%s %s · %s%s" % [BandGlyphs.icon(band, "?"), band_word(band), trend_word(trend),
 		"" if mark.is_empty() else " " + mark]
 
 

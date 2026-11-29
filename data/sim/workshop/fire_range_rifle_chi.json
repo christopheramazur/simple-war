@@ -1,0 +1,177 @@
+{
+	"id": "fire_range_rifle_chi",
+	"component": "targeting",
+	"doc": "Rifle squad on HOLD, 30 m from a passive CHI operatives squad (carapace: block, resist and flat reduction) (U1 04 §1.3 CHI row). Waste includes defence mitigation, so it is not the no_armour waste. Shooters pick on expected damage through the armour (sw-pd2l.3): mean_kill 72 -> 65, wipe 90 -> 80, waste 0.569 -> 0.483 (era 10); first_kill stays 30.",
+	"status": "gate",
+	"package": "rules-fixture",
+	"map": "duel_crossroads",
+	"open": true,
+	"seed": 1,
+	"turns": 3,
+	"squads": [
+		{
+			"key": "shooters",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				50,
+				80
+			],
+			"facing": 0
+		},
+		{
+			"key": "targets",
+			"player": 2,
+			"squad": "chi_operatives",
+			"at": [
+				80,
+				80
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "shooters",
+				"type": "hold"
+			}
+		]
+	},
+	"probes": [
+		{
+			"id": "first_kill",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"first_kill": 30
+		},
+		{
+			"id": "mean_kill",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"mean_kill": 65
+		},
+		{
+			"id": "wipe",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"wipe": 80
+		},
+		{
+			"id": "waste",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"waste": 0.483
+		},
+		{
+			"id": "focus_first_kill",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"first_kill": 10,
+			"variants": [
+				"focus"
+			]
+		},
+		{
+			"id": "focus_mean_kill",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"mean_kill": 50,
+			"variants": [
+				"focus"
+			]
+		},
+		{
+			"id": "focus_wipe",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"wipe": 80,
+			"variants": [
+				"focus"
+			]
+		},
+		{
+			"id": "focus_waste",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"waste": 0.483,
+			"variants": [
+				"focus"
+			]
+		},
+		{
+			"id": "prowess_surging_first_kill",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"first_kill": 10,
+			"variants": [
+				"prowess_surging"
+			]
+		},
+		{
+			"id": "prowess_surging_mean_kill",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"mean_kill": 50,
+			"variants": [
+				"prowess_surging"
+			]
+		},
+		{
+			"id": "prowess_surging_wipe",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"wipe": 80,
+			"variants": [
+				"prowess_surging"
+			]
+		},
+		{
+			"id": "prowess_surging_waste",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"waste": 0.483,
+			"variants": [
+				"prowess_surging"
+			]
+		}
+	],
+	"variants": {
+		"focus": {
+			"doc": "The shooters use the focus targeting policy (kill priority, best fit, AoE scoring; sw-pd2l.4).",
+			"patch": {
+				"shooters": {
+					"fire_policy": "focus"
+				}
+			}
+		},
+		"prowess_surging": {
+			"doc": "The shooters use the prowess policy with Prowess pinned at Surging (95): focus quality 1 and coordination 100%, so every number equals the focus variant's (sw-pd2l.5).",
+			"patch": {
+				"shooters": {
+					"fire_policy": "prowess",
+					"prowess": 95,
+					"pin": [
+						"prowess"
+					]
+				}
+			}
+		}
+	}
+}

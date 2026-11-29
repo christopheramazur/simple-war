@@ -47,6 +47,7 @@
 			"name": "CR-0 patrol", "faction": "planetary_ai", "value": 90, "capture_rate": 0, "sight": 50,
 			"formation": {"shape": "line", "spacing": 3}, "abilities": ["halt", "retarget"],
 			"keywords": ["robot"], "legend_archetype": "tank",
+			"fire": {"coordination_pct": 100, "datalink": true},
 			"members": [{"unit": "cr0_unit", "count": 3}]}},
 		{"id": "angel_base", "kind": "squad", "abstract": true, "values": {
 			"faction": "angel", "capture_rate": 10, "sight": 50,
@@ -59,16 +60,16 @@
 			"members": [{"unit": "cantor", "count": 4}]}},
 
 		{"id": "jeff_commander", "kind": "commander", "values": {
-			"name": "Jeff", "tags": ["story_essential"], "movement_points": 50, "sight": 3, "squad": "jeff_squad",
+			"name": "Jeff", "tags": ["story_essential"], "movement_points": 45, "sight": 4, "squad": "jeff_squad",
 			"army": ["civilian_group", "cr0_patrol"], "army_cap": 5}},
 
 		{"id": "hex_frontier_town", "kind": "hex_feature", "values": {
-			"name": "Frontier town", "controllable": true, "interaction": "stable", "sight": 2,
+			"name": "Frontier town", "controllable": true, "interaction": "stable", "sight": 3,
 			"produces": [{"squad": "civilian_group", "turns": 2, "cost": 0}]}},
-		{"id": "hex_cliffs", "kind": "hex_feature", "values": {"name": "Cliffs", "impassable": true}},
-		{"id": "hex_angel_blockade", "kind": "hex_feature", "values": {
+		{"id": "hex_cliffs", "kind": "hex_feature", "values": {"layer": "ground", "draw_order": 4, "color": "4a4440", "name": "Cliffs", "impassable": true}},
+		{"id": "hex_angel_blockade", "kind": "hex_feature", "values": {"layout_priority": 1, "color": "d9d2f2", 
 			"name": "Angel blockade", "tags": ["angel"], "guard": ["angel_host"], "dispersal_turns": 3}},
-		{"id": "hex_spaceport", "kind": "hex_feature", "values": {
+		{"id": "hex_spaceport", "kind": "hex_feature", "values": {"layout_priority": 4, "color": "9fb3c8", 
 			"name": "Spaceport", "tags": ["angel"], "sight": 1, "guard": ["angel_host", "angel_choir"],
 			"battlefield": "angelfall_spaceport"}},
 
@@ -96,7 +97,8 @@
 			"text": "Jeff sets the scene on the first turn.",
 			"on": "turn_resolved",
 			"do": [{"do": "message", "key": "angelfall.intro",
-				"text": "Jeff: The sky's wrong. Get everyone to the spaceport. The robots are with us; the angels are not."}]}},
+				"text": "Jeff: The sky's wrong. Get everyone to the spaceport. The robots are with us; the angels are not."},
+				{"do": "start_dialogue", "dialogue": "af_jeff_briefing", "player": 1}]}},
 		{"id": "af_dispersed", "kind": "trigger", "values": {
 			"text": "Every dispersed Angel is one to face later (R3Q17): counted for the campaign.",
 			"on": "guard_dispersed", "max_fires": 0,
@@ -132,10 +134,28 @@
 				{"do": "end_mission", "outcome": "lost", "key": "angelfall.jeff_lost", "text": "Jeff has fallen. Without him, the evacuation fails."}
 			]}},
 
+		{"id": "af_jeff_briefing", "kind": "dialogue", "values": {
+			"name": "Jeff's briefing",
+			"text": "Jeff asks the player how hard to push; the answer moves his disposition (R3Q18).",
+			"start": "greet",
+			"nodes": {
+				"greet": {"speaker": "jeff", "key": "angelfall.briefing.greet",
+					"text": "The robots are with us. The angels are not. How hard do we push?",
+					"choices": [
+						{"key": "angelfall.briefing.fast", "text": "Fast. Leave no one behind.", "next": "fast", "do": [{"do": "add_var", "name": "disp.jeff", "value": 1}]},
+						{"key": "angelfall.briefing.careful", "text": "Carefully. Keep the army whole.", "next": "careful"},
+						{"key": "angelfall.briefing.trust", "text": "I trust you, Jeff.", "next": "fast", "if": [{"check": "var", "name": "disp.jeff", "op": ">=", "value": 1}]}
+					]},
+				"fast": {"speaker": "jeff", "key": "angelfall.briefing.fast_reply", "text": "Then we move now.", "next": "end"},
+				"careful": {"speaker": "jeff", "key": "angelfall.briefing.careful_reply", "text": "Slow and steady, then.", "do": [{"do": "set_var", "name": "briefed_careful", "value": 1}], "next": "end"},
+				"end": {"speaker": "jeff", "key": "angelfall.briefing.end", "text": "Good luck."}
+			}}},
+
 		{"id": "angelfall_spaceport", "kind": "scenario", "values": {
 			"name": "Angelfall: the spaceport",
 			"ruleset": "standard",
 			"width": 160, "height": 100, "ticks_per_turn": 100,
+			"deployment": "fixed",
 			"terrain_default": "open",
 			"terrain": [
 				{"feature": "road", "x": 0, "y": 48, "w": 160, "h": 4},
@@ -182,5 +202,8 @@
 				{"do": "add_var", "name": "shuttles", "value": 1},
 				{"do": "message", "player": 1, "key": "angelfall.shuttle", "text": "A shuttle lifts off."}
 			]}}
-	]
+	],
+"patches": [
+	{"id": "hex_frontier_town", "values": {"layout_priority": 3, "color": "b9a46a"}}
+]
 }

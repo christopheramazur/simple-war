@@ -14,6 +14,7 @@ const SETTLE_FRAMES: int = 6
 var _out: String = ""
 var _frames: int = 0
 var _failed: bool = false
+var _mock: Control
 
 
 func _initialize() -> void:
@@ -25,15 +26,15 @@ func _initialize() -> void:
 		_failed = true
 		quit(1)
 		return
-	var mock: Control = script.build()
-	var size := Vector2i(mock.custom_minimum_size)
+	_mock = script.build()
+	var size := Vector2i(_mock.custom_minimum_size)
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	# As the game does, whatever the local settings say; MOCK_UI_THEME picks another profile.
 	var theme_id := OS.get_environment("MOCK_UI_THEME")
 	UiTheme.apply(root, UiTheme.DEFAULT_ID if theme_id.is_empty() else theme_id)
 	root.size = size
 	DisplayServer.window_set_size(size)
-	root.add_child(mock)
+	root.add_child(_mock)
 
 
 func _process(_delta: float) -> bool:
@@ -52,7 +53,54 @@ func _process(_delta: float) -> bool:
 		push_error("mock_runner: could not save %s (%d)" % [path, err])
 	else:
 		print("mock_runner: wrote %s (%dx%d)" % [path, img.get_width(), img.get_height()])
+		var layout := _layout(_mock, img, path)
+		if not layout.is_empty():
+			print("mock_runner: layout %s" % layout)
+		for variant in CvdSim.VARIANTS:
+			var vpath := path.get_basename() + "_" + variant + ".png"
+			var verr := CvdSim.simulate(img, variant).save_png(vpath)
+			if verr != OK:
+				push_error("mock_runner: could not save %s (%d)" % [vpath, verr])
+			else:
+				print("mock_runner: variant %s" % vpath)
 	return true
+
+
+## A mock that shows a battle (a ContextView) also gets <name>_layout.json
+## beside its PNG: the label and footprint rectangles it drew, in image
+## pixels, for `hx visual lint` (sw-tho3.12). Other mocks get none.
+func _layout(mock: Control, img: Image, path: String) -> String:
+	var views: Array[ContextView] = []
+	_find_views(mock, views)
+	if views.is_empty():
+		return ""
+	var rects: Array = []
+	for v in views:
+		var origin := v.global_position
+		for d: Dictionary in v.drawn:
+			var r: Rect2 = d["rect"]
+			var rec := {"kind": d["kind"], "squad": d["squad"], "player": d["player"], "frame": 0,
+				"rect": [snappedf(origin.x + r.position.x, 0.01), snappedf(origin.y + r.position.y, 0.01),
+					snappedf(r.size.x, 0.01), snappedf(r.size.y, 0.01)]}
+			if d.has("fg"):
+				var fg: Color = d["fg"]
+				rec["fg"] = [snappedf(fg.r, 0.0001), snappedf(fg.g, 0.0001), snappedf(fg.b, 0.0001), snappedf(fg.a, 0.0001)]
+			rects.append(rec)
+	var lay_path := path.get_basename() + "_layout.json"
+	var lay := {"image": path.get_file(), "size": [img.get_width(), img.get_height()], "rects": rects}
+	var f := FileAccess.open(lay_path, FileAccess.WRITE)
+	if f == null:
+		push_error("mock_runner: could not write %s" % lay_path)
+		return ""
+	f.store_string(JSON.stringify(lay, "	"))
+	return lay_path
+
+
+static func _find_views(n: Node, out: Array[ContextView]) -> void:
+	if n is ContextView:
+		out.append(n)
+	for c in n.get_children():
+		_find_views(c, out)
 
 
 ## Autoloads (addons) may draw their own UI; keep only the mock visible.

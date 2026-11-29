@@ -13,7 +13,9 @@ extends RefCounted
 ##      spec's shaping), "hold_turns" (3), "fuzz" (0-100, % of the best
 ##      score), "fuzz_seed", "think_ms" (2000)}
 ## Processes: overworld utility (default), expand, scripted, idle; battle
-## utility (default), zone, evacuation, scripted, idle. A missing section
+## utility (default), zone, evacuation, scripted, idle; "deploy": {"process":
+## "auto" (default, the automatic places) | "role" (UtilityDeploy), "params"}
+## (or just the process name). A missing section
 ## gets its default, so every profile plays both layers. A scripted
 ## section's params may name a "then" section that takes over after its
 ## last step (a scripted opening handing over, R7Q15).
@@ -46,6 +48,7 @@ var _rng: SimRng
 var _mask_spec: Dictionary = {}
 var _hold := 3
 var _leaders: Dictionary = {}  # overworld squad ID of each own commander's own squad
+var _deployer: UtilityDeploy  # null = automatic places
 
 static var _default_mask: Dictionary = {}
 
@@ -66,6 +69,11 @@ func _init(player_id: int, profile_in: Dictionary = {}, seed_value: int = 0) -> 
 	reinforce = bproc != "idle" and bproc != "evacuation" 		and float((_battle_section.get("params", {}) as Dictionary).get("reinforce", 1)) > 0.0
 	if _overworld is UtilityOverworld:
 		(_overworld as UtilityOverworld).reinforcing = reinforce
+	var dsec: Variant = profile.get("deploy", {})
+	if dsec is String:
+		dsec = {"process": dsec}
+	if dsec is Dictionary and String((dsec as Dictionary).get("process", "auto")) == "role":
+		_deployer = UtilityDeploy.new((dsec as Dictionary).get("params", {}))
 
 
 func _make_overworld(section: Dictionary) -> Object:
@@ -108,6 +116,48 @@ static func default_mask() -> Dictionary:
 		if j.parse(FileAccess.get_file_as_string(DEFAULT_SPEC)) == OK and typeof(j.data) == TYPE_DICTIONARY:
 			_default_mask = j.data.get("shaping", {})
 	return _default_mask
+
+
+## The controller's memory, plain data for a saved game: the shared RNG,
+## a fault, and how far each scripted opening has got (the overworld's and
+## each engagement's battle process). Everything else is rebuilt from the
+## profile, so a loaded game plays on as the saved one would have.
+func save_state() -> Dictionary:
+	var battles := {}
+	for k: int in _battles:
+		battles[k] = _script_steps(_battles[k])
+	return {"rng": _rng.get_state(), "fault": fault, "fault_turn": fault_turn, "max_think_us": max_think_us,
+		"overworld": _script_steps(_overworld), "battles": battles}
+
+
+## Restores save_state's memory into a controller made from the same profile.
+func load_state(data: Dictionary) -> void:
+	if data.get("rng") is PackedInt64Array and (data["rng"] as PackedInt64Array).size() == 4:
+		_rng.set_state(data["rng"])
+	fault = String(data.get("fault", ""))
+	fault_turn = int(data.get("fault_turn", -1))
+	max_think_us = int(data.get("max_think_us", 0))
+	_set_script_steps(_overworld, data.get("overworld", []))
+	var battles: Dictionary = data.get("battles", {})
+	for k: int in battles:
+		_set_script_steps(_battle(k), battles[k])
+
+
+## last_turn of each ScriptedProcess along proc's "then" chain.
+static func _script_steps(proc: Object) -> Array:
+	var out := []
+	while proc is ScriptedProcess:
+		out.append((proc as ScriptedProcess).last_turn)
+		proc = (proc as ScriptedProcess).then
+	return out
+
+
+static func _set_script_steps(proc: Object, steps: Array) -> void:
+	for t: Variant in steps:
+		if not proc is ScriptedProcess:
+			return
+		(proc as ScriptedProcess).last_turn = int(t)
+		proc = (proc as ScriptedProcess).then
 
 
 ## Battle rules are public data; utility battles value squads with them, and
@@ -160,6 +210,14 @@ func plan(obs: Dictionary, session: OverworldSession) -> Array:
 	return _timed(func() -> Variant: return _overworld.plan(obs, session), int(obs.get("turn", 0)))
 
 
+## Production outputs and supply lines (sw-884.11) when the overworld
+## process decides them (HeadlessOverworld.plan_for applies them).
+func economy(obs: Dictionary, session: OverworldSession) -> Array:
+	if _overworld != null and _overworld.has_method("economy"):
+		return _overworld.economy(obs, session)
+	return []
+
+
 ## Reserves into battles (sw-884.14): each engaged own commander sends the
 ## squads of its army that are not fighting, strongest first; the session
 ## takes them up to the battleforce squad cap, so casualties are replaced
@@ -184,6 +242,19 @@ func reinforcements(obs: Dictionary, rules: OverworldRules) -> Array:
 		for s: Array in spare:
 			out.append({"commander": int(c["id"]), "squad": s[1]})
 	return out
+
+
+## Deployment placements for a deploying battle ([{squad, x, y, facing}]).
+## With the profile's "deploy" section {"process": "role"} the squads are
+## placed by role (UtilityDeploy, sw-bafi.16; needs the battle's rules, which
+## the headless runners give first). The default, "auto", leaves deployment
+## to the automatic places: an empty list, which the headless runners do not
+## submit (nothing is logged), so input logs and results are unchanged
+## (sw-bafi.11).
+func deploy(obs: Dictionary) -> Array:
+	if _deployer == null or not fault.is_empty():
+		return []
+	return _timed(func() -> Variant: return _deployer.place(obs, _rules, player), int(obs.get("turn", 0)))
 
 
 func battle_orders(obs: Dictionary) -> Array:

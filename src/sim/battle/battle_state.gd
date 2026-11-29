@@ -10,6 +10,15 @@ var effects: BattleEffects
 var abilities: BattleAbilities
 ## Turns resolved so far.
 var turn: int = 0
+## True from the build of a battle whose scenario deployment is open until
+## Reveal applies the placements (BattleDeploy). While set, players see no
+## enemy squad. Saved, and hashed only while set (so a battle with no
+## deployment step hashes as before).
+var deploying: bool = false
+## Squad IDs a scenario placed locked (sw-tdz): BattleDeploy refuses their
+## placements. Set when the battle is built from the rules, so it is not
+## saved (a save rebuilds the battle first).
+var pinned: Dictionary = {}
 ## Player IDs in this battle, ascending.
 var players: PackedInt64Array = PackedInt64Array()
 ## Zone runtime (index = rules zone index). owner 0 = nobody.
@@ -17,8 +26,16 @@ var zone_owner: PackedInt64Array = PackedInt64Array()
 var zone_amount: PackedInt64Array = PackedInt64Array()
 ## 1 = locked (scripted objectives): no influence, no score.
 var zone_locked: PackedByteArray = PackedByteArray()
+## Scripted reveals (trigger reveal_area): [player, x, y, radius, expires_turn]
+## in fixed point; expires_turn -1 = permanent. Squads inside count as seen by
+## the player while the reveal lasts (VisionSystem).
+var reveals: Array = []
 ## Trigger variables and fire counts (Triggers).
 var vars: Dictionary = {}
+## Player-configured auto-off rules (R8Q2): player -> {ability id -> {"turns":
+## int, 0 = none; "band": int index into DataSchema.BANDS, -1 = none}}. Match
+## inputs: hashed and saved. The data band stays the fallback default.
+var auto_off_rules: Dictionary = {}
 var fired: Dictionary = {}
 ## player -> Victory Points from zones (Influence score).
 var influence: Dictionary = {}
@@ -89,6 +106,18 @@ func record_flow(squad_id: int, pool: int, source: StringName, amount: int) -> v
 	ledger[key] = int(ledger.get(key, 0)) + amount
 
 
+## One squad pool's ledger: [{"source": String, "amount": int (fixed)}], the
+## net flow per source over the battle, sorted by source (sw-1jy.6). Read-only.
+func ledger_of(squad_id: int, pool: int) -> Array:
+	var prefix := "%d|%d|" % [squad_id, pool]
+	var out := []
+	for k: String in ledger:
+		if k.begins_with(prefix):
+			out.append({"source": k.substr(prefix.length()), "amount": int(ledger[k])})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a["source"]) < String(b["source"]))
+	return out
+
+
 func _snapshot_extra(snap: Dictionary) -> void:
 	snap["battle"] = {
 		"turn": turn, "players": players.duplicate(),
@@ -96,7 +125,11 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		"influence": influence.duplicate(), "value_score": value_score.duplicate(),
 		"ledger": ledger.duplicate(), "result": result.duplicate(true),
 		"zone_locked": zone_locked.duplicate(), "vars": vars.duplicate(), "fired": fired.duplicate(),
+		"auto_off_rules": auto_off_rules.duplicate(true), "reveals": reveals.duplicate(true),
+		"fx_had_mods": fx_had_mods,
 	}
+	if deploying:
+		snap["battle"]["deploying"] = true
 
 
 func _restore_extra(snap: Dictionary) -> void:
@@ -109,9 +142,15 @@ func _restore_extra(snap: Dictionary) -> void:
 	value_score = (b["value_score"] as Dictionary).duplicate()
 	ledger = (b["ledger"] as Dictionary).duplicate()
 	result = (b["result"] as Dictionary).duplicate(true)
+	deploying = bool(b.get("deploying", false))
 	zone_locked = (b.get("zone_locked", rules.zn_locked) as PackedByteArray).duplicate()
 	vars = (b.get("vars", {}) as Dictionary).duplicate()
 	fired = (b.get("fired", {}) as Dictionary).duplicate()
+	auto_off_rules = (b.get("auto_off_rules", {}) as Dictionary).duplicate(true)
+	reveals = (b.get("reveals", []) as Array).duplicate(true)
+	# Not hashed, but EffectSystem reads it on the next tick: a restore that
+	# lost it would skip returning maxima to base (sw-tho3.7).
+	fx_had_mods = bool(b.get("fx_had_mods", false))
 
 
 ## Hash includes battle-level state beyond the tables.
@@ -132,7 +171,13 @@ func state_hash() -> PackedByteArray:
 		text += "P%d:%d:%d;" % [p, influence[p], value_score[p]]
 	text += JSON.stringify(result, "", true)
 	text += TriggerRules.hash_text(vars, fired)
+	if not auto_off_rules.is_empty():
+		text += "AO" + JSON.stringify(auto_off_rules, "", true)
 	if zone_locked.size() > 0:
 		h.update(zone_locked)
+	if not reveals.is_empty():
+		text += "RV" + JSON.stringify(reveals)
+	if deploying:
+		text += "DEPLOYING;"
 	h.update(text.to_utf8_buffer())
 	return h.finish()

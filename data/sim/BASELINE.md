@@ -1,0 +1,60 @@
+# Sim baseline eras
+
+Results in `harness/data/sim.duckdb` from before the sw-uyv merge (formations sized to
+spawned survivors, merged 2026-11-21, commit 15f8d32) are not comparable with later runs.
+Compare fitness only within one era.
+
+## Era 2 (post sw-uyv) - baseline commit ff1127a (2026-11-23)
+Batch `b20261122-153254`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed).
+Earlier post-merge batches that also belong to this era: `b20261122-152015`, `b20261122-133812` (baseline x60).
+Batch `b20261122-153132` is 18 failed runs (worktree had no import cache); ignore it.
+
+## Era 3 (coherency radius, sw-txnj.4) - baseline commit 2791748 (2026-11-25)
+Batch `b20261125-130349`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed).
+Outcomes differ from era 2 on purpose: squads wait for stragglers (anchor at half speed while a unit is out of coherency), so turns and value lost move. Compare fitness only within era 3.
+
+## Era 4 (per-unit firing positions, sw-txnj.5) - baseline commit 1431a0e (2026-11-26)
+Batch `b20261125-140516`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed).
+Outcomes differ from era 3 on purpose: under attack orders each armed unit walks to its own firing position within coherency, the anchor advances until every armed unit has one, and squads engage unit to unit (a squad engages as its first unit comes into range). Compare fitness only within era 4.
+
+## Era 5 (firing position snap, sw-txnj.16) - baseline commit 74796e2 (2026-11-26)
+Batch `b20261125-223050`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed).
+Outcomes differ from era 4 on purpose: a unit that reaches its firing position stands on it (it used to stop up to 1/8 m short, which left shotguns out of their 15 m range), so attack from 44 m is 9.13 DPS (was 5.66). Compare fitness only within era 5.
+
+## Era 6 (arrival tick, sw-txnj.6) - baseline commit b654a65 (2026-11-26)
+Batch `b20261125-230507`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed).
+Outcomes differ from era 5 on purpose: a unit under an attack order that reaches its firing position this tick fires standing, not on the move (the arrival tick, or the tick it comes into range). Attack from 41 m rises 453 -> 462 damage (dps_orders); the 60 m draft 01 duel attack-move vs hold goes 0-5 -> 0-0 (both sides wiped on one tick, lockstep). The dps_orders duty gate for move_then_attack is re-pinned 0.9 -> 0.85 (base duty 0.093 -> 0.097; move_then_attack unchanged). Compare fitness only within era 6.
+
+## Era 7 (archetype behaviours, sw-txnj.11) - baseline commit f9e1a93 (2026-11-26)
+Batch `b20261126-001752`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed).
+Outcomes equal era 6 in every row (the batch summary matches `b20261125-230507` for all six scenario x variant rows): the mortar stand-off, marksman max band and assault coherency change no sim outcome here. The archetype DPS and stand-off numbers are pinned in the workshop gates instead (`archetype_mortar`, `archetype_marksman`, `archetype_rifle_line`, `table_b_assault`). Compare fitness only within era 7.
+
+## Era 8 (moving-fire Instinct sink per squad per second, sw-txnj.8) - baseline commit 0a77592 (2026-11-26)
+Batches `b20261126-204551` (duel_crossroads), `b20261126-204639` (angelfall_spaceport), `b20261126-204652` (hangar_drill): each x baseline, cautious x seeds 1-3 (18 runs, 0 failed).
+Outcomes differ from era 7 on purpose: a squad firing on the move pays `instinct_fire_moving_per_s` (2) per second, accrued each tick it fires on the move, instead of 1 Instinct per unit volley. An 8-unit squad keeps Instinct above the Fraying floor for 10 s of moving fire, and the sink no longer depends on squad size. Pressure Lab `morale_drift` (batch `b20261126-204450`, was `b20261126-202128`): `p1_win` and `turns` unchanged in all six settings; `morale_breaks` falls in five of six (e.g. 13.0 -> 7.5 at drift 2, rate 0.1); the cause is not traced further than the lower sink. Compare fitness only within era 8.
+
+## Era 9 (separation between squads, sw-txnj.12) - baseline commit a9bf150 (2026-11-26)
+Batch `b20261126-011216`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed). The batch ran on the separation branch before it merged era 8 (sw-txnj.8, moving-fire sink), so it measures separation against era 7; rerun it on main for a combined era 9 baseline.
+Outcomes differ from era 7 on purpose: units of different squads are pushed apart to their size-class distance (medium 0.6 m) and walk around each other, so squads that meet or share ground no longer stack. angelfall_spaceport is unchanged; duel_crossroads and hangar_drill shift (baseline p1 win 0.67 -> 0.33 in both; value lost moves both ways). Separation costs 0.16 ms/tick at 208 units. Compare fitness only within era 9.
+
+## Era 10 (expected damage in pending, sw-pd2l.3) - baseline commit 8521c98 (2026-11-28)
+Batch `b20261128-055343`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed). Control on the same code with the one pending line reverted (raw damage, era 9 rule): `b20261128-055422`; every row of its summary matches.
+Outcomes differ from era 9 only where a unit's defence lowers a hit's expected damage (carapace; flak against explosive): shooters keep firing on an armoured unit until its expected damage through the armour covers it, instead of switching at raw damage. The three batch scenarios do not move. `fire_range_rifle_chi` is repinned: mean_kill 72 -> 65, wipe 90 -> 80, waste 0.569 -> 0.483; first_kill stays 30. Compare fitness only within era 10.
+
+## Era 11 (squad footprints, sw-txnj.13) - baseline commit 23c0bd8 (2026-11-28)
+Batch `b20261128-065036`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed). It replaces `b20261128-062151` (commit 4f8b84b), whose ring pick sent every follower to the ring's north-west corner; the final pick is the nearest ring point, then the one nearest the squad (its approach side), then the lowest cell index.
+Outcomes differ from era 10 on purpose: two friendly squads ordered onto one point are given points one footprint apart (the formation's width: 14 m for the rifle squad, 2 to 17 m across templates), so they no longer share the point. Scripted and AI orders that send several squads to one point (the utility AI's attack-moves do) now spread them. Baseline p1 win: duel_crossroads 1 -> 0, hangar_drill 0.33 -> 0, angelfall_spaceport 0.67 -> 0.67; cautious: duel_crossroads 1 -> 0, hangar_drill 0.33 -> 0, angelfall_spaceport 0.67 -> 0.67. Turns to finish: duel 5.7 (cautious 6), hangar 5.7 (6), angelfall 5.7 (8.3). With the final pick the pinned AI tests (AI hunts an idle player, skirmish results, forecast contact) pass unchanged. Compare fitness only within era 11.
+
+## Era 12 (order clusters, sw-txnj.14) - baseline commit 4299627 (2026-11-28)
+Batch `b20261128-072717`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed).
+Outcomes equal era 11 in every row (p1 win 0 / 0 / 0.67 both variants; turns 5.7 (6), 5.7 (6), 5.7 (8.3)): clusters form only from orders that share a `cluster` key, which the planner sets for multi-select moves and the AI controllers don't set yet (follow-up bead). Scripted and AI runs move as before. Compare fitness only within era 12.
+
+## Era 13 (focus targeting policy, sw-pd2l.4) - baseline commit dc73582 (2026-11-28)
+Batch `b20261128-105730`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed).
+Outcomes equal era 12 in every row (p1 win 0 / 0 / 0.67 both variants; turns 5.7 (6), 5.7 (6), 5.7 (8.3)): the ruleset `fire.policy` defaults to nearest, and the rules-level DamagePipeline.preview memo (unmodified units) returns the same values. The `fire_focus` variant (every squad on focus) is the opt-in check: duel_crossroads x 8 seeds, batch `b20261128-104740`, CombatSystem 376,634 usec mean vs 328,540 for baseline (+14.6%, inside the +15% gate; the outcomes differ, so this is total combat time, not time per identical tick). The focus fire-range numbers are pinned in the workshop gates (`fire_range_*` focus probes, `fire_duel_rifle_mirror` 6-0 either side). Compare fitness only within era 13.
+
+## Era 14 (prowess default, sw-pd2l.7, U1Q33) - baseline commit: the sw-pd2l.7 commit (parent abcca95, 2026-11-28)
+Batch `b20261128-134709`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed). It ran on the sw-pd2l.7 tree before its commit, so its recorded `git_rev` is the parent, abcca95.
+The ruleset `fire.policy` is now `prowess`. The frozen rules fixture pins `nearest` (fire block added), so rule tests and the rules-fixture workshop gates are unchanged. The switch follows the Pressure Lab `fire_distribution` sweep (D6, batch `b20261128-131044`, 108 runs, one seed; `b20261128-130649` is the same sweep). At Neutral (Prowess start 52), prowess gives 7.6 to 8.6 kills per 100 damage on duel_crossroads and hangar_drill against nearest's 7.6, so it is no worse on kills. At discipline 60 and coordination 70 (nearest to the ruleset's 58 and 70) it gives 8.3.
+Outcomes differ from era 13 on purpose: fire spreads by discipline and coordination, so the duel and hangar outcomes move. Baseline p1 win 0 / 0 / 0.33 (duel / hangar / angelfall; era 13: 0 / 0 / 0.67), turns 6.3 / 6.3 / 6.7. Cautious p1 win 0.33 / 0.33 / 0.67 (era 13: 0 / 0 / 0.67), turns 5.7 / 5.7 / 7.3.
+Workshop repins (the two table B gates on core): `table_b_assault` A3 floor 8.498 -> 8.36 (its attack-move DPS is 8.369 under prowess); `table_b_heavy_weapons` attack-move 7.373 (±5%) -> 7.881 (±5%). Compare fitness only within era 14.

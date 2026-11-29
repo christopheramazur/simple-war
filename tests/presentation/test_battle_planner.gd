@@ -68,8 +68,13 @@ func test_moves_keep_or_make_formations() -> void:
 	p.move_to(Vector2(100, 10))
 	var o := p.orders()
 	assert_eq(o.size(), 2)
-	assert_eq(o[0], {"squad": 1, "type": "move", "x": 95 * ONE, "y": 10 * ONE})
+	assert_eq(o[0], {"squad": 1, "type": "move", "x": 95 * ONE, "y": 10 * ONE, "cluster": o[0]["cluster"]})
 	assert_eq(o[1]["x"], 105 * ONE, "kept their places around the centre")
+	assert_eq(o[1]["cluster"], o[0]["cluster"], "one shared order: one cluster key (sw-txnj.14)")
+	p.select([1])
+	p.move_to(Vector2(60, 10))
+	assert_false(p.orders()[0].has("cluster"), "a single squad's move is no cluster")
+	p.select([1, 2])
 	p.move_to(Vector2(100, 50), true, true)
 	o = p.orders()
 	assert_eq(o[0]["type"], "attack_move")
@@ -221,7 +226,7 @@ func test_war_room_planning_submits_drafts() -> void:
 func test_guide_actions_are_remappable() -> void:
 	var input := PlanningInput.new()
 	add_child_autofree(input)
-	assert_eq(input.actions.size(), 6 + 30 + 8)
+	assert_eq(input.actions.size(), 6 + 2 + 30 + 8, "orders, deployment rotate, groups, bookmarks")
 	for a: GUIDEAction in input.actions.values():
 		assert_true(a.is_remappable)
 	assert_eq(PlanningInput.command_of(&"assign_group_3"), &"assign_group")

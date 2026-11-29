@@ -12,7 +12,13 @@ extends RefCounted
 ## keys (allowed keys of a map), unit (display unit of a stat), stat (false
 ## keeps a numeric field out of the stat registry; see StatRegistry).
 
+## The core damage types. Damage types are data (tags flagged damage_type, O1Q10);
+## this list only fixes the order of the core four so type indexes stay stable.
+## Use damage_types(table) for the types a loaded package set actually defines.
 const DAMAGE_TYPES: Array[String] = ["kinetic", "energy", "explosive", "magic"]
+## Schema sentinel: an enum or key set resolved from the damage_type tags.
+const DYN_DAMAGE_TYPES := "@damage_types"
+static var _active_damage_types: Array[String] = DAMAGE_TYPES
 const SIMPL: Array[String] = ["stamina", "instinct", "morale", "prowess", "legend"]
 const BANDS: Array[String] = ["broken", "fraying", "neutral", "primed", "surging"]
 
@@ -21,6 +27,52 @@ const EFFECT_OPS: Array[String] = ["modify", "damage", "heal", "pool_flow", "app
 ## Orders an "order" effect gives its holder (reactions, E3Q7). "attack"
 ## attacks the first squad the effect's target selector picks.
 const ORDERS: Array[String] = ["hold", "fall_back", "attack"]
+## Battle orders a squad template names a behaviour for (GDD 02 §2.15 Squad
+## behaviours), in BattleSquads.Order order: the index is the order's value.
+## Unit size classes (03 §3.2); separation radius per class (ruleset separation_m).
+const SIZE_CLASSES: Array[String] = ["small", "medium", "large", "huge"]
+const BATTLE_ORDERS: Array[String] = ["hold", "move", "attack_move", "attack", "fall_back", "withdraw"]
+## The closed behaviour vocabulary (GDD 02 §2.15, U1Q12, U1Q29, sw-txnj.9):
+## component name -> its parameters, in vocabulary (evaluation) order. A
+## behaviour template lists components as {"c": name, <params>}; mods compose
+## them and never add any. BattleRules compiles them to bh_* arrays.
+const BEHAVIOUR_COMPONENTS: Dictionary = {
+	## Each armed unit seeks a firing position within coherency of the anchor.
+	## coherency_m replaces the formation's radius; extra_m adds to it (not
+	## both). stand_off_m: margin kept beyond a minimum range. cadence_ticks:
+	## re-evaluation interval. hysteresis_s: how long a unit lacks a position
+	## before a stopped anchor moves again.
+	"firing_position": {
+		"coherency_m": {"type": "fixed", "min": 0},
+		"extra_m": {"type": "fixed"},
+		"stand_off_m": {"type": "fixed", "min": 0},
+		"cadence_ticks": {"type": "int", "min": 1},
+		"hysteresis_s": {"type": "fixed", "min": 0},
+	},
+	## Keep the engaged squad between min_m and max_m metres (either optional).
+	"keep_distance": {
+		"min_m": {"type": "fixed", "min": 0},
+		"max_m": {"type": "fixed", "min": 0},
+	},
+	## How far past the order point an engaged squad may close.
+	"leash": {
+		"chase_m": {"type": "fixed", "required": true, "min": 0},
+	},
+	## Whether moving fire modes may fire under this order.
+	"fire_on_move": {
+		"allow": {"type": "bool", "required": true},
+	},
+	## Stand still while weapons fire (units with a shot stay put) and/or
+	## while any unit reloads.
+	"stand_while": {
+		"firing": {"type": "bool"},
+		"reloading": {"type": "bool"},
+	},
+	## Separation radius from units of other squads (GDD 02 §2.14).
+	"separate": {
+		"radius_m": {"type": "fixed", "required": true, "min": 0},
+	},
+}
 ## A cell's facing in a battle map; stored per cell as index + 1 (0 = none).
 ## In clockwise order, so a quarter turn is +1.
 const FACINGS: Array[String] = ["n", "e", "s", "w"]
@@ -33,6 +85,11 @@ const HOOK_EVENTS: Array[String] = ["attack", "hit", "damaged", "kill", "casualt
 const ACC_EVENTS: Array[String] = ["second", "attack", "hit", "damaged", "casualty", "distance"]
 const SELECTS: Array[String] = ["self", "source", "other", "allies", "enemies", "squads"]
 const STACKING: Array[String] = ["refresh", "stack", "independent", "strongest"]
+## Targeting policies (ruleset fire.policy, GDD 02 §2.6 Fire distribution):
+## nearest (the default), focus (kill priority, sw-pd2l.4) and prowess
+## (focus quality and coordination scaled by Prowess efficacy, sw-pd2l.5).
+## TargetPolicy dispatches on the index.
+const FIRE_POLICIES: Array[String] = ["nearest", "focus", "prowess"]
 ## What loses a readying or readied ability state (E3Q6).
 const LOSE_EVENTS: Array[String] = ["move", "attack", "damaged", "casualty"]
 
@@ -41,8 +98,15 @@ const LOSE_EVENTS: Array[String] = ["move", "attack", "damaged", "casualty"]
 ## the start of a turn with an uncontested commander (R6Q14).
 const HEX_ACTIVITIES: Array[String] = ["refit", "recruit", "battle", "convert", "hire"]
 const HEX_INTERACTIONS: Array[String] = ["none", "stable", "uncertain"]
+## What a feature's owner may do with it without a commander (U1Q24): buy
+## one of its recruits or sells, set its rally point, choose its output.
+const HEX_OWNER_ACTIONS: Array[String] = ["buy", "rally", "output"]
+## Hex feature drawing layers (U1Q20); default "site".
+const HEX_LAYERS: Array[String] = ["ground", "path", "site"]
 ## Map generation passes (R3Q13), applied in order with the map's seed.
 const MAP_PASSES: Array[String] = ["fill", "rect", "place", "line", "scatter"]
+## Overworld stats a band's payload may raise (U1Q27, OverworldStats).
+const BAND_STATS: Array[String] = ["sight", "movement_points"]
 
 ## Reusable object shapes.
 const OBJECTS: Dictionary = {
@@ -73,6 +137,24 @@ const OBJECTS: Dictionary = {
 		"unit": {"type": "ref:unit", "required": true},
 		"count": {"type": "int", "required": true, "min": 1, "stat": false},
 	},
+	## Ruleset fire distribution (GDD 02 §2.6): which targeting policy picks
+	## each shot's victim (default nearest).
+	"fire": {
+		"policy": {"type": "string", "enum": FIRE_POLICIES},
+		## Defaults of the squad fire stats below (58 and 70).
+		"discipline_pct": {"type": "int", "min": 0, "max": 100},
+		"coordination_pct": {"type": "int", "min": 0, "max": 100},
+	},
+	## A squad's fire discipline (GDD 02 §2.8 Prowess, sw-pd2l.5), read by
+	## the prowess policy: discipline (focus quality) and coordination (the
+	## share of volleys that see the squad's queued hits), both scaled by
+	## Prowess efficacy. Unset fields take the ruleset's fire defaults.
+	## datalink: coordination ignores Prowess efficacy (CR-0 robots).
+	"squad_fire": {
+		"discipline_pct": {"type": "int", "min": 0, "max": 100},
+		"coordination_pct": {"type": "int", "min": 0, "max": 100},
+		"datalink": {"type": "bool"},
+	},
 	"pool": {
 		"capacity": {"type": "int", "min": 1},
 		"start_pct": {"type": "int", "min": 0, "max": 100},
@@ -82,6 +164,9 @@ const OBJECTS: Dictionary = {
 	"formation": {
 		"shape": {"type": "string", "enum": ["line", "column", "wedge", "blob"]},
 		"spacing": {"type": "fixed"},
+		## Coherency radius in metres (sw-txnj.4, U1Q29): how far a unit may be
+		## from its squad's anchor. Default: half-width + 4 m.
+		"coherency": {"type": "fixed", "min": 0},
 	},
 	"rect": {
 		"x": {"type": "fixed", "required": true},
@@ -128,6 +213,16 @@ const OBJECTS: Dictionary = {
 		"squads": {"type": "list:ref:squad", "required": true},
 		"facing": {"type": "int"},
 	},
+	## A squad placed at a point of its side's area (sw-tdz, U1Q31): its
+	## automatic place, which the player may move unless `locked`.
+	"placed": {
+		"side": {"type": "int", "required": true, "min": 1},
+		"squad": {"type": "ref:squad", "required": true},
+		"x": {"type": "fixed", "required": true},
+		"y": {"type": "fixed", "required": true},
+		"facing": {"type": "int"},
+		"locked": {"type": "bool"},
+	},
 	"victory": {
 		"turn_limit": {"type": "int", "min": 1},
 		"primary": {"type": "string", "enum": ["influence", "value"]},
@@ -149,6 +244,13 @@ const OBJECTS: Dictionary = {
 	## arrives on the hex with its own squad and starting army.
 	"hire_option": {
 		"commander": {"type": "ref:commander", "required": true},
+		"cost": {"type": "int", "required": true, "min": 0},
+	},
+	## Items a feature sells to its owner's remote buy (U1Q24): `count` of
+	## the item per purchase, for `cost` Value before the remote markup.
+	"item_option": {
+		"item": {"type": "ref:item", "required": true},
+		"count": {"type": "int", "min": 1},
 		"cost": {"type": "int", "required": true, "min": 0},
 	},
 	## A squad or item a feature produces (R5Q10): one every `turns` turns
@@ -229,7 +331,7 @@ const OBJECTS: Dictionary = {
 		"stat": {"type": "string"},
 		"mod": {"type": "string", "enum": MOD_KINDS},
 		"amount": {"type": "fixed"},
-		"damage_type": {"type": "string", "enum": DAMAGE_TYPES},
+		"damage_type": {"type": "string", "enum": DYN_DAMAGE_TYPES},
 		"pool": {"type": "string", "enum": SIMPL},
 		"bundle": {"type": "ref:bundle"},
 		"order": {"type": "string", "enum": ORDERS},
@@ -284,6 +386,11 @@ const OBJECTS: Dictionary = {
 		"lose_on": {"type": "list:string", "enum": LOSE_EVENTS},
 		"range": {"type": "fixed", "min": 0},
 		"targeting": {"type": "string", "enum": ["none", "self", "squad", "point"]},
+		## Point targeting: a burst. At the point, the bundle is applied to
+		## every active squad whose centre is within radius; affects picks
+		## which side (relative to the user), default all.
+		"radius": {"type": "fixed", "min": 0},
+		"affects": {"type": "string", "enum": ["all", "allies", "enemies"]},
 		"toggle": {"type": "bool"},
 	},
 }
@@ -309,6 +416,10 @@ const KINDS: Dictionary = {
 	"tag": {
 		"name": {"type": "string"},
 		"description": {"type": "string"},
+		## Marks a damage type (O1Q10): the tag id is what a weapon's or
+		## effect's damage_type names. Each flagged tag gets a resistance stat
+		## (defense.resist_pct.<tag>) in the stat registry; see damage_types().
+		"damage_type": {"type": "bool"},
 	},
 	## A named group of effects: statuses, items, traits, features, zone
 	## conditions, Ruin effects (E1Q2).
@@ -333,6 +444,9 @@ const KINDS: Dictionary = {
 		"impassable": {"type": "bool"},
 		## Drawing only: the colour maps and the map editor show it in ("4a4840").
 		"color": {"type": "string"},
+		## Drawing only: other features this one joins to, besides itself, so
+		## walls and roads draw as straights, corners and tees (ConnectShape).
+		"connects": {"type": "list:ref:feature"},
 		"cover_evasion_pct": {"type": "int", "min": 0, "max": 100},
 		"concealment_pct": {"type": "int", "min": 0, "max": 100},
 	},
@@ -340,7 +454,7 @@ const KINDS: Dictionary = {
 		"name": {"type": "string"},
 		"range": {"type": "fixed", "required": true},
 		"min_range": {"type": "fixed"},
-		"damage_type": {"type": "string", "required": true, "enum": DAMAGE_TYPES},
+		"damage_type": {"type": "string", "required": true, "enum": DYN_DAMAGE_TYPES},
 		"modes": {"type": "map:obj:fire_mode", "required": true},
 		"magazine": {"type": "int", "min": 0},
 		"reload_ticks": {"type": "int", "min": 0},
@@ -349,11 +463,11 @@ const KINDS: Dictionary = {
 		"evasion_pct": {"type": "int", "min": 0, "max": 100},
 		"block_chance_pct": {"type": "int", "min": 0, "max": 100},
 		"block_amount_pct": {"type": "int", "min": 0, "max": 100},
-		"resist_pct": {"type": "map:int", "keys": DAMAGE_TYPES},
+		"resist_pct": {"type": "map:int", "keys": DYN_DAMAGE_TYPES},
 		"flat": {"type": "fixed", "min": 0},
 		"percent": {"type": "int", "min": 0, "max": 100},
-		"floor": {"type": "map:fixed", "keys": DAMAGE_TYPES, "min": 0},
-		"absorb": {"type": "map:obj:absorb", "keys": DAMAGE_TYPES},
+		"floor": {"type": "map:fixed", "keys": DYN_DAMAGE_TYPES, "min": 0},
+		"absorb": {"type": "map:obj:absorb", "keys": DYN_DAMAGE_TYPES},
 	},
 	"movement": {
 		"walk": {"type": "fixed", "required": true},
@@ -376,7 +490,7 @@ const KINDS: Dictionary = {
 		"icon": {"type": "string"},
 		"name": {"type": "string"},
 		"hp": {"type": "fixed", "required": true, "min": 1},
-		"size_class": {"type": "string", "enum": ["small", "medium", "large", "huge"]},
+		"size_class": {"type": "string", "enum": SIZE_CLASSES},
 		"defense": {"type": "ref:defense", "required": true},
 		"movement": {"type": "ref:movement", "required": true},
 		"weapon": {"type": "ref:weapon"},
@@ -395,6 +509,9 @@ const KINDS: Dictionary = {
 		"value": {"type": "int", "required": true, "min": 0},
 		"capture_rate": {"type": "int", "min": 0},
 		"sight": {"type": "fixed", "required": true},
+		## Overworld stats this squad adds to its band's payload while it is
+		## in the band (U1Q27, sw-63wt.3): stat -> amount (BAND_STATS).
+		"overworld": {"type": "map:int", "keys": BAND_STATS},
 		"formation": {"type": "obj:formation"},
 		"pools": {"type": "map:obj:pool", "keys": SIMPL},
 		"abilities": {"type": "list:ref:ability"},
@@ -403,9 +520,21 @@ const KINDS: Dictionary = {
 		## concealed squads within its radius.
 		"concealment_pct": {"type": "int", "min": 0, "max": 100},
 		"detection_radius": {"type": "fixed", "min": 0},
+		"fire": {"type": "obj:squad_fire"},
 		"keywords": {"type": "list:string"},
 		"bundles": {"type": "list:ref:bundle"},
 		"legend_archetype": {"type": "string", "enum": ["damage", "tank", "scout", "sapper", "support"]},
+		## Per battle order, the behaviour it runs (GDD 02 §2.15); unset
+		## orders use the default behaviour (BattleRules.bh_*).
+		"behaviours": {"type": "map:ref:behaviour", "keys": BATTLE_ORDERS},
+	},
+	## A squad behaviour (GDD 02 §2.15, U1Q12, sw-txnj.9): an ordered list of
+	## components from BEHAVIOUR_COMPONENTS, each {"c": name, <params>}.
+	## Checked by _check_behaviour.
+	"behaviour": {
+		"name": {"type": "string"},
+		"text": {"type": "string"},
+		"components": {"type": "list:dict", "required": true},
 	},
 	"ruleset": {
 		"ticks_per_second": {"type": "int", "min": 1},
@@ -416,7 +545,19 @@ const KINDS: Dictionary = {
 		## A squad attacking a moving squad plans a new route when its
 		## target is this far (metres) from where the route led (default 8).
 		"route_replan_m": {"type": "fixed", "min": 0},
+		## How far past its point an engaged attack-move may close on the
+		## squad it fights, metres (default 15; U1Q29 leash).
+		"chase_leash_m": {"type": "fixed", "min": 0},
+		## Separation radius by unit size class, metres (U1Q10, GDD 02 §2.14
+		## Separation and coherency): a unit closer than this to a unit of
+		## another squad is pushed apart. Defaults small 0.4, medium 0.6,
+		## large 1.2, huge 2.4.
+		"separation_m": {"type": "map:fixed", "keys": SIZE_CLASSES, "min": 0},
+		## How recent a volley must be, in ticks, for the "under fire" pair
+		## relation (SquadRelation; default one second of ticks).
+		"relation_recent_fire_ticks": {"type": "int", "min": 1},
 		"pool_defaults": {"type": "map:obj:pool"},
+		"fire": {"type": "obj:fire"},
 		"sinks": {"type": "dict"},
 		"floats": {"type": "dict"},
 	},
@@ -432,6 +573,17 @@ const KINDS: Dictionary = {
 		## Drawing only (sw-kys.3): a package asset ID ("pkg:id", or a bare id).
 		"icon": {"type": "string"},
 		"tile": {"type": "string"},
+		## Drawing only (U1Q20-U1Q22, sw-63wt.4; the rules never read them):
+		## ground features tile the hex (highest draw_order wins), paths draw
+		## strips to sides whose neighbour holds a feature they connect with
+		## (itself plus `connects`), sites take HexLayout slots by
+		## layout_priority (higher first), then template ID. color: six hex
+		## digits.
+		"layer": {"type": "string", "enum": HEX_LAYERS},
+		"draw_order": {"type": "int"},
+		"layout_priority": {"type": "int"},
+		"connects": {"type": "list:ref:hex_feature"},
+		"color": {"type": "string"},
 		"name": {"type": "string"},
 		"tags": {"type": "list:string"},
 		"move_cost": {"type": "int"},
@@ -461,6 +613,15 @@ const KINDS: Dictionary = {
 		"produces": {"type": "list:obj:production_option"},
 		## Value per lost unit the refit activity restores here.
 		"refit_cost": {"type": "int", "min": 0},
+		## Owner actions (U1Q24): what its owner may do with it from anywhere
+		## during planning (default rally and output for producers, else
+		## none). buy takes one of `recruits` or `sells` per purchase, for its
+		## cost plus remote_markup percent (default 25, rounded up), at most
+		## purchases_per_turn a turn (default 1).
+		"owner_actions": {"type": "list:string", "enum": HEX_OWNER_ACTIONS},
+		"sells": {"type": "list:obj:item_option"},
+		"remote_markup": {"type": "int", "min": 0},
+		"purchases_per_turn": {"type": "int", "min": 0},
 		## The battlefield its battles are fought on (else the map's).
 		"battlefield": {"type": "ref:scenario"},
 		## Answers its offer takes (uncertain features; default accept,
@@ -484,6 +645,9 @@ const KINDS: Dictionary = {
 		"defense": {"type": "ref:defense"},
 		"bundles": {"type": "list:ref:bundle"},
 		"fits": {"type": "list:string"},
+		## Overworld stats each equipped copy adds to its squad's band's
+		## payload (sw-63wt.3): stat -> amount (BAND_STATS).
+		"overworld": {"type": "map:int", "keys": BAND_STATS},
 	},
 	## A declarative trigger (GDD 03 §3.5, R3Q9, R6Q17): on an event, where
 	## its data matches, if every check holds, do the actions. See
@@ -495,6 +659,14 @@ const KINDS: Dictionary = {
 		"do": {"type": "list:dict", "required": true},
 		"max_fires": {"type": "int", "min": 0},
 		"text": {"type": "string"},
+	},
+	## A dialogue graph (GDD 03 §3.5, R3Q18): nodes of lines and choices whose
+	## effects are sim variables (dispositions). See Dialogue.
+	"dialogue": {
+		"name": {"type": "string"},
+		"text": {"type": "string"},
+		"start": {"type": "string", "required": true},
+		"nodes": {"type": "dict", "required": true},
 	},
 	## A glossary term (GDD 07, R1Q3, R3Q10, R8Q10): the source of hoverable,
 	## context-aware tooltips. `name` and `text` are the English fallbacks of
@@ -528,6 +700,19 @@ const KINDS: Dictionary = {
 		## Most squads the army holds, besides the commander's own.
 		"army_cap": {"type": "int", "min": 0},
 	},
+	## A band kind (U1Q27): the kinds of commander-less squad groups. The core
+	## kinds are band_garrison (holding a hex) and band_caravan (sent
+	## somewhere). sight: radius in hexes. movement_points: per turn, in the
+	## map's move-cost units. payload_stats: the overworld stats its payload
+	## may raise; caps: stat -> most its payload may add (sw-63wt.3).
+	"band": {
+		"icon": {"type": "string"},
+		"name": {"type": "string"},
+		"sight": {"type": "int", "min": 0},
+		"movement_points": {"type": "int", "min": 1},
+		"payload_stats": {"type": "list:string", "enum": BAND_STATS},
+		"caps": {"type": "map:int", "keys": BAND_STATS},
+	},
 	## A seeded overworld map template (R3Q13): an empty width x height hex
 	## rectangle (odd-r offset rows) that its passes fill with features.
 	## `starts` places each player's starting commanders.
@@ -542,9 +727,9 @@ const KINDS: Dictionary = {
 		## The battlefield engagements are fought on by default: terrain,
 		## zones, victory, and two deployment areas the sides are given.
 		"battle_scenario": {"type": "ref:scenario"},
-		## Sight radius of a detachment (dropped-off squads), in hexes.
+		## Optional overrides (U1Q27): band_garrison's sight and
+		## band_caravan's movement points on this map (unset = the band's).
 		"detachment_sight": {"type": "int", "min": 0},
-		## Movement points a convoy spends each turn.
 		"convoy_movement": {"type": "int", "min": 1},
 		## Skirmish win condition (A2Q2): a side wins when every enemy
 		## commander is defeated (OverworldVictory).
@@ -582,10 +767,15 @@ const KINDS: Dictionary = {
 		"width": {"type": "int", "min": 1},
 		"height": {"type": "int", "min": 1},
 		"ticks_per_turn": {"type": "int", "required": true, "min": 1},
+		## open (default): sides place their squads in their areas during
+		## turn-1 Planning (BattleDeploy); fixed: no deployment step.
+		"deployment": {"type": "string", "enum": ["open", "fixed"]},
 		"terrain_default": {"type": "ref:feature"},
 		"terrain": {"type": "list:obj:terrain_rect"},
 		"zones": {"type": "list:obj:zone"},
 		"sides": {"type": "list:obj:side", "required": true},
+		## Squads placed at their own points (sw-tdz); the rest deal evenly.
+		"placed": {"type": "list:obj:placed"},
 		"victory": {"type": "obj:victory", "required": true},
 		"end_hooks": {"type": "obj:end_hooks"},
 		"triggers": {"type": "list:ref:trigger"},
@@ -593,9 +783,43 @@ const KINDS: Dictionary = {
 }
 
 
+## The damage types a template table defines: tags flagged damage_type. The
+## core four come first in their fixed order, any others follow sorted, so a
+## type's index is stable and deterministic.
+static func damage_types(table: TemplateTable) -> Array[String]:
+	var flagged := {}
+	for tid in table.ids():
+		if not table.is_abstract(tid) and table.kind_of(tid) == "tag" and table.values_of(tid).get("damage_type", false):
+			flagged[tid] = true
+	var out: Array[String] = []
+	for dt in DAMAGE_TYPES:
+		if flagged.has(dt):
+			out.append(dt)
+	var extra: Array[String] = []
+	for tid: String in flagged:
+		if not DAMAGE_TYPES.has(tid):
+			extra.append(tid)
+	extra.sort()
+	out.append_array(extra)
+	return out
+
+
+## Allowed keys of a map spec: its list, or the damage types for the sentinel.
+static func keys_of(fs: Dictionary, types: Array[String] = _active_damage_types) -> Array:
+	var k: Variant = fs.get("keys", [])
+	return types if typeof(k) == TYPE_STRING and k == DYN_DAMAGE_TYPES else k
+
+
+## Allowed values of a string spec: its enum, or the damage types for the sentinel.
+static func enum_of(fs: Dictionary, types: Array[String] = _active_damage_types) -> Array:
+	var e: Variant = fs.get("enum", [])
+	return types if typeof(e) == TYPE_STRING and e == DYN_DAMAGE_TYPES else e
+
+
 ## Validates every non-abstract template. Returns error strings.
 static func validate(table: TemplateTable) -> PackedStringArray:
 	var errors := PackedStringArray()
+	_active_damage_types = damage_types(table)
 	for tid in table.ids():
 		if table.is_abstract(tid):
 			continue
@@ -604,7 +828,48 @@ static func validate(table: TemplateTable) -> PackedStringArray:
 			errors.append("%s: unknown kind '%s'" % [tid, kind])
 			continue
 		_check_object(table.values_of(tid), KINDS[kind], tid, "", table, errors)
+		if kind == "dialogue":
+			for e in Dialogue.problems(table.values_of(tid)):
+				errors.append("%s: %s" % [tid, e])
+		elif kind == "behaviour":
+			_check_behaviour(table.values_of(tid), tid, table, errors)
 	return errors
+
+
+## A behaviour's components (sw-txnj.9): each a known component, at most once,
+## with only its own parameters, each of the right type.
+static func _check_behaviour(values: Dictionary, tid: String, table: TemplateTable, errors: PackedStringArray) -> void:
+	var list: Variant = values.get("components", [])
+	if typeof(list) != TYPE_ARRAY:
+		return  # reported by the field check
+	var seen := {}
+	for i in (list as Array).size():
+		var entry: Variant = list[i]
+		var path := "components/%d" % i
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue  # reported by the field check
+		var c: Variant = entry.get("c")
+		if typeof(c) != TYPE_STRING or not BEHAVIOUR_COMPONENTS.has(c):
+			errors.append("%s: '%s' has unknown behaviour component '%s' (allowed: %s)" % [tid, path, c, BEHAVIOUR_COMPONENTS.keys()])
+			continue
+		if seen.has(c):
+			errors.append("%s: '%s' repeats behaviour component '%s'" % [tid, path, c])
+		seen[c] = true
+		var spec: Dictionary = BEHAVIOUR_COMPONENTS[c]
+		var params := {}
+		for key: Variant in entry:
+			if key == "c":
+				continue
+			if not spec.has(key):
+				errors.append("%s: '%s' (%s) has unknown parameter '%s' (allowed: %s)" % [tid, path, c, key, spec.keys()])
+				continue
+			params[key] = entry[key]
+		_check_object(params, spec, tid, path, table, errors)
+		if c == "firing_position" and params.has("coherency_m") and params.has("extra_m"):
+			errors.append("%s: '%s' (firing_position) sets both coherency_m and extra_m; use one" % [tid, path])
+		if c == "keep_distance" and params.has("min_m") and params.has("max_m") \
+				and to_fixed(params["min_m"]) > to_fixed(params["max_m"]):
+			errors.append("%s: '%s' (keep_distance) min_m is above max_m" % [tid, path])
 
 
 static func _check_object(values: Dictionary, spec: Dictionary, tid: String, path: String, table: TemplateTable, errors: PackedStringArray) -> void:
@@ -640,8 +905,9 @@ static func _check_value(v: Variant, fs: Dictionary, tid: String, path: String, 
 		inner["type"] = t.substr(4)
 		inner.erase("keys")
 		for key: Variant in v:
-			if fs.has("keys") and not (fs["keys"] as Array).has(key):
-				errors.append("%s: '%s' has unknown key '%s' (allowed: %s)" % [tid, path, key, fs["keys"]])
+			var allowed := keys_of(fs)
+			if fs.has("keys") and not allowed.has(key):
+				errors.append("%s: '%s' has unknown key '%s' (allowed: %s)" % [tid, path, key, allowed])
 			_check_value(v[key], inner, tid, _join(path, str(key)), table, errors)
 		return
 	if t.begins_with("obj:"):
@@ -683,8 +949,8 @@ static func _check_value(v: Variant, fs: Dictionary, tid: String, path: String, 
 		"string":
 			if typeof(v) != TYPE_STRING:
 				errors.append("%s: '%s' must be a string" % [tid, path])
-			elif fs.has("enum") and not (fs["enum"] as Array).has(v):
-				errors.append("%s: '%s' must be one of %s" % [tid, path, fs["enum"]])
+			elif fs.has("enum") and not enum_of(fs).has(v):
+				errors.append("%s: '%s' must be one of %s" % [tid, path, enum_of(fs)])
 		"dict":
 			if typeof(v) != TYPE_DICTIONARY:
 				errors.append("%s: '%s' must be an object" % [tid, path])
