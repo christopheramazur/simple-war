@@ -8,6 +8,8 @@ var glossary: Glossary
 ## What the hovered values are read from (Glossary.tooltip's ctx).
 var context: Dictionary = {}
 
+const TIP_OFFSET := Vector2(14, 18)
+
 var _tip: GlossaryTooltip
 var _plain: String = ""
 
@@ -50,10 +52,26 @@ func _on_hover(meta: Variant) -> void:
 		_tip.top_level = true
 		add_child(_tip)
 	_tip.show_tip(tip)
-	_tip.global_position = get_global_mouse_position() + Vector2(14, 18)
+	_place_tip(get_global_mouse_position())
 	_tip.show()
 
 
 func _on_unhover(_meta: Variant) -> void:
 	if _tip != null:
 		_tip.hide()
+
+
+## Places the tooltip beside the cursor at `cursor` (global), flipped to the
+## cursor's left or above when it would leave the window, then clamped inside
+## the window rect (sw-dqj). Presentation only.
+func _place_tip(cursor: Vector2) -> void:
+	var win := get_viewport_rect()
+	var box := _tip.get_combined_minimum_size().max(_tip.size)
+	var pos := cursor + TIP_OFFSET
+	if pos.x + box.x > win.end.x:
+		pos.x = cursor.x - TIP_OFFSET.x - box.x
+	if pos.y + box.y > win.end.y:
+		pos.y = cursor.y - TIP_OFFSET.y - box.y
+	pos.x = clampf(pos.x, win.position.x, maxf(win.position.x, win.end.x - box.x))
+	pos.y = clampf(pos.y, win.position.y, maxf(win.position.y, win.end.y - box.y))
+	_tip.global_position = pos
