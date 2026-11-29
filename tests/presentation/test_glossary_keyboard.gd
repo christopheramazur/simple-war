@@ -94,3 +94,19 @@ func test_mouse_hover_shows_and_hides() -> void:
 	assert_true(l._tip.visible)
 	l._on_unhover("term:term_bad_hit")
 	assert_false(l._tip.visible, "hover end hides the tip when nothing is focused")
+
+
+func test_term_tip_stays_inside_the_window() -> void:
+	# sw-wqc: the tip under a term near the bottom-right edge flips above the
+	# term and is clamped, like the mouse tip (sw-dqj).
+	var l := _label("Mind the Bad Hit.")
+	var win := l.get_viewport_rect()
+	l.position = win.end - Vector2(140, 30)
+	l.grab_focus()
+	await get_tree().process_frame
+	l._on_gui_input(_action(&"ui_right"))
+	await get_tree().process_frame
+	l._place_tip_near(l.term_rect(0))
+	var r := Rect2(l._tip.global_position, l._tip.size)
+	assert_true(r.end.x <= win.end.x and r.end.y <= win.end.y, "bottom-right inside: %s in %s" % [r, win])
+	assert_lt(r.position.y, l.term_rect(0).position.y, "flipped above the term")
