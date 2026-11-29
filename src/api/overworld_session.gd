@@ -1284,7 +1284,27 @@ func inspect_battle(player: int, engagement_id: int, squad_id: int) -> Dictionar
 	if not own and (b.state.squads.seen_by[row] & BattleSquads.bit(player) == 0 or not b.state.squads.is_active(row)
 			or BattleDeploy.hides(b.state, player, row, _allies(b, player))):
 		return {}
-	return Inspection.squad(b.state, squad_id, player)
+	var out := Inspection.squad(b.state, squad_id, player)
+	if own:
+		out["visibility"] = _visibility(b, player, row)
+	return out
+
+
+## The owner's view of its own squad's visibility (the inspection window's
+## Visibility block): "spotted" = an enemy sees it; "inspectable" = an enemy
+## can open it (the same gate inspect_battle applies to them).
+func _visibility(b: OverworldBattle, player: int, row: int) -> Dictionary:
+	var spotted := false
+	var inspectable := false
+	for p in b.state.players:
+		if p == player or not state.hostile(p, player):
+			continue
+		if b.state.squads.seen_by[row] & BattleSquads.bit(p) == 0:
+			continue
+		spotted = true
+		if b.state.squads.is_active(row) and not BattleDeploy.hides(b.state, p, row, _allies(b, p)):
+			inspectable = true
+	return {"spotted": spotted, "inspectable": inspectable}
 
 
 ## The other players in battle b on the player's team (OverworldState.teams).

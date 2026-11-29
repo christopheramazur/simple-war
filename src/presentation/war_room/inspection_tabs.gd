@@ -59,8 +59,29 @@ static func build(squad: Dictionary, insp: Dictionary, viewer: int, tps: int, ve
 		_:
 			col.add_child(SquadCard.build(squad, insp, viewer, tps, verbose, ctx))
 			_unit_cards(col, insp, on_pick)
+			_visibility(col, insp)
 			_opponent_view(col, insp, ctx.get("opponent_insp", {}))
 	return col
+
+
+## The Visibility block (own squads): whether an enemy has spotted this squad
+## and can open it, and its sight, concealment and detection.
+static func _visibility(col: VBoxContainer, insp: Dictionary) -> void:
+	var vis: Dictionary = insp.get("visibility", {})
+	if vis.is_empty():
+		return
+	col.add_child(UiTheme.label("Visibility", "CardHeadLabel"))
+	var line := "Hidden from the enemy"
+	if bool(vis.get("spotted", false)):
+		line = "Spotted by the enemy  ·  Inspectable by the enemy"
+		if not bool(vis.get("inspectable", false)):
+			line = "Spotted by the enemy  ·  Not inspectable by the enemy"
+	col.add_child(UiTheme.label(line, "SmallLabel", true))
+	var row := HFlowContainer.new()
+	for e: Dictionary in insp.get("stats", []):
+		if String(e["stat"]) in ["squad.sight", "squad.concealment_pct", "squad.detection_radius"]:
+			row.add_child(_stat_row(String(e["name"]), SquadCard._fmt(e), SquadCard._tone(e), trace_text(e)))
+	col.add_child(row)
 
 
 ## One compact card per unit; pressing it opens the unit in Units.
@@ -101,20 +122,46 @@ static func _units(col: VBoxContainer, insp: Dictionary, unit: int, on_pick: Cal
 		b.pressed.connect(on_pick.bind("units", int(u["id"])))
 		strip.add_child(b)
 	col.add_child(strip)
-	col.add_child(UiTheme.label("Defensive", "CardHeadLabel"))
-	var offensive := []
+	# Defensive and Offensive sit side by side when the window is wide and stack
+	# into one column when it is narrow (the mock's narrow Units tab): each column
+	# asks for a minimum width, so the flow wraps them.
+	var cols := HFlowContainer.new()
+	cols.add_theme_constant_override("h_separation", 12)
+	var defensive := _unit_column("Defensive")
+	var offensive := _unit_column("Offensive")
+	var hp := {}
+	var defense: Array = []
+	var moves: Array = []
+	var others: Array = []
 	for e: Dictionary in sel.get("stats", []):
 		var stat := String(e["stat"])
 		if stat == "unit.hp":
-			col.add_child(_stat_row("HP", "%s / %s" % [Fixed.to_display(sel["hp"]), Fixed.to_display(sel["hp_max"])], "SmallLabel", trace_text(e)))
+			hp = e
 		elif stat.begins_with("defense."):
-			col.add_child(_entry_row(e))
+			defense.append(e)
+		elif stat.begins_with("movement."):
+			moves.append(e)
 		else:
-			offensive.append(e)
-	col.add_child(UiTheme.label("Offensive", "CardHeadLabel"))
-	for e: Dictionary in offensive:
-		col.add_child(_entry_row(e))
+			others.append(e)
+	if not hp.is_empty():
+		defensive.add_child(_stat_row("HP", "%s / %s" % [Fixed.to_display(sel["hp"]), Fixed.to_display(sel["hp_max"])], "SmallLabel", trace_text(hp)))
+	for e: Dictionary in defense:
+		defensive.add_child(_entry_row(e))
+	for e: Dictionary in moves + others:
+		offensive.add_child(_entry_row(e))
+	cols.add_child(defensive)
+	cols.add_child(offensive)
+	col.add_child(cols)
 	col.add_child(UiTheme.label("Coloured values are modified; hover one for how it is calculated.", "CaptionDimLabel", true))
+
+
+## One titled column of the Units tab; its minimum width is what wraps the columns.
+static func _unit_column(title: String) -> VBoxContainer:
+	var rows := VBoxContainer.new()
+	rows.custom_minimum_size = Vector2(240, 0)
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_child(UiTheme.label(title, "CardHeadLabel"))
+	return rows
 
 
 static func _entry_row(e: Dictionary) -> Control:
