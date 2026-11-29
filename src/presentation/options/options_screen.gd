@@ -14,6 +14,7 @@ var _scale: OptionButton
 var _theme: OptionButton
 var _palette: OptionButton
 var _turn: OptionButton
+var _detail: OptionButton
 var _said: Label
 var _sizes: Array[Vector2i] = []
 
@@ -100,6 +101,13 @@ func _ready() -> void:
 			_turn.select(i)
 	_turn.item_selected.connect(func(i: int) -> void: _change("turn_seconds", GameSettings.TURN_SECONDS[i]))
 	col.add_child(_row("A turn plays out over", _turn))
+	_detail = OptionButton.new()
+	_detail.name = "ForecastDetail"
+	for d in GameSettings.FORECAST_DETAILS:
+		_detail.add_item(GameSettings.FORECAST_DETAIL_NAMES[d])
+	_detail.select(maxi(GameSettings.FORECAST_DETAILS.find(String(GameSettings.value("forecast_detail"))), 0))
+	_detail.item_selected.connect(func(i: int) -> void: _change("forecast_detail", GameSettings.FORECAST_DETAILS[i]))
+	col.add_child(_row("Contact forecast shows", _detail))
 	_said = UiTheme.label("", "DimLabel", true)
 	_said.custom_minimum_size = Vector2(390, 0)
 	col.add_child(_said)

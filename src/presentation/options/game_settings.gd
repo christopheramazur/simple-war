@@ -12,9 +12,13 @@ const SIZES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1280, 800), Vector
 	Vector2i(2560, 1440), Vector2i(3840, 2160)]
 const UI_SCALES: Array[float] = [0.75, 1.0, 1.25, 1.5, 2.0]
 const TURN_SECONDS: Array[float] = [0.0, 2.0, 5.0, 10.0]
+## How much a contact forecast says (sw-abk): "summary" is a word (who comes
+## out ahead); "numbers" adds the exact damage dealt and taken.
+const FORECAST_DETAILS: Array[String] = ["summary", "numbers"]
+const FORECAST_DETAIL_NAMES: Dictionary = {"summary": "Summary (who comes out ahead)", "numbers": "Numbers (damage dealt and taken)"}
 const DEFAULTS: Dictionary = {
 	"window_mode": "windowed", "width": 1280, "height": 720, "vsync": true, "ui_scale": 1.0, "turn_seconds": 5.0,
-	"ui_theme": "default", "side_width": 300, "team_palette": "okabe_ito",
+	"ui_theme": "default", "side_width": 300, "team_palette": "okabe_ito", "forecast_detail": "summary",
 }
 
 ## Where the settings are kept (tests point this elsewhere).

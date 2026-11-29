@@ -611,12 +611,17 @@ func _draw_battle() -> void:
 				draw_arc(pos[t], 12.0, 0, TAU, 24, SELECT, 2.0)
 				draw_string(font, pos[t] + Vector2(13, -10), "trigger", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, SELECT)
 	_draw_telegraphs(font, pos)
-	for ct: Dictionary in _overlay.get("contacts", []):
+	var contacts: Array = _overlay.get("contacts", [])
+	var numbers := String(GameSettings.value("forecast_detail")) == "numbers"
+	for ct: Dictionary in contacts:
 		var id: int = ct["squad"]
 		if ghosts.has(id) and pos.has(id) and not compact:
 			var pts: PackedInt64Array = ghosts[id]
 			var g := area.position + Vector2(pts[pts.size() - 2] / ONE, pts[pts.size() - 1] / ONE) * k
-			draw_string(font, g + Vector2(6, 4), Telegraph.contact_label(ct), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, BATTLE)
+			draw_string(font, g + Vector2(6, 4), Telegraph.contact_label(ct, numbers), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, BATTLE)
+	# The caveat sits on the forecast itself, not in a tooltip (sw-abk).
+	if not contacts.is_empty() and not compact:
+		draw_string(font, area.position + Vector2(8, 16), Telegraph.CAVEAT, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, TEXT)
 	if _box.size != Vector2.ZERO:
 		draw_rect(_box.abs(), Color(SELECT, 0.15))
 		draw_rect(_box.abs(), SELECT, false, 1.0)
