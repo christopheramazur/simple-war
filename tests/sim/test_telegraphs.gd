@@ -142,3 +142,36 @@ func test_contact_label_summary_then_numbers() -> void:
 	assert_eq(Telegraph.contact_label(ct), "⚔ favourable")
 	assert_eq(Telegraph.contact_label(ct, true), "⚔ deal 12 · take 5")
 	assert_eq(Telegraph.contact_label({"dealt": 0, "taken": 0}), "⚔")
+
+
+## sw-abk: a contact never names an enemy the player can't see now (fog),
+## and never names a squad that isn't the player's own.
+func test_forecast_contacts_never_leak_unseen_enemies() -> void:
+	var named := 0
+	for seed_value in [11, 21, 5, 7]:
+		var s := BattleSession.create(_l().templates, _l().data_hash, "duel_crossroads", seed_value)
+		var c := _controllers()
+		for _t in 6:
+			if s.is_over():
+				break
+			var mine := {}
+			for p in s.players():
+				mine[p] = c[p].orders(s.observe(p))
+			var fc := s.forecast(1, mine[1])
+			var sq := s.state.squads
+			for ct: Dictionary in fc.get("contacts", []):
+				named += 1
+				var own := sq.row_of(ct["squad"])
+				assert_eq(sq.player[own], 1, "contacts name own squads only")
+				var foe := sq.row_of(ct["target"])
+				assert_ne(sq.player[foe], 1, "the target is an enemy")
+				assert_gt(sq.seen_by[foe] & BattleSquads.bit(1), 0, "the target is visible to player 1 now")
+			for p in s.players():
+				s.submit_orders(p, mine[p])
+			for p in s.players():
+				s.ready(p)
+			s.ready(1)
+			s.ready(2)
+			s.ready(1)
+			s.ready(2)
+	assert_gt(named, 0, "some contact was checked")
