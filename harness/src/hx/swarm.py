@@ -247,6 +247,38 @@ def fill_gitlinks(wt: Path) -> list[str]:
     return done
 
 
+def merge_main(wt: Path, branch: str) -> subprocess.CompletedProcess:
+    """`git merge main` in the worktree. If untracked files are in the way (a gitlink folder that fill_gitlinks
+    copied in and main has since made plain files, as sw-c9l did with GD-Agentic-Skills; or generated .uid files),
+    clear them and try once more: they are copies or generated, and main's tracked version wins. Caller holds the
+    git lock; on failure the merge is aborted."""
+    import shutil
+    args = ("merge", "--no-edit", "-m", f"Merge main into {branch}", "main")
+    r = git(*args, cwd=wt)
+    out = r.stdout + r.stderr
+    if not r.returncode or "untracked working tree files would be overwritten" not in out:
+        if r.returncode:
+            git("merge", "--abort", cwd=wt)
+        return r
+    git("merge", "--abort", cwd=wt)
+    main_tree = git("ls-tree", "-r", "-t", "--name-only", "main", cwd=wt).stdout.splitlines()
+    main_set = set(main_tree)
+    for line in git("ls-files", "-s", cwd=wt).stdout.splitlines():  # gitlinks that main now tracks as folders
+        if line.startswith("160000 "):
+            path = line.split("	", 1)[1]
+            if path in main_set and (wt / path).is_dir():
+                shutil.rmtree(wt / path, ignore_errors=True)
+    for line in out.splitlines():
+        if line.startswith("	"):
+            f = wt / line.strip()
+            if f.is_file() and line.strip() in main_set:
+                f.unlink(missing_ok=True)
+    r = git(*args, cwd=wt)
+    if r.returncode:
+        git("merge", "--abort", cwd=wt)
+    return r
+
+
 RESPAWNABLE = DONE | {"failed", "partial", "done"}
 
 
@@ -335,9 +367,8 @@ def merge_branch(branch: str, wt: Path, timeout: int, protected: frozenset[str] 
         with file_lock("git"):
             if git("rev-list", "--count", f"HEAD..{branch}").stdout.strip() in ("", "0"):
                 raise ValueError(f"{branch} has no commits that main lacks; reject it or re-spawn")
-            r = git("merge", "--no-edit", "-m", f"Merge main into {branch}", "main", cwd=wt)
+            r = merge_main(wt, branch)
             if r.returncode:
-                git("merge", "--abort", cwd=wt)
                 raise ValueError("main does not merge cleanly into the branch. Redo it on the new main, or ask the "
                                  "worker to resolve it: " + (r.stdout + r.stderr)[-400:])
         changed = git("diff", "--name-only", "main...HEAD", cwd=wt).stdout.split()
