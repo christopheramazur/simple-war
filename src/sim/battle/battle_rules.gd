@@ -195,7 +195,7 @@ var sq_archetype: PackedInt64Array = PackedInt64Array()
 ## every 5 ticks, 1 s hysteresis, the ruleset's chase leash under Attack-move
 ## only, moving fire allowed, units standing while they fire. Read by
 ## MovementSystem, FiringPositions and CombatSystem for the squad's current
-## order (sw-txnj.10); bh_separate waits for separation (§2.14).
+## order (sw-txnj.10); bh_separate is read by Separation (§2.14, sw-txnj.17).
 const BH_ORDERS: int = 6
 const BH_STAND_OFF: int = 5 * Fixed.ONE
 const BH_CADENCE: int = 5
@@ -1076,7 +1076,10 @@ func _compile_behaviours(t: TemplateTable, tid: String, by_order: Dictionary, co
 		var sw: Dictionary = comps.get("stand_while", {})
 		bh_stand_firing.append(1 if sw.get("firing", true) else 0)
 		bh_stand_reloading.append(1 if sw.get("reloading", false) else 0)
-		bh_separate.append(DataSchema.to_fixed(comps["separate"].get("radius_m"), -1) if comps.has("separate") else -1)
+		var sep_m: int = DataSchema.to_fixed(comps["separate"].get("radius_m"), -1) if comps.has("separate") else -1
+		bh_separate.append(sep_m)
+		if sep_m > 0:  # the broadphase cell must cover the widest crowd distance
+			sep_cell = maxi(sep_cell, sep_m * Separation.CROWD_PCT / 100)
 
 
 func _compile_scenario(t: TemplateTable, sc: Dictionary) -> void:

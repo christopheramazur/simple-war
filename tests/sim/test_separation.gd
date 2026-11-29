@@ -215,3 +215,36 @@ func test_same_inputs_same_positions() -> void:
 		_run(s, 200)
 		out.append(s.state_hash())
 	assert_eq(out[0], out[1])
+
+
+## sw-txnj.17: the squad's behaviour for its current order may set its own
+## separation radius (`separate`, BattleRules.bh_separate); -1 keeps the
+## size class.
+func test_behaviour_radius_minus_one_is_the_size_class() -> void:
+	var r := _rules()
+	var s := BattleState.new(1, r, 1)
+	var sid := _place(s, 1, 50, LANE)
+	var srow := s.squads.row_of(sid)
+	var row := _rows(s, sid)[0]
+	assert_eq(r.bh_separate[r.bh_at(s.squads.tmpl[srow], s.squads.order[srow])], -1, "core data sets no radius")
+	assert_eq(Separation.radius(s, row, srow), r.ut_sep[s.units.tmpl[row]])
+
+
+func test_behaviour_radius_overrides_the_size_class() -> void:
+	var r := _rules()
+	var wide := 2 * ONE
+	var st := r.squad_index("rifle_squad")
+	r.bh_separate[r.bh_at(st, BattleSquads.Order.MOVE)] = wide
+	r.sep_cell = maxi(r.sep_cell, wide * Separation.CROWD_PCT / 100)
+	var s := BattleState.new(1, r, 1)
+	var north := _place(s, 1, 20, LANE - 10)
+	var south := _place(s, 1, 20, LANE + 10)
+	var row := _rows(s, north)[0]
+	_order(s, north, BattleSquads.Order.MOVE, 55, LANE)
+	_order(s, south, BattleSquads.Order.MOVE, 55, LANE)
+	assert_eq(Separation.radius(s, row, s.squads.row_of(north)), wide, "MOVE sets 2 m")
+	_run(s, 300)
+	var gap := _gap(s, north, south)
+	assert_true(gap >= wide, "nearest pair %.3f m, not under the behaviour's 2 m" % [gap / float(ONE)])
+	_order(s, north, BattleSquads.Order.HOLD, 55, LANE)
+	assert_eq(Separation.radius(s, row, s.squads.row_of(north)), r.ut_sep[s.units.tmpl[row]], "HOLD keeps the size class")

@@ -7,7 +7,8 @@ extends RefCounted
 ## another squad is pushed apart along the line between them, half the
 ## overlap each. The separation distance of a pair is the larger of the two
 ## units' separation radii (by size class: ruleset separation_m, compiled
-## into BattleRules.ut_sep). Pushes:
+## into BattleRules.ut_sep; or the squad's `separate` behaviour component for
+## its current order, BattleRules.bh_separate, when that sets one). Pushes:
 ## - are computed from the positions at the start of the pass, summed per
 ##   unit, capped at the unit's speed (at least its walk speed per tick, so a
 ##   standing unit can still be nudged), and applied together, so row order
@@ -74,6 +75,34 @@ func run(state: BattleState) -> void:
 	_crowd = PackedByteArray()
 
 
+## A unit's separation radius, fixed metres: its squad's behaviour for the
+## current order (`separate`, BattleRules.bh_separate) when that sets one,
+## else its size class (ut_sep). `srow` is the unit's squad row.
+static func radius(state: BattleState, row: int, srow: int) -> int:
+	var r := state.rules
+	var sq := state.squads
+	if not r.bh_separate.is_empty():
+		var v := r.bh_separate[r.bh_at(sq.tmpl[srow], sq.order[srow])]
+		if v >= 0:
+			return v
+	return r.ut_sep[state.units.tmpl[row]]
+
+
+## Squad ID -> separation radius for squads whose current order's behaviour
+## sets one (bh_separate >= 0); empty when none does, the common case.
+static func _overrides(state: BattleState) -> Dictionary:
+	var r := state.rules
+	var out := {}
+	if r.bh_separate.is_empty():
+		return out
+	var sq := state.squads
+	for srow in sq.count():
+		var v := r.bh_separate[r.bh_at(sq.tmpl[srow], sq.order[srow])]
+		if v >= 0:
+			out[sq.id_at(srow)] = v
+	return out
+
+
 ## Fills _px/_py with the summed pushes. False if nothing was pushed.
 func _pairs(state: BattleState) -> bool:
 	var r := state.rules
@@ -107,6 +136,7 @@ func _pairs(state: BattleState) -> bool:
 	var usq := u.squad
 	var utm := u.tmpl
 	var sep := r.ut_sep
+	var over := _overrides(state)
 	_kx.resize(m)
 	_ky.resize(m)
 	_ks.resize(m)
@@ -118,7 +148,7 @@ func _pairs(state: BattleState) -> bool:
 		_kx[k] = ux[row]
 		_ky[k] = uy[row]
 		_ks[k] = usq[row]
-		_kr[k] = sep[utm[row]]
+		_kr[k] = sep[utm[row]] if over.is_empty() else int(over.get(usq[row], sep[utm[row]]))
 	var kx := _kx
 	var ky := _ky
 	var ks := _ks

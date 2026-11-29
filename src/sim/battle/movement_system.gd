@@ -513,7 +513,7 @@ func _move_units(state: BattleState) -> void:
 		# radius of its goal, so it doesn't step back into that unit (and
 		# fire on the move) every other tick. A walking squad's units keep
 		# walking.
-		var nudged := u.crowded[row] == 1 and sq.moving[srow] == 0 and dist <= r.ut_sep[u.tmpl[row]]
+		var nudged := u.crowded[row] == 1 and sq.moving[srow] == 0 and dist <= Separation.radius(state, row, srow)
 		if dist <= ARRIVE or nudged:
 			if at_fpos and not nudged:
 				# sw-txnj.16: a firing position is validated at the point, so the
