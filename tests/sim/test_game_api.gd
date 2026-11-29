@@ -175,3 +175,34 @@ func test_reaction_through_api() -> void:
 		s.ready(1)
 		s.ready(2)
 	assert_true(reacted, "an opportunity arose within 6 turns")
+
+
+## The reaction forecast's turn is kept as the real turn when nothing
+## changed (sw-kd5): a twin whose sim has a tick hook (which turns keeping
+## off) reaches the same hash every turn, with a reaction queued once.
+func test_kept_forecast_turn_matches_a_fresh_turn() -> void:
+	var kept := _session(21)
+	var fresh := _session(21)
+	fresh.sim.tick_hook = func(_st: BattleState) -> void: pass
+	var c := _controllers()
+	var reacted := false
+	for _t in 8:
+		if kept.is_over():
+			break
+		var react := {}
+		for s: BattleSession in [kept, fresh]:
+			for p in s.players():
+				s.submit_orders(p, c[p].orders(s.observe(p)))
+			for p in s.players():
+				s.ready(p)
+			var ops := s.reaction_opportunities(2)
+			if not ops.is_empty() and not reacted:
+				react = ops[0]
+				assert_eq(s.submit_reaction(2, react["squad"], "halt", react["trigger"]), "")
+			for _i in 2:
+				s.ready(1)
+				s.ready(2)
+		if not react.is_empty():
+			reacted = true
+		assert_eq(kept.state.state_hash_hex(), fresh.state.state_hash_hex())
+	assert_true(reacted, "a reaction was queued")

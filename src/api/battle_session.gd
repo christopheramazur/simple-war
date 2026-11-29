@@ -42,6 +42,10 @@ var _replaying: bool = false
 ## The last forecast() per player (sw-bafi.4): the contacts relation() joins
 ## in Planning. Cleared on that player's draft change and at Reveal.
 var _forecasts: Dictionary = {}
+## The reaction forecast's turn (sw-kd5): {"hash" (state_hash when forecast),
+## "state" (the turn's result on a copy)}, kept as the real turn when nothing
+## changed by Execute. {} when there is none.
+var _turn_ahead: Dictionary = {}
 
 
 ## Creates a session at turn 1, Planning. Returns null if the data is invalid.
@@ -235,7 +239,13 @@ func _on_phase(phase: PulseClock.Phase, _turn: int) -> void:
 				BattleOrders.apply(state, p, _orders.get(p, []))
 			_orders.clear()
 		PulseClock.Phase.REACTION:
-			var fc := Reactions.forecast_all(state, sim)
+			var fc: Dictionary
+			if sim.tick_hook.is_valid():
+				fc = Reactions.forecast_all(state, sim)  # a hook (replay recorder) must see the real turn
+			else:
+				var run := Reactions.forecast_run(state, sim)
+				_turn_ahead = {"hash": state.state_hash(), "state": run["state"]}
+				fc = run["forecast"]
 			_opportunities = fc["opportunities"]
 			_telegraphs = fc["telegraphs"]
 		PulseClock.Phase.EXECUTE:
@@ -252,7 +262,12 @@ func _pump() -> void:
 		_execute_pending = false
 		_opportunities = []
 		_telegraphs = []
-		sim.execute_turn(state)
+		var ahead := _turn_ahead
+		_turn_ahead = {}
+		if not ahead.is_empty() and not sim.tick_hook.is_valid() and ahead["hash"] == state.state_hash():
+			state.copy_from(ahead["state"])  # the forecast already ran this turn (sw-kd5)
+		else:
+			sim.execute_turn(state)
 		clock.execute_finished()
 
 
