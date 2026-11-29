@@ -174,10 +174,11 @@ func test_three_squad_cluster_through_a_doorway_arrives_together() -> void:
 func test_without_a_cluster_the_squads_race() -> void:
 	var alone := _through_the_door(false)
 	var together := _through_the_door(true)
-	var s: BattleState = alone["state"]
-	var radius := MovementSystem.coherency_m(s, s.squads.row_of(alone["ids"][0]))
 	assert_eq(alone["arrived"].find(alone["arrived"].min()), 1, "the middle squad arrives first on its own: %s" % [alone["arrived"]])
-	assert_true(alone["at_first"] > radius, "the others straggle when it does: %.1f m" % (alone["at_first"] / float(ONE)))
+	# Before sw-txnj.18 the alone run's worst straggle was past the coherency
+	# radius, mostly units stranded at the door; they now route through, so
+	# compare against the cluster instead of the radius.
+	assert_gt(alone["at_first"], together["at_first"], "the others straggle more when it does: %.1f vs %.1f m" % [alone["at_first"] / float(ONE), together["at_first"] / float(ONE)])
 	assert_lt(_spread(together["arrived"]), _spread(alone["arrived"]), "the cluster arrives closer together: %s vs %s" % [together["arrived"], alone["arrived"]])
 
 

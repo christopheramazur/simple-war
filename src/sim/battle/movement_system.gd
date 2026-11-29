@@ -483,6 +483,9 @@ func _move_units(state: BattleState) -> void:
 	var moving: PackedByteArray = u.take_column(&"moving")
 	var max_x := Fixed.from_int(r.width) - 1
 	var max_y := Fixed.from_int(r.height) - 1
+	var frames := {}
+	for side: Dictionary in r.sides:
+		frames[int(side["player"])] = Fixed.ANGLE_HALF if int(side["facing"]) == Fixed.ANGLE_HALF else 0
 	for row in u.count():
 		moving[row] = 0
 		var srow := sq.row_of(u.squad[row])
@@ -500,7 +503,8 @@ func _move_units(state: BattleState) -> void:
 			gy = slot[1]
 		# sw-txnj.4: a unit more than its coherency radius from the anchor
 		# heads straight for the anchor until it is back inside.
-		if Fixed.length(x[row] - sq.ax[srow], y[row] - sq.ay[srow]) > coherency_m(state, srow):
+		var straggling := Fixed.length(x[row] - sq.ax[srow], y[row] - sq.ay[srow]) > coherency_m(state, srow)
+		if straggling:
 			gx = Fixed.clamp_fixed(sq.ax[srow], 0, max_x)
 			gy = Fixed.clamp_fixed(sq.ay[srow], 0, max_y)
 		var at_fpos := u.fpos[row] == FiringPositions.HAS and gx == u.fx[row] and gy == u.fy[row]
@@ -532,6 +536,29 @@ func _move_units(state: BattleState) -> void:
 			continue
 		var nx := Fixed.clamp_fixed(x[row] + Fixed.mul_ratio(dx, step, dist), 0, max_x)
 		var ny := Fixed.clamp_fixed(y[row] + Fixed.mul_ratio(dy, step, dist), 0, max_y)
+		# sw-txnj.18: terrain stands between the unit and its goal (a doorway
+		# narrower than the formation, its anchor round a corner): walk the
+		# squad's route toward the goal, from the shared cached planner,
+		# instead of pinning against the wall. A straggler checks the whole
+		# line to its anchor (corner-safe, BattleRoute.straight_clear), so it
+		# doesn't flip between the route and a line that clips a corner a
+		# few steps on; a unit going to its slot routes only when its step
+		# is blocked.
+		var blocked := _blocked(r, profile, nx, ny) and not _blocked(r, profile, x[row], y[row])
+		var route_class := r.sq_route_class[sq.tmpl[srow]]
+		if blocked or (straggling and not r.routes.straight_clear(r, route_class, x[row], y[row], gx, gy)):
+			var leg := r.routes.next_waypoint(r, route_class, x[row], y[row], gx, gy, frames.get(sq.player[srow], 0))
+			var lx := leg[0] - x[row]
+			var ly := leg[1] - y[row]
+			var ld := Fixed.length(lx, ly)
+			if ld > 0:
+				# Step along the leg; if that clips a wall corner, the slide
+				# below works along the leg too, not back along the wall.
+				var ls := mini(step, ld)
+				nx = Fixed.clamp_fixed(x[row] + Fixed.mul_ratio(lx, ls, ld), 0, max_x)
+				ny = Fixed.clamp_fixed(y[row] + Fixed.mul_ratio(ly, ls, ld), 0, max_y)
+				dx = lx
+				dy = ly
 		if _blocked(r, profile, nx, ny) and not _blocked(r, profile, x[row], y[row]):
 			# Terrain collision (§2.14): slide along the wall on one axis if
 			# that is open (x first), else stand still. A unit already on an
