@@ -3,6 +3,8 @@
 Godot_v4.6-stable_win64.exe
 Godot_*.exe
 *.translation
+# The locale table is registered in project.godot, so a checkout needs its compiled form without an import pass.
+!locales/en.en.translation
 # *.uid and *.import are committed on purpose (Godot 4 guidance): they hold the stable resource IDs that
 # scenes and scripts reference (Dialogic preloads by uid://), so a fresh checkout or worktree needs them.
 
