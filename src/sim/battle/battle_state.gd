@@ -118,6 +118,33 @@ func ledger_of(squad_id: int, pool: int) -> Array:
 	return out
 
 
+## Makes this state an exact copy of `src` (same rules, same ID): the saved
+## state plus the derived caches and traces a snapshot leaves out, so a turn
+## run on the copy gives the same result as on `src` (sw-kd5). Nothing is
+## shared with `src` afterwards except the rules and the turn log's events.
+func copy_from(src: BattleState) -> void:
+	restore(src.snapshot())
+	turn_log = src.turn_log.duplicate()
+	pinned = src.pinned.duplicate(true)
+	damage_queue = src.damage_queue.duplicate()
+	squad_mods = src.squad_mods.duplicate(true)
+	unit_mods = src.unit_mods.duplicate(true)
+	mod_restores = src.mod_restores.duplicate(true)
+	fx_listening = src.fx_listening.duplicate(true)
+	fx_had_mods = src.fx_had_mods
+	squad_units = src.squad_units.duplicate(true)
+	trace_shots = src.trace_shots
+	shot_trace = src.shot_trace.duplicate()
+	hit_trace = src.hit_trace.duplicate()
+
+
+## A new state that is an exact copy of this one (copy_from).
+func clone() -> BattleState:
+	var c := BattleState.new(id, rules)
+	c.copy_from(self)
+	return c
+
+
 func _snapshot_extra(snap: Dictionary) -> void:
 	snap["battle"] = {
 		"turn": turn, "players": players.duplicate(),

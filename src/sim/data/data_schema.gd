@@ -29,6 +29,8 @@ const EFFECT_OPS: Array[String] = ["modify", "damage", "heal", "pool_flow", "app
 const ORDERS: Array[String] = ["hold", "fall_back", "attack"]
 ## Battle orders a squad template names a behaviour for (GDD 02 §2.15 Squad
 ## behaviours), in BattleSquads.Order order: the index is the order's value.
+## Unit size classes (03 §3.2); separation radius per class (ruleset separation_m).
+const SIZE_CLASSES: Array[String] = ["small", "medium", "large", "huge"]
 const BATTLE_ORDERS: Array[String] = ["hold", "move", "attack_move", "attack", "fall_back", "withdraw"]
 ## The closed behaviour vocabulary (GDD 02 §2.15, U1Q12, U1Q29, sw-txnj.9):
 ## component name -> its parameters, in vocabulary (evaluation) order. A
@@ -83,6 +85,11 @@ const HOOK_EVENTS: Array[String] = ["attack", "hit", "damaged", "kill", "casualt
 const ACC_EVENTS: Array[String] = ["second", "attack", "hit", "damaged", "casualty", "distance"]
 const SELECTS: Array[String] = ["self", "source", "other", "allies", "enemies", "squads"]
 const STACKING: Array[String] = ["refresh", "stack", "independent", "strongest"]
+## Targeting policies (ruleset fire.policy, GDD 02 §2.6 Fire distribution):
+## nearest (the default), focus (kill priority, sw-pd2l.4) and prowess
+## (focus quality and coordination scaled by Prowess efficacy, sw-pd2l.5).
+## TargetPolicy dispatches on the index.
+const FIRE_POLICIES: Array[String] = ["nearest", "focus", "prowess"]
 ## What loses a readying or readied ability state (E3Q6).
 const LOSE_EVENTS: Array[String] = ["move", "attack", "damaged", "casualty"]
 
@@ -91,6 +98,9 @@ const LOSE_EVENTS: Array[String] = ["move", "attack", "damaged", "casualty"]
 ## the start of a turn with an uncontested commander (R6Q14).
 const HEX_ACTIVITIES: Array[String] = ["refit", "recruit", "battle", "convert", "hire"]
 const HEX_INTERACTIONS: Array[String] = ["none", "stable", "uncertain"]
+## What a feature's owner may do with it without a commander (U1Q24): buy
+## one of its recruits or sells, set its rally point, choose its output.
+const HEX_OWNER_ACTIONS: Array[String] = ["buy", "rally", "output"]
 ## Hex feature drawing layers (U1Q20); default "site".
 const HEX_LAYERS: Array[String] = ["ground", "path", "site"]
 ## Map generation passes (R3Q13), applied in order with the map's seed.
@@ -126,6 +136,24 @@ const OBJECTS: Dictionary = {
 	"squad_member": {
 		"unit": {"type": "ref:unit", "required": true},
 		"count": {"type": "int", "required": true, "min": 1, "stat": false},
+	},
+	## Ruleset fire distribution (GDD 02 §2.6): which targeting policy picks
+	## each shot's victim (default nearest).
+	"fire": {
+		"policy": {"type": "string", "enum": FIRE_POLICIES},
+		## Defaults of the squad fire stats below (58 and 70).
+		"discipline_pct": {"type": "int", "min": 0, "max": 100},
+		"coordination_pct": {"type": "int", "min": 0, "max": 100},
+	},
+	## A squad's fire discipline (GDD 02 §2.8 Prowess, sw-pd2l.5), read by
+	## the prowess policy: discipline (focus quality) and coordination (the
+	## share of volleys that see the squad's queued hits), both scaled by
+	## Prowess efficacy. Unset fields take the ruleset's fire defaults.
+	## datalink: coordination ignores Prowess efficacy (CR-0 robots).
+	"squad_fire": {
+		"discipline_pct": {"type": "int", "min": 0, "max": 100},
+		"coordination_pct": {"type": "int", "min": 0, "max": 100},
+		"datalink": {"type": "bool"},
 	},
 	"pool": {
 		"capacity": {"type": "int", "min": 1},
@@ -216,6 +244,13 @@ const OBJECTS: Dictionary = {
 	## arrives on the hex with its own squad and starting army.
 	"hire_option": {
 		"commander": {"type": "ref:commander", "required": true},
+		"cost": {"type": "int", "required": true, "min": 0},
+	},
+	## Items a feature sells to its owner's remote buy (U1Q24): `count` of
+	## the item per purchase, for `cost` Value before the remote markup.
+	"item_option": {
+		"item": {"type": "ref:item", "required": true},
+		"count": {"type": "int", "min": 1},
 		"cost": {"type": "int", "required": true, "min": 0},
 	},
 	## A squad or item a feature produces (R5Q10): one every `turns` turns
@@ -455,7 +490,7 @@ const KINDS: Dictionary = {
 		"icon": {"type": "string"},
 		"name": {"type": "string"},
 		"hp": {"type": "fixed", "required": true, "min": 1},
-		"size_class": {"type": "string", "enum": ["small", "medium", "large", "huge"]},
+		"size_class": {"type": "string", "enum": SIZE_CLASSES},
 		"defense": {"type": "ref:defense", "required": true},
 		"movement": {"type": "ref:movement", "required": true},
 		"weapon": {"type": "ref:weapon"},
@@ -474,6 +509,9 @@ const KINDS: Dictionary = {
 		"value": {"type": "int", "required": true, "min": 0},
 		"capture_rate": {"type": "int", "min": 0},
 		"sight": {"type": "fixed", "required": true},
+		## Overworld stats this squad adds to its band's payload while it is
+		## in the band (U1Q27, sw-63wt.3): stat -> amount (BAND_STATS).
+		"overworld": {"type": "map:int", "keys": BAND_STATS},
 		"formation": {"type": "obj:formation"},
 		"pools": {"type": "map:obj:pool", "keys": SIMPL},
 		"abilities": {"type": "list:ref:ability"},
@@ -482,6 +520,7 @@ const KINDS: Dictionary = {
 		## concealed squads within its radius.
 		"concealment_pct": {"type": "int", "min": 0, "max": 100},
 		"detection_radius": {"type": "fixed", "min": 0},
+		"fire": {"type": "obj:squad_fire"},
 		"keywords": {"type": "list:string"},
 		"bundles": {"type": "list:ref:bundle"},
 		"legend_archetype": {"type": "string", "enum": ["damage", "tank", "scout", "sapper", "support"]},
@@ -509,10 +548,16 @@ const KINDS: Dictionary = {
 		## How far past its point an engaged attack-move may close on the
 		## squad it fights, metres (default 15; U1Q29 leash).
 		"chase_leash_m": {"type": "fixed", "min": 0},
+		## Separation radius by unit size class, metres (U1Q10, GDD 02 §2.14
+		## Separation and coherency): a unit closer than this to a unit of
+		## another squad is pushed apart. Defaults small 0.4, medium 0.6,
+		## large 1.2, huge 2.4.
+		"separation_m": {"type": "map:fixed", "keys": SIZE_CLASSES, "min": 0},
 		## How recent a volley must be, in ticks, for the "under fire" pair
 		## relation (SquadRelation; default one second of ticks).
 		"relation_recent_fire_ticks": {"type": "int", "min": 1},
 		"pool_defaults": {"type": "map:obj:pool"},
+		"fire": {"type": "obj:fire"},
 		"sinks": {"type": "dict"},
 		"floats": {"type": "dict"},
 	},
@@ -568,6 +613,15 @@ const KINDS: Dictionary = {
 		"produces": {"type": "list:obj:production_option"},
 		## Value per lost unit the refit activity restores here.
 		"refit_cost": {"type": "int", "min": 0},
+		## Owner actions (U1Q24): what its owner may do with it from anywhere
+		## during planning (default rally and output for producers, else
+		## none). buy takes one of `recruits` or `sells` per purchase, for its
+		## cost plus remote_markup percent (default 25, rounded up), at most
+		## purchases_per_turn a turn (default 1).
+		"owner_actions": {"type": "list:string", "enum": HEX_OWNER_ACTIONS},
+		"sells": {"type": "list:obj:item_option"},
+		"remote_markup": {"type": "int", "min": 0},
+		"purchases_per_turn": {"type": "int", "min": 0},
 		## The battlefield its battles are fought on (else the map's).
 		"battlefield": {"type": "ref:scenario"},
 		## Answers its offer takes (uncertain features; default accept,
@@ -591,6 +645,9 @@ const KINDS: Dictionary = {
 		"defense": {"type": "ref:defense"},
 		"bundles": {"type": "list:ref:bundle"},
 		"fits": {"type": "list:string"},
+		## Overworld stats each equipped copy adds to its squad's band's
+		## payload (sw-63wt.3): stat -> amount (BAND_STATS).
+		"overworld": {"type": "map:int", "keys": BAND_STATS},
 	},
 	## A declarative trigger (GDD 03 §3.5, R3Q9, R6Q17): on an event, where
 	## its data matches, if every check holds, do the actions. See
@@ -601,6 +658,7 @@ const KINDS: Dictionary = {
 		"if": {"type": "list:dict"},
 		"do": {"type": "list:dict", "required": true},
 		"max_fires": {"type": "int", "min": 0},
+		"after_turns": {"type": "int", "min": 0},
 		"text": {"type": "string"},
 	},
 	## A dialogue graph (GDD 03 §3.5, R3Q18): nodes of lines and choices whose

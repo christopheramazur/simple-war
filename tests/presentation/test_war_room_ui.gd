@@ -457,6 +457,33 @@ func test_the_overworld_turn_plays_out_too() -> void:
 	assert_false(w.playing(), "the playback ends by itself")
 
 
+func test_a_move_is_paced_by_its_own_length_not_the_biggest_allowance() -> void:
+	# sw-ll4.26.6: the timeline's span is a fixed pace, so a move of N points
+	# takes N / span of the turn, whatever the rules' largest allowance is.
+	var w := _skirmish()
+	w.turn_seconds = 5.0
+	var me := _own_commander(w)
+	var cid: int = me["id"]
+	w.contexts.select_commander(cid)
+	var reach: Dictionary = w.session.reach(1, cid)["reach"]
+	var far: int = me["plot"]
+	for p: int in reach:
+		if not reach.has(far) or int(reach[p]) > int(reach[far]):
+			far = p
+	assert_eq(w.route_to(far), "")
+	w.end_turn_requested.emit()
+	assert_true(w.playing())
+	var walk: Dictionary = w._play["walks"]["commanders"][cid]
+	var times: Array = walk["times"]
+	var span := int(w._play["walks"]["span"])
+	assert_eq(span, w.PLAY_SPAN_MP, "a short turn is paced by the fixed span, not by the Outrider's 80 points")
+	var first_hex_seconds := float(times[1]) / float(span) * w.turn_seconds
+	assert_almost_eq(first_hex_seconds, float(times[1]) * 5.0 / float(w.PLAY_SPAN_MP), 0.0001, "a move's time is its points at the one pace")
+	# Playback option scales the pace: at 10 seconds the same first hex takes twice as long.
+	w.turn_seconds = 10.0
+	assert_almost_eq(float(times[1]) / float(span) * w.turn_seconds, first_hex_seconds * 2.0, 0.0001)
+
+
 func test_a_convoy_that_delivers_is_still_seen_walking() -> void:
 	var w := _skirmish()
 	w.turn_seconds = 5.0

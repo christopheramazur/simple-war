@@ -23,9 +23,11 @@ func _init() -> void:
 	add_child(col)
 	_title = _label(col, "")
 	_value = _label(col, "ValueLabel")
-	_text = _label(col, "SmallDimLabel")
+	# sw-wqc: the definition is the read channel, so body size in the soft tone
+	# (8.8:1 on the panel); the related line is 13px dim (5.2:1, AA), not 12px.
+	_text = _label(col, "SoftLabel")
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_see = _label(col, "CaptionDimLabel")
+	_see = _label(col, "SmallDimLabel")
 	_see.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 

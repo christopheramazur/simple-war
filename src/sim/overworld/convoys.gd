@@ -5,7 +5,8 @@ extends RefCounted
 ##     for its owner: the selected option (the first by default) advances
 ##     one turn per overworld turn, and on reaching its `turns` the squad or
 ##     items are made for its `cost` in Value (waiting while the owner can't
-##     pay). Items go into the receiving detachment's War Chest (WarChest). Capturing the
+##     pay). While its hex is engaged, production holds its progress and
+##     makes nothing. Items go into the receiving detachment's War Chest (WarChest). Capturing the
 ##     feature resets its progress and output, and its supply line lapses.
 ##   - Without a supply line, produced squads join the owner's detachment
 ##     holding the feature's hex: a garrison commanders pick up from.
@@ -235,6 +236,9 @@ static func produce(s: OverworldState) -> void:
 		var n := s.rules.production_count(t)
 		if owner <= 0 or n == 0:
 			continue
+		# An engaged hex pauses production: progress is held, nothing is made (GDD 02 §2.9, sw-63wt.12).
+		if s.engagement_at(f.plot[row]) >= 0:
+			continue
 		var o := clampi(f.output[row], 0, n - 1) * OverworldRules.PRODUCTION_STRIDE
 		var opts := s.rules.hf_produces[t]
 		var turns := opts[o + 1]
@@ -247,9 +251,10 @@ static func produce(s: OverworldState) -> void:
 		f.set_value(fid, &"progress", progress)
 
 
-## A produced squad (or `count` items of template `item`) joins the line's
-## convoy leaving the hex, or the owner's detachment holding it.
-static func _make(s: OverworldState, fid: int, owner: int, p: int, sq: int, item: int, count: int) -> void:
+## The detachment feature fid's output (produced or bought, U1Q24) joins
+## on plot p: the line's convoy leaving the hex, or the owner's garrison
+## holding it; a new one if there is none.
+static func output_detachment(s: OverworldState, fid: int, owner: int, p: int) -> int:
 	var d := s.detachments
 	var sl: Dictionary = s.supply_lines.get(fid, {})
 	var did := -1
@@ -267,6 +272,13 @@ static func _make(s: OverworldState, fid: int, owner: int, p: int, sq: int, item
 			v[&"line"] = fid
 			v[&"band"] = s.rules.band_caravan
 		did = d.spawn(v)
+	return did
+
+
+## A produced squad (or `count` items of template `item`) joins the line's
+## convoy leaving the hex, or the owner's detachment holding it.
+static func _make(s: OverworldState, fid: int, owner: int, p: int, sq: int, item: int, count: int) -> void:
+	var did := output_detachment(s, fid, owner, p)
 	if sq < 0:
 		WarChest.add(s, item, count, -1, did, -1)
 		s.events.push(&"item_produced", {"feature": fid, "player": owner, "plot": p, "item": item,

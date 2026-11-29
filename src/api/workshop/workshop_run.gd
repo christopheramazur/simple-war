@@ -67,6 +67,8 @@ var _last_tick: int = -1
 var _want: Dictionary = {}
 ## Vector2i(turn, tick) -> orders given after that many ticks of the turn.
 var _timed: Dictionary = {}
+## The sim the run plays on (execute's `sim`; a fresh BattleSim by default).
+var _sim: BattleSim
 
 
 ## The package's loader, cached per process (content is read-only).
@@ -78,9 +80,13 @@ static func loader_for(package: String) -> PackageLoader:
 
 ## Builds the battle and, when `play`, runs it (false: placed, not run).
 ## `with_debug` records a WorkshopDebug frame per frame (debug_frames).
+## `sim` (optional) is the BattleSim to play on: the capture runner passes
+## one that records playback (CaptureSim, sw-tho3.9); its tick hook is
+## replaced by the run's.
 static func execute(sc: WorkshopScenario, variant_name: String = WorkshopScenario.BASE, play: bool = true,
-		with_debug: bool = false) -> WorkshopRun:
+		with_debug: bool = false, sim: BattleSim = null) -> WorkshopRun:
 	var run := WorkshopRun.new()
+	run._sim = sim
 	run.scenario = sc
 	run.variant = variant_name
 	run.debug = with_debug
@@ -161,7 +167,9 @@ func _build(squads: Array) -> bool:
 
 
 ## Patch stats: hp (every unit, and its maximum), ammo (every armed unit),
-## pools (raises the cap when the value is above it).
+## fire_policy (the squad's targeting policy override), pin (pools that
+## ignore every flow, a bitmask), pools (raises the cap
+## when the value is above it).
 func _patch(sid: int, patch: Dictionary) -> void:
 	var row := state.squads.row_of(sid)
 	for k: String in patch:
@@ -169,6 +177,10 @@ func _patch(sid: int, patch: Dictionary) -> void:
 		match k:
 			"hp":
 				ScenarioBuilder.set_hp(state, sid, v)
+			"fire_policy":
+				state.squads.set_value(sid, &"fire_policy", v)
+			"pin":
+				state.squads.set_value(sid, &"pinned", v)
 			"ammo":
 				for urow in Centroids.units_of(state, row):
 					if state.units.weapon[urow] >= 0:
@@ -197,7 +209,7 @@ func _play(script: Dictionary) -> void:
 	recorder.players = state.players.duplicate()
 	_frame(state, 0, -1, -1)
 	snapshots[0] = BattleProbe.snapshot(state, 0)
-	var sim := BattleSim.new()
+	var sim := _sim if _sim != null else BattleSim.new()
 	sim.tick_hook = _on_tick
 	for t in range(1, scenario.turns + 1):
 		if state.is_over():

@@ -116,3 +116,43 @@ func test_squad_tab_shows_what_the_opponent_sees() -> void:
 	var c := InspectionTabs.build(mine[0], mine[1], 1, 10, false, {"opponent_insp": theirs}, "squad", -1, _pick)
 	autofree(c)
 	assert_true("What the opponent sees" in _texts(c), "opponent panel shown for own squad")
+
+
+func test_squad_tab_has_a_visibility_block_for_the_owner() -> void:
+	var p := _pair(1)
+	var insp: Dictionary = (p[1] as Dictionary).duplicate(true)
+	insp["visibility"] = {"spotted": true, "inspectable": false}
+	var c := InspectionTabs.build(p[0], insp, 1, 10, false, {}, "squad", -1, _pick)
+	autofree(c)
+	var text := _texts(c)
+	assert_true("Visibility" in text)
+	assert_true("Spotted by the enemy  ·  Not inspectable by the enemy" in text)
+	insp["visibility"] = {"spotted": false, "inspectable": false}
+	c = InspectionTabs.build(p[0], insp, 1, 10, false, {}, "squad", -1, _pick)
+	autofree(c)
+	assert_true("Hidden from the enemy" in _texts(c))
+
+
+func test_the_owner_sees_its_visibility_from_inspect_battle() -> void:
+	var w: WarRoom = load("res://src/presentation/war_room/war_room.tscn").instantiate()
+	w.record_match = false
+	add_child_autofree(w)
+	w.contexts.tab_in()
+	var eid := w.contexts.focus
+	var own: Array = w.session.observe_battle(1, eid)["squads"].filter(func(q: Dictionary) -> bool: return q["player"] == 1)
+	assert_gt(own.size(), 0)
+	var vis: Dictionary = w.session.inspect_battle(1, eid, own[0]["id"]).get("visibility", {})
+	assert_typeof(vis.get("spotted"), TYPE_BOOL)
+	assert_typeof(vis.get("inspectable"), TYPE_BOOL)
+	assert_false(bool(vis.get("inspectable")) and not bool(vis.get("spotted")), "inspectable implies spotted")
+	var enemy: Array = w.session.observe_battle(1, eid)["squads"].filter(func(q: Dictionary) -> bool: return q["player"] != 1)
+	for q: Dictionary in enemy:
+		var theirs := w.session.inspect_battle(1, eid, q["id"])
+		if not theirs.is_empty():
+			assert_false(theirs.has("visibility"), "an enemy's squad carries no visibility block")
+
+
+func test_every_tab_shows_the_strength_header() -> void:
+	for tab: String in ["squad", "units", "effects"]:
+		var text := "\n".join(_texts(_build(1, tab)))
+		assert_string_contains(text, "8 / 8 units", "the header shows strength on the %s tab" % tab)

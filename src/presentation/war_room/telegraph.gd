@@ -18,7 +18,7 @@ static func label(t: Dictionary) -> String:
 
 
 ## Shown wherever a contact forecast is, not only in a tooltip (sw-abk).
-const CAVEAT := "Forecast assumes the enemy keeps its current orders."
+const CAVEAT := IntentForecast.CAVEAT
 
 
 ## The mark on a forecast contact (IntentForecast "contacts"; Options "Forecast

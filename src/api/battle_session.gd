@@ -39,6 +39,13 @@ var _opportunities: Array = []
 var _telegraphs: Array = []
 var _execute_pending: bool = false
 var _replaying: bool = false
+## The last forecast() per player (sw-bafi.4): the contacts relation() joins
+## in Planning. Cleared on that player's draft change and at Reveal.
+var _forecasts: Dictionary = {}
+## The reaction forecast's turn (sw-kd5): {"hash" (state_hash when forecast),
+## "state" (the turn's result on a copy)}, kept as the real turn when nothing
+## changed by Execute. {} when there is none.
+var _turn_ahead: Dictionary = {}
 
 
 ## Creates a session at turn 1, Planning. Returns null if the data is invalid.
@@ -109,6 +116,7 @@ func submit_orders(player: int, orders: Array) -> PackedStringArray:
 		else:
 			errors.append("order %d: %s" % [i, err])
 	_orders[player] = kept
+	_forecasts.erase(player)
 	_log(player, "orders", kept)
 	return errors
 
@@ -127,6 +135,7 @@ func submit_deployment(player: int, placements: Array) -> PackedStringArray:
 		return errors
 	var c := BattleDeploy.check(state, player, placements)
 	_deploys[player] = c["kept"]
+	_forecasts.erase(player)
 	clock.set_deploying(player, 1 if not (c["kept"] as Array).is_empty() else 0)
 	_log(player, "battle_deploy", c["kept"])
 	return c["errors"]
@@ -168,7 +177,21 @@ func advance(ms: int) -> void:
 func forecast(player: int, orders: Array) -> Dictionary:
 	if clock.phase != PulseClock.Phase.PLANNING or not state.players.has(player):
 		return {}
-	return IntentForecast.run(state, sim, player, orders, _deploys.get(player, []))
+	var fc := IntentForecast.run(state, sim, player, orders, _deploys.get(player, []))
+	_forecasts[player] = fc
+	return fc
+
+
+## Facts between two squads, as `player` sees them (sw-bafi.4, U1 C4):
+## SquadRelation.facts, plus in Planning the `contact` fact from the player's
+## last forecast() (cleared on a draft change; carries IntentForecast.CAVEAT),
+## and in the reaction window the `reaction` fact (RelationFacts). [] in
+## Execute, for a player not in the battle, or when either squad is unseen.
+func relation(player: int, a: int, b: int) -> Array:
+	if clock.phase == PulseClock.Phase.EXECUTE or not state.players.has(player):
+		return []
+	var fc: Dictionary = _forecasts.get(player, {})
+	return RelationFacts.facts(state, player, a, b, clock.phase, fc.get("contacts", []), reaction_opportunities(player))
 
 
 ## Reaction opportunities for the player during the reaction window.
@@ -209,13 +232,20 @@ func submit_reaction(player: int, squad: int, reaction: String, trigger: int) ->
 func _on_phase(phase: PulseClock.Phase, _turn: int) -> void:
 	match phase:
 		PulseClock.Phase.REVEAL:
+			_forecasts.clear()
 			BattleDeploy.reveal(state, _deploys)
 			_deploys.clear()
 			for p in state.players:
 				BattleOrders.apply(state, p, _orders.get(p, []))
 			_orders.clear()
 		PulseClock.Phase.REACTION:
-			var fc := Reactions.forecast_all(state, sim)
+			var fc: Dictionary
+			if sim.tick_hook.is_valid():
+				fc = Reactions.forecast_all(state, sim)  # a hook (replay recorder) must see the real turn
+			else:
+				var run := Reactions.forecast_run(state, sim)
+				_turn_ahead = {"hash": state.state_hash(), "state": run["state"]}
+				fc = run["forecast"]
 			_opportunities = fc["opportunities"]
 			_telegraphs = fc["telegraphs"]
 		PulseClock.Phase.EXECUTE:
@@ -232,7 +262,12 @@ func _pump() -> void:
 		_execute_pending = false
 		_opportunities = []
 		_telegraphs = []
-		sim.execute_turn(state)
+		var ahead := _turn_ahead
+		_turn_ahead = {}
+		if not ahead.is_empty() and not sim.tick_hook.is_valid() and ahead["hash"] == state.state_hash():
+			state.copy_from(ahead["state"])  # the forecast already ran this turn (sw-kd5)
+		else:
+			sim.execute_turn(state)
 		clock.execute_finished()
 
 

@@ -22,11 +22,13 @@ static func help() -> Array:
 Mouse wheel: zoom; zooming in on a battle hex enters it
 %s: deselect everything" % [end, nxt, prev, focus, cancel, deselect]],
 		["Overworld", "Left click: select a commander or a hex (the panel on the right says what is there)
+Left click a site: select it (or click its row in the panel); a commander or convoy token on top of it is picked first. Remembered sites show as last seen; enemy sites are for inspection
+Right click with one of your producing sites selected: set its rally point (a hex, or one of your commanders)
 Right click: move the selected commander there. Lit hexes are in reach this turn; the number is the movement cost
 %s + right click: add a waypoint, so the route goes there next
 Right click the commander itself: clear its route
 %s: follow the selected commander
-Garrisons, convoys and producing features: select their hex, press \"Send to\", then click a hex or one of your commanders" % [k.text_of(&"route_via"), follow]],
+Garrisons, convoys and producing sites: select them, press \"Send to\" or \"Set rally point…\", then click a hex or one of your commanders" % [k.text_of(&"route_via"), follow]],
 		["Battle", "Left click or drag a box: select your squads (Shift adds, Ctrl toggles, double click selects the type)
 Left click any squad: show its card on the left. Hovering shows its weapon range
 Right click: move the selection there (Alt: in a new line). Right click an enemy: attack it
@@ -47,9 +49,9 @@ Clicks issue no orders — the turn has already resolved" % [end, cancel]],
 	]
 
 
-## The gamepad bindings of the same actions, by device-neutral names. The
-## pad has no free cursor yet: squads are picked by cycling, and orders that
-## need a target point (move, attack) still use the mouse (sw-dqq).
+## The gamepad bindings of the same actions, by device-neutral names. Squads
+## are picked by cycling or by the pad cursor (sw-wut, GamepadCursor): the
+## right stick moves a pointer, and the buttons click where it stands.
 static func _controller_text(k: GuideKeys) -> String:
 	var p := PlanningInput.new()
 	var orders: PackedStringArray = []
@@ -58,12 +60,14 @@ static func _controller_text(k: GuideKeys) -> String:
 	p.free()
 	return "Pan: %s, %s, %s, %s (left stick)
 Zoom: %s / %s
+Cursor (right stick): a pointer for the battle. %s clicks where it stands; hold it and move to drag a box or a squad; %s is a right click (move or attack)
 %s: end the turn or skip playback · %s / %s: next / previous battle · %s: leave a battle · %s: follow commander
 %s / %s: select next / previous own squad (battle) · %s: show or hide its card
 %s: focus the buttons and the Reactions list, then the Dpad walks them and %s presses one
 %s: deselect everything · Hold %s: route via the planned route
 Orders: %s" % [k.pad_text_of(&"pan_up"), k.pad_text_of(&"pan_down"), k.pad_text_of(&"pan_left"), k.pad_text_of(&"pan_right"),
 		k.pad_text_of(&"zoom_in"), k.pad_text_of(&"zoom_out"),
+		GuideKeys.pad_text(GuideKeys.pad(JOY_BUTTON_A)), GuideKeys.pad_text(GuideKeys.pad(JOY_BUTTON_RIGHT_SHOULDER)),
 		k.pad_text_of(&"end_turn"), k.pad_text_of(&"next_battle"), k.pad_text_of(&"previous_battle"), k.pad_text_of(&"cancel"), k.pad_text_of(&"follow"),
 		k.pad_text_of(&"next_squad"), k.pad_text_of(&"previous_squad"), k.pad_text_of(&"inspect_squad"),
 		k.pad_text_of(&"focus_controls"), k.pad_text_of(&"inspect_squad"),

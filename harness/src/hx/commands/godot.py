@@ -4,7 +4,7 @@
                                  src/ (or only FILEs, which skips the import), plus a ClassDB lint for calls to
                                  methods a natively typed variable lacks (harness/godot/native_method_lint.gd)
   hx godot test [--dir D] [--file F] [--select S] [--test T]  run GUT headless (all, or a subset) and
-                                 print the summary plus failures
+                                 print the summary plus failures; imports first when the class cache is stale
   hx godot run <scene|script> [--quit-after N] [--editor]  run one scene or SceneTree script headless;
                                  errors plus the tail of its output (probes, editor plugin load)
   hx godot mock <res://...mock.gd> [--out path.png]  render a UI mock to PNG (opens a window briefly)
@@ -20,6 +20,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from hx import godot
 from hx.output import FAIL, OK, WARN, Check, Result
 
 HELP = ("Godot: check [files] (import + script parse, errors only) | test (GUT, or a subset) | "
@@ -64,6 +65,8 @@ def add_args(p) -> None:
                             help="quit after N frames (for a scene that never quits; --editor defaults to 200)")
             sp.add_argument("--editor", action="store_true",
                             help="start the editor headless instead, so editor plugins load and report errors")
+            sp.add_argument("--windowed", action="store_true",
+                            help="a real renderer, no --headless (the capture runner draws PNGs; sw-tho3.14)")
             sp.add_argument("--tail", type=int, default=TAIL, help=f"output lines to show (default {TAIL})")
             sp.add_argument("extra", nargs="*", help="after --: arguments for the script")
 
@@ -192,6 +195,13 @@ def _test(args) -> Result:
     if not files and not dirs:
         r.checks.append(Check("tests", WARN, "no res://test or res://tests directory yet"))
         return r
+    # A stale class cache (a class_name script not imported yet) makes GUT report false null failures: import first.
+    stale = godot.class_cache_stale(root)
+    if stale:
+        _, imp_lines = _run(exe, root, ["--import"], args.timeout)
+        imp_errs = errors(imp_lines)
+        detail = f"stale ({stale[0]}{'; ' + str(len(stale) - 1) + ' more' if len(stale) > 1 else ''}): imported first"
+        r.data["class_cache"] = detail + (f", {len(imp_errs)} import error(s)" if imp_errs else "")
     code, lines = _run(exe, root, gut_args(dirs, files, args.select, args.unit), args.timeout)
     r.data["dirs"] = ", ".join(dirs + files)
     if args.select or args.unit:
@@ -270,7 +280,8 @@ def _run_one(args) -> Result:
             r.checks.append(Check("target", FAIL, f"no such file: {target}"))
             return r
         r.data["target"] = target
-    code, lines = _run(exe, root, run_args(target, args.editor, args.quit_after, args.extra or []), args.timeout)
+    code, lines = _run(exe, root, run_args(target, args.editor, args.quit_after, args.extra or []), args.timeout,
+                       headless=not getattr(args, "windowed", False))
     errs = errors(lines)
     shown = [x for x in lines if not NOISE.match(x)][-args.tail:] if args.tail > 0 else []
     r.data["exit"] = code

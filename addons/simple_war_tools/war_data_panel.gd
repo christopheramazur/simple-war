@@ -7,8 +7,10 @@ extends VBoxContainer
 ## package before it is written (PackageEditor). The Triggers tab draws a
 ## map's or scenario's triggers with custom_graph_editor (TriggerGraph), the
 ## Dialogues tab a dialogue's nodes (DialogueGraph; edited in the graph and
-## saved as DialogueEdit changes);
-## selecting a trigger node opens its template. The Maps tab paints battle
+## saved as DialogueEdit changes). Beside the trigger graph, the trigger
+## form edits one trigger from the closed vocabulary (TriggerEdit: event,
+## checks, actions, fire limit and delay); its Apply writes the trigger.
+## selecting a trigger node opens its form and its template. The Maps tab paints battle
 ## maps (MapPainter), the World maps tab overworld maps (OverworldPainter).
 ## Problems lists everything
 ## the package would fail to load with. Runs in the editor's main screen
@@ -51,6 +53,22 @@ var _dtext: LineEdit
 var _problems: ItemList
 var _maps: MapPainter
 var _world: OverworldPainter
+var _trig_page: Control
+var _trig_pick: OptionButton
+var _tf_head: Label
+var _tf_body: VBoxContainer
+var _tf_id: String = ""
+var _tf_context: String = ""
+var _tf_def: Dictionary = {}
+var _tf_original: Dictionary = {}
+var _tf_on: OptionButton
+var _tf_max: SpinBox
+var _tf_after: SpinBox
+var _tf_if: VBoxContainer
+var _tf_do: VBoxContainer
+var _tf_add_if: OptionButton
+var _tf_add_do: OptionButton
+var _tf_result: Label
 
 
 func _ready() -> void:
@@ -164,6 +182,8 @@ func show_triggers(owner: String) -> void:
 	_graph_owner = owner
 	_tresult.text = ""
 	_draw_triggers()
+	_fill_trigger_pick()
+	_clear_trigger_form()
 
 
 func _draw_triggers() -> void:
@@ -184,6 +204,278 @@ func _on_trigger_graph_edited() -> void:
 func _refuse_trigger_edit() -> void:
 	_draw_triggers()
 	_tresult.text = "Not saved: the trigger graph only shows the triggers. Edit them in the definition text (Template tab)."
+
+
+## Loads one trigger of the shown map or scenario into the trigger form
+## (sw-ll4.24). A trigger from another template (inherited) is not edited
+## here; the form says so and the Template tab shows it.
+func open_trigger(id: String) -> void:
+	_tf_result.text = ""
+	_tf_id = id
+	_tf_def = {}
+	_tf_original = {}
+	var owner_kind := model.templates.kind_of(_graph_owner) if model != null and model.templates.has(_graph_owner) else ""
+	_tf_context = TriggerEdit.context_of(owner_kind)
+	if _tf_context.is_empty():
+		_clear_trigger_form()
+		_tf_head.text = "Choose a map or scenario with triggers above."
+		return
+	var def: Variant = _editable_trigger(id)
+	if def == null:
+		_clear_trigger_form()
+		_tf_head.text = "%s: not editable here" % id
+		_tf_result.text = "Not saved: this trigger comes from another template; edit it in the Template tab."
+		return
+	_tf_def = def
+	_tf_original = (def as Dictionary).duplicate(true)
+	_tf_body.visible = true
+	_tf_head.text = "%s · %s trigger on %s" % [id, _tf_context, _graph_owner]
+	_fill_form_options()
+	_render_trigger_rows()
+
+
+## The shown trigger's definition, parsed, when it is one of this model's
+## templates with values; otherwise null.
+func _editable_trigger(id: String) -> Variant:
+	if model == null or id.is_empty() or model.file_of(id).is_empty() or model.templates.kind_of(id) != "trigger":
+		return null
+	var def: Variant = JSON.parse_string(model.definition_text(id))
+	if not def is Dictionary or not (def as Dictionary).get("values") is Dictionary:
+		return null
+	return def
+
+
+func _clear_trigger_form() -> void:
+	_tf_id = ""
+	_tf_def = {}
+	_tf_original = {}
+	_tf_body.visible = false
+	_tf_head.text = "Select a trigger above or in the graph to edit it here."
+
+
+## The trigger form's values: the trigger's `values`, edited in place.
+func _tf_values() -> Dictionary:
+	return _tf_def.get("values", {}) as Dictionary
+
+
+func _fill_trigger_pick() -> void:
+	_trig_pick.clear()
+	if _graph_owner.is_empty() or model == null or not model.templates.has(_graph_owner):
+		return
+	for id in model.templates.values_of(_graph_owner).get("triggers", []):
+		_trig_pick.add_item(String(id))
+
+
+## Fills the form's pickers for the loaded trigger and sets its event, fire
+## limit and delay. Signals are silent: nothing is edited by loading.
+func _fill_form_options() -> void:
+	var values := _tf_values()
+	var on := String(values.get("on", ""))
+	var kinds := TriggerEdit.event_kinds(_tf_context)
+	_tf_on.clear()
+	if not on.is_empty() and not on in kinds:
+		_tf_on.add_item(on)  # an event the form does not list stays as written
+	for k: String in kinds:
+		_tf_on.add_item(k)
+	for i in _tf_on.item_count:
+		if _tf_on.get_item_text(i) == on:
+			_tf_on.select(i)
+	_tf_max.set_value_no_signal(int(values.get("max_fires", 1)))
+	_tf_after.set_value_no_signal(int(values.get("after_turns", 0)))
+	_tf_add_if.clear()
+	for k: String in TriggerEdit.check_kinds(_tf_context):
+		_tf_add_if.add_item(k)
+	_tf_add_do.clear()
+	for k: String in TriggerEdit.action_kinds(_tf_context):
+		_tf_add_do.add_item(k)
+
+
+func _on_event_picked(i: int) -> void:
+	_edit_result(TriggerEdit.set_event(_tf_values(), _tf_on.get_item_text(i), _tf_context))
+
+
+func _on_limits_changed() -> void:
+	_edit_result(TriggerEdit.set_limits(_tf_values(), int(_tf_max.value), int(_tf_after.value)))
+
+
+func _add_row(list_key: String) -> void:
+	var picker := _tf_add_if if list_key == "if" else _tf_add_do
+	if picker.selected < 0:
+		return
+	_edit_result(TriggerEdit.add_row(_tf_values(), list_key, picker.get_item_text(picker.selected), _tf_context))
+	_render_trigger_rows()
+
+
+func _move_row(list_key: String, index: int, delta: int) -> void:
+	_edit_result(TriggerEdit.move_row(_tf_values(), list_key, index, delta))
+	_render_trigger_rows()
+
+
+func _remove_row(list_key: String, index: int) -> void:
+	_edit_result(TriggerEdit.remove_row(_tf_values(), list_key, index))
+	_render_trigger_rows()
+
+
+## A field's text changed: the row keeps it (no redraw, so typing is not lost).
+func _set_row_field(text: String, list_key: String, index: int, field: String) -> void:
+	_edit_result(TriggerEdit.set_field(_tf_values(), list_key, index, field, text))
+
+
+func _edit_result(err: String) -> void:
+	_tf_result.text = "" if err.is_empty() else "Not changed: " + err
+
+
+func _render_trigger_rows() -> void:
+	var values := _tf_values()
+	_fill_rows(_tf_if, "if", values.get("if", []))
+	_fill_rows(_tf_do, "do", values.get("do", []))
+
+
+func _fill_rows(box: VBoxContainer, list_key: String, rows: Array) -> void:
+	for c in box.get_children():
+		box.remove_child(c)
+		c.queue_free()
+	for i in rows.size():
+		box.add_child(_row_widget(list_key, i, rows[i]))
+
+
+## One check or action: its kind, its fields as text, and up, down and
+## remove. A kind the form does not edit (an `any`) is left to the Template tab.
+func _row_widget(list_key: String, index: int, row: Variant) -> Control:
+	var box := VBoxContainer.new()
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	var kind := TriggerEdit.kind_of(list_key, row) if row is Dictionary else ""
+	var title := Label.new()
+	title.text = "%d. %s" % [index + 1, kind]
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	for b: Array in [["Up", -1], ["Down", 1]]:
+		var move := Button.new()
+		move.text = b[0]
+		move.pressed.connect(_move_row.bind(list_key, index, b[1]))
+		head.add_child(move)
+	var remove := Button.new()
+	remove.text = "Remove"
+	remove.pressed.connect(_remove_row.bind(list_key, index))
+	head.add_child(remove)
+	var known: Dictionary = TriggerEdit.CHECK_FIELDS if list_key == "if" else TriggerEdit.ACTION_FIELDS
+	if not row is Dictionary or not kind in known:
+		var note := Label.new()
+		note.text = "Edit this one in the Template tab."
+		box.add_child(note)
+		return box
+	var grid := GridContainer.new()
+	grid.columns = 2
+	box.add_child(grid)
+	for f: String in TriggerEdit.fields_of(list_key, kind):
+		var l := Label.new()
+		l.text = f
+		grid.add_child(l)
+		var field := LineEdit.new()
+		field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		field.text = TriggerEdit.text_of((row as Dictionary).get(f))
+		field.text_changed.connect(_set_row_field.bind(list_key, index, f))
+		grid.add_child(field)
+	return box
+
+
+func _build_trigger_form(parent: Control) -> void:
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(col)
+	_tf_head = Label.new()
+	_tf_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(_tf_head)
+	_trig_pick = OptionButton.new()
+	_trig_pick.item_selected.connect(func(i: int) -> void: open_trigger(_trig_pick.get_item_text(i)))
+	col.add_child(_trig_pick)
+	_tf_body = VBoxContainer.new()
+	_tf_body.visible = false
+	col.add_child(_tf_body)
+	_tf_body.add_child(_inspect_label("Event"))
+	_tf_on = OptionButton.new()
+	_tf_on.item_selected.connect(_on_event_picked)
+	_tf_body.add_child(_tf_on)
+	var limits := GridContainer.new()
+	limits.columns = 2
+	_tf_body.add_child(limits)
+	limits.add_child(_inspect_label("Fires (0 = no limit)"))
+	_tf_max = _limit_spin()
+	limits.add_child(_tf_max)
+	limits.add_child(_inspect_label("Delay (turns)"))
+	_tf_after = _limit_spin()
+	limits.add_child(_tf_after)
+	_tf_max.value_changed.connect(_on_limits_changed.unbind(1))
+	_tf_after.value_changed.connect(_on_limits_changed.unbind(1))
+	_tf_body.add_child(_inspect_label("Checks (all must hold)"))
+	_tf_if = VBoxContainer.new()
+	_tf_body.add_child(_tf_if)
+	var add_if := HBoxContainer.new()
+	_tf_body.add_child(add_if)
+	_tf_add_if = OptionButton.new()
+	_tf_add_if.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_if.add_child(_tf_add_if)
+	var add_check := Button.new()
+	add_check.text = "Add check"
+	add_check.pressed.connect(_add_row.bind("if"))
+	add_if.add_child(add_check)
+	_tf_body.add_child(_inspect_label("Actions (in order)"))
+	_tf_do = VBoxContainer.new()
+	_tf_body.add_child(_tf_do)
+	var add_do := HBoxContainer.new()
+	_tf_body.add_child(add_do)
+	_tf_add_do = OptionButton.new()
+	_tf_add_do.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_do.add_child(_tf_add_do)
+	var add_action := Button.new()
+	add_action.text = "Add action"
+	add_action.pressed.connect(_add_row.bind("do"))
+	add_do.add_child(add_action)
+	var hint := Label.new()
+	hint.text = "Where (the event's filters), the text, and any checks inside an any: Template tab. Values written as a number, true or a list are read as that; any other text is a name."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tf_body.add_child(hint)
+	var apply := Button.new()
+	apply.text = "Apply trigger"
+	apply.pressed.connect(func() -> void: apply_trigger())
+	_tf_body.add_child(apply)
+	_tf_result = Label.new()
+	_tf_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tf_body.add_child(_tf_result)
+
+
+func _limit_spin() -> SpinBox:
+	var s := SpinBox.new()
+	s.min_value = 0
+	s.max_value = 99
+	s.step = 1
+	s.rounded = true
+	return s
+
+
+## The form's Apply: writes the loaded trigger if the package stays valid,
+## then draws it again from the definition. Returns the errors.
+func apply_trigger() -> PackedStringArray:
+	if _tf_id.is_empty() or _tf_def.is_empty():
+		return PackedStringArray()
+	var id := _tf_id
+	var def: Dictionary = TriggerEdit.normalize(_tf_def)
+	if JSON.stringify(def) == JSON.stringify(TriggerEdit.normalize(_tf_original)):
+		_tf_result.text = "No change."
+		return PackedStringArray()
+	var errs := model.replace(id, JSON.stringify(def, "\t"))
+	if not errs.is_empty():
+		_tf_result.text = "Not saved:\n" + "\n".join(errs)
+		return errs
+	_fill_problems()
+	_draw_triggers()
+	if selected_id == id:
+		select(id)
+		_tabs.current_tab = _trig_page.get_index()
+	open_trigger(id)
+	_tf_result.text = "Saved to %s." % model.file_of(id)
+	return errs
 
 
 ## Draws one dialogue (DialogueGraph) on the Dialogues tab. Its graph is
@@ -400,16 +692,27 @@ func _build() -> void:
 	var trig := VBoxContainer.new()
 	trig.name = "Triggers"
 	_tabs.add_child(trig)
+	_trig_page = trig
 	_owners = OptionButton.new()
 	_owners.item_selected.connect(func(i: int) -> void: show_triggers(_owners.get_item_text(i)))
 	trig.add_child(_owners)
+	var tsplit := HSplitContainer.new()
+	tsplit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	trig.add_child(tsplit)
+	var gcol := VBoxContainer.new()
+	gcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tsplit.add_child(gcol)
 	_graph_holder = Control.new()
 	_graph_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_graph_holder.clip_contents = true
-	trig.add_child(_graph_holder)
+	gcol.add_child(_graph_holder)
 	_tresult = Label.new()
 	_tresult.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	trig.add_child(_tresult)
+	gcol.add_child(_tresult)
+	var fscroll := ScrollContainer.new()
+	fscroll.custom_minimum_size = Vector2(340, 0)
+	tsplit.add_child(fscroll)
+	_build_trigger_form(fscroll)
 	var dlg := VBoxContainer.new()
 	dlg.name = "Dialogues"
 	_tabs.add_child(dlg)
@@ -525,6 +828,9 @@ func _on_tree_selected() -> void:
 func _on_graph_selected(node: Variant) -> void:
 	var el: Variant = node.get("graph_element") if node != null else null
 	if el is WarGraphNode and (el as WarGraphNode).kind == "trigger" and model.file_of((el as WarGraphNode).node_name) != "":
-		select((el as WarGraphNode).node_name)
+		var tid := (el as WarGraphNode).node_name
+		select(tid)
+		_tabs.current_tab = _trig_page.get_index()  # the form is beside the graph: stay on it
+		open_trigger(tid)
 	elif el is WarGraphNode and (el as WarGraphNode).kind in ["line", "choice", "end"]:
 		_inspect_dialogue_node((el as WarGraphNode).node_name)
