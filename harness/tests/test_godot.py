@@ -142,3 +142,104 @@ def test_gut_all_passing_is_ok(monkeypatch, tmp_path):
     r, check = _gut_check(monkeypatch, tmp_path, lines, 0)
     assert check.status == godot_cmd.OK
     assert "not_passing" not in r.data
+
+
+def _class_repo(tmp_path, cache=None):
+    """A repo with one class_name script; `cache` is the global class cache text to write (None: no cache)."""
+    from hx import godot as hx_godot
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.gd").write_text("class_name Alpha\nextends Node\n")
+    (tmp_path / "src" / "plain.gd").write_text("extends Node\n")
+    (tmp_path / "src" / "hidden").mkdir()
+    (tmp_path / "src" / "hidden" / ".gdignore").write_text("")
+    (tmp_path / "src" / "hidden" / "b.gd").write_text("class_name Beta\n")
+    (tmp_path / ".godot").mkdir()
+    if cache is not None:
+        (tmp_path / hx_godot.CACHE).write_text(cache)
+    return tmp_path
+
+
+CACHE_WITH_ALPHA = ('list=[{\n"base": &"Node",\n"class": &"Alpha",\n"icon": "",\n'
+                    '"language": &"GDScript",\n"path": "res://src/a.gd"\n}]\n')
+
+
+def test_class_cache_missing_is_stale(tmp_path):
+    from hx import godot as hx_godot
+    assert hx_godot.class_cache_stale(_class_repo(tmp_path)) == [f"{hx_godot.CACHE} is missing"]
+
+
+def test_class_cache_missing_entry_is_stale(tmp_path):
+    from hx import godot as hx_godot
+    why = hx_godot.class_cache_stale(_class_repo(tmp_path, cache="list=[]\n"))
+    assert why == ["Alpha (src/a.gd) not in the class cache"]
+
+
+def test_class_cache_current_is_fresh(tmp_path):
+    import os
+    from hx import godot as hx_godot
+    repo = _class_repo(tmp_path, cache=CACHE_WITH_ALPHA)
+    cache = repo / hx_godot.CACHE
+    # the cache is written after the script: current
+    os.utime(repo / "src" / "a.gd", (1_000_000, 1_000_000))
+    os.utime(cache, (2_000_000, 2_000_000))
+    assert hx_godot.class_cache_stale(repo) == []
+
+
+def test_class_cache_older_than_a_script_is_stale(tmp_path):
+    import os
+    from hx import godot as hx_godot
+    repo = _class_repo(tmp_path, cache=CACHE_WITH_ALPHA)
+    os.utime(repo / hx_godot.CACHE, (1_000_000, 1_000_000))
+    os.utime(repo / "src" / "a.gd", (2_000_000, 2_000_000))
+    assert hx_godot.class_cache_stale(repo) == ["src/a.gd is newer than the class cache"]
+
+
+def test_class_name_inside_a_string_is_not_a_declaration(tmp_path):
+    from hx import godot as hx_godot
+    # a template like settings_general.gd: the class_name is inside a triple-quoted string, not a declaration
+    text = 'var t = """\nclass_name Dialogic"""+x+"""Event\n"""\n'
+    (tmp_path / "gen.gd").write_text(text)
+    assert hx_godot.class_cache_stale(tmp_path) == []
+
+
+def test_class_cache_without_class_names_is_fresh(tmp_path):
+    from hx import godot as hx_godot
+    assert hx_godot.class_cache_stale(tmp_path) == []  # no class_name script at all: nothing to import for
+    (tmp_path / "x.gd").write_text("extends Node\n")
+    assert hx_godot.class_cache_stale(tmp_path) == []
+
+
+def test_test_imports_first_when_the_class_cache_is_stale(monkeypatch, tmp_path):
+    repo = _class_repo(tmp_path)  # no cache: stale
+    calls = []
+
+    def fake_run(exe, root, args, timeout, headless=True):
+        calls.append(args)
+        if "--import" in args:
+            return 0, []
+        return 0, ["* test_a", "Passing Tests         1", "Tests                 1"]
+    monkeypatch.setattr(godot_cmd, "_console", lambda: (repo, repo / "godot.exe"))
+    monkeypatch.setattr(godot_cmd, "_run", fake_run)
+    r = godot_cmd._test(_parse("test", "--file", "tests/t.gd"))
+    assert calls[0] == ["--import"] and calls[1][0] == "-s"
+    assert r.data["class_cache"].endswith("imported first")
+    assert "class_cache: stale" in r.to_text()  # one line, shown in compact mode
+    assert [c.status for c in r.checks if c.name == "gut"] == [godot_cmd.OK]
+
+
+def test_test_does_not_import_when_the_class_cache_is_current(monkeypatch, tmp_path):
+    import os
+    from hx import godot as hx_godot
+    repo = _class_repo(tmp_path, cache=CACHE_WITH_ALPHA)
+    os.utime(repo / "src" / "a.gd", (1_000_000, 1_000_000))
+    os.utime(repo / hx_godot.CACHE, (2_000_000, 2_000_000))
+    calls = []
+
+    def fake_run(exe, root, args, timeout, headless=True):
+        calls.append(args)
+        return 0, ["* test_a", "Passing Tests         1", "Tests                 1"]
+    monkeypatch.setattr(godot_cmd, "_console", lambda: (repo, repo / "godot.exe"))
+    monkeypatch.setattr(godot_cmd, "_run", fake_run)
+    r = godot_cmd._test(_parse("test", "--file", "tests/t.gd"))
+    assert all("--import" not in c for c in calls)
+    assert "class_cache" not in r.data

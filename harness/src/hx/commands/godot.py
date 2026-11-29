@@ -4,7 +4,7 @@
                                  src/ (or only FILEs, which skips the import), plus a ClassDB lint for calls to
                                  methods a natively typed variable lacks (harness/godot/native_method_lint.gd)
   hx godot test [--dir D] [--file F] [--select S] [--test T]  run GUT headless (all, or a subset) and
-                                 print the summary plus failures
+                                 print the summary plus failures; imports first when the class cache is stale
   hx godot run <scene|script> [--quit-after N] [--editor]  run one scene or SceneTree script headless;
                                  errors plus the tail of its output (probes, editor plugin load)
   hx godot mock <res://...mock.gd> [--out path.png]  render a UI mock to PNG (opens a window briefly)
@@ -20,6 +20,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from hx import godot
 from hx.output import FAIL, OK, WARN, Check, Result
 
 HELP = ("Godot: check [files] (import + script parse, errors only) | test (GUT, or a subset) | "
@@ -194,6 +195,13 @@ def _test(args) -> Result:
     if not files and not dirs:
         r.checks.append(Check("tests", WARN, "no res://test or res://tests directory yet"))
         return r
+    # A stale class cache (a class_name script not imported yet) makes GUT report false null failures: import first.
+    stale = godot.class_cache_stale(root)
+    if stale:
+        _, imp_lines = _run(exe, root, ["--import"], args.timeout)
+        imp_errs = errors(imp_lines)
+        detail = f"stale ({stale[0]}{'; ' + str(len(stale) - 1) + ' more' if len(stale) > 1 else ''}): imported first"
+        r.data["class_cache"] = detail + (f", {len(imp_errs)} import error(s)" if imp_errs else "")
     code, lines = _run(exe, root, gut_args(dirs, files, args.select, args.unit), args.timeout)
     r.data["dirs"] = ", ".join(dirs + files)
     if args.select or args.unit:
