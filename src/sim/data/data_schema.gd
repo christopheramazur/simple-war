@@ -658,6 +658,7 @@ const KINDS: Dictionary = {
 		"if": {"type": "list:dict"},
 		"do": {"type": "list:dict", "required": true},
 		"max_fires": {"type": "int", "min": 0},
+		"after_turns": {"type": "int", "min": 0},
 		"text": {"type": "string"},
 	},
 	## A dialogue graph (GDD 03 §3.5, R3Q18): nodes of lines and choices whose

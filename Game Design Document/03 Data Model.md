@@ -127,7 +127,7 @@ Gameplay lives in data, never in scenes (AGENTS.md §5). Official content ships 
   - **Editor vocabulary** (O1Q7, sw-ll4.5). The vocabulary stays closed and engine-provided; it grows to what a custom-map author needs:
     - **Built (battle actions):** `spawn_squad` (squad, player, optional x/y in cells, else the middle of the player's deployment area), `remove_squad` (every living squad of a template for a player), `order_squad` (hold, move, attack_move, fall_back or withdraw, validated like a player's order), `add_score` (value or influence). **Built (overworld action):** `set_owner` (a feature at a plot).
     - **Built (battle checks):** `squad_alive`, `strength` (a side's living units), `squads_in_zone`.
-    - **Built (timers):** `after_turns` on a trigger delays its actions by whole turns, as a `~due.<trigger>.<n>` state variable (so it is saved and hashed). `"$field"` values read as their defaults when the delayed actions run.
+    - **Built (timers):** `after_turns` on a trigger delays its actions by whole turns, as a `~due.<trigger>.<n>` state variable (so it is saved and hashed). `"$field"` values read as their defaults when the delayed actions run. The package schema accepts `after_turns` (sw-ll4.24; it had been missing, so a package that used it would not load).
     - **Built (sw-ll4.28):** `apply_bundle`, `reveal_area`, and the overworld `spawn_commander`, `give_squad`, `give_item`, `start_engagement`, plus the `commander_at` check. Nothing in this list is still to build.
   - **No chains:** triggers see only their own step's events, not the ones their actions make.
   - **State:** variables and fire counts live in the state, so they're saved, hashed and replayed.
