@@ -150,3 +150,9 @@ func test_the_owner_sees_its_visibility_from_inspect_battle() -> void:
 		var theirs := w.session.inspect_battle(1, eid, q["id"])
 		if not theirs.is_empty():
 			assert_false(theirs.has("visibility"), "an enemy's squad carries no visibility block")
+
+
+func test_every_tab_shows_the_strength_header() -> void:
+	for tab: String in ["squad", "units", "effects"]:
+		var text := "\n".join(_texts(_build(1, tab)))
+		assert_string_contains(text, "8 / 8 units", "the header shows strength on the %s tab" % tab)

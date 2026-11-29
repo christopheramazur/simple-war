@@ -49,6 +49,7 @@ static func build(squad: Dictionary, insp: Dictionary, viewer: int, tps: int, ve
 		b.pressed.connect(on_pick.bind(t, unit))
 		bar.add_child(b)
 	col.add_child(bar)
+	col.add_child(_header(squad, insp))
 	match tab:
 		"units":
 			_units(col, insp, unit, on_pick)
@@ -82,6 +83,27 @@ static func _visibility(col: VBoxContainer, insp: Dictionary) -> void:
 		if String(e["stat"]) in ["squad.sight", "squad.concealment_pct", "squad.detection_radius"]:
 			row.add_child(_stat_row(String(e["name"]), SquadCard._fmt(e), SquadCard._tone(e), trace_text(e)))
 	col.add_child(row)
+
+
+## The header on every tab (Mocks/inspection_window.png): strength, the pools
+## the viewer can see, and the effects that act on the whole squad.
+static func _header(squad: Dictionary, insp: Dictionary) -> Control:
+	var strength: Dictionary = insp.get("strength", {})
+	var parts := PackedStringArray()
+	if not strength.is_empty():
+		parts.append("%d / %d units" % [int(strength["alive"]), int(strength["start"])])
+	var pools: Dictionary = squad.get("pools", {})
+	for p: String in pools:
+		var pd: Dictionary = pools[p]
+		parts.append("%s %s %s" % [p.capitalize(), Fixed.to_display(int(pd["value"])), String(pd["band"]).capitalize()])
+	var whole := PackedStringArray()
+	for fx: Dictionary in insp.get("effects", []):
+		if int(fx.get("unit", -1)) < 0:
+			whole.append(String(fx["name"]))
+	if not whole.is_empty():
+		parts.append("Whole squad: " + ", ".join(whole))
+	var lbl := UiTheme.label("  ·  ".join(parts), "CaptionDimLabel", true)
+	return lbl
 
 
 ## One compact card per unit; pressing it opens the unit in Units.
