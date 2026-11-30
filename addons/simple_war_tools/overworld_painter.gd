@@ -30,9 +30,9 @@ extends HSplitContainer
 
 signal saved(map_id: String)
 
-enum Tool { BRUSH, RECT, LINE, FILL, PICK, PLACE, START }
+enum Tool { BRUSH, RECT, LINE, FILL, PICK, PLACE, START, LAYOUT }
 
-const TOOL_NAMES: PackedStringArray = ["Brush (B)", "Rectangle (R)", "Line (L)", "Fill (F)", "Pick (I)", "Place (P)", "Start (T)"]
+const TOOL_NAMES: PackedStringArray = ["Brush (B)", "Rectangle (R)", "Line (L)", "Fill (F)", "Pick (I)", "Place (P)", "Start (T)", "Layout (Y)"]
 const TOOL_TIPS: PackedStringArray = [
 	"Left paints the feature on a hex and its neighbours out to the radius; right clears the painted feature",
 	"Drag a block of rows and columns of the feature (right button: clear)",
@@ -41,6 +41,7 @@ const TOOL_TIPS: PackedStringArray = [
 	"Pick the feature under the cursor",
 	"Place the feature as an object with the owner; click one to select or drag it, right-click to remove",
 	"Add the player's starting commander; click one to select or drag it, right-click to remove",
+	"Drag an object inside its hex to set where it stands (its layout point); right-click resets it to its slot",
 ]
 const OWNER_NAMES: PackedStringArray = ["Neutral", "Player 1", "Player 2", "Player 3", "Player 4"]
 
@@ -274,11 +275,13 @@ func remove_selected() -> void:
 # --- the tools, by hex (the view turns the mouse into these) -----------------
 
 ## A press on a hex with the current tool; `erase` is the right button.
-func press(hex: Vector2i, erase: bool) -> void:
+## `pos` is the cursor in hex units (the view's pixels over the hex radius,
+## origin at hex (0, 0)); only the Layout tool reads it.
+func press(hex: Vector2i, erase: bool, pos: Vector2 = Vector2.ZERO) -> void:
 	var c := canvas
 	if c == null:
 		return
-	_f = -1 if erase else feature
+	_f = _erase_of(feature) if erase else feature
 	match tool:
 		Tool.BRUSH:
 			c.begin()
@@ -297,7 +300,8 @@ func press(hex: Vector2i, erase: bool) -> void:
 					c.fill(p.x, p.y, _f)
 		Tool.PICK:
 			var o := c.object_at(hex.x, hex.y)
-			var f := c.ground_at(hex.x, hex.y) if o < 0 else c.features.find(c.objects[o]["feature"])
+			var pa := c.path_at(hex.x, hex.y)
+			var f := c.features.find(c.objects[o]["feature"]) if o >= 0 else (pa if pa >= 0 else c.ground_at(hex.x, hex.y))
 			if f < 0 and c.in_bounds(hex.x, hex.y) and not c.fills.is_empty():
 				f = c.features.find(c.fills[c.fills.size() - 1])
 			if f >= 0:
@@ -306,11 +310,24 @@ func press(hex: Vector2i, erase: bool) -> void:
 			_press_place(hex, erase)
 		Tool.START:
 			_press_start(hex, erase)
+		Tool.LAYOUT:
+			_press_layout(hex, pos, erase)
 	changed()
 
 
-func drag(hex: Vector2i) -> void:
+## What an erase clears: a path feature clears only the hex's path, any other
+## feature only its ground (CLEAR_PATH, else -1).
+func _erase_of(f: int) -> int:
+	return OverworldCanvas.CLEAR_PATH if canvas.is_path(f) else -1
+
+
+func drag(hex: Vector2i, pos: Vector2 = Vector2.ZERO) -> void:
 	if canvas == null:
+		return
+	if tool == Tool.LAYOUT:
+		if _holding:
+			_lay(pos)
+			changed()
 		return
 	if _holding and hex != _last and canvas.in_bounds(hex.x, hex.y):
 		var why := canvas.move_object(selected["index"], hex.x, hex.y) if selected["kind"] == "object" else canvas.move_start(selected["index"], hex.x, hex.y)
@@ -350,6 +367,42 @@ func release(hex: Vector2i) -> void:
 	_stroke = false
 	_holding = false
 	changed()
+
+
+## Layout (Y): a press on an object takes its layout point where the cursor
+## is, and a drag moves it (kept inside the hex). Right-click clears it.
+func _press_layout(hex: Vector2i, pos: Vector2, erase: bool) -> void:
+	var c := canvas
+	var at := c.object_at(hex.x, hex.y)
+	if at < 0:
+		_say("Layout works on an object: place one on this hex first.")
+		return
+	_select({"kind": "object", "index": at})
+	c.begin()
+	if erase:
+		c.clear_at(at)
+		return
+	_holding = true
+	_last = hex
+	_lay(pos)
+
+
+## Sets the selected object's layout point from a cursor position, relative
+## to the hex the object stands on (not the hex under the cursor).
+func _lay(pos: Vector2) -> void:
+	var local := (pos - hex_units(_last.x, _last.y)) * 1000.0
+	canvas.set_at(selected["index"], Hex.point_into_hex(local))
+
+
+## A hex's centre in hex units: the view's pixels over the hex radius, with
+## hex (0, 0)'s centre at the origin. Pointy-top, odd rows shifted right.
+static func hex_units(col: int, row: int) -> Vector2:
+	return Vector2(sqrt(3.0) * (col + 0.5 * (row & 1)), 1.5 * row)
+
+
+## A hex feature's layout_priority: which object of a hex takes the first slot.
+func priority_of(fid: String) -> int:
+	return int(model.templates.values_of(fid).get("layout_priority", 0))
 
 
 func _paint(hex: Vector2i) -> void:
@@ -812,7 +865,7 @@ class HexView:
 		queue_redraw()
 
 	func centre(col: int, row: int) -> Vector2:
-		return origin + Vector2(SQRT3 * (col + 0.5 * (row & 1)), 1.5 * row) * zoom
+		return origin + OverworldPainter.hex_units(col, row) * zoom
 
 	## The hex (col, row) under a point.
 	func hex_at(pos: Vector2) -> Vector2i:
@@ -857,7 +910,7 @@ class HexView:
 				MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT:
 					if mb.pressed:
 						grab_focus()
-						painter.press(hex_at(mb.position), mb.button_index == MOUSE_BUTTON_RIGHT)
+						painter.press(hex_at(mb.position), mb.button_index == MOUSE_BUTTON_RIGHT, (mb.position - origin) / zoom)
 					else:
 						painter.release(hex_at(mb.position))
 			accept_event()
@@ -867,7 +920,7 @@ class HexView:
 				origin += mm.relative
 				_auto_fit = false
 			hover = hex_at(mm.position)
-			painter.drag(hover)
+			painter.drag(hover, (mm.position - origin) / zoom)
 			painter.show_hex(hover)
 			queue_redraw()
 		elif e is InputEventKey and (e as InputEventKey).pressed:
@@ -895,6 +948,7 @@ class HexView:
 			KEY_I: painter.set_tool(OverworldPainter.Tool.PICK)
 			KEY_P: painter.set_tool(OverworldPainter.Tool.PLACE)
 			KEY_T: painter.set_tool(OverworldPainter.Tool.START)
+			KEY_Y: painter.set_tool(OverworldPainter.Tool.LAYOUT)
 			KEY_DELETE: painter.remove_selected()
 			_:
 				return false
@@ -925,19 +979,59 @@ class HexView:
 		if c.mirror:
 			var mid := origin + Vector2(SQRT3 * (c.width - 0.5) / 2.0 + SQRT3 / 4.0, 1.5 * (c.height - 1) / 2.0) * zoom
 			draw_arc(mid, 6.0, 0.0, TAU, 16, INK, 1.0)
+		# Roads (the path layer) over the ground: a bar toward each joined road, and a dot on every road hex.
+		for row in c.height:
+			for col in c.width:
+				var pa := c.path_at(col, row)
+				if pa < 0:
+					continue
+				var road := painter.color_of(c.features[pa]).darkened(0.1)
+				var at := centre(col, row)
+				for n in c.joined_path_neighbours(col, row):
+					draw_line(at, at.lerp(centre(n.x, n.y), 0.5), road, maxf(3.0, zoom * 0.3))
+				draw_circle(at, maxf(2.0, zoom * 0.2), road)
 		var g := c.ghosts()
-		for o: Dictionary in g["objects"]:
-			_draw_object(o, 0.35, false)
+		var gobjs: Array = g["objects"]
+		var gspots := _spots(gobjs, c)
+		for i in gobjs.size():
+			_draw_object(gobjs[i], gspots[i], 0.35, false)
 		for s: Dictionary in g["starts"]:
 			_draw_start(s, 0.35, false)
+		var spots := _spots(c.objects, c)
 		for i in c.objects.size():
-			_draw_object(c.objects[i], 1.0, painter.selected.get("kind", "") == "object" and painter.selected["index"] == i)
+			_draw_object(c.objects[i], spots[i], 1.0, painter.selected.get("kind", "") == "object" and painter.selected["index"] == i)
 		for i in c.starts.size():
 			_draw_start(c.starts[i], 1.0, painter.selected.get("kind", "") == "start" and painter.selected["index"] == i)
 		_draw_cursor(c)
 
-	func _draw_object(o: Dictionary, alpha: float, chosen: bool) -> void:
-		var at := centre(o["col"], o["row"])
+	## Where each object stands, in pixels, through HexLayout: its layout point
+	## when it has one, else its slot among the hex's objects (roads reshape the
+	## slots, as they do in the war room).
+	func _spots(objs: Array, c: OverworldCanvas) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		out.resize(objs.size())
+		var by_hex := {}
+		for i in objs.size():
+			var plot := Hex.plot(objs[i]["col"], objs[i]["row"], c.width)
+			if not by_hex.has(plot):
+				by_hex[plot] = []
+			by_hex[plot].append(i)
+		for plot: int in by_hex:
+			var idx: Array = by_hex[plot]
+			var col := plot % c.width
+			var row := plot / c.width
+			var sites: Array = []
+			for i: int in idx:
+				var site := {"id": objs[i]["feature"], "priority": painter.priority_of(objs[i]["feature"])}
+				if objs[i].has("at"):
+					site["at"] = objs[i]["at"]
+				sites.append(site)
+			var pts: Array = HexLayout.compute(sites, c.path_sides(col, row))["points"]
+			for k in idx.size():
+				out[idx[k]] = centre(col, row) + Vector2(pts[k]) / 1000.0 * zoom
+		return out
+
+	func _draw_object(o: Dictionary, at: Vector2, alpha: float, chosen: bool) -> void:
 		var pts := corners(at, 0.55)
 		draw_colored_polygon(pts, Color(painter.color_of(o["feature"]).lightened(0.15), alpha))
 		var own := int(o["owner"])

@@ -22,8 +22,8 @@ extends RefCounted
 ## round (`partner_point`).
 
 const UNDO_MAX := 64
-## Passed as a feature to paint, rect, line or fill: clears the hex's ground
-## and path (-1), or only its path (CLEAR_PATH).
+## Passed as a feature to paint, rect, line or fill: -1 clears the hex's
+## ground, CLEAR_PATH its path (the painter erases the layer it paints).
 const CLEAR_PATH := -2
 
 var id: String = ""
@@ -247,7 +247,7 @@ func begin() -> void:
 
 
 ## Paints a feature on a hex and every hex within `radius` of it (-1 clears
-## the hex's ground and path, CLEAR_PATH only its path). On a mirror map the view paints the `partner` too.
+## the hex's ground, CLEAR_PATH its path). On a mirror map the view paints the `partner` too.
 func paint(col: int, row: int, feature: int, radius: int = 0) -> void:
 	if not in_bounds(col, row):
 		return
@@ -554,7 +554,7 @@ func _load_ground(col: int, row: int, f: int, p: Dictionary) -> bool:
 
 ## Paints one hex: a path needs passable ground (refused otherwise, see
 ## refusal); an impassable feature replaces the hex's path (a lake covers a
-## road); -1 clears both layers.
+## road); -1 clears the ground and CLEAR_PATH the path.
 func _put(col: int, row: int, feature: int) -> void:
 	if not in_bounds(col, row):
 		return
@@ -563,7 +563,6 @@ func _put(col: int, row: int, feature: int) -> void:
 		paths[i] = -1
 	elif feature < 0:
 		ground[i] = -1
-		paths[i] = -1
 	elif is_path(feature):
 		if refusal(col, row, feature).is_empty():
 			paths[i] = feature
