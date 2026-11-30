@@ -142,6 +142,20 @@ def test_unreachable_api_is_api_down(env, monkeypatch):
     assert ap.run_claude(C, "p", env, env / "log.jsonl", lambda: False)["end"] == ap.API_DOWN
 
 
+def test_expired_sign_in_is_signed_out(env, monkeypatch):
+    fake_claude(monkeypatch, env, [{"type": "result", "num_turns": 1, "total_cost_usd": 0, "is_error": True,
+                                    "result": "Failed to authenticate: OAuth session expired and could not be refreshed"}])
+    assert ap.run_claude(C, "p", env, env / "log.jsonl", lambda: False)["end"] == ap.SIGNED_OUT
+
+
+def test_signed_out_does_not_use_up_an_attempt_or_label(bead):
+    bead["st"]["session"].update(end=ap.SIGNED_OUT, result=None, rc=1, cost_usd=0)
+    bead["st"]["commits"] = "0"
+    for _ in range(3):
+        j = ap.run_bead(C, {"id": "sw-x"})
+    assert j["outcome"] == ap.SIGNED_OUT and j["attempts"] == 0 and labels(bead["calls"]) == []
+
+
 def test_a_retry_that_recovers_is_not_api_down(env, monkeypatch):
     retry = {"type": "system", "subtype": "api_retry", "attempt": 2, "max_retries": 10}
     fake_claude(monkeypatch, env, [retry, {"type": "result", "num_turns": 3, "total_cost_usd": 0.2,

@@ -39,6 +39,10 @@ STOPPED, LIMITED, TIMED_OUT = "stopped", "limit", "timeout"
 # (2026-11-24: 14 beads were each charged two attempts and labelled autopilot-failed during one outage).
 API_DOWN = "api_down"
 API_DOWN_BACKOFF_S = 900
+# The CLI's sign-in expired (2026-11-30: 31 beads charged attempts with "Failed to authenticate"). Only the owner can
+# sign in again (`claude`, then /login); the loop waits and resumes by itself once they have.
+SIGNED_OUT = "signed_out"
+_SIGNED_OUT = re.compile(r"Failed to authenticate|OAuth (session|token) (has )?expired|Please run /login|Invalid API key", re.I)
 
 
 def cfg() -> dict:
@@ -160,6 +164,9 @@ def _kw() -> dict:
     return {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
 
 
+_probe_signed_out = False
+
+
 def probe() -> list[quota.Snapshot]:
     """One-word haiku call, outside the repo (no project hooks), to read both windows."""
     try:
@@ -180,6 +187,8 @@ def probe() -> list[quota.Snapshot]:
             snaps += snapshots_from(o, time.time())
         elif o.get("type") == "result" and o.get("is_error"):
             error = str(o.get("result") or o.get("subtype") or "error")
+    global _probe_signed_out
+    _probe_signed_out = not snaps and bool(_SIGNED_OUT.search(error))
     if not snaps:  # say why, e.g. an expired sign-in, rather than only "no recent reading"
         log("probe got no plan limits: " + (error or (r.stderr or "").strip()[-200:] or f"exit {r.returncode}")[:300])
     record(snaps)
@@ -357,6 +366,8 @@ def run_claude(c: dict, prompt: str, wt: Path, logf: Path, stop_flag) -> dict:
     if out["end"] == "exit" and out.pop("api_down", False) and not out["result"] and not out["cost_usd"]:
         out["end"] = API_DOWN
     out.pop("api_down", None)
+    if out["end"] == "exit" and not out["result"] and not out["cost_usd"] and _SIGNED_OUT.search(out.get("summary") or ""):
+        out["end"] = SIGNED_OUT
     return out
 
 
@@ -432,7 +443,7 @@ def run_bead(c: dict, b: dict, stop_flag=lambda: False) -> dict:
     if t == "default" and "large" in c["claude"] and (res["result"] == "escalate" or res["end"] == TIMED_OUT):
         j["tier"] = "large"  # the next attempt runs on the planning model
     # not the bead's fault (stop, plan limit) or a hand-up to the planning model: does not use up an attempt
-    counts = res["end"] not in (STOPPED, LIMITED, API_DOWN) and res["result"] != "escalate"
+    counts = res["end"] not in (STOPPED, LIMITED, API_DOWN, SIGNED_OUT) and res["result"] != "escalate"
     j.update(attempts=j["attempts"] + (1 if counts else 0), minutes=round((time.time() - t0) / 60),
              turns=res["turns"], cost_usd=res["cost_usd"], commits=commits, end=res["end"], status="idle")
     outcome = res["result"] or (res["end"] if res["end"] != "exit" else "no_result")
@@ -513,7 +524,8 @@ def run_loop(once: bool = False, bead: str | None = None) -> list[dict]:
             probe()
             decision, why, until = gate(c, readings(), time.time())
             if decision == "probe":
-                log(f"could not read the plan limits: {why}; trying again in 10 min")
+                log(f"could not read the plan limits: {why}; trying again in 10 min"
+                    + (" (signed out: run `claude` and /login)" if _probe_signed_out else ""))
                 if once:
                     break
                 _sleep_until(time.time() + 600)
@@ -540,6 +552,10 @@ def run_loop(once: bool = False, bead: str | None = None) -> list[dict]:
             skip.add(b["id"])
         if once or bead:
             break
+        if j.get("outcome") == SIGNED_OUT:
+            log(f"the claude CLI is signed out ({b['id']}): run `claude` and /login; trying again in "
+                f"{API_DOWN_BACKOFF_S // 60} min")
+            _sleep_until(time.time() + API_DOWN_BACKOFF_S)
         if j.get("outcome") == API_DOWN:  # don't churn through the queue while the API is unreachable
             log(f"the API could not be reached ({b['id']}); trying again in {API_DOWN_BACKOFF_S // 60} min")
             _sleep_until(time.time() + API_DOWN_BACKOFF_S)
