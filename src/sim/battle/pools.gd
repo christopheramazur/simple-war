@@ -29,7 +29,11 @@ static func drift(state: BattleState, row: int, pool: int) -> int:
 
 
 static func _scaled(state: BattleState, row: int, pool: int, v: int, template_cap: int) -> int:
-	var cap := capacity(state, row, pool)
+	return scaled(v, capacity(state, row, pool), template_cap)
+
+
+## v scaled from the template capacity to cap (the value of _scaled, given cap).
+static func scaled(v: int, cap: int, template_cap: int) -> int:
 	if cap == template_cap or template_cap <= 0:
 		return v
 	return Fixed.mul_ratio(v, cap, template_cap)
