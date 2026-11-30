@@ -215,12 +215,13 @@ func features_at(col: int, row: int) -> PackedStringArray:
 ## or one its `connects` lists (a road or wall piece draws toward them).
 ## Drawing only, like ConnectShape. Empty if the feature has no `connects`.
 func joined_neighbours(col: int, row: int) -> Array[Vector2i]:
-	return _joined(ground, col, row)
+	return _joined(ground, col, row, false)
 
 
-## The same for the path layer: the path hexes beside this one that it joins.
+## The same for the path layer: the road hexes beside this one that it joins
+## (roads always join roads, with or without `connects`).
 func joined_path_neighbours(col: int, row: int) -> Array[Vector2i]:
-	return _joined(paths, col, row)
+	return _joined(paths, col, row, true)
 
 
 ## The sides (0..5, Hex.DIRS order) on which a hex's path joins a neighbour.
@@ -576,7 +577,7 @@ func _impassable(f: int) -> bool:
 	return f >= 0 and _t != null and bool(_t.values_of(features[f]).get("impassable", false))
 
 
-func _joined(grid: PackedInt32Array, col: int, row: int) -> Array[Vector2i]:
+func _joined(grid: PackedInt32Array, col: int, row: int, path: bool) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if not in_bounds(col, row):
 		return out
@@ -585,9 +586,9 @@ func _joined(grid: PackedInt32Array, col: int, row: int) -> Array[Vector2i]:
 		return out
 	var fid := features[g]
 	var v := _t.values_of(fid)
-	if not v.has("connects"):
+	if not v.has("connects") and not path:
 		return out
-	var links: Array = v["connects"]
+	var links: Array = v.get("connects", [])
 	for n in Hex.neighbours(Hex.plot(col, row, width), width, height):
 		var other := grid[n]
 		if other >= 0 and (features[other] == fid or links.has(features[other])):
