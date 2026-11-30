@@ -390,6 +390,16 @@ pools 1.7 (a dynamic property lookup per pool per squad); `_rebuild` 0.56 (new `
 modifiers exist). A cached route-plan cost and a float pre-check that skips `atan2` need their own staleness or
 exactness argument, so they are follow-ups.
 
+**sw-fop9 (route planner misses).** A miss runs two sector searches and the gate-graph Dijkstra (RouteGates.plan).
+The goal side repeats for a squad walking to one destination (each waypoint replans to the same goal), so its
+sector search is now kept per goal (`BattleRoute._goal_trees`, a pure function of the costs and the goal: exact).
+`docs/design/u1/scripts/fp/route_bench.gd --pairs 960 --squads 160` (400 x 200 map, 1224 gate nodes, one run each;
+a squad-walk miss 1.85 → 1.37 ms with the goal search reused (random start-goal pairs, no reuse: 2.40 ms
+either way); the waypoint extraction is 0.03 ms of it. The start-side search (about 0.55 ms) and the gate Dijkstra
+(about 0.7 ms) are GDScript heap work with no exact cut left at this level; a bigger cut needs precomputed gate
+distances or a different structure, which is a follow-up. The state hashes at 40, 80 and 160 squads are unchanged
+(`test_combat_scale.gd`), and all of tests/sim passes (729 tests).
+
 ## 5. Alternatives measured
 
 All on the recorded queries of the 40-, 80- and 160-squad battles (§4.1), µs per query that needs a walk (best of 3):
