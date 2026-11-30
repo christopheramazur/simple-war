@@ -1428,7 +1428,7 @@ func _draw_unit_status(info: Dictionary) -> void:
 		var hc := Color("74d18a") if hp > 0.6 else (Color("e6c450") if hp > 0.3 else BATTLE)
 		draw_rect(Rect2(bar.position, Vector2(w * hp, bar.size.y)), hc)
 		_marks.append(base.merged({"kind": StatusMarks.HEALTH, "rect": bar.grow(2.5), "value": hp}))
-	var g := 4.0
+	var g := 5.0
 	var cx := x + w + 2.0 + g * 0.5
 	for kind: String in info["kinds"]:
 		var c := Vector2(cx, at.y)
