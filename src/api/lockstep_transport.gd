@@ -9,6 +9,7 @@ var driver: LockstepDriver
 var links: Dictionary = {}
 var _net: NetTransport
 var _on_packet: Callable
+var _on_disconnect: Callable
 
 
 func _init(lock_driver: LockstepDriver) -> void:
@@ -87,14 +88,28 @@ func attach(net: NetTransport, clock: Callable = Callable()) -> void:
 	_on_packet = func(from_peer: int, data: PackedByteArray) -> void:
 		var now: int = clock.call() if clock.is_valid() else Time.get_ticks_msec()
 		receive(from_peer, data, now)
+	_on_disconnect = func(peer: int) -> void: _drop(peer)
 	_net = net
 	net.packet_received.connect(_on_packet)
+	net.peer_disconnected.connect(_on_disconnect)
+
+
+## A transport-level disconnect: stop linking to the peer and let the session
+## drop it (a dropped host hands over by epoch, see LockstepSession.drop_peer).
+func _drop(peer: int) -> void:
+	links.erase(peer)
+	if driver.lockstep.alive.has(peer):
+		driver.lockstep.drop_peer(peer)
 
 
 ## Unbinds from the NetTransport and drops the links (breaks the reference cycle).
 func detach() -> void:
-	if _net != null and _net.packet_received.is_connected(_on_packet):
-		_net.packet_received.disconnect(_on_packet)
+	if _net != null:
+		if _net.packet_received.is_connected(_on_packet):
+			_net.packet_received.disconnect(_on_packet)
+		if _net.peer_disconnected.is_connected(_on_disconnect):
+			_net.peer_disconnected.disconnect(_on_disconnect)
 	_net = null
 	_on_packet = Callable()
+	_on_disconnect = Callable()
 	links.clear()
