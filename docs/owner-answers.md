@@ -51,3 +51,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Owner decision: flip same_squad_separation default (sw-txnj.20)** (blocked, P2)
 
 > check again if still blocked
+
+## 2026-11-30 23:31 AEST · sw-7mjd · release
+**Fixed.isqrt(2) returns 2 (floor sqrt is 1)** (decision, P3)
+
+> b
