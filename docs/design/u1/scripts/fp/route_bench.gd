@@ -99,6 +99,17 @@ func _initialize() -> void:
 		gate_paths += p.size()
 	var t_gate := (Time.get_ticks_usec() - t1) / 1000.0
 
+	var t_wp := 0.0
+	var path_cells := 0
+	for i in pairs:
+		var p := gates.plan(costs, starts[i], goals[i])
+		if p.is_empty():
+			continue
+		path_cells += p.size()
+		var t3 := Time.get_ticks_usec()
+		BattleRoute._waypoint(costs, w, starts[i], p)
+		t_wp += (Time.get_ticks_usec() - t3) / 1000.0
+
 	var t2 := Time.get_ticks_usec()
 	for i in pairs:
 		var a: Array = gates.search(costs, starts[i])
@@ -106,6 +117,6 @@ func _initialize() -> void:
 		gate_paths += (a[0] as PackedInt32Array).size() + (b[0] as PackedInt32Array).size()
 	var t_search := (Time.get_ticks_usec() - t2) / 1000.0
 
-	print("ROUTE_BENCH map=%dx%d nodes=%d pairs=%d next_waypoint=%.3f ms/miss (plans=%d) gate_plan=%.3f ms/call search_x2=%.3f ms/pair checksum=%d gate_paths=%d" % [
-		w, h, gates.node_cell.size(), pairs, t_next / pairs, r.routes.plans, t_gate / pairs, t_search / pairs, sum, gate_paths])
+	print("ROUTE_BENCH map=%dx%d nodes=%d pairs=%d next_waypoint=%.3f ms/miss (plans=%d) gate_plan=%.3f ms/call search_x2=%.3f ms/pair waypoint=%.3f ms/call path_cells=%.1f/call checksum=%d gate_paths=%d" % [
+		w, h, gates.node_cell.size(), pairs, t_next / pairs, r.routes.plans, t_gate / pairs, t_search / pairs, t_wp / pairs, float(path_cells) / pairs, sum, gate_paths])
 	quit(0)
