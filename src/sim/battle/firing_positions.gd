@@ -193,7 +193,7 @@ static func update(state: BattleState) -> void:
 		targets[row] = trow
 		var tgt: PackedInt64Array = shots.get(trow, PackedInt64Array())
 		if tgt.is_empty():
-			tgt = _living(state, trow)
+			tgt = living_of(state, trow)
 			shots[trow] = tgt
 		var bhi := bh(state, row)
 		var radius := r.bh_coherency[bhi]
@@ -488,7 +488,9 @@ static func _min_range(state: BattleState, urow: int) -> int:
 ## point (px, py): a living target unit within range and outside minimum range
 ## plus the stand-off, and an indirect standing mode or a clear line to the
 ## nearest such unit.
-static func point_shot(state: BattleState, urow: int, trow: int, px: int, py: int) -> bool:
+## `living` is living_of(state, trow) when the caller has it already (the fire
+## pass reads it once per squad; positions and HP do not change during it).
+static func point_shot(state: BattleState, urow: int, trow: int, px: int, py: int, living: PackedInt64Array = PackedInt64Array()) -> bool:
 	var r := state.rules
 	var w := state.units.weapon[urow]
 	if w < 0:
@@ -499,7 +501,9 @@ static func point_shot(state: BattleState, urow: int, trow: int, px: int, py: in
 	var mn := _min_range(state, urow)
 	var rng := r.wp_range[w]
 	var sh := PackedInt64Array([rng * rng, mn * mn, r.md_indirect[m]])
-	return _shot(r, _living(state, trow), sh, px, py)
+	if living.is_empty():
+		living = living_of(state, trow)
+	return _shot(r, living, sh, px, py)
 
 
 ## Standing fire mode per weapon (BattleRules.pick_mode(w, false)), -1 none.
@@ -526,7 +530,7 @@ static func _shooter(r: BattleRules, w: int, m: int, stand_off: int) -> PackedIn
 
 ## Positions of squad `trow`'s living units, x and y interleaved, in unit
 ## order: read once per tick per target squad.
-static func _living(state: BattleState, trow: int) -> PackedInt64Array:
+static func living_of(state: BattleState, trow: int) -> PackedInt64Array:
 	var u := state.units
 	var hp := u.hp
 	var ux := u.x
@@ -539,7 +543,7 @@ static func _living(state: BattleState, trow: int) -> PackedInt64Array:
 	return out
 
 
-## point_shot against the living target positions `tgt` (see _living) for a
+## point_shot against the living target positions `tgt` (see living_of) for a
 ## shooter `sh` (see _shooter): by squared distance, the first nearest unit
 ## within range and outside minimum range; any one for an indirect mode, else
 ## one line of fire trace to it.

@@ -67,11 +67,24 @@ static func pick_target(state: BattleState, row: int) -> int:
 			if prow >= 0 and sq.is_active(prow) and sq.alive[prow] > 0 and sq.seen_by[prow] & BattleSquads.bit(me) != 0 					and in_reach(state, row, prow):
 				chosen = prev
 		if chosen < 0:
+			# Runs for every squad without a target, every tick, over all squads:
+			# the columns are read once and the cheapest test (seen by me) comes
+			# first. The tests are pure, so the order changes no result; ties
+			# still go to the lowest row.
 			var best_d := 1 << 62
+			var bit_me := BattleSquads.bit(me)
+			var player := sq.player
+			var alive := sq.alive
+			var seen := sq.seen_by
+			var destroyed := sq.destroyed
+			var withdrawn := sq.withdrawn
+			var cx := sq.cx
+			var cy := sq.cy
 			for t in sq.count():
-				if sq.player[t] == me or not sq.is_active(t) or sq.alive[t] == 0 or sq.seen_by[t] & BattleSquads.bit(me) == 0:
+				if (seen[t] & bit_me) == 0 or player[t] == me or alive[t] == 0 \
+						or destroyed[t] != 0 or withdrawn[t] != 0:
 					continue
-				var d := Fixed.distance(sq.cx[row], sq.cy[row], sq.cx[t], sq.cy[t])
+				var d := Fixed.distance(cx[row], cy[row], cx[t], cy[t])
 				if d < best_d and in_reach(state, row, t):
 					best_d = d
 					chosen = sq.id_at(t)
@@ -91,17 +104,22 @@ static func in_reach(state: BattleState, row: int, t: int) -> bool:
 		return false
 	var u := state.units
 	var theirs := Centroids.units_of(state, t)
+	var hp := u.hp
+	var ux := u.x
+	var uy := u.y
 	for a in Centroids.units_of(state, row):
 		var w := u.weapon[a]
-		if u.hp[a] <= 0 or w < 0:
+		if hp[a] <= 0 or w < 0:
 			continue
 		var rng := r.wp_range[w]
 		var rng2 := rng * rng
+		var ax := ux[a]
+		var ay := uy[a]
 		for b in theirs:
-			if u.hp[b] <= 0:
+			if hp[b] <= 0:
 				continue
-			var dx := u.x[b] - u.x[a]
-			var dy := u.y[b] - u.y[a]
+			var dx := ux[b] - ax
+			var dy := uy[b] - ay
 			if dx * dx + dy * dy <= rng2:
 				return true
 	return false
@@ -113,7 +131,9 @@ static func in_reach(state: BattleState, row: int, t: int) -> bool:
 ## a standing shot from where it now stands. Walking units without a position
 ## keep their moving mode. Shared by the fire pass and BattleActivity, so the
 ## hold reasons and the volley agree.
-static func fires_moving(state: BattleState, urow: int) -> bool:
+## `living` is the engaged squad's living positions (FiringPositions.living_of),
+## passed by the fire pass so it is read once per squad.
+static func fires_moving(state: BattleState, urow: int, living: PackedInt64Array = PackedInt64Array()) -> bool:
 	var u := state.units
 	var sq := state.squads
 	if u.moving[urow] != 1:
@@ -126,7 +146,7 @@ static func fires_moving(state: BattleState, urow: int) -> bool:
 	var trow := sq.row_of(sq.engaged[row])
 	if trow < 0:
 		return true
-	return not FiringPositions.point_shot(state, urow, trow, u.x[urow], u.y[urow])
+	return not FiringPositions.point_shot(state, urow, trow, u.x[urow], u.y[urow], living)
 
 
 ## The fire mode unit `urow` uses this tick (moving or standing, per
@@ -187,20 +207,26 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 	# The squad's targeting policy, expected-damage memo and area plan
 	# (TargetPolicy, sw-pd2l.4).
 	var volley := TargetPolicy.begin_volley(state, row, targets)
+	# Positions and HP of the target squad do not change during this pass
+	# (hits are only queued), so its living positions are read once.
+	var living := FiringPositions.living_of(state, trow)
 	for urow in Centroids.units_of(state, row):
 		if u.hp[urow] <= 0:
 			continue
 		var w := u.weapon[urow]
 		if w < 0:
 			continue
-		var is_moving := fires_moving(state, urow)
+		var is_moving := fires_moving(state, urow, living)
 		var m := fire_mode(state, urow, is_moving)
 		if m < 0:
 			continue
 		# Any target in reach, under either policy: a focus pick is -1 exactly
 		# when nearest is, and nearest is the cheap test.
-		if is_moving and TargetPolicy.nearest(state, urow, targets, w, m, pending) >= 0:
-			fired_moving = true
+		var near := -1
+		if is_moving:
+			near = TargetPolicy.nearest(state, urow, targets, w, m, pending)
+			if near >= 0:
+				fired_moving = true
 		# Readiness gate: the timer pass already ticked this tick; a timer
 		# that reached 0 means the unit may fire now. Never tick here too.
 		if u.reload[urow] > 0 or u.cooldown[urow] > 0:
@@ -208,7 +234,9 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 		# What this unit sees of the squad's queued hits (prowess coordination;
 		# every other policy sees them all).
 		var view := TargetPolicy.view(state, urow, pending, volley)
-		var victim := TargetPolicy.pick(state, urow, targets, w, m, view, volley)
+		# Nearest policy: pick is nearest over the same pending, so the scan
+		# above already holds the answer.
+		var victim := near if is_moving and volley.policy == TargetPolicy.NEAREST 			else TargetPolicy.pick(state, urow, targets, w, m, view, volley)
 		if victim < 0:
 			continue
 		var accuracy := Stats.unit(state, urow, &"weapon.modes.*.accuracy", r.md_accuracy[m])
