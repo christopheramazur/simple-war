@@ -58,3 +58,15 @@ Batch `b20261128-134709`: duel_crossroads, hangar_drill, angelfall_spaceport x b
 The ruleset `fire.policy` is now `prowess`. The frozen rules fixture pins `nearest` (fire block added), so rule tests and the rules-fixture workshop gates are unchanged. The switch follows the Pressure Lab `fire_distribution` sweep (D6, batch `b20261128-131044`, 108 runs, one seed; `b20261128-130649` is the same sweep). At Neutral (Prowess start 52), prowess gives 7.6 to 8.6 kills per 100 damage on duel_crossroads and hangar_drill against nearest's 7.6, so it is no worse on kills. At discipline 60 and coordination 70 (nearest to the ruleset's 58 and 70) it gives 8.3.
 Outcomes differ from era 13 on purpose: fire spreads by discipline and coordination, so the duel and hangar outcomes move. Baseline p1 win 0 / 0 / 0.33 (duel / hangar / angelfall; era 13: 0 / 0 / 0.67), turns 6.3 / 6.3 / 6.7. Cautious p1 win 0.33 / 0.33 / 0.67 (era 13: 0 / 0 / 0.67), turns 5.7 / 5.7 / 7.3.
 Workshop repins (the two table B gates on core): `table_b_assault` A3 floor 8.498 -> 8.36 (its attack-move DPS is 8.369 under prowess); `table_b_heavy_weapons` attack-move 7.373 (±5%) -> 7.881 (±5%). Compare fitness only within era 14.
+
+## Era 15 (AI cluster keys, sw-txnj.19) - baseline commit 1b4df33 (2026-12-01)
+Batch `b20261130-213555`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed). Control on the parent commit 2a9ce82 (same tree, no AI keys): batch `b20261130-214057` (18 runs, 0 failed). Re-running each batch gives the same summary, so the differences below are the change.
+The utility AI, ZoneController, GuardController and EvacuationController now give every group of two or more squads sent to one point the same `cluster` key (`BattleOrders.share_clusters`), so the group walks as an order cluster (sw-txnj.14) instead of racing. Control -> era 15 (p1 win; turns; p1 value lost):
+- duel_crossroads baseline: 0.67 -> 0.67; 6.7 -> 6; 346 -> 242
+- duel_crossroads cautious: 0.33 -> 0.67; 5.7 -> 7.3; 395 -> 270
+- hangar_drill baseline: 0.67 -> 0.67; 6.7 -> 6; 346 -> 242
+- hangar_drill cautious: 0.33 -> 0.67; 5.7 -> 6.7; 395 -> 270
+- angelfall_spaceport baseline: 0.67 -> 0.67; 5 -> 5; 71 -> 74
+- angelfall_spaceport cautious: 0.67 -> 0.67; 4.7 -> 6; 60 -> 68
+The control does not reproduce era 14 (its baseline p1 win is 0.67 / 0.67 / 0.67 where era 14 recorded 0 / 0 / 0.33, turns 6.7 / 6.7 / 5 where it recorded 6.3 / 6.3 / 6.7). Something between era 14 and the parent moved the outcomes; it is not traced (filed as a bead). Compare fitness only within era 15.
+Pinned AI tests: the full GUT suite passes without any change to them (1235 tests, including 4 new in `tests/sim/test_ai_clusters.gd`).
