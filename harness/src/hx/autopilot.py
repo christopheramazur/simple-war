@@ -39,6 +39,8 @@ STOPPED, LIMITED, TIMED_OUT = "stopped", "limit", "timeout"
 # (2026-11-24: 14 beads were each charged two attempts and labelled autopilot-failed during one outage).
 API_DOWN = "api_down"
 API_DOWN_BACKOFF_S = 900
+# main conflicted with the branch after the session: the next run is told to merge main and resolve it first
+MERGE_CONFLICT = "merge_conflict"
 # The CLI's sign-in expired (2026-11-30: 31 beads charged attempts with "Failed to authenticate"). Only the owner can
 # sign in again (`claude`, then /login); the loop waits and resumes by itself once they have.
 SIGNED_OUT = "signed_out"
@@ -263,7 +265,22 @@ TIER_RULES = {
 }
 
 
-def prompt_for(bead: str, show: str, branch: str, wt: Path, j: dict, c: dict, t: str = "default") -> str:
+MERGE_FIRST = """
+# First: main does not merge cleanly into this branch
+The branch is {behind} commit(s) behind main and they conflict in: {files}.
+Before anything else, run `git merge main` here and resolve every conflict. Main is the newer truth: keep its
+changes and re-apply this bead's intent on top of them (read `git log -p main -- <file>` to see why main changed).
+Do not reorder, rewrite or move the branch's own hunks to dodge the conflict, and do not drop main's changes.
+`git add` the resolved files, commit the merge, run the tests for those files, then go on with the bead.
+"""
+
+
+def prompt_for(bead: str, show: str, branch: str, wt: Path, j: dict, c: dict, t: str = "default",
+               clash: list[str] | None = None) -> str:
+    first = ""
+    if clash:
+        behind = git("rev-list", "--count", "HEAD..main", cwd=wt).stdout.strip() or "?"
+        first = MERGE_FIRST.format(behind=behind, files=", ".join(clash[:20]))
     earlier = ""
     if j.get("attempts"):
         earlier = (f"\n- This is attempt {j['attempts'] + 1}. The branch keeps the earlier attempts' commits "
@@ -273,15 +290,16 @@ so never ask one. Decide the way AGENTS.md §6 says, and record the decision in 
 
 # Your one task: {bead}
 {show.strip()}
-
+{first}
 # Where you are
 - Worktree {wt} on branch {branch}, cut from main. The bead is already claimed for you.{earlier}
 
 # Rules for this run (they override AGENTS.md §2 and §6 where they differ)
 - Work only on {bead}, only in this worktree. Do not claim, close or start any other bead, and do not touch the main
   checkout ({ROOT}).
-- Commit on this branch with {bead} in every message. Never push, merge, rebase or switch branches: after you finish,
-  the autopilot merges main into the branch, runs the tests, and fast-forwards main itself.
+- Commit on this branch with {bead} in every message. Never push, rebase, cherry-pick or switch branches. You may
+  `git merge main` into this branch (and must, when told above that it conflicts); after you finish, the autopilot
+  merges main in again, runs the tests, and fast-forwards main itself.
 - Run the tests that cover your change before you finish: `harness/bin/hx godot check` then `harness/bin/hx godot test`
   for game code, `uv run --project harness pytest -q` for harness code.
 - Never run `bd close`. Record decisions and anything left over with `bd update {bead} --append-notes "..."` (never
@@ -379,6 +397,15 @@ def save_wip(wt: Path, bead: str, why: str) -> bool:
                    "Saved by hx autopilot; the next attempt continues from here.", cwd=wt).returncode
 
 
+def conflicts(wt: Path) -> list[str]:
+    """Files where main does not merge cleanly into the worktree's branch (empty: it merges, or git can't tell).
+    `git merge-tree --write-tree` touches neither the worktree nor the index."""
+    r = git("merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", "main", cwd=wt)
+    if r.returncode != 1:
+        return []
+    return [ln.strip() for ln in r.stdout.splitlines()[1:] if ln.strip()]
+
+
 def prepare_worktree(bead: str) -> tuple[Path, str, bool]:
     wt, branch = swarm.WT_ROOT / f"ap-{bead}", f"autopilot/{bead}"
     with file_lock("git"):
@@ -402,7 +429,7 @@ def prepare_worktree(bead: str) -> tuple[Path, str, bool]:
         # bring main in so the session starts from it. A conflict is left for the session (and the merge gate).
         with file_lock("git"):
             if swarm.merge_main(wt, branch).returncode:
-                log(f"{bead}: main does not merge cleanly into {branch}; the session starts from the old branch")
+                log(f"{bead}: main does not merge cleanly into {branch}; the session is told to merge it and resolve the conflicts")
     return wt, branch, continued
 
 
@@ -418,9 +445,10 @@ def run_bead(c: dict, b: dict, stop_flag=lambda: False) -> dict:
         event("claim_failed", bead=bead)
         return {**j, "outcome": "claim_failed"}
     show = swarm._bd("show", bead).stdout[-6000:]
-    wt, branch = Path(), ""
+    wt, branch, clash = Path(), "", []
     try:
         wt, branch, continued = prepare_worktree(bead)
+        clash = conflicts(wt) if continued else []
     except RuntimeError as e:
         swarm._bd("unclaim", bead)
         event("worktree_failed", bead=bead, error=str(e)[:300])
@@ -437,7 +465,7 @@ def run_bead(c: dict, b: dict, stop_flag=lambda: False) -> dict:
     j["tier"], j["model"] = t, cs["claude"]["model"]
     event("tier", bead=bead, tier=t, model=cs["claude"]["model"], effort=cs["claude"].get("effort"))
     t0 = time.time()
-    res = run_claude(cs, prompt_for(bead, show, branch, wt, j, cs, t), wt, STATE / "logs" / bead / f"{stamp}.jsonl", stop_flag)
+    res = run_claude(cs, prompt_for(bead, show, branch, wt, j, cs, t, clash), wt, STATE / "logs" / bead / f"{stamp}.jsonl", stop_flag)
     save_wip(wt, bead, f"autopilot session ended ({res['end']}, rc={res['rc']})")
     commits = int(git("rev-list", "--count", f"main..{branch}").stdout.strip() or 0)
     if t == "default" and "large" in c["claude"] and (res["result"] == "escalate" or res["end"] == TIMED_OUT):
@@ -459,6 +487,11 @@ def run_bead(c: dict, b: dict, stop_flag=lambda: False) -> dict:
                 detail += f" (push failed: {push_err})"
         except ValueError as e:
             outcome, detail = "merge_failed", str(e)[:1200]
+            if "does not merge cleanly" in detail:
+                outcome = MERGE_CONFLICT
+                if not j.get("conflict_retry"):  # main moved under the session: the next run resolves it
+                    j["conflict_retry"] = True
+                    j["attempts"] -= 1 if counts else 0
     elif res["result"] == "done" and not commits:
         outcome, detail = "no_commits", "reported done but committed nothing"
     if merged and res["result"] == "done":
