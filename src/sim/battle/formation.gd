@@ -28,22 +28,42 @@ static func offset(shape: int, slot: int, count: int, spacing: int, facing: int)
 ## offset() for a facing given by its cosine `c` and sine `s` (sw-0jm5: a
 ## caller placing many slots of one squad takes them once).
 static func offset_cs(shape: int, slot: int, count: int, spacing: int, c: int, s: int) -> PackedInt64Array:
-	var lx := 0
-	var ly := 0
+	return PackedInt64Array([world_x(shape, slot, count, spacing, c, s), world_y(shape, slot, count, spacing, c, s)])
+
+
+## offset_cs(...)[0] without the array (sw-1515: one per unit per tick).
+static func world_x(shape: int, slot: int, count: int, spacing: int, c: int, s: int) -> int:
+	var lx := local_x(shape, slot, count, spacing)
+	return Fixed.mul(lx, c) - Fixed.mul(local_y(shape, slot, count, spacing), s)
+
+
+## offset_cs(...)[1] without the array.
+static func world_y(shape: int, slot: int, count: int, spacing: int, c: int, s: int) -> int:
+	var lx := local_x(shape, slot, count, spacing)
+	return Fixed.mul(lx, s) + Fixed.mul(local_y(shape, slot, count, spacing), c)
+
+
+## The slot's place along the squad's facing (local +x: forward).
+static func local_x(shape: int, slot: int, count: int, spacing: int) -> int:
 	match shape:
 		COLUMN:
-			lx = -slot * spacing
+			return -slot * spacing
 		WEDGE:
-			var rank := (slot + 1) / 2
-			lx = -rank * spacing
-			ly = rank * spacing * (1 if slot % 2 == 1 else -1)
+			return -((slot + 1) / 2) * spacing
 		BLOB:
 			var k := Fixed.isqrt(maxi(count - 1, 0)) + 1
-			lx = -(slot / k) * spacing
-			ly = Fixed.round_div((2 * (slot % k) - (k - 1)) * spacing, 2)
-		_:
-			ly = Fixed.round_div((2 * slot - (count - 1)) * spacing, 2)
-	return PackedInt64Array([
-		Fixed.mul(lx, c) - Fixed.mul(ly, s),
-		Fixed.mul(lx, s) + Fixed.mul(ly, c),
-	])
+			return -(slot / k) * spacing
+	return 0
+
+
+## The slot's place across the squad's facing (local +y: right).
+static func local_y(shape: int, slot: int, count: int, spacing: int) -> int:
+	match shape:
+		COLUMN:
+			return 0
+		WEDGE:
+			return ((slot + 1) / 2) * spacing * (1 if slot % 2 == 1 else -1)
+		BLOB:
+			var k := Fixed.isqrt(maxi(count - 1, 0)) + 1
+			return Fixed.round_div((2 * (slot % k) - (k - 1)) * spacing, 2)
+	return Fixed.round_div((2 * slot - (count - 1)) * spacing, 2)

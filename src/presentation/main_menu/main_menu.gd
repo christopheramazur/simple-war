@@ -39,7 +39,7 @@ func _ready() -> void:
 		_collect()
 	_build_ui()
 	if _templates == null:
-		_error.text = "Content failed to load: " + "; ".join(l.errors)
+		_error.text = tr("menu.error.content").format({"errors": "; ".join(l.errors)})
 
 
 ## Controller profiles, and mirror maps (the skirmish maps) with the factory's
@@ -62,6 +62,10 @@ func _collect() -> void:
 	if profiles.has("profile_utility"):
 		profiles.remove_at(profiles.find("profile_utility"))
 		profiles.insert(0, "profile_utility")
+
+
+static func _text(key: String) -> String:
+	return String(TranslationServer.translate(key))
 
 
 func _name(id: String) -> String:
@@ -91,19 +95,19 @@ func _build_ui() -> void:
 	col.theme_type_variation = &"MenuGap"
 	panel.add_child(col)
 	var title := Label.new()
-	title.text = "Simple War"
+	title.text = tr("menu.title")
 	title.theme_type_variation = &"BrandLabel"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
 	col.add_child(HSeparator.new())
 	var story := Button.new()
-	story.text = "Story: Angelfall"
+	story.text = tr("menu.story")
 	story.custom_minimum_size = Vector2(0, 36)
 	story.pressed.connect(start_story)
 	col.add_child(story)
 	col.add_child(HSeparator.new())
-	col.add_child(_heading("Skirmish"))
-	col.add_child(_dim("Opponent"))
+	col.add_child(_heading(tr("menu.skirmish")))
+	col.add_child(_dim(tr("menu.opponent")))
 	_profile_pick = OptionButton.new()
 	for id in profiles:
 		_profile_pick.add_item(_name(id))
@@ -114,13 +118,13 @@ func _build_ui() -> void:
 	_profile_text.custom_minimum_size = Vector2(412, 0)
 	_profile_text.theme_type_variation = &"SmallDimLabel"
 	col.add_child(_profile_text)
-	col.add_child(_dim("Map"))
+	col.add_child(_dim(tr("menu.map")))
 	_map_pick = OptionButton.new()
 	for id in maps:
-		_map_pick.add_item(_name(id) + (" (AI factory map)" if id == FACTORY_MAP else ""))
+		_map_pick.add_item(_name(id) + (tr("menu.map.factory") if id == FACTORY_MAP else ""))
 	col.add_child(_map_pick)
 	var seed_row := HBoxContainer.new()
-	seed_row.add_child(_dim("Seed"))
+	seed_row.add_child(_dim(tr("menu.seed")))
 	_seed = SpinBox.new()
 	_seed.min_value = 1
 	_seed.max_value = 999999
@@ -128,12 +132,12 @@ func _build_ui() -> void:
 	_seed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	seed_row.add_child(_seed)
 	var roll := Button.new()
-	roll.text = "Random"
+	roll.text = tr("menu.random")
 	roll.pressed.connect(func() -> void: _seed.value = randi_range(1, 999999))
 	seed_row.add_child(roll)
 	col.add_child(seed_row)
 	var go := Button.new()
-	go.text = "Start skirmish"
+	go.text = tr("menu.start")
 	go.custom_minimum_size = Vector2(0, 36)
 	go.disabled = profiles.is_empty() or maps.is_empty()
 	go.pressed.connect(func() -> void: start_skirmish(_selected(profiles, _profile_pick),
@@ -147,25 +151,25 @@ func _build_ui() -> void:
 	col.add_child(grid)
 	var load_game := Button.new()
 	load_game.name = "Load"
-	load_game.text = "Load game"
+	load_game.text = tr("menu.load_game")
 	load_game.pressed.connect(open_saves)
 	var replays := Button.new()
 	replays.name = "Replays"
-	replays.text = "Replays"
+	replays.text = tr("menu.replays")
 	replays.pressed.connect(open_replays)
 	var editor := Button.new()
-	editor.text = "Map editor"
+	editor.text = tr("menu.map_editor")
 	editor.pressed.connect(start_editor)
 	var options := Button.new()
 	options.name = "Options"
-	options.text = "Options"
+	options.text = tr("menu.options")
 	options.pressed.connect(func() -> void: if ui.find(&"options") == null: OptionsScreen.open_over(self))
 	for b: Button in [load_game, replays, editor, options]:
 		b.custom_minimum_size = Vector2(0, 36)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(b)
 	var quit := Button.new()
-	quit.text = "Quit"
+	quit.text = tr("menu.quit")
 	quit.pressed.connect(func() -> void: get_tree().quit())
 	col.add_child(quit)
 	_error = UiTheme.label("", "BadLabel")
@@ -234,23 +238,23 @@ static func replay_room(dir: String) -> WarRoom:
 ## The recorded matches, newest first, over the menu. Picking one opens it
 ## as a replay.
 func open_replays() -> Control:
-	var parts := _list_overlay("Replays", "Replays")
+	var parts := _list_overlay("Replays", tr("menu.replays"))
 	var list: VBoxContainer = parts["list"]
 	var said: Label = parts["said"]
 	var found := MatchReplay.list()
 	if found.is_empty():
-		list.add_child(_dim("No recorded matches yet. Every skirmish started from this menu is recorded."))
+		list.add_child(_dim(tr("menu.replays.empty")))
 	for m: Dictionary in found:
 		var b := Button.new()
 		var map := String(m["map"])
 		var versus := String(m["opponent"])
-		b.text = "%s  ·  seed %d%s  ·  %s" % [_name(map) if _templates != null and _templates.has(map) else map, int(m["seed"]),
-			"" if versus.is_empty() else " vs " + (_name(versus) if _templates != null and _templates.has(versus) else versus), String(m["started"])]
+		b.text = tr("menu.replay.row").format({"map": _name(map) if _templates != null and _templates.has(map) else map, "seed": int(m["seed"]),
+			"versus": "" if versus.is_empty() else tr("menu.versus").format({"name": _name(versus) if _templates != null and _templates.has(versus) else versus}), "started": String(m["started"])})
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(func() -> void:
 			var w := replay_room(String(m["dir"]))
 			if w == null:
-				said.text = "This match can not be replayed: " + MatchReplay.last_error
+				said.text = tr("menu.replay.cannot").format({"error": MatchReplay.last_error})
 				return
 			w.use_settings = true
 			_swap_to.call_deferred(w))
@@ -279,7 +283,7 @@ func _list_overlay(node_name: String, title: String) -> Dictionary:
 	said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(said)
 	var close := Button.new()
-	close.text = "Back"
+	close.text = tr("menu.back")
 	close.pressed.connect(over.close)
 	col.add_child(close)
 	UiRoot.of(self).open(over)
@@ -289,12 +293,12 @@ func _list_overlay(node_name: String, title: String) -> Dictionary:
 ## The list of saved games, newest first, over the menu. Picking one loads
 ## it.
 func open_saves() -> Control:
-	var parts := _list_overlay("Saves", "Load game")
+	var parts := _list_overlay("Saves", tr("menu.load_game"))
 	var list: VBoxContainer = parts["list"]
 	var said: Label = parts["said"]
 	var found := MatchDriver.saves()
 	if found.is_empty():
-		list.add_child(_dim("No saved games yet. A skirmish saves itself every turn, and the war room has a Save button."))
+		list.add_child(_dim(tr("menu.saves.empty")))
 	for sv: Dictionary in found:
 		var row := HBoxContainer.new()
 		row.name = "Save_" + String(sv["slot"])
@@ -302,14 +306,14 @@ func open_saves() -> Control:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var map := String(sv["map"])
 		var versus := String(sv["profile"])
-		b.text = "%s  ·  %s, turn %d%s  ·  %s" % ["Autosave" if sv["slot"] == MatchDriver.AUTOSAVE else String(sv["slot"]),
-			_name(map) if _templates != null and _templates.has(map) else map, int(sv["turn"]),
-			"" if versus.is_empty() else " vs " + (_name(versus) if _templates != null and _templates.has(versus) else versus), String(sv["saved"])]
+		b.text = tr("menu.save.row").format({"slot": tr("menu.save.autosave") if sv["slot"] == MatchDriver.AUTOSAVE else String(sv["slot"]),
+			"map": _name(map) if _templates != null and _templates.has(map) else map, "turn": int(sv["turn"]),
+			"versus": "" if versus.is_empty() else tr("menu.versus").format({"name": _name(versus) if _templates != null and _templates.has(versus) else versus}), "saved": String(sv["saved"])})
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(func() -> void:
 			var w := load_room(String(sv["path"]))
 			if w == null:
-				said.text = "This save can not be loaded: " + MatchDriver.last_error
+				said.text = tr("menu.save.cannot").format({"error": MatchDriver.last_error})
 				return
 			w.use_settings = true
 			w.autosave = true
@@ -317,24 +321,24 @@ func open_saves() -> Control:
 		row.add_child(b)
 		var name_edit := LineEdit.new()
 		name_edit.name = "Name"
-		name_edit.placeholder_text = "new name"
+		name_edit.placeholder_text = tr("menu.save.rename_hint")
 		name_edit.custom_minimum_size = Vector2(110, 0)
 		row.add_child(name_edit)
 		var rename := Button.new()
 		rename.name = "Rename"
-		rename.text = "Rename"
+		rename.text = tr("menu.save.rename")
 		rename.pressed.connect(func() -> void:
 			if MatchDriver.rename_save(String(sv["path"]), name_edit.text).is_empty():
-				said.text = "Could not rename: " + MatchDriver.last_error
+				said.text = tr("menu.save.rename_failed").format({"error": MatchDriver.last_error})
 				return
 			_reopen_saves(parts["over"]))
 		row.add_child(rename)
 		var del := Button.new()
 		del.name = "Delete"
-		del.text = "Delete"
+		del.text = tr("menu.save.delete")
 		del.pressed.connect(func() -> void:
 			if not MatchDriver.delete_save(String(sv["path"])):
-				said.text = "Could not delete: " + MatchDriver.last_error
+				said.text = tr("menu.save.delete_failed").format({"error": MatchDriver.last_error})
 				return
 			_reopen_saves(parts["over"]))
 		row.add_child(del)
@@ -362,21 +366,21 @@ static func editor_screen() -> Control:
 	var bar := HBoxContainer.new()
 	col.add_child(bar)
 	var back := Button.new()
-	back.text = "Back to menu"
+	back.text = _text("menu.back_to_menu")
 	back.pressed.connect(func() -> void: root.get_tree().change_scene_to_file.call_deferred(MENU_SCENE))
 	bar.add_child(back)
 	var title := Label.new()
-	title.text = "Map editor"
+	title.text = _text("menu.map_editor")
 	bar.add_child(title)
 	var panel := WarDataPanel.new()
 	panel.name = "WarData"
 	var opponent := OptionButton.new()
 	opponent.name = "Opponent"
-	opponent.tooltip_text = "The AI that plays player 2 in a playtest"
+	opponent.tooltip_text = _text("menu.editor.opponent_tip")
 	var play := Button.new()
 	play.name = "Play"
-	play.text = "Play this map"
-	play.tooltip_text = "Fight a battle on the open map as it is painted now, saved or not"
+	play.text = _text("menu.editor.play")
+	play.tooltip_text = _text("menu.editor.play_tip")
 	var said := Label.new()
 	said.name = "Said"
 	said.theme_type_variation = &"BadLabel"
@@ -407,10 +411,10 @@ static func play_map(root: Control, panel: WarDataPanel, profile: String) -> Str
 		panel.painter().open_map(panel.selected_id)  # the map selected on the left
 		canvas = panel.painter().canvas
 	if canvas == null:
-		return "No map is open. Select a battle map in the list on the left, or pick one in the Maps tab."
+		return String(TranslationServer.translate("menu.editor.no_map"))
 	var made := MapPlaytest.start(panel.model, canvas, 1, panel.painter().scenario)
 	if made["session"] == null:
-		return "Can't play this map: " + "; ".join(made["errors"] as PackedStringArray)
+		return String(TranslationServer.translate("menu.editor.cannot_play")).format({"error": "; ".join(made["errors"] as PackedStringArray)})
 	var editor := root.get_child(1) as Control
 	var over := VBoxContainer.new()
 	over.name = "Playtest"
@@ -418,15 +422,16 @@ static func play_map(root: Control, panel: WarDataPanel, profile: String) -> Str
 	var bar := HBoxContainer.new()
 	over.add_child(bar)
 	var back := Button.new()
-	back.text = "Back to the editor"
+	back.text = _text("menu.editor.back")
 	back.pressed.connect(func() -> void:
 		editor.visible = true
 		over.queue_free())
 	bar.add_child(back)
 	var title := Label.new()
 	var sc := panel.painter().scenario
-	title.text = "Playtest: %s%s%s" % [canvas.name, "" if sc == null else "  ·  scenario " + sc.id,
-		"  (unsaved changes)" if canvas.dirty or (sc != null and sc.dirty) else ""]
+	title.text = String(TranslationServer.translate("menu.playtest.title")).format({"name": canvas.name,
+		"scenario": "" if sc == null else String(TranslationServer.translate("menu.playtest.scenario")).format({"id": sc.id}),
+		"unsaved": String(TranslationServer.translate("menu.playtest.unsaved")) if canvas.dirty or (sc != null and sc.dirty) else ""})
 	bar.add_child(title)
 	var w: WarRoom = load(WAR_ROOM_SCENE).instantiate()
 	w.session = made["session"]

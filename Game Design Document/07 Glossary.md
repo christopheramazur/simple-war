@@ -56,6 +56,7 @@ Format: **Term**: definition. *(decision IDs; former names)*
 - **Accumulator**: a deterministic counter that replaces chance: it counts an event (seconds, hits, distance, health lost, ...) and fires at a threshold. *(R2Q6, R5Q5, E2Q9)*
 - **Defensive Profile**: the defence layers: Evasion, Block, Resistance, Flat, Percentage, Floor, Temporary HP, Absorption. *(R5Q7, R7Q1)*
 - **Contact forecast**: the planning preview of a coming engagement: who comes out ahead, and at higher verbosity the exact damage dealt and taken. Computed by the same combat code the turn runs, and it assumes the enemy keeps its current orders and shows nothing the player can't see. *(R1Q3, R4Q3, R6Q2)*
+- **Relation**: One fact about what a squad is doing about another (in range, targeting, under fire, fleeing...), shown on hover and in the comparison menu. *(U1Q8)*
 - **Evasion**: avoids a hit entirely. *(R7Q1)*
 - **Block**: a percentage chance to block a percentage of a hit. *(R6Q7)*
 - **Floor**: the minimum damage a hit can deal after reductions, per damage type. 0 means immunity is possible. *(R7Q1)*
@@ -127,7 +128,6 @@ Not yet terms: each moves into the lists above, and into `glossary.json`, with t
 | Behaviour (squad) | What an order runs: an ordered list of components from a closed vocabulary, each with data parameters. | U1Q12 | A9a |
 | Separation | The push that keeps units of different squads from standing in one another, without blocking movement. | U1Q10 | A11 |
 | Coherency radius | How far a unit may stray from its squad's anchor before it heads back and the anchor slows; it bounds firing positions. Data per formation. | U1Q10, U1Q29 | A12b |
-| Relation | One fact about what a squad is doing about another (in range, targeting, under fire, fleeing...), shown on hover and in the comparison menu. | U1Q8 | C6b |
 | Deployment | The step before a battle's first turn where each side places its squads, hidden, inside its deployment area. | U1Q9, U1Q30 | C11 |
 | Deployment area | The part of a battlefield where a side places its squads and where its reinforcements arrive. | U1Q9 | C11 |
 | Fire discipline | How well a squad focuses its fire (discipline) and avoids piling onto units already covered (coordination), scaled by Prowess. | U1Q15, U1Q17, U1Q18 | D5 |

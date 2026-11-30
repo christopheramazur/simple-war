@@ -27,6 +27,9 @@ static func war_room() -> GuideKeys:
 	g.bind(&"previous_squad", "Select previous own squad (battle)", [GuideKeys.key(KEY_BRACKETLEFT, false, false, true), GuideKeys.pad(JOY_BUTTON_DPAD_LEFT)])
 	g.bind(&"inspect_squad", "Show / hide the selected squad's card", [GuideKeys.key(KEY_I, false, false, true), GuideKeys.pad(JOY_BUTTON_A)])
 	g.bind(&"next_player", "View next player (replay)", [GuideKeys.key(KEY_V, false, false, true), GuideKeys.pad(JOY_BUTTON_PADDLE1)])
+	# The comparison menu (sw-bafi.8): the selected (or inspected) squad against
+	# the one under the cursor, else the nearest squad of the other side.
+	g.bind(&"compare_squads", "Compare squads (relation menu)", [GuideKeys.key(KEY_C, false, false, true), GuideKeys.pad(JOY_BUTTON_PADDLE2)])
 	return g
 
 

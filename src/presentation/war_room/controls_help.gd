@@ -14,6 +14,7 @@ static func help() -> Array:
 	var follow := k.text_of(&"follow")
 	var focus := k.text_of(&"focus_controls")
 	var deselect := k.text_of(&"deselect_all")
+	var compare := k.text_of(&"compare_squads")
 	return [
 		["Anywhere", "%s: end the turn (or skip a turn that is playing out)
 %s / %s: next / previous battle (with no button focused)
@@ -34,7 +35,8 @@ Left click any squad: show its card on the left. Hovering shows its weapon range
 Right click: move the selection there (Alt: in a new line). Right click an enemy: attack it
 %s
 %s
-%s" % [_planning_line(), "1-9: recall a control group · Ctrl+1-9: make one · Shift+1-9: add to one", "F1-F4: go to a camera bookmark · Ctrl+F1-F4: set one"]],
+%s
+%s: compare the selected squad with the one under the cursor (the relation menu: every fact between them, both cards, centre the camera, and the orders in Planning)" % [_planning_line(), "1-9: recall a control group · Ctrl+1-9: make one · Shift+1-9: add to one", "F1-F4: go to a camera bookmark · Ctrl+F1-F4: set one", compare]],
 		["Deployment", "Turn 1 of a battle: place your squads anywhere in your lit area; the hatched areas are the enemy's, and neither side sees the other until Reveal
 Drag one of your squads to place it (a drop outside your area lands on its edge; a cross marks ground it can't stand on, the ghost shows where it goes instead)
 Select several (box or Shift) and drag one of them: the group moves and keeps its shape
@@ -45,7 +47,8 @@ Arrows or the left stick: nudge the selected squads · %s / %s: next / previous 
 		["Reaction window", "Marked squads can react to an enemy: click one, or use the Reactions list on the right. Moves are locked until the turn has played"],
 		["Playback", "While a turn plays out: %s or %s skips to its end
 Left click a squad (yours or a visible enemy): its card shows for the moment being shown
-Clicks issue no orders — the turn has already resolved" % [end, cancel]],
+Right click a squad: the relation menu compares it with the selected squad (no orders: the turn has already resolved). %s also opens it
+Clicks issue no orders — the turn has already resolved" % [end, cancel, compare]],
 	]
 
 
@@ -65,6 +68,7 @@ Cursor (right stick): a pointer for the battle. %s clicks where it stands; hold 
 %s / %s: select next / previous own squad (battle) · %s: show or hide its card
 %s: focus the buttons and the Reactions list, then the Dpad walks them and %s presses one
 %s: deselect everything · Hold %s: route via the planned route
+%s: compare the selected squad with the one in sight (relation menu)
 Orders: %s" % [k.pad_text_of(&"pan_up"), k.pad_text_of(&"pan_down"), k.pad_text_of(&"pan_left"), k.pad_text_of(&"pan_right"),
 		k.pad_text_of(&"zoom_in"), k.pad_text_of(&"zoom_out"),
 		GuideKeys.pad_text(GuideKeys.pad(JOY_BUTTON_A)), GuideKeys.pad_text(GuideKeys.pad(JOY_BUTTON_RIGHT_SHOULDER)),
@@ -72,6 +76,7 @@ Orders: %s" % [k.pad_text_of(&"pan_up"), k.pad_text_of(&"pan_down"), k.pad_text_
 		k.pad_text_of(&"next_squad"), k.pad_text_of(&"previous_squad"), k.pad_text_of(&"inspect_squad"),
 		k.pad_text_of(&"focus_controls"), k.pad_text_of(&"inspect_squad"),
 		k.pad_text_of(&"deselect_all"), k.pad_text_of(&"route_via"),
+		k.pad_text_of(&"compare_squads"),
 		" · ".join(orders)]
 
 

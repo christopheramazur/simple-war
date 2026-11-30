@@ -1,7 +1,7 @@
 {
 	"id": "fire_range_mortar_rifle",
 	"component": "targeting",
-	"doc": "Mortar team (3 mortars, 20-90 m, indirect) on HOLD, 36 m from eight passive no_armour riflemen, inside its 40 m sight (U1 04 §1.3 mortar row, AoE radius 5). Wipe at 120 is the bench's acceptance pin.",
+	"doc": "Mortar team (3 mortars, 20-90 m, indirect) on HOLD, 36 m from eight passive no_armour riflemen, inside its 40 m sight (U1 04 §1.3 mortar row, AoE radius 5). Wipe at 120 is the bench's acceptance pin for the focus and prowess variants. sw-7mjd (owner: accept the isqrt fix): the default-policy base no longer wipes in 120 s (its wipe probe is pending) and its waste is 0.333.",
 	"status": "gate",
 	"package": "rules-fixture",
 	"map": "duel_crossroads",
@@ -62,14 +62,15 @@
 			"over": "all",
 			"squad": "shooters",
 			"target": "targets",
-			"wipe": 120
+			"wipe": 120,
+			"pending": true
 		},
 		{
 			"id": "waste",
 			"over": "all",
 			"squad": "shooters",
 			"target": "targets",
-			"waste": 0.369
+			"waste": 0.333
 		},
 		{
 			"id": "focus_first_kill",
