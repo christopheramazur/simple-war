@@ -74,13 +74,13 @@
 		{"id": "prowess_surging_a_kills", "over": "all", "squad": "a", "target": "b", "kills": 8, "variants": ["prowess_surging_a"]},
 		{"id": "prowess_surging_a_losses", "over": "all", "squad": "b", "target": "a", "kills": 2, "variants": ["prowess_surging_a"]},
 		{"id": "prowess_neutral_a_kills", "over": "all", "squad": "a", "target": "b", "kills": 8, "variants": ["prowess_neutral_a"]},
-		{"id": "prowess_neutral_a_losses", "over": "all", "squad": "b", "target": "a", "kills": 5, "variants": ["prowess_neutral_a"]},
+		{"id": "prowess_neutral_a_losses", "over": "all", "squad": "b", "target": "a", "kills": 2, "variants": ["prowess_neutral_a"]},
 		{"id": "prowess_broken_a_kills", "over": "all", "squad": "a", "target": "b", "kills": 7, "variants": ["prowess_broken_a"]},
 		{"id": "prowess_broken_a_losses", "over": "all", "squad": "b", "target": "a", "kills": 8, "variants": ["prowess_broken_a"]},
 		{"id": "prowess_surging_b_kills", "over": "all", "squad": "b", "target": "a", "kills": 8, "variants": ["prowess_surging_b"]},
 		{"id": "prowess_surging_b_losses", "over": "all", "squad": "a", "target": "b", "kills": 2, "variants": ["prowess_surging_b"]},
 		{"id": "prowess_neutral_b_kills", "over": "all", "squad": "b", "target": "a", "kills": 8, "variants": ["prowess_neutral_b"]},
-		{"id": "prowess_neutral_b_losses", "over": "all", "squad": "a", "target": "b", "kills": 5, "variants": ["prowess_neutral_b"]},
+		{"id": "prowess_neutral_b_losses", "over": "all", "squad": "a", "target": "b", "kills": 3, "doc": "Side b keeps 5 of 8 at Neutral, one fewer than side a (6): the seat residual sw-d5za (sw-763l), not the policy.", "variants": ["prowess_neutral_b"]},
 		{"id": "prowess_broken_b_kills", "over": "all", "squad": "b", "target": "a", "kills": 7, "variants": ["prowess_broken_b"]},
 		{"id": "prowess_broken_b_losses", "over": "all", "squad": "a", "target": "b", "kills": 8, "variants": ["prowess_broken_b"]}
 	]

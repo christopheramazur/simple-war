@@ -63,10 +63,10 @@ func test_defaults_and_content_compile() -> void:
 	var r := _rules()
 	assert_eq(DataSchema.FIRE_POLICIES[TargetPolicy.PROWESS], "prowess")
 	assert_eq(r.fire_discipline_pct, 58)
-	assert_eq(r.fire_coordination_pct, 70)
+	assert_eq(r.fire_coordination_pct, 90)
 	var rifle := r.squad_index("rifle_squad")
 	assert_eq(r.sq_fire_discipline[rifle], Fixed.from_int(58))
-	assert_eq(r.sq_fire_coordination[rifle], Fixed.from_int(70))
+	assert_eq(r.sq_fire_coordination[rifle], Fixed.from_int(90))
 	assert_eq(r.sq_fire_datalink[rifle], 0)
 	var militia := r.squad_index("hf_militia")
 	assert_eq(r.sq_fire_discipline[militia], Fixed.from_int(30), "militia spreads its fire")
@@ -105,7 +105,7 @@ func test_quality_and_coordination_by_band() -> void:
 	var row := s.squads.row_of(sid)
 	_set_prowess(s, sid, 52)
 	assert_almost_eq(TargetPolicy.focus_quality(s, row), 58 * ONE / 100, 1, "Neutral: q = discipline")
-	assert_almost_eq(TargetPolicy.coordination(s, row), Fixed.from_int(70), 1, "Neutral: c = coordination")
+	assert_almost_eq(TargetPolicy.coordination(s, row), Fixed.from_int(90), 1, "Neutral: c = coordination")
 	_set_prowess(s, sid, 90)
 	assert_eq(TargetPolicy.focus_quality(s, row), ONE, "the Surging floor already gives full focus")
 	assert_eq(TargetPolicy.coordination(s, row), Fixed.from_int(100))
@@ -189,8 +189,8 @@ func test_coordination_accumulator_gates_the_view() -> void:
 	var seen: Array[bool] = []
 	for i in 4:
 		seen.append(not TargetPolicy.view(s, sh[0], pending, v).is_empty())
-	assert_eq(seen, [false, true, true, false] as Array[bool], "c = 70: 70, 140, 110, 80")
-	assert_almost_eq(s.units.acc_coord[sh[0]], Fixed.from_int(80), 4)
+	assert_eq(seen, [false, true, true, true] as Array[bool], "c = 90: 90, 180, 270, 360")
+	assert_almost_eq(s.units.acc_coord[sh[0]], Fixed.from_int(60), 4)
 	var fv := TargetPolicy.Volley.new()
 	fv.policy = TargetPolicy.FOCUS
 	var before := s.units.acc_coord[sh[0]]

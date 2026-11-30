@@ -1,0 +1,12 @@
+{
+	"name": "fire_retune",
+	"text": "Prowess fire defaults retune (sw-8aek): discipline and coordination across six and three values, prowess policy, four seeds per setting, both fire scenarios. Pairs with fire_retune_nearest (the nearest baseline, which ignores discipline and coordination).",
+	"scenarios": ["duel_crossroads", "hangar_drill"],
+	"seeds": 4,
+	"axes": {
+		"standard.fire.policy": ["prowess"],
+		"standard.pool_defaults.prowess.start_pct": [52],
+		"standard.fire.discipline_pct": [40, 50, 58, 64, 72, 84],
+		"standard.fire.coordination_pct": [50, 70, 90]
+	}
+}

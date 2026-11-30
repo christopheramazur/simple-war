@@ -10,7 +10,7 @@ extends GutTest
 const ONE := Fixed.ONE
 const MIX := ["rifle_squad", "rifle_squad", "heavy_weapons_team", "marksman_team", "scout_team"]
 ## Hashes of the battle before sw-l87e (the same at every step of it).
-const GOLDEN := {40: "e754483009ec", 80: "507136199482", 160: "632f2ba099ce"}
+const GOLDEN := {40: "0e7cdabcbac6", 80: "a14cd7a9e298", 160: "82211bad5798"}
 
 static var _core: PackageLoader
 
