@@ -170,7 +170,7 @@ def probe() -> list[quota.Snapshot]:
     except (OSError, subprocess.SubprocessError) as e:
         log(f"probe failed: {e!r}")
         return []
-    snaps = []
+    snaps, error = [], ""
     for line in r.stdout.splitlines():
         try:
             o = json.loads(line)
@@ -178,6 +178,10 @@ def probe() -> list[quota.Snapshot]:
             continue
         if o.get("type") == "rate_limit_event":
             snaps += snapshots_from(o, time.time())
+        elif o.get("type") == "result" and o.get("is_error"):
+            error = str(o.get("result") or o.get("subtype") or "error")
+    if not snaps:  # say why, e.g. an expired sign-in, rather than only "no recent reading"
+        log("probe got no plan limits: " + (error or (r.stderr or "").strip()[-200:] or f"exit {r.returncode}")[:300])
     record(snaps)
     return snaps
 
