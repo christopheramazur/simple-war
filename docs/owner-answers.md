@@ -36,3 +36,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Fixed.isqrt(2) returns 2 (floor sqrt is 1)** (decision, P3)
 
 > fix only if it's performant to do so. happy to add a short-circuit for problematic values.
+
+## 2026-11-30 22:13 AEST · sw-pmkr · release
+**Recalibrate the SSIM diff threshold on a second machine's captures (U1 B13b follow-up)** (decision, P3)
+
+> treat as if it works for now. we don't have access to another machine at this time.
