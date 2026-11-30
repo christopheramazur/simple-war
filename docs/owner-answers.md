@@ -41,3 +41,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Recalibrate the SSIM diff threshold on a second machine's captures (U1 B13b follow-up)** (decision, P3)
 
 > treat as if it works for now. we don't have access to another machine at this time.
+
+## 2026-11-30 22:16 AEST · sw-5x6.2 · release
+**GodotSteam transport behind a transport interface (lobbies, Sockets/SDR)** (blocked, P3)
+
+> "use App ID 480 via steam_appid.txt; vendor the GodotSteam 4.7 GDExtension build; I'll do the two-machine live test"
