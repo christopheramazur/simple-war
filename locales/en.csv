@@ -138,3 +138,20 @@ ledger.source.effect_capacity,Capacity change
 ledger.prefix.legend,Legend: {name}
 ledger.prefix.ability,Ability: {name}
 ledger.prefix.effect,Effect: {name}
+mark.moving,Moving
+mark.engaged,Firing
+mark.reloading,Reloading
+mark.holding,Holding fire
+mark.cooldown,Cooling down
+mark.health,Health
+mark.reaction,Reaction
+mark.spotted,Spotted
+mark.in_range,In range
+mark.no_los,Blocked
+mark.range,Weapon range
+mark.reloading_enemy,Its weapon is reloading
+mark.health_text,Share of its hit points left
+mark.reaction_text,"It can react once orders are revealed. The glyph is its queued reaction; ! means none is queued yet."
+mark.spotted_text,Seen through an ally's spotting, not by this squad's own sight.
+mark.in_range_text,One of our units has a shot at it: in range with a line of fire.
+mark.range_text,The reach of this squad's longest weapon.
