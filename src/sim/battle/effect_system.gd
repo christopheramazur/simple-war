@@ -114,7 +114,10 @@ func _push_maxima(state: BattleState) -> void:
 	var r := state.rules
 	var u := state.units
 	for urow in u.count():
-		var want := Stats.unit(state, urow, HP_STAT, r.ut_hp[u.tmpl[urow]])
+		var want: int = r.ut_hp[u.tmpl[urow]]
+		# Without a modifier on the stat, unit() is its base: skip the lookup.
+		if Stats.unit_has_mods(state, urow, HP_STAT):
+			want = Stats.unit(state, urow, HP_STAT, want)
 		if want != u.hp_max[urow]:
 			Health.set_max(state, urow, want, Stats.restores(state, u.squad[urow], u.id_at(urow), HP_STAT))
 	var sq := state.squads
@@ -122,6 +125,9 @@ func _push_maxima(state: BattleState) -> void:
 		if not sq.is_active(srow):
 			continue
 		for p in 5:
-			var want := Stats.squad(state, srow, POOL_CAP_STATS[p], r.sq_pool_cap[sq.tmpl[srow] * 5 + p])
+			var base: int = r.sq_pool_cap[sq.tmpl[srow] * 5 + p]
+			var want := base
+			if Stats.squad_has_mods(state, srow, POOL_CAP_STATS[p]):
+				want = Stats.squad(state, srow, POOL_CAP_STATS[p], base)
 			if want != Pools.capacity(state, srow, p):
 				Pools.set_capacity(state, srow, p, maxi(want, Fixed.ONE), Stats.restores(state, sq.id_at(srow), -1, POOL_CAP_STATS[p]), &"effect_capacity")

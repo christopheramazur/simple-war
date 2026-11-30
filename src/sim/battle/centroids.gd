@@ -21,19 +21,43 @@ static func update(state: BattleState) -> void:
 	sum_x.resize(n)
 	sum_y.resize(n)
 	cnt.resize(n)
-	var by_squad := {}
-	for row in u.count():
-		var srow := sq.row_of(u.squad[row])
+	# The squad row of each unit row (-1 for none), from one pass over the units.
+	var owner := PackedInt64Array()
+	var rows_n := u.count()
+	owner.resize(rows_n)
+	var squad_of := u.squad
+	var ux := u.x
+	var uy := u.y
+	for row in rows_n:
+		var srow := sq.row_of(squad_of[row])
+		owner[row] = srow
 		if srow < 0:
 			continue
-		sum_x[srow] += u.x[row]
-		sum_y[srow] += u.y[row]
+		sum_x[srow] += ux[row]
+		sum_y[srow] += uy[row]
 		cnt[srow] += 1
-		if not by_squad.has(srow):
-			by_squad[srow] = PackedInt64Array()
-		var rows: PackedInt64Array = by_squad[srow]
-		rows.append(row)
-		by_squad[srow] = rows
+	# Each squad's unit rows, in row order: one flat array cut into a slice per
+	# squad. (Appending to a per-squad array held by the dictionary copied it on
+	# every unit.)
+	var start := PackedInt64Array()
+	start.resize(n)
+	var total := 0
+	for srow in n:
+		start[srow] = total
+		total += cnt[srow]
+	var flat := PackedInt64Array()
+	flat.resize(total)
+	var fill := start.duplicate()
+	for row in rows_n:
+		var srow := owner[row]
+		if srow < 0:
+			continue
+		flat[fill[srow]] = row
+		fill[srow] += 1
+	var by_squad := {}
+	for srow in n:
+		if cnt[srow] > 0:
+			by_squad[srow] = flat.slice(start[srow], start[srow] + cnt[srow])
 	var cx: PackedInt64Array = sq.take_column(&"cx")
 	var cy: PackedInt64Array = sq.take_column(&"cy")
 	var alive: PackedInt64Array = sq.take_column(&"alive")

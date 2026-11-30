@@ -43,6 +43,18 @@ static func unit(state: BattleState, urow: int, stat: StringName, base: int) -> 
 	return base if mods.is_empty() else StatCalc.value(def_of(state, stat), base, mods)
 
 
+## Whether a unit's stat has any modifier (its squad's or its own). False
+## means unit() returns its base, so a caller in a hot loop may skip the call.
+static func unit_has_mods(state: BattleState, urow: int, stat: StringName) -> bool:
+	if state.squad_mods.is_empty() and state.unit_mods.is_empty():
+		return false
+	var s: Dictionary = state.squad_mods.get(state.units.squad[urow], {})
+	if s.has(stat):
+		return true
+	var u: Dictionary = state.unit_mods.get(state.units.id_at(urow), {})
+	return u.has(stat)
+
+
 ## Whether any active modifier touches this squad stat.
 static func squad_has_mods(state: BattleState, srow: int, stat: StringName) -> bool:
 	var by_stat: Dictionary = state.squad_mods.get(state.squads.id_at(srow), {})
