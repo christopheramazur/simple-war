@@ -517,38 +517,76 @@ func _move_units(state: BattleState) -> void:
 		members[srow] = _slot_members(state, srow)
 		cos_f[srow] = Fixed.fcos(sq.facing[srow])
 		sin_f[srow] = Fixed.fsin(sq.facing[srow])
+	# Columns and rules read for every unit, held in locals: a property read
+	# costs more than a local, and this loop runs once per unit per tick.
+	var squad_of := u.squad
+	var slots := u.slot
+	var fpos := u.fpos
+	var fx := u.fx
+	var fy := u.fy
+	var crowded := u.crowded
+	var tmpl := u.tmpl
+	var sq_ax := sq.ax
+	var sq_ay := sq.ay
+	var sq_facing := sq.facing
+	var sq_moving := sq.moving
+	var sq_tmpl := sq.tmpl
+	var sq_player := sq.player
+	var terrain := r.terrain
+	var grid_w := r.width
+	var grid_h := r.height
+	var fcount := r.feature_count()
+	var mv_cost := r.mv_cost
+	var mv_accel := r.mv_accel
+	var mv_turn := r.mv_turn
+	var ut_movement := r.ut_movement
+	var sq_route_class := r.sq_route_class
+	var routes := r.routes
 	for row in u.count():
 		moving[row] = 0
-		var srow := sq.row_of(u.squad[row])
+		var srow := sq.row_of(squad_of[row])
 		if srow < 0 or not sq.is_active(srow):
 			continue
+		var px := x[row]
+		var py := y[row]
+		var ax := sq_ax[srow]
+		var ay := sq_ay[srow]
 		# Its firing position under attack orders (sw-txnj.5), else its slot.
+		var has_fpos := fpos[row] == FiringPositions.HAS
 		var gx: int
 		var gy: int
-		if u.fpos[row] == FiringPositions.HAS:
-			gx = u.fx[row]
-			gy = u.fy[row]
+		if has_fpos:
+			gx = fx[row]
+			gy = fy[row]
 		else:
-			var slot := u.slot[row]
-			gx = Fixed.clamp_fixed(sq.ax[srow] + Formation.world_x(shape[srow], slot, members[srow], spacing[srow], cos_f[srow], sin_f[srow]), 0, max_x)
-			gy = Fixed.clamp_fixed(sq.ay[srow] + Formation.world_y(shape[srow], slot, members[srow], spacing[srow], cos_f[srow], sin_f[srow]), 0, max_y)
+			var slot := slots[row]
+			var lx := Formation.local_x(shape[srow], slot, members[srow], spacing[srow])
+			var ly := Formation.local_y(shape[srow], slot, members[srow], spacing[srow])
+			var c := cos_f[srow]
+			var s := sin_f[srow]
+			gx = Fixed.clamp_fixed(ax + Fixed.mul(lx, c) - Fixed.mul(ly, s), 0, max_x)
+			gy = Fixed.clamp_fixed(ay + Fixed.mul(lx, s) + Fixed.mul(ly, c), 0, max_y)
 		# sw-txnj.4: a unit more than its coherency radius from the anchor
 		# heads straight for the anchor until it is back inside.
-		var straggling := Fixed.length(x[row] - sq.ax[srow], y[row] - sq.ay[srow]) > radius[srow]
+		var straggling := Fixed.length(px - ax, py - ay) > radius[srow]
 		if straggling:
-			gx = Fixed.clamp_fixed(sq.ax[srow], 0, max_x)
-			gy = Fixed.clamp_fixed(sq.ay[srow], 0, max_y)
-		var at_fpos := u.fpos[row] == FiringPositions.HAS and gx == u.fx[row] and gy == u.fy[row]
-		var dx := gx - x[row]
-		var dy := gy - y[row]
+			gx = Fixed.clamp_fixed(ax, 0, max_x)
+			gy = Fixed.clamp_fixed(ay, 0, max_y)
+		var at_fpos := has_fpos and gx == fx[row] and gy == fy[row]
+		var dx := gx - px
+		var dy := gy - py
 		var dist := Fixed.length(dx, dy)
-		var profile := r.ut_movement[u.tmpl[row]]
+		var profile := ut_movement[tmpl[row]]
+		# The feature under the unit, read once: its top speed and whether it
+		# stands on an impassable cell (§2.14) both use it.
+		var f0 := _feature_at(terrain, grid_w, grid_h, px, py)
+		var here_blocked := mv_cost[profile * fcount + f0] <= 0
 		# sw-txnj.12: a crowded unit (another squad's unit beside it) of a
 		# squad whose anchor stands this tick stands within its separation
 		# radius of its goal, so it doesn't step back into that unit (and
 		# fire on the move) every other tick. A walking squad's units keep
 		# walking.
-		var nudged := u.crowded[row] == 1 and sq.moving[srow] == 0 and dist <= Separation.radius(state, row, srow)
+		var nudged := crowded[row] == 1 and sq_moving[srow] == 0 and dist <= Separation.radius(state, row, srow)
 		if dist <= ARRIVE or nudged:
 			if at_fpos and not nudged:
 				# sw-txnj.16: a firing position is validated at the point, so the
@@ -558,15 +596,15 @@ func _move_units(state: BattleState) -> void:
 				y[row] = gy
 			speed[row] = 0
 			# Settle facing toward the squad's facing.
-			facing[row] = _turn(facing[row], sq.facing[srow], r.mv_turn[profile])
+			facing[row] = _turn(facing[row], sq_facing[srow], mv_turn[profile])
 			continue
-		var top := _unit_max_speed(state, srow, row, profile, r.feature_at(x[row], y[row]))
-		speed[row] = mini(speed[row] + r.mv_accel[profile], top)
+		var top := _unit_max_speed(state, srow, row, profile, f0)
+		speed[row] = mini(speed[row] + mv_accel[profile], top)
 		var step := mini(speed[row], dist)
 		if step <= 0:
 			continue
-		var nx := Fixed.clamp_fixed(x[row] + Fixed.mul_ratio(dx, step, dist), 0, max_x)
-		var ny := Fixed.clamp_fixed(y[row] + Fixed.mul_ratio(dy, step, dist), 0, max_y)
+		var nx := Fixed.clamp_fixed(px + Fixed.mul_ratio(dx, step, dist), 0, max_x)
+		var ny := Fixed.clamp_fixed(py + Fixed.mul_ratio(dy, step, dist), 0, max_y)
 		# sw-txnj.18: terrain stands between the unit and its goal (a doorway
 		# narrower than the formation, its anchor round a corner): walk the
 		# squad's route toward the goal, from the shared cached planner,
@@ -575,29 +613,29 @@ func _move_units(state: BattleState) -> void:
 		# doesn't flip between the route and a line that clips a corner a
 		# few steps on; a unit going to its slot routes only when its step
 		# is blocked.
-		var blocked := _blocked(r, profile, nx, ny) and not _blocked(r, profile, x[row], y[row])
-		var route_class := r.sq_route_class[sq.tmpl[srow]]
-		if blocked or (straggling and not r.routes.straight_clear(r, route_class, x[row], y[row], gx, gy)):
-			var leg := r.routes.next_waypoint(r, route_class, x[row], y[row], gx, gy, frames.get(sq.player[srow], 0))
-			var lx := leg[0] - x[row]
-			var ly := leg[1] - y[row]
+		var blocked := mv_cost[profile * fcount + _feature_at(terrain, grid_w, grid_h, nx, ny)] <= 0 and not here_blocked
+		var route_class := sq_route_class[sq_tmpl[srow]]
+		if blocked or (straggling and not routes.straight_clear(r, route_class, px, py, gx, gy)):
+			var leg := routes.next_waypoint(r, route_class, px, py, gx, gy, frames.get(sq_player[srow], 0))
+			var lx := leg[0] - px
+			var ly := leg[1] - py
 			var ld := Fixed.length(lx, ly)
 			if ld > 0:
 				# Step along the leg; if that clips a wall corner, the slide
 				# below works along the leg too, not back along the wall.
 				var ls := mini(step, ld)
-				nx = Fixed.clamp_fixed(x[row] + Fixed.mul_ratio(lx, ls, ld), 0, max_x)
-				ny = Fixed.clamp_fixed(y[row] + Fixed.mul_ratio(ly, ls, ld), 0, max_y)
+				nx = Fixed.clamp_fixed(px + Fixed.mul_ratio(lx, ls, ld), 0, max_x)
+				ny = Fixed.clamp_fixed(py + Fixed.mul_ratio(ly, ls, ld), 0, max_y)
 				dx = lx
 				dy = ly
-		if _blocked(r, profile, nx, ny) and not _blocked(r, profile, x[row], y[row]):
+		if not here_blocked and mv_cost[profile * fcount + _feature_at(terrain, grid_w, grid_h, nx, ny)] <= 0:
 			# Terrain collision (§2.14): slide along the wall on one axis if
 			# that is open (x first), else stand still. A unit already on an
 			# impassable cell is free to leave it.
-			if not _blocked(r, profile, nx, y[row]):
-				ny = y[row]
-			elif not _blocked(r, profile, x[row], ny):
-				nx = x[row]
+			if mv_cost[profile * fcount + _feature_at(terrain, grid_w, grid_h, nx, py)] > 0:
+				ny = py
+			elif mv_cost[profile * fcount + _feature_at(terrain, grid_w, grid_h, px, ny)] > 0:
+				nx = px
 			else:
 				speed[row] = 0
 				continue
@@ -609,17 +647,22 @@ func _move_units(state: BattleState) -> void:
 			x[row] = gx
 			y[row] = gy
 			speed[row] = 0
-			facing[row] = _turn(facing[row], Fixed.atan2(dy, dx), r.mv_turn[profile])
+			facing[row] = _turn(facing[row], Fixed.atan2(dy, dx), mv_turn[profile])
 			continue
 		x[row] = nx
 		y[row] = ny
-		facing[row] = _turn(facing[row], Fixed.atan2(dy, dx), r.mv_turn[profile])
+		facing[row] = _turn(facing[row], Fixed.atan2(dy, dx), mv_turn[profile])
 		moving[row] = 1
 	u.put_column(&"x", x)
 	u.put_column(&"y", y)
 	u.put_column(&"facing", facing)
 	u.put_column(&"speed", speed)
 	u.put_column(&"moving", moving)
+
+
+## The feature of the cell under (x, y), as BattleRules.feature_at reads it.
+static func _feature_at(terrain: PackedByteArray, width: int, height: int, x: int, y: int) -> int:
+	return terrain[clampi(y >> Fixed.FRAC_BITS, 0, height - 1) * width + clampi(x >> Fixed.FRAC_BITS, 0, width - 1)]
 
 
 ## True if a unit with this movement profile can't enter the cell under a point.
