@@ -337,6 +337,27 @@ The budget GDD §2.14 sets for separation (0.2 ms per tick at 200 units) is stil
 whole battle tick; at 10 ticks per second, one 160-squad battle now takes about a third of a core in real time (half a core
 before), and four take about 1.3 cores (2.2 before), so four big battles at once need threads or the follow-ups in §8.
 
+### 4.4 Combat's target choice and fire (sw-l87e)
+
+Measured with los_scale.gd (one battle, 300 ticks), combat's share before and after the exact changes of sw-l87e:
+
+| squads | combat ms/t before | after |
+|---|---|---|
+| 40 | 1.96 | 1.82 |
+| 80 | 4.75 | 4.31 |
+| 160 | 9.95 | 7.80 |
+
+Single runs on one machine; expect about 10% noise.
+
+Split at 160 (before the change, 300 ticks): the engage scan over all squads for a squad without a target is 1.5 s,
+of which `in_reach` (the unit-pair loop for every visible enemy closer than the best so far, 319k calls) is 1.0 s;
+the fire pass is 0.9 s. What changed: the scan reads its columns once and tests seen-by-me first, `in_reach` hoists
+positions, the fire pass reads the target's living positions once per squad (HP is not changed during it: hits are
+queued), and a moving unit under the nearest policy reuses the scan it already made. State hashes are identical at
+40, 80 and 160 squads (`tests/sim/test_combat_scale.gd`). Not done: an index of seen enemies per tick (the scan is
+now a small part; in_reach's call count is the cost) and an exact per-squad spread bound to skip unit pairs. Each
+needs a new per-tick column whose staleness must be checked, so they are a follow-up rather than this step.
+
 ## 5. Alternatives measured
 
 All on the recorded queries of the 40-, 80- and 160-squad battles (§4.1), µs per query that needs a walk (best of 3):
@@ -396,7 +417,7 @@ long for positions, `los_scale.gd --quality` measures it.
 - **The fixture is one map tiled.** Real big maps may be more open (traces faster, the jump does better) or more
   forested (the jump steps cell by cell inside forests, never worse than the walk by more than its arithmetic).
 - **`pick_target`** still loops over every squad for a squad without a sticky or ordered target, and `in_reach` over
-  unit pairs: part of combat's 11 ms at 160 squads (follow-up).
+  unit pairs: combat is 7.8 ms per tick at 160 squads after sw-l87e (§4.4); the rest is follow-up.
 
 ## 7. GDD
 
