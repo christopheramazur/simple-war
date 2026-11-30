@@ -46,3 +46,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **GodotSteam transport behind a transport interface (lobbies, Sockets/SDR)** (blocked, P3)
 
 > "use App ID 480 via steam_appid.txt; vendor the GodotSteam 4.7 GDExtension build; I'll do the two-machine live test"
+
+## 2026-11-30 23:30 AEST · sw-lonr · release
+**Owner decision: flip same_squad_separation default (sw-txnj.20)** (blocked, P2)
+
+> check again if still blocked
