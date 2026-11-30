@@ -45,8 +45,13 @@ func _march(s: OverworldSession) -> void:
 
 
 ## Plays a scripted march until a battle starts and has run for AFTER_BATTLE
-## turns (or MAX_TURNS). Returns [log folder, session, first turn with a
-## battle (0 if none), the battle state IDs seen (battles end and leave the session)].
+## turns (or MAX_TURNS), stopping at a turn boundary (PLANNING). Returns [log
+## folder, session, first turn with a battle (0 if none), the battle state IDs
+## seen (battles end and leave the session)].
+## The stop matters for the session-level hash (sw-teab): REVEAL applies the
+## reinforcements and orders to live battles at the start of a turn, after the
+## turn's hash is recorded, so a session stopped in REACTION hashes differently
+## from the replay (which ends at the boundary) although every turn hash agrees.
 func _record() -> Array:
 	var w := MainMenu.skirmish_room("profile_utility", "skirmish_mirror", 5)
 	add_child_autofree(w)
@@ -61,7 +66,7 @@ func _record() -> Array:
 				seen.append(b.state.id)
 		if first == 0 and not w.session.battles.is_empty():
 			first = i + 1
-		if first > 0 and i + 1 >= first + AFTER_BATTLE:
+		if first > 0 and i + 1 >= first + AFTER_BATTLE and w.session.phase_name() == "PLANNING":
 			break
 	return [w.match_log.dir, w.session, first, seen]
 
@@ -87,6 +92,7 @@ func test_the_battle_match_replays_hash_checked_and_log_is_untouched() -> void:
 		if not r.session.battles.is_empty():
 			seen_battle = true
 	assert_eq(r.diverged_turn, -1)
+	assert_eq(r.session.state_hash_hex(), played.state_hash_hex(), "the session hash at the turn boundary")
 	assert_true(seen_battle, "the replay shows the battle")
 	assert_eq(FileAccess.get_file_as_bytes(dir + "/match.sav"), bytes, "the match log is untouched")
 
@@ -108,10 +114,8 @@ func test_capture_of_the_battle_match_finds_its_stages() -> void:
 	var job := CaptureJob.prepare({"kind": "match", "path": dir}, {"views": [0, 1, 2], "forms": ["still"], "kinds": ["game"]})
 	assert_true(job.is_ok(), str(job.errors))
 	assert_true((made[3] as Array).has(job.battle), "the capture picks a battle of the match (%d)" % job.battle)
-	# Turn by turn, as the replay is hash-checked. The session-level hash also covers live
-	# battle state, which differs between the played and captured runs at most coordination
-	# settings (sw-8aek; filed as a follow-up), so it is not compared here.
 	assert_eq(Array(job.turn_hashes), Array(played.turn_hashes), "the capture replays the recorded match")
+	assert_eq(job.state_hash, played.state_hash_hex(), "the capture replays the recorded match")
 	assert_true(job.stages.has("deploy") and job.stages.has("contact") and job.stages.has("end"), str(job.missing))
 	assert_eq(job.stages["deploy"], {"turn": 1, "frame": 0, "tick": 0})
 	for n in CaptureStages.ORDER:
