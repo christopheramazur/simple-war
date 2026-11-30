@@ -1038,6 +1038,162 @@ func _first_in_sight(eid: int, candidates: Array) -> int:
 	return -1
 
 
+## The keyboard's compare (compare_squads, any phase, sw-bafi.8): the anchor
+## (inspected, else first selected, in sight) against the squad under the
+## cursor, else the nearest squad of the other side.
+func _compare_keys() -> void:
+	var eid := contexts.focus
+	if eid == ViewContexts.OVERWORLD or not session.battles.has(eid):
+		return
+	var anchor := _relation_anchor(eid)
+	if anchor < 0:
+		_note_compare(COMPARE_NEED_NOTE)
+		return
+	_open_compare(eid, anchor, _compare_target(eid, anchor))
+
+
+## A right click on squad `hit` during playback (sw-bafi.8): the anchor against
+## it, in the comparison menu. Empty ground does nothing; no order is given.
+func _compare_with(hit: int) -> void:
+	var eid := contexts.focus
+	if hit < 0 or eid == ViewContexts.OVERWORLD or not session.battles.has(eid):
+		return
+	var anchor := _relation_anchor(eid)
+	if anchor < 0:
+		_note_compare(COMPARE_NEED_NOTE)
+		return
+	_open_compare(eid, anchor, hit)
+
+
+## Opens the comparison menu for the pair (sw-bafi.8, U1 C7): the facts read as
+## the tooltip reads them (planning live, playback at the frame shown), the two
+## cards, and the order actions when the pair allows them in Planning. One
+## menu at a time: a new one replaces the open one.
+func _open_compare(eid: int, anchor: int, target: int) -> void:
+	if target < 0 or target == anchor:
+		_note_compare(COMPARE_NONE_NOTE)
+		return
+	var playing := not _play.is_empty()
+	var frame := -1
+	if playing:
+		frame = RelationTip.frame_at((_play["battles"] as Dictionary).get(eid, {}), float(_play["t"]))
+	var facts := RelationTip.facts_for(session, player, eid, playing, frame, anchor, target)
+	var a_own := _squad_player(eid, anchor) == player
+	var t_own := _squad_player(eid, target) == player
+	# The order goes from the player's squad to the other one.
+	var attacker := anchor if a_own else target
+	var enemy := target if a_own else anchor
+	var orders_ok := false
+	var note := ""
+	if playing or session.clock.phase != PulseClock.Phase.PLANNING:
+		note = ORDERS_LOCKED_NOTE
+	elif a_own == t_own:
+		note = COMPARE_SIDE_NOTE
+	else:
+		orders_ok = true
+	var model := RelationMenu.model(_squad_title(eid, anchor), _squad_title(eid, target), facts, orders_ok, note)
+	var menu := RelationMenu.new()
+	menu.setup(model, glossary, [_card_for(eid, anchor), _card_for(eid, target)])
+	menu.order_pressed.connect(_on_relation_order.bind(eid, attacker, enemy))
+	menu.centre_pressed.connect(_centre_on_pair.bind(eid, anchor, target))
+	var old := ui.find(&"relation")
+	if old != null:
+		old.close()
+	ui.open(menu)
+
+
+## An order from the comparison menu: the attacker's order as a right click
+## gives it, through the planner (sw-bafi.8). Planning only; the attacker joins
+## the selection first if it is not in it.
+func _on_relation_order(order: StringName, eid: int, attacker: int, enemy: int) -> void:
+	if not _play.is_empty() or session.clock.phase != PulseClock.Phase.PLANNING:
+		_refuse_orders()
+		return
+	var pl := planner(eid)
+	if enemy < 0 or not pl.own_squads().has(attacker):
+		return
+	if not pl.selection.has(attacker):
+		pl.select([attacker])
+	if order == RelationMenu.ORDER_ATTACK:
+		pl.attack(enemy)
+	else:
+		pl.move_to(pl.position_of(enemy), false, true)
+	_queue_refresh()
+
+
+## The camera centres on the pair, keeping its zoom but at least COMPARE_ZOOM
+## so the centre means something (sw-bafi.8).
+func _centre_on_pair(eid: int, a: int, b: int) -> void:
+	var centre := (_view_pos(eid, a) + _view_pos(eid, b)) / 2.0
+	contexts.set_battle_camera(maxf(contexts.zoom, COMPARE_ZOOM), centre)
+	_queue_refresh()
+
+
+## The squad the keyboard compares an anchor with: the squad under the cursor
+## if it is another in sight, else the nearest squad of the other side (-1 if
+## there is none).
+func _compare_target(eid: int, anchor: int) -> int:
+	if _hovered >= 0 and _hovered != anchor and _first_in_sight(eid, [_hovered]) >= 0:
+		return _hovered
+	var side := _squad_player(eid, anchor)
+	var at := _view_pos(eid, anchor)
+	var best := -1
+	var best_d := INF
+	for sq: Dictionary in _obs_battle(eid).get("squads", []):
+		var id: int = sq["id"]
+		if int(sq.get("player", -1)) == side or _first_in_sight(eid, [id]) < 0:
+			continue
+		var d := at.distance_squared_to(_view_pos(eid, id))
+		if d < best_d:
+			best_d = d
+			best = id
+	return best
+
+
+## A squad and its inspection as the view shows them: at the moment shown during
+## playback (SquadCard.moment), else as observed. [squad, insp].
+func _shown(eid: int, id: int) -> Array:
+	var squad := _squad_obs(eid, id)
+	var insp := session.inspect_battle(player, eid, id)
+	if not _play.is_empty():
+		var rec: Dictionary = (_play["battles"] as Dictionary).get(eid, {})
+		if not rec.is_empty():
+			var m := SquadCard.moment(rec, float(_play["t"]), id, player, squad, insp)
+			squad = m["squad"]
+			insp = m["insp"]
+	return [squad, insp]
+
+
+## A squad's card as the battle panel builds it (the comparison menu shows two).
+func _card_for(eid: int, id: int) -> Control:
+	var shown := _shown(eid, id)
+	var r := _battle_rules(eid)
+	var ctx := {"rules": r, "weapon_names": _weapon_names(r), "glossary": glossary}
+	return SquadCard.build(shown[0], shown[1], player, r.tps if r != null else 10, false, ctx)
+
+
+## A squad's name for the menu's title, or a placeholder for an unseen one.
+func _squad_title(eid: int, id: int) -> String:
+	var template := String(_shown(eid, id)[0].get("template", ""))
+	return EventText.squad_name(template) if template != "" else "Squad %d" % id
+
+
+## The squad's position in metres as the view shows it (origin if unseen).
+func _view_pos(eid: int, id: int) -> Vector2:
+	var sq: Dictionary = _shown(eid, id)[0]
+	return Vector2(float(sq.get("x", 0)) / Fixed.ONE, float(sq.get("y", 0)) / Fixed.ONE)
+
+
+## The player the squad belongs to, as observed; -1 if unseen.
+func _squad_player(eid: int, id: int) -> int:
+	return int(_squad_obs(eid, id).get("player", -1))
+
+
+func _note_compare(text: String) -> void:
+	_hud_note = text
+	_queue_refresh()
+
+
 ## A battle's public rules (its battlefield and terrain), or null.
 func _battle_rules(eid: int) -> BattleRules:
 	var b: OverworldBattle = session.battles.get(eid)
@@ -1542,6 +1698,10 @@ func _on_battle_pressed(at: Vector2, button: int, shift: bool, ctrl: bool, alt: 
 		# card is for the moment shown, so it is built now (sw-bafi.1).
 		if button == MOUSE_BUTTON_LEFT:
 			_playback_click(pl, hit, shift, ctrl)
+		elif button == MOUSE_BUTTON_RIGHT:
+			# The comparison menu (sw-bafi.8): the squad under the cursor against
+			# the anchor. It issues no order, so nothing is refused here.
+			_compare_with(hit)
 		else:
 			_refuse_orders()
 		_refresh_battle_panel()
@@ -1905,6 +2065,14 @@ const ARRIVAL_BASE: int = 1 << 48
 ## The status line's reason when an order is asked for during playback (sw-bafi.2).
 const ORDERS_LOCKED_NOTE: String = "Orders open in Planning"
 
+## The comparison menu's reasons (sw-bafi.8): no squad to compare from, no other
+## squad in sight, a pair on one side (no order to give), and the zoom the
+## camera centres a pair at.
+const COMPARE_NEED_NOTE: String = "Select a squad to compare"
+const COMPARE_NONE_NOTE: String = "No other squad in sight to compare with"
+const COMPARE_SIDE_NOTE: String = "Orders go to an enemy squad"
+const COMPARE_ZOOM: float = 2.0
+
 ## The reason on every overworld planning or activity control while a turn
 ## plays out (disabled buttons' tooltips, refused actions; sw-bafi.9).
 const PLANNING_ONLY_NOTE: String = "Available in Planning"
@@ -1931,6 +2099,7 @@ func _bind_keys() -> void:
 	keys.on(&"next_squad", func() -> void: _hotkey_free(_cycle_squad.bind(1)))
 	keys.on(&"previous_squad", func() -> void: _hotkey_free(_cycle_squad.bind(-1)))
 	keys.on(&"inspect_squad", func() -> void: _hotkey_free(_toggle_inspect))
+	keys.on(&"compare_squads", func() -> void: _key_command(_compare_keys))
 	keys.enable(self)
 
 

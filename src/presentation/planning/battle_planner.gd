@@ -210,6 +210,12 @@ func recall_group(n: int, add: bool = false) -> void:
 
 
 ## The selection's centre (metres), for camera jumps to a recalled group.
+## A squad's position in metres as the planner has it (own, placed or last
+## seen enemy); the war room aims an attack-move at an enemy with it.
+func position_of(id: int) -> Vector2:
+	return _pos(id)
+
+
 func selection_centre() -> Vector2:
 	if selection.is_empty():
 		return Vector2.ZERO

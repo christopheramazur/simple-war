@@ -25,15 +25,19 @@ static func frame_at(rec: Dictionary, t: float) -> int:
 ## playback frame `frame` (frame_at); planning reads the live relation.
 static func for_pair(session: OverworldSession, player: int, eid: int, playing: bool, frame: int,
 		a: int, b: int, glossary: Glossary) -> Dictionary:
+	return from_facts(facts_for(session, player, eid, playing, frame, a, b), glossary)
+
+
+## The raw relation facts of a pair, as for_pair and the comparison menu read
+## them (sw-bafi.8): planning the live relation, playback the frame shown (none
+## when `frame` is -1). [] for the same squad, a missing squad, or no facts.
+static func facts_for(session: OverworldSession, player: int, eid: int, playing: bool, frame: int,
+		a: int, b: int) -> Array:
 	if a < 0 or b < 0 or a == b:
-		return {}
-	var facts: Array = []
+		return []
 	if playing:
-		if frame >= 0:
-			facts = session.playback_relation(player, eid, frame, a, b)
-	else:
-		facts = session.battle_relation(player, eid, a, b)
-	return from_facts(facts, glossary)
+		return session.playback_relation(player, eid, frame, a, b) if frame >= 0 else []
+	return session.battle_relation(player, eid, a, b)
 
 
 ## The glossary tooltip of a fact list (the Game API's shape): the "Relation"
