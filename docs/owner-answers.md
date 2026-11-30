@@ -26,3 +26,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Owner decision: flip same_squad_separation default (sw-txnj.20)** (decision, P2)
 
 > flip it on, body_size and separation radius should be separate, though body_size can be used to derive a default for separation radius if one isnt supplied
+
+## 2026-11-30 22:07 AEST · sw-68h · release
+**Decide: retire or repair delegation (gateway, bonsai, delegate MCP)** (decision, P3)
+
+> repair -- we can drop nous and swarm for now, it was intended to take advantage of a free offer. investigate bonsai options as it's a fantastic tool for summaries and analysis that can offload many tokens from claude for simple image, code, and research.
