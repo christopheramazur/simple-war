@@ -159,7 +159,7 @@ def test_digest_states_the_activity_facts_and_prompt_carries_the_rules():
     assert "Files edited: harness/x.py." in d and "Shell commands: git commit x2." in d
     assert "Activity:" not in tagging.digest(["a"], m)  # no act, no lines
     p = tagging.prompt(TAX, d)
-    for rule in ("- harness: only if every file edited", "- ops:", "- research: only when no files were edited",
+    for rule in ("- harness: only if every file edited", "- ops:", "- research: reading and investigating",
                  "- chat:", "- abandoned (outcome)"):
         assert rule in p
 
@@ -176,3 +176,17 @@ def test_tag_session_applies_the_chat_rule_to_the_tagger_only(env, monkeypatch, 
     tagger, audit = rows
     assert tagger["outcome"] == "abandoned" and tagger["rule"] == "chat-abandoned"
     assert audit["outcome"] == "completed" and "rule" not in audit
+
+
+def test_headless_prompts_count_and_sidechain_prompts_do_not(tmp_path):
+    """sw-jljn: a claude -p / autopilot prompt has no origin and is a human prompt; a sub-agent prompt is not."""
+    f = tmp_path / "raw" / "claude-code" / "p" / "h.jsonl"
+    f.parent.mkdir(parents=True)
+    lines = [
+        {"type": "user", "message": {"content": "You are the hx autopilot"}},                     # no origin
+        {"type": "user", "origin": {"kind": "task-notification"}, "message": {"content": "<task>"}},
+        {"type": "user", "isSidechain": True, "message": {"content": "sub-agent brief"}},
+        {"type": "user", "isMeta": True, "message": {"content": "<meta>"}},
+    ]
+    f.write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
+    assert tagging.human_prompts(f) == ["You are the hx autopilot"]

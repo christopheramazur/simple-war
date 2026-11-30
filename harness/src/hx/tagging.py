@@ -74,7 +74,10 @@ def human_prompts(raw_file: Path) -> list[str]:
             r = json.loads(line)
         except ValueError:
             continue
-        if r.get("type") != "user" or r.get("isMeta") or (r.get("origin") or {}).get("kind") != "human":
+        # Headless runs (claude -p, the autopilot) write user records with no origin; those are human prompts too.
+        # Sub-agent prompts (isSidechain) are written by the parent agent, not the person.
+        if (r.get("type") != "user" or r.get("isMeta") or r.get("isSidechain")
+                or (r.get("origin") or {}).get("kind") not in (None, "human")):
             continue
         content = (r.get("message") or {}).get("content")
         if isinstance(content, list):
@@ -221,8 +224,10 @@ TIE_BREAKS = (
     "Tie-break rules (use them when two kinds fit):\n"
     "- harness: only if every file edited is agent tooling (harness/, .agents/, .claude/, hooks, AGENTS.md). "
     "Game code or game data (src/, data/, addons/) makes it feature, bugfix or refactor instead.\n"
-    "- ops: git, builds, installs, environment, accounts or deploy chores with no game or harness code change.\n"
-    "- research: only when no files were edited. Any code change makes it feature, bugfix or refactor.\n"
+    "- ops: git, bd, builds, installs, environment, accounts or deploy chores (git log, git status, bd show, "
+    "a build or install run) with no code change, even when nothing was edited.\n"
+    "- research: reading and investigating (grep, head, cat, searches) with no files edited and no git, bd or "
+    "build chores. Any code change makes it feature, bugfix or refactor.\n"
     "- chat: a question or conversation with no files edited and no shell work.\n"
     "- abandoned (outcome): one human turn and no assistant reply that resolves it.\n")
 

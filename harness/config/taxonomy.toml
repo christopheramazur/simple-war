@@ -1,5 +1,6 @@
-# Session tagging taxonomy (DESIGN.md §3, Q13). Bump `version` whenever a list or the tagger's rules change; tags
-# record the version they were made with. 2: tie-break rules and the activity digest (sw-jljn). The reflection loop may propose new values (sw-lbm.19).
+# Session tagging taxonomy (DESIGN.md §3, Q13). Bump `version` whenever a list or the tagger's rules change;
+# tags record the version they were made with. 2: tie-break rules and the activity digest (sw-jljn).
+# The reflection loop may propose new values (sw-lbm.19).
 version = 2
 
 # Tagger: routed by hx delegate (level/class), so it lands on the cheapest trusted model (Bonsai).
