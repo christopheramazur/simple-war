@@ -103,6 +103,23 @@ func test_routes_are_the_same_whatever_was_planned_before() -> void:
 	assert_eq(trails[0], trails[1])
 
 
+## sw-fop9: a squad replans from each waypoint to the same destination, so the
+## goal-side search is kept and reused. Its answers must equal a fresh
+## planner's, and one search serves every start to that goal.
+func test_a_goal_search_reused_across_starts_answers_like_a_fresh_planner() -> void:
+	var r := _rules(WALL)
+	var starts := [Vector2i(10, 10), Vector2i(12, 30), Vector2i(25, 6), Vector2i(33, 8), Vector2i(40, 35), Vector2i(55, 3)]
+	var goal := Vector2i(50, 20)
+	var warm := []
+	for p in starts:
+		warm.append(r.routes.next_waypoint(r, 0, p.x * ONE, p.y * ONE, goal.x * ONE, goal.y * ONE))
+	assert_eq(r.routes._goal_trees.size(), 1, "one goal, one stored search")
+	for i in starts.size():
+		var p: Vector2i = starts[i]
+		var fresh := BattleRoute.new().next_waypoint(r, 0, p.x * ONE, p.y * ONE, goal.x * ONE, goal.y * ONE)
+		assert_eq(warm[i], fresh, "start %s answers as a fresh planner" % str(p))
+
+
 func test_cheaper_ground_is_preferred() -> void:
 	# A wide forest between the squad and its goal, with a road through it
 	# further up. Infantry pay 150% in forest and 80% on the road.

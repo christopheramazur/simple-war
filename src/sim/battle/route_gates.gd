@@ -226,13 +226,16 @@ func search(costs: PackedInt32Array, src: int) -> Array:
 ## The cell path from `start` to `goal` (both passable, in one region), not
 ## including `start` and ending at `goal`. Empty if they share a sector (the
 ## caller searches that sector's cells directly) or no gate route exists.
-func plan(costs: PackedInt32Array, start: int, goal: int) -> PackedInt32Array:
+## `goal_search` is `search(costs, goal)` when the caller already has it (it
+## depends only on the costs and the goal, so BattleRoute keeps it); empty
+## means compute it here.
+func plan(costs: PackedInt32Array, start: int, goal: int, goal_search: Array = []) -> PackedInt32Array:
 	var s_start := sector_of(start)
 	var s_goal := sector_of(goal)
 	if s_start == s_goal:
 		return PackedInt32Array()
 	var from_start := search(costs, start)
-	var from_goal := search(costs, goal)
+	var from_goal := goal_search if not goal_search.is_empty() else search(costs, goal)
 	var ds: PackedInt32Array = from_start[0]
 	var dg: PackedInt32Array = from_goal[0]
 	var nn := node_cell.size()

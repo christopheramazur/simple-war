@@ -29,6 +29,9 @@ const DIAGONAL: int = 14
 ## Over 100 because 14 understates a diagonal step (14.14).
 const SHORTCUT_PCT: int = 103
 const CACHE_MAX: int = 8192
+## Goal-side sector searches kept (sw-fop9). A squad replans from each new
+## waypoint to the same destination, so its goal search repeats.
+const GOAL_MAX: int = 512
 
 const _DX: Array[int] = [1, -1, 0, 0, 1, 1, -1, -1]
 const _DY: Array[int] = [0, 0, 1, -1, 1, -1, 1, -1]
@@ -37,6 +40,9 @@ const _DY: Array[int] = [0, 0, 1, -1, 1, -1, 1, -1]
 ## + (1 if it is the goal). Cells are in the planning frame, so a flipped
 ## plan never reuses an unflipped one.
 var _cache: Dictionary = {}
+## (frame, class, goal cell) -> RouteGates.search from that goal: a pure
+## function of the costs, so a hit answers exactly what a search would.
+var _goal_trees: Dictionary = {}
 ## Per route class: cost per cell (0 impassable), and connected region per cell.
 var _costs: Dictionary = {}
 var _regions: Dictionary = {}
@@ -149,6 +155,7 @@ func warm(r: BattleRules) -> void:
 func fork() -> BattleRoute:
 	var c := BattleRoute.new()
 	c._cache = _cache.duplicate()
+	c._goal_trees = _goal_trees.duplicate()
 	c._costs = _costs.duplicate()
 	c._regions = _regions.duplicate()
 	c._min_costs = _min_costs.duplicate()
@@ -172,7 +179,15 @@ func _gates_of(r: BattleRules, route_class: int, flip: bool = false) -> RouteGat
 ## (same sector, or no gate path). Returns waypoint cell * 2 + (1 if it is
 ## the goal), or -1 if the goal cannot be reached.
 func _plan_hierarchical(r: BattleRules, route_class: int, flip: bool, costs: PackedInt32Array, start: int, goal: int) -> int:
-	var path := _gates_of(r, route_class, flip).plan(costs, start, goal)
+	var gates := _gates_of(r, route_class, flip)
+	var key := ((1 if flip else 0) * r.rt_cost.size() + route_class) * r.width * r.height + goal
+	var goal_search: Array = _goal_trees.get(key, [])
+	if goal_search.is_empty():
+		if _goal_trees.size() >= GOAL_MAX:
+			_goal_trees.clear()
+		goal_search = gates.search(costs, goal)
+		_goal_trees[key] = goal_search
+	var path := gates.plan(costs, start, goal, goal_search)
 	if not path.is_empty():
 		return _waypoint(costs, r.width, start, path)
 	return _plan(costs, r.width, r.height, start, goal, _min_costs[route_class])
