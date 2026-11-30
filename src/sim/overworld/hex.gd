@@ -118,3 +118,46 @@ static func line(a: int, b: int, width: int, height: int) -> PackedInt64Array:
 static func _floor_div(a: int, b: int) -> int:
 	var q := a / b
 	return q - 1 if (a % b != 0) and ((a < 0) != (b < 0)) else q
+
+
+# --- layout points (sw-63wt.8) ----------------------------------------------
+#
+# A site's `at` is a point inside its hex, in thousandths of the circumradius
+# from the hex centre, y down (HexLayout's units). The hex is pointy-top, so
+# its sides face E, NE, NW, W, SW, SE (Hex.DIRS order) at APOTHEM.
+
+## Centre-to-side-midpoint distance of a unit hex, in thousandths.
+const APOTHEM: int = 866
+## Unit normals of the six sides on screen, in Hex.DIRS order.
+const SIDE_NORMALS: Array[Vector2] = [
+	Vector2(1.0, 0.0), Vector2(0.5, -0.8660254), Vector2(-0.5, -0.8660254),
+	Vector2(-1.0, 0.0), Vector2(-0.5, 0.8660254), Vector2(0.5, 0.8660254),
+]
+
+
+## Whether a layout point lies inside its hex (on the edge counts).
+static func point_in_hex(p: Vector2i) -> bool:
+	for n in SIDE_NORMALS:
+		if Vector2(p).dot(n) > APOTHEM + 1.0:
+			return false
+	return true
+
+
+## The point pulled back onto the hex along its own direction (a point
+## already inside comes back unchanged). Drags use it to stay in the hex.
+static func point_into_hex(p: Vector2) -> Vector2i:
+	var most := 0.0
+	for n in SIDE_NORMALS:
+		most = maxf(most, p.dot(n))
+	if most > APOTHEM:
+		p *= APOTHEM / most
+	return Vector2i(roundi(p.x), roundi(p.y))
+
+
+## A layout point from a pass or file value ([x, y]), or null when it is not
+## two numbers or lies outside the hex.
+static func point_from(v: Variant) -> Variant:
+	if not v is Array or (v as Array).size() != 2:
+		return null
+	var pt := Vector2i(int(v[0]), int(v[1]))
+	return pt if point_in_hex(pt) else null
