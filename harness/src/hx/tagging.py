@@ -15,6 +15,7 @@ import hashlib
 import json
 import re
 import tomllib
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -103,6 +104,75 @@ def last_reply(raw_file: Path) -> str:
     return last
 
 
+EDIT_TOOLS = {"edit", "multiedit", "write", "notebookedit", "patch", "apply_patch"}  # claude-code and opencode names
+SHELL_TOOLS = {"bash", "shell"}
+PATH_ROOTS = ("src/", "data/", "harness/", "addons/", "tests/", ".claude/", ".agents/", "AGENTS.md",
+              "GD-Agentic-Skills/", "Game Design Document/", "docs/")
+
+
+def _rel_path(p: str) -> str:
+    """Repo-relative spelling of an edited path, so the tagger sees 'harness/...' not 'C:\\Users\\...\\harness\\...'."""
+    p = p.replace("\\", "/")
+    hits = [(p.find("/" + root) + 1, root) for root in PATH_ROOTS if p.find("/" + root) >= 0]
+    if p.startswith(PATH_ROOTS):
+        return p
+    return p[min(hits)[0]:] if hits else p
+
+
+def _shell_heads(cmd: str) -> list[str]:
+    """First two words of each command in a shell line (cd segments skipped): 'git commit', 'hx godot test'."""
+    heads = []
+    for seg in re.split(r"&&|\|\||;|\|", cmd or ""):
+        words = seg.strip().split()
+        if words and words[0] != "cd":
+            heads.append(" ".join(words[:2]))
+    return heads
+
+
+def activity(raw_file: Path) -> dict:
+    """Facts about what the session did, counted from the transcript (never judged): human turns, assistant
+    text replies, files edited, shell command heads. Feeds the digest and the chat-abandoned rule."""
+    human = len(human_prompts(raw_file))
+    replies = 0
+    files: list[str] = []
+    cmds: Counter = Counter()
+
+    def tool(name: str, inp: dict) -> None:
+        n = (name or "").lower()
+        if n in EDIT_TOOLS:
+            path = inp.get("file_path") or inp.get("filePath") or inp.get("notebook_path") or inp.get("path")
+            if isinstance(path, str) and path and _rel_path(path) not in files:
+                files.append(_rel_path(path))
+        if n in SHELL_TOOLS and isinstance(inp.get("command"), str):
+            cmds.update(_shell_heads(inp["command"]))
+
+    if _is_opencode(raw_file):
+        for m in _opencode_messages(raw_file):
+            if m["type"] != "assistant":
+                continue
+            content = m["data"].get("content") or []
+            replies += any(b.get("type") == "text" and (b.get("text") or "").strip() for b in content)
+            for b in content:
+                if b.get("type") == "tool":
+                    tool(b.get("name"), (b.get("state") or {}).get("input") or {})
+    else:
+        for line in raw_file.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if r.get("type") != "assistant":
+                continue
+            content = (r.get("message") or {}).get("content") or []
+            if not r.get("isSidechain"):
+                replies += any(isinstance(b, dict) and b.get("type") == "text" and (b.get("text") or "").strip()
+                               for b in content)
+            for b in content:
+                if isinstance(b, dict) and b.get("type") == "tool_use":
+                    tool(b.get("name"), b.get("input") or {})
+    return {"human_turns": human, "assistant_replies": replies, "files": files, "commands": dict(cmds.most_common())}
+
+
 def metrics(con, session_id: str) -> dict:
     q = lambda sql: con.execute(sql, [session_id]).fetchone()  # noqa: E731
     calls, first, last = q("SELECT count(*), min(ts), max(ts) FROM call WHERE session_id = ?")
@@ -129,13 +199,32 @@ def friction(m: dict) -> dict:
             "api_errors": m["api_errors"], "compactions": m["compactions"], "denied": m["denied"]}
 
 
-def digest(prompts: list[str], m: dict, reply: str = "") -> str:
+def digest(prompts: list[str], m: dict, reply: str = "", act: dict | None = None) -> str:
     pick = prompts if len(prompts) <= MAX_PROMPTS else prompts[:MAX_PROMPTS - 1] + prompts[-1:]
     lines = [f"- {p[:PROMPT_CHARS]}" + ("…" if len(p) > PROMPT_CHARS else "") for p in pick]
-    return (f"User prompts ({len(prompts)} total, {len(pick)} shown):\n" + "\n".join(lines) +
-            f"\n\nSession stats: {m['minutes']} min, {m['calls']} model calls, tools {m['tools']}, "
-            f"{m['tool_errors']} tool errors, {m['interrupts']} interrupts, tasks {m['tasks'] or 'none'}." +
-            (f"\n\nFinal assistant reply (end):\n{reply[-REPLY_CHARS:]}" if reply else ""))
+    out = (f"User prompts ({len(prompts)} total, {len(pick)} shown):\n" + "\n".join(lines) +
+           f"\n\nSession stats: {m['minutes']} min, {m['calls']} model calls, tools {m['tools']}, "
+           f"{m['tool_errors']} tool errors, {m['interrupts']} interrupts, tasks {m['tasks'] or 'none'}.")
+    if act:  # counted facts the tie-break rules refer to (sw-jljn)
+        files = act["files"]
+        shown = ", ".join(files[:8]) + (f" (+{len(files) - 8} more)" if len(files) > 8 else "")
+        out += (f"\nActivity: {act['human_turns']} human turn(s), {act['assistant_replies']} assistant text "
+                f"repl(ies), {len(files)} file(s) edited.")
+        out += f"\nFiles edited: {shown or 'none'}."
+        if act["commands"]:
+            out += "\nShell commands: " + ", ".join(f"{c} x{n}" for c, n in list(act["commands"].items())[:8]) + "."
+    return out + (f"\n\nFinal assistant reply (end):\n{reply[-REPLY_CHARS:]}" if reply else "")
+
+
+# Tie-break rules for overlapping kinds (sw-jljn). The facts they test are in the digest's Activity lines.
+TIE_BREAKS = (
+    "Tie-break rules (use them when two kinds fit):\n"
+    "- harness: only if every file edited is agent tooling (harness/, .agents/, .claude/, hooks, AGENTS.md). "
+    "Game code or game data (src/, data/, addons/) makes it feature, bugfix or refactor instead.\n"
+    "- ops: git, builds, installs, environment, accounts or deploy chores with no game or harness code change.\n"
+    "- research: only when no files were edited. Any code change makes it feature, bugfix or refactor.\n"
+    "- chat: a question or conversation with no files edited and no shell work.\n"
+    "- abandoned (outcome): one human turn and no assistant reply that resolves it.\n")
 
 
 def prompt(tax: dict, dig: str) -> str:
@@ -144,10 +233,19 @@ def prompt(tax: dict, dig: str) -> str:
         "Tag this coding-agent session for a game project (Godot game 'Simple War' plus its agent harness).\n\n"
         f"kind (pick one):\n{opts('kind')}\n\noutcome (pick one):\n{opts('outcome')}\n\n"
         f"complexity (1-5):\n{opts('complexity')}\n\n"
+        f"{TIE_BREAKS}\n"
         "area: 2-4 words naming the system worked on (e.g. 'benchmark routing', 'combat UI').\n"
         "confidence: 0.0-1.0, how sure you are of kind and outcome.\n\n"
         f"{dig}\n\n"
         'Output only JSON: {"kind": "...", "area": "...", "complexity": N, "outcome": "...", "confidence": X}')
+
+
+def apply_rules(tag: dict, act: dict) -> dict:
+    """Deterministic part of the tie-break rules: a chat with one human turn and no assistant reply is abandoned.
+    Applied to the tagger only; the audit stays an independent check of it."""
+    if tag.get("kind") == "chat" and act["human_turns"] == 1 and act["assistant_replies"] == 0:
+        tag = {**tag, "outcome": "abandoned", "rule": "chat-abandoned"}
+    return tag
 
 
 def parse(text: str, tax: dict) -> tuple[dict, str | None]:
@@ -207,7 +305,8 @@ def tag_session(session_id: str, con=None, tax: dict | None = None, delegate_run
     finally:
         if own:
             con.close()
-    dig = digest(human_prompts(raw), m, last_reply(raw))
+    act = activity(raw)
+    dig = digest(human_prompts(raw), m, last_reply(raw), act)
     text = prompt(tax, dig)
     base = {"session_id": session_id, "taxonomy_version": tax["version"], "friction": friction(m),
             "minutes": m["minutes"], "calls": m["calls"], "tasks": m["tasks"]}
@@ -215,6 +314,8 @@ def tag_session(session_id: str, con=None, tax: dict | None = None, delegate_run
     if (session_id, "tagger") not in done:
         out = (delegate_run or delegate.run)(text, tax["tag_level"], tax["tag_class"], None)
         tag, problem = parse(out.text, tax) if not out.escalate else ({}, "escalated: no tagger available")
+        if problem is None:
+            tag = apply_rules(tag, act)
         rows.append({**base, **tag, "role": "tagger", "model": out.model, "valid": problem is None,
                      "problem": problem, "ts": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     tagger_tag = rows[0] if rows and rows[0]["valid"] else {}

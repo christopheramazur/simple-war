@@ -60,6 +60,7 @@ Taxonomy, versioned in `harness/config/taxonomy.toml`:
 Tagged after each session by Bonsai, with confidence. *Built (sw-lbm.17):*
 - The worker's `tag_session` job runs after every `session_end`, and from `hx worker tick` (Stop hook, at most every 6 h) for untagged sessions idle 12 h: long sessions never fire SessionEnd, and from 2026-11-13 to 11-17 none of the follow-ups ran (sw-55p).
 - The digest holds up to 6 human prompts (600 characters each), the end of the final reply, and ledger stats.
+- Activity facts are counted from the transcript, not judged (sw-jljn): human turns, assistant text replies, files edited (repo-relative), shell command heads. The tagger's tie-break rules use them: `harness` only when every edited file is agent tooling, `ops` for git/env/deploy chores, `research` only when nothing was edited, `chat` with no edits or shell work. Deterministic check: a chat with one human turn and no assistant reply is `abandoned` (`rule: chat-abandoned` on the row; tagger only, the audit stays independent). Taxonomy version 2 marks tags made with these rules.
 - Friction is the share of tool calls that errored or were denied, plus 0.1 per interrupt and 0.05 per API error or compaction.
 - The audit uses `claude-sonnet-5-5`, picked by a hash of the session id. Tags are raw rows in `data/raw/tags/`; join them to the ledger on session_id.
 - First backfill: 18 sessions, 0 invalid. On the 2 audit pairs, kind and complexity agree but outcome does not: on one-word smoke sessions Bonsai says `abandoned` where Sonnet says `completed` or `blocked`.
