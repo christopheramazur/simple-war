@@ -55,6 +55,10 @@ const NO_INFO: Dictionary = {"layer": "site", "draw_order": 0, "priority": 0,
 ## hex view composes a hex from these (ground by draw_order, path strips,
 ## sites by layout_priority; GDD 03 §3.5 drawing fields).
 var feature_info: Dictionary = {}
+## Map layout points (OverworldRules.layout_at): plot -> {feature template
+## index: Vector2i}, from the place passes' `at`. A known site on a plot
+## with one is laid out there (HexLayout's `at`), as the map editor draws it.
+var layout_at: Dictionary = {}
 
 ## Battle terrain colours: feature ID -> Color, from the content's own
 ## `color` (GDD 03 §3.5; `feature_colors`). A feature not listed gets a
@@ -158,6 +162,8 @@ var _layout_src: Dictionary = {}
 var _info: Array = []
 var _info_names: PackedStringArray = PackedStringArray()
 var _info_src: Dictionary = {}
+## The layout_at the layouts were built from.
+var _at_src: Dictionary = {}
 ## Movers standing in their hex's lane: commander ID / detachment ID ->
 ## lane slot, and plot -> how many more than the lane holds ("+n"). Built
 ## in show_overworld.
@@ -690,9 +696,10 @@ func _info_of(tmpl: int) -> Dictionary:
 ## changed are laid out again (HexLayout.cache_key plus the drawn ground,
 ## paths and feature IDs).
 func _sync_layouts() -> void:
-	if _names != _info_names or not is_same(feature_info, _info_src):
+	if _names != _info_names or not is_same(feature_info, _info_src) or not is_same(layout_at, _at_src):
 		_info_names = _names
 		_info_src = feature_info
+		_at_src = layout_at
 		_info = []
 		for id in _names:
 			_info.append(feature_info.get(id, NO_INFO))
@@ -720,6 +727,7 @@ func _sync_layouts() -> void:
 		var sites := PackedInt32Array()
 		var site_in: Array = []
 		var key := PackedStringArray()
+		var at_of: Dictionary = layout_at.get(p, {})
 		for i in feats.size():
 			var tmpl := int(feats[i]["tmpl"])
 			var info := _info_of(tmpl)
@@ -734,7 +742,10 @@ func _sync_layouts() -> void:
 					key.append(",".join(Array(sides).map(func(v: int) -> String: return str(v))))
 				_:
 					sites.append(i)
-					site_in.append({"id": _names[tmpl] if tmpl >= 0 and tmpl < _names.size() else "", "priority": info["priority"]})
+					var site := {"id": _names[tmpl] if tmpl >= 0 and tmpl < _names.size() else "", "priority": info["priority"]}
+					if at_of.has(tmpl):
+						site["at"] = at_of[tmpl]
+					site_in.append(site)
 		var roads := HexLayout.road_sides(here_of[p], nb, feature_info)
 		var full := "%s#%d#%s" % [HexLayout.cache_key(site_in, roads), ground, "/".join(key)]
 		if _layouts.has(p) and _layouts[p]["key"] == full:

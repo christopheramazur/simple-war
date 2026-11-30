@@ -45,10 +45,11 @@ func _info() -> Dictionary:
 	return out
 
 
-func _view(zoom: float, obs: Dictionary = {}) -> ContextView:
+func _view(zoom: float, obs: Dictionary = {}, layout: Dictionary = {}) -> ContextView:
 	var v: ContextView = autofree(ContextView.new())
 	v.size = VIEW
 	v.feature_info = _info()
+	v.layout_at = layout
 	var ctx := ViewContexts.new(1)
 	ctx.camera_plot = THREE
 	ctx.zoom = zoom
@@ -115,6 +116,34 @@ func test_village_on_a_road_stands_off_it() -> void:
 		assert_eq(v.feature_at(at), 62, "zoom %s: the village where HexLayout put it" % z)
 		assert_eq(v.feature_at(_at(ROADED, z)), -1, "zoom %s: the road through the centre is not a site" % z)
 		assert_true(at.distance_to(_at(ROADED, z)) > 0.25 * ContextView.HEX_SIZE * z, "offset off the road")
+
+
+## Map layout points (sw-63wt.14): a known site with an `at` on its plot is
+## drawn there, as the map editor draws it; a site without one keeps its slot.
+func test_layout_point_places_a_known_site() -> void:
+	var z := ViewContexts.ZOOM_DEFAULT
+	var at := Vector2i(-400, 150)
+	var pinned := {THREE: {2: at}}  # tmpl 2 = hex_village
+	var v := _view(z, {}, pinned)
+	var s := ContextView.HEX_SIZE * z / 1000.0
+	assert_eq(v.feature_at(_at(THREE, z) + Vector2(at) * s), 52, "the village at its layout point")
+	# Input order is mine, village, depot: the village is point 1.
+	var lay: Dictionary = v._layouts[THREE]["lay"]
+	assert_eq(lay["points"][1], Vector2i(at), "HexLayout takes the point as given")
+	assert_eq(v.feature_at(_at(THREE, z) + Vector2(lay["points"][0]) * s), 51, "the mine keeps its slot and stays a site")
+
+
+func test_layout_point_change_lays_the_hex_out_again() -> void:
+	var z := ViewContexts.ZOOM_DEFAULT
+	var obs := {"width": W, "height": H, "plots": _plots()}
+	var v := _view(z, obs)
+	var before: Vector2i = v._layouts[THREE]["lay"]["points"][1]
+	v.layout_at = {THREE: {2: Vector2i(-400, 150)}}
+	var ctx := ViewContexts.new(1)
+	ctx.camera_plot = THREE
+	v.show_overworld(obs, PackedStringArray(NAMES), ctx)
+	assert_eq(v._layouts[THREE]["lay"]["points"][1], Vector2i(-400, 150), "the new point is used")
+	assert_ne(before, Vector2i(-400, 150))
 
 
 func test_off_view_and_unknown() -> void:
