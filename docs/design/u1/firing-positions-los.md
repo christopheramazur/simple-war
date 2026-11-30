@@ -358,6 +358,38 @@ queued), and a moving unit under the nearest policy reuses the scan it already m
 now a small part; in_reach's call count is the cost) and an exact per-squad spread bound to skip unit pairs. Each
 needs a new per-tick column whose staleness must be checked, so they are a follow-up rather than this step.
 
+### 4.5 Movement and the small systems (sw-ac9w)
+
+Exact cuts of per-unit GDScript work; the state hashes at 40, 80 and 160 squads are unchanged
+(`tests/sim/test_combat_scale.gd`), and the full GUT suite passes. Measured with `los_scale.gd` (one battle,
+300 ticks, median of 3) and with a per-system profiler at 160 squads (`SystemRunner.profiling`, plus a
+subclass timing each part of MovementSystem, EffectSystem and PoolsSystem):
+
+| Squads | Before (ms/t) | After | Movement (rest) | Other systems | State hash |
+|---|---|---|---|---|---|
+| 40 | 6.48 (§4.2) | 6.00 | 2.53 → 2.13 | 1.65 → 1.38 | `e754483009ec` |
+| 80 | 14.42 (§4.2) | 13.08 | 5.43 → 4.53 | 3.39 → 2.82 | `507136199482` |
+| 160 | 31.68 (§4.2) | 25.86 | 10.71 → 9.06 | 7.18 → 5.85 | `632f2ba099ce` |
+
+The "before" column is §4.2's; the "before" of the split is one run at the start of sw-ac9w (160 squads: total 28.11,
+movement 10.14, other 7.12), so the 160-squad split is within about 10% noise. The profiler at 160 squads, before and
+after: total 27.8 → 25.6 ms/t; `_move_units` 5.3 → 4.2; centroids (three runs a tick) 1.39 → 1.11; effects'
+`_push_maxima` 1.75 → 1.07; pools 2.08 → 1.74. The anchors (2.2) and route planning (2.05) did not change.
+
+What changed: `_move_units` reads each column and rule once, and looks up a unit's feature once (its top speed and
+its impassable test use the same cell); `Centroids.update` groups unit rows in one flat array sliced per squad
+(appending to a per-squad array the dictionary also held copied it on every unit); `EffectSystem._push_maxima` skips
+the stat lookup for a unit or squad with no modifier on that stat (`Stats.unit`, `Stats.squad` return their base then
+anyway); `PoolsSystem._drift` reads a pool's capacity once.
+
+What is left, measured at 160 squads: route planning 2.05 ms per tick, of which `next_waypoint` 1.4 (0.56 calls a
+tick; a cache miss plans through the gate graph, about 2.5 ms each); the anchor loop 2.2 (the units of each walking
+squad are read twice, once for speed and once for coherency, each through `_unit_max_speed`); units 4.2 (`atan2`
+about 1.7 µs per moving unit, `length` and `feature_at` about 0.5 µs each, function calls about 0.1–0.2 µs each);
+pools 1.7 (a dynamic property lookup per pool per squad); `_rebuild` 0.56 (new `StatModifier`s every tick while
+modifiers exist). A cached route-plan cost and a float pre-check that skips `atan2` need their own staleness or
+exactness argument, so they are follow-ups.
+
 ## 5. Alternatives measured
 
 All on the recorded queries of the 40-, 80- and 160-squad battles (§4.1), µs per query that needs a walk (best of 3):
@@ -430,7 +462,7 @@ long for positions, `los_scale.gd --quality` measures it.
 - **sw-l87e** (P3): combat per-unit and target-choice cost, 10.8 ms per tick at 160 squads: `pick_target`'s loop over
   every squad, `in_reach`'s unit pairs, `point_shot` rebuilding the target list per moving unit, two picks per
   moving unit.
-- **sw-ac9w** (P3): movement and small-system per-unit cost, 10.7 + 7.2 ms per tick at 160 squads.
+- **sw-ac9w** (P3): movement and small-system per-unit cost, 10.7 + 7.2 ms per tick at 160 squads. Part done (§4.5): 10.1 + 7.1 → 9.1 + 5.9 ms; the rest is listed there.
 - **sw-bwnd** (P4): step concurrent battles on worker threads; they share nothing, so k battles could cost one
   battle's wall time on k cores.
 
