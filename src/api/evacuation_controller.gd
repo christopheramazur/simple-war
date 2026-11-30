@@ -64,7 +64,8 @@ func orders(obs: Dictionary) -> Array:
 			out.append({"squad": s["id"], "type": "attack_move", "x": to["x"], "y": to["y"]})
 			continue
 		out.append({"squad": s["id"], "type": "move", "x": target["x"], "y": target["y"], "run": true})
-	return out
+	# Squads sent to one hangar walk as one order cluster (sw-txnj.19).
+	return BattleOrders.share_clusters(out)
 
 
 ## No reactions: the profile keeps its plan.

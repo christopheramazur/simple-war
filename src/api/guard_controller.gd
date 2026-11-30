@@ -42,7 +42,8 @@ static func orders(obs: Dictionary, rules: BattleRules, player: int) -> Array:
 				out.append({"squad": s["id"], "type": "attack_move", "x": zone["x"], "y": zone["y"]})
 		else:
 			out.append({"squad": s["id"], "type": "attack", "target": best["id"]})
-	return out
+	# Hunters that head for one zone walk as one order cluster (sw-txnj.19).
+	return BattleOrders.share_clusters(out)
 
 
 static func _nearest_zone(obs: Dictionary, s: Dictionary, player: int) -> Dictionary:

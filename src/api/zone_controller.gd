@@ -66,7 +66,8 @@ func orders(obs: Dictionary) -> Array:
 	moves.sort_custom(_claims_before)
 	for m: Dictionary in moves:
 		out.append(m["order"])
-	return out
+	# Squads that fight for one zone walk as one order cluster (sw-txnj.19).
+	return BattleOrders.share_clusters(out)
 
 
 ## Nearer squads first. Equal distances go to the squad further toward the

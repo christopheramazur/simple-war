@@ -140,7 +140,8 @@ func orders(obs: Dictionary) -> Array:
 			if s[0] > best[0]:
 				best = s
 		out.append(best[1])
-	return out
+	# Squads that pick one point walk as one order cluster (sw-txnj.19).
+	return BattleOrders.share_clusters(out)
 
 
 ## Gain per distance: nearer targets count more.

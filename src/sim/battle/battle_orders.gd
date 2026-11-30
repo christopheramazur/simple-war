@@ -73,6 +73,28 @@ static func _form_cluster(state: BattleState, rows: PackedInt64Array) -> void:
 	sq.put_column(&"cluster", col)
 
 
+## AI controllers (sw-txnj.19): every group of two or more move or attack-move
+## orders in one list that send their squads to the same point with the same
+## type and run flag gets one shared "cluster" key (1, 2, ... in order of first
+## appearance), so the group walks as an order cluster (sw-txnj.14) instead of
+## racing. Orders are changed in place; singletons get no key. Returns `orders`.
+static func share_clusters(orders: Array) -> Array:
+	var groups := {}
+	for o: Dictionary in orders:
+		if o.get("type", "") in ["move", "attack_move"]:
+			var k := "%s|%s|%s|%s" % [o["type"], o["x"], o["y"], bool(o.get("run", false))]
+			groups[k] = groups.get(k, []) + [o]
+	var key := 0
+	for k: String in groups:
+		var members: Array = groups[k]
+		if members.size() < 2:
+			continue
+		key += 1
+		for o: Dictionary in members:
+			o["cluster"] = key
+	return orders
+
+
 ## Squad footprints (GDD 02 §2.14, sw-txnj.13). The squads in `moved` have
 ## just been given their points. A point that another friendly squad is
 ## already walking to (within half a footprint) moves to the nearest free
