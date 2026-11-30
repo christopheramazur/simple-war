@@ -91,3 +91,51 @@ def test_command_line(tmp_path: Path):
     assert cmd[:6] == ["g.exe", "--headless", "--path", str(tmp_path), "-s", sim.RUNNER]
     assert cmd[cmd.index("--variant") + 1] == str(tmp_path / "data/sim/variants/fast.json")
     assert cmd[cmd.index("--seed") + 1] == "3"
+
+
+def test_launch_failure_names_godot_error_and_is_detected(tmp_path: Path, monkeypatch):
+    """Godot exits before the runner writes anything (a parse error): every run says why, and the batch counts as a launch failure."""
+    monkeypatch.setenv("HX_DATA_DIR", str(tmp_path))
+
+    def fake(cmd, **kw):
+        return subprocess.CompletedProcess(cmd, 1, "Godot Engine v4.7.2\n", "ERROR: Parse Error: Identifier not declared\n")
+    monkeypatch.setattr(sim.subprocess, "run", fake)
+    jobs = sim.matrix("b10", ["duel"], {"baseline": ""}, [1, 2])
+    reports, _ = sim.launch(Path("godot.exe"), tmp_path, jobs, 2, 5)
+    assert sim.launch_failed(reports)
+    assert reports[0]["run"]["error"] == "the runner wrote no report: ERROR: Parse Error: Identifier not declared"
+
+
+def test_a_batch_with_some_reports_is_not_a_launch_failure(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("HX_DATA_DIR", str(tmp_path))
+    _fake_godot(monkeypatch, {2: "silent"})
+    jobs = sim.matrix("b11", ["duel"], {"baseline": ""}, [1, 2])
+    reports, _ = sim.launch(Path("godot.exe"), tmp_path, jobs, 2, 5)
+    assert not sim.launch_failed(reports)
+    assert not sim.launch_failed([])
+
+
+def test_sim_run_stores_nothing_when_godot_never_ran_the_runner(tmp_path: Path, monkeypatch):
+    import argparse
+    from hx import godot, paths
+    from hx.commands import godot as godot_cmd
+    from hx.commands import sim as sim_cmd
+    from hx.output import FAIL
+    monkeypatch.setenv("HX_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(paths, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(godot, "binaries", lambda root: {"console": tmp_path / "godot.exe"})
+    monkeypatch.setattr(godot, "class_cache_stale", lambda root: ["a.gd (src/a.gd) not in the class cache"])
+    imports = []
+
+    def fake_run(exe, root, args, timeout, headless=True):
+        imports.append(args)
+        return 0, []
+    monkeypatch.setattr(godot_cmd, "_run", fake_run)
+    monkeypatch.setattr(sim, "launch", lambda exe, root, jobs, parallel, timeout, **kw: (
+        [sim.failed(j, sim.NO_REPORT) for j in jobs], 0.1))
+    args = argparse.Namespace(variant=None, scenarios=["duel"], seeds="2", jobs=2, timeout=5)
+    r = sim_cmd._run(args)
+    assert imports == [["--import"]], "a stale class cache is imported before the runs"
+    assert r.data["class_cache"].endswith("imported first")
+    assert [c.status for c in r.checks] == [FAIL]
+    assert not (tmp_path / "data" / "sim.duckdb").exists(), "a failed launch leaves no batch behind"
