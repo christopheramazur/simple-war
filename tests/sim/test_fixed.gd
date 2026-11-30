@@ -58,6 +58,11 @@ func test_sqrt_and_length() -> void:
 	assert_eq(Fixed.isqrt(0), 0)
 	assert_eq(Fixed.isqrt(15), 3)
 	assert_eq(Fixed.isqrt(16), 4)
+	# sw-1515: the sim's hashes depend on isqrt(2) == 2; the rest are floor roots.
+	assert_eq(Fixed.isqrt(2), 2)
+	assert_eq(Fixed.isqrt(3), 1)
+	assert_eq(Fixed.isqrt(1 << 40), 1 << 20)
+	assert_eq(Fixed.isqrt((1 << 20) * (1 << 20) - 1), (1 << 20) - 1)
 	assert_eq(Fixed.isqrt_round(20), 4)
 	assert_eq(Fixed.isqrt_round(21), 5)
 	assert_eq(Fixed.fsqrt(4 * ONE), 2 * ONE)
