@@ -22,6 +22,7 @@ Scope (Q7/Q17): a thin slice of every goal first, then back to game work; the ha
 | Entry point | One CLI: `hx <verb>`. Compact output by default, `--json` on every verb. | Q12, Q40 |
 | Host | Windows-native. Agents use Git Bash. WSL/Docker only for sandboxes (L5 bench) and optional services (Phoenix). | Q27, Q32 |
 | Tests | pytest for `hx` (importers, budgets, adapter contracts); runs before every auto-merge. | Q41 |
+| Worktrees | State, telemetry and sim results (`sim.duckdb`, runs) stay in the main checkout's `harness/data/` from any worktree, so one store is comparable across batches. A worktree uses the main checkout's Godot exes and imports its own stale class cache before a run. A batch where Godot wrote no report for any run is not stored. Per-worktree stores would fragment `sim report`/fitness. Override: `HX_DATA_DIR`. | sw-mcu6 |
 
 ## 2. Telemetry
 - **Ledger (Q11):** append-only DuckDB at `harness/data/ledger.duckdb`, plus raw source copies in `harness/data/raw/` (gitignored). Importers are re-runnable; the schema can evolve.

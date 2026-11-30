@@ -433,13 +433,19 @@ static func slot_point(state: BattleState, urow: int, srow: int) -> PackedInt64A
 	var r := state.rules
 	var sq := state.squads
 	var st := sq.tmpl[srow]
-	var members := sq.form_size[srow]
-	if members <= 0:
-		members = r.sq_members[st].size()
+	var members := _slot_members(state, srow)
 	var off := Formation.offset(r.sq_shape[st], state.units.slot[urow], members, r.sq_spacing[st], sq.facing[srow])
 	return PackedInt64Array([
 		Fixed.clamp_fixed(sq.ax[srow] + off[0], 0, Fixed.from_int(r.width) - 1),
 		Fixed.clamp_fixed(sq.ay[srow] + off[1], 0, Fixed.from_int(r.height) - 1)])
+
+
+## The member count a squad's slots are laid out for (sw-uyv).
+static func _slot_members(state: BattleState, srow: int) -> int:
+	var members := state.squads.form_size[srow]
+	if members <= 0:
+		members = state.rules.sq_members[state.squads.tmpl[srow]].size()
+	return members
 
 
 ## Pace of the slowest living member at the anchor's terrain.
@@ -486,6 +492,31 @@ func _move_units(state: BattleState) -> void:
 	var frames := {}
 	for side: Dictionary in r.sides:
 		frames[int(side["player"])] = Fixed.ANGLE_HALF if int(side["facing"]) == Fixed.ANGLE_HALF else 0
+	# Each squad's slot layout (sw-1515), taken once a tick rather than once per
+	# unit: formation, spacing, member count and facing's cosine and sine.
+	var n_sq := sq.count()
+	var shape := PackedInt64Array()
+	var spacing := PackedInt64Array()
+	var members := PackedInt64Array()
+	var cos_f := PackedInt64Array()
+	var sin_f := PackedInt64Array()
+	var radius := PackedInt64Array()
+	shape.resize(n_sq)
+	spacing.resize(n_sq)
+	members.resize(n_sq)
+	cos_f.resize(n_sq)
+	sin_f.resize(n_sq)
+	radius.resize(n_sq)
+	for srow in n_sq:
+		if not sq.is_active(srow):
+			continue
+		var st := sq.tmpl[srow]
+		radius[srow] = coherency_m(state, srow)
+		shape[srow] = r.sq_shape[st]
+		spacing[srow] = r.sq_spacing[st]
+		members[srow] = _slot_members(state, srow)
+		cos_f[srow] = Fixed.fcos(sq.facing[srow])
+		sin_f[srow] = Fixed.fsin(sq.facing[srow])
 	for row in u.count():
 		moving[row] = 0
 		var srow := sq.row_of(u.squad[row])
@@ -498,12 +529,12 @@ func _move_units(state: BattleState) -> void:
 			gx = u.fx[row]
 			gy = u.fy[row]
 		else:
-			var slot := slot_point(state, row, srow)
-			gx = slot[0]
-			gy = slot[1]
+			var slot := u.slot[row]
+			gx = Fixed.clamp_fixed(sq.ax[srow] + Formation.world_x(shape[srow], slot, members[srow], spacing[srow], cos_f[srow], sin_f[srow]), 0, max_x)
+			gy = Fixed.clamp_fixed(sq.ay[srow] + Formation.world_y(shape[srow], slot, members[srow], spacing[srow], cos_f[srow], sin_f[srow]), 0, max_y)
 		# sw-txnj.4: a unit more than its coherency radius from the anchor
 		# heads straight for the anchor until it is back inside.
-		var straggling := Fixed.length(x[row] - sq.ax[srow], y[row] - sq.ay[srow]) > coherency_m(state, srow)
+		var straggling := Fixed.length(x[row] - sq.ax[srow], y[row] - sq.ay[srow]) > radius[srow]
 		if straggling:
 			gx = Fixed.clamp_fixed(sq.ax[srow], 0, max_x)
 			gy = Fixed.clamp_fixed(sq.ay[srow], 0, max_y)

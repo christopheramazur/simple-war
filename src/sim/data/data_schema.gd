@@ -285,7 +285,9 @@ const OBJECTS: Dictionary = {
 	## col,row. line: col,row to to_col,to_row. scatter: `count` plots picked
 	## with the map's seed inside the optional rect, skipping plots holding an
 	## `avoid` feature and keeping `spacing` hexes between picks. `owner`
-	## pre-assigns a controllable feature to a player.
+	## pre-assigns a controllable feature to a player. `at` (place only) is
+	## the layout point of the object in its hex, [x, y] in thousandths of the
+	## hex circumradius, inside the hex (a drawing override, GDD 03 §3.5).
 	"map_pass": {
 		"op": {"type": "string", "required": true, "enum": MAP_PASSES},
 		"feature": {"type": "ref:hex_feature", "required": true},
@@ -298,6 +300,7 @@ const OBJECTS: Dictionary = {
 		"count": {"type": "int", "min": 1},
 		"spacing": {"type": "int", "min": 0},
 		"avoid": {"type": "list:ref:hex_feature"},
+		"at": {"type": "list:int"},
 		"owner": {"type": "int", "min": 0},
 	},
 	# --- effect language (GDD 02 §2.13, 03 §3.4) ---

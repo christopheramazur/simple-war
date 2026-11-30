@@ -7,15 +7,24 @@ extends RefCounted
 ## - `fills`: the features every hex starts with (the `fill` passes).
 ## - `ground`: one painted feature per hex on top of that, or -1 (the `rect`
 ##   and `line` passes load into it, a line as the hexes it covers).
+## - `paths`: a second painted layer, for features whose layer is `path`
+##   (a road over forest). Painting a path on an impassable hex (a lake) is
+##   refused; painting an impassable feature clears the path on its hex.
 ## - `objects`: the `place` passes, and any owned rect or line hex: a feature
-##   on a hex, with an owner.
+##   on a hex, with an owner, and optionally `at`, its layout point in the hex
+##   (Hex.point_in_hex; drawing only, see OverworldRules.layout_at).
 ## - `starts`: each player's starting commanders.
-## Saved as fills, then painted ground as merged rectangles, then objects,
-## then any pass the editor can't edit (a `scatter`) kept as written, then
-## starts. On a `mirror` map the author makes one half: `partner` is the hex
-## the generator repeats a thing on, with players 1 and 2 swapped.
+## Saved as fills, then painted ground as merged rectangles, then painted
+## paths as merged rectangles, then objects, then any pass the editor can't
+## edit (a `scatter`) kept as written, then starts. On a `mirror` map the
+## author makes one half: `partner` is the hex the generator repeats a thing
+## on, with players 1 and 2 swapped, and a layout point is turned half way
+## round (`partner_point`).
 
 const UNDO_MAX := 64
+## Passed as a feature to paint, rect, line or fill: -1 clears the hex's
+## ground, CLEAR_PATH its path (the painter erases the layer it paints).
+const CLEAR_PATH := -2
 
 var id: String = ""
 var name: String = ""
@@ -26,7 +35,10 @@ var features: PackedStringArray = PackedStringArray()
 var fills: PackedStringArray = PackedStringArray()
 ## Indices into `features`, per hex (row * width + col); -1 is nothing.
 var ground: PackedInt32Array = PackedInt32Array()
-## [{"feature": String, "col", "row", "owner"}] in file order.
+## The path layer, the same indexing as `ground`.
+var paths: PackedInt32Array = PackedInt32Array()
+## [{"feature": String, "col", "row", "owner", "at" (Vector2i, optional)}]
+## in file order.
 var objects: Array[Dictionary] = []
 ## [{"player", "commander", "col", "row"}] in file order.
 var starts: Array[Dictionary] = []
@@ -74,11 +86,22 @@ static func open(t: TemplateTable, def: Dictionary) -> OverworldCanvas:
 					if plot >= 0:
 						overlap = c._load_ground(plot % c.width, plot / c.width, f, p) or overlap
 			"place":
-				c.objects.append({"feature": str(p["feature"]), "col": int(p["col"]), "row": int(p["row"]), "owner": int(p.get("owner", 0))})
+				var o := {"feature": str(p["feature"]), "col": int(p["col"]), "row": int(p["row"]), "owner": int(p.get("owner", 0))}
+				if p.has("at"):
+					var pt: Variant = Hex.point_from(p["at"])
+					if pt == null:
+						c.notes.append("A layout point outside its hex is dropped (%s at %d, %d)." % [o["feature"], o["col"], o["row"]])
+					else:
+						o["at"] = pt
+				c.objects.append(o)
 			_:
 				c._extra.append(p.duplicate(true))
 	if overlap:
 		c.notes.append("Some rect or line passes overlap; the editor keeps the last feature painted on a hex.")
+	for i in c.ground.size():
+		if c.paths[i] >= 0 and c._impassable(c.ground[i]):
+			c.notes.append("A road over an impassable hex is kept as written (the editor won't paint one).")
+			break
 	if not c._extra.is_empty():
 		c.notes.append("Scatter passes are kept as written and saved after the painted hexes.")
 	for s: Dictionary in v.get("starts", []):
@@ -153,16 +176,63 @@ func ground_at(col: int, row: int) -> int:
 	return ground[row * width + col] if in_bounds(col, row) else -1
 
 
+## The path feature painted on a hex, or -1.
+func path_at(col: int, row: int) -> int:
+	return paths[row * width + col] if in_bounds(col, row) else -1
+
+
+## Whether feature f is a path (its layer is `path`), so it paints the path
+## layer rather than the ground.
+func is_path(f: int) -> bool:
+	return f >= 0 and _t != null and str(_t.values_of(features[f]).get("layer", "ground")) == "path"
+
+
+## Why feature f can't be painted on a hex, or "" if it can: a path needs
+## passable ground under it.
+func refusal(col: int, row: int, f: int) -> String:
+	if is_path(f) and in_bounds(col, row) and _impassable(ground[row * width + col]):
+		return "a %s can't cross %s" % [features[f], features[ground[row * width + col]]]
+	return ""
+
+
 ## Every feature a hex shows, in drawing order: its fills, its painted
-## feature, then the objects on it.
+## feature, its path, then the objects on it.
 func features_at(col: int, row: int) -> PackedStringArray:
 	var out := PackedStringArray(fills)
 	var g := ground_at(col, row)
 	if g >= 0:
 		out.append(features[g])
+	var pa := path_at(col, row)
+	if pa >= 0:
+		out.append(features[pa])
 	for o in objects:
 		if o["col"] == col and o["row"] == row:
 			out.append(o["feature"])
+	return out
+
+
+## The neighbour hexes that a hex's painted feature joins: the same feature,
+## or one its `connects` lists (a road or wall piece draws toward them).
+## Drawing only, like ConnectShape. Empty if the feature has no `connects`.
+func joined_neighbours(col: int, row: int) -> Array[Vector2i]:
+	return _joined(ground, col, row, false)
+
+
+## The same for the path layer: the road hexes beside this one that it joins
+## (roads always join roads, with or without `connects`).
+func joined_path_neighbours(col: int, row: int) -> Array[Vector2i]:
+	return _joined(paths, col, row, true)
+
+
+## The sides (0..5, Hex.DIRS order) on which a hex's path joins a neighbour.
+func path_sides(col: int, row: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var here := Hex.axial_of(Hex.plot(col, row, width), width)
+	for n in joined_path_neighbours(col, row):
+		var k := Hex.DIRS.find(Hex.axial_of(Hex.plot(n.x, n.y, width), width) - here)
+		if k >= 0:
+			out.append(k)
+	out.sort()
 	return out
 
 
@@ -177,8 +247,8 @@ func begin() -> void:
 	_redo.clear()
 
 
-## Paints a feature (-1 clears the hex) on a hex and every hex within
-## `radius` of it. On a mirror map the view paints the `partner` too.
+## Paints a feature on a hex and every hex within `radius` of it (-1 clears
+## the hex's ground, CLEAR_PATH its path). On a mirror map the view paints the `partner` too.
 func paint(col: int, row: int, feature: int, radius: int = 0) -> void:
 	if not in_bounds(col, row):
 		return
@@ -204,19 +274,27 @@ func line(col0: int, row0: int, col1: int, row1: int, feature: int) -> void:
 	_changed()
 
 
-## Fills the hexes joined to this one that hold the same painted feature.
+## Fills the hexes joined to this one that hold the same painted feature (in
+## the ground or the path layer, as the feature's layer says).
 func fill(col: int, row: int, feature: int) -> void:
 	if not in_bounds(col, row):
 		return
-	var old := ground_at(col, row)
+	var on_path := feature == CLEAR_PATH or is_path(feature)
+	var old := path_at(col, row) if on_path else ground_at(col, row)
 	if old == feature:
 		return
+	var seen := PackedByteArray()
+	seen.resize(width * height)
 	var todo: Array[int] = [Hex.plot(col, row, width)]
 	while not todo.is_empty():
 		var p: int = todo.pop_back()
-		if ground[p] != old:
+		if seen[p] != 0:
 			continue
-		ground[p] = feature
+		seen[p] = 1
+		var now := paths[p] if on_path else ground[p]
+		if now != old or (on_path and not refusal(p % width, p / width, feature).is_empty()):
+			continue
+		_put(p % width, p / width, feature)
 		for n in Hex.neighbours(p, width, height):
 			todo.append(n)
 	_changed()
@@ -225,12 +303,8 @@ func fill(col: int, row: int, feature: int) -> void:
 ## Changes the map's size, keeping the top-left corner. Objects and starts
 ## that fall off it are dropped.
 func resize(w: int, h: int) -> void:
-	var g := PackedInt32Array()
-	g.resize(w * h)
-	g.fill(-1)
-	for row in mini(h, height):
-		for col in mini(w, width):
-			g[row * w + col] = ground[row * width + col]
+	var g := _resized(ground, w, h)
+	paths = _resized(paths, w, h)
 	width = w
 	height = h
 	ground = g
@@ -272,6 +346,8 @@ func set_owner(index: int, owner: int) -> void:
 	_changed()
 
 
+## Moves an object to another hex. Its layout point is hex-relative, so a
+## move drops it (the object takes its layout slot again).
 func move_object(index: int, col: int, row: int) -> String:
 	if not in_bounds(col, row):
 		return "off the map"
@@ -280,8 +356,32 @@ func move_object(index: int, col: int, row: int) -> String:
 		return "that hex already has one"
 	objects[index]["col"] = col
 	objects[index]["row"] = row
+	objects[index].erase("at")
 	_changed()
 	return ""
+
+
+## Sets an object's layout point in its hex. Returns why not, or "".
+func set_at(index: int, pt: Vector2i) -> String:
+	if not Hex.point_in_hex(pt):
+		return "outside the hex"
+	objects[index]["at"] = pt
+	_changed()
+	return ""
+
+
+## Drops an object's layout point, so it stands in its layout slot again.
+func clear_at(index: int) -> void:
+	if objects[index].has("at"):
+		objects[index].erase("at")
+		_changed()
+
+
+## The half turn of a layout point: where the partner hex's object stands.
+## The rotation is point-symmetric, so the point is negated (test_overworld_canvas
+## checks this against the skirmish mirror map's hex centres).
+func partner_point(pt: Vector2i) -> Vector2i:
+	return -pt
 
 
 func remove_object(index: int) -> void:
@@ -335,7 +435,10 @@ func ghosts() -> Dictionary:
 		return out
 	for o in objects:
 		var p := partner(o["col"], o["row"])
-		out["objects"].append({"feature": o["feature"], "col": p.x, "row": p.y, "owner": OverworldRules.mirror_player(o["owner"])})
+		var g := {"feature": o["feature"], "col": p.x, "row": p.y, "owner": OverworldRules.mirror_player(o["owner"])}
+		if o.has("at"):
+			g["at"] = partner_point(o["at"])
+		out["objects"].append(g)
 	for s in starts:
 		var p := partner(s["col"], s["row"])
 		out["starts"].append({"player": OverworldRules.mirror_player(s["player"]), "commander": s["commander"], "col": p.x, "row": p.y})
@@ -369,35 +472,20 @@ func redo() -> void:
 # --- saving ------------------------------------------------------------------
 
 ## The map's pass list: fills, painted hexes merged into rectangles in row
-## order, objects, then the passes the editor keeps as written.
+## order, painted paths the same way, objects, then the passes the editor
+## keeps as written.
 func passes() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for f in fills:
 		out.append({"op": "fill", "feature": f})
-	var done := PackedByteArray()
-	done.resize(width * height)
-	for row in height:
-		var col := 0
-		while col < width:
-			var g := ground[row * width + col]
-			if g < 0 or done[row * width + col] != 0:
-				col += 1
-				continue
-			var run := 1
-			while col + run < width and ground[row * width + col + run] == g and done[row * width + col + run] == 0:
-				run += 1
-			var rows := 1
-			while row + rows < height and _same_run(done, col, row + rows, run, g):
-				rows += 1
-			for r in rows:
-				for k in run:
-					done[(row + r) * width + col + k] = 1
-			out.append({"op": "rect", "feature": features[g], "col": col, "row": row, "w": run, "h": rows})
-			col += run
+	_rect_passes(ground, out)
+	_rect_passes(paths, out)
 	for o in objects:
 		var p := {"op": "place", "feature": o["feature"], "col": o["col"], "row": o["row"]}
 		if o["owner"] != 0:
 			p["owner"] = o["owner"]
+		if o.has("at"):
+			p["at"] = [o["at"].x, o["at"].y]
 		out.append(p)
 	out.append_array(_extra)
 	return out
@@ -442,10 +530,14 @@ func _clear() -> void:
 	ground = PackedInt32Array()
 	ground.resize(width * height)
 	ground.fill(-1)
+	paths = PackedInt32Array()
+	paths.resize(width * height)
+	paths.fill(-1)
 
 
 ## Loads one hex of a rect or line pass. An owned pass becomes an object so
-## the owner survives. Returns whether it overwrote a different feature.
+## the owner survives. A path goes to the path layer and leaves the ground
+## alone. Returns whether it overwrote a different ground feature.
 func _load_ground(col: int, row: int, f: int, p: Dictionary) -> bool:
 	if not in_bounds(col, row):
 		return false
@@ -453,23 +545,99 @@ func _load_ground(col: int, row: int, f: int, p: Dictionary) -> bool:
 		objects.append({"feature": str(p["feature"]), "col": col, "row": row, "owner": int(p["owner"])})
 		return false
 	var i := row * width + col
+	if is_path(f):
+		paths[i] = f
+		return false
 	var was := ground[i] >= 0 and ground[i] != f
 	ground[i] = f
 	return was
 
 
+## Paints one hex: a path needs passable ground (refused otherwise, see
+## refusal); an impassable feature replaces the hex's path (a lake covers a
+## road); -1 clears the ground and CLEAR_PATH the path.
 func _put(col: int, row: int, feature: int) -> void:
-	if in_bounds(col, row):
-		ground[row * width + col] = feature
+	if not in_bounds(col, row):
+		return
+	var i := row * width + col
+	if feature == CLEAR_PATH:
+		paths[i] = -1
+	elif feature < 0:
+		ground[i] = -1
+	elif is_path(feature):
+		if refusal(col, row, feature).is_empty():
+			paths[i] = feature
+	else:
+		ground[i] = feature
+		if _impassable(feature):
+			paths[i] = -1
+
+
+func _impassable(f: int) -> bool:
+	return f >= 0 and _t != null and bool(_t.values_of(features[f]).get("impassable", false))
+
+
+func _joined(grid: PackedInt32Array, col: int, row: int, path: bool) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if not in_bounds(col, row):
+		return out
+	var g := grid[row * width + col]
+	if g < 0 or _t == null:
+		return out
+	var fid := features[g]
+	var v := _t.values_of(fid)
+	if not v.has("connects") and not path:
+		return out
+	var links: Array = v.get("connects", [])
+	for n in Hex.neighbours(Hex.plot(col, row, width), width, height):
+		var other := grid[n]
+		if other >= 0 and (features[other] == fid or links.has(features[other])):
+			out.append(Vector2i(int(n) % width, int(n) / width))
+	return out
+
+
+func _resized(grid: PackedInt32Array, w: int, h: int) -> PackedInt32Array:
+	var g := PackedInt32Array()
+	g.resize(w * h)
+	g.fill(-1)
+	for row in mini(h, height):
+		for col in mini(w, width):
+			g[row * w + col] = grid[row * width + col]
+	return g
+
+
+## The passes that paint one layer: its hexes merged into rectangles, row by
+## row, each rectangle a run of one feature grown downward.
+func _rect_passes(grid: PackedInt32Array, out: Array[Dictionary]) -> void:
+	var done := PackedByteArray()
+	done.resize(width * height)
+	for row in height:
+		var col := 0
+		while col < width:
+			var g := grid[row * width + col]
+			if g < 0 or done[row * width + col] != 0:
+				col += 1
+				continue
+			var run := 1
+			while col + run < width and grid[row * width + col + run] == g and done[row * width + col + run] == 0:
+				run += 1
+			var rows := 1
+			while row + rows < height and _same_run(grid, done, col, row + rows, run, g):
+				rows += 1
+			for r in rows:
+				for k in run:
+					done[(row + r) * width + col + k] = 1
+			out.append({"op": "rect", "feature": features[g], "col": col, "row": row, "w": run, "h": rows})
+			col += run
 
 
 ## Whether row `row` holds exactly this run at `col` (no wider, nothing
 ## already written), so a rectangle can grow down over it.
-func _same_run(done: PackedByteArray, col: int, row: int, run: int, g: int) -> bool:
+func _same_run(grid: PackedInt32Array, done: PackedByteArray, col: int, row: int, run: int, g: int) -> bool:
 	for k in run:
-		if ground[row * width + col + k] != g or done[row * width + col + k] != 0:
+		if grid[row * width + col + k] != g or done[row * width + col + k] != 0:
 			return false
-	if col + run < width and ground[row * width + col + run] == g and done[row * width + col + run] == 0:
+	if col + run < width and grid[row * width + col + run] == g and done[row * width + col + run] == 0:
 		return false
 	return true
 
@@ -480,12 +648,13 @@ func _changed() -> void:
 
 
 func _snapshot() -> Dictionary:
-	return {"ground": ground.duplicate(), "objects": objects.duplicate(true), "starts": starts.duplicate(true), "w": width, "h": height,
+	return {"ground": ground.duplicate(), "paths": paths.duplicate(), "objects": objects.duplicate(true), "starts": starts.duplicate(true), "w": width, "h": height,
 		"name": name, "mirror": mirror, "values": (_def.get("values", {}) as Dictionary).duplicate(true)}
 
 
 func _restore(s: Dictionary) -> void:
 	ground = s["ground"]
+	paths = s["paths"]
 	objects.assign(s["objects"])
 	starts.assign(s["starts"])
 	width = s["w"]

@@ -13,7 +13,7 @@
 				{"player": 1, "facing": 0, "deploy": {"x": 5, "y": 15, "w": 25, "h": 70},
 					"squads": ["rifle_squad", "rifle_squad", "heavy_weapons_team", "marksman_team", "scout_team"]},
 				{"player": 2, "facing": 32768, "deploy": {"x": 170, "y": 15, "w": 25, "h": 70},
-					"squads": ["rifle_squad", "rifle_squad", "heavy_weapons_team", "marksman_team", "scout_team"]}
+					"squads": ["scout_team", "marksman_team", "heavy_weapons_team", "rifle_squad", "rifle_squad"]}
 			],
 			"victory": {"turn_limit": 10, "primary": "influence", "score_target": 10, "annihilation": true, "withdrawal": true},
 			"end_hooks": {"loser": "scatter"}}},

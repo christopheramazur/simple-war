@@ -142,6 +142,20 @@ def test_unreachable_api_is_api_down(env, monkeypatch):
     assert ap.run_claude(C, "p", env, env / "log.jsonl", lambda: False)["end"] == ap.API_DOWN
 
 
+def test_expired_sign_in_is_signed_out(env, monkeypatch):
+    fake_claude(monkeypatch, env, [{"type": "result", "num_turns": 1, "total_cost_usd": 0, "is_error": True,
+                                    "result": "Failed to authenticate: OAuth session expired and could not be refreshed"}])
+    assert ap.run_claude(C, "p", env, env / "log.jsonl", lambda: False)["end"] == ap.SIGNED_OUT
+
+
+def test_signed_out_does_not_use_up_an_attempt_or_label(bead):
+    bead["st"]["session"].update(end=ap.SIGNED_OUT, result=None, rc=1, cost_usd=0)
+    bead["st"]["commits"] = "0"
+    for _ in range(3):
+        j = ap.run_bead(C, {"id": "sw-x"})
+    assert j["outcome"] == ap.SIGNED_OUT and j["attempts"] == 0 and labels(bead["calls"]) == []
+
+
 def test_a_retry_that_recovers_is_not_api_down(env, monkeypatch):
     retry = {"type": "system", "subtype": "api_retry", "attempt": 2, "max_retries": 10}
     fake_claude(monkeypatch, env, [retry, {"type": "result", "num_turns": 3, "total_cost_usd": 0.2,
@@ -361,3 +375,42 @@ def test_drain_finishes_the_running_bead_then_stops(env, monkeypatch):
     monkeypatch.setattr(ap, "run_bead", run)
     assert ap.run_loop() == [{"bead": "sw-ok", "outcome": "merged"}]  # one bead, then the loop ends
     assert not (ap.STATE / "DRAIN").exists()
+
+
+def test_conflict_after_the_session_gets_one_free_retry(bead):
+    bead["st"]["merge_error"] = "main does not merge cleanly into the branch. CONFLICT (content): a.gd"
+    j = ap.run_bead(C, {"id": "sw-x"})
+    assert j["outcome"] == ap.MERGE_CONFLICT and j["attempts"] == 0 and labels(bead["calls"]) == []
+    j = ap.run_bead(C, {"id": "sw-x"})  # the free retry is spent: this one counts
+    assert j["attempts"] == 1
+
+
+def _repo(tmp_path):
+    def g(*a):
+        return subprocess.run(["git", *a], cwd=tmp_path, capture_output=True, text=True, check=True)
+    g("init", "-q", "-b", "main")
+    g("config", "user.email", "t@t"), g("config", "user.name", "t")
+    (tmp_path / "a.txt").write_text("one\n")
+    g("add", "."), g("commit", "-qm", "base")
+    g("checkout", "-qb", "work")
+    (tmp_path / "a.txt").write_text("branch\n")
+    g("commit", "-qam", "branch")
+    return g
+
+
+def test_conflicts_names_the_files_main_clashes_on(tmp_path):
+    g = _repo(tmp_path)
+    assert ap.conflicts(tmp_path) == []  # main has nothing new
+    g("checkout", "-q", "main")
+    (tmp_path / "a.txt").write_text("main\n")
+    g("commit", "-qam", "main")
+    g("checkout", "-q", "work")
+    assert ap.conflicts(tmp_path) == ["a.txt"]
+    assert g("status", "--porcelain").stdout == ""  # nothing touched
+
+
+def test_prompt_puts_the_merge_first_and_allows_merging_main(tmp_path):
+    _repo(tmp_path)
+    p = ap.prompt_for("sw-x", "show", "work", tmp_path, {}, C, clash=["a.txt"])
+    assert "# First: main does not merge cleanly" in p and "a.txt" in p and "You may\n  `git merge main`" in p
+    assert "# First:" not in ap.prompt_for("sw-x", "show", "work", tmp_path, {}, C)

@@ -144,6 +144,10 @@ var base_cost: int = DEFAULT_BASE_COST
 var passes: Array[Dictionary] = []
 ## Starting commanders: {player, commander (index), plot}.
 var starts: Array[Dictionary] = []
+## Drawing only (sw-63wt.8): plot -> {feature index -> layout point (Vector2i,
+## Hex.point_in_hex)} for the place passes with an `at`. A mirror map's
+## partner gets the point turned half way round (negated).
+var layout_at: Dictionary = {}
 ## Battleforce caps: squads, and total strength (0 = no limit).
 var bf_cap_squads: int = DEFAULT_BATTLEFORCE_SQUADS
 var bf_cap_value: int = 0
@@ -370,6 +374,7 @@ func _compile(t: TemplateTable, map: String) -> void:
 	height = int(m["height"])
 	base_cost = int(m.get("base_move_cost", DEFAULT_BASE_COST))
 	var passes_in: Array = m["passes"]
+	mirror = bool(m.get("mirror", false))
 	for i in passes_in.size():
 		_compile_pass(i, passes_in[i])
 	var bf: Dictionary = m.get("battleforce", {})
@@ -579,4 +584,28 @@ func _compile_pass(i: int, v: Dictionary) -> void:
 	if p["owner"] > 0 and hf_controllable[f] == 0:
 		errors.append("%s: '%s' is not controllable, so it cannot have an owner" % [where, feature_ids[f]])
 		return
+	if v.has("at"):
+		if PASSES[op] != "place":
+			errors.append("%s: 'at' is for place passes only" % where)
+			return
+		var pt: Variant = Hex.point_from(v["at"])
+		if pt == null:
+			var pair: bool = v["at"] is Array and (v["at"] as Array).size() == 2
+			errors.append("%s: 'at' %s" % [where, "is outside the hex (thousandths of the circumradius)" if pair else "needs [x, y]"])
+			return
+		var plot := Hex.plot(p["col"], p["row"], width)
+		_set_layout_at(plot, f, pt)
+		if mirror and mirror_plot(plot) != plot:
+			_set_layout_at(mirror_plot(plot), f, -pt)
 	passes.append(p)
+
+
+func _set_layout_at(plot: int, f: int, pt: Vector2i) -> void:
+	if not layout_at.has(plot):
+		layout_at[plot] = {}
+	layout_at[plot][f] = pt
+
+
+## The layout point of feature f on a plot (see layout_at), or null.
+func layout_point(plot: int, f: int) -> Variant:
+	return layout_at.get(plot, {}).get(f)

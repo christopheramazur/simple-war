@@ -104,6 +104,19 @@ def _run(exe: Path, root: Path, args: list[str], timeout: float, headless: bool 
     return code, [ANSI.sub("", x).rstrip() for x in out.splitlines()]
 
 
+def import_if_stale(exe: Path, root: Path, timeout: float) -> str | None:
+    """Imports the project when Godot's global class cache is stale (a class_name script not registered yet; a
+    fresh worktree has no .godot/ at all). Without it a headless run cannot parse scripts that use those classes.
+    Returns a note for the summary, or None when the cache is current."""
+    stale = godot.class_cache_stale(root)
+    if not stale:
+        return None
+    _, imp_lines = _run(exe, root, ["--import"], timeout)
+    imp_errs = errors(imp_lines)
+    detail = f"stale ({stale[0]}{'; ' + str(len(stale) - 1) + ' more' if len(stale) > 1 else ''}): imported first"
+    return detail + (f", {len(imp_errs)} import error(s)" if imp_errs else "")
+
+
 def errors(lines: list[str]) -> list[str]:
     """Error lines, each with its following `at:` location line when Godot prints one."""
     out = []
@@ -196,12 +209,9 @@ def _test(args) -> Result:
         r.checks.append(Check("tests", WARN, "no res://test or res://tests directory yet"))
         return r
     # A stale class cache (a class_name script not imported yet) makes GUT report false null failures: import first.
-    stale = godot.class_cache_stale(root)
-    if stale:
-        _, imp_lines = _run(exe, root, ["--import"], args.timeout)
-        imp_errs = errors(imp_lines)
-        detail = f"stale ({stale[0]}{'; ' + str(len(stale) - 1) + ' more' if len(stale) > 1 else ''}): imported first"
-        r.data["class_cache"] = detail + (f", {len(imp_errs)} import error(s)" if imp_errs else "")
+    note = import_if_stale(exe, root, args.timeout)
+    if note:
+        r.data["class_cache"] = note
     code, lines = _run(exe, root, gut_args(dirs, files, args.select, args.unit), args.timeout)
     r.data["dirs"] = ", ".join(dirs + files)
     if args.select or args.unit:

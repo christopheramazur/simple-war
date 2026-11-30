@@ -10,7 +10,6 @@ extends RichTextLabel
 ## tip; stepping past the first or last term hands focus on to the next
 ## control. Mouse hover is unchanged.
 
-const TIP_OFFSET := Vector2(14, 18)
 const TERM_GAP := 4.0  ## px between a focused term and its tooltip
 const _RING := Color(1, 1, 1, 0.95)
 
@@ -204,13 +203,7 @@ func _draw() -> void:
 ## the window rect (sw-dqj). Presentation only.
 func _place_tip(cursor: Vector2) -> void:
 	var box := _tip.get_combined_minimum_size().max(_tip.size)
-	var win := get_viewport_rect()
-	var pos := cursor + TIP_OFFSET
-	if pos.x + box.x > win.end.x:
-		pos.x = cursor.x - TIP_OFFSET.x - box.x
-	if pos.y + box.y > win.end.y:
-		pos.y = cursor.y - TIP_OFFSET.y - box.y
-	_tip.global_position = _inside(pos, box, win)
+	_tip.global_position = GlossaryTooltip.at_cursor(cursor, box, get_viewport_rect())
 
 
 ## Places the tooltip under the term rect `r` (global), above it when it
@@ -221,10 +214,6 @@ func _place_tip_near(r: Rect2) -> void:
 	var pos := Vector2(r.position.x, r.end.y + TERM_GAP)
 	if pos.y + box.y > win.end.y:
 		pos.y = r.position.y - TERM_GAP - box.y
-	_tip.global_position = _inside(pos, box, win)
+	_tip.global_position = GlossaryTooltip.inside_window(pos, box, win)
 
 
-static func _inside(pos: Vector2, box: Vector2, win: Rect2) -> Vector2:
-	return Vector2(
-		clampf(pos.x, win.position.x, maxf(win.position.x, win.end.x - box.x)),
-		clampf(pos.y, win.position.y, maxf(win.position.y, win.end.y - box.y)))

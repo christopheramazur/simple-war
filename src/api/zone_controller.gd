@@ -33,6 +33,7 @@ func set_battle_rules(rules: BattleRules) -> void:
 
 func orders(obs: Dictionary) -> Array:
 	var out := []
+	var moves := []
 	var targets := []
 	for z: Dictionary in obs["zones"]:
 		if not (z["owner"] == player and z["amount"] >= z["threshold"]):
@@ -57,8 +58,32 @@ func orders(obs: Dictionary) -> Array:
 			if d < best_d or (d == best_d and _tie_before(t, best)):
 				best_d = d
 				best = t
-		out.append({"squad": s["id"], "type": "attack_move", "x": best[0], "y": best[1], "run": run})
+		moves.append({"dist": best_d, "order": {"squad": s["id"], "type": "attack_move", "x": best[0], "y": best[1], "run": run},
+			"x": s["x"], "y": s["y"]})
+	# Squads ordered to one point claim its spread points in the order given
+	# (BattleOrders._spread_points): the nearest squad takes the point itself.
+	# Listing them by distance, not by squad list, keeps the claim mirror-neutral.
+	moves.sort_custom(_claims_before)
+	for m: Dictionary in moves:
+		out.append(m["order"])
 	return out
+
+
+## Nearer squads first. Equal distances go to the squad further toward the
+## side's back edge in its own frame (as _tie_before reads it), then by squad ID.
+func _claims_before(a: Dictionary, b: Dictionary) -> bool:
+	if a["dist"] != b["dist"]:
+		return a["dist"] < b["dist"]
+	var flip := facing == Fixed.ANGLE_HALF
+	var ax: int = -a["x"] if flip else a["x"]
+	var ay: int = -a["y"] if flip else a["y"]
+	var bx: int = -b["x"] if flip else b["x"]
+	var by: int = -b["y"] if flip else b["y"]
+	if ax != bx:
+		return ax < bx
+	if ay != by:
+		return ay < by
+	return a["order"]["squad"] < b["order"]["squad"]
 
 
 ## Equal-distance targets go to the lowest x then y in the side's frame; a

@@ -96,6 +96,17 @@ var _overlay: Dictionary = {}
 var _extra: Dictionary = {}
 var _hover_plot: int = -1
 var _hover_squad: int = -1
+## The status marks drawn by the last battle redraw (StatusMarks: "kind",
+## "rect" in view space, ...) and the one hovered, with its tooltip.
+var _marks: Array = []
+var _hover_mark: Dictionary = {}
+var _mark_tip: GlossaryTooltip
+## The pair-relation tooltip (sw-bafi.7): set by the owner (RelationTip) for
+## the squad under the cursor, shown over battle squads that carry no status
+## mark. The node is made on first use; _relation_shown is what it shows.
+var _relation_tip: Dictionary = {}
+var _relation_node: GlossaryTooltip
+var _relation_shown: Dictionary = {}
 ## A battle turn being played back (OverworldSession.playback's entry) and
 ## how far through it (0..1); empty when the view shows the present.
 var _play: Dictionary = {}
@@ -946,6 +957,7 @@ func pick_at(pos: Vector2) -> int:
 
 func _draw_battle() -> void:
 	drawn = []
+	_marks = []
 	var area := battle_area()
 	if area.size == Vector2.ZERO:
 		return
@@ -1011,6 +1023,7 @@ func _draw_battle() -> void:
 			var mark := "!" if q.is_empty() else ReactionRadial.glyph(q)
 			draw_arc(c, r + 7.0, 0, TAU, 20, SELECT, 1.5)
 			draw_string(font, c + Vector2(r + 6, -r - 4), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, SELECT)
+			_marks.append({"kind": StatusMarks.REACTION, "rect": Rect2(c + Vector2(r + 5, -r - 18), Vector2(16, 20)), "own": true})
 	if playing and _fx != null:
 		_draw_fx(area, k, font)
 	_draw_fire_cues(font, pos, selected)
@@ -1089,6 +1102,7 @@ func _battle_squads() -> Array:
 		var i := mini(int(f), frames.size() - 1)
 		var a: Dictionary = frames[i]
 		var b: Dictionary = frames[mini(i + 1, frames.size() - 1)]
+		var shooters := _shooters_at(i)
 		for id: int in a:
 			var sa: Dictionary = a[id]
 			var pts: Array = (sa["units"] as Array).duplicate()
@@ -1101,9 +1115,12 @@ func _battle_squads() -> Array:
 					if to.has(sa["ids"][j]):
 						pts[j] = (pts[j] as Vector2).lerp(to[sa["ids"][j]], f - i)
 			var d: Dictionary = (info.get(id, {}) as Dictionary).duplicate()
+			var fired := []
+			for uid: Variant in sa["ids"]:
+				fired.append(shooters.has(uid))
 			d.merge({"id": id, "player": sa["player"], "facing": sa["facing"], "pts": pts, "alive": pts.size(),
 				"uids": sa["ids"], "tmpls": sa.get("tmpls", []), "uhp": sa.get("hp", []), "acts": sa.get("acts", []),
-				"activity": sa.get("activity", -1), "own": sa.has("holds")}, true)
+				"activity": sa.get("activity", -1), "own": sa.has("holds"), "fired": fired}, true)
 			if sa.has("holds"):
 				d.merge({"holds": sa["holds"], "reload": sa.get("reload", []), "cooldown": sa.get("cooldown", [])}, true)
 			out.append(d)
@@ -1122,6 +1139,9 @@ func _battle_squads() -> Array:
 			(b["reload"] as Array).append(int(u.get("reload", 0)))
 			(b["cooldown"] as Array).append(int(u.get("cooldown", 0)))
 		var viewer := int(_obs.get("player", -1))
+		var names := {}
+		for sq: Dictionary in _obs.get("squads", []):
+			names[sq["id"]] = String(sq.get("name", ""))
 		for sq: Dictionary in _obs.get("squads", []):
 			if sq.get("destroyed", false) or sq.get("withdrawn", false):
 				continue
@@ -1131,12 +1151,31 @@ func _battle_squads() -> Array:
 				d.merge(by[sq["id"]], true)
 			else:
 				d["pts"] = [Vector2(sq["x"], sq["y"]) / ONE]
+			# Live, only own units can be seen firing: their hold reason is
+			# known. Enemy fire is not observable per unit (cooldown is fog).
+			var fired := []
+			for j in (d["pts"] as Array).size():
+				var own_fire: bool = bool(d["own"]) and j < (d.get("holds", []) as Array).size() \
+					and StatusMarks.live_fired(int(d["acts"][j]), int(d["holds"][j]))
+				fired.append(own_fire)
+			d["fired"] = fired
+			d["target_name"] = names.get(sq.get("target", -1), "")
 			out.append(d)
 	for d: Dictionary in out:
 		var c := Vector2.ZERO
 		for p: Vector2 in d["pts"]:
 			c += p
 		d["c"] = c / maxf((d["pts"] as Array).size(), 1.0)
+	return out
+
+
+## The units that fired at playback frame `i`: their volleys land there (the
+## frame after the tick they fired in, as the shot trace has it).
+func _shooters_at(i: int) -> Dictionary:
+	var out := {}
+	for v: Array in _play.get("volleys", []):
+		if int(v[0]) == i:
+			out[v[1]] = true
 	return out
 
 
@@ -1161,6 +1200,7 @@ func _draw_fire_cues(font: Font, pos: Dictionary, selected: Array) -> void:
 			continue
 		var c: Vector2 = pos[id]
 		var r := 16.0
+		var ring := Rect2(c - Vector2(r, r), Vector2(2.0 * r, 2.0 * r))
 		match String(fire.get(id, "")):
 			"shot":
 				draw_arc(c, r, 0, TAU, 28, BATTLE, 2.0)
@@ -1168,13 +1208,17 @@ func _draw_fire_cues(font: Font, pos: Dictionary, selected: Array) -> void:
 					var v := Vector2.from_angle(a * TAU / 4.0)
 					draw_line(c + v * (r - 4.0), c + v * (r + 5.0), BATTLE, 2.0)
 				draw_string(font, c + Vector2(r + 4, r + 10), "in range", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, BATTLE)
+				_marks.append({"kind": StatusMarks.IN_RANGE, "rect": ring, "own": false})
 			"blocked":
 				_dashed_circle(c, r, Color(TEXT, 0.6))
 				draw_string(font, c + Vector2(r + 4, r + 10), "no line of fire", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(TEXT, 0.7))
+				_marks.append({"kind": StatusMarks.NO_LOS, "rect": ring, "own": false})
 		if not sees.has(id):
 			var tw := font.get_string_size("spotted", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-			_eye(c + Vector2(-r - 12, 0), Color(SELECT, 0.9))
+			var eye := c + Vector2(-r - 12, 0)
+			_eye(eye, Color(SELECT, 0.9))
 			draw_string(font, c + Vector2(-r - 22 - tw, 4), "spotted", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(SELECT, 0.85))
+			_marks.append({"kind": StatusMarks.SPOTTED, "rect": Rect2(eye - Vector2(9, 7), Vector2(18, 14)), "own": false})
 
 
 func _dashed_circle(c: Vector2, r: float, col: Color) -> void:
@@ -1216,6 +1260,7 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 			draw_circle(c, reach, Color(col, 0.05))
 			if marked or (_overlay.get("selected", []) as Array).size() == 1:
 				draw_string(font, c + Vector2(-40, -reach - 3), "range %d m" % int(float(d["range"]) / ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 11, Color(col.lightened(0.4), 0.9))
+				_marks.append({"kind": StatusMarks.RANGE, "rect": Rect2(c + Vector2(-40, -reach - 16), Vector2(80, 14)), "own": d.get("own", false)})
 		var sight := float(d.get("sight", 0)) / ONE * k
 		if is_selected and sight > 0.0 and (_overlay.get("selected", []) as Array).size() == 1:
 			draw_arc(c, sight, 0, TAU, 96, Color(1, 1, 1, 0.22), 1.0)
@@ -1247,6 +1292,14 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	var flash: Dictionary = _fx.flashes(_frame_f()) if playing else {}
 	var per_unit := false
 	var status := []
+	var own: bool = d.get("own", false)
+	var holds: Array = d.get("holds", [])
+	var reloads: Array = d.get("reload", [])
+	var cooldowns: Array = d.get("cooldown", [])
+	var fired: Array = d.get("fired", [])
+	# The target's name, live only: a playback frame does not know the
+	# squad's current target.
+	var target := "" if playing else String(d.get("target_name", ""))
 	for j in (d["pts"] as Array).size():
 		var at := area.position + (d["pts"][j] as Vector2) * k
 		var tid := String(tmpls[j]) if j < tmpls.size() else ""
@@ -1259,10 +1312,16 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 		per_unit = true
 		var uid: int = uids[j] if j < uids.size() else -1
 		_draw_unit(tex, tid, at, sz, col, float(tilt.get(uid, 0.0)), float(flash.get(uid, 0.0)))
-		status.append([at + Vector2(0, -sz * 0.85 - 3.0), float(uhp[j]) if j < uhp.size() else -1.0, int(acts[j]) if j < acts.size() else 0])
+		var act := int(acts[j]) if j < acts.size() else 0
+		var hold := int(holds[j]) if own and j < holds.size() else -1
+		var reload := int(reloads[j]) if own and j < reloads.size() else 0
+		var cool := int(cooldowns[j]) if own and j < cooldowns.size() else 0
+		status.append({"at": at + Vector2(0, -sz * 0.85 - 3.0), "hp": float(uhp[j]) if j < uhp.size() else -1.0,
+			"size": sz, "squad": d["id"], "own": own, "hold": hold, "reload": reload, "cooldown": cool, "target": target,
+			"kinds": StatusMarks.unit_kinds(own, act, hold, j < fired.size() and bool(fired[j]))})
 	# Bars over every sprite, so a neighbour never hides one.
-	for st: Array in status:
-		_draw_unit_status(st[0], sz, st[1], st[2])
+	for st: Dictionary in status:
+		_draw_unit_status(st)
 	if per_unit:
 		top -= sz * 0.85 + 5.0
 	# Facing: an arrow ahead of the front rank.
@@ -1348,45 +1407,67 @@ func _silhouette(tmpl: String, tex: Texture2D) -> Texture2D:
 	return sil
 
 
-## Activity tray colours: moving, attacking, reloading.
-const ACT_COLORS: Array = [Color("9fd0ff"), Color("ff9a5c"), Color("f2d25c")]
+## Tray mark colours by kind (StatusMarks); the shapes carry the meaning
+## too, so colour is never the only cue.
+const TRAY_COLORS: Dictionary = {
+	StatusMarks.MOVING: Color("9fd0ff"), StatusMarks.ENGAGED: Color("ff9a5c"),
+	StatusMarks.RELOADING: Color("f2d25c"), StatusMarks.HOLDING: Color("dde2ea"),
+	StatusMarks.COOLDOWN: Color("8fd6c6"),
+}
 
 
-## A unit's status row centred over `at`: its health bar (`hp` 0..1, < 0
-## for unknown) with its activity tray to the right (BattleSession.ACT_*).
-func _draw_unit_status(at: Vector2, sz: float, hp: float, acts: int) -> void:
-	var w := clampf(sz * 0.7, 8.0, 18.0)
+## A unit's status row centred over its position: its health bar (`hp` 0..1,
+## < 0 for unknown) with its tray of marks to the right. `info` is the unit's
+## entry from _draw_squad: "at", "hp", "kinds" (StatusMarks.unit_kinds) and
+## what each mark's tooltip reads ("squad", "own", "hold", "reload",
+## "cooldown", "target").
+func _draw_unit_status(info: Dictionary) -> void:
+	var at: Vector2 = info["at"]
+	var hp: float = info["hp"]
+	var w := clampf(info.get("size", 12.0) * 0.7, 8.0, 18.0)
 	var x := at.x - w * 0.5
+	var base := {"squad": info["squad"], "own": info["own"], "hold": info["hold"], "target": info["target"],
+		"reload": info["reload"], "cooldown": info["cooldown"], "ticks": 0}
 	if hp >= 0.0:
 		var bar := Rect2(Vector2(x, at.y - 1.0), Vector2(w, 2.0))
 		draw_rect(bar.grow(0.75), Color(0, 0, 0, 0.75))
 		var hc := Color("74d18a") if hp > 0.6 else (Color("e6c450") if hp > 0.3 else BATTLE)
 		draw_rect(Rect2(bar.position, Vector2(w * hp, bar.size.y)), hc)
-	var g := 4.0
+		_marks.append(base.merged({"kind": StatusMarks.HEALTH, "rect": bar.grow(2.5), "value": hp}))
+	var g := 5.0
 	var cx := x + w + 2.0 + g * 0.5
-	for i in 3:
-		if acts & (1 << i) == 0:
-			continue
+	for kind: String in info["kinds"]:
 		var c := Vector2(cx, at.y)
 		draw_rect(Rect2(c - Vector2(g * 0.5 + 1, g * 0.5 + 1), Vector2(g + 2, g + 2)), Color(0, 0, 0, 0.65))
-		_activity_glyph(i, c, g * 0.5, ACT_COLORS[i])
+		_tray_glyph(kind, c, g * 0.5, TRAY_COLORS[kind])
+		var ticks := int(info["cooldown"]) if kind == StatusMarks.COOLDOWN else int(info["reload"])
+		_marks.append(base.merged({"kind": kind, "rect": Rect2(c - Vector2(g * 0.5 + 1, g * 0.5 + 1), Vector2(g + 2, g + 2)).grow(1.0), "ticks": ticks}, true))
 		cx += g + 3.0
 
 
-## Tiny activity marks: a chevron (moving), a crosshair (attacking), a
-## turning arrow (reloading).
-func _activity_glyph(i: int, c: Vector2, r: float, col: Color) -> void:
-	match i:
-		0:
+## Tiny tray marks, one shape per kind: a chevron (moving), a crosshair
+## (fired), a turning arrow (reloading), a filled square (holding fire) and
+## an hourglass (cooling down).
+func _tray_glyph(kind: String, c: Vector2, r: float, col: Color) -> void:
+	match kind:
+		StatusMarks.MOVING:
 			draw_polyline(PackedVector2Array([c + Vector2(-r * 0.6, -r), c + Vector2(r * 0.6, 0), c + Vector2(-r * 0.6, r)]), col, 1.2)
-		1:
+		StatusMarks.ENGAGED:
 			draw_arc(c, r * 0.75, 0, TAU, 10, col, 1.0)
 			draw_line(c + Vector2(-r, 0), c + Vector2(r, 0), col, 1.0)
 			draw_line(c + Vector2(0, -r), c + Vector2(0, r), col, 1.0)
-		2:
+		StatusMarks.RELOADING:
 			draw_arc(c, r * 0.8, -PI * 0.5, PI, 8, col, 1.2)
 			draw_line(c + Vector2(0, -r * 0.8), c + Vector2(r * 0.5, -r * 1.2), col, 1.2)
 			draw_line(c + Vector2(0, -r * 0.8), c + Vector2(r * 0.5, -r * 0.3), col, 1.2)
+		StatusMarks.HOLDING:
+			draw_rect(Rect2(c - Vector2(r * 0.8, r * 0.8), Vector2(r * 1.6, r * 1.6)), col)
+		StatusMarks.COOLDOWN:
+			var h := r * 0.7
+			draw_line(c + Vector2(-h, -r), c + Vector2(h, -r), col, 1.2)
+			draw_line(c + Vector2(-h, r), c + Vector2(h, r), col, 1.2)
+			draw_line(c + Vector2(-h, -r), c + Vector2(h, r), col, 1.0)
+			draw_line(c + Vector2(h, -r), c + Vector2(-h, r), col, 1.0)
 
 
 ## The playback moment as a frame index (float).
@@ -1726,6 +1807,8 @@ func _notification(what: int) -> void:
 ## No hex is under the cursor any more: it left the view, or the view stopped
 ## showing the overworld (sw-3zs).
 func _clear_hover() -> void:
+	_show_mark_tip({})
+	_refresh_relation_tip()
 	if _hover_feature >= 0:
 		_hover_feature = -1
 		feature_hovered.emit(-1)
@@ -1735,6 +1818,66 @@ func _clear_hover() -> void:
 	_hover_plot = -1
 	hex_hovered.emit(-1)
 	queue_redraw()
+
+
+## The status marks drawn by the last battle redraw (tests and the mock read
+## them): StatusMarks entries with "kind", "rect" (view space), "own", ...
+func status_marks() -> Array:
+	return _marks
+
+
+## Shows the tooltip of the status mark under the cursor (sw-ll4.27.6), or
+## hides it. The lookup is StatusMarks.mark_at; the wording is StatusMarks.
+## mark_tip. Works in planning and in playback alike.
+func _show_mark_tip(m: Dictionary) -> void:
+	if m.is_empty():
+		if not _hover_mark.is_empty() and _mark_tip != null:
+			_mark_tip.hide()
+		_hover_mark = {}
+		return
+	if m == _hover_mark and _mark_tip != null and _mark_tip.visible:
+		return
+	_hover_mark = m
+	if _mark_tip == null:
+		_mark_tip = GlossaryTooltip.new()
+		_mark_tip.top_level = true
+		add_child(_mark_tip)
+	_mark_tip.show_tip(StatusMarks.mark_tip(m))
+	_mark_tip.position = get_global_mouse_position() + Vector2(14, 18)
+	_mark_tip.show()
+
+
+## The pair-relation tooltip for the squad under the cursor (sw-bafi.7). The
+## owner sets `tip` (RelationTip.for_pair; {} = none). It shows only over a
+## battle squad, with no status mark under the cursor, and follows the cursor
+## clamped on screen (GlossaryTooltip.at_cursor, sw-dqj).
+func set_relation_tip(tip: Dictionary) -> void:
+	_relation_tip = tip
+	_refresh_relation_tip()
+
+
+func _refresh_relation_tip() -> void:
+	var show := not _relation_tip.is_empty() and mode == "battle" and not compact 		and _hover_squad >= 0 and _hover_mark.is_empty() and is_inside_tree()
+	if not show:
+		if _relation_node != null:
+			_relation_node.hide()
+		_relation_shown = {}
+		return
+	if _relation_node == null:
+		_relation_node = GlossaryTooltip.new()
+		_relation_node.top_level = true
+		add_child(_relation_node)
+	if _relation_tip != _relation_shown:
+		_relation_shown = _relation_tip
+		_relation_node.show_tip(_relation_tip)
+	var box := _relation_node.get_combined_minimum_size().max(_relation_node.size)
+	_relation_node.global_position = GlossaryTooltip.at_cursor(get_global_mouse_position(), box, get_viewport_rect())
+	_relation_node.show()
+
+
+## The pair-relation tooltip now on screen (tests and the mock read it).
+func relation_tip_shown() -> bool:
+	return _relation_node != null and _relation_node.visible
 
 
 ## A left press while deploying: on a selected squad's facing handle it
@@ -1804,6 +1947,8 @@ func _gui_input(event: InputEvent) -> void:
 				_hover_squad = sq
 				squad_hovered.emit(sq)
 				queue_redraw()
+			_show_mark_tip(StatusMarks.mark_at(_marks, mm.position))
+			_refresh_relation_tip()
 		return
 	var mb := event as InputEventMouseButton
 	if mb == null:

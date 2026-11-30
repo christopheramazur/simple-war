@@ -46,7 +46,7 @@ func test_a_map_opens_and_saves_back_to_the_same_game() -> void:
 	var c := _open(m, "test_vale")
 	assert_eq([c.width, c.height, c.fills], [16, 12, PackedStringArray(["hex_plains"])])
 	assert_eq(c.features[c.ground_at(3, 2)], "hex_forest")
-	assert_eq(c.features[c.ground_at(0, 6)], "hex_road")
+	assert_eq(c.features[c.path_at(0, 6)], "hex_road", "a road is a path, in the path layer")
 	var v := c.object_at(1, 6)
 	assert_eq([c.objects[v]["feature"], c.objects[v]["owner"]], ["hex_village", 1])
 	assert_eq(c.starts.size(), 4)
@@ -100,7 +100,8 @@ func test_a_line_and_a_brush_use_hexes() -> void:
 	c.begin()
 	c.line(0, 3, 7, 3, road)
 	for col in 8:
-		assert_eq(c.ground_at(col, 3), road)
+		assert_eq(c.path_at(col, 3), road)
+		assert_eq(c.ground_at(col, 3), -1, "a road leaves the ground alone")
 	c.begin()
 	c.paint(4, 1, c.features.find("hex_hills"), 1)
 	var painted := 0
@@ -167,3 +168,127 @@ func test_a_battle_map_wall_draws_from_its_neighbours() -> void:
 	assert_eq(c.shape_at(2, 2), {"shape": "tee", "turn": 1})
 	assert_eq(c.shape_at(2, 3), {"shape": "end", "turn": 0})
 	assert_eq(c.shape_at(0, 0), {}, "open ground has no `connects`")
+
+
+func test_a_road_hex_joins_the_road_neighbours_it_connects_to() -> void:
+	var m := PackageEditor.open(COPY)
+	var road: Dictionary = JSON.parse_string(m.definition_text("hex_road"))
+	road["values"]["connects"] = []
+	assert_eq(m.replace("hex_road", JSON.stringify(road, "\t")), PackedStringArray())
+	var c := OverworldCanvas.create(m.templates, "t_ow_road", 5, 5, "hex_plains")
+	var r := c.features.find("hex_road")
+	c.begin()
+	c.line(0, 2, 4, 2, r)
+	assert_eq(_sorted(c.joined_path_neighbours(1, 2)), [Vector2i(0, 2), Vector2i(2, 2)], "a road joins the road hexes beside it")
+	assert_eq(c.joined_path_neighbours(0, 2), [Vector2i(1, 2)] as Array[Vector2i], "the end of a road joins the one beside it")
+	assert_eq(c.path_sides(1, 2), PackedInt32Array([0, 3]), "E and W of hex (1, 2)")
+	c.begin()
+	c.paint(2, 2, c.features.find("hex_plains"))
+	assert_eq(c.joined_path_neighbours(1, 2).size(), 2, "painted ground leaves a road over it")
+	c.paint(2, 2, OverworldCanvas.CLEAR_PATH)
+	assert_eq(c.joined_path_neighbours(1, 2), [Vector2i(0, 2)] as Array[Vector2i], "clearing the path leaves the ground")
+	assert_eq(c.features[c.ground_at(2, 2)], "hex_plains")
+	assert_eq(c.joined_path_neighbours(0, 0), [] as Array[Vector2i], "a hex with no road joins nothing")
+	assert_eq(c.joined_neighbours(1, 2), [] as Array[Vector2i], "roads are not ground")
+
+
+func _sorted(hexes: Array[Vector2i]) -> Array:
+	var out: Array = hexes.duplicate()
+	out.sort()
+	return out
+
+
+## A road over forest (sw-63wt.8): the path layer holds the road, the ground
+## holds the forest, and both survive a save and a reopen. An object's layout
+## point round-trips too, and a point outside the hex is refused.
+func test_a_road_over_forest_and_a_layout_point_round_trip() -> void:
+	var m := PackageEditor.open(COPY)
+	var c := OverworldCanvas.create(m.templates, "t_ow_fr", 6, 4, "hex_plains")
+	var forest := c.features.find("hex_forest")
+	var road := c.features.find("hex_road")
+	c.begin()
+	c.paint(2, 1, forest)
+	c.paint(2, 1, road)
+	assert_eq(c.features_at(2, 1), PackedStringArray(["hex_plains", "hex_forest", "hex_road"]))
+	c.place("hex_village", 2, 1, 1)
+	assert_eq(c.set_at(0, Vector2i(700, 700)), "outside the hex", "the hex is not the -700..700 square")
+	assert_eq(c.set_at(0, Vector2i(0, -600)), "")
+	assert_eq(m.add(c.definition_text(), m.file_of("test_vale")), PackedStringArray())
+	assert_eq(OverworldRules.compile(m.templates, "t_ow_fr").errors, PackedStringArray(), "the saved map compiles")
+	var back := _open(m, "t_ow_fr")
+	assert_eq(back.features[back.ground_at(2, 1)], "hex_forest")
+	assert_eq(back.features[back.path_at(2, 1)], "hex_road")
+	assert_eq(back.objects[0]["at"], Vector2i(0, -600), "the layout point comes back")
+	assert_eq(back.objects[0]["col"], 2)
+	back.begin()
+	back.clear_at(0)
+	assert_false(back.objects[0].has("at"))
+	back.undo()
+	assert_eq(back.objects[0]["at"], Vector2i(0, -600), "clearing is one undo step")
+	back.begin()
+	assert_eq(back.move_object(0, 3, 3), "")
+	assert_false(back.objects[0].has("at"), "a moved object takes its layout slot again")
+
+
+## A layout point outside the hex is a load error (OverworldRules), and only
+## a place pass may carry one.
+func test_an_at_outside_the_hex_is_a_load_error() -> void:
+	var m := PackageEditor.open(COPY)
+	var c := OverworldCanvas.create(m.templates, "t_ow_bad", 6, 4, "hex_plains")
+	c.place("hex_village", 2, 1, 0)
+	c.objects[0]["at"] = Vector2i(700, 700)
+	var msgs := m.add(c.definition_text(), m.file_of("test_vale"))
+	assert_eq(msgs.size(), 1, "the package refuses the map")
+	assert_true(msgs.size() > 0 and "outside the hex" in msgs[0], "says the point is outside the hex")
+
+
+## A road can't cross a lake: the path is refused on a lake hex, and painting
+## a lake over a road takes the road away.
+func test_a_road_cannot_cross_a_lake() -> void:
+	var m := PackageEditor.open(COPY)
+	var c := OverworldCanvas.create(m.templates, "t_ow_lake", 5, 3, "hex_plains")
+	var lake := c.features.find("hex_lake")
+	var road := c.features.find("hex_road")
+	c.begin()
+	c.paint(1, 0, lake)
+	assert_eq(c.refusal(1, 0, road), "a hex_road can't cross hex_lake")
+	assert_eq(c.refusal(0, 0, road), "", "a road on plains is fine")
+	c.paint(1, 0, road)
+	assert_eq(c.path_at(1, 0), -1, "the road is refused on the lake")
+	c.line(0, 0, 4, 0, road)
+	assert_eq(c.path_at(0, 0), road)
+	assert_eq(c.path_at(1, 0), -1)
+	assert_eq(c.path_at(2, 0), road, "the road goes on past the lake's side")
+	c.begin()
+	c.paint(2, 0, lake)
+	assert_eq(c.path_at(2, 0), -1, "a lake painted over a road takes the road away")
+	assert_eq(c.ground_at(2, 0), lake)
+
+
+## The mirror partner of a layout point is the half turn of its hex, on the
+## skirmish mirror map: the partner hex's centre is the reflection of this
+## hex's centre through the map centre, and so is the point in it.
+func test_a_mirror_partner_point_is_the_half_turn_on_skirmish_mirror() -> void:
+	var m := PackageEditor.open(COPY)
+	var r := OverworldRules.compile(m.templates, "skirmish_mirror")
+	assert_true(r.mirror, "skirmish_mirror is a mirror map")
+	var k := _centre(0, 0) + _centre(r.width - 1, r.height - 1)
+	for p in r.plot_count():
+		var col := p % r.width
+		var row := p / r.width
+		var q := r.mirror_plot(p)
+		var partner_centre := _centre(q % r.width, q / r.width)
+		assert_true((_centre(col, row) + partner_centre).distance_to(k) < 0.001, "plot %d reflects to its partner" % p)
+	var c := OverworldCanvas.open(m.templates, JSON.parse_string(m.definition_text("skirmish_mirror")))
+	c.objects.clear()
+	c.place("hex_village", 2, 3, 1)
+	c.objects[0]["at"] = Vector2i(120, -300)
+	var g: Dictionary = c.ghosts()["objects"][0]
+	assert_eq(g["at"], Vector2i(-120, 300), "the partner's point is the half turn")
+	var here := _centre(2, 3) + Vector2(120, -300) / 1000.0
+	var there := _centre(g["col"], g["row"]) + Vector2(g["at"]) / 1000.0
+	assert_true((here + there).distance_to(k) < 0.001, "drawn where the reflection of the point is")
+
+
+func _centre(col: int, row: int) -> Vector2:
+	return Vector2(sqrt(3.0) * (col + 0.5 * (row & 1)), 1.5 * row)

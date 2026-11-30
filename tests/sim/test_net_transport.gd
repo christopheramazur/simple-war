@@ -71,10 +71,9 @@ func test_lockstep_over_loopback() -> void:
 
 
 func test_steam_unavailable_without_singleton() -> void:
-	if SteamTransport.is_available():
-		pending("Steam present")
-		return
+	# Force the no-singleton state so the test holds whether or not GodotSteam is loaded.
 	var t := SteamTransport.new()
+	t._steam = null
 	assert_false(t.attach_lobby(1))
 	assert_false(t.send(1, PackedByteArray()))
 	t.poll()

@@ -126,7 +126,11 @@ func _watch_orphans(n: int) -> void:
 		Node.print_orphan_nodes()
 
 
-func _flush() -> void:
+## One row. `teardown` is the last row, written from _exit_tree while the tree
+## is being freed: the scene is already gone and the orphan count there is the
+## teardown itself (sw-mun: 68 "orphans" at shutdown after a clean main menu),
+## so that cell is -1 and no leak check runs.
+func _flush(teardown: bool = false) -> void:
 	var t := _now()
 	var n := _frames.size()
 	var sorted := _frames.duplicate()
@@ -142,7 +146,7 @@ func _flush() -> void:
 		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 		Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.MEMORY_STATIC_MAX) / 1048576.0,
 		Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT), Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
-		Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		-1 if teardown else Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
 		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0]
 	var cells := PackedStringArray()
@@ -151,7 +155,8 @@ func _flush() -> void:
 	cells.append(scene)
 	cells.append(context)
 	_samples.store_line(",".join(cells))
-	_watch_orphans(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)))
+	if not teardown:
+		_watch_orphans(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)))
 	for s: StringName in _sec:
 		var a: Array = _sec[s]
 		_sections.store_line("%.3f,%s,%d,%d,%d" % [t, s, a[0], a[1], a[2]])
@@ -163,7 +168,7 @@ func _flush() -> void:
 
 func _exit_tree() -> void:
 	if _samples != null:
-		_flush()
+		_flush(true)
 		mark("stop")
 	if _active == self:
 		_active = null

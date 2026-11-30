@@ -27,6 +27,7 @@ from hx import clock, paths
 RUNNER = "res://src/api/sim_runner.gd"
 VARIANT_DIR = "data/sim/variants"
 BASELINE = "baseline"
+NO_REPORT = "the runner wrote no report"  # a run Godot never got as far as reporting (a launch failure)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sim_batch (
@@ -147,11 +148,16 @@ def launch(exe: Path, root: Path, jobs: list[Job], parallel: int, timeout: float
 
     def one(job: Job) -> dict:
         try:
-            subprocess.run(command(exe, root, job, out_dir), capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=timeout, **opts)
+            proc = subprocess.run(command(exe, root, job, out_dir), capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=timeout, **opts)
         except subprocess.TimeoutExpired:
             return failed(job, f"timed out after {timeout:g} s")
-        return read_report(out_dir, job)
+        rep = read_report(out_dir, job)
+        if rep["run"].get("error") == NO_REPORT:
+            why = _godot_error(proc.stdout + "\n" + proc.stderr)
+            if why:
+                rep["run"]["error"] = f"{NO_REPORT}: {why}"
+        return rep
 
     t0 = time.monotonic()
     width = max(1, parallel)
@@ -178,10 +184,21 @@ def failed(job: Job, error: str) -> dict:
                     "status": "error", "error": error}, "metrics": [], "_job": job}
 
 
+def _godot_error(output: str) -> str:
+    """The first ERROR line Godot printed (its root cause), or '' when it printed none."""
+    return next((line.strip() for line in output.splitlines() if "ERROR" in line), "")
+
+
+def launch_failed(reports: list[dict]) -> bool:
+    """True when no run got as far as writing a report, so Godot never ran the scenarios
+    (a parse error in the runner, a missing exe). Such a batch is not ingested."""
+    return bool(reports) and all(rep["run"].get("error", "").startswith(NO_REPORT) for rep in reports)
+
+
 def read_report(out_dir: Path, job: Job) -> dict:
     f = out_dir / f"{job.run_id}.json"
     if not f.is_file():
-        return failed(job, "the runner wrote no report")
+        return failed(job, NO_REPORT)
     try:
         data = json.loads(f.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:

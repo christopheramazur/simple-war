@@ -67,3 +67,27 @@ func test_two_peers_over_loopback_transport() -> void:
 		t.detach()
 	for n: LoopbackTransport in nets:
 		n.close()
+
+
+func test_transport_disconnect_drops_peer_and_migrates_host() -> void:
+	var ps := _pair()
+	if ps[0].match_driver.session == null:
+		pending("map unavailable")
+		return
+	var nets := LoopbackTransport.hub(PackedInt32Array([1, 2]))
+	var ts: Array = []
+	for i in 2:
+		var t := LockstepTransport.new(ps[i])
+		t.attach(nets[i], func() -> int: return 1)
+		ts.append(t)
+	assert_eq(ps[1].lockstep.host, 1)
+	# The host (peer 1) leaves: peer 2 drops it and takes over by epoch.
+	nets[0].close()
+	nets[1].poll()
+	assert_false(ps[1].lockstep.alive.has(1))
+	assert_eq(ps[1].lockstep.host, 2)
+	assert_eq(ps[1].lockstep.epoch, 1)
+	assert_false(ts[1].links.has(1))
+	for t: LockstepTransport in ts:
+		t.detach()
+	nets[1].close()
