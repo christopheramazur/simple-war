@@ -949,6 +949,23 @@ func _refresh_battle_panel() -> void:
 				break
 	_battle_box.show_battle(battle_name(eid), bobs, squad, insp, player,
 		r.tps if r != null else 10, false, ctx)
+	_refresh_relation_tip()
+
+
+## The pair-relation tooltip (sw-bafi.7, U1 C6b): the selected (or inspected)
+## squad against the one under the cursor. Planning reads the live relation;
+## during playback, the moment shown. The battle view shows it beside the
+## cursor (ContextView.set_relation_tip).
+func _refresh_relation_tip() -> void:
+	var eid := contexts.focus
+	var tip := {}
+	if _hovered >= 0 and eid != ViewContexts.OVERWORLD and session.battles.has(eid):
+		var playing := not _play.is_empty()
+		var frame := -1
+		if playing:
+			frame = RelationTip.frame_at((_play["battles"] as Dictionary).get(eid, {}), float(_play["t"]))
+		tip = RelationTip.for_pair(session, player, eid, playing, frame, _relation_anchor(eid), _hovered, glossary)
+	_main.set_relation_tip(tip)
 
 
 ## Weapon display names from the content packages (the rules carry only
@@ -997,12 +1014,25 @@ func card_squad() -> int:
 	var eid := contexts.focus
 	if eid == ViewContexts.OVERWORLD:
 		return -1
+	var pl := planner(eid)
+	return _first_in_sight(eid, [_inspected, pl.selection[0] if not pl.selection.is_empty() else -1, _hovered])
+
+
+## The squad a hovered one is compared with (sw-bafi.7): the inspected squad,
+## else the first selected, if it is in sight. Never the hovered one.
+func _relation_anchor(eid: int) -> int:
+	var pl := planner(eid)
+	return _first_in_sight(eid, [_inspected, pl.selection[0] if not pl.selection.is_empty() else -1])
+
+
+## The first of `candidates` that is a squad in sight (not destroyed or
+## withdrawn) in battle `eid`; -1 if none is.
+func _first_in_sight(eid: int, candidates: Array) -> int:
 	var known := {}
 	for sq: Dictionary in _obs_battle(eid).get("squads", []):
 		if not (sq.get("destroyed", false) or sq.get("withdrawn", false)):
 			known[sq["id"]] = true
-	var pl := planner(eid)
-	for id: int in [_inspected, pl.selection[0] if not pl.selection.is_empty() else -1, _hovered]:
+	for id: int in candidates:
 		if known.has(id):
 			return id
 	return -1
@@ -2454,6 +2484,7 @@ func _show_play() -> void:
 		var fi := mini(int(t * last), last)
 		if fi != _play_card_frame:
 			_play_card_frame = fi
+			_refresh_relation_tip()  # the relation at the frame shown (sw-bafi.7)
 			if card_squad() >= 0:
 				_refresh_battle_panel()
 	for pip in _pip_layer.get_children():

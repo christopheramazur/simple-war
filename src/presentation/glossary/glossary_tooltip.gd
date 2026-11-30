@@ -6,6 +6,8 @@ extends PanelContainer
 ## Glossary.tooltip; holds no game state.
 
 const WIDTH: float = 300.0
+## The gap between a cursor and the tooltip that follows it.
+const TIP_OFFSET := Vector2(14, 18)
 
 var _title: Label
 var _value: Label
@@ -44,6 +46,25 @@ func show_tip(tip: Dictionary) -> void:
 	_see.visible = not see.is_empty()
 	_see.text = Glossary._f("glossary.see", {"terms": ", ".join(PackedStringArray(see))})
 	reset_size()
+
+
+## Where a tooltip of `box` size goes for a cursor (global): right and below
+## it, flipped to the cursor's left or above when it would leave the window,
+## and clamped inside the window (sw-dqj).
+static func at_cursor(cursor: Vector2, box: Vector2, win: Rect2) -> Vector2:
+	var pos := cursor + TIP_OFFSET
+	if pos.x + box.x > win.end.x:
+		pos.x = cursor.x - TIP_OFFSET.x - box.x
+	if pos.y + box.y > win.end.y:
+		pos.y = cursor.y - TIP_OFFSET.y - box.y
+	return inside_window(pos, box, win)
+
+
+## `pos` moved as little as needed to keep a `box`-sized tooltip inside `win`.
+static func inside_window(pos: Vector2, box: Vector2, win: Rect2) -> Vector2:
+	return Vector2(
+		clampf(pos.x, win.position.x, maxf(win.position.x, win.end.x - box.x)),
+		clampf(pos.y, win.position.y, maxf(win.position.y, win.end.y - box.y)))
 
 
 static func _label(parent: Node, style: String) -> Label:

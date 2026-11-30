@@ -101,6 +101,12 @@ var _hover_squad: int = -1
 var _marks: Array = []
 var _hover_mark: Dictionary = {}
 var _mark_tip: GlossaryTooltip
+## The pair-relation tooltip (sw-bafi.7): set by the owner (RelationTip) for
+## the squad under the cursor, shown over battle squads that carry no status
+## mark. The node is made on first use; _relation_shown is what it shows.
+var _relation_tip: Dictionary = {}
+var _relation_node: GlossaryTooltip
+var _relation_shown: Dictionary = {}
 ## A battle turn being played back (OverworldSession.playback's entry) and
 ## how far through it (0..1); empty when the view shows the present.
 var _play: Dictionary = {}
@@ -1802,6 +1808,7 @@ func _notification(what: int) -> void:
 ## showing the overworld (sw-3zs).
 func _clear_hover() -> void:
 	_show_mark_tip({})
+	_refresh_relation_tip()
 	if _hover_feature >= 0:
 		_hover_feature = -1
 		feature_hovered.emit(-1)
@@ -1838,6 +1845,39 @@ func _show_mark_tip(m: Dictionary) -> void:
 	_mark_tip.show_tip(StatusMarks.mark_tip(m))
 	_mark_tip.position = get_global_mouse_position() + Vector2(14, 18)
 	_mark_tip.show()
+
+
+## The pair-relation tooltip for the squad under the cursor (sw-bafi.7). The
+## owner sets `tip` (RelationTip.for_pair; {} = none). It shows only over a
+## battle squad, with no status mark under the cursor, and follows the cursor
+## clamped on screen (GlossaryTooltip.at_cursor, sw-dqj).
+func set_relation_tip(tip: Dictionary) -> void:
+	_relation_tip = tip
+	_refresh_relation_tip()
+
+
+func _refresh_relation_tip() -> void:
+	var show := not _relation_tip.is_empty() and mode == "battle" and not compact 		and _hover_squad >= 0 and _hover_mark.is_empty() and is_inside_tree()
+	if not show:
+		if _relation_node != null:
+			_relation_node.hide()
+		_relation_shown = {}
+		return
+	if _relation_node == null:
+		_relation_node = GlossaryTooltip.new()
+		_relation_node.top_level = true
+		add_child(_relation_node)
+	if _relation_tip != _relation_shown:
+		_relation_shown = _relation_tip
+		_relation_node.show_tip(_relation_tip)
+	var box := _relation_node.get_combined_minimum_size().max(_relation_node.size)
+	_relation_node.global_position = GlossaryTooltip.at_cursor(get_global_mouse_position(), box, get_viewport_rect())
+	_relation_node.show()
+
+
+## The pair-relation tooltip now on screen (tests and the mock read it).
+func relation_tip_shown() -> bool:
+	return _relation_node != null and _relation_node.visible
 
 
 ## A left press while deploying: on a selected squad's facing handle it
@@ -1908,6 +1948,7 @@ func _gui_input(event: InputEvent) -> void:
 				squad_hovered.emit(sq)
 				queue_redraw()
 			_show_mark_tip(StatusMarks.mark_at(_marks, mm.position))
+			_refresh_relation_tip()
 		return
 	var mb := event as InputEventMouseButton
 	if mb == null:
