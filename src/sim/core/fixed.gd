@@ -154,10 +154,11 @@ static func clamp_fixed(a: int, lo: int, hi: int) -> int:
 ## floor(sqrt(n)) for a non-negative integer n.
 static func isqrt(n: int) -> int:
 	assert(n >= 0, "Fixed.isqrt: negative input")
-	# n = 2 returns 2 (not the floor root 1): the sim's hashes depend on it
-	# (sw-1515), so it stays.
-	if n < 3:
+	# Tiny inputs short-circuit (sw-7mjd: n = 2 and 3 have floor root 1).
+	if n < 2:
 		return n
+	if n < 4:
+		return 1
 	# Newton's method from a float guess just above the root (sw-1515): from
 	# n it took about one step per bit, and length() runs several times per
 	# unit per tick. Any start at or above the root gives the same floor.
