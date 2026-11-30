@@ -166,6 +166,26 @@ func features_at(col: int, row: int) -> PackedStringArray:
 	return out
 
 
+## The neighbour hexes that a hex's painted feature joins: the same feature,
+## or one its `connects` lists (a road or wall piece draws toward them).
+## Drawing only, like ConnectShape. Empty if the feature has no `connects`.
+func joined_neighbours(col: int, row: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var g := ground_at(col, row)
+	if g < 0 or _t == null:
+		return out
+	var fid := features[g]
+	var v := _t.values_of(fid)
+	if not v.has("connects"):
+		return out
+	var links: Array = v["connects"]
+	for n in Hex.neighbours(Hex.plot(col, row, width), width, height):
+		var other := ground[n]
+		if other >= 0 and (features[other] == fid or links.has(features[other])):
+			out.append(Vector2i(int(n) % width, int(n) / width))
+	return out
+
+
 # --- painting ----------------------------------------------------------------
 
 ## Call once before each stroke or edit: everything until the next `begin`

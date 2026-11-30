@@ -167,3 +167,26 @@ func test_a_battle_map_wall_draws_from_its_neighbours() -> void:
 	assert_eq(c.shape_at(2, 2), {"shape": "tee", "turn": 1})
 	assert_eq(c.shape_at(2, 3), {"shape": "end", "turn": 0})
 	assert_eq(c.shape_at(0, 0), {}, "open ground has no `connects`")
+
+
+func test_a_road_hex_joins_the_road_neighbours_it_connects_to() -> void:
+	var m := PackageEditor.open(COPY)
+	var road: Dictionary = JSON.parse_string(m.definition_text("hex_road"))
+	road["values"]["connects"] = []
+	assert_eq(m.replace("hex_road", JSON.stringify(road, "\t")), PackedStringArray())
+	var c := OverworldCanvas.create(m.templates, "t_ow_road", 5, 5, "hex_plains")
+	var r := c.features.find("hex_road")
+	c.begin()
+	c.line(0, 2, 4, 2, r)
+	assert_eq(_sorted(c.joined_neighbours(1, 2)), [Vector2i(0, 2), Vector2i(2, 2)], "a road joins the road hexes beside it")
+	assert_eq(c.joined_neighbours(0, 2), [Vector2i(1, 2)] as Array[Vector2i], "the end of a road joins the one beside it")
+	c.begin()
+	c.paint(2, 2, c.features.find("hex_plains"))
+	assert_eq(c.joined_neighbours(1, 2), [Vector2i(0, 2)] as Array[Vector2i], "plains beside a road are not joined")
+	assert_eq(c.joined_neighbours(0, 0), [] as Array[Vector2i], "a hex with no road joins nothing")
+
+
+func _sorted(hexes: Array[Vector2i]) -> Array:
+	var out: Array = hexes.duplicate()
+	out.sort()
+	return out

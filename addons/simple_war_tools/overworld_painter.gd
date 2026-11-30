@@ -912,6 +912,16 @@ class HexView:
 				if zoom >= 6.0:
 					pts.append(pts[0])
 					draw_polyline(pts, EDGE, 1.0)
+		# Wall and road pieces: a bar from the hex centre toward each joined neighbour (ConnectShape's idea, drawing only).
+		for row in c.height:
+			for col in c.width:
+				var joined := c.joined_neighbours(col, row)
+				if joined.is_empty():
+					continue
+				var at := centre(col, row)
+				var ink := painter.color_of(c.features[c.ground_at(col, row)]).darkened(0.4)
+				for n in joined:
+					draw_line(at, at.lerp(centre(n.x, n.y), 0.5), ink, maxf(2.0, zoom * 0.2))
 		if c.mirror:
 			var mid := origin + Vector2(SQRT3 * (c.width - 0.5) / 2.0 + SQRT3 / 4.0, 1.5 * (c.height - 1) / 2.0) * zoom
 			draw_arc(mid, 6.0, 0.0, TAU, 16, INK, 1.0)
