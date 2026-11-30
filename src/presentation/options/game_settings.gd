@@ -7,7 +7,7 @@ extends RefCounted
 
 const SECTION := "settings"
 const MODES: Array[String] = ["windowed", "borderless", "fullscreen"]
-const MODE_NAMES: Dictionary = {"windowed": "Windowed", "borderless": "Borderless fullscreen", "fullscreen": "Exclusive fullscreen"}
+const MODE_NAMES: Dictionary = {"windowed": "options.mode.windowed", "borderless": "options.mode.borderless", "fullscreen": "options.mode.fullscreen"}
 const SIZES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(1366, 768), Vector2i(1600, 900), Vector2i(1920, 1080),
 	Vector2i(2560, 1440), Vector2i(3840, 2160)]
 const UI_SCALES: Array[float] = [0.75, 1.0, 1.25, 1.5, 2.0]
@@ -23,7 +23,7 @@ const DEFAULTS: Dictionary = {
 }
 ## How much a forecast contact marker says (sw-czg).
 const FORECAST_DETAILS: Array[String] = ["summary", "numbers"]
-const FORECAST_DETAIL_NAMES: Dictionary = {"summary": "Summary", "numbers": "Numbers (tick, reactions)"}
+const FORECAST_DETAIL_NAMES: Dictionary = {"summary": "options.forecast.summary", "numbers": "options.forecast.numbers"}
 
 ## Where the settings are kept (tests point this elsewhere).
 static var path: String = "user://settings.cfg"
@@ -60,12 +60,12 @@ static func value(key: String) -> Variant:
 static func set_value(key: String, v: Variant) -> String:
 	_load()
 	if not DEFAULTS.has(key):
-		return "no such setting"
+		return String(TranslationServer.translate("options.err.no_such_setting"))
 	_values[key] = v
 	var cfg := ConfigFile.new()
 	for k: String in _values:
 		cfg.set_value(SECTION, k, _values[k])
-	return "" if cfg.save(path) == OK else "could not write " + path
+	return "" if cfg.save(path) == OK else String(TranslationServer.translate("options.err.could_not_write")).format({"path": path})
 
 
 ## Window sizes that fit the screen the window is on (always at least one).
