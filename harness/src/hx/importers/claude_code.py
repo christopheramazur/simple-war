@@ -29,7 +29,12 @@ from pathlib import Path
 from hx.paths import data_dir
 
 CLIENT = "claude-code"
-_BD_RE = re.compile(r"\bbd\s+(?:update\s+(?P<claim>[\w.\-]+)\b[^\n]*--claim|close\s+(?P<close>[\w.\-]+))")
+# Task claims and closes in a shell command (sw-e0a): `bd update <id> --claim`, `bd close <id> [<id>...]`
+# (ids must start with a letter, so `2>&1` or `--reason` end the list), and the `hx task` wrapper.
+_TASK_RE = re.compile(
+    r"\bbd\s+(?:update\s+(?P<claim>[A-Za-z][\w.\-]*)\b[^\n]*--claim"
+    r"|close\s+(?P<close>[A-Za-z][\w.\-]*(?:[ \t]+[A-Za-z][\w.\-]*(?=[ \t|;&)\r\n]|$))*))"
+    r"|\bhx\s+task\s+(?P<hact>claim|close)\s+(?P<hid>[A-Za-z][\w.\-]*)")
 _INTERRUPT = "[Request interrupted by user"
 SHELL_TOOLS = {"Bash", "PowerShell"}
 
@@ -167,6 +172,18 @@ def _event(out, eid, sid, agent, ts, kind, value=None, detail=None):
                        "kind": kind, "value": value, "detail": detail})
 
 
+def task_events(cmd: str, sid: str, ts) -> list[dict]:
+    """session_task rows for each task a shell command claims or closes (shared by all importers)."""
+    rows = []
+    for mt in _TASK_RE.finditer(cmd):
+        if mt["claim"] or mt["hact"] == "claim":
+            source, ids = "claim", [mt["claim"] or mt["hid"]]
+        else:
+            source, ids = "close", (mt["close"] or mt["hid"]).split()
+        rows += [{"session_id": sid, "task_id": i, "ts": ts, "source": source} for i in ids]
+    return rows
+
+
 def _assistant(r, out, sid, agent, ts, where):
     m = r.get("message") or {}
     if r.get("isApiErrorMessage") or r.get("error"):
@@ -206,10 +223,7 @@ def _assistant(r, out, sid, agent, ts, where):
                 "command": cmd[:500] if isinstance(cmd, str) else None,
             })
             if isinstance(cmd, str):
-                for mt in _BD_RE.finditer(cmd):
-                    task = mt["claim"] or mt["close"]
-                    out.tasks.append({"session_id": sid, "task_id": task, "ts": ts,
-                                      "source": "claim" if mt["claim"] else "close"})
+                out.tasks += task_events(cmd, sid, ts)
 
 
 def _user(r, out, sid, agent, ts):

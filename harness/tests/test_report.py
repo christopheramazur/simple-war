@@ -139,3 +139,21 @@ def test_shell_signatures_and_long_commands(con):
     assert sh["long_commands"] == 1
     assert sh["by_client"][0]["client"] == "claude-code" and sh["by_client"][0]["errors"] == 2
     assert sh["signatures"][0]["count"] == 2 and "line N" in sh["signatures"][0]["signature"]
+
+
+def test_autopilot_branch_is_the_task_when_no_claim_row(tmp_path):
+    # Autopilot claims its bead outside the transcript; the session's branch names it (sw-e0a).
+    c = ledger.connect(tmp_path / "l.duckdb")
+    ledger.upsert(c, "session", [
+        {"session_id": "ap", "client": "claude-code", "project": "p", "cwd": None, "git_branch": "autopilot/sw-9",
+         "title": "T", "entrypoint": None, "client_version": None},
+        {"session_id": "hand", "client": "claude-code", "project": "p", "cwd": None, "git_branch": "main",
+         "title": "T", "entrypoint": None, "client_version": None}])
+    ledger.upsert(c, "call", [dict(call("a1", 0), session_id="ap"), dict(call("a2", 30), session_id="ap"),
+                              dict(call("h1", 0), session_id="hand")])
+    ledger.upsert(c, "session_task", [
+        {"session_id": "ap", "task_id": "sw-9", "ts": T0 + timedelta(minutes=20), "source": "close"}])
+    tasks = {r["task"]: r["calls"] for r in report.build(c, datetime(2000, 1, 1), timedelta(0))["by_task"]}
+    # a1 falls back to sw-9 (no row yet); a2 is after the close row, so (none); the hand session has no task.
+    assert tasks == {"sw-9": 1, "(none)": 2}
+    c.close()
