@@ -293,9 +293,14 @@ func test_playback_selection_never_drafts_and_survives_the_skip() -> void:
 	w._cycle_squad(1)
 	assert_eq(pl.selection.size(), 1, "next squad selects one squad")
 	var sel_before := pl.selection.duplicate()
-	# Orders are refused, with the reason in the status line.
+	# A right click is the comparison menu (sw-bafi.8), not an order: no refusal,
+	# nothing drafted. The menu is closed again so the keys below reach the view.
 	w._on_battle_pressed(centre, MOUSE_BUTTON_RIGHT, false, false, false, false)
-	assert_eq(w._hud_note, "Orders open in Planning", "a right click says why")
+	assert_ne(w._hud_note, "Orders open in Planning", "a right click is not a refused order")
+	assert_eq(pl.drafts, drafts_before, "a right click drafts nothing during playback")
+	if w.ui.find(&"relation") != null:
+		w.ui.find(&"relation").close()
+	# Orders from the keys are refused, with the reason in the status line.
 	w._on_command(&"hold", 0)
 	w._on_command(&"assign_group", 2)
 	await get_tree().process_frame
