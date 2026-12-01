@@ -114,6 +114,62 @@ func test_periodic_damage_scales_with_stacks() -> void:
 	assert_eq(s.units.hp[_unit(s, sid)], hp - 2 * ONE, "2 stacks x 1 damage after 1 s")
 
 
+## Per-second accumulator ticks (04 S8/S9, sw-l1su.6). Toxic is applied the way
+## a hit applies it: after the tick's effect pass has run. Its rise must then
+## read 1, 2, 3, 4, 5 on the whole seconds, not 0, 1, 2, 3, 4.
+func _ticks_after_apply(s: BattleState, sid: int, u: int, applies: int, ticks: int) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	var last: int = s.units.hp[u]
+	for i in ticks:
+		EffectSystem.new().run(s)
+		if i == 0:
+			for _a in applies:
+				Effects.apply(s, _b("toxic"), sid)
+		HealthSystem.new().run(s)
+		s.commands.apply(s)
+		Centroids.update(s)
+		s.end_tick()
+		var now: int = s.units.hp[u]
+		out.append((last - now) / ONE)
+		last = now
+	return out
+
+
+func _nonzero(xs: PackedInt64Array) -> Array:
+	var out := []
+	for x in xs:
+		if x != 0:
+			out.append(x)
+	return out
+
+
+## A unit that survives 15 damage, so the whole duration can be read off it.
+func _sturdy(s: BattleState, sid: int) -> int:
+	var u := _unit(s, sid)
+	Health.set_max(s, u, 100 * ONE)
+	return u
+
+
+func test_toxic_rises_one_to_five_per_second() -> void:
+	var s := _state()
+	var sid := _place(s, 1, 40)
+	var u := _sturdy(s, sid)
+	var hp: int = s.units.hp[u]
+	var per_tick := _ticks_after_apply(s, sid, u, 1, 6 * _rules().tps)
+	assert_eq(_nonzero(per_tick), [1, 2, 3, 4, 5], "one tick per whole second, rising by one")
+	assert_eq(hp - s.units.hp[u], 15 * ONE, "sum 15 over the 6 s duration")
+
+
+func test_toxic_stacks_multiply_the_rise() -> void:
+	var s := _state()
+	var sid := _place(s, 1, 40)
+	var u := _sturdy(s, sid)
+	var hp: int = s.units.hp[u]
+	var per_tick := _ticks_after_apply(s, sid, u, 2, 6 * _rules().tps)
+	assert_eq(_nonzero(per_tick), [2, 4, 6, 8, 10], "two stacks double each second's rise")
+	assert_eq(hp - s.units.hp[u], 30 * ONE, "sum 30 with two stacks")
+
+
 func test_aura_on_allies_keeps_pool_ratio() -> void:
 	var s := _state()
 	var a := _place(s, 1, 40)
