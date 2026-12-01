@@ -14,7 +14,7 @@
 
 ## Where the write-ups disagree, and the default taken
 
-These are the defaults that beads build on. The owner can overturn any of them in sw-l1su's decision bead.
+These are the defaults that beads build on; the owner can overturn any of them.
 
 | Topic | Write-ups | Default |
 |---|---|---|
@@ -30,11 +30,14 @@ These are the defaults that beads build on. The owner can overturn any of them i
 | Package | 01, 03 and 04: `data/packages/arena/` | A separate package. Core battles are unchanged until a main-track bead opts in. |
 | Tunnels, barriers, Shellguard, body blocking | 05 D2 to D6 | As proposed in 05: tunnels are public; barriers block sight and do not soak shots; Shellguard absorbs every damage type; there is no body blocking. |
 
-## Decisions only the owner can make (blocking)
+## Owner decisions (2026-12-01, sw-l1su.1)
 
-1. **Random damage spread.** 02's damage formula has a spread, but E1Q6 ("no chance") and R2Q6 ("no hidden randomness") rule out random draws. 02 proposes that the seed sets each creature's starting step once, in a fixed cycle of 850, 900, 950 and 1000, with no draws during play. Until this is decided, the strike op is built with no spread.
-2. **Elevation.** 05 D1: GDD 02 §2.14 says adding height is a rules decision. The proposal is to build it behind `elevation: false`, with 05 §3.4's numbers.
-3. **Runtime terrain in Simple War's own battles.** 05 D7: the arena needs runtime terrain anyway; this decides whether main-track battles may use it too.
+1. **No damage spread.** There is no random draw and no seed-set cycle; 02's spread proposal is dropped. A move's damage depends on the creature's inherent stats and on how it is doing at that moment: pools (energy and momentum), stat stages and statuses all feed the formula through the stats and pressure systems. The forecast and inspection show each factor.
+2. **Elevation is built now.**
+   - It's a ruleset toggle. The main track defaults it to off for now, and core battles stay hash-equal with it off.
+   - Every Creature Arena format, scenario and test runs with elevation on, in the sim and in the graphics.
+   - Arena maps carry height data from the start.
+3. **Runtime terrain is approved,** for the arena and for Simple War's own battles. Add or improve whatever terrain the work needs. Update or retire old tests that assume static terrain rather than working around the new behaviour.
 
 ## Engine findings worth knowing outside the arena
 
