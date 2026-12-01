@@ -99,13 +99,13 @@ func test_a_loaded_game_plays_on_with_the_same_opponent_and_autosaves() -> void:
 	loaded.record_match = false
 	loaded.autosave = true
 	add_child_autofree(loaded)
-	assert_eq(loaded.session.state_hash_hex(), w.driver.session.state_hash_hex())
+	assert_eq(loaded.driver.session.state_hash_hex(), w.driver.session.state_hash_hex())
 	assert_eq(loaded.ai.keys(), [2])
 	assert_eq(String(loaded.ai[2].profile.get("name", "")), "Turtle", "the saved opponent plays on")
 	assert_eq(loaded.driver.stats["turns"], turn, "the tallies came with it")
 	assert_null(loaded.match_log)
 	loaded.end_turn_requested.emit()
-	assert_eq(loaded.session.turns_resolved(), turn + 1)
+	assert_eq(loaded.driver.session.turns_resolved(), turn + 1)
 	var auto := MatchDriver.saves().filter(func(sv: Dictionary) -> bool: return sv["slot"] == MatchDriver.AUTOSAVE)
 	assert_eq(auto.size(), 1)
 	assert_eq(auto[0]["turn"], turn + 2, "saved at the start of the next turn")

@@ -222,11 +222,14 @@ func feature(fid: int) -> Dictionary:
 
 # --- battles ------------------------------------------------------------------------
 
-## Whether battle `eid` is running and the player may see it (fights in it,
-## or watches all-seeing as player 0).
+## Whether battle `eid` is running and the player may see it: fights in it,
+## has squads arriving in it (they place before Reveal), or watches
+## all-seeing as player 0.
 func has_battle(eid: int) -> bool:
 	var b: OverworldBattle = _s.battles.get(eid)
-	return b != null and (player <= 0 or b.state.players.has(player))
+	if b == null:
+		return false
+	return player <= 0 or b.state.players.has(player) or not _s.arrival(player, eid).is_empty()
 
 
 ## The running battles the player may see, in engagement order.
