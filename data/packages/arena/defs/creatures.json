@@ -2,19 +2,19 @@
 "templates": [
 	{"id": "cindermole", "kind": "creature", "values": {
 		"name": "Cindermole", "text": "A small heat-shelled creature that wakes its burrow at the first spark.",
-		"element": "ember", "hp": 60, "value": 4,
+		"element": "ember", "hp": 60, "value": 4, "unit": "trooper",
 		"moves": ["cinder_puff", "burrow_strike"]}},
 	{"id": "tidewisp", "kind": "creature", "values": {
 		"name": "Tidewisp", "text": "A drifting light over still water that lashes out when startled.",
-		"element": "tide", "hp": 50, "value": 3,
+		"element": "tide", "hp": 50, "value": 3, "unit": "trooper",
 		"moves": ["tide_lash", "mend_pulse"]}},
 	{"id": "mossbound", "kind": "creature", "values": {
 		"name": "Mossbound", "text": "A slow bloom-covered beast that mends its allies in passing.",
-		"element": "bloom", "hp": 70, "value": 5,
+		"element": "bloom", "hp": 70, "value": 5, "unit": "trooper",
 		"moves": ["mend_pulse", "tide_lash"]}},
 	{"id": "shellguard", "kind": "creature", "values": {
 		"name": "Shellguard", "text": "A stone-backed creature that holds its ground and strikes from below.",
-		"element": "stone", "hp": 80, "value": 6,
+		"element": "stone", "hp": 80, "value": 6, "unit": "trooper",
 		"moves": ["burrow_strike", "mend_pulse"]}},
 
 	{"id": "cinder_puff", "kind": "move", "values": {

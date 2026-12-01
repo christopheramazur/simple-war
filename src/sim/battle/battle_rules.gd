@@ -29,6 +29,24 @@ var switch_lock_turns: int = 1
 var switch_deploy_ticks: int = 30
 var switch_landing_ticks: int = 20
 var switch_landing_pct: int = 125
+## The format's sides (sw-l1su.11; 01 §2.2, §2.3): how many creatures stand on
+## the field, how many enter, whether the preview lets a handler pick, the
+## preview timer and the side-1 stands ([x, y] fixed cell centres, by slot - 1;
+## other sides take the half-turn). 0 / empty with no format.
+var format_brought: int = 0
+var format_roster: int = 0
+var format_active: int = 0
+var preview_pick: bool = false
+var preview_ms: int = 60000
+var stands: Array[PackedInt64Array] = []
+## Team sheets (01 §3.2): player -> PackedStringArray of creature IDs, in
+## roster order. Empty for a battle without teams (no preview).
+var teams: Dictionary = {}
+## Creature squads (ArenaCreatures): squad template index -> {"id", "element",
+## "value", "moves" (PackedStringArray), "strike" (the move its borrowed
+## weapon stands for, "" none)}; and move ID -> {"name", "element", "class"}.
+var creature_of: Dictionary = {}
+var move_info: Dictionary = {}
 
 static var _registries: Dictionary = {}  # damage types joined -> StatRegistry
 var scenario_id: String
@@ -613,6 +631,8 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 	var ab_index := BattleSquadProfiles.compile_abilities(self, t, by_kind.get("ability", PackedStringArray()))
 	var ut_index := BattleUnitProfiles.compile_units(self, t, by_kind.get("unit", PackedStringArray()), mv_index, df_index, wp_index)
 	BattleSquadProfiles.compile_squads(self, t, by_kind.get("squad", PackedStringArray()), ut_index, ab_index)
+	# After the core squads and units, so core template indices never move.
+	ArenaCreatures.compile(self, t, by_kind.get("creature", PackedStringArray()), mv_index, df_index, wp_index, ab_index)
 	BattleUnitProfiles.compile_route_classes(self)
 	BattleScenarios.compile(self, t, sc)
 	triggers = TriggerRules.compile(t, PackedStringArray(sc.get("triggers", [])), "battle", zone_ids)
@@ -636,6 +656,22 @@ func _compile_format(t: TemplateTable, sc: Dictionary) -> void:
 	switch_deploy_ticks = int(sw.get("deploy_ticks", 0))
 	switch_landing_ticks = int(sw.get("landing_ticks", 0))
 	switch_landing_pct = int(sw.get("landing_damage_pct", 100))
+	var fv := t.values_of(fid)
+	format_brought = int(fv.get("brought", 0))
+	format_roster = int(fv.get("roster", 0))
+	format_active = int(fv.get("active", 0))
+	var pv: Dictionary = fv.get("preview", {})
+	preview_pick = bool(pv.get("pick", false))
+	preview_ms = int(pv.get("timer_s", 60)) * 1000
+	var by_slot := {}
+	for st: Dictionary in fv.get("stands", []):
+		by_slot[int(st["slot"])] = PackedInt64Array([Fixed.from_int(int(st["x"])) + Fixed.ONE / 2, Fixed.from_int(int(st["y"])) + Fixed.ONE / 2])
+	for i in format_active:
+		if not by_slot.has(i + 1):
+			errors.append("format '%s': no stand for slot %d" % [fid, i + 1])
+			stands.clear()
+			break
+		stands.append(by_slot[i + 1])
 
 
 ## The pool registry (sw-l1su.3): SIMPL first, then the pool templates. Only

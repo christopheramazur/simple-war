@@ -35,6 +35,7 @@ static func compile(r: BattleRules, t: TemplateTable, sc: Dictionary) -> void:
 			"squads": squads,
 			"placed": [],
 		})
+	compile_teams(r, sc.get("teams", []))
 	compile_placed(r, sc.get("placed", []))
 	var vic: Dictionary = sc["victory"]
 	r.turn_limit = int(vic.get("turn_limit", 10))
@@ -94,3 +95,39 @@ static func compile_placed(r: BattleRules, list: Array) -> void:
 			"facing": int(p.get("facing", side["facing"])) & Fixed.ANGLE_MASK,
 			"locked": bool(p.get("locked", false)),
 		})
+
+
+## Scenario `teams` (sw-l1su.11; arena 01 §3.2, §3.5, gap G1): each team sheet
+## fills its side's squads with its creatures, in roster order. The battle
+## then opens with the format's preview (ArenaPreview). Refused: teams without
+## a format, a team whose player has no side, a side with both squads and a
+## team, two teams for one side, and a team ArenaPreview.team_error refuses.
+static func compile_teams(r: BattleRules, list: Array) -> void:
+	if list.is_empty():
+		return
+	if r.format_id.is_empty():
+		r.errors.append("scenario '%s': teams need a format" % r.scenario_id)
+		return
+	for entry: Dictionary in list:
+		var pl := int(entry["player"])
+		var what := "scenario '%s': team of player %d" % [r.scenario_id, pl]
+		var side: Dictionary = {}
+		for sd in r.sides:
+			if int(sd["player"]) == pl:
+				side = sd
+		if side.is_empty():
+			r.errors.append("%s: no side has that player" % what)
+			continue
+		if not (side["squads"] as PackedInt64Array).is_empty() or r.teams.has(pl):
+			r.errors.append("%s: the side already lists squads or a team" % what)
+			continue
+		var team := PackedStringArray(entry["team"])
+		var err := ArenaPreview.team_error(r, team)
+		if not err.is_empty():
+			r.errors.append("%s: %s" % [what, err])
+			continue
+		r.teams[pl] = team
+		var squads := PackedInt64Array()
+		for cid in team:
+			squads.append(r.squad_index(cid))
+		side["squads"] = squads

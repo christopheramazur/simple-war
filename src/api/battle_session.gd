@@ -4,7 +4,8 @@ extends RefCounted
 ## controllers, the network layer, tests and the AI factory (R7Q14).
 ##
 ## Inputs:   submit_orders, submit_handler (player commands: switch, forfeit),
-##           submit_deployment, ready, submit_reaction, advance(ms).
+##           submit_deployment, ready, submit_reaction, advance(ms);
+##           submit_picks in a Creature Arena preview (before Turn 1).
 ## Outputs:  observe(player) - visibility-filtered state and events;
 ##           inspect(player, squad) - inspection window data (stats with
 ##           traces, effects, abilities);
@@ -50,6 +51,12 @@ var _forecasts: Dictionary = {}
 ## "state" (the turn's result on a copy)}, kept as the real turn when nothing
 ## changed by Execute. {} when there is none.
 var _turn_ahead: Dictionary = {}
+## Creature Arena preview (sw-l1su.11; arena 01 §1.2, §2.3): the valid picks
+## so far (player -> {"lead", "roster"?}), hidden until the preview ends; the
+## preview time used (ms, from logged advance inputs); who is ready.
+var _picks: Dictionary = {}
+var _preview_elapsed: int = 0
+var _preview_ready: Dictionary = {}
 
 
 ## Creates a session at turn 1, Planning. Returns null if the data is invalid.
@@ -60,8 +67,9 @@ static func create(templates: TemplateTable, hash_hex: String, scenario: String,
 		return null
 	var s := BattleSession.new()
 	s._setup(r, scenario, seed_in, hash_hex, clock_config, jitter)
-	s.clock.start()
-	s._pump()
+	if not s.state.previewing:  # a preview starts Turn 1 when it ends
+		s.clock.start()
+		s._pump()
 	return s
 
 
@@ -97,6 +105,8 @@ func is_over() -> bool:
 
 
 func phase_name() -> String:
+	if state.previewing:
+		return "PREVIEW"
 	return PulseClock.Phase.keys()[clock.phase]
 
 
@@ -168,6 +178,60 @@ func submit_deployment(player: int, placements: Array) -> PackedStringArray:
 	return c["errors"]
 
 
+## A handler's pick in the preview (arena 01 §1.2, §2.3): {"lead": [creature
+## IDs in slot order], "roster": [creature IDs] (only when the format picks)}.
+## Hidden from the other handler until the preview ends. A valid pick replaces
+## the last one; a refused pick clears it, so the default applies unless a
+## valid one follows (ArenaPreview.pick_error). Returns errors.
+func submit_picks(player: int, pick: Variant) -> PackedStringArray:
+	var errors := PackedStringArray()
+	if not state.previewing or is_over():
+		errors.append("picks are only accepted during the preview")
+		return errors
+	if not state.rules.teams.has(player):
+		errors.append("unknown player")
+		return errors
+	var err := ArenaPreview.pick_error(state.rules, state.rules.teams[player], pick)
+	if err.is_empty():
+		_picks[player] = (pick as Dictionary).duplicate(true)
+	else:
+		_picks.erase(player)
+		errors.append(err)
+	_log(player, "picks", pick)
+	return errors
+
+
+## The preview time left (ms): -1 untimed or after the preview.
+func preview_remaining_ms() -> int:
+	if not state.previewing or clock.config.untimed:
+		return -1
+	return maxi(state.rules.preview_ms - _preview_elapsed, 0)
+
+
+## The end of the preview: every handler's pick, or the default for one with
+## no valid pick (logged as "preview_default", which a replay skips because
+## it derives it again), is applied; then Turn 1 starts.
+func _end_preview() -> void:
+	var r := state.rules
+	for p: int in state.players:
+		if not r.teams.has(p):
+			continue
+		var team: PackedStringArray = r.teams[p]
+		var was_default := not _picks.has(p)
+		var pick := ArenaPreview.default_pick(r, team) if was_default else ArenaPreview.normalized(r, team, _picks[p])
+		if was_default:
+			_log(p, "preview_default", {"roster": Array(pick["roster"]), "lead": Array(pick["lead"])})
+		ArenaPreview.apply(state, p, pick, was_default)
+	state.previewing = false
+	_picks.clear()
+	_preview_ready.clear()
+	Centroids.update(state)
+	VisionSystem.new().run(state)
+	state.turn_log.append_array(state.events.drain())
+	clock.start()
+	_pump()
+
+
 ## Sets a player's auto-off rule for a toggle ability (R8Q2); see
 ## Abilities.set_auto_off. A match input: logged and replayed. Returns an
 ## error text, "" if accepted.
@@ -184,6 +248,11 @@ func ready(player: int) -> void:
 	if not state.players.has(player) or is_over():
 		return
 	_log(player, "ready", null)
+	if state.previewing:
+		_preview_ready[player] = true
+		if _preview_ready.size() >= state.players.size():
+			_end_preview()
+		return
 	clock.mark_ready(player)
 	_pump()
 
@@ -194,6 +263,12 @@ func advance(ms: int) -> void:
 	if ms <= 0 or is_over():
 		return
 	_log(0, "advance", ms)
+	if state.previewing:
+		# The preview timer; time past its end is not carried into Turn 1.
+		_preview_elapsed += ms
+		if not clock.config.untimed and _preview_elapsed >= state.rules.preview_ms:
+			_end_preview()
+		return
 	clock.advance(ms)
 	_pump()
 
@@ -297,6 +372,8 @@ func _pump() -> void:
 			state.copy_from(ahead["state"])  # the forecast already ran this turn (sw-kd5)
 		else:
 			sim.execute_turn(state)
+		if not state.rules.teams.is_empty():
+			ArenaPreview.reveal_fired(state)  # moves revealed on first use
 		_end_handler_turn()
 		clock.execute_finished()
 
@@ -365,7 +442,7 @@ func _sorted_players() -> Array:
 func observe(player: int) -> Dictionary:
 	var d := observe_state(state, player)
 	d["phase"] = phase_name()
-	d["remaining_ms"] = clock.remaining_ms(player)
+	d["remaining_ms"] = preview_remaining_ms() if state.previewing else clock.remaining_ms(player)
 	d["reserve_ms"] = clock.reserve_ms(player)
 	return d
 
@@ -495,6 +572,8 @@ static func observe_state(state: BattleState, player: int, allies: PackedInt64Ar
 		"squads": squads, "units": units, "zones": zones, "scores": scores, "events": events,
 		"handler_pools": handler_pools, "result": state.result.duplicate(true),
 		"deploying": state.deploying, "areas": deploy_areas(state), "area": deploy_area_of(state, player),
+		# Creature Arena team cards (ArenaPreview.cards; [] without teams).
+		"previewing": state.previewing, "teams": ArenaPreview.cards(state, player) if not rules.teams.is_empty() else [],
 	}
 
 
@@ -575,6 +654,7 @@ func save() -> PackedByteArray:
 		"clock_config": _config_dict(clock.config), "initial": initial_snapshot, "inputs": input_log.duplicate(true),
 		"state": state.snapshot(), "clock": clock.snapshot(), "orders": _orders.duplicate(true), "deploys": _deploys.duplicate(true),
 		"handler": _handler.duplicate(true),
+		"preview": {"picks": _picks.duplicate(true), "elapsed": _preview_elapsed, "ready": _preview_ready.duplicate()},
 		"opportunities": _opportunities.duplicate(true), "telegraphs": _telegraphs.duplicate(true), "hash": state.state_hash().hex_encode(),
 	}
 	return var_to_bytes(data).compress(FileAccess.COMPRESSION_GZIP)
@@ -600,6 +680,10 @@ static func load_save(bytes: PackedByteArray, templates: TemplateTable, hash_hex
 	s._orders = data["orders"]
 	s._deploys = data.get("deploys", {})
 	s._handler = data.get("handler", {})
+	var pv: Dictionary = data.get("preview", {})
+	s._picks = (pv.get("picks", {}) as Dictionary).duplicate(true)
+	s._preview_elapsed = int(pv.get("elapsed", 0))
+	s._preview_ready = (pv.get("ready", {}) as Dictionary).duplicate()
 	s._opportunities = data["opportunities"]
 	s._telegraphs = data.get("telegraphs", [])
 	s.input_log = data["inputs"]
@@ -634,6 +718,8 @@ func replay_inputs(inputs: Array) -> void:
 				ready(i["player"])
 			"handler":
 				submit_handler(i["player"], i["payload"])
+			"picks":
+				submit_picks(i["player"], i["payload"])
 			"battle_deploy", "deploy":  # "deploy": logs from before sw-bafi.11
 				submit_deployment(i["player"], i["payload"])
 			"advance":

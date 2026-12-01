@@ -78,21 +78,27 @@ static func compile_weapons(r: BattleRules, t: TemplateTable, ids: PackedStringA
 static func compile_units(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv: Dictionary, df: Dictionary, wp: Dictionary) -> Dictionary:
 	var index := {}
 	for tid in ids:
-		var v := t.values_of(tid)
-		index[tid] = r.unit_ids.size()
-		r.unit_ids.append(tid)
-		r.ut_names.append(str(v.get("name", tid)))
-		r.ut_hp.append(DataSchema.to_fixed(v["hp"]))
-		r.ut_defense.append(df[v["defense"]])
-		r.ut_movement.append(mv[v["movement"]])
-		r.ut_weapon.append(wp[v["weapon"]] if v.has("weapon") else -1)
-		r.ut_proficiency.append(int(v.get("proficiency_pct", 100)))
-		r.ut_leader.append(1 if (v.get("tags", []) as Array).has("leader") else 0)
-		var sep_r: int = r.separation.get(str(v.get("size_class", "medium")), 0)
-		r.ut_sep.append(sep_r)
-		r.sep_cell = maxi(r.sep_cell, sep_r * Separation.CROWD_PCT / 100)
-		r.ut_bundles.append(BattleRules.bundle_list(r, v))
+		index[tid] = compile_unit(r, tid, t.values_of(tid), mv, df, wp)
 	return index
+
+
+## Appends one unit template's rows from its values `v` (a unit template's, or
+## one built from a creature: ArenaCreatures); returns its unit index.
+static func compile_unit(r: BattleRules, tid: String, v: Dictionary, mv: Dictionary, df: Dictionary, wp: Dictionary) -> int:
+	var ui := r.unit_ids.size()
+	r.unit_ids.append(tid)
+	r.ut_names.append(str(v.get("name", tid)))
+	r.ut_hp.append(DataSchema.to_fixed(v["hp"]))
+	r.ut_defense.append(df[v["defense"]])
+	r.ut_movement.append(mv[v["movement"]])
+	r.ut_weapon.append(wp[v["weapon"]] if v.has("weapon") else -1)
+	r.ut_proficiency.append(int(v.get("proficiency_pct", 100)))
+	r.ut_leader.append(1 if (v.get("tags", []) as Array).has("leader") else 0)
+	var sep_r: int = r.separation.get(str(v.get("size_class", "medium")), 0)
+	r.ut_sep.append(sep_r)
+	r.sep_cell = maxi(r.sep_cell, sep_r * Separation.CROWD_PCT / 100)
+	r.ut_bundles.append(BattleRules.bundle_list(r, v))
+	return ui
 
 
 ## Route classes (BattleRoute): cost per feature for a squad as a whole (what

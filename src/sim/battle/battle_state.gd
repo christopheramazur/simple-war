@@ -15,6 +15,14 @@ var turn: int = 0
 ## enemy squad. Saved, and hashed only while set (so a battle with no
 ## deployment step hashes as before).
 var deploying: bool = false
+## True from the build of a battle with team sheets until its preview ends
+## (ArenaPreview, sw-l1su.11): Turn 1 has not started. Saved, and hashed only
+## while set.
+var previewing: bool = false
+## Creature Arena moves revealed on first use (ArenaPreview.reveal_move): squad
+## ID -> PackedStringArray of move IDs, in the order used. Hashed and saved only
+## when non-empty.
+var revealed_moves: Dictionary = {}
 ## Squad IDs a scenario placed locked (sw-tdz): BattleDeploy refuses their
 ## placements. Set when the battle is built from the rules, so it is not
 ## saved (a save rebuilds the battle first).
@@ -280,6 +288,10 @@ func _snapshot_extra(snap: Dictionary) -> void:
 	}
 	if deploying:
 		snap["battle"]["deploying"] = true
+	if previewing:
+		snap["battle"]["previewing"] = true
+	if not revealed_moves.is_empty():
+		snap["battle"]["revealed_moves"] = revealed_moves.duplicate(true)
 	if not pool_store.is_empty():
 		snap["battle"]["pool_store"] = pool_store.duplicate(true)
 	if terrain_epoch > 0:
@@ -297,6 +309,8 @@ func _restore_extra(snap: Dictionary) -> void:
 	ledger = (b["ledger"] as Dictionary).duplicate()
 	result = (b["result"] as Dictionary).duplicate(true)
 	deploying = bool(b.get("deploying", false))
+	previewing = bool(b.get("previewing", false))
+	revealed_moves = (b.get("revealed_moves", {}) as Dictionary).duplicate(true)
 	zone_locked = (b.get("zone_locked", rules.zn_locked) as PackedByteArray).duplicate()
 	vars = (b.get("vars", {}) as Dictionary).duplicate()
 	fired = (b.get("fired", {}) as Dictionary).duplicate()
@@ -340,6 +354,13 @@ func state_hash() -> PackedByteArray:
 		text += "RV" + JSON.stringify(reveals)
 	if deploying:
 		text += "DEPLOYING;"
+	if previewing:
+		text += "PREVIEWING;"
+	if not revealed_moves.is_empty():
+		var mkeys: Array = revealed_moves.keys()
+		mkeys.sort()
+		for k: int in mkeys:
+			text += "MR%d=%s;" % [k, ",".join(revealed_moves[k])]
 	if not pool_store.is_empty():
 		var pkeys: Array = pool_store.keys()
 		pkeys.sort()

@@ -92,7 +92,7 @@ static func apply(state: BattleState, player: int, placements: Array) -> int:
 	kept.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["squad"]) < int(b["squad"]))
 	var rect := area(state, player)
 	for d: Dictionary in kept:
-		_place(state, int(d["squad"]), int(d["x"]), int(d["y"]), int(d["facing"]) & Fixed.ANGLE_MASK, rect)
+		place(state, int(d["squad"]), int(d["x"]), int(d["y"]), int(d["facing"]) & Fixed.ANGLE_MASK, rect)
 	return kept.size()
 
 
@@ -113,7 +113,9 @@ static func reveal(state: BattleState, by_player: Dictionary) -> void:
 		state.turn_log.append_array(state.events.drain())
 
 
-static func _place(state: BattleState, sid: int, x: int, y: int, facing: int, rect: PackedInt64Array) -> void:
+## Moves squad `sid` and its units to (x, y) (the nearest cell it can enter
+## inside `rect`), facing `facing`. Also places arena leads (ArenaPreview).
+static func place(state: BattleState, sid: int, x: int, y: int, facing: int, rect: PackedInt64Array) -> void:
 	var r := state.rules
 	var sq := state.squads
 	var row := sq.row_of(sid)

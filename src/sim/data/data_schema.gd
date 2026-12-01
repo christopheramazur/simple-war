@@ -234,6 +234,12 @@ const OBJECTS: Dictionary = {
 		"forced_timer_s": {"type": "int", "min": 1},
 		"forced_default": {"type": "string", "enum": ["roster_order"]},
 	},
+	## A team sheet in a scenario (01 §3.2, sw-l1su.11): the creatures a
+	## handler brings, in roster order. Filled into its side's squads.
+	"scenario_team": {
+		"player": {"type": "int", "required": true, "min": 1},
+		"team": {"type": "list:ref:creature", "required": true},
+	},
 	## One start point of one side's slot (1 = lead), on the format's map.
 	"format_stand": {
 		"slot": {"type": "int", "required": true, "min": 1},
@@ -877,6 +883,13 @@ const KINDS: Dictionary = {
 		"hp": {"type": "int", "required": true, "min": 1},
 		"value": {"type": "int", "required": true, "min": 0},
 		"moves": {"type": "list:ref:move", "required": true},
+		## The core unit whose movement, defence and weapon the creature
+		## borrows until moves run in the sim (sw-l1su.11; moves as weapons
+		## are sw-l1su.16). Its hp is the creature's. A creature without one
+		## cannot enter a battle.
+		"unit": {"type": "ref:unit"},
+		## Sight radius in metres (default 40).
+		"sight": {"type": "fixed", "min": 0},
 	},
 	## A creature move (02 §2.2 shape, without bundles): its element, class,
 	## power, accuracy and reach. Compiled by _check_move. Moves are not
@@ -918,6 +931,9 @@ const KINDS: Dictionary = {
 		"terrain": {"type": "list:obj:terrain_rect"},
 		"zones": {"type": "list:obj:zone"},
 		"sides": {"type": "list:obj:side", "required": true},
+		## Creature Arena (sw-l1su.11): one team sheet per side. A side with a
+		## team lists no squads; the battle opens with the format's preview.
+		"teams": {"type": "list:obj:scenario_team"},
 		## Squads placed at their own points (sw-tdz); the rest deal evenly.
 		"placed": {"type": "list:obj:placed"},
 		"victory": {"type": "obj:victory", "required": true},

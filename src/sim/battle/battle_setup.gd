@@ -13,6 +13,8 @@ static func create(context_id: int, rules: BattleRules, seed_value: int, jitter:
 	var state := BattleState.new(context_id, rules, seed_value)
 	for side in rules.sides:
 		deploy_side(state, side, jitter, seed_value)
+	if not rules.teams.is_empty():
+		ArenaPreview.open(state)  # arena teams wait on the bench until the preview ends
 	Centroids.update(state)
 	return state
 
