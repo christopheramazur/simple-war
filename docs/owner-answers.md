@@ -66,3 +66,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **War room: take Reactions.forecast_all scratch turn off the main thread or reuse it (sw-kd5 follow-up)** (blocked, P3)
 
 > good suggestion, yes
+
+## 2026-12-01 22:16 AEST · sw-ryx · release
+**Make unknown billing visible instead of showing $0 in spend** (blocked, P3)
+
+> confirming, updated
