@@ -27,6 +27,11 @@ const MARK: Dictionary = {"pass": "✓", "fail": "✗", "report": "·", "error":
 
 @export_file("*.json") var scenario_path: String = ""
 @export var variant: String = WorkshopScenario.BASE
+## Lists only the scenarios whose `component` is this ("" lists them all).
+## The main menu's Creature Arena entry opens it on "arena".
+@export var component_filter: String = ""
+## When set, a Menu button goes back to this scene (opened from the menu).
+@export_file("*.tscn") var menu_scene: String = ""
 
 var playing: bool = false
 var speed_index: int = 2
@@ -320,6 +325,20 @@ func probe_count() -> int:
 	return _probes.item_count
 
 
+## The workshop files, all of them or only those whose `component` is
+## `component` (a file that fails to load is left out of a filtered list).
+static func listed(component: String = "") -> PackedStringArray:
+	var all := WorkshopScenario.list()
+	if component.is_empty():
+		return all
+	var out := PackedStringArray()
+	for p in all:
+		var sc := WorkshopScenario.load_file(p)
+		if sc != null and sc.component == component:
+			out.append(p)
+	return out
+
+
 # --- layout --------------------------------------------------------------------
 
 func _build_ui() -> void:
@@ -333,9 +352,18 @@ func _build_ui() -> void:
 	var side := VBoxContainer.new()
 	side.custom_minimum_size = Vector2(360, 0)
 	split.add_child(side)
-	side.add_child(UiTheme.label("Behaviour workshop", "CardHeadLabel"))
+	var head := HBoxContainer.new()
+	side.add_child(head)
+	if not menu_scene.is_empty():
+		var back := Button.new()
+		back.name = "Menu"
+		back.text = tr("menu.back_to_menu")
+		back.pressed.connect(func() -> void: get_tree().change_scene_to_file.call_deferred(menu_scene))
+		head.add_child(back)
+	head.add_child(UiTheme.label("Behaviour workshop" if component_filter.is_empty()
+		else "Workshop: %s" % component_filter, "CardHeadLabel"))
 	_scenario_pick = OptionButton.new()
-	_paths = WorkshopScenario.list()
+	_paths = listed(component_filter)
 	for p in _paths:
 		_scenario_pick.add_item(p.get_file().get_basename())
 	_scenario_pick.item_selected.connect(func(i: int) -> void: load_scenario(_paths[i], WorkshopScenario.BASE))

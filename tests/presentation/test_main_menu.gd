@@ -136,3 +136,17 @@ func test_play_this_map_opens_a_battle_on_the_painted_map() -> void:
 	w.end_turn_requested.emit()
 	await get_tree().process_frame
 	assert_true(mp.canvas.dirty, "the editor still holds the unsaved paint")
+
+
+func test_creature_arena_opens_the_workshop_on_the_arena_scenarios() -> void:
+	var m := _menu()
+	assert_not_null(m.find_child("Arena", true, false), "the menu has a Creature Arena button")
+	var w := MainMenu.arena_screen() as BehaviourWorkshop
+	add_child_autofree(w)
+	assert_eq(w.component_filter, "arena")
+	var names := Array(BehaviourWorkshop.listed("arena")).map(func(p: String) -> String: return p.get_file().get_basename())
+	assert_true(names.has("arena_creature_duel") and names.has("arena_switch_landing"), str(names))
+	for p: String in BehaviourWorkshop.listed("arena"):
+		assert_eq(WorkshopScenario.load_file(p).component, "arena", p)
+	assert_true(w.run != null and w.run.is_ok(), "the first arena scenario runs: %s" % w.error)
+	assert_not_null(w.find_child("Menu", true, false), "a button goes back to the menu")

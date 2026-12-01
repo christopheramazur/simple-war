@@ -171,6 +171,8 @@ menu.start,Start skirmish
 menu.load_game,Load game
 menu.replays,Replays
 menu.map_editor,Map editor
+menu.arena,Creature Arena (test)
+menu.arena.tip,"Watch the Creature Arena scenarios in the behaviour workshop: switching, landing and creature duels. Not playable by hand yet."
 menu.options,Options
 menu.quit,Quit
 menu.back,Back

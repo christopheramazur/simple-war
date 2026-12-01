@@ -10,6 +10,7 @@ extends Control
 const STORY_SCENE := "res://src/presentation/angelfall/angelfall.tscn"
 const WAR_ROOM_SCENE := "res://src/presentation/war_room/war_room.tscn"
 const MENU_SCENE := "res://src/presentation/main_menu/main_menu.tscn"
+const WORKSHOP_SCENE := "res://src/presentation/workshop/behaviour_workshop.tscn"
 ## The map the factory plays by default (hx.factory DEFAULTS["scenario"]).
 const FACTORY_MAP := "skirmish_seeded"
 
@@ -160,11 +161,16 @@ func _build_ui() -> void:
 	var editor := Button.new()
 	editor.text = tr("menu.map_editor")
 	editor.pressed.connect(start_editor)
+	var arena := Button.new()
+	arena.name = "Arena"
+	arena.text = tr("menu.arena")
+	arena.tooltip_text = tr("menu.arena.tip")
+	arena.pressed.connect(start_arena)
 	var options := Button.new()
 	options.name = "Options"
 	options.text = tr("menu.options")
 	options.pressed.connect(func() -> void: if ui.find(&"options") == null: OptionsScreen.open_over(self))
-	for b: Button in [load_game, replays, editor, options]:
+	for b: Button in [load_game, replays, editor, arena, options]:
 		b.custom_minimum_size = Vector2(0, 36)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(b)
@@ -449,6 +455,19 @@ static func play_map(root: Control, panel: WarDataPanel, profile: String) -> Str
 
 func start_editor() -> void:
 	_swap_to.call_deferred(editor_screen())
+
+
+## The Creature Arena test bench (sw-l1su): the behaviour workshop listing
+## only the arena scenarios, with a button back to this menu.
+static func arena_screen() -> Control:
+	var w: BehaviourWorkshop = load(WORKSHOP_SCENE).instantiate()
+	w.component_filter = "arena"
+	w.menu_scene = MENU_SCENE
+	return w
+
+
+func start_arena() -> void:
+	_swap_to.call_deferred(arena_screen())
 
 
 func start_skirmish(profile: String, map: String, seed_value: int) -> void:
