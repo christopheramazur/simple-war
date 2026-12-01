@@ -414,46 +414,9 @@ func los_ready() -> void:
 		los_cache = PackedInt64Array()
 		los_cache.resize(LOS_CACHE_SLOTS)
 		los_cache.fill(-1)
-	var n := width * height
-	if los_dist.size() == n:
+	if los_dist.size() == width * height:
 		return
-	var d := PackedByteArray()
-	d.resize(n)
-	for c in n:
-		d[c] = 0 if f_blocks_los[terrain[c]] == 1 else LOS_DIST_MAX
-	# Two chamfer passes with unit weights: exact for the Chebyshev metric.
-	var w := width
-	for y in height:
-		for x in w:
-			var c := y * w + x
-			var v := d[c]
-			if v == 0:
-				continue
-			if x > 0:
-				v = mini(v, d[c - 1] + 1)
-			if y > 0:
-				v = mini(v, d[c - w] + 1)
-				if x > 0:
-					v = mini(v, d[c - w - 1] + 1)
-				if x < w - 1:
-					v = mini(v, d[c - w + 1] + 1)
-			d[c] = v
-	for y in range(height - 1, -1, -1):
-		for x in range(w - 1, -1, -1):
-			var c := y * w + x
-			var v := d[c]
-			if v == 0:
-				continue
-			if x < w - 1:
-				v = mini(v, d[c + 1] + 1)
-			if y < height - 1:
-				v = mini(v, d[c + w] + 1)
-				if x < w - 1:
-					v = mini(v, d[c + w + 1] + 1)
-				if x > 0:
-					v = mini(v, d[c + w - 1] + 1)
-			d[c] = v
-	los_dist = d
+	los_dist = LineOfSights.distance_field(self)
 
 
 func los(ax: int, ay: int, bx: int, by: int) -> bool:
@@ -473,80 +436,21 @@ func los(ax: int, ay: int, bx: int, by: int) -> bool:
 	var e := los_cache[slot]
 	if e >= 0 and e >> 1 == key:
 		return e & 1 == 1
-	var sight := _jump_los(x0, y0, x1, y1)
+	var sight := LineOfSights.jump(self, x0, y0, x1, y1)
 	los_cache[slot] = (key << 1) | (1 if sight else 0)
 	return sight
 
 
-## _walk_los with jumps over open ground (sw-arse); same answer for every
-## pair of cells (test_jump_los_answers_like_the_walk). The walk's i-th cell
-## has a closed form: with a = |dx| >= b = |dy| it is (x0 + sx * i, y0 + sy *
-## floor((2bi + a) / 2a)), and the same with the axes swapped when b > a
-## (the walk's tie-breaks; test_walk_cells_have_a_closed_form). Cells i and
-## i + k are k apart in Chebyshev distance, so from a cell at distance d
-## from every blocker the next blocker is cell i + d at the earliest. Reads
-## los_dist (los_ready first).
-func _jump_los(x0: int, y0: int, x1: int, y1: int) -> bool:
-	var a := absi(x1 - x0)
-	var b := absi(y1 - y0)
-	var sx := 1 if x0 < x1 else -1
-	var sy := 1 if y0 < y1 else -1
-	var dist := los_dist
-	var w := width
-	var blocked := 0
-	var i := 1
-	var a2 := 2 * a
-	var b2 := 2 * b
-	if a >= b:
-		while i < a:
-			var d := dist[(y0 + sy * ((b2 * i + a) / a2)) * w + x0 + sx * i]
-			if d == 0:
-				blocked += 1
-				if blocked > LOS_DEPTH:
-					return false
-				i += 1
-			else:
-				i += d
-	else:
-		while i < b:
-			var d := dist[(y0 + sy * i) * w + x0 + sx * ((a2 * i + b) / b2)]
-			if d == 0:
-				blocked += 1
-				if blocked > LOS_DEPTH:
-					return false
-				i += 1
-			else:
-				i += d
-	return true
-
-
-## The blocker walk between two cells (the endpoints themselves never
-## block): the reference rule, which _jump_los answers for the sim.
+## The reference blocker walk (LineOfSights.walk). The jump walk must answer
+## like it for every pair of cells (test_los_scale).
 func _walk_los(x0: int, y0: int, x1: int, y1: int) -> bool:
-	var dx := absi(x1 - x0)
-	var dy := -absi(y1 - y0)
-	var sx := 1 if x0 < x1 else -1
-	var sy := 1 if y0 < y1 else -1
-	var err := dx + dy
-	var blocked := 0
-	var x := x0
-	var y := y0
-	while true:
-		if (x != x0 or y != y0) and (x != x1 or y != y1):
-			if f_blocks_los[terrain[y * width + x]] == 1:
-				blocked += 1
-				if blocked > LOS_DEPTH:
-					return false
-		if x == x1 and y == y1:
-			return true
-		var e2 := 2 * err
-		if e2 >= dy:
-			err += dy
-			x += sx
-		if e2 <= dx:
-			err += dx
-			y += sy
-	return true
+	return LineOfSights.walk(self, x0, y0, x1, y1)
+
+
+## The jump walk the sim answers with (LineOfSights.jump). Reads los_dist
+## (los_ready first).
+func _jump_los(x0: int, y0: int, x1: int, y1: int) -> bool:
+	return LineOfSights.jump(self, x0, y0, x1, y1)
 
 
 ## Longest weapon range among a squad template's members (fixed).
@@ -598,6 +502,11 @@ func squad_index(tid: String) -> int:
 
 
 # --- compilation -----------------------------------------------------------
+## Each concern compiles into this object's fields through its own sibling:
+## BattleTerrains (features, terrain, rasters), BattleUnitProfiles (movement,
+## defense, weapons, units, route classes), BattleSquadProfiles (abilities,
+## squads, behaviours) and BattleScenarios (scenario, sides, zones, placed).
+## This keeps the compile order in one place.
 
 func _compile(t: TemplateTable, scenario: String) -> void:
 	if not t.has(scenario) or t.kind_of(scenario) != "scenario":
@@ -625,183 +534,43 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 	if not _registries.has(reg_key):
 		_registries[reg_key] = StatRegistry.from_schema(damage_types)
 	stats = _registries[reg_key]
-	_compile_features(t, by_kind.get("feature", PackedStringArray()))
+	BattleTerrains.compile_features(self, t, by_kind.get("feature", PackedStringArray()))
 	fx = EffectRules.compile(t, stats, tps, feature_ids)
 	errors.append_array(fx.errors)
 	if damage_types.is_empty():
 		errors.append("no damage types: tag at least one tag with damage_type: true")
-	var mv_index := _compile_movement(t, by_kind.get("movement", PackedStringArray()))
-	var df_index := _compile_defense(t, by_kind.get("defense", PackedStringArray()))
-	var wp_index := _compile_weapons(t, by_kind.get("weapon", PackedStringArray()))
+	var mv_index := BattleUnitProfiles.compile_movement(self, t, by_kind.get("movement", PackedStringArray()))
+	var df_index := BattleUnitProfiles.compile_defense(self, t, by_kind.get("defense", PackedStringArray()))
+	var wp_index := BattleUnitProfiles.compile_weapons(self, t, by_kind.get("weapon", PackedStringArray()))
 	weapon_index = wp_index
 	defense_index = df_index
-	var ab_index := _compile_abilities(t, by_kind.get("ability", PackedStringArray()))
-	var ut_index := _compile_units(t, by_kind.get("unit", PackedStringArray()), mv_index, df_index, wp_index)
-	_compile_squads(t, by_kind.get("squad", PackedStringArray()), ut_index, ab_index)
-	_compile_route_classes()
-	_compile_scenario(t, sc)
+	var ab_index := BattleSquadProfiles.compile_abilities(self, t, by_kind.get("ability", PackedStringArray()))
+	var ut_index := BattleUnitProfiles.compile_units(self, t, by_kind.get("unit", PackedStringArray()), mv_index, df_index, wp_index)
+	BattleSquadProfiles.compile_squads(self, t, by_kind.get("squad", PackedStringArray()), ut_index, ab_index)
+	BattleUnitProfiles.compile_route_classes(self)
+	BattleScenarios.compile(self, t, sc)
 	triggers = TriggerRules.compile(t, PackedStringArray(sc.get("triggers", [])), "battle", zone_ids)
 	errors.append_array(triggers.errors)
 
 
-## Sizes and fills the terrain from the scenario's `map`, or from its own
-## width, height and terrain_default. False (with an error) if it has neither.
-func _compile_terrain(t: TemplateTable, sc: Dictionary) -> bool:
-	var base := ""
-	var map_id := String(sc.get("map", ""))
-	var before := errors.size()
-	if map_id != "":
-		for f: String in ["width", "height", "terrain_default"]:
-			if sc.has(f):
-				errors.append("scenario '%s': '%s' comes from its map '%s'; remove it" % [scenario_id, f, map_id])
-		var m := t.values_of(map_id)
-		width = int(m["width"])
-		height = int(m["height"])
-		base = m["base"]
-	else:
-		for f: String in ["width", "height", "terrain_default"]:
-			if not sc.has(f):
-				errors.append("scenario '%s': needs a 'map', or '%s'" % [scenario_id, f])
-		if errors.size() > before:
-			return false
-		width = int(sc["width"])
-		height = int(sc["height"])
-		base = sc["terrain_default"]
-	terrain.resize(width * height)
-	terrain.fill(feature_ids.find(base))
-	facing.resize(width * height)
-	facing.fill(0)
-	if map_id != "":
-		var grid := _raster_map(t, map_id, PackedStringArray())
-		if not grid.is_empty():
-			_blit(grid, 0, 0)
-	return true
-
-
-## A battle map's own entries drawn on a grid of its size: {w, h, feature
-## (-1 = not painted, so a stamp leaves what is under it), facing}. Its `base`
-## is not drawn. `chain` is the maps being stamped, outermost first.
-func _raster_map(t: TemplateTable, map_id: String, chain: PackedStringArray) -> Dictionary:
-	if chain.has(map_id):
-		errors.append("battle map '%s' stamps itself (%s)" % [map_id, " > ".join(chain)])
-		return {}
-	if chain.size() > MAX_STAMP_DEPTH:
-		errors.append("battle map stamps nest deeper than %d (%s > %s)" % [MAX_STAMP_DEPTH, " > ".join(chain), map_id])
-		return {}
-	var m := t.values_of(map_id)
-	var w := int(m["width"])
-	var h := int(m["height"])
-	var feat := PackedInt32Array()
-	feat.resize(w * h)
-	feat.fill(-1)
-	var face := PackedByteArray()
-	face.resize(w * h)
-	var inner := chain.duplicate()
-	inner.append(map_id)
-	var cells: Array = m.get("cells", [])
-	for i in cells.size():
-		var c: Dictionary = cells[i]
-		if c.has("feature") == c.has("stamp"):
-			errors.append("battle map '%s': cells/%d needs exactly one of 'feature' and 'stamp'" % [map_id, i])
-			continue
-		if c.has("feature"):
-			_fill(feat, face, w, h, c, feature_ids.find(c["feature"]), DataSchema.FACINGS.find(c.get("facing", "")) + 1)
-			continue
-		var degrees := int(c.get("rotate", 0))
-		if degrees % 90 != 0:
-			errors.append("battle map '%s': cells/%d 'rotate' must be 0, 90, 180 or 270" % [map_id, i])
-			continue
-		var stamp := _raster_map(t, c["stamp"], inner)
-		if stamp.is_empty():
-			continue
-		stamp = _turned(stamp, degrees / 90)
-		var sw: int = stamp["w"]
-		var sfeat: PackedInt32Array = stamp["feature"]
-		var sface: PackedByteArray = stamp["facing"]
-		for sy in int(stamp["h"]):
-			var y := int(c["y"]) + sy
-			if y >= h:
-				break
-			for sx in sw:
-				var x := int(c["x"]) + sx
-				if x < w and sfeat[sy * sw + sx] >= 0:
-					feat[y * w + x] = sfeat[sy * sw + sx]
-					face[y * w + x] = sface[sy * sw + sx]
-	return {"w": w, "h": h, "feature": feat, "facing": face}
-
-
-## Paints one rectangle entry (x, y, optional w and h) onto a grid, clipped
-## to it. `feat` is a PackedByteArray or PackedInt32Array.
-func _fill(feat: Variant, face: PackedByteArray, w: int, h: int, c: Dictionary, feature: int, facing_value: int) -> void:
-	for y in range(int(c["y"]), mini(int(c["y"]) + int(c.get("h", 1)), h)):
-		for x in range(int(c["x"]), mini(int(c["x"]) + int(c.get("w", 1)), w)):
-			feat[y * w + x] = feature
-			face[y * w + x] = facing_value
-
-
-## A raster turned clockwise by quarter turns (y runs down). Facings turn too.
-static func _turned(grid: Dictionary, quarter_turns: int) -> Dictionary:
-	var out := grid
-	for _i in quarter_turns % 4:
-		var w: int = out["w"]
-		var h: int = out["h"]
-		var feat: PackedInt32Array = out["feature"]
-		var face: PackedByteArray = out["facing"]
-		var nfeat := PackedInt32Array()
-		nfeat.resize(w * h)
-		var nface := PackedByteArray()
-		nface.resize(w * h)
-		for y in h:
-			for x in w:
-				# (x, y) goes to (h - 1 - y, x) on a grid h wide and w tall.
-				var to := x * h + (h - 1 - y)
-				nfeat[to] = feat[y * w + x]
-				var f := face[y * w + x]
-				nface[to] = 0 if f == 0 else f % 4 + 1
-		out = {"w": h, "h": w, "feature": nfeat, "facing": nface}
-	return out
-
-
-## Copies a raster's painted cells onto the battlefield at x, y.
-func _blit(grid: Dictionary, at_x: int, at_y: int) -> void:
-	var w: int = grid["w"]
-	var feat: PackedInt32Array = grid["feature"]
-	var face: PackedByteArray = grid["facing"]
-	for gy in int(grid["h"]):
-		for gx in w:
-			if feat[gy * w + gx] >= 0 and at_x + gx < width and at_y + gy < height:
-				terrain[(at_y + gy) * width + at_x + gx] = feat[gy * w + gx]
-				facing[(at_y + gy) * width + at_x + gx] = face[gy * w + gx]
-
-
-func _compile_route_classes() -> void:
-	var known := {}
-	var features := feature_count()
-	for members in sq_members:
-		var costs := PackedInt32Array()
-		costs.resize(features)
-		costs.fill(100)
-		for f in features:
-			var worst := -1
-			for ui in members:
-				var c := mv_cost[ut_movement[ui] * features + f]
-				if c <= 0:
-					worst = 0
-					break
-				worst = maxi(worst, c)
-			if worst >= 0:
-				costs[f] = worst
-		if not known.has(costs):
-			known[costs] = rt_cost.size()
-			rt_cost.append(costs)
-		sq_route_class.append(known[costs])
-
-
-func _bundle_list(v: Dictionary) -> PackedInt64Array:
+## The EffectRules indices of a template's `bundles` list.
+static func bundle_list(r: BattleRules, v: Dictionary) -> PackedInt64Array:
 	var out := PackedInt64Array()
 	for b: String in v.get("bundles", []):
-		out.append(fx.index_of(b))
+		out.append(r.fx.index_of(b))
 	return out
+
+
+## A raster turned clockwise by quarter turns (BattleTerrains.turned; the map
+## editor's canvas calls this name).
+static func _turned(grid: Dictionary, quarter_turns: int) -> Dictionary:
+	return BattleTerrains.turned(grid, quarter_turns)
+
+
+## Index into the bh_* arrays of squad template `st` under `order`
+## (BattleSquads.Order).
+func bh_at(st: int, order: int) -> int:
+	return st * BH_ORDERS + order
 
 
 func _compile_ruleset(rs: Dictionary) -> void:
@@ -833,340 +602,3 @@ func _compile_ruleset(rs: Dictionary) -> void:
 var _pool_defaults: Dictionary = {}
 
 
-func _compile_features(t: TemplateTable, ids: PackedStringArray) -> void:
-	for tid in ids:
-		var v := t.values_of(tid)
-		feature_ids.append(tid)
-		f_blocks_los.append(1 if v.get("blocks_los", false) else 0)
-		f_impassable.append(1 if v.get("impassable", false) else 0)
-		f_cover_evasion.append(int(v.get("cover_evasion_pct", 0)))
-		f_concealment.append(int(v.get("concealment_pct", 0)))
-
-
-func _compile_movement(t: TemplateTable, ids: PackedStringArray) -> Dictionary:
-	var index := {}
-	for tid in ids:
-		var v := t.values_of(tid)
-		index[tid] = mv_walk_s.size()
-		mv_walk_s.append(DataSchema.to_fixed(v["walk"]))
-		mv_run_s.append(DataSchema.to_fixed(v["run"]))
-		mv_accel.append(Fixed.round_div(DataSchema.to_fixed(v.get("accel", 1000)), tps * tps))
-		mv_turn.append(maxi(1, Fixed.round_div(int(v.get("turn_deg_per_s", 360)) * Fixed.ANGLE_FULL, 360 * tps)))
-		var costs: Dictionary = v.get("terrain_cost_pct", {})
-		for fi in feature_ids.size():
-			mv_cost.append(int(costs.get(feature_ids[fi], 0 if f_impassable[fi] == 1 else 100)))
-	return index
-
-
-func _compile_defense(t: TemplateTable, ids: PackedStringArray) -> Dictionary:
-	var index := {}
-	for tid in ids:
-		var v := t.values_of(tid)
-		index[tid] = df_evasion.size()
-		df_evasion.append(int(v.get("evasion_pct", 0)))
-		df_block_chance.append(int(v.get("block_chance_pct", 0)))
-		df_block_amount.append(int(v.get("block_amount_pct", 0)))
-		df_flat.append(DataSchema.to_fixed(v.get("flat", 0)))
-		df_percent.append(int(v.get("percent", 0)))
-		var res: Dictionary = v.get("resist_pct", {})
-		var flo: Dictionary = v.get("floor", {})
-		var ab: Dictionary = v.get("absorb", {})
-		for dt in damage_types:
-			df_resist.append(int(res.get(dt, 0)))
-			df_floor.append(DataSchema.to_fixed(flo.get(dt, 0)))
-			var a: Dictionary = ab.get(dt, {})
-			df_absorb_flat.append(DataSchema.to_fixed(a.get("flat", 0)))
-			df_absorb_pct.append(int(a.get("pct", 0)))
-	return index
-
-
-func _compile_weapons(t: TemplateTable, ids: PackedStringArray) -> Dictionary:
-	var index := {}
-	for tid in ids:
-		var v := t.values_of(tid)
-		index[tid] = wp_range.size()
-		wp_range.append(DataSchema.to_fixed(v["range"]))
-		wp_min_range.append(DataSchema.to_fixed(v.get("min_range", 0)))
-		wp_type.append(damage_types.find(v["damage_type"]))
-		wp_magazine.append(int(v.get("magazine", 0)))
-		wp_reload.append(int(v.get("reload_ticks", 0)))
-		var modes: Dictionary = v["modes"]
-		var names: Array = modes.keys()
-		names.sort()
-		wp_mode_start.append(md_shots.size())
-		wp_mode_count.append(names.size())
-		for n: String in names:
-			var m: Dictionary = modes[n]
-			md_name.append(n)
-			md_shots.append(int(m["shots"]))
-			md_cooldown.append(int(m["cooldown_ticks"]))
-			md_accuracy.append(DataSchema.to_fixed(m["accuracy"]))
-			md_damage.append(DataSchema.to_fixed(m["damage"]))
-			md_moving.append(1 if m.get("moving", false) else 0)
-			md_aoe.append(DataSchema.to_fixed(m.get("aoe_radius", 0)))
-			md_indirect.append(1 if m.get("indirect", false) else 0)
-			md_crit_every.append(int(m.get("crit_every", 0)))
-			md_crit_bonus.append(int(m.get("crit_bonus_pct", 0)))
-	return index
-
-
-func _compile_abilities(t: TemplateTable, ids: PackedStringArray) -> Dictionary:
-	var index := {}
-	for tid in ids:
-		var v := t.values_of(tid)
-		var act: Dictionary = v.get("activation", {})
-		index[tid] = ab_ids.size()
-		ab_ids.append(tid)
-		ab_names.append(str(v.get("name", tid)))
-		var b := fx.index_of(str(v.get("bundle", "")))
-		if b < 0:
-			errors.append("%s: unknown bundle '%s'" % [tid, v.get("bundle", "")])
-		ab_bundle.append(b)
-		var reaction: bool = act.get("timing", "order") == "reaction"
-		var toggle: bool = act.get("toggle", false)
-		var costs_in: Dictionary = act.get("costs", {})
-		if reaction and costs_in.is_empty():
-			costs_in = {"instinct": sink("instinct_reaction")}
-		var upkeep_in: Dictionary = act.get("upkeep_per_s", {})
-		var costs := PackedInt64Array()
-		var upkeep := PackedInt64Array()
-		var sinks_any := false
-		for p in SYSTEMS:
-			costs.append(DataSchema.to_fixed(costs_in.get(p, 0)))
-			var u := DataSchema.to_fixed(upkeep_in.get(p, 0))
-			upkeep.append(u)
-			sinks_any = sinks_any or u > 0
-		ab_costs.append(costs)
-		ab_upkeep.append(upkeep)
-		ab_auto_off_band.append(BANDS.find(act.get("auto_off_band", "broken")))
-		ab_toggle.append(1 if toggle else 0)
-		ab_reaction.append(1 if reaction else 0)
-		ab_default_on.append(1 if toggle and not sinks_any else 0)
-		ab_cooldown_s.append(DataSchema.to_fixed(act.get("cooldown_s", 0)))
-		ab_charges.append(int(act.get("charges", -1)))
-		var ready := DataSchema.to_fixed(act.get("ready_s", 0))
-		ab_ready_s.append(ready)
-		ab_ready_prowess.append(DataSchema.to_fixed(act.get("readying_prowess_per_s", sink("prowess_readying_per_s"))))
-		var lose := PackedStringArray(act.get("lose_on", []))
-		ab_lose_on.append(lose)
-		ab_lost_on_hits = ab_lost_on_hits or lose.has("damaged") or lose.has("casualty")
-		ab_range.append(DataSchema.to_fixed(act["range"]) if act.has("range") else -1)
-		var targeting := TARGETING.find(act.get("targeting", "none"))
-		ab_targeting.append(targeting)
-		ab_radius.append(DataSchema.to_fixed(act.get("radius", 0)))
-		ab_affects.append(String(act.get("affects", "all")))
-		if TARGETING[targeting] == "point" and (toggle or reaction or DataSchema.to_fixed(act.get("radius", 0)) <= 0):
-			errors.append("%s: a point ability is not a toggle or reaction and needs a radius" % tid)
-		if reaction and (toggle or ready > 0):
-			errors.append("%s: a reaction acts at once (no toggle, no ready_s)" % tid)
-		if TARGETING[targeting] == "squad" and toggle:
-			errors.append("%s: a toggle acts on its own squad" % tid)
-	return index
-
-
-func _compile_units(t: TemplateTable, ids: PackedStringArray, mv: Dictionary, df: Dictionary, wp: Dictionary) -> Dictionary:
-	var index := {}
-	for tid in ids:
-		var v := t.values_of(tid)
-		index[tid] = unit_ids.size()
-		unit_ids.append(tid)
-		ut_names.append(str(v.get("name", tid)))
-		ut_hp.append(DataSchema.to_fixed(v["hp"]))
-		ut_defense.append(df[v["defense"]])
-		ut_movement.append(mv[v["movement"]])
-		ut_weapon.append(wp[v["weapon"]] if v.has("weapon") else -1)
-		ut_proficiency.append(int(v.get("proficiency_pct", 100)))
-		ut_leader.append(1 if (v.get("tags", []) as Array).has("leader") else 0)
-		var sep_r: int = separation.get(str(v.get("size_class", "medium")), 0)
-		ut_sep.append(sep_r)
-		sep_cell = maxi(sep_cell, sep_r * Separation.CROWD_PCT / 100)
-		ut_bundles.append(_bundle_list(v))
-	return index
-
-
-func _compile_squads(t: TemplateTable, ids: PackedStringArray, ut: Dictionary, ab: Dictionary) -> void:
-	for tid in ids:
-		var v := t.values_of(tid)
-		squad_ids.append(tid)
-		sq_names.append(str(v.get("name", tid)))
-		sq_value.append(int(v["value"]))
-		sq_cr.append(int(v.get("capture_rate", 0)))
-		sq_sight.append(DataSchema.to_fixed(v["sight"]))
-		var form: Dictionary = v.get("formation", {})
-		sq_shape.append(maxi(SHAPES.find(form.get("shape", "line")), 0))
-		sq_spacing.append(DataSchema.to_fixed(form.get("spacing", 2)))
-		sq_archetype.append(maxi(ARCHETYPES.find(v.get("legend_archetype", "")), 0))
-		# Members: leaders first, then template order (R6Q5).
-		var leaders := PackedInt64Array()
-		var others := PackedInt64Array()
-		for m: Dictionary in v["members"]:
-			var ui: int = ut[m["unit"]]
-			for _i in int(m["count"]):
-				if ut_leader[ui] == 1:
-					leaders.append(ui)
-				else:
-					others.append(ui)
-		leaders.append_array(others)
-		sq_members.append(leaders)
-		var half := Formation.half_width(sq_shape[-1], leaders.size(), sq_spacing[-1])
-		var default_coherency := half + Fixed.from_int(4)
-		sq_coherency.append(DataSchema.to_fixed(form["coherency"]) if form.has("coherency") else default_coherency)
-		sq_footprint.append(maxi(2 * half, sq_spacing[-1]))
-		_compile_behaviours(t, tid, v.get("behaviours", {}), sq_coherency[-1])
-		sq_bundles.append(_bundle_list(v))
-		sq_keywords.append(PackedStringArray(v.get("keywords", [])))
-		var abl := PackedInt64Array()
-		for a: String in v.get("abilities", []):
-			abl.append(ab[a])
-		sq_abilities.append(abl)
-		sq_concealment.append(DataSchema.to_fixed(v.get("concealment_pct", 0)))
-		sq_detection.append(DataSchema.to_fixed(v.get("detection_radius", 0)))
-		var sfire: Dictionary = v.get("fire", {})
-		sq_fire_discipline.append(Fixed.from_int(int(sfire.get("discipline_pct", fire_discipline_pct))))
-		sq_fire_coordination.append(Fixed.from_int(int(sfire.get("coordination_pct", fire_coordination_pct))))
-		sq_fire_datalink.append(1 if sfire.get("datalink", false) else 0)
-		var pools: Dictionary = v.get("pools", {})
-		for s in SYSTEMS:
-			var d: Dictionary = _pool_defaults.get(s, {})
-			var o: Dictionary = pools.get(s, {})
-			var cap := int(o.get("capacity", d.get("capacity", 100)))
-			sq_pool_cap.append(Fixed.from_int(cap))
-			sq_pool_start.append(Fixed.round_div(Fixed.from_int(cap) * int(o.get("start_pct", d.get("start_pct", 52))), 100))
-			sq_pool_neutral.append(Fixed.round_div(Fixed.from_int(cap) * int(o.get("neutral_pct", d.get("neutral_pct", 52))), 100))
-			var drift_pct := DataSchema.to_fixed(o.get("drift_pct_per_s", d.get("drift_pct_per_s", 1)))
-			sq_pool_drift.append(Fixed.round_div(drift_pct * cap, 100 * tps))
-
-
-## Index into the bh_* arrays of squad template `st` under `order`
-## (BattleSquads.Order).
-func bh_at(st: int, order: int) -> int:
-	return st * BH_ORDERS + order
-
-
-## Appends one bh_* entry per battle order for the squad template `tid`
-## (sw-txnj.9): the default, overridden by the components of the behaviour
-## its `behaviours` map names for that order.
-func _compile_behaviours(t: TemplateTable, tid: String, by_order: Dictionary, coherency: int) -> void:
-	for o in BH_ORDERS:
-		var order_name: String = DataSchema.BATTLE_ORDERS[o]
-		var bid := str(by_order.get(order_name, ""))
-		var comps := {}
-		if not bid.is_empty():
-			if not t.has(bid) or t.kind_of(bid) != "behaviour":
-				errors.append("%s: behaviours/%s names unknown behaviour '%s'" % [tid, order_name, bid])
-				bid = ""
-			else:
-				for entry: Dictionary in t.values_of(bid).get("components", []):
-					comps[str(entry.get("c", ""))] = entry
-		bh_ids.append(bid)
-		var fp: Dictionary = comps.get("firing_position", {})
-		if fp.has("coherency_m"):
-			bh_coherency.append(DataSchema.to_fixed(fp["coherency_m"]))
-		else:
-			bh_coherency.append(maxi(coherency + DataSchema.to_fixed(fp.get("extra_m"), 0), 0))
-		bh_stand_off.append(DataSchema.to_fixed(fp.get("stand_off_m"), BH_STAND_OFF))
-		bh_cadence.append(int(fp.get("cadence_ticks", BH_CADENCE)))
-		bh_hysteresis.append(Fixed.to_int_floor(DataSchema.to_fixed(fp.get("hysteresis_s"), Fixed.from_int(BH_HYSTERESIS_S)) * tps))
-		var kd: Dictionary = comps.get("keep_distance", {})
-		bh_keep_min.append(DataSchema.to_fixed(kd.get("min_m"), -1))
-		bh_keep_max.append(DataSchema.to_fixed(kd.get("max_m"), -1))
-		var default_leash := chase_leash if o == BattleSquads.Order.ATTACK_MOVE else -1
-		bh_leash.append(DataSchema.to_fixed(comps["leash"].get("chase_m"), default_leash) if comps.has("leash") else default_leash)
-		bh_fire_on_move.append(1 if comps.get("fire_on_move", {}).get("allow", true) else 0)
-		var sw: Dictionary = comps.get("stand_while", {})
-		bh_stand_firing.append(1 if sw.get("firing", true) else 0)
-		bh_stand_reloading.append(1 if sw.get("reloading", false) else 0)
-		var sep_m: int = DataSchema.to_fixed(comps["separate"].get("radius_m"), -1) if comps.has("separate") else -1
-		bh_separate.append(sep_m)
-		if sep_m > 0:  # the broadphase cell must cover the widest crowd distance
-			sep_cell = maxi(sep_cell, sep_m * Separation.CROWD_PCT / 100)
-
-
-func _compile_scenario(t: TemplateTable, sc: Dictionary) -> void:
-	ticks_per_turn = int(sc["ticks_per_turn"])
-	deployment_open = sc.get("deployment", "open") != "fixed"
-	if not _compile_terrain(t, sc):
-		return
-	for r: Dictionary in sc.get("terrain", []):
-		_fill(terrain, facing, width, height, r, feature_ids.find(r["feature"]), 0)
-	for z: Dictionary in sc.get("zones", []):
-		zone_ids.append(z["id"])
-		zn_x.append(DataSchema.to_fixed(z["x"]))
-		zn_y.append(DataSchema.to_fixed(z["y"]))
-		zn_radius.append(DataSchema.to_fixed(z["radius"]))
-		zn_decay.append(int(z.get("decay", 10)))
-		zn_threshold.append(int(z.get("threshold", 10)))
-		zn_buffer.append(int(z.get("buffer", 10)))
-		zn_vp.append(int(z.get("vp", 1)))
-		zn_locked.append(1 if z.get("locked", false) else 0)
-	for s: Dictionary in sc["sides"]:
-		var d: Dictionary = s["deploy"]
-		var squads := PackedInt64Array()
-		for sid: String in s["squads"]:
-			squads.append(squad_index(sid))
-		sides.append({
-			"player": int(s["player"]),
-			"facing": int(s.get("facing", 0)) & Fixed.ANGLE_MASK,
-			"deploy": PackedInt64Array([DataSchema.to_fixed(d["x"]), DataSchema.to_fixed(d["y"]), DataSchema.to_fixed(d["w"]), DataSchema.to_fixed(d["h"])]),
-			"squads": squads,
-			"placed": [],
-		})
-	_compile_placed(sc.get("placed", []))
-	var vic: Dictionary = sc["victory"]
-	turn_limit = int(vic.get("turn_limit", 10))
-	primary_influence = vic.get("primary", "influence") == "influence"
-	score_target = int(vic.get("score_target", 0))
-	annihilation = vic.get("annihilation", true)
-	withdrawal = vic.get("withdrawal", true)
-	loser_hook = (sc.get("end_hooks", {}) as Dictionary).get("loser", "scatter")
-
-
-## Scenario `placed` (sw-tdz, U1Q31): {side, squad, x, y, facing?, locked?}
-## puts a squad of its side at a point. That is its automatic place, which
-## the player may move in the deployment step unless `locked`. Refused: a
-## side the scenario doesn't have, a squad its side doesn't list, a squad
-## placed twice on one side, a point outside its side's area or with no cell
-## the squad can enter there, and two entries on one cell. `facing` defaults
-## to the side's. Called after the sides and the terrain are compiled.
-func _compile_placed(list: Array) -> void:
-	var cells := {}
-	var seen := {}
-	for p: Dictionary in list:
-		var pl := int(p["side"])
-		var what := "scenario '%s': placed squad '%s' on side %d" % [scenario_id, p["squad"], pl]
-		var si := -1
-		for i in sides.size():
-			if int(sides[i]["player"]) == pl:
-				si = i
-		if si < 0:
-			errors.append("%s: no side has player %d" % [what, pl])
-			continue
-		var side := sides[si]
-		var st := squad_index(p["squad"])
-		if not (side["squads"] as PackedInt64Array).has(st):
-			errors.append("%s: the side does not list it" % what)
-			continue
-		var key := "%d|%d" % [pl, st]
-		if seen.has(key):
-			errors.append("%s: squad placed twice" % what)
-			continue
-		seen[key] = true
-		var x := DataSchema.to_fixed(p["x"])
-		var y := DataSchema.to_fixed(p["y"])
-		var rect := side["deploy"] as PackedInt64Array
-		if x < rect[0] or y < rect[1] or x > rect[0] + rect[2] or y > rect[1] + rect[3]:
-			errors.append("%s: outside its side's deployment area" % what)
-			continue
-		if BattleDeploy.open_point_in(self, st, x, y, rect).is_empty():
-			errors.append("%s: no cell the squad can enter in its side's area" % what)
-			continue
-		var cell := "%d,%d" % [Fixed.to_int_floor(x), Fixed.to_int_floor(y)]
-		if cells.has(cell):
-			errors.append("scenario '%s': two placed squads on cell %s" % [scenario_id, cell])
-			continue
-		cells[cell] = true
-		(side["placed"] as Array).append({
-			"squad": st, "x": x, "y": y,
-			"facing": int(p.get("facing", side["facing"])) & Fixed.ANGLE_MASK,
-			"locked": bool(p.get("locked", false)),
-		})

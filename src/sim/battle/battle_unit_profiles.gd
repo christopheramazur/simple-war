@@ -1,0 +1,121 @@
+class_name BattleUnitProfiles
+extends RefCounted
+## Compiles the unit side of the battle rules into BattleRules (GDD 03 §3.2):
+## movement profiles, defense profiles, weapons and their fire modes, unit
+## templates, and the route classes squads share (BattleRoute). Each compile
+## appends to the rules' flat arrays in template order and returns the index
+## of each template id, which the squad compile reads. Writes only the rules
+## it is given; BattleRules stays the facade.
+
+
+static func compile_movement(r: BattleRules, t: TemplateTable, ids: PackedStringArray) -> Dictionary:
+	var index := {}
+	for tid in ids:
+		var v := t.values_of(tid)
+		index[tid] = r.mv_walk_s.size()
+		r.mv_walk_s.append(DataSchema.to_fixed(v["walk"]))
+		r.mv_run_s.append(DataSchema.to_fixed(v["run"]))
+		r.mv_accel.append(Fixed.round_div(DataSchema.to_fixed(v.get("accel", 1000)), r.tps * r.tps))
+		r.mv_turn.append(maxi(1, Fixed.round_div(int(v.get("turn_deg_per_s", 360)) * Fixed.ANGLE_FULL, 360 * r.tps)))
+		var costs: Dictionary = v.get("terrain_cost_pct", {})
+		for fi in r.feature_ids.size():
+			r.mv_cost.append(int(costs.get(r.feature_ids[fi], 0 if r.f_impassable[fi] == 1 else 100)))
+	return index
+
+
+static func compile_defense(r: BattleRules, t: TemplateTable, ids: PackedStringArray) -> Dictionary:
+	var index := {}
+	for tid in ids:
+		var v := t.values_of(tid)
+		index[tid] = r.df_evasion.size()
+		r.df_evasion.append(int(v.get("evasion_pct", 0)))
+		r.df_block_chance.append(int(v.get("block_chance_pct", 0)))
+		r.df_block_amount.append(int(v.get("block_amount_pct", 0)))
+		r.df_flat.append(DataSchema.to_fixed(v.get("flat", 0)))
+		r.df_percent.append(int(v.get("percent", 0)))
+		var res: Dictionary = v.get("resist_pct", {})
+		var flo: Dictionary = v.get("floor", {})
+		var ab: Dictionary = v.get("absorb", {})
+		for dt in r.damage_types:
+			r.df_resist.append(int(res.get(dt, 0)))
+			r.df_floor.append(DataSchema.to_fixed(flo.get(dt, 0)))
+			var a: Dictionary = ab.get(dt, {})
+			r.df_absorb_flat.append(DataSchema.to_fixed(a.get("flat", 0)))
+			r.df_absorb_pct.append(int(a.get("pct", 0)))
+	return index
+
+
+static func compile_weapons(r: BattleRules, t: TemplateTable, ids: PackedStringArray) -> Dictionary:
+	var index := {}
+	for tid in ids:
+		var v := t.values_of(tid)
+		index[tid] = r.wp_range.size()
+		r.wp_range.append(DataSchema.to_fixed(v["range"]))
+		r.wp_min_range.append(DataSchema.to_fixed(v.get("min_range", 0)))
+		r.wp_type.append(r.damage_types.find(v["damage_type"]))
+		r.wp_magazine.append(int(v.get("magazine", 0)))
+		r.wp_reload.append(int(v.get("reload_ticks", 0)))
+		var modes: Dictionary = v["modes"]
+		var names: Array = modes.keys()
+		names.sort()
+		r.wp_mode_start.append(r.md_shots.size())
+		r.wp_mode_count.append(names.size())
+		for n: String in names:
+			var m: Dictionary = modes[n]
+			r.md_name.append(n)
+			r.md_shots.append(int(m["shots"]))
+			r.md_cooldown.append(int(m["cooldown_ticks"]))
+			r.md_accuracy.append(DataSchema.to_fixed(m["accuracy"]))
+			r.md_damage.append(DataSchema.to_fixed(m["damage"]))
+			r.md_moving.append(1 if m.get("moving", false) else 0)
+			r.md_aoe.append(DataSchema.to_fixed(m.get("aoe_radius", 0)))
+			r.md_indirect.append(1 if m.get("indirect", false) else 0)
+			r.md_crit_every.append(int(m.get("crit_every", 0)))
+			r.md_crit_bonus.append(int(m.get("crit_bonus_pct", 0)))
+	return index
+
+
+static func compile_units(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv: Dictionary, df: Dictionary, wp: Dictionary) -> Dictionary:
+	var index := {}
+	for tid in ids:
+		var v := t.values_of(tid)
+		index[tid] = r.unit_ids.size()
+		r.unit_ids.append(tid)
+		r.ut_names.append(str(v.get("name", tid)))
+		r.ut_hp.append(DataSchema.to_fixed(v["hp"]))
+		r.ut_defense.append(df[v["defense"]])
+		r.ut_movement.append(mv[v["movement"]])
+		r.ut_weapon.append(wp[v["weapon"]] if v.has("weapon") else -1)
+		r.ut_proficiency.append(int(v.get("proficiency_pct", 100)))
+		r.ut_leader.append(1 if (v.get("tags", []) as Array).has("leader") else 0)
+		var sep_r: int = r.separation.get(str(v.get("size_class", "medium")), 0)
+		r.ut_sep.append(sep_r)
+		r.sep_cell = maxi(r.sep_cell, sep_r * Separation.CROWD_PCT / 100)
+		r.ut_bundles.append(BattleRules.bundle_list(r, v))
+	return index
+
+
+## Route classes (BattleRoute): cost per feature for a squad as a whole (what
+## its slowest member pays; 0 if any member can't enter). Squad templates
+## share a class when their costs match. Run after the squads are compiled.
+static func compile_route_classes(r: BattleRules) -> void:
+	var known := {}
+	var features := r.feature_count()
+	for members in r.sq_members:
+		var costs := PackedInt32Array()
+		costs.resize(features)
+		costs.fill(100)
+		for f in features:
+			var worst := -1
+			for ui in members:
+				var c := r.mv_cost[r.ut_movement[ui] * features + f]
+				if c <= 0:
+					worst = 0
+					break
+				worst = maxi(worst, c)
+			if worst >= 0:
+				costs[f] = worst
+		if not known.has(costs):
+			known[costs] = r.rt_cost.size()
+			r.rt_cost.append(costs)
+		r.sq_route_class.append(known[costs])

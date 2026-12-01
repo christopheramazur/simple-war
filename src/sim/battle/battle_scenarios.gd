@@ -1,0 +1,96 @@
+class_name BattleScenarios
+extends RefCounted
+## Compiles one battle scenario into BattleRules (GDD 03 §3.2): its tick rate,
+## deployment mode, terrain (through BattleTerrains), zones, sides and their
+## deployment areas, placed squads, and victory conditions. Writes only the
+## rules it is given; BattleRules stays the facade.
+
+
+static func compile(r: BattleRules, t: TemplateTable, sc: Dictionary) -> void:
+	r.ticks_per_turn = int(sc["ticks_per_turn"])
+	r.deployment_open = sc.get("deployment", "open") != "fixed"
+	if not BattleTerrains.compile_terrain(r, t, sc):
+		return
+	for rect: Dictionary in sc.get("terrain", []):
+		BattleTerrains.fill(r.terrain, r.facing, r.width, r.height, rect, r.feature_ids.find(rect["feature"]), 0)
+	for z: Dictionary in sc.get("zones", []):
+		r.zone_ids.append(z["id"])
+		r.zn_x.append(DataSchema.to_fixed(z["x"]))
+		r.zn_y.append(DataSchema.to_fixed(z["y"]))
+		r.zn_radius.append(DataSchema.to_fixed(z["radius"]))
+		r.zn_decay.append(int(z.get("decay", 10)))
+		r.zn_threshold.append(int(z.get("threshold", 10)))
+		r.zn_buffer.append(int(z.get("buffer", 10)))
+		r.zn_vp.append(int(z.get("vp", 1)))
+		r.zn_locked.append(1 if z.get("locked", false) else 0)
+	for s: Dictionary in sc["sides"]:
+		var d: Dictionary = s["deploy"]
+		var squads := PackedInt64Array()
+		for sid: String in s["squads"]:
+			squads.append(r.squad_index(sid))
+		r.sides.append({
+			"player": int(s["player"]),
+			"facing": int(s.get("facing", 0)) & Fixed.ANGLE_MASK,
+			"deploy": PackedInt64Array([DataSchema.to_fixed(d["x"]), DataSchema.to_fixed(d["y"]), DataSchema.to_fixed(d["w"]), DataSchema.to_fixed(d["h"])]),
+			"squads": squads,
+			"placed": [],
+		})
+	compile_placed(r, sc.get("placed", []))
+	var vic: Dictionary = sc["victory"]
+	r.turn_limit = int(vic.get("turn_limit", 10))
+	r.primary_influence = vic.get("primary", "influence") == "influence"
+	r.score_target = int(vic.get("score_target", 0))
+	r.annihilation = vic.get("annihilation", true)
+	r.withdrawal = vic.get("withdrawal", true)
+	r.loser_hook = (sc.get("end_hooks", {}) as Dictionary).get("loser", "scatter")
+
+
+## Scenario `placed` (sw-tdz, U1Q31): {side, squad, x, y, facing?, locked?}
+## puts a squad of its side at a point. That is its automatic place, which
+## the player may move in the deployment step unless `locked`. Refused: a
+## side the scenario doesn't have, a squad its side doesn't list, a squad
+## placed twice on one side, a point outside its side's area or with no cell
+## the squad can enter there, and two entries on one cell. `facing` defaults
+## to the side's. Called after the sides and the terrain are compiled.
+static func compile_placed(r: BattleRules, list: Array) -> void:
+	var cells := {}
+	var seen := {}
+	for p: Dictionary in list:
+		var pl := int(p["side"])
+		var what := "scenario '%s': placed squad '%s' on side %d" % [r.scenario_id, p["squad"], pl]
+		var si := -1
+		for i in r.sides.size():
+			if int(r.sides[i]["player"]) == pl:
+				si = i
+		if si < 0:
+			r.errors.append("%s: no side has player %d" % [what, pl])
+			continue
+		var side := r.sides[si]
+		var st := r.squad_index(p["squad"])
+		if not (side["squads"] as PackedInt64Array).has(st):
+			r.errors.append("%s: the side does not list it" % what)
+			continue
+		var key := "%d|%d" % [pl, st]
+		if seen.has(key):
+			r.errors.append("%s: squad placed twice" % what)
+			continue
+		seen[key] = true
+		var x := DataSchema.to_fixed(p["x"])
+		var y := DataSchema.to_fixed(p["y"])
+		var rect := side["deploy"] as PackedInt64Array
+		if x < rect[0] or y < rect[1] or x > rect[0] + rect[2] or y > rect[1] + rect[3]:
+			r.errors.append("%s: outside its side's deployment area" % what)
+			continue
+		if BattleDeploy.open_point_in(r, st, x, y, rect).is_empty():
+			r.errors.append("%s: no cell the squad can enter in its side's area" % what)
+			continue
+		var cell := "%d,%d" % [Fixed.to_int_floor(x), Fixed.to_int_floor(y)]
+		if cells.has(cell):
+			r.errors.append("scenario '%s': two placed squads on cell %s" % [r.scenario_id, cell])
+			continue
+		cells[cell] = true
+		(side["placed"] as Array).append({
+			"squad": st, "x": x, "y": y,
+			"facing": int(p.get("facing", side["facing"])) & Fixed.ANGLE_MASK,
+			"locked": bool(p.get("locked", false)),
+		})
