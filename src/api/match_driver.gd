@@ -41,6 +41,47 @@ func _init(of_session: OverworldSession, human_player: int = 1) -> void:
 	human = human_player
 
 
+## The client handle (GameClient) a UI plays `player` through: the war room
+## reads and orders only through it (GDD 04 §4.5).
+func client(player: int) -> GameClient:
+	return GameClient.new(session, player)
+
+
+## Drives the match a replay is showing (MatchReplay.seek may replace its
+## session); the tallies start again.
+func follow(replay: MatchReplay) -> void:
+	session = replay.session
+	stats = {"turns": 0, "battles": 0, "players": {}}
+
+
+## Adds the last resolved turn's events to the tallies (a replay step).
+func tally_last() -> void:
+	tally(session.last_events)
+
+
+## Starts a match log of this match (MatchLog.start), or null.
+func start_log(info: Dictionary) -> MatchLog:
+	match_log = MatchLog.start(session, info)
+	return match_log
+
+
+## A demo: test_vale with player 1 fighting the bandit camp and player 2's
+## commander at once (the war room's F6 view, its mock and benchmarks).
+static func demo_session() -> OverworldSession:
+	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
+	var s := OverworldSession.create(l.templates, l.data_hash, "test_vale", 7)
+	var w := s.rules.width
+	var a := Commanders.spawn(s.state, 1, "field_commander", Hex.plot(12, 4, w))
+	s.set_route(1, a, PackedInt64Array([Hex.plot(11, 3, w)]))
+	var b := Commanders.spawn(s.state, 1, "field_commander", Hex.plot(5, 5, w))
+	Commanders.spawn(s.state, 2, "field_commander", Hex.plot(6, 5, w))
+	s.set_route(1, b, PackedInt64Array([Hex.plot(6, 5, w)]))
+	for i in 2:  # planning -> intermission -> planning: the battles begin
+		for p in s.players():
+			s.ready(p)
+	return s
+
+
 ## A session on a map from the core package, at turn 1.
 static func play_session(map: String, seed_value: int) -> OverworldSession:
 	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
@@ -58,6 +99,12 @@ static func opponents(s: OverworldSession, human_player: int, profile: String, s
 		if p != human_player:
 			out[p] = ProfileController.new(p, values, seed_value)
 	return out
+
+
+## Seats `profile` (opponents) on every player but the human.
+func seat_opponents(profile: String, seed_value: int) -> Dictionary:
+	ai = opponents(session, human, profile, seed_value)
+	return ai
 
 
 ## A UI action for the match log.

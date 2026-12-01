@@ -23,7 +23,7 @@ func _hovering() -> WarRoom:
 	var w: WarRoom = load(ROOM).instantiate()
 	w.record_match = false
 	add_child_autofree(w)
-	var plot: int = w.session.observe(1)["commanders"].filter(
+	var plot: int = w.driver.session.observe(1)["commanders"].filter(
 		func(c: Dictionary) -> bool: return c["player"] == 1)[0]["plot"]
 	w._main._hover_plot = plot
 	w._main.hex_hovered.emit(plot)
@@ -59,7 +59,7 @@ func test_the_cursor_leaving_the_map_hides_the_card() -> void:
 ## stay open while a turn plays out); a battle's playback has none.
 func test_overworld_playback_keeps_the_card() -> void:
 	var w := _hovering()
-	w._start_play(w.session.observe(1), 1)
+	w._start_play(w.driver.session.observe(1), 1)
 	assert_true(w._hover_card.is_visible_in_tree(), "the card stays during overworld playback")
 	w.skip_playback()
 	assert_true(w._hover_card.is_visible_in_tree(), "the cursor never left the hex")

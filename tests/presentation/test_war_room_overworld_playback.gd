@@ -23,9 +23,9 @@ func _playing_overworld() -> WarRoom:
 	w.record_match = false
 	add_child_autofree(w)
 	w.turn_seconds = 5.0
-	var turn := w.session.turns_resolved()
+	var turn := w.driver.session.turns_resolved()
 	var guard := 0
-	while w.session.turns_resolved() == turn and guard < 4:
+	while w.driver.session.turns_resolved() == turn and guard < 4:
 		guard += 1
 		w.end_turn_requested.emit()
 	assert_true(w.playing(), "the room plays the resolved turn back")
@@ -35,7 +35,7 @@ func _playing_overworld() -> WarRoom:
 
 ## The player's first commander not in a battle, as observed now.
 func _own_commander(w: WarRoom) -> Dictionary:
-	for c: Dictionary in w.session.observe(1)["commanders"]:
+	for c: Dictionary in w.driver.session.observe(1)["commanders"]:
 		if c["player"] == 1 and c["engagement"] < 0:
 			return c
 	return {}
@@ -51,7 +51,7 @@ func _buttons(node: Node, out: Array[BaseButton] = []) -> Array[BaseButton]:
 
 ## The session's state as the player sees it: a refused action leaves it as is.
 func _snapshot(w: WarRoom) -> String:
-	return var_to_str(w.session.observe(1))
+	return var_to_str(w.driver.session.observe(1))
 
 
 func test_the_map_and_side_lists_are_open_but_the_footer_is_not() -> void:

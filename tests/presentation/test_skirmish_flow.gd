@@ -93,13 +93,13 @@ func test_a_loaded_game_plays_on_with_the_same_opponent_and_autosaves() -> void:
 	var path := w.save_game()
 	assert_ne(path, "")
 	assert_string_contains(w._hud_note, "saved as skirmish_mirror-turn2-")
-	var turn := w.session.turns_resolved()
+	var turn := w.driver.session.turns_resolved()
 	var loaded := MainMenu.load_room(path)
 	assert_not_null(loaded, MatchDriver.last_error)
 	loaded.record_match = false
 	loaded.autosave = true
 	add_child_autofree(loaded)
-	assert_eq(loaded.session.state_hash_hex(), w.session.state_hash_hex())
+	assert_eq(loaded.session.state_hash_hex(), w.driver.session.state_hash_hex())
 	assert_eq(loaded.ai.keys(), [2])
 	assert_eq(String(loaded.ai[2].profile.get("name", "")), "Turtle", "the saved opponent plays on")
 	assert_eq(loaded.driver.stats["turns"], turn, "the tallies came with it")
@@ -169,17 +169,17 @@ func test_the_ai_memory_is_saved_so_a_loaded_game_plays_on_the_same() -> void:
 func test_the_results_screen_opens_when_the_match_ends() -> void:
 	var w := _room()
 	var guard := 0
-	while w.session.state.outcome.is_empty() and guard < 40:
+	while w.driver.session.state.outcome.is_empty() and guard < 40:
 		guard += 1
 		w.end_turn_requested.emit()
-	assert_false(w.session.state.outcome.is_empty(), "the AI beats an idle player")
+	assert_false(w.driver.session.state.outcome.is_empty(), "the AI beats an idle player")
 	assert_null(w.results)
 	await get_tree().process_frame
 	assert_not_null(w.results, "the results open once the end is shown")
 	assert_eq((w.results.find_child("Title", true, false) as Label).text, "Defeat")
 	assert_ne((w.results.find_child("Reason", true, false) as Label).text, "")
 	var stats: Dictionary = w.driver.stats
-	assert_eq(stats["turns"], w.session.turns_resolved())
+	assert_eq(stats["turns"], w.driver.session.turns_resolved())
 	assert_gt(int(stats["battles"]), 0)
 	assert_gt(int(stats["players"][1]["squads_lost"]) + int(stats["players"][1]["commanders_lost"]), 0)
 	var grid := w.results.find_child("Stats", true, false)

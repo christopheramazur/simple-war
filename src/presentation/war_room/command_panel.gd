@@ -3,7 +3,7 @@ extends VBoxContainer
 ## The war room's panel for what is selected on the overworld (split from
 ## war_room.gd, sw-ll4.8): a commander's army, movement, battleforce and
 ## supply lines, or a hex's features, garrisons and convoys. It only reads
-## the session (observe, reach) and never orders anything itself: every
+## the match through its GameClient (observe, reach) and never orders anything itself: every
 ## button emits a signal the war room turns into an order.
 
 signal battleforce_chosen(preset: String, lead: bool)
@@ -36,7 +36,8 @@ const SELECT_ROW := &"select_row"
 
 ## Defined terms for the hoverable titles.
 var glossary: Glossary
-var session: OverworldSession
+## The war room's handle on the match (GameClient): read only here.
+var client: GameClient
 var player: int = 1
 var commander: int = -1
 var plot: int = -1
@@ -53,10 +54,10 @@ var locked_reason: String = ""
 
 
 ## Shows the selected commander (`commander_id`, -1 for none), or else the
-## selected hex (`plot_id`, -1 for none), as `for_player` knows them.
-func show_selection(of_session: OverworldSession, for_player: int, commander_id: int, plot_id: int, detachment_id: int = -1, feature_id: int = -1) -> void:
-	session = of_session
-	player = for_player
+## selected hex (`plot_id`, -1 for none), as the client's player knows them.
+func show_selection(of_client: GameClient, commander_id: int, plot_id: int, detachment_id: int = -1, feature_id: int = -1) -> void:
+	client = of_client
+	player = of_client.player
 	commander = commander_id
 	plot = plot_id
 	detachment = detachment_id
@@ -81,7 +82,7 @@ func _lock(node: Node) -> void:
 
 func _build() -> void:
 	var cid := commander
-	var obs := session.observe(player)
+	var obs := client.observe()
 	if cid < 0 and detachment >= 0:
 		_detachment_info(obs)
 		return
@@ -95,7 +96,7 @@ func _build() -> void:
 	if me.is_empty():
 		return
 	_army_info(me, obs)
-	if session.clock.phase != PulseClock.Phase.PLANNING:
+	if not client.is_planning():
 		return
 	_movement_info(me, obs)
 	_activity_info(me, obs)
@@ -103,7 +104,7 @@ func _build() -> void:
 	var plan: Dictionary = me.get("battleforce_plan", {})
 	var pick := OptionButton.new()
 	var choices: Array = [["Strongest first", ""], ["No battleforce (disperses Angels)", OverworldBattleforce.NONE]]
-	for pid in session.rules.preset_ids:
+	for pid in client.rules.preset_ids:
 		choices.append([String(pid).trim_prefix("preset_").capitalize(), String(pid)])
 	for i in choices.size():
 		pick.add_item(choices[i][0])
@@ -127,10 +128,10 @@ func _build() -> void:
 	var fids: Array = production.keys()
 	fids.sort()
 	for fid: int in fids:
-		var row := session.state.features.row_of(fid)
+		var site := client.feature(fid)
 		var b := Button.new()
-		var fp := session.state.features.plot[row]
-		var name := "%s (%d,%d)" % [session.rules.hf_names[session.state.features.tmpl[row]], fp % session.rules.width, fp / session.rules.width]
+		var fp := int(site["plot"])
+		var name := "%s (%d,%d)" % [String(site["name"]), fp % client.rules.width, fp / client.rules.width]
 		var to_me: bool = lines.has(fid) and lines[fid]["commander"] == cid
 		b.text = ("✓ %s sends to this commander" if to_me else "%s: send output here") % name
 		b.disabled = to_me
@@ -142,7 +143,7 @@ func _build() -> void:
 ## garrisons and convoys elsewhere that it can call to itself.
 func _movement_info(me: Dictionary, obs: Dictionary) -> void:
 	var cid := int(me["id"])
-	var reach := session.reach(player, cid)
+	var reach := client.reach(cid)
 	var route: PackedInt64Array = (obs.get("routes", {}) as Dictionary).get(cid, PackedInt64Array())
 	add_child(_title("Movement"))
 	if int(me["engagement"]) >= 0:
@@ -161,7 +162,7 @@ func _movement_info(me: Dictionary, obs: Dictionary) -> void:
 		var n := (det.get("squads", []) as Array).size()
 		if n == 0:
 			continue
-		var what := "%s at %s (%d squad%s)" % [band_word(det), EventText.hex(int(det["plot"]), session.rules), n, "" if n == 1 else "s"]
+		var what := "%s at %s (%d squad%s)" % [band_word(det), EventText.hex(int(det["plot"]), client.rules), n, "" if n == 1 else "s"]
 		if int(det.get("dest_commander", -1)) == cid:
 			add_child(_dim_label("On its way here: " + what))
 			continue
@@ -184,7 +185,7 @@ func _activity_info(me: Dictionary, obs: Dictionary) -> void:
 	var dest := int(me["plot"]) if route.is_empty() else route[route.size() - 1]
 	var planned: Dictionary = (obs.get("activities", {}) as Dictionary).get(cid, {})
 	var buttons: Array[Button] = []
-	for f: Dictionary in session.inspect_plot(player, dest).get("features", []):
+	for f: Dictionary in client.inspect_plot(dest).get("features", []):
 		var acts: PackedStringArray = f["activities"]
 		for r: Dictionary in f.get("recruits", []):
 			buttons.append(_activity_button("recruit", String(r["id"]), "Recruit %s (%d Value)" % [r["name"], int(r["cost"])], planned))
@@ -195,7 +196,7 @@ func _activity_info(me: Dictionary, obs: Dictionary) -> void:
 				buttons.append(_activity_button(a, "", "%s at %s" % [a.capitalize(), f["name"]], planned))
 	if buttons.is_empty() and planned.is_empty():
 		return
-	add_child(_title("Activity at %s" % EventText.hex(dest, session.rules)))
+	add_child(_title("Activity at %s" % EventText.hex(dest, client.rules)))
 	add_child(_dim_label("Value: %d. Performed after moving, if the commander ends its route here." % int(obs.get("value", 0))))
 	for b in buttons:
 		add_child(b)
@@ -218,7 +219,7 @@ func _activity_button(activity: String, option: String, text: String, planned: D
 ## The selected commander's army: every squad, whether it fights, and a
 ## garrison on its hex it can pick up (sw-ip8.7).
 func _army_info(me: Dictionary, obs: Dictionary) -> void:
-	var r := session.rules
+	var r := client.rules
 	var army: Array = me.get("army", [])
 	var fighting := {}
 	for id: int in me.get("battleforce", []):
@@ -230,7 +231,7 @@ func _army_info(me: Dictionary, obs: Dictionary) -> void:
 		add_child(UiTheme.label("  %s%s  %d/%d units%s" % [EventText.squad_name(r.squad_ids[int(q["tmpl"])]), " (own)" if bool(q.get("own", false)) else "",
 			int(q["alive"]), int(q["size"]), "  · battleforce" if fighting.has(int(q["id"])) else ""],
 			"SmallLabel" if fighting.has(int(q["id"])) else "SmallDimLabel"))
-	if int(me["engagement"]) >= 0 or session.clock.phase != PulseClock.Phase.PLANNING:
+	if int(me["engagement"]) >= 0 or not client.is_planning():
 		return
 	for det: Dictionary in obs.get("detachments", []):
 		if int(det["player"]) != player or int(det["plot"]) != int(me["plot"]) or int(det["engagement"]) >= 0:
@@ -255,7 +256,7 @@ func _detachment_info(obs: Dictionary) -> void:
 			me = d
 	if me.is_empty():
 		return
-	var r := session.rules
+	var r := client.rules
 	var convoy := bool(me["convoy"])
 	add_child(_title("%s %d at %s" % [band_word(me).capitalize(), detachment & 0xffff, EventText.hex(int(me["plot"]), r)]))
 	for q: Dictionary in me.get("squads", []):
@@ -271,7 +272,7 @@ func _detachment_info(obs: Dictionary) -> void:
 	if me.has("sight"):
 		add_child(_dim_label(sight_text(me["sight"])))
 	add_child(_dim_label("Moves %d points a turn. Right click a hex to send it; it keeps going on later turns. Convoys take no hexes and do no activities." % r.convoy_mp))
-	if convoy and int(me["engagement"]) < 0 and session.clock.phase == PulseClock.Phase.PLANNING:
+	if convoy and int(me["engagement"]) < 0 and client.is_planning():
 		var halt := Button.new()
 		halt.text = "Halt here"
 		halt.pressed.connect(rally_requested.emit.bind(detachment, -1, -1, "convoy %d" % (detachment & 0xffff)))
@@ -284,7 +285,7 @@ func _hex_info(obs: Dictionary) -> void:
 	var p := plot
 	if p < 0:
 		return
-	var r := session.rules
+	var r := client.rules
 	add_child(_title("Hex %s" % EventText.hex(p, r)))
 	var plot: Dictionary = (obs.get("plots", {}) as Dictionary).get(p, {})
 	if plot.is_empty():
@@ -305,7 +306,7 @@ func _hex_info(obs: Dictionary) -> void:
 			elif int(det.get("dest_plot", -1)) >= 0:
 				dest = " to " + EventText.hex(int(det["dest_plot"]), r)
 			add_child(_dim_label("  Your %s%s: %s" % [what, dest, ", ".join(names) if not names.is_empty() else "empty"]))
-			if int(det["engagement"]) < 0 and session.clock.phase == PulseClock.Phase.PLANNING and not names.is_empty():
+			if int(det["engagement"]) < 0 and client.is_planning() and not names.is_empty():
 				var row := HBoxContainer.new()
 				var send := Button.new()
 				send.text = "Send this %s to…" % what
@@ -329,7 +330,7 @@ func _hex_info(obs: Dictionary) -> void:
 ## buttons on the same row. The selected one lists what it does below
 ## (HexCard.feature_lines), and "last seen" when out of sight.
 func _feature_row(f: Dictionary, p: int, obs: Dictionary) -> void:
-	var r := session.rules
+	var r := client.rules
 	var fid := int(f["id"])
 	var t := int(f["tmpl"])
 	var name := r.hf_names[t] if t >= 0 and t < r.hf_names.size() else "feature"
@@ -353,19 +354,19 @@ func _feature_row(f: Dictionary, p: int, obs: Dictionary) -> void:
 	add_child(row)
 	var producing := (obs.get("production", {}) as Dictionary).has(fid)
 	# A rally point is set for a producing site, or any own site that allows one.
-	var rallies := session.rules.has_owner_action(t, "rally") and int(f.get("owner", 0)) == player
-	if (producing or rallies) and session.clock.phase == PulseClock.Phase.PLANNING and not session.locked:
+	var rallies := client.rules.has_owner_action(t, "rally") and int(f.get("owner", 0)) == player
+	if (producing or rallies) and client.is_planning() and not client.locked():
 		_line_buttons(fid, name, obs, row)
 	_paint_row(fid)
 	if not chosen:
 		return
-	var info := session.inspect_feature(player, fid)
+	var info := client.inspect_feature(fid)
 	var detail := HexCard.feature_lines(info, r, player) if not info.is_empty() else []
 	for l: Array in detail.slice(1):
 		add_child(_dim_label("    " + String(l[0])))
 	for l: Array in HexCard.selection_notes(info, player, int(obs.get("turn", -1))):
 		add_child(_dim_label("    " + String(l[0])))
-	if producing and session.clock.phase == PulseClock.Phase.PLANNING:
+	if producing and client.is_planning():
 		add_child(_dim_label("    Right click a hex, or one of your commanders, to set its rally point."))
 	_owner_block(info)
 
@@ -377,7 +378,7 @@ func _feature_row(f: Dictionary, p: int, obs: Dictionary) -> void:
 ## them, and a replay shows none. During playback the buttons are disabled
 ## with the reason (locked_reason, through _lock).
 func _owner_block(info: Dictionary) -> void:
-	if info.is_empty() or int(info["owner"]) != player or session.locked:
+	if info.is_empty() or int(info["owner"]) != player or client.locked():
 		return
 	var fid := int(info["id"])
 	var actions: Array = info.get("actions", [])
@@ -426,7 +427,7 @@ func _line_where(line: Dictionary) -> String:
 	if int(line.get("commander", -1)) >= 0:
 		return "goes to " + EventText.commander(int(line["commander"]))
 	if int(line.get("plot", -1)) >= 0:
-		return "goes to " + EventText.hex(int(line["plot"]), session.rules)
+		return "goes to " + EventText.hex(int(line["plot"]), client.rules)
 	return "stays here as a garrison"
 
 

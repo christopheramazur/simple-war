@@ -11,15 +11,15 @@ func _record(turns: int = 3) -> Array:
 	add_child_autofree(w)
 	assert_not_null(w.match_log)
 	var cid := -1
-	for c: Dictionary in w.session.observe(1)["commanders"]:
+	for c: Dictionary in w.driver.session.observe(1)["commanders"]:
 		if c["player"] == 1:
 			cid = c["id"]
 	w.contexts.select_commander(cid)
-	var reach: Dictionary = w.session.reach(1, cid)["reach"]
+	var reach: Dictionary = w.driver.session.reach(1, cid)["reach"]
 	assert_eq(w.route_to(reach.keys()[reach.size() - 1]), "")
 	for i in turns:
 		w.end_turn_requested.emit()
-	return [w.match_log.dir, w.session]
+	return [w.match_log.dir, w.driver.session]
 
 
 func test_a_recording_replays_turn_by_turn_with_the_same_hashes() -> void:
@@ -62,15 +62,15 @@ func test_the_war_room_watches_a_replay_from_either_side() -> void:
 	assert_eq(w._end_button.text, "Next turn (Space)")
 	assert_string_contains(w.hints(), "Replay, watching as player 1 (turn 1 of 3)")
 	w.end_turn_requested.emit()
-	assert_eq(w.session.turns_resolved(), 1)
+	assert_eq(w.driver.session.turns_resolved(), 1)
 	assert_eq(w.driver.stats["turns"], 1, "the tallies follow the replay")
 	# Orders are refused, and it can't be saved as a game.
 	var cid := -1
-	for c: Dictionary in w.session.observe(1)["commanders"]:
+	for c: Dictionary in w.driver.session.observe(1)["commanders"]:
 		if c["player"] == 1:
 			cid = c["id"]
 	w.contexts.select_commander(cid)
-	var reach: Dictionary = w.session.reach(1, cid)["reach"]
+	var reach: Dictionary = w.driver.session.reach(1, cid)["reach"]
 	assert_eq(w.route_to(reach.keys()[0]), "this is a replay: it takes no orders")
 	assert_eq(w.save_game(), "")
 	# The other side: its own fog and commanders.
@@ -78,15 +78,15 @@ func test_the_war_room_watches_a_replay_from_either_side() -> void:
 	assert_eq(w.player, 2)
 	assert_string_contains(w.hints(), "watching as player 2")
 	await get_tree().process_frame
-	var own: Array = w.session.observe(2)["commanders"].filter(func(c: Dictionary) -> bool: return c["player"] == 2)
+	var own: Array = w.driver.session.observe(2)["commanders"].filter(func(c: Dictionary) -> bool: return c["player"] == 2)
 	assert_eq(w.contexts.camera_plot, own[0]["plot"], "the view starts on that player's commander")
 	# Playing all runs to the end of the recording and stops.
 	w.auto_play = true
 	w.end_turn_requested.emit()
 	w.end_turn_requested.emit()
-	assert_eq(w.session.turns_resolved(), 3)
+	assert_eq(w.driver.session.turns_resolved(), 3)
 	w.end_turn_requested.emit()
-	assert_eq(w.session.turns_resolved(), 3)
+	assert_eq(w.driver.session.turns_resolved(), 3)
 	assert_false(w.auto_play)
 	assert_string_contains(w.hints(), "the recording has ended")
 
@@ -119,21 +119,21 @@ func test_the_war_room_replay_goes_back_and_drops_the_fog() -> void:
 	var w := MainMenu.replay_room(made[0])
 	add_child_autofree(w)
 	w.go_to_turn(3)
-	assert_eq(w.session.turns_resolved(), 2)
+	assert_eq(w.driver.session.turns_resolved(), 2)
 	w.step_back()
-	assert_eq(w.session.turns_resolved(), 1)
-	assert_eq(w.session, w.replay.session)
-	assert_eq(w.driver.session, w.session)
+	assert_eq(w.driver.session.turns_resolved(), 1)
+	assert_eq(w.driver.session, w.replay.session)
+	assert_eq(w.driver.session, w.driver.session)
 	w.toggle_all_seeing()
 	assert_eq(w.player, 0)
 	assert_string_contains(w.hints(), "with no fog")
-	assert_eq(w.session.observe(w.player)["commanders"].size(), w.session.state.commanders.count())
+	assert_eq(w.driver.session.observe(w.player)["commanders"].size(), w.driver.session.state.commanders.count())
 	w.end_turn_requested.emit()
-	assert_eq(w.session.turns_resolved(), 2)
+	assert_eq(w.driver.session.turns_resolved(), 2)
 	w.toggle_all_seeing()
 	assert_eq(w.player, 1)
 	w.go_to_turn(1)
-	assert_eq(w.session.turns_resolved(), 0)
+	assert_eq(w.driver.session.turns_resolved(), 0)
 
 
 func test_the_main_menu_lists_replays() -> void:

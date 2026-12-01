@@ -135,7 +135,7 @@ func test_the_war_room_runs_standalone() -> void:
 	await get_tree().process_frame
 	assert_eq(w._main.mode, "overworld")
 	w.end_turn_requested.emit()
-	assert_eq(w.session.turns_resolved(), 2)
+	assert_eq(w.driver.session.turns_resolved(), 2)
 
 
 # --- per-feature selection (sw-63wt.7, U1Q23) ---------------------------------

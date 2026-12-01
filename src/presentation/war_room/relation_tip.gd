@@ -22,22 +22,23 @@ static func frame_at(rec: Dictionary, t: float) -> int:
 ## The tooltip for the pair a (selected or inspected) and b (hovered), as a
 ## Glossary.tooltip dict, or {} when there is nothing to say: no selection, the
 ## same squad, or no facts (an unseen squad, or Execute). `playing` reads the
-## playback frame `frame` (frame_at); planning reads the live relation.
-static func for_pair(session: OverworldSession, player: int, eid: int, playing: bool, frame: int,
+## playback frame `frame` (frame_at); planning reads the live relation. The
+## client (GameClient) is the player whose view it is.
+static func for_pair(client: GameClient, eid: int, playing: bool, frame: int,
 		a: int, b: int, glossary: Glossary) -> Dictionary:
-	return from_facts(facts_for(session, player, eid, playing, frame, a, b), glossary)
+	return from_facts(facts_for(client, eid, playing, frame, a, b), glossary)
 
 
 ## The raw relation facts of a pair, as for_pair and the comparison menu read
 ## them (sw-bafi.8): planning the live relation, playback the frame shown (none
 ## when `frame` is -1). [] for the same squad, a missing squad, or no facts.
-static func facts_for(session: OverworldSession, player: int, eid: int, playing: bool, frame: int,
+static func facts_for(client: GameClient, eid: int, playing: bool, frame: int,
 		a: int, b: int) -> Array:
 	if a < 0 or b < 0 or a == b:
 		return []
 	if playing:
-		return session.playback_relation(player, eid, frame, a, b) if frame >= 0 else []
-	return session.battle_relation(player, eid, a, b)
+		return client.playback_relation(eid, frame, a, b) if frame >= 0 else []
+	return client.battle_relation(eid, a, b)
 
 
 ## The glossary tooltip of a fact list (the Game API's shape): the "Relation"

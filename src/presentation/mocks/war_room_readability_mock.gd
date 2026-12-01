@@ -21,7 +21,7 @@ static func build() -> Control:
 	var w := MainMenu.skirmish_room("profile_turtle", MainMenu.FACTORY_MAP, 5)
 	w.record_match = false
 	w.ready.connect(func() -> void:
-		var s := w.session
+		var s := w.driver.session
 		var cid: int = Array(s.state.commanders.ids()).filter(func(c: int) -> bool: return s.state.commanders.get_value(c, &"player") == 1)[0]
 		var at: int = s.state.commanders.get_value(cid, &"plot")
 		var did := s.state.detachments.spawn({&"player": 1, &"plot": at})
@@ -51,7 +51,7 @@ static func _holder(root: Control, at: Vector2) -> Control:
 ## Brings the demo battle to a reaction window and draws a move in it.
 static func _reaction(w: WarRoom) -> void:
 	var eid := w.contexts.focus
-	var st: BattleState = (w.session.battles[eid] as OverworldBattle).state
+	var st: BattleState = (w.driver.session.battles[eid] as OverworldBattle).state
 	var sq := st.squads
 	var g := -1
 	for row in sq.count():

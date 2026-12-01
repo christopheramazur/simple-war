@@ -20,14 +20,14 @@ func _room() -> WarRoom:
 
 
 func _town(w: WarRoom) -> int:
-	return w.session.state.features.id_at(w.session.state.feature_row(P(1, 4), w.session.rules.feature_index("hex_frontier_town")))
+	return w.driver.session.state.features.id_at(w.driver.session.state.feature_row(P(1, 4), w.driver.session.rules.feature_index("hex_frontier_town")))
 
 
 func test_clicking_a_site_selects_it_on_the_map_and_in_the_panel() -> void:
 	var w := _room()
 	var town := _town(w)
-	assert_true((w.session.observe(1)["production"] as Dictionary).has(town), "the town is a producing own site")
-	var jeff: int = w.session.state.commanders.ids()[0]
+	assert_true((w.driver.session.observe(1)["production"] as Dictionary).has(town), "the town is a producing own site")
+	var jeff: int = w.driver.session.state.commanders.ids()[0]
 	w.contexts.select_commander(jeff)
 	w._on_hex_clicked(P(1, 4), MOUSE_BUTTON_LEFT, false, town)
 	assert_eq(w.contexts.selected_feature, town)
@@ -52,8 +52,8 @@ func test_clicking_a_site_selects_it_on_the_map_and_in_the_panel() -> void:
 
 func test_a_token_click_still_selects_the_commander() -> void:
 	var w := _room()
-	var jeff: int = w.session.state.commanders.ids()[0]
-	var at: int = w.session.state.commanders.get_value(jeff, &"plot")
+	var jeff: int = w.driver.session.state.commanders.ids()[0]
+	var at: int = w.driver.session.state.commanders.get_value(jeff, &"plot")
 	w._on_hex_clicked(at, MOUSE_BUTTON_LEFT, false, -1)
 	assert_eq(w.contexts.selected, jeff, "no site picked: the hex's commander as before")
 	assert_eq(w.contexts.selected_feature, -1)
@@ -77,13 +77,13 @@ func test_hover_links_row_and_map_both_ways() -> void:
 func test_right_click_sets_the_selected_sites_rally_point() -> void:
 	var w := _room()
 	var town := _town(w)
-	var jeff: int = w.session.state.commanders.ids()[0]
+	var jeff: int = w.driver.session.state.commanders.ids()[0]
 	w.select_feature(town, P(1, 4))
-	w._on_hex_clicked(w.session.state.commanders.get_value(jeff, &"plot"), MOUSE_BUTTON_RIGHT)
-	var line: Dictionary = (w.session.observe(1)["supply_lines"] as Dictionary).get(town, {})
+	w._on_hex_clicked(w.driver.session.state.commanders.get_value(jeff, &"plot"), MOUSE_BUTTON_RIGHT)
+	var line: Dictionary = (w.driver.session.observe(1)["supply_lines"] as Dictionary).get(town, {})
 	assert_eq(int(line.get("commander", -1)), jeff, "a right click on a commander's hex supplies it")
 	assert_eq(w.contexts.selected_feature, town, "the site stays selected")
-	assert_true((w.session.observe(1).get("routes", {}) as Dictionary).is_empty(), "no commander was routed")
+	assert_true((w.driver.session.observe(1).get("routes", {}) as Dictionary).is_empty(), "no commander was routed")
 	# Without a producing site selected the right click is the commander's again.
 	w.contexts.select_commander(jeff)
 	assert_eq(w._rally_feature(), -1)
@@ -95,7 +95,7 @@ func test_panel_rows_stay_selectable_while_locked() -> void:
 	w.select_feature(town, P(1, 4))
 	var box: CommandPanel = w._commander_box
 	box.locked_reason = WarRoom.PLANNING_ONLY_NOTE
-	box.show_selection(w.session, 1, -1, P(1, 4), -1, town)
+	box.show_selection(w.client, -1, P(1, 4), -1, town)
 	var row: Button = box._rows[town]
 	assert_false(row.disabled, "selecting is inspection, not an order")
 	for c: Node in row.get_parent().get_children():

@@ -59,16 +59,16 @@ func _record() -> Array:
 	var first := 0
 	var seen := []
 	for i in MAX_TURNS:
-		_march(w.session)
+		_march(w.driver.session)
 		w.end_turn_requested.emit()
-		for b: OverworldBattle in w.session.battles.values():
+		for b: OverworldBattle in w.driver.session.battles.values():
 			if not seen.has(b.state.id):
 				seen.append(b.state.id)
-		if first == 0 and not w.session.battles.is_empty():
+		if first == 0 and not w.driver.session.battles.is_empty():
 			first = i + 1
-		if first > 0 and i + 1 >= first + AFTER_BATTLE and w.session.phase_name() == "PLANNING":
+		if first > 0 and i + 1 >= first + AFTER_BATTLE and w.driver.session.phase_name() == "PLANNING":
 			break
-	return [w.match_log.dir, w.session, first, seen]
+	return [w.match_log.dir, w.driver.session, first, seen]
 
 
 func test_a_scripted_march_reaches_a_battle() -> void:

@@ -33,9 +33,9 @@ func test_the_frame_is_the_one_the_playback_shows() -> void:
 
 func test_no_tip_for_the_same_squad_or_without_a_selection() -> void:
 	# Both returns happen before any session is read, so none is needed.
-	assert_eq(RelationTip.for_pair(null, 1, 0, false, -1, 7, 7, null), {}, "self")
-	assert_eq(RelationTip.for_pair(null, 1, 0, false, -1, -1, 7, null), {}, "no selection")
-	assert_eq(RelationTip.for_pair(null, 1, 0, false, -1, 7, -1, null), {}, "nothing hovered")
+	assert_eq(RelationTip.for_pair(null, 0, false, -1, 7, 7, null), {}, "self")
+	assert_eq(RelationTip.for_pair(null, 0, false, -1, -1, 7, null), {}, "no selection")
+	assert_eq(RelationTip.for_pair(null, 0, false, -1, 7, -1, null), {}, "nothing hovered")
 
 
 func test_the_tip_is_the_relation_term_with_the_lines_as_its_body() -> void:
@@ -71,7 +71,7 @@ func test_planning_and_playback_read_the_session() -> void:
 				var ids := _squad_ids(s.battles[eid].state)
 				for a: int in ids:
 					for b: int in ids:
-						var tip := RelationTip.for_pair(s, 1, eid, false, -1, a, b, null)
+						var tip := RelationTip.for_pair(GameClient.new(s, 1), eid, false, -1, a, b, null)
 						assert_eq(tip, RelationTip.from_facts(s.battle_relation(1, eid, a, b), null), "planning reads the live relation")
 						planned += int(not tip.is_empty())
 		for eid: int in s._playback:
@@ -80,7 +80,7 @@ func test_planning_and_playback_read_the_session() -> void:
 			var ids := _squad_ids_at(frames[f])
 			for a: int in ids:
 				for b: int in ids:
-					var tip := RelationTip.for_pair(s, 1, eid, true, f, a, b, null)
+					var tip := RelationTip.for_pair(GameClient.new(s, 1), eid, true, f, a, b, null)
 					assert_eq(tip, RelationTip.from_facts(s.playback_relation(1, eid, f, a, b), null), "playback reads the frame")
 					played += int(not tip.is_empty())
 		if planned > 0 and played > 0:
@@ -120,7 +120,7 @@ func test_war_room_planning_hover_shows_the_pair() -> void:
 	var w: WarRoom = load(ROOM).instantiate()
 	w.record_match = false
 	add_child_autofree(w)
-	var s := w.session
+	var s := w.driver.session
 	# Player 1's field commander joins the demo's bandit camp battle, as the
 	# joiner test does for player 2; an enemy squad 20 m off its first squad
 	# is spotted by it (VisionSystem), so a pair has a relation in Planning.
@@ -159,7 +159,7 @@ func test_war_room_planning_hover_shows_the_pair() -> void:
 	assert_true(w._main._relation_tip.is_empty(), "the selected squad itself: no tip")
 	assert_false(w._main.relation_tip_shown())
 	# An unseen squad (no such ID here) gives nothing either.
-	assert_true(RelationTip.for_pair(s, 1, eid, false, -1, mine, 999999, null).is_empty(), "unseen: no tip")
+	assert_true(RelationTip.for_pair(GameClient.new(s, 1), eid, false, -1, mine, 999999, null).is_empty(), "unseen: no tip")
 
 func _squad_ids(st: BattleState) -> Array:
 	var out := []

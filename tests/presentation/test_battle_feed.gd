@@ -30,11 +30,11 @@ func _demo() -> WarRoom:
 ## and one enemy squad of the battle (enemies may be out of sight: the feed
 ## then says "the enemy").
 func _battle_squads(w: WarRoom) -> Dictionary:
-	var eid: int = w.session.battles.keys()[0]
-	var st: BattleState = (w.session.battles[eid] as OverworldBattle).state
+	var eid: int = w.driver.session.battles.keys()[0]
+	var st: BattleState = (w.driver.session.battles[eid] as OverworldBattle).state
 	var own := -1
 	var enemy := -1
-	for sq: Dictionary in w.session.observe_battle(1, eid)["squads"]:
+	for sq: Dictionary in w.driver.session.observe_battle(1, eid)["squads"]:
 		if int(sq["player"]) == 1 and own < 0:
 			own = int(sq["id"])
 	for row in st.squads.count():
@@ -63,7 +63,7 @@ func test_a_one_volley_kill_in_a_war_room_battle_shows_its_line() -> void:
 	assert_true(b["enemy"] >= 0 and b["own"] >= 0, "the battle has both sides")
 	_kill(b["state"], b["own"], b["enemy"], true)
 	var names := {}
-	for sq: Dictionary in w.session.observe_battle(1, b["eid"])["squads"]:
+	for sq: Dictionary in w.driver.session.observe_battle(1, b["eid"])["squads"]:
 		names[int(sq["id"])] = String(sq["name"])
 	var line := "%s dropped a unit of %s in one volley." % [names[b["own"]], names.get(b["enemy"], "the enemy")]
 	var feed := _feed(w)

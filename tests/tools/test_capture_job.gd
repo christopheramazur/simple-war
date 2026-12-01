@@ -201,7 +201,7 @@ func test_match_source_replays_hash_checked_and_reads_only() -> void:
 		w.end_turn_requested.emit()
 	var dir: String = w.match_log.dir
 	var bytes := FileAccess.get_file_as_bytes(dir + "/match.sav")
-	var played := w.session.state_hash_hex()
+	var played := w.driver.session.state_hash_hex()
 	var job := CaptureJob.prepare({"kind": "match", "path": dir})
 	assert_true(job.is_ok(), str(job.errors))
 	assert_eq(job.state_hash, played, "the capture replays the recorded match")

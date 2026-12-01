@@ -89,7 +89,7 @@ func _joiner() -> Array:
 	var w: WarRoom = load(ROOM).instantiate()
 	w.record_match = false
 	add_child_autofree(w)
-	var s := w.session
+	var s := w.driver.session
 	var plot := Hex.plot(11, 3, s.rules.width)
 	var eid := s.state.engagement_at(plot)
 	assert_gt(eid, -1, "the demo fights the bandit camp")
@@ -107,7 +107,7 @@ func test_a_joiner_sees_only_its_area_and_squads_before_reveal() -> void:
 	var r := _joiner()
 	var w: WarRoom = r[0]
 	var eid: int = r[1]
-	var s := w.session
+	var s := w.driver.session
 	w._main.queue_redraw()
 	await get_tree().process_frame  # the battle view draws the arrival area and squads
 	assert_eq(s.observe_battle(2, eid), {}, "no battle observation before Reveal")
@@ -133,7 +133,7 @@ func test_a_joiner_places_its_squads_and_they_spawn_there_at_reveal() -> void:
 	var r := _joiner()
 	var w: WarRoom = r[0]
 	var eid: int = r[1]
-	var s := w.session
+	var s := w.driver.session
 	var pl := w.planner(eid)
 	assert_true(w.deploying_now(pl), "the joiner can place in Planning")
 	var a := s.arrival(2, eid)

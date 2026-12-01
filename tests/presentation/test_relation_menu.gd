@@ -146,7 +146,7 @@ func _planning_room() -> Array:
 	var w: WarRoom = load(ROOM).instantiate()
 	w.record_match = false
 	add_child_autofree(w)
-	var s := w.session
+	var s := w.driver.session
 	var plot := Hex.plot(11, 3, s.rules.width)
 	var eid := s.state.engagement_at(plot)
 	var c := Commanders.spawn(s.state, 1, "field_commander", plot)

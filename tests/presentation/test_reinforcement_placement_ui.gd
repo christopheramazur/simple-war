@@ -23,7 +23,7 @@ func _reinforcer() -> Array:
 	var w: WarRoom = load(ROOM).instantiate()
 	w.record_match = false
 	add_child_autofree(w)
-	var s := w.session
+	var s := w.driver.session
 	var eid := -1
 	for e: int in s.battles:
 		if s.battles[e].state.players.has(1):
@@ -54,7 +54,7 @@ func test_the_reinforcement_shows_next_to_the_battle_squads() -> void:
 	var w: WarRoom = r[0]
 	var eid: int = r[1]
 	var sent: int = r[2]
-	var s := w.session
+	var s := w.driver.session
 	var battle := s.observe_battle(1, eid)
 	assert_false(battle.is_empty())
 	var obs := w._obs_battle(eid)
@@ -82,7 +82,7 @@ func test_the_reinforcement_is_placed_and_spawns_there_at_reveal() -> void:
 	var w: WarRoom = r[0]
 	var eid: int = r[1]
 	var sent: int = r[2]
-	var s := w.session
+	var s := w.driver.session
 	var pl := w.planner(eid)
 	var shown := WarRoom.ARRIVAL_BASE + sent
 	var area: PackedInt64Array = s.arrival(1, eid)["area"]

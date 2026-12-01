@@ -32,7 +32,7 @@ static func _prepare(w: WarRoom) -> void:
 	var eids := w.contexts.battles()
 	var morale := DataSchema.SIMPL.find("morale")
 	for i in eids.size():
-		var b: OverworldBattle = w.session.battles[eids[i]]
+		var b: OverworldBattle = w.driver.session.battles[eids[i]]
 		for row in b.state.squads.count():
 			if b.state.squads.player[row] != 1 or not b.state.squads.is_active(row):
 				continue

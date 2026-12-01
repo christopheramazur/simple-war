@@ -434,8 +434,7 @@ static func play_map(root: Control, panel: WarDataPanel, profile: String) -> Str
 		"unsaved": String(TranslationServer.translate("menu.playtest.unsaved")) if canvas.dirty or (sc != null and sc.dirty) else ""})
 	bar.add_child(title)
 	var w: WarRoom = load(WAR_ROOM_SCENE).instantiate()
-	w.session = made["session"]
-	w.drives_turns = true
+	w.driver = MatchDriver.new(made["session"], w.player)
 	w.use_settings = true
 	w.ai_profile = profile
 	w.menu_scene = ""

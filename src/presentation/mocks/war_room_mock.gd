@@ -30,7 +30,7 @@ static func build() -> Control:
 		var w: WarRoom = load("res://src/presentation/war_room/war_room.tscn").instantiate()
 		w.demo_view = ["move", "pip", "plan", "play"][i]
 		if i == 0:
-			w.session = _three_sites()
+			w.driver = MatchDriver.new(_three_sites(), w.player)
 		holder.add_child(w)
 	return root
 
@@ -38,7 +38,7 @@ static func build() -> Control:
 ## The demo session with three sites on the hex north-west of player 1's
 ## first commander (the camera's), seen by player 1.
 static func _three_sites() -> OverworldSession:
-	var s := WarRoom.demo_session()
+	var s := MatchDriver.demo_session()
 	var st := s.state
 	var w := s.rules.width
 	var first := -1

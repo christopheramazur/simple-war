@@ -62,8 +62,8 @@ func _assert_battle_on(screen: Control, panel: WarDataPanel, why: String) -> voi
 	if over == null:
 		return
 	var w: WarRoom = over.get_child(1)
-	assert_eq(w.session.battles.size(), 1, "one battle began")
-	var b: OverworldBattle = w.session.battles.values()[0]
+	assert_eq(w.driver.session.battles.size(), 1, "one battle began")
+	var b: OverworldBattle = w.driver.session.battles.values()[0]
 	assert_eq([b.rules.width, b.rules.height], [panel.painter().canvas.width, panel.painter().canvas.height],
 		"the battle is on the selected map")
 

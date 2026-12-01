@@ -160,7 +160,7 @@ func _deploying_room() -> WarRoom:
 	var w := _room()
 	assert_true(w.contexts.tab_in())
 	var pl := w.planner(w.contexts.focus)
-	pl.sync(w.session.observe_battle(1, w.contexts.focus))
+	pl.sync(w.driver.session.observe_battle(1, w.contexts.focus))
 	assert_true(w.deploying_now(pl), "the demo battle deploys in its first Planning")
 	return w
 
@@ -169,9 +169,9 @@ func test_the_war_room_submits_placements_through_submit_battle_deployment_only(
 	var w := _deploying_room()
 	var eid := w.contexts.focus
 	var pl := w.planner(eid)
-	var b: OverworldBattle = w.session.battles[eid]
+	var b: OverworldBattle = w.driver.session.battles[eid]
 	var orders_before: Variant = b.orders.get(1, []).duplicate(true)
-	var logged := w.session.input_log.size()
+	var logged := w.driver.session.input_log.size()
 	var id: int = pl.own_squads()[0]
 	w._on_deploy_dragged([id], id, Vector2(3, 3))
 	var draft: Array = b.deploys.get(1, [])
@@ -180,8 +180,8 @@ func test_the_war_room_submits_placements_through_submit_battle_deployment_only(
 	assert_eq(BattleDeploy.validate(b.state, 1, draft[0]), "")
 	assert_eq(b.orders.get(1, []), orders_before, "no orders were submitted for it")
 	var kinds := []
-	for i in range(logged, w.session.input_log.size()):
-		kinds.append(w.session.input_log[i]["kind"])
+	for i in range(logged, w.driver.session.input_log.size()):
+		kinds.append(w.driver.session.input_log[i]["kind"])
 	assert_eq(kinds, ["battle_deploy"])
 	# Rotate key, facing handle and reset go the same way.
 	pl.select([id])

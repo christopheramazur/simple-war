@@ -13,10 +13,10 @@ func _skirmish(map: String = "skirmish_mirror", seed_value: int = 3) -> WarRoom:
 func _play_out(w: WarRoom, turns: int = 40) -> Array:
 	var seen := []
 	var guard := 0
-	while w.session.state.outcome.is_empty() and guard < turns:
+	while w.driver.session.state.outcome.is_empty() and guard < turns:
 		guard += 1
 		w.end_turn_requested.emit()
-		for e in w.session.last_events:
+		for e in w.driver.session.last_events:
 			seen.append(e.to_dict())
 	return seen
 
@@ -37,7 +37,7 @@ func test_event_text_reads_plainly() -> void:
 func test_battles_report_losses_and_the_feed_shows_them() -> void:
 	var w := _skirmish()
 	var seen := _play_out(w)
-	assert_false(w.session.state.outcome.is_empty(), "the AI beats an idle player")
+	assert_false(w.driver.session.state.outcome.is_empty(), "the AI beats an idle player")
 	var types := seen.map(func(e: Dictionary) -> StringName: return e["type"])
 	assert_has(types, &"squads_lost")
 	var fell: Array = seen.filter(func(e: Dictionary) -> bool: return e["type"] == &"commander_defeated")
@@ -51,9 +51,9 @@ func test_the_match_log_records_turns_and_a_replayable_save() -> void:
 	var w := _skirmish()
 	assert_not_null(w.match_log)
 	assert_string_contains(w.messages[0], "Match log: ")
-	var p := w.session.state.commanders.ids()[0]
+	var p := w.driver.session.state.commanders.ids()[0]
 	w.contexts.select_commander(p)
-	w.route_to(Hex.plot(5, 4, w.session.rules.width))
+	w.route_to(Hex.plot(5, 4, w.driver.session.rules.width))
 	for i in 3:
 		w.end_turn_requested.emit()
 	var dir := w.match_log.dir
@@ -65,14 +65,14 @@ func test_the_match_log_records_turns_and_a_replayable_save() -> void:
 	assert_string_contains(log_text, "**What happened**")
 	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "/match.json"))
 	assert_eq(info["opponent"], "profile_utility")
-	var restored := OverworldSession.load_save(FileAccess.get_file_as_bytes(dir + "/match.sav"), w.session.templates, w.session.data_hash)
+	var restored := OverworldSession.load_save(FileAccess.get_file_as_bytes(dir + "/match.sav"), w.driver.session.templates, w.driver.session.data_hash)
 	assert_not_null(restored, OverworldSession.last_error)
 	assert_eq(restored.turns_resolved(), 3)
 
 
 func test_army_panel_and_garrison_pick_up() -> void:
 	var w := _skirmish()
-	var s := w.session
+	var s := w.driver.session
 	var cid: int = Array(s.state.commanders.ids()).filter(func(c: int) -> bool: return s.state.commanders.get_value(c, &"player") == 1)[0]
 	var at: int = s.state.commanders.get_value(cid, &"plot")
 	var did := s.state.detachments.spawn({&"player": 1, &"plot": at})
@@ -112,7 +112,7 @@ func test_orders_drawn_in_a_reaction_window_are_queued() -> void:
 	w.demo_view = "battle"
 	add_child_autofree(w)
 	var eid := w.contexts.focus
-	var st: BattleState = (w.session.battles[eid] as OverworldBattle).state
+	var st: BattleState = (w.driver.session.battles[eid] as OverworldBattle).state
 	var sq := st.squads
 	var g := -1
 	for row in sq.count():
@@ -132,7 +132,7 @@ func test_orders_drawn_in_a_reaction_window_are_queued() -> void:
 	VisionSystem.new().run(st)  # sight at Reveal: reactions need it (sw-tz1)
 	st.events.drain()
 	w.end_turn_requested.emit()
-	assert_eq(w.session.clock.phase, PulseClock.Phase.REACTION)
+	assert_eq(w.driver.session.clock.phase, PulseClock.Phase.REACTION)
 	await get_tree().process_frame
 	assert_true(w._phase_banner.visible, "the banner says moves are locked")
 	# Each reactable squad's triggers are visible enemies, drawn when selected.
@@ -141,7 +141,7 @@ func test_orders_drawn_in_a_reaction_window_are_queued() -> void:
 	for own: int in triggers:
 		for t: int in triggers[own]:
 			assert_ne(st.squads.seen_by[st.squads.row_of(t)] & BattleSquads.bit(1), 0, "trigger %d is visible" % t)
-	var opp: Dictionary = w.session.reaction_opportunities(1)[0]
+	var opp: Dictionary = w.driver.session.reaction_opportunities(1)[0]
 	w._jump_to_reaction(opp)
 	assert_eq(w.planner(eid).selection, [opp["squad"]], "the reaction queue selects its squad")
 	await get_tree().process_frame
@@ -152,7 +152,7 @@ func test_orders_drawn_in_a_reaction_window_are_queued() -> void:
 	assert_true(w._pending.has(eid), "queued, not dropped")
 	assert_false(pl.drafts.is_empty())
 	w.end_turn_requested.emit()  # plays the turn; Planning is back
-	assert_eq(w.session.clock.phase, PulseClock.Phase.PLANNING)
+	assert_eq(w.driver.session.clock.phase, PulseClock.Phase.PLANNING)
 	assert_false(w._pending.has(eid), "sent once Planning returned")
 	assert_false(pl.drafts.is_empty(), "the queued drafts survived the turn change")
 	await get_tree().process_frame
