@@ -2382,6 +2382,31 @@ func _owner_note(fid: int, what: String, err: String) -> void:
 	_queue_refresh()
 
 
+## The battle lines of this turn (sw-pd2l.10): each battle this player fights
+## in, its visible events (BattleSession.observe_state's "events") through
+## EventText.battle_line, one line per victim squad per turn, so a squad that
+## loses several units to one volley reads once. Names: the squads' display
+## names in view. A battle that ends this turn is already gone from the session
+## (its final turn's lines are not shown).
+func _battle_feed() -> void:
+	for eid: int in session.battles.keys():
+		var bobs := _obs_battle(eid)
+		if bobs.is_empty():
+			continue
+		var names := {}
+		for sq: Dictionary in bobs.get("squads", []):
+			names[int(sq["id"])] = String(sq["name"])
+		var told := {}
+		for e: Dictionary in bobs.get("events", []):
+			var victim := int((e.get("data", {}) as Dictionary).get("squad", -1))
+			if told.has(victim):
+				continue
+			var line := EventText.battle_line(e, names)
+			if not line.is_empty():
+				told[victim] = true
+				messages.append("T%d · %s" % [_log_turn, line])
+
+
 ## Battle start/end and losses go to the persistent alert panel (sw-9un).
 func _alert_from(e: Dictionary, d: Dictionary, line: String) -> void:
 	var kind := ""
@@ -2417,6 +2442,7 @@ func _refresh_log() -> void:
 				if not line.is_empty():
 					messages.append("T%d · %s" % [_log_turn, line])
 					_alert_from(e, d, line)
+		_battle_feed()
 	var log_key := hash(messages)
 	if log_key != _log_key or _log_box.get_child_count() == 0 and not messages.is_empty():
 		_log_key = log_key
