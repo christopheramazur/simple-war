@@ -227,3 +227,22 @@ static func battle_summary(sum: Dictionary) -> String:
 static func _t(key: String, fallback: String) -> String:
 	var s := String(TranslationServer.translate(key))
 	return fallback if s == key else s
+
+
+# --- battle lines (sw-pd2l.8) -------------------------------------------------
+
+## A line for one battle event ({"type", "data"} as BattleSession.observe
+## returns them), or "" for events with nothing to say. `names`: squad ID ->
+## display name (the caller resolves them; unknown IDs read "A squad").
+## Today: a unit killed by the first volley that landed on it (unit_killed
+## with one_volley), fire discipline at work.
+static func battle_line(e: Dictionary, names: Dictionary = {}) -> String:
+	var d: Dictionary = e.get("data", {})
+	match StringName(e.get("type", "")):
+		&"unit_killed":
+			if not bool(d.get("one_volley", false)):
+				return ""
+			var by := String(names.get(int(d.get("by", -1)), "A squad"))
+			var of := String(names.get(int(d.get("squad", -1)), "the enemy"))
+			return _t("event.one_volley_kill", "{by} dropped a unit of {of} in one volley.").format({"by": by, "of": of})
+	return ""

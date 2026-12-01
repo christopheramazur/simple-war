@@ -95,6 +95,8 @@ static func model(squad: Dictionary, insp: Dictionary, viewer: int, tps: int = 1
 	items.append({"head": "Reach"})
 	var reach := "Weapon range %s m" % Fixed.to_display(int(squad.get("range", 0))) if int(squad.get("range", 0)) > 0 else "No ranged weapon"
 	items.append(_t("%s  ·  sight %s m" % [reach, Fixed.to_display(int(squad.get("sight", 0)))], "SmallLabel"))
+	if own and insp.has("fire"):
+		items.append(_fire_item(insp, ctx.get("glossary") as Glossary))
 	if own and not insp.is_empty():
 		_weapons(items, insp, ctx, tps, verbose)
 	if insp.is_empty():
@@ -143,6 +145,28 @@ static func model(squad: Dictionary, insp: Dictionary, viewer: int, tps: int = 1
 			for text: String in fx.get("lines", []):
 				items.append(_t("  " + text, "CaptionDimLabel", true))
 	return {"items": items}
+
+
+## The fire-discipline line (sw-pd2l.8): "Fire discipline: focus K of N,
+## coordination c%" from the inspection's "fire" entry (Inspection.fire, the
+## values TargetPolicy uses). The tooltip is the glossary's Fire discipline
+## term with the same value, and names the terms it leans on.
+static func _fire_item(insp: Dictionary, glossary: Glossary) -> Dictionary:
+	var value := Glossary.fire_text(insp["fire"])
+	var name := "Fire discipline"
+	var tip := ""
+	if glossary != null and glossary.has("term_fire_discipline"):
+		var t := glossary.tooltip("term_fire_discipline", {"inspection": insp})
+		name = String(t["title"])
+		tip = "%s: %s
+%s" % [t["title"], t["text"], t["value"]]
+		if not (t["see"] as Array).is_empty():
+			tip += "
+See: " + ", ".join(PackedStringArray(t["see"]))
+	var item := _t("%s: %s" % [name, value], "SmallLabel", true)
+	if not tip.is_empty():
+		item["tip"] = tip
+	return item
 
 
 ## A text item: drawn wrapped when `wrap`.

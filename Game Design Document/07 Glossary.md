@@ -41,7 +41,7 @@ Format: **Term**: definition. *(decision IDs; former names)*
 - **Stamina**: exertion capacity. *(R4Q5; formerly Endurance)*
 - **Instinct**: reaction and precision. It pays for Detection and Concealment. *(R4Q6, R7Q4; formerly Reflex)*
 - **Morale**: the governor. The only channel between the other systems. *(R4Q4)*
-- **Prowess**: battlefield presence. *(R6Q1)*
+- **Prowess**: battlefield presence, including fire discipline. *(R6Q1, U1Q15)*
 - **Legend**: a squad's story pressure. Its Surges and Breaks leave persistent consequences. *(R5Q6; formerly Mythos)*
 - **Float / Sink**: add pressure to, or remove pressure from, a pool. *(R6Q2)*
 - **Vacuum**: a pending sink, shown in forecasts. Also a zone's influence decay. *(R6Q2, R6Q10)*
@@ -73,6 +73,10 @@ Format: **Term**: definition. *(decision IDs; former names)*
 - **Closing to fire**: The default for Attack-move and Attack: the anchor advances until every armed unit has a firing position, and each unit opens fire on its own as it comes into range. *(U1Q1, U1Q11, U1Q28, U1Q29)*
 - **Keyword**: a static squad property. *(R6Q9)*
 - **Status**: a transient bundle of effects on a unit or squad. *(R6Q9, E1Q2)*
+- **Fire discipline**: how well a squad focuses its fire (discipline) and avoids piling onto units already covered (coordination), scaled by Prowess. Read as focus K of N: each shooter takes the nearest of the K best targets in kill priority out of the N in reach. *(U1Q15, U1Q17, U1Q18)*
+- **Kill priority**: the order a focusing shooter considers enemy units in: hits that would finish a unit first (least overshoot first), then lowest remaining HP, then lowest unit ID. *(U1Q14)*
+- **Overkill**: damage spent on a unit beyond what killed it, including hits on a unit already killed that tick. *(U1Q16)*
+- **Covered**: a unit whose damage already queued this tick is expected to kill it; coordinated shooters skip it. *(U1Q16)*
 
 ## Effects
 - **Effect**: one change described in the effect language: operation, target, magnitude, condition, duration, stacking, tags, source. *(E1Q2)*
@@ -130,11 +134,6 @@ Not yet terms: each moves into the lists above, and into `glossary.json`, with t
 | Coherency radius | How far a unit may stray from its squad's anchor before it heads back and the anchor slows; it bounds firing positions. Data per formation. | U1Q10, U1Q29 | A12b |
 | Deployment | The step before a battle's first turn where each side places its squads, hidden, inside its deployment area. | U1Q9, U1Q30 | C11 |
 | Deployment area | The part of a battlefield where a side places its squads and where its reinforcements arrive. | U1Q9 | C11 |
-| Fire discipline | How well a squad focuses its fire (discipline) and avoids piling onto units already covered (coordination), scaled by Prowess. | U1Q15, U1Q17, U1Q18 | D5 |
-| Kill priority | The order a shooter considers enemy units in: lowest remaining HP first, then lowest unit ID. | U1Q14 | D5 |
-| Overkill | Damage spent on a unit beyond what killed it, including hits on a unit already killed that tick. | U1Q16 | D5 |
-| Covered | A unit whose queued damage this tick already kills it; coordinated shooters skip it. | U1Q16 | D5 |
-| Prowess (amended) | Battlefield presence, including fire discipline. | R6Q1, U1Q15 | D5 |
 | Band | A squad group on the overworld without a commander: a garrison or a caravan. | U1Q27 | E2 |
 | Caravan | A band made to travel, with its own sight and movement; the name for today's convoy, with "convoy" as an alias. | U1Q27 | E2 |
 | Owner action | Something a feature's owner does with it without a commander: buy, set its rally point, choose its output. | U1Q24 | E8 |

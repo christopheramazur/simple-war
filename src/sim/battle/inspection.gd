@@ -22,6 +22,13 @@ extends RefCounted
 ##            next_in, text})}
 ##   abilities (owner only): Abilities.view entries plus lines and the
 ##            effective costs {pool: fixed}.
+##   fire (owner only, sw-pd2l.8): the squad's fire discipline as
+##            TargetPolicy reads it: {policy ("nearest", "focus",
+##            "prowess"), q (focus quality, fixed 0-ONE), coord
+##            (coordination, fixed percent 0-100), n (living units of the
+##            engaged squad, 0 when not engaged), k (fixed focus width
+##            1 + (1 - q)(n - 1), 0 when n is 0)}. Per volley the sim's N is
+##            the candidates in reach, at most n; this is the card's bound.
 ## A stat entry: {stat (registry ID), name, label (e.g. the fire mode), unit,
 ##   base, value, trace: [{step, value, terms: [{source, name, amount}]}]}.
 ## Values are raw fixed.
@@ -66,7 +73,29 @@ static func squad(state: BattleState, squad_id: int, viewer: int = 0) -> Diction
 	if owner:
 		out["target"] = sq.engaged[srow]
 		out["abilities"] = _abilities(state, srow)
+		out["fire"] = fire(state, srow)
 	return out
+
+
+## The fire-discipline readout of the squad at row (see the header): the
+## same TargetPolicy values the fire pass uses. nearest neither focuses nor
+## coordinates (q 0, coord 0); focus is q 1, coord 100%.
+static func fire(state: BattleState, srow: int) -> Dictionary:
+	var policy := TargetPolicy.squad_policy(state, srow)
+	var q := 0
+	var coord := 0
+	if policy == TargetPolicy.FOCUS:
+		q = Fixed.ONE
+		coord = 100 * Fixed.ONE
+	elif policy == TargetPolicy.PROWESS:
+		q = TargetPolicy.focus_quality(state, srow)
+		coord = TargetPolicy.coordination(state, srow)
+	var n := 0
+	var trow := state.squads.row_of(state.squads.engaged[srow])
+	if trow >= 0:
+		n = Centroids.units_of(state, trow).size()
+	var k := Fixed.ONE + (Fixed.ONE - q) * (n - 1) if n > 0 and policy != TargetPolicy.NEAREST else 0
+	return {"policy": DataSchema.FIRE_POLICIES[policy], "q": q, "coord": coord, "n": n, "k": k}
 
 
 static func _unit(state: BattleState, srow: int, urow: int, hidden: Dictionary, owner: bool) -> Dictionary:

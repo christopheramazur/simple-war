@@ -12,6 +12,8 @@ extends SimSystem
 ## (post-defence damage past the HP a killing hit needed) and `mitigation`
 ## (raw minus what got through the defence; evasion is all mitigation). For
 ## every live hit, raw = mitigation + damage + overkill.
+## A `unit_killed` event carries `one_volley`: the unit was at full HP when
+## this tick's hits began (sw-pd2l.8, the first volley that landed killed it).
 
 
 func system_name() -> StringName:
@@ -34,10 +36,12 @@ func run(ctx: SimContext) -> void:
 	# "attacker|target" -> [T_* slots]; first-seen order kept for events.
 	var tally := {}
 	var pairs: Array[String] = []
+	# Victim unit row -> it was at full HP when this tick's hits began.
+	var full := {}
 	while not state.damage_queue.is_empty():
 		var q := state.damage_queue
 		state.damage_queue = PackedInt64Array()
-		_drain(state, q, tally, pairs)
+		_drain(state, q, tally, pairs, full)
 	for key in pairs:
 		var ids := key.split("|")
 		var t: Array = tally[key]
@@ -47,7 +51,7 @@ func run(ctx: SimContext) -> void:
 			"overkill": t[T_OVERKILL], "mitigation": t[T_MITIGATION]}, state.tick)
 
 
-func _drain(state: BattleState, q: PackedInt64Array, tally: Dictionary, pairs: Array[String]) -> void:
+func _drain(state: BattleState, q: PackedInt64Array, tally: Dictionary, pairs: Array[String], full: Dictionary) -> void:
 	var n := q.size() / Health.STRIDE
 	var order: Array[int] = []
 	order.resize(n)
@@ -81,6 +85,8 @@ func _drain(state: BattleState, q: PackedInt64Array, tally: Dictionary, pairs: A
 		if raw < 0:
 			_heal(state, victim, -raw)
 			continue
+		if not full.has(victim):
+			full[victim] = u.hp[victim] >= u.hp_max[victim]
 		var dtype := q[o + Health.Q_TYPE]
 		var cover := r.f_cover_evasion[r.feature_at(u.x[victim], u.y[victim])]
 		var res := DamagePipeline.apply(state, victim, raw, dtype, cover)
@@ -108,7 +114,7 @@ func _drain(state: BattleState, q: PackedInt64Array, tally: Dictionary, pairs: A
 			if enemy:
 				var killer := sq.player[row]
 				state.value_score[killer] = int(state.value_score[killer]) + Fixed.round_div(r.sq_value[sq.tmpl[trow]], r.sq_members[sq.tmpl[trow]].size())
-			state.events.push(&"unit_killed", {"unit": vid, "squad": tid, "by": by_squad}, state.tick)
+			state.events.push(&"unit_killed", {"unit": vid, "squad": tid, "by": by_squad, "one_volley": bool(full[victim])}, state.tick)
 			_count_loss(state, trow)
 		if dealt > 0:
 			Effects.on_event(state, "damaged", tid, vid, by_squad, by_unit, dealt, depth)

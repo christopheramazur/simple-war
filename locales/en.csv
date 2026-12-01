@@ -4,6 +4,9 @@ glossary.value.any_hit,(Any Hit)
 glossary.value.modified,{value} (base {base})
 glossary.value.pool,{band} · {value} / {capacity}
 glossary.value.units,{alive} of {start} units
+glossary.value.fire_nearest,nearest target
+glossary.value.fire_focus,"focus {k} of {n}, coordination {c}%"
+glossary.value.fire_idle,"focus {q}%, coordination {c}%"
 glossary.see,See also: {terms}
 activity.idle,Standing by
 activity.moving,Moving to a point
@@ -231,3 +234,4 @@ options.forecast.numbers,"Numbers (tick, reactions)"
 options.err.no_such_setting,no such setting
 options.err.could_not_write,could not write {path}
 planner.close,Close
+event.one_volley_kill,{by} dropped a unit of {of} in one volley.

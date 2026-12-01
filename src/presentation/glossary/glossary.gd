@@ -17,6 +17,8 @@ extends RefCounted
 ##   - "bad_hit": the Bad Hit threshold, half the unit's effective base HP
 ##     (temporary HP never counts): "(5 HP)", or "(Any Hit)" under 2 HP.
 ##   - "units": living units out of the starting count.
+##   - "fire": the squad's fire discipline (Inspection.fire, owner only):
+##     "focus K of N, coordination c%" (sw-pd2l.8).
 ## `change` is 1 when the value is modified for the better (shown green with
 ## ▲), -1 for the worse (red, ▼): never colour alone.
 
@@ -91,8 +93,21 @@ static func from_templates(t: TemplateTable) -> Glossary:
 	return g
 
 
+## The fire-discipline readout (sw-pd2l.8) of an Inspection "fire" entry:
+## "nearest target", "focus K of N, coordination c%" while engaged (K to a
+## tenth: the sim's fixed focus width), else "focus q%, coordination c%".
+## Every number is the simulation's.
+static func fire_text(fire: Dictionary) -> String:
+	if String(fire.get("policy", "nearest")) == "nearest":
+		return _w("glossary.value.fire_nearest")
+	var c := Fixed.to_display(int(fire["coord"]))
+	if int(fire.get("n", 0)) > 0:
+		return _f("glossary.value.fire_focus", {"k": Fixed.to_display(int(fire["k"])), "n": int(fire["n"]), "c": c})
+	return _f("glossary.value.fire_idle", {"q": Fixed.to_display(int(fire["q"]) * 100), "c": c})
+
+
 static func _valid_context(ctx: String) -> bool:
-	return ctx in ["", "bad_hit", "band", "units"] or ctx.begins_with("stat:") \
+	return ctx in ["", "bad_hit", "band", "units", "fire"] or ctx.begins_with("stat:") \
 		or (ctx.begins_with("pool:") and DataSchema.SIMPL.has(ctx.get_slice(":", 1)))
 
 
@@ -207,6 +222,10 @@ func tooltip(id: String, ctx: Dictionary = {}) -> Dictionary:
 		if not st.is_empty():
 			out["value"] = _f("glossary.value.units", {"alive": st["alive"], "start": st["start"]})
 			out["change"] = -1 if st["alive"] < st["start"] else 0
+	elif ctx_name == "fire":
+		var fire: Dictionary = (ctx.get("inspection", {}) as Dictionary).get("fire", {})
+		if not fire.is_empty():
+			out["value"] = fire_text(fire)
 	return out
 
 
