@@ -79,20 +79,26 @@ static func check_victory(state: BattleState) -> void:
 	var r := state.rules
 	var sq := state.squads
 	var fielded := {}
+	var benched := {}
 	var withdrew := {}
 	for p in state.players:
 		fielded[p] = 0
+		benched[p] = 0
 		withdrew[p] = 0
 	for row in sq.count():
 		var p := sq.player[row]
 		if sq.is_active(row) and sq.alive[row] > 0:
 			fielded[p] = int(fielded[p]) + 1
+		elif sq.is_bench(row):
+			benched[p] = int(benched[p]) + 1
 		elif sq.withdrawn[row] == 1:
 			withdrew[p] = int(withdrew[p]) + 1
 	var out := PackedInt64Array()
 	var reason := ""
 	for p in state.players:
-		if int(fielded[p]) == 0:
+		# A side with a creature on the bench has reserves left: it has not lost
+		# (arena 01 §2.9). Withdrawn squads are never counted (sw-l1su.8).
+		if int(fielded[p]) == 0 and int(benched[p]) == 0:
 			if r.withdrawal and int(withdrew[p]) > 0:
 				out.append(p)
 				reason = "withdrawal"

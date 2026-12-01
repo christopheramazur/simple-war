@@ -7,6 +7,8 @@ extends SoaTable
 ## Writers: battle_deploy.gd, battle_orders.gd, centroids.gd, combat_system.gd, firing_positions.gd, health_system.gd, intent_forecast.gd, movement_system.gd, pools.gd, reactions.gd, turn_resolution.gd, vision_system.gd
 
 enum Order { HOLD, MOVE, ATTACK_MOVE, ATTACK, FALL_BACK, WITHDRAW }
+## Squad slot value for a bench creature (see `slot`).
+const BENCH: int = 0
 
 ## Pool columns in DataSchema.SIMPL order.
 const POOLS: Array[StringName] = [&"p_stamina", &"p_instinct", &"p_morale", &"p_prowess", &"p_legend"]
@@ -81,6 +83,10 @@ var c_instinct := PackedInt64Array()
 var c_morale := PackedInt64Array()
 var c_prowess := PackedInt64Array()
 var c_legend := PackedInt64Array()
+## Arena bench slot (sw-l1su.8, arena 01 §2.6): -1 unslotted (every core
+## squad, fights as before), BENCH = on the bench (alive, keeps its HP, not on
+## the field), 1 and up = the field slot it fills. Hashed only when set.
+var slot := PackedInt64Array()
 
 
 func _init() -> void:
@@ -93,10 +99,16 @@ func _init() -> void:
 		declare(c, 0)
 	for c: StringName in [&"target", &"engaged", &"fired_tick", &"reaction", &"reaction_trigger", &"fp_lack", &"cluster", &"fire_policy"]:
 		declare(c, -1)
+	declare_sparse(&"slot", -1)
 
 
 func is_active(row: int) -> bool:
-	return destroyed[row] == 0 and withdrawn[row] == 0
+	return destroyed[row] == 0 and withdrawn[row] == 0 and slot[row] != BENCH
+
+
+## On the bench: alive and not destroyed or withdrawn, but not on the field.
+func is_bench(row: int) -> bool:
+	return slot[row] == BENCH and destroyed[row] == 0 and withdrawn[row] == 0 and alive[row] > 0
 
 
 ## Player bit for seen_by masks.
