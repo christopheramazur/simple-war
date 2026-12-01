@@ -11,6 +11,7 @@
 		"defs/elements.json",
 		"defs/creatures.json",
 		"defs/formats.json",
-		"defs/maps.json"
+		"defs/maps.json",
+		"defs/scenarios.json"
 	]
 }
