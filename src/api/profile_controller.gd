@@ -13,7 +13,10 @@ extends RefCounted
 ##      spec's shaping), "hold_turns" (3), "fuzz" (0-100, % of the best
 ##      score), "fuzz_seed", "think_ms" (2000)}
 ## Processes: overworld utility (default), expand, scripted, idle; battle
-## utility (default), zone, evacuation, scripted, idle; "deploy": {"process":
+## utility (default), zone, evacuation, scripted, idle. A utility battle's
+## params may set run, fall_back_pct, outcome_weight, leader_margin, and
+## "squads": {template name: the same four} for per-squad overrides (sw-l1su.4);
+## "deploy": {"process":
 ## "auto" (default, the automatic places) | "role" (UtilityDeploy), "params"}
 ## (or just the process name). A missing section
 ## gets its default, so every profile plays both layers. A scripted
