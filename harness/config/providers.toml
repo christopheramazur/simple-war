@@ -39,6 +39,7 @@ models = [
 root = "C:/Users/chris/llmstuff/Bonsai-demo"
 exe = "bin/cuda/llama-server.exe"
 model = "models/bonsai2-gguf/27B/Ternary-Bonsai-2-27B-PQ2_0.gguf"
+billing = "none"  # 2026-11-01: user confirmed no payment method on the account
 host = "127.0.0.1"
 port = 8080
 ctx = 131072
@@ -75,6 +76,7 @@ keys = ["NOUS_API_KEY"]
 base_url = "https://inference-api.nousresearch.com/v1"
 litellm_prefix = "openai/"
 models = [{ alias = "qwen4-max", model = "qwen/qwen4-max:free" }]
+billing = "none"  # 2026-11-01: user confirmed no payment method on the account
 monthly_budget_usd = 0
 hard_stop = true
 trains_on_data = false  # Privacy Mode is on (user confirmed 2026-11-20); it trains on prompts when off
