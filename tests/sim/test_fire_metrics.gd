@@ -62,6 +62,18 @@ func test_rifle_squad_against_passive_no_armour_squad() -> void:
 		v["fire.raw|1"], "every queued point is dealt, overkill, wasted or mitigated")
 
 
+func test_damage_is_credited_to_the_attacker_not_the_damaged_player() -> void:
+	# sw-l1su.7: squad_damaged's "squad" is the attacker. Player 2 is the squad
+	# that takes all the damage and fires nothing, so every fire.* damage counter
+	# must sit on player 1 and be zero for player 2.
+	var v := _duel()
+	assert_eq(v["fire.dealt|1"], 82.0, "player 1 is the attacker")
+	assert_eq(v["fire.dealt|2"], 0.0, "the damaged player credits no damage dealt")
+	assert_eq(v["fire.raw|2"], 0.0, "the damaged player credits no raw damage")
+	assert_eq(v["fire.overkill|2"], 0.0, "the damaged player credits no overkill")
+	assert_eq(v["fire.mitigation|2"], 0.0, "the damaged player credits no mitigation")
+
+
 func test_kills_and_wipes_count_enemy_units_only() -> void:
 	# U1 D6: every unit the attacker killed is a kill; a wipe is a tick in
 	# which half or more of a squad's start members die. Nothing is killed

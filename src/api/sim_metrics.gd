@@ -510,15 +510,17 @@ class _BattleWatch extends RefCounted:
 					_add_fire(fp, "hits", int(e.data["hits"]))
 					_add_fire(fp, "victims", int(e.data.get("victims", 0)))
 			&"squad_damaged":
-				var drow := sq.row_of(int(e.data["squad"]))
-				if drow >= 0:
-					var dp := sq.player[drow]
-					_add_fire(dp, "raw", int(e.data["raw"]), true)
-					_add_fire(dp, "dealt", int(e.data["damage"]), true)
-					_add_fire(dp, "overkill", int(e.data["overkill"]), true)
-					_add_fire(dp, "mitigation", int(e.data["mitigation"]), true)
-					_add_fire(dp, "wasted_hits", int(e.data["wasted_hits"]))
-					_add_fire(dp, "wasted_damage", int(e.data["wasted_damage"]), true)
+				# The event's "squad" is the ATTACKER (HealthSystem's "attacker|target" key);
+				# "target" is the damaged squad. Fire counters credit the attacker (U1 D1).
+				var arow := sq.row_of(int(e.data["squad"]))
+				if arow >= 0:
+					var ap := sq.player[arow]
+					_add_fire(ap, "raw", int(e.data["raw"]), true)
+					_add_fire(ap, "dealt", int(e.data["damage"]), true)
+					_add_fire(ap, "overkill", int(e.data["overkill"]), true)
+					_add_fire(ap, "mitigation", int(e.data["mitigation"]), true)
+					_add_fire(ap, "wasted_hits", int(e.data["wasted_hits"]))
+					_add_fire(ap, "wasted_damage", int(e.data["wasted_damage"]), true)
 			&"pool_surge", &"pool_break", &"pool_band":
 				var row := sq.row_of(int(e.data["squad"]))
 				var p := sq.player[row] if row >= 0 else 0
