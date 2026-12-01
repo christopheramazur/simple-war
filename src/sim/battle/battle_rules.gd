@@ -127,12 +127,37 @@ var md_indirect: PackedByteArray = PackedByteArray()
 var md_crit_every: PackedInt64Array = PackedInt64Array()
 var md_crit_bonus: PackedInt64Array = PackedInt64Array()
 
+# --- pool registry (sw-l1su.3, arena 02 G-4, G-5) ---
+## The registry's first five pools are the SIMPL pools (BattleSquads columns,
+## per-template parameters in sq_pool_*). Later entries are "pool" templates,
+## sorted by id (DataSchema.pool_names), stored in BattleState.pool_store.
+const SIMPL_POOLS: int = 5
+const SCOPE_SQUAD: int = 0
+const SCOPE_HANDLER: int = 1
+var pool_ids: Array[String] = []
+var pool_names: PackedStringArray = PackedStringArray()
+var pool_scope: PackedByteArray = PackedByteArray()
+## 1 = this battle stores the pool (its ruleset lists it; SIMPL always).
+var pool_kept: PackedByteArray = PackedByteArray()
+## Registry pools only (0 for SIMPL), fixed points: capacity, start, gain at
+## the start of each planning turn from pool_from_turn on.
+var pool_cap: PackedInt64Array = PackedInt64Array()
+var pool_start: PackedInt64Array = PackedInt64Array()
+var pool_regen: PackedInt64Array = PackedInt64Array()
+var pool_from_turn: PackedInt64Array = PackedInt64Array()
+## Stat ids an ability's cost and upkeep in each pool are read through.
+var pool_cost_stat: Array[StringName] = []
+var pool_upkeep_stat: Array[StringName] = []
+## Kept registry pools (index >= SIMPL_POOLS) by scope.
+var pools_squad: PackedInt64Array = PackedInt64Array()
+var pools_handler: PackedInt64Array = PackedInt64Array()
+
 # --- abilities (E2Q10, E3Q6, E3Q7) ---
 var ab_ids: PackedStringArray = PackedStringArray()
 var ab_names: PackedStringArray = PackedStringArray()
 ## EffectRules index of the ability's bundle (its active or readied state).
 var ab_bundle: PackedInt64Array = PackedInt64Array()
-## Per ability, 5 pools (SIMPL order), fixed: cost on use, upkeep per
+## Per ability, one entry per registry pool (pool_ids), fixed: cost on use, upkeep per
 ## second. Activation numbers are bases for the ability.activation.* stats;
 ## Abilities reads them through Stats.
 var ab_costs: Array[PackedInt64Array] = []
@@ -145,7 +170,8 @@ var ab_default_on: PackedByteArray = PackedByteArray()
 var ab_cooldown_s: PackedInt64Array = PackedInt64Array()   ## fixed seconds
 var ab_charges: PackedInt64Array = PackedInt64Array()      ## -1 = unlimited
 var ab_ready_s: PackedInt64Array = PackedInt64Array()      ## fixed seconds, 0 = acts at once
-var ab_ready_prowess: PackedInt64Array = PackedInt64Array()  ## Prowess Vacuum per second while readying, fixed
+var ab_ready_prowess: PackedInt64Array = PackedInt64Array()  ## Vacuum per second while readying, fixed
+var ab_ready_pool: PackedInt64Array = PackedInt64Array()     ## the pool readying sinks (default Prowess)
 var ab_lose_on: Array[PackedStringArray] = []
 var ab_range: PackedInt64Array = PackedInt64Array()        ## fixed, -1 = unlimited
 var ab_targeting: PackedInt64Array = PackedInt64Array()    ## TARGETING index
@@ -534,6 +560,7 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 	if not _registries.has(reg_key):
 		_registries[reg_key] = StatRegistry.from_schema(damage_types)
 	stats = _registries[reg_key]
+	compile_pools(t)
 	BattleTerrains.compile_features(self, t, by_kind.get("feature", PackedStringArray()))
 	fx = EffectRules.compile(t, stats, tps, feature_ids)
 	errors.append_array(fx.errors)
@@ -551,6 +578,43 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 	BattleScenarios.compile(self, t, sc)
 	triggers = TriggerRules.compile(t, PackedStringArray(sc.get("triggers", [])), "battle", zone_ids)
 	errors.append_array(triggers.errors)
+
+
+## The pool registry (sw-l1su.3): SIMPL first, then the pool templates. Only
+## the ones the ruleset lists are kept (stored) in this battle.
+func compile_pools(t: TemplateTable) -> void:
+	pool_ids = DataSchema.pool_names(t)
+	for i in pool_ids.size():
+		var pid := pool_ids[i]
+		var v: Dictionary = t.values_of(pid) if i >= SIMPL_POOLS else {}
+		pool_names.append(str(v.get("name", pid)))
+		pool_scope.append(DataSchema.POOL_SCOPES.find(str(v.get("scope", "squad"))) if i >= SIMPL_POOLS else SCOPE_SQUAD)
+		pool_kept.append(1 if i < SIMPL_POOLS else 0)
+		pool_cap.append(Fixed.from_int(int(v.get("capacity", 0))))
+		pool_start.append(Fixed.from_int(int(v.get("start", 0))))
+		pool_regen.append(Fixed.from_int(int(v.get("regen_per_turn", 0))))
+		pool_from_turn.append(int(v.get("from_turn", 2)))
+		pool_cost_stat.append(StringName("ability.activation.costs." + pid))
+		pool_upkeep_stat.append(StringName("ability.activation.upkeep_per_s." + pid))
+	for pid: String in _ruleset_pools:
+		var i := pool_ids.find(pid)
+		if i < SIMPL_POOLS:
+			errors.append("ruleset pools: '%s' is not a registry pool" % pid)
+			continue
+		if pool_kept[i] == 1:
+			continue
+		pool_kept[i] = 1
+	for i in range(SIMPL_POOLS, pool_ids.size()):
+		if pool_kept[i] == 1:
+			if pool_scope[i] == SCOPE_HANDLER:
+				pools_handler.append(i)
+			else:
+				pools_squad.append(i)
+
+
+## Registry index of a pool name, or -1.
+func pool_index(pool_name: String) -> int:
+	return pool_ids.find(pool_name)
 
 
 ## The EffectRules indices of a template's `bundles` list.
@@ -597,8 +661,10 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	fire_discipline_pct = int(fire.get("discipline_pct", 58))
 	fire_coordination_pct = int(fire.get("coordination_pct", 90))
 	_pool_defaults = rs.get("pool_defaults", {})
+	_ruleset_pools = PackedStringArray(rs.get("pools", []))
 
 
 var _pool_defaults: Dictionary = {}
+var _ruleset_pools: PackedStringArray = PackedStringArray()
 
 

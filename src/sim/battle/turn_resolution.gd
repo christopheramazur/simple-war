@@ -7,6 +7,7 @@ extends RefCounted
 
 static func resolve(state: BattleState) -> void:
 	state.turn += 1
+	Pools.turn_start(state)
 	resolve_zones(state)
 	check_victory(state)
 

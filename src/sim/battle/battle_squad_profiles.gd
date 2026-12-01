@@ -29,7 +29,7 @@ static func compile_abilities(r: BattleRules, t: TemplateTable, ids: PackedStrin
 		var costs := PackedInt64Array()
 		var upkeep := PackedInt64Array()
 		var sinks_any := false
-		for p in BattleRules.SYSTEMS:
+		for p in r.pool_ids:
 			costs.append(DataSchema.to_fixed(costs_in.get(p, 0)))
 			var u := DataSchema.to_fixed(upkeep_in.get(p, 0))
 			upkeep.append(u)
@@ -45,6 +45,15 @@ static func compile_abilities(r: BattleRules, t: TemplateTable, ids: PackedStrin
 		var ready := DataSchema.to_fixed(act.get("ready_s", 0))
 		r.ab_ready_s.append(ready)
 		r.ab_ready_prowess.append(DataSchema.to_fixed(act.get("readying_prowess_per_s", r.sink("prowess_readying_per_s"))))
+		var ready_pool := r.pool_index(str(act.get("readying_pool", "prowess")))
+		if ready_pool < 0:
+			r.errors.append("%s: readying_pool '%s' is not a pool" % [tid, act.get("readying_pool")])
+			ready_pool = BattleSquads.PROWESS
+		r.ab_ready_pool.append(ready_pool)
+		for pid: String in costs_in.keys() + upkeep_in.keys():
+			var pi := r.pool_index(pid)
+			if pi < 0:
+				r.errors.append("%s: unknown pool '%s'" % [tid, pid])
 		var lose := PackedStringArray(act.get("lose_on", []))
 		r.ab_lose_on.append(lose)
 		r.ab_lost_on_hits = r.ab_lost_on_hits or lose.has("damaged") or lose.has("casualty")

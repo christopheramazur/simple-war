@@ -21,21 +21,21 @@
 		"name": "Cinder Puff", "text": "A hot cloud thrown at range.",
 		"element": "ember", "class": "standard", "power": 40, "accuracy_pm": 950,
 		"contact": false, "range_m": 12, "points": 15, "cooldown_turns": 0,
-		"costs": {"energy": 1}}},
+		"costs": {"arena_energy": 1}}},
 	{"id": "burrow_strike", "kind": "move", "values": {
 		"name": "Burrow Strike", "text": "A rush up out of the ground into a close hit.",
 		"element": "stone", "class": "standard", "power": 55, "accuracy_pm": 850,
 		"contact": true, "range_m": 2, "points": 5, "cooldown_turns": 0,
-		"costs": {"energy": 2}}},
+		"costs": {"arena_energy": 2}}},
 	{"id": "tide_lash", "kind": "move", "values": {
 		"name": "Tide Lash", "text": "A whip of water across a short gap.",
 		"element": "tide", "class": "standard", "power": 45, "accuracy_pm": 900,
 		"contact": false, "range_m": 8, "points": 10, "cooldown_turns": 0,
-		"costs": {"energy": 1}}},
+		"costs": {"arena_energy": 1}}},
 	{"id": "mend_pulse", "kind": "move", "values": {
 		"name": "Mend Pulse", "text": "A soft pulse that a creature gives itself or a nearby ally.",
 		"element": "bloom", "class": "support", "power": 0, "accuracy_pm": 1000,
 		"contact": false, "range_m": 0, "points": 3, "cooldown_turns": 1,
-		"costs": {"energy": 1}}}
+		"costs": {"arena_energy": 1}}}
 ]
 }

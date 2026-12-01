@@ -44,6 +44,13 @@ var value_score: Dictionary = {}
 ## "squad_id|pool|source" -> net fixed points (R6Q3). Read by analytics and
 ## Legend consequence selection.
 var ledger: Dictionary = {}
+## Registry pools past the five SIMPL columns (sw-l1su.3, arena 02 G-4,
+## G-5): owner key ("s<squad id>" or "p<player>", Pools.owner_key) ->
+## PackedInt64Array of the values then the capacities, one each per registry
+## pool (BattleRules.pool_ids); only kept pools are written. Hashed and saved
+## only when non-empty, so a battle without registry pools hashes as before,
+## and an older save restores it empty. Pools owns every write.
+var pool_store: Dictionary = {}
 ## Empty while running; set once the battle ends.
 var result: Dictionary = {}
 ## Hits queued this tick for HealthSystem (Health.STRIDE ints each). Filled by
@@ -99,6 +106,7 @@ func _init(context_id: int, battle_rules: BattleRules, seed_value: int = 0) -> v
 		influence[side["player"]] = 0
 		value_score[side["player"]] = 0
 	players.sort()
+	Pools.init_handlers(self)
 
 
 func is_over() -> bool:
@@ -112,10 +120,27 @@ func record_flow(squad_id: int, pool: int, source: StringName, amount: int) -> v
 	ledger[key] = int(ledger.get(key, 0)) + amount
 
 
+## A handler (player-scoped) pool's flow; its ledger key starts "P<player>"
+## so it never mixes with a squad's (02 §3.2).
+func record_player_flow(player: int, pool: int, source: StringName, amount: int) -> void:
+	if amount == 0:
+		return
+	var key := "P%d|%d|%s" % [player, pool, source]
+	ledger[key] = int(ledger.get(key, 0)) + amount
+
+
+## A handler pool's ledger, as ledger_of.
+func ledger_of_player(player: int, pool: int) -> Array:
+	return _ledger_with("P%d|%d|" % [player, pool])
+
+
 ## One squad pool's ledger: [{"source": String, "amount": int (fixed)}], the
 ## net flow per source over the battle, sorted by source (sw-1jy.6). Read-only.
 func ledger_of(squad_id: int, pool: int) -> Array:
-	var prefix := "%d|%d|" % [squad_id, pool]
+	return _ledger_with("%d|%d|" % [squad_id, pool])
+
+
+func _ledger_with(prefix: String) -> Array:
 	var out := []
 	for k: String in ledger:
 		if k.begins_with(prefix):
@@ -164,6 +189,8 @@ func _snapshot_extra(snap: Dictionary) -> void:
 	}
 	if deploying:
 		snap["battle"]["deploying"] = true
+	if not pool_store.is_empty():
+		snap["battle"]["pool_store"] = pool_store.duplicate(true)
 
 
 func _restore_extra(snap: Dictionary) -> void:
@@ -182,6 +209,7 @@ func _restore_extra(snap: Dictionary) -> void:
 	fired = (b.get("fired", {}) as Dictionary).duplicate()
 	auto_off_rules = (b.get("auto_off_rules", {}) as Dictionary).duplicate(true)
 	reveals = (b.get("reveals", []) as Array).duplicate(true)
+	pool_store = (b.get("pool_store", {}) as Dictionary).duplicate(true)
 	# Not hashed, but EffectSystem reads it on the next tick: a restore that
 	# lost it would skip returning maxima to base (sw-tho3.7).
 	fx_had_mods = bool(b.get("fx_had_mods", false))
@@ -213,5 +241,10 @@ func state_hash() -> PackedByteArray:
 		text += "RV" + JSON.stringify(reveals)
 	if deploying:
 		text += "DEPLOYING;"
+	if not pool_store.is_empty():
+		var pkeys: Array = pool_store.keys()
+		pkeys.sort()
+		for k: String in pkeys:
+			text += "PS%s=%s;" % [k, ",".join(Array(pool_store[k]).map(func(x: int) -> String: return str(x)))]
 	h.update(text.to_utf8_buffer())
 	return h.finish()

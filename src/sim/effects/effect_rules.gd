@@ -25,6 +25,9 @@ var errors: PackedStringArray = PackedStringArray()
 ## Damage types of the compiled table (DataSchema.damage_types); a damage effect's dtype indexes this.
 var damage_types: Array[String] = []
 var _index: Dictionary = {}  # bundle template id -> index
+## The pool registry's names (DataSchema.pool_names, sw-l1su.3): a pool
+## index in an effect is a position here, as in BattleRules.pool_ids.
+var pool_ids: Array[String] = []
 var _features: PackedStringArray = PackedStringArray()
 
 
@@ -33,6 +36,7 @@ static func compile(t: TemplateTable, registry: StatRegistry, tps: int, features
 	var fx := EffectRules.new()
 	fx._features = features
 	fx.damage_types = DataSchema.damage_types(t)
+	fx.pool_ids = DataSchema.pool_names(t)
 	var ids: PackedStringArray = PackedStringArray()
 	var tags := {}
 	for tid in t.ids():
@@ -134,7 +138,7 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 			if e["dtype"] < 0:
 				errors.append("%s: damage needs a damage_type" % src)
 		"pool_flow":
-			e["pool"] = DataSchema.SIMPL.find(str(v.get("pool", "")))
+			e["pool"] = pool_ids.find(str(v.get("pool", "")))
 			if e["pool"] < 0:
 				errors.append("%s: pool_flow needs a pool" % src)
 		"apply_bundle":
@@ -159,7 +163,7 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 	if v.has("per"):
 		var p: Dictionary = v["per"]
 		e["per"] = {"source": str(p["source"]), "selector": _selector(p.get("selector", {})),
-			"pool": DataSchema.SIMPL.find(str(p.get("pool", ""))),
+			"pool": pool_ids.find(str(p.get("pool", ""))),
 			"each": DataSchema.to_fixed(p.get("each", 1))}
 		if e["per"]["each"] <= 0:
 			e["per"]["each"] = Fixed.ONE

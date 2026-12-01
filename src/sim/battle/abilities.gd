@@ -13,22 +13,14 @@ extends RefCounted
 ## - Reactions are queued in the reaction window (Reactions) and fire on
 ##   contact; their bundle sees the trigger as "other".
 ## - Readying (R7Q3, E3Q6): with a ready time, the ability readies first,
-##   sinking the squad's Prowess (Vacuum), and its bundle — the readied
+##   sinking its readying pool (Prowess unless activation.readying_pool names
+##   another registry pool, sw-l1su.3), and its bundle — the readied
 ##   state — applies when readying ends. lose_on events cancel readying or
 ##   end the readied state; interrupting a readying squad floats the
 ##   interrupter's Prowess.
 ## Activation numbers are read through the ability.activation.* stats, so
 ## effects can change them for the whole squad.
 
-const COST_STATS: Array[StringName] = [
-	&"ability.activation.costs.stamina", &"ability.activation.costs.instinct", &"ability.activation.costs.morale",
-	&"ability.activation.costs.prowess", &"ability.activation.costs.legend",
-]
-const UPKEEP_STATS: Array[StringName] = [
-	&"ability.activation.upkeep_per_s.stamina", &"ability.activation.upkeep_per_s.instinct",
-	&"ability.activation.upkeep_per_s.morale", &"ability.activation.upkeep_per_s.prowess",
-	&"ability.activation.upkeep_per_s.legend",
-]
 const COOLDOWN_STAT: StringName = &"ability.activation.cooldown_s"
 const READY_STAT: StringName = &"ability.activation.ready_s"
 const READY_PROWESS_STAT: StringName = &"ability.activation.readying_prowess_per_s"
@@ -69,7 +61,8 @@ static func of_squad(state: BattleState, squad_id: int) -> PackedInt64Array:
 
 
 static func cost(state: BattleState, srow: int, ab: int, pool: int) -> int:
-	return Stats.squad(state, srow, COST_STATS[pool], state.rules.ab_costs[ab][pool])
+	var base := state.rules.ab_costs[ab][pool]
+	return Stats.squad(state, srow, state.rules.pool_cost_stat[pool], base) if base > 0 or pool < BattleRules.SIMPL_POOLS else 0
 
 
 ## "" if the ability can be used now (cooldown, charges, costs), else why.
@@ -83,10 +76,10 @@ static func can_use(state: BattleState, aid: int) -> String:
 	if t.charges[row] == 0:
 		return "'%s' has no charges left" % name
 	var srow := state.squads.row_of(t.squad[row])
-	for p in 5:
+	for p in state.rules.pool_ids.size():
 		var c := cost(state, srow, ab, p)
 		if c > 0 and Pools.value(state, srow, p) < c:
-			return "not enough %s for '%s'" % [DataSchema.SIMPL[p], name]
+			return "not enough %s for '%s'" % [state.rules.pool_ids[p], name]
 	return ""
 
 
@@ -233,7 +226,7 @@ static func tick(state: BattleState) -> void:
 			continue
 		if t.ready_at[row] >= 0:
 			var vac := Fixed.round_div(Stats.squad(state, srow, READY_PROWESS_STAT, r.ab_ready_prowess[ab]), r.tps)
-			Pools.flow(state, srow, BattleSquads.PROWESS, -vac, &"readying")
+			Pools.flow(state, srow, r.ab_ready_pool[ab], -vac, &"readying")
 			if state.tick >= t.ready_at[row]:
 				_put(t, aid, &"ready_at", -1)
 				_fire(state, aid)
@@ -253,8 +246,10 @@ static func tick(state: BattleState) -> void:
 		var band_limit: int = int(rule.get("band", -1))
 		if band_limit < 0:
 			band_limit = r.ab_auto_off_band[ab]
-		for p in 5:
-			var up := Stats.squad(state, srow, UPKEEP_STATS[p], r.ab_upkeep[ab][p])
+		for p in r.pool_ids.size():
+			if p >= BattleRules.SIMPL_POOLS and r.ab_upkeep[ab][p] <= 0:
+				continue
+			var up := Stats.squad(state, srow, r.pool_upkeep_stat[p], r.ab_upkeep[ab][p])
 			if up <= 0:
 				continue
 			Pools.flow(state, srow, p, -Fixed.round_div(up, r.tps), StringName("ability_" + r.ab_ids[ab]))
@@ -323,7 +318,7 @@ static func _pay(state: BattleState, aid: int, source: StringName) -> void:
 	var row := t.row_of(aid)
 	var ab := t.ability[row]
 	var srow := state.squads.row_of(t.squad[row])
-	for p in 5:
+	for p in r.pool_ids.size():
 		var c := cost(state, srow, ab, p)
 		if c > 0:
 			Pools.flow(state, srow, p, -c, source)

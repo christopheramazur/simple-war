@@ -226,10 +226,10 @@ static func _abilities(state: BattleState, srow: int) -> Array:
 		var ab := Abilities.index_of(state, v["id"])
 		v["lines"] = RulesText.ability_lines(r, ab)
 		var costs := {}
-		for p in 5:
+		for p in r.pool_ids.size():
 			var c := Abilities.cost(state, srow, ab, p)
 			if c > 0:
-				costs[DataSchema.SIMPL[p]] = c
+				costs[r.pool_ids[p]] = c
 		v["costs"] = costs
 	return out
 

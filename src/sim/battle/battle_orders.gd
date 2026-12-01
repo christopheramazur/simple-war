@@ -229,6 +229,37 @@ static func validate(state: BattleState, player: int, o: Variant) -> String:
 	return ""
 
 
+## Whole-plan check of a player's handler pools (arena 02 R-EN2, sw-l1su.3):
+## the costs every ability use in `orders` would pay from a pool shared by the
+## player's squads, summed; a plan that would overspend one is refused as a
+## whole. "" when it fits (and always when the battle keeps no handler pool).
+## Orders are assumed valid one by one (validate).
+static func validate_plan(state: BattleState, player: int, orders: Array) -> String:
+	var r := state.rules
+	if r.pools_handler.is_empty():
+		return ""
+	var need := {}
+	for o: Variant in orders:
+		if typeof(o) != TYPE_DICTIONARY or typeof((o as Dictionary).get("squad")) != TYPE_INT:
+			continue
+		var row := state.squads.row_of(o["squad"])
+		if row < 0:
+			continue
+		for a: Variant in o.get("abilities", []):
+			if typeof(a) != TYPE_DICTIONARY:
+				continue
+			var ab := Abilities.index_of(state, str((a as Dictionary).get("id", "")))
+			if ab < 0 or (r.ab_toggle[ab] == 1 and not a.get("on", false)):
+				continue
+			for pool in r.pools_handler:
+				need[pool] = int(need.get(pool, 0)) + Abilities.cost(state, row, ab, pool)
+	for pool in r.pools_handler:
+		var have := Pools.handler_value(state, player, pool)
+		if int(need.get(pool, 0)) > have:
+			return "not enough %s: %s left, the plan needs %s" % [r.pool_ids[pool], Fixed.to_display(have), Fixed.to_display(int(need[pool]))]
+	return ""
+
+
 static func _apply_one(state: BattleState, o: Dictionary) -> void:
 	var sq := state.squads
 	var row := sq.row_of(o["squad"])

@@ -114,6 +114,7 @@ static func spawn_squad(state: BattleState, player: int, st: int, ax: int, ay: i
 			reach = maxi(reach, r.wp_range[w])
 	values["reach"] = reach
 	var sid := state.squads.spawn(values)
+	Pools.init_squad(state, sid)
 	for slot in members.size():
 		var ui := members[slot]
 		var off := Formation.offset(r.sq_shape[st], slot, members.size(), r.sq_spacing[st], facing)

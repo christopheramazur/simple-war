@@ -42,7 +42,7 @@ static func effect(fx: EffectRules, bd: Dictionary, e: Dictionary, registry: Sta
 		"heal":
 			text = _f("fx.heal", {"amount": _num(amount)})
 		"pool_flow":
-			text = _f("fx.pool_flow", {"sign": "+" if amount >= 0 else "-", "amount": _num(absi(amount)), "pool": _pool(e["pool"])})
+			text = _f("fx.pool_flow", {"sign": "+" if amount >= 0 else "-", "amount": _num(absi(amount)), "pool": _pool(fx.pool_ids[e["pool"]])})
 		"apply_bundle":
 			text = _f("fx.apply_bundle", {"bundle": fx.bundles[e["bundle"]]["name"]})
 		"order":
@@ -55,7 +55,7 @@ static func effect(fx: EffectRules, bd: Dictionary, e: Dictionary, registry: Sta
 				var sel: Dictionary = per["selector"]
 				text = _f("fx.per.selector", {"text": text, "who": _w("fx.who." + str(sel["select"])), "within": _within(sel)})
 			"pool":
-				text = _f("fx.per.pool", {"text": text, "each": _num(per["each"]), "pool": _pool(per["pool"])})
+				text = _f("fx.per.pool", {"text": text, "each": _num(per["each"]), "pool": _pool(fx.pool_ids[per["pool"]])})
 			"accumulator":
 				text = _f("fx.per.accumulator", {"text": text, "each": _num(per["each"])})
 	var sel: Dictionary = e["target"]
@@ -93,12 +93,12 @@ static func ability_lines(r: BattleRules, ab: int) -> PackedStringArray:
 		out.append(_w("ab.reaction"))
 	if r.ab_toggle[ab] == 1:
 		out.append(_w("ab.toggle"))
-	for p in 5:
+	for p in r.pool_ids.size():
 		if r.ab_costs[ab][p] > 0:
-			out.append(_f("ab.cost", {"amount": _num(r.ab_costs[ab][p]), "pool": _pool(p)}))
-	for p in 5:
+			out.append(_f("ab.cost", {"amount": _num(r.ab_costs[ab][p]), "pool": _pool(r.pool_ids[p])}))
+	for p in r.pool_ids.size():
 		if r.ab_upkeep[ab][p] > 0:
-			out.append(_f("ab.upkeep", {"amount": _num(r.ab_upkeep[ab][p]), "pool": _pool(p),
+			out.append(_f("ab.upkeep", {"amount": _num(r.ab_upkeep[ab][p]), "pool": _pool(r.pool_ids[p]),
 				"band": DataSchema.BANDS[r.ab_auto_off_band[ab]].capitalize()}))
 	if r.ab_cooldown_s[ab] > 0:
 		out.append(_f("ab.cooldown", {"seconds": _num(r.ab_cooldown_s[ab])}))
@@ -137,9 +137,9 @@ static func _condition(text: String, c: Dictionary) -> String:
 	if c.is_empty():
 		return text
 	if c.has("pool") and c.has("band_at_least"):
-		text = _f("fx.cond.band_at_least", {"text": text, "pool": _pool(DataSchema.SIMPL.find(c["pool"])), "band": str(c["band_at_least"]).capitalize()})
+		text = _f("fx.cond.band_at_least", {"text": text, "pool": _pool(str(c["pool"])), "band": str(c["band_at_least"]).capitalize()})
 	if c.has("pool") and c.has("band_at_most"):
-		text = _f("fx.cond.band_at_most", {"text": text, "pool": _pool(DataSchema.SIMPL.find(c["pool"])), "band": str(c["band_at_most"]).capitalize()})
+		text = _f("fx.cond.band_at_most", {"text": text, "pool": _pool(str(c["pool"])), "band": str(c["band_at_most"]).capitalize()})
 	if c.has("moving"):
 		text = _f("fx.cond.moving" if c["moving"] else "fx.cond.not_moving", {"text": text})
 	if c.has("firing"):
@@ -158,8 +158,7 @@ static func _within(sel: Dictionary) -> String:
 	return _f("fx.within", {"range": _num(sel["within"])}) if sel.get("within", -1) >= 0 else ""
 
 
-static func _pool(p: int) -> String:
-	var name: String = DataSchema.SIMPL[p]
+static func _pool(name: String) -> String:
 	return _t("pool." + name, name.capitalize())
 
 

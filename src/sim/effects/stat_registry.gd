@@ -100,7 +100,7 @@ func _walk(kind: String, path: PackedStringArray, fs: Dictionary) -> void:
 		var inner := fs.duplicate()
 		inner["type"] = t.substr(4)
 		inner.erase("keys")
-		var keys: Array = DataSchema.keys_of(fs, _damage_types) if fs.has("keys") else ["*"]
+		var keys: Array = DataSchema.keys_of(fs, _damage_types, DataSchema.SIMPL) if fs.has("keys") else ["*"]
 		for key: String in keys:
 			_walk(kind, path + PackedStringArray([key]), inner)
 		return

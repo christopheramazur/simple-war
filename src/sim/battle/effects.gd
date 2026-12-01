@@ -259,7 +259,7 @@ static func condition_holds(state: BattleState, srow: int, c: Dictionary, unit_i
 		return true
 	var sq := state.squads
 	if c.has("pool"):
-		var band := Pools.band(state, srow, DataSchema.SIMPL.find(c["pool"]))
+		var band := Pools.band(state, srow, state.rules.pool_index(c["pool"]))
 		if c.has("band_at_least") and band < DataSchema.BANDS.find(c["band_at_least"]):
 			return false
 		if c.has("band_at_most") and band > DataSchema.BANDS.find(c["band_at_most"]):

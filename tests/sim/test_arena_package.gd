@@ -177,11 +177,11 @@ func test_creatures_and_moves_are_well_formed() -> void:
 
 
 func test_arena_ids_do_not_clash_with_core() -> void:
-	# 4 formats, 4 creatures, 4 moves, 5 element tags, 1 chart, 1 map = 19 new templates.
+	# 4 formats, 4 creatures, 4 moves, 5 element tags, 1 chart, 1 map, 2 pools = 21 new templates.
 	var l := _arena()
 	assert_true(l.is_valid(), "\n".join(l.errors))
 	var core := PackageLoader.load_dirs(PackedStringArray([CORE]))
-	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 19, "every arena template is new (none redefines core)")
+	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 21, "every arena template is new (none redefines core)")
 
 
 # --- elevation on the arena map (owner note; 05 §3.2) ----------------------------
@@ -327,7 +327,7 @@ func _good_format(active: int, brought: int, roster: int) -> Dictionary:
 
 func _good_move(over: Dictionary) -> Dictionary:
 	var v := {"name": "Poke", "element": "ember", "class": "standard", "power": 40, "accuracy_pm": 900,
-		"contact": false, "range_m": 8, "points": 10, "cooldown_turns": 0, "costs": {"energy": 1}}
+		"contact": false, "range_m": 8, "points": 10, "cooldown_turns": 0, "costs": {"arena_energy": 1}}
 	v.merge(over, true)
 	return v
 

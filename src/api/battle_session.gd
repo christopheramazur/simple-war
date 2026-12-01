@@ -115,6 +115,10 @@ func submit_orders(player: int, orders: Array) -> PackedStringArray:
 			kept.append((orders[i] as Dictionary).duplicate(true))
 		else:
 			errors.append("order %d: %s" % [i, err])
+	var plan_err := BattleOrders.validate_plan(state, player, kept)
+	if not plan_err.is_empty():
+		errors.append("plan: " + plan_err)
+		kept = []
 	_orders[player] = kept
 	_forecasts.erase(player)
 	_log(player, "orders", kept)
@@ -337,6 +341,12 @@ static func observe_state(state: BattleState, player: int, allies: PackedInt64Ar
 						# Net flow per source over the battle (sw-1jy.6).
 						"ledger": state.ledger_of(sid, p),
 				}
+			# Registry pools the squad keeps (sw-l1su.3): value, capacity, ledger.
+			for p in rules.pools_squad:
+				pools[rules.pool_ids[p]] = {
+					"value": Pools.value(state, row, p), "capacity": Pools.capacity(state, row, p),
+					"band": DataSchema.BANDS[Pools.band(state, row, p)], "ledger": state.ledger_of(sid, p),
+				}
 			d["pools"] = pools
 			# The compiled band floors (read-only), so pool meters can place
 			# their threshold ticks without owning the thresholds (sw-1jy.3).
@@ -393,6 +403,11 @@ static func observe_state(state: BattleState, player: int, allies: PackedInt64Ar
 	var scores := {}
 	for p in state.players:
 		scores[p] = {"influence": state.influence[p], "value": state.value_score[p]}
+	# The viewer's handler pools (sw-l1su.3, 02 G-4): shared by its squads.
+	var handler_pools := {}
+	for p in rules.pools_handler:
+		handler_pools[rules.pool_ids[p]] = {"value": Pools.handler_value(state, player, p),
+			"capacity": Pools.handler_capacity(state, player, p), "ledger": state.ledger_of_player(player, p)}
 	var events := []
 	for e in state.turn_log:
 		if _event_visible(e, player, visible):
@@ -401,7 +416,7 @@ static func observe_state(state: BattleState, player: int, allies: PackedInt64Ar
 		"player": player, "turn": state.turn + 1,
 		"width": rules.width, "height": rules.height,
 		"squads": squads, "units": units, "zones": zones, "scores": scores, "events": events,
-		"result": state.result.duplicate(true),
+		"handler_pools": handler_pools, "result": state.result.duplicate(true),
 		"deploying": state.deploying, "areas": deploy_areas(state), "area": deploy_area_of(state, player),
 	}
 

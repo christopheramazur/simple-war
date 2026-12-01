@@ -595,8 +595,13 @@ class _BattleWatch extends RefCounted:
 			put.call("band.%s.%s" % [parts[1], parts[2]], int(parts[0]), band_ticks[k])
 		for k: String in state.ledger:
 			var parts := k.split("|")
-			var row := sq.row_of(int(parts[0]))
-			put.call("ledger." + DataSchema.SIMPL[int(parts[1])], sq.player[row] if row >= 0 else 0,
+			var owner := 0
+			if parts[0].begins_with("P"):
+				owner = int(parts[0].substr(1))  # a handler pool (sw-l1su.3)
+			else:
+				var row := sq.row_of(int(parts[0]))
+				owner = sq.player[row] if row >= 0 else 0
+			put.call("ledger." + state.rules.pool_ids[int(parts[1])], owner,
 				Fixed.to_display(int(state.ledger[k])).to_float())
 		for k: String in crossings:
 			var parts := k.split("|")

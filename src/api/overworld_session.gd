@@ -472,6 +472,10 @@ func submit_battle_orders(player: int, engagement_id: int, orders: Array) -> Pac
 			kept.append((orders[i] as Dictionary).duplicate(true))
 		else:
 			errs.append("order %d: %s" % [i, e])
+	var plan_err := BattleOrders.validate_plan(b.state, player, kept)
+	if not plan_err.is_empty():
+		errs.append("plan: " + plan_err)
+		kept = []
 	b.orders[player] = kept
 	_drafts_changed(engagement_id)
 	_log(player, "battle_orders", {"engagement": engagement_id, "orders": kept})

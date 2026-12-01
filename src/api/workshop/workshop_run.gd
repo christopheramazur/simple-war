@@ -261,6 +261,12 @@ func _orders(label: String, list: Array, batch: Dictionary = {}) -> bool:
 		by_player[player].append(o)
 	for p in state.players:
 		if by_player.has(p):
+			var plan_err := BattleOrders.validate_plan(state, p, by_player[p])
+			if not plan_err.is_empty():
+				_err("%s, player %d: %s" % [label, p, plan_err])
+				return false
+	for p in state.players:
+		if by_player.has(p):
 			BattleOrders.apply(state, p, by_player[p])
 	batch.merge(BattleCursor.order_batch(grants, by_player), true)
 	return true

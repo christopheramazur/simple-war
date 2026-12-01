@@ -19,7 +19,16 @@ const DAMAGE_TYPES: Array[String] = ["kinetic", "energy", "explosive", "magic"]
 ## Schema sentinel: an enum or key set resolved from the damage_type tags.
 const DYN_DAMAGE_TYPES := "@damage_types"
 static var _active_damage_types: Array[String] = DAMAGE_TYPES
+## The five SIMPL pressure pools: the first five entries of every battle's
+## pool registry (BattleRules.pool_ids), in this order (sw-l1su.3).
 const SIMPL: Array[String] = ["stamina", "instinct", "morale", "prowess", "legend"]
+## Schema sentinel: a key set or enum resolved to the pool registry, the five
+## SIMPL pools then the loaded "pool" templates (pool_ids).
+const DYN_POOLS := "@pools"
+static var _active_pools: Array[String] = SIMPL
+## Pool scopes (02 §3.2): squad (a creature's own pool) or handler (one pool
+## per player, shared by the player's squads).
+const POOL_SCOPES: Array[String] = ["squad", "handler"]
 const BANDS: Array[String] = ["broken", "fraying", "neutral", "primed", "surging"]
 
 ## Effect language vocabulary (GDD 02 §2.13). Closed: engine-provided.
@@ -94,13 +103,11 @@ const FIRE_POLICIES: Array[String] = ["nearest", "focus", "prowess"]
 const LOSE_EVENTS: Array[String] = ["move", "attack", "damaged", "casualty"]
 
 ## Creature Arena (docs/design/arena, sw-l1su.2). Handler commands a format
-## may accept (01 §3.1); the arena's move classes; the pools a move may cost
-## (named here until the pool registry, sw-l1su.3, owns them); and the only
+## may accept (01 §3.1); the arena's move classes; and the only
 ## percentages an element chart may hold (04 §3.3: 200 strong, 50 resisted,
 ## 100 neutral, 0 immune). Unlisted pairs of a chart are neutral (100).
 const HANDLER_COMMANDS: Array[String] = ["switch", "forfeit"]
 const ARENA_CLASSES: Array[String] = ["standard", "support", "signature"]
-const ARENA_COSTS: Array[String] = ["energy", "momentum"]
 const CHART_VALUES: Array[int] = [0, 50, 100, 200]
 ## Contact moves reach at most this far (02 §3.8), in metres.
 const CONTACT_RANGE_MAX_M := "2.5"
@@ -368,11 +375,11 @@ const OBJECTS: Dictionary = {
 	"per": {
 		"source": {"type": "string", "required": true, "enum": ["selector", "pool", "accumulator"]},
 		"selector": {"type": "obj:selector"},
-		"pool": {"type": "string", "enum": SIMPL},
+		"pool": {"type": "string", "enum": DYN_POOLS},
 		"each": {"type": "fixed", "min": 0},
 	},
 	"condition": {
-		"pool": {"type": "string", "enum": SIMPL},
+		"pool": {"type": "string", "enum": DYN_POOLS},
 		"band_at_least": {"type": "string", "enum": BANDS},
 		"band_at_most": {"type": "string", "enum": BANDS},
 		"moving": {"type": "bool"},
@@ -389,7 +396,7 @@ const OBJECTS: Dictionary = {
 		"mod": {"type": "string", "enum": MOD_KINDS},
 		"amount": {"type": "fixed"},
 		"damage_type": {"type": "string", "enum": DYN_DAMAGE_TYPES},
-		"pool": {"type": "string", "enum": SIMPL},
+		"pool": {"type": "string", "enum": DYN_POOLS},
 		"bundle": {"type": "ref:bundle"},
 		"order": {"type": "string", "enum": ORDERS},
 		"target": {"type": "obj:selector"},
@@ -433,13 +440,16 @@ const OBJECTS: Dictionary = {
 	## readied state.
 	"activation": {
 		"timing": {"type": "string", "enum": ["order", "reaction"]},
-		"costs": {"type": "map:fixed", "keys": SIMPL, "min": 0},
-		"upkeep_per_s": {"type": "map:fixed", "keys": SIMPL, "min": 0},
+		"costs": {"type": "map:fixed", "keys": DYN_POOLS, "min": 0},
+		"upkeep_per_s": {"type": "map:fixed", "keys": DYN_POOLS, "min": 0},
 		"auto_off_band": {"type": "string", "enum": BANDS},
 		"cooldown_s": {"type": "fixed", "min": 0},
 		"charges": {"type": "int", "min": 1},
 		"ready_s": {"type": "fixed", "min": 0},
 		"readying_prowess_per_s": {"type": "fixed", "min": 0},
+		## The pool readying sinks (sw-l1su.3, 02 G-5); default prowess. The
+		## amount is readying_prowess_per_s whichever pool it names.
+		"readying_pool": {"type": "string", "enum": DYN_POOLS},
 		"lose_on": {"type": "list:string", "enum": LOSE_EVENTS},
 		"range": {"type": "fixed", "min": 0},
 		"targeting": {"type": "string", "enum": ["none", "self", "squad", "point"]},
@@ -617,6 +627,10 @@ const KINDS: Dictionary = {
 		## relation (SquadRelation; default one second of ticks).
 		"relation_recent_fire_ticks": {"type": "int", "min": 1},
 		"pool_defaults": {"type": "map:obj:pool"},
+		## Registry pools (kind "pool") this ruleset's battles keep (sw-l1su.3).
+		## Unlisted ones have no storage: they read 0 and take no flow, so a
+		## battle without them hashes as before.
+		"pools": {"type": "list:ref:pool"},
 		"fire": {"type": "obj:fire"},
 		"sinks": {"type": "dict"},
 		"floats": {"type": "dict"},
@@ -819,6 +833,24 @@ const KINDS: Dictionary = {
 		"base": {"type": "ref:feature", "required": true},
 		"cells": {"type": "list:obj:map_cell"},
 	},
+	## A registry pool (02 §3.2, G-4, G-5; sw-l1su.3): an entry after the five
+	## SIMPL pools. scope squad: one per squad; handler: one per player,
+	## shared by its squads (flows on any of them reach it). capacity and
+	## start are whole points; regen_per_turn adds at the start of each
+	## planning turn from from_turn (default 2). No drift, no bands' events.
+	## A battle keeps it only if its ruleset lists it in `pools`.
+	"pool": {
+		"name": {"type": "string"},
+		"text": {"type": "string"},
+		"scope": {"type": "string", "required": true, "enum": POOL_SCOPES},
+		"capacity": {"type": "int", "required": true, "min": 1},
+		"start": {"type": "int", "min": 0},
+		"regen_per_turn": {"type": "int", "min": 0},
+		"from_turn": {"type": "int", "min": 1},
+		## Display only: how a meter draws it.
+		"shown_as": {"type": "string", "enum": ["pips", "meter"]},
+		"marks": {"type": "list:int"},
+	},
 	## Creature Arena (docs/design/arena, sw-l1su.2). A format record: the
 	## sides' bench sizes, the field, the start stands and the victory rule.
 	## Compiled by _check_format; the sim does not read formats yet.
@@ -860,7 +892,7 @@ const KINDS: Dictionary = {
 		"range_m": {"type": "fixed", "required": true, "min": 0},
 		"points": {"type": "int", "required": true, "min": 1},
 		"cooldown_turns": {"type": "int", "min": 0},
-		"costs": {"type": "map:int", "keys": ARENA_COSTS},
+		"costs": {"type": "map:int", "keys": DYN_POOLS},
 	},
 	## The element chart (04 §3.3): one row per attacking element. Compiled by
 	## _check_element_chart, which checks the element tags and the counts.
@@ -913,22 +945,48 @@ static func damage_types(table: TemplateTable) -> Array[String]:
 	return out
 
 
-## Allowed keys of a map spec: its list, or the damage types for the sentinel.
-static func keys_of(fs: Dictionary, types: Array[String] = _active_damage_types) -> Array:
+## The pool registry's names for a template table: the five SIMPL pools,
+## then every "pool" template sorted by id (sw-l1su.3). A pool index is its
+## position here.
+static func pool_names(table: TemplateTable) -> Array[String]:
+	var out: Array[String] = SIMPL.duplicate()
+	var extra: Array[String] = []
+	for tid in table.ids():
+		if not table.is_abstract(tid) and table.kind_of(tid) == "pool" and not SIMPL.has(tid):
+			extra.append(tid)
+	extra.sort()
+	out.append_array(extra)
+	return out
+
+
+## Allowed keys of a map spec: its list, or the damage types or pools for a
+## sentinel.
+static func keys_of(fs: Dictionary, types: Array[String] = _active_damage_types, pools: Array[String] = _active_pools) -> Array:
 	var k: Variant = fs.get("keys", [])
-	return types if typeof(k) == TYPE_STRING and k == DYN_DAMAGE_TYPES else k
+	return _resolve(k, types, pools)
 
 
-## Allowed values of a string spec: its enum, or the damage types for the sentinel.
-static func enum_of(fs: Dictionary, types: Array[String] = _active_damage_types) -> Array:
+## Allowed values of a string spec: its enum, or the damage types or pools
+## for a sentinel.
+static func enum_of(fs: Dictionary, types: Array[String] = _active_damage_types, pools: Array[String] = _active_pools) -> Array:
 	var e: Variant = fs.get("enum", [])
-	return types if typeof(e) == TYPE_STRING and e == DYN_DAMAGE_TYPES else e
+	return _resolve(e, types, pools)
+
+
+static func _resolve(v: Variant, types: Array[String], pools: Array[String]) -> Variant:
+	if typeof(v) == TYPE_STRING:
+		if v == DYN_DAMAGE_TYPES:
+			return types
+		if v == DYN_POOLS:
+			return pools
+	return v
 
 
 ## Validates every non-abstract template. Returns error strings.
 static func validate(table: TemplateTable) -> PackedStringArray:
 	var errors := PackedStringArray()
 	_active_damage_types = damage_types(table)
+	_active_pools = pool_names(table)
 	for tid in table.ids():
 		if table.is_abstract(tid):
 			continue
@@ -952,7 +1010,20 @@ static func validate(table: TemplateTable) -> PackedStringArray:
 			_check_move(table.values_of(tid), tid, table, errors)
 		elif kind == "element_chart":
 			_check_element_chart(table.values_of(tid), tid, table, errors)
+		elif kind == "pool":
+			_check_pool(table.values_of(tid), tid, errors)
 	return errors
+
+
+## A registry pool (sw-l1su.3): never a SIMPL name (00-overview: no arena pool
+## borrows a main-track pool's name); start within capacity.
+static func _check_pool(values: Dictionary, tid: String, errors: PackedStringArray) -> void:
+	if SIMPL.has(tid):
+		errors.append("%s: a pool template may not reuse a SIMPL pool's name" % tid)
+	var cap: Variant = values.get("capacity")
+	var start: Variant = values.get("start", 0)
+	if typeof(cap) == TYPE_INT and typeof(start) == TYPE_INT and start > cap:
+		errors.append("%s: 'start' (%d) is above 'capacity' (%d)" % [tid, start, cap])
 
 
 ## The ids of the element tags (tag templates with element: true), sorted.
