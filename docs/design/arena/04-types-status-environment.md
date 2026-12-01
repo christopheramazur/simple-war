@@ -245,7 +245,7 @@ R2.6.9. Stagger is a short lock on fire. The hit that applies it is a determinis
 
 R2.6.10. Confusion is deterministic too. The confused squad counts its shots; each third shot picks a friendly squad in reach as its target instead of its chosen enemy. Ties choose the lowest squad ID.
 
-R2.6.11. Toxic's rising damage counts whole seconds, which is the design. Today the counter is read before each second's increment (§4, gap G9). Until that is fixed, toxic reads 0, 1, 2, 3, 4 (sum 10) and not 1 to 5 (sum 15). The test in §7.5 pins the correct sequence.
+R2.6.11. Toxic's rising damage counts whole seconds, which is the design. It was read before each second's increment (§4, gap G9) and reads 0, 1, 2, 3, 4 (sum 10); sw-l1su.6 fixed this so toxic reads 1 to 5 (sum 15). The test in §7.5 pins the correct sequence.
 
 ### 2.7 Weather
 
@@ -662,7 +662,7 @@ Each gap has a short name, the problem, and what would change. The build order (
 
 **G8. Percentage-of-maximum damage.** The `damage` op's `amount` is absolute. A "lose 5% of max HP per second" status needs `amount_pct_max`. Change: in `run_effect` (effects.gd around line 101–110), compute the amount from `units.hp_max` when the field is present. This is not needed for the base set; it is listed for later statuses.
 
-**G9. Per-second accumulator reads before it counts.** `EffectSystem._time` runs the `every` effects before it counts the accumulator for the same tick, and `stacks_for` divides the fixed accumulator by `each` with integer division. The result: toxic reads 0, 1, 2, 3, 4 instead of 1 to 5. Change: give the per-second multiplier whole seconds (round the accumulator up before dividing by `each`), or count whole seconds in a separate integer column. This is a small fix with a test (§7.5). Note: this was read from code, not run. The test confirms it.
+**G9. Per-second accumulator reads before it counts.** `EffectSystem._time` runs the `every` effects before it counts the accumulator for the same tick, and `stacks_for` divides the fixed accumulator by `each` with integer division. The result: toxic reads 0, 1, 2, 3, 4 instead of 1 to 5. Change: give the per-second multiplier whole seconds (round the accumulator up before dividing by `each`), or count whole seconds in a separate integer column. This is a small fix with a test (§7.5). Note: this was read from code, not run. The test confirms it. **Status (sw-l1su.6): fixed.** A "second" accumulator now adds its whole step on each whole-second tick before that tick's `every` effects, rather than spreading step/tps over every tick. Integer division of fixed by fixed in `stacks_for` is floor(acc/each) and was kept. Core data has no "second" accumulator, so core battles are unchanged.
 
 **G10. Weather is a field record.** No record of the battle's weather exists. Every effect needs a holder squad (`EffectSystem` skips an instance whose holder is gone; `apply` returns -1 when the squad is missing), so a field-wide effect cannot be a bundle on nothing. Change: a `BattleRules`/`BattleState` field `weather` (an integer index, set at a turn boundary by `TurnResolution` or `set_weather`); a new condition key `weather` in `condition_holds`; a weather template kind compiled into a list in `effect_rules.gd`; a `weather_schedule` read by the turn code. The dust storm's damage needs a field holder, so its `every` effect runs once per tick for all squads; a `field` holder kind or a per-squad apply at weather start (the existing route, with more code) is needed.
 

@@ -63,16 +63,19 @@ func _time(state: BattleState) -> void:
 			continue
 		var bd: Dictionary = bundles[fx.bundle[row]]
 		var age := state.tick - fx.applied[row]
+		var acc: Dictionary = bd["acc"]
+		# A "second" accumulator counts whole seconds, on the tick a second ends,
+		# before the periodic effects of that tick read it (sw-l1su.6, G9). Toxic's
+		# first tick then reads 1, not 0.
+		if not acc.is_empty() and acc["event"] == "second" and age > 0 and age % state.rules.tps == 0:
+			Effects.count(state, eid, acc["step"])
 		for e: Dictionary in bd["effects"]:
 			if e["when"] == "every" and age > 0 and age % int(e["every"]) == 0:
 				Effects.run_effect(state, eid, e)
 		row = fx.row_of(eid)
-		var acc: Dictionary = bd["acc"]
 		if row < 0 or acc.is_empty():
 			continue
-		if acc["event"] == "second":
-			Effects.count(state, eid, Fixed.round_div(acc["step"], state.rules.tps))
-		elif acc["reset_after"] > 0 and fx.acc[row] != acc["start"] and state.tick - fx.acc_last[row] >= acc["reset_after"]:
+		if acc["event"] != "second" and acc["reset_after"] > 0 and fx.acc[row] != acc["start"] and state.tick - fx.acc_last[row] >= acc["reset_after"]:
 			fx.set_value(eid, &"acc", acc["start"])
 
 

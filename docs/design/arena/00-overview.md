@@ -45,7 +45,7 @@ These are the defaults that beads build on; the owner can overturn any of them.
 - **Melee:** the sim has none; every hit is ranged fire (02 G-8).
 - **AI:** `UtilityBattle` never uses abilities or reactions, gives every squad the same parameters, and scores in floats (03).
 - **Runtime terrain:** terrain isn't in BattleState's hash or snapshot, and `battle_route.gd` has no way to invalidate a route. Any terrain change at runtime needs both (05 G1, G2).
-- **Possible bug:** toxic may tick 0, 1, 2, 3, 4 rather than 1 to 5 (04, read from the code, not run).
+- **Toxic ticks (fixed, sw-l1su.6):** toxic ticked 0, 1, 2, 3, 4 rather than 1 to 5 (04 G9). A "second" accumulator now counts whole seconds before that tick's periodic effects read it. Tests: `tests/sim/test_effects_runtime.gd` (S8 and S10).
 - **Possible bug:** SimMetrics counts `squad_damaged` against the player who was damaged, while its header says attacker (03).
 - **Workshop:** it only loads the core and rules-fixture packages (02 G-14).
 
