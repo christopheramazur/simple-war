@@ -49,7 +49,7 @@ def add_args(p) -> None:
         sp = sub.add_parser(name)
         sp.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         sp.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS)
-        sp.add_argument("--timeout", type=float, default=180 if name == "run" else 900)
+        sp.add_argument("--timeout", type=float, default=180 if name == "run" else (1800 if name == "test" else 900))
         if name == "check":
             sp.add_argument("files", nargs="*", help="only parse these scripts (skips the import pass)")
             sp.add_argument("--no-import", action="store_true", help="skip the (slow) resource import pass")
