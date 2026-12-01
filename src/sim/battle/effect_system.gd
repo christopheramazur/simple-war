@@ -82,6 +82,7 @@ func _rebuild(state: BattleState) -> void:
 	state.squad_mods = {}
 	state.unit_mods = {}
 	state.mod_restores = {}
+	state.mod_stats = {}
 	state.fx_listening = {}
 	for row in fx.count():
 		var bd: Dictionary = bundles[fx.bundle[row]]
@@ -102,12 +103,17 @@ func _add(state: BattleState, squad_id: int, unit_id: int, m: StatModifier, rest
 	var key := unit_id if unit_id >= 0 else squad_id
 	var by_stat: Dictionary = store.get(key, {})
 	var stat := StringName(m.stat)
+	state.mod_stats[stat] = true
 	var list: Array = by_stat.get(stat, [])
 	list.append(m)
 	by_stat[stat] = list
 	store[key] = by_stat
 	if restores:
-		state.mod_restores["%s|%d|%d" % [stat, squad_id, unit_id]] = true
+		var by_squad: Dictionary = state.mod_restores.get(stat, {})
+		var units: Dictionary = by_squad.get(squad_id, {})
+		units[unit_id] = true
+		by_squad[squad_id] = units
+		state.mod_restores[stat] = by_squad
 
 
 func _push_maxima(state: BattleState) -> void:

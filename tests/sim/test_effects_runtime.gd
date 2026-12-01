@@ -231,6 +231,7 @@ func test_speed_modifiers_are_in_metres_per_second() -> void:
 	var before := mv._unit_max_speed(s, srow, urow, profile, feature)
 	assert_eq(before, Fixed.round_div(Fixed.round_div(r.mv_walk_s[profile], r.tps) * 100, cost))
 	s.squad_mods = {sid: {&"movement.walk": [StatModifier.make("movement.walk", StatModifier.Kind.FLAT, ONE, "test#0")]}}
+	s.mod_stats = {&"movement.walk": true}
 	var after := mv._unit_max_speed(s, srow, urow, profile, feature)
 	assert_eq(after, Fixed.round_div(Fixed.round_div(r.mv_walk_s[profile] + ONE, r.tps) * 100, cost), "+1 m/s, not +1 m per tick")
 

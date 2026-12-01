@@ -52,10 +52,16 @@ var result: Dictionary = {}
 var damage_queue: PackedInt64Array = PackedInt64Array()
 ## Derived caches rebuilt by EffectSystem at the start of every tick (never
 ## hashed or saved): squad ID / unit ID -> {stat: Array[StatModifier]},
-## "stat|squad|unit" keys of restoring modifiers, and hook events listened to.
+## stat -> {squad ID: {unit ID (-1 for squad scope): true}} of restoring
+## modifiers, and hook events listened to.
 var squad_mods: Dictionary = {}
 var unit_mods: Dictionary = {}
 var mod_restores: Dictionary = {}
+## stat -> true for every stat an active modifier touches (squad or unit, or a
+## restore): lets Stats reads of any other stat return their base at once.
+## Written only with the modifier lists above (EffectSystem does both); a test
+## that writes those lists by hand must write this too.
+var mod_stats: Dictionary = {}
 var fx_listening: Dictionary = {}
 ## Whether last tick had modifiers (maxima must return to base when they end).
 var fx_had_mods: bool = false
@@ -130,6 +136,7 @@ func copy_from(src: BattleState) -> void:
 	squad_mods = src.squad_mods.duplicate(true)
 	unit_mods = src.unit_mods.duplicate(true)
 	mod_restores = src.mod_restores.duplicate(true)
+	mod_stats = src.mod_stats.duplicate()
 	fx_listening = src.fx_listening.duplicate(true)
 	fx_had_mods = src.fx_had_mods
 	squad_units = src.squad_units.duplicate(true)

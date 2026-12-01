@@ -150,3 +150,75 @@ func test_no_modifiers_is_base() -> void:
 	var r := StatCalc.with_trace(_def(), 7 * ONE, [] as Array[StatModifier])
 	assert_eq(r["value"], 7 * ONE)
 	assert_eq((r["trace"] as Array).size(), 2)
+
+
+## The sort-based evaluator StatCalc used before sw-sepf, kept as the reference:
+## the in-place fast path must give the same value on any split of the modifiers.
+func _reference(def: StatDef, base: int, mods: Array) -> int:
+	var flats: Array[StatModifier] = []
+	var incs: Array[StatModifier] = []
+	var mores: Array[StatModifier] = []
+	var overs: Array[StatModifier] = []
+	for m: StatModifier in mods:
+		match m.kind:
+			K.FLAT: flats.append(m)
+			K.INCREASED: incs.append(m)
+			K.MORE: mores.append(m)
+			K.OVERRIDE: overs.append(m)
+	var hundred := 100 * ONE
+	var v := base
+	flats.sort_custom(StatModifier.before)
+	for m in flats:
+		v += m.amount
+	incs.sort_custom(StatModifier.before)
+	var total := 0
+	for m in incs:
+		total += m.amount
+	if not incs.is_empty():
+		v = Fixed.mul_ratio(v, maxi(hundred + total, 0), hundred)
+	mores.sort_custom(StatModifier.before)
+	for m in mores:
+		v = Fixed.mul_ratio(v, maxi(hundred + m.amount, 0), hundred)
+	overs.sort_custom(StatModifier.before)
+	if not overs.is_empty():
+		v = overs[overs.size() - 1].amount
+	var clamped := v
+	if def.has_min:
+		clamped = maxi(clamped, def.min_value)
+	if def.has_max:
+		clamped = mini(clamped, def.max_value)
+	v = clamped
+	if def.integral:
+		v = Fixed.from_int(Fixed.to_int_round(v))
+	return v
+
+
+func test_fast_path_matches_sorted_reference() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261201
+	var kinds := [K.FLAT, K.INCREASED, K.MORE, K.OVERRIDE]
+	var sources := ["a", "b", "item:flak", "status:hardy"]
+	var amounts := [-150 * ONE, -50 * ONE, 0, 25 * ONE, 25 * ONE, 100 * ONE, 300 * ONE]
+	for c in 400:
+		var d := _def(rng.randi() % 2 == 0)
+		d.has_min = rng.randi() % 3 == 0
+		d.min_value = 0
+		d.has_max = rng.randi() % 3 == 0
+		d.max_value = 500 * ONE
+		var base: int = rng.randi_range(0, 300) * ONE + rng.randi_range(0, ONE - 1)
+		var n := rng.randi_range(0, 6)
+		var all: Array[StatModifier] = []
+		var a: Array[StatModifier] = []
+		var b: Array[StatModifier] = []
+		var cut := rng.randi_range(0, n)
+		for i in n:
+			var amt: int = amounts[rng.randi() % amounts.size()] + rng.randi_range(-3, 3)
+			var m := StatModifier.make("test.stat", kinds[rng.randi() % kinds.size()], amt, sources[rng.randi() % sources.size()])
+			all.append(m)
+			if i < cut:
+				a.append(m)
+			else:
+				b.append(m)
+		var want := _reference(d, base, all)
+		assert_eq(StatCalc.value(d, base, a, b), want, "split value, case %d" % c)
+		assert_eq(StatCalc.with_trace(d, base, all)["value"], want, "trace value, case %d" % c)
