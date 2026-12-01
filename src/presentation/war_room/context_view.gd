@@ -1513,7 +1513,7 @@ func _draw_fx(area: Rect2, k: float, font: Font) -> void:
 		# A shot into a unit already doomed by queued fire: tinted red, so the
 		# overkill shows as it happens (sw-pd2l.11).
 		if p["covered"]:
-			col = col.lerp(OVERKILL_TINT, 0.6)
+			col = col.lerp(OVERKILL_TINT, 0.85)
 		var head := area.position + (p["at"] as Vector2) * k
 		var tail := area.position + (p["tail"] as Vector2) * k
 		if not area.has_point(head):  # a miss leaving the field
