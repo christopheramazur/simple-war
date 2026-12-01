@@ -47,7 +47,7 @@ These are the defaults that beads build on; the owner can overturn any of them.
 - **Runtime terrain:** terrain isn't in BattleState's hash or snapshot, and `battle_route.gd` has no way to invalidate a route. Any terrain change at runtime needs both (05 G1, G2).
 - **Toxic ticks (fixed, sw-l1su.6):** toxic ticked 0, 1, 2, 3, 4 rather than 1 to 5 (04 G9). A "second" accumulator now counts whole seconds before that tick's periodic effects read it. Tests: `tests/sim/test_effects_runtime.gd` (S8 and S10).
 - **Checked, not a bug (sw-l1su.7):** SimMetrics credits `squad_damaged` to the attacking player, as its header says. The event's `squad` is the attacker (HealthSystem's "attacker|target" key); `target` is the damaged squad. The counter now reads `arow`/`ap`, and `test_fire_metrics.gd` pins that the damaged side gets no fire credit. The 03 G17 claim was a misreading.
-- **Workshop:** it only loads the core and rules-fixture packages (02 G-14).
+- **Workshop:** it loaded only the core and rules-fixture packages (02 G-14). Done in sw-l1su.2: `arena` is a workshop package, and `WorkshopScenario.PACKAGE_NEEDS` loads core beside it.
 
 ## Merged build order
 
