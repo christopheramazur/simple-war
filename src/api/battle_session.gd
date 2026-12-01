@@ -3,7 +3,8 @@ extends RefCounted
 ## The Game API for one battle: the single interface used by the human UI, AI
 ## controllers, the network layer, tests and the AI factory (R7Q14).
 ##
-## Inputs:   submit_orders, ready, submit_reaction, advance(ms).
+## Inputs:   submit_orders, submit_handler (player commands: switch, forfeit),
+##           submit_deployment, ready, submit_reaction, advance(ms).
 ## Outputs:  observe(player) - visibility-filtered state and events;
 ##           inspect(player, squad) - inspection window data (stats with
 ##           traces, effects, abilities);
@@ -33,6 +34,9 @@ var input_log: Array = []
 var initial_snapshot: Dictionary = {}
 
 var _orders: Dictionary = {}
+## Handler commands this turn (HandlerCommands): player -> Array. Held until the
+## end of Execute, so a save taken in the reaction window keeps them.
+var _handler: Dictionary = {}
 ## Deployment placements this Planning: player -> Array (BattleDeploy).
 var _deploys: Dictionary = {}
 var _opportunities: Array = []
@@ -123,6 +127,25 @@ func submit_orders(player: int, orders: Array) -> PackedStringArray:
 	_forecasts.erase(player)
 	_log(player, "orders", kept)
 	return errors
+
+
+## Replaces the player's handler commands for this turn (Planning only):
+## `switch` and `forfeit` (arena 01 §1.3, gaps G14 and G15), checked by
+## HandlerCommands. Not keyed by squad and not an order: nothing changes the
+## state until Reveal, and a forfeit ends the battle at the end of Execute.
+## Returns errors; valid commands are kept. [] clears the turn's commands.
+func submit_handler(player: int, commands: Array) -> PackedStringArray:
+	var errors := PackedStringArray()
+	if clock.phase != PulseClock.Phase.PLANNING or is_over():
+		errors.append("handler commands are only accepted during planning")
+		return errors
+	if not state.players.has(player):
+		errors.append("unknown player")
+		return errors
+	var c := HandlerCommands.check(state, player, commands)
+	_handler[player] = c["kept"]
+	_log(player, "handler", c["kept"])
+	return c["errors"]
 
 
 ## Replaces the player's deployment placements (Planning, while the battle
@@ -237,6 +260,7 @@ func _on_phase(phase: PulseClock.Phase, _turn: int) -> void:
 	match phase:
 		PulseClock.Phase.REVEAL:
 			_forecasts.clear()
+			_reveal_handler()
 			BattleDeploy.reveal(state, _deploys)
 			_deploys.clear()
 			for p in state.players:
@@ -272,7 +296,43 @@ func _pump() -> void:
 			state.copy_from(ahead["state"])  # the forecast already ran this turn (sw-kd5)
 		else:
 			sim.execute_turn(state)
+		_end_handler_turn()
 		clock.execute_finished()
+
+
+## Reveal: the turn's handler commands become public (events, visible to both
+## sides). A forfeit is accepted; a switch is held for sw-l1su.10 to execute
+## (status "pending") or dropped when the same handler forfeits (the forfeit
+## overrides a same-turn switch; arena 01 §7.2 B5).
+func _reveal_handler() -> void:
+	var quitting := HandlerCommands.forfeiting(_handler)
+	for p: int in _sorted_players():
+		for c: Dictionary in _handler[p]:
+			var status := "accepted"
+			if c["type"] == HandlerCommands.TYPE_SWITCH:
+				status = "dropped" if quitting.has(p) else "pending"
+			state.events.push(&"handler_command", {"player": p, "type": c["type"], "status": status}, state.tick)
+
+
+## The end of Execute: a forfeit that is still standing ends the battle with
+## reason "forfeit" (unless the turn already ended it). Then the turn's
+## handler commands are cleared.
+func _end_handler_turn() -> void:
+	var quitting := HandlerCommands.forfeiting(_handler)
+	if not quitting.is_empty():
+		if state.is_over():
+			for p: int in quitting:
+				state.events.push(&"handler_command", {"player": p, "type": HandlerCommands.TYPE_FORFEIT, "status": "dropped", "reason": "battle_over"}, state.tick)
+		else:
+			TurnResolution.forfeit(state, quitting)
+		state.turn_log.append_array(state.events.drain())
+	_handler.clear()
+
+
+func _sorted_players() -> Array:
+	var keys := _handler.keys()
+	keys.sort()
+	return keys
 
 
 # --- observation -----------------------------------------------------------
@@ -500,6 +560,7 @@ func save() -> PackedByteArray:
 		"version": SAVE_VERSION, "scenario": scenario_id, "seed": seed_value, "jitter": deploy_jitter, "data_hash": data_hash,
 		"clock_config": _config_dict(clock.config), "initial": initial_snapshot, "inputs": input_log.duplicate(true),
 		"state": state.snapshot(), "clock": clock.snapshot(), "orders": _orders.duplicate(true), "deploys": _deploys.duplicate(true),
+		"handler": _handler.duplicate(true),
 		"opportunities": _opportunities.duplicate(true), "telegraphs": _telegraphs.duplicate(true), "hash": state.state_hash().hex_encode(),
 	}
 	return var_to_bytes(data).compress(FileAccess.COMPRESSION_GZIP)
@@ -524,6 +585,7 @@ static func load_save(bytes: PackedByteArray, templates: TemplateTable, hash_hex
 	s.clock.restore(data["clock"])
 	s._orders = data["orders"]
 	s._deploys = data.get("deploys", {})
+	s._handler = data.get("handler", {})
 	s._opportunities = data["opportunities"]
 	s._telegraphs = data.get("telegraphs", [])
 	s.input_log = data["inputs"]
@@ -556,6 +618,8 @@ func replay_inputs(inputs: Array) -> void:
 				submit_orders(i["player"], i["payload"])
 			"ready":
 				ready(i["player"])
+			"handler":
+				submit_handler(i["player"], i["payload"])
 			"battle_deploy", "deploy":  # "deploy": logs from before sw-bafi.11
 				submit_deployment(i["player"], i["payload"])
 			"advance":

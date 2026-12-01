@@ -163,6 +163,19 @@ static func _compare(state: BattleState, a: int, b: int) -> int:
 	return 0
 
 
+## A handler's forfeit (arena 01 §2.9, gap G15): the other side wins with the
+## reason "forfeit". If every side forfeits, it is a draw (winner 0). Does
+## nothing once the battle is over.
+static func forfeit(state: BattleState, forfeiting: PackedInt64Array) -> void:
+	if state.is_over():
+		return
+	var remaining := PackedInt64Array()
+	for p in state.players:
+		if not forfeiting.has(p):
+			remaining.append(p)
+	_finish(state, remaining[0] if remaining.size() == 1 else 0, "forfeit")
+
+
 static func _finish(state: BattleState, winner: int, reason: String) -> void:
 	var sq := state.squads
 	var survivors := {}
