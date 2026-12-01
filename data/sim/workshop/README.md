@@ -45,6 +45,12 @@ All positions are metres; `at` is `[x, y]` with x east and y south. Unknown fiel
 - `dummy`: `{"armed": bool (default true; false takes every weapon away), "hp": number (every unit's HP and maximum), "stationary": bool (it takes no orders; scripting one is an error)}`.
 - `patch`: `{stat: value}` set on placement. `hp` (every unit's HP and maximum), `ammo` (whole; every armed unit), `stamina`, `instinct`, `morale`, `prowess`, `legend` (the pool; the cap rises to it if needed), `fire_policy` (a targeting policy ID, `nearest`, `focus` or `prowess`: overrides the ruleset's `fire.policy` for this squad, GDD 02 §2.6 Fire distribution), `pin` (sw-pd2l.5: a list of pool names, e.g. `["prowess"]`; a pinned pool ignores every flow (drift, governance, floats, sinks) and holds its value, stored in the squad column `pinned`; workshop and Lab only). A patch applies after `dummy`.
 
+- Arena (sw-l1su.10): `bench: true` places the squad alive on the bench (not fielded); `slot: n` (1 and up) fields it in that slot. A bench squad is not a field squad, and the side needs a fielded creature.
+
+### Handler commands
+
+A script entry with a `handler` key is a handler command, not an order: `{"handler": player, "type": "switch", "slot": n, "in": "<bench key>"}`. It is checked as `BattleSession.submit_handler` checks it (a refusal goes to the run's `refusals`, with its reason, and does not stop the run), and the accepted switch runs after the turn's orders, as Reveal does. The scenario's `map` must name an arena scenario with a `format` (e.g. `arena_format_2v2`) for the switch rules. Example: `data/sim/workshop/arena_switch_landing.json`.
+
 ### Orders
 
 `BattleOrders` format with squad keys instead of IDs: `{"squad": key, "type": "hold"|"move"|"attack_move"|"attack"|"fall_back"|"withdraw", "x": m, "y": m, "target": key, "run": bool, "abilities": [...], "unchecked": bool}`. `attack` targets must be visible at the turn's start, as in a game (a mid-turn order is checked against the sight at its tick).
