@@ -1013,10 +1013,14 @@ static func _warm_for(state: BattleState) -> void:
 
 
 ## Whether battle turns and forecasts may run on worker threads now (sw-bwnd):
-## parallel_battles is on, no tick hook watches the sim, and no playback is kept
-## (those stay serial, since they read the shared sim or record in order).
+## parallel_battles is on, no tick hook watches the sim, no playback is kept,
+## and the sim is the plain BattleSim. A subclass (the capture recorder,
+## CaptureSim) overrides execute_turn, and the worker's fresh BattleSim would
+## skip that override, so those stay serial, as do the others above (they
+## read the shared sim or record in order).
 func _threads_ok() -> bool:
-	return parallel_battles and not _battle_sim.tick_hook.is_valid() and not keep_playback
+	return parallel_battles and not keep_playback and not _battle_sim.tick_hook.is_valid() \
+		and _battle_sim.get_script() == BattleSim
 
 
 ## Reaction forecast for battle `eid` (Reactions.forecast_all's result). Its
