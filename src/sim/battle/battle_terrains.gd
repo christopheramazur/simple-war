@@ -76,6 +76,10 @@ static func raster_map(r: BattleRules, t: TemplateTable, map_id: String, chain: 
 	var cells: Array = m.get("cells", [])
 	for i in cells.size():
 		var c: Dictionary = cells[i]
+		# An elevation entry (05 §3.2) sets heights, which the sim does not
+		# read yet, so it paints nothing here.
+		if c.has("elevation") and not c.has("feature") and not c.has("stamp"):
+			continue
 		if c.has("feature") == c.has("stamp"):
 			r.errors.append("battle map '%s': cells/%d needs exactly one of 'feature' and 'stamp'" % [map_id, i])
 			continue

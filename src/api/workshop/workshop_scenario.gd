@@ -17,6 +17,12 @@ const STATUSES: Array[String] = ["gate", "pending", "explore"]
 const PACKAGES: Dictionary = {
 	"rules-fixture": "res://tests/fixtures/rules",
 	"core": "res://data/packages/core",
+	"arena": "res://data/packages/arena",
+}
+## Packages a package needs loaded beside it (its manifest's dependencies),
+## so the workshop can run it: arena builds on core (sw-l1su.2).
+const PACKAGE_NEEDS: Dictionary = {
+	"arena": ["core"],
 }
 ## The variant every scenario has: the file's own script and patches.
 const BASE := "base"

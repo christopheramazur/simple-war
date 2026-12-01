@@ -1,0 +1,15 @@
+{
+	"format": 1,
+	"id": "arena",
+	"version": "0.1.0",
+	"name": "Creature Arena (side project, original content)",
+	"dependencies": [
+		{"id": "core", "min_version": "0.1.0"}
+	],
+	"data": [
+		"defs/elements.json",
+		"defs/creatures.json",
+		"defs/formats.json",
+		"defs/maps.json"
+	]
+}

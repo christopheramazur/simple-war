@@ -1,0 +1,12 @@
+{
+"templates": [
+	{"id": "arena_field", "kind": "battle_map", "values": {
+		"name": "Arena field, 24 by 16",
+		"width": 24, "height": 16, "base": "open",
+		"cells": [
+			{"feature": "forest", "x": 9, "y": 1, "w": 4, "h": 3},
+			{"elevation": 1, "x": 8, "y": 6, "w": 8, "h": 6},
+			{"elevation": 2, "x": 11, "y": 8, "w": 2, "h": 2}
+		]}}
+]
+}

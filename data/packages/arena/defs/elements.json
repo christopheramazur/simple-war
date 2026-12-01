@@ -1,0 +1,28 @@
+{
+"templates": [
+	{"id": "ember", "kind": "tag", "values": {
+		"name": "Ember", "damage_type": true, "element": true,
+		"description": "Fire. Strong against Bloom and Tide."}},
+	{"id": "tide", "kind": "tag", "values": {
+		"name": "Tide", "damage_type": true, "element": true,
+		"description": "Water. Strong against Volt and Stone."}},
+	{"id": "bloom", "kind": "tag", "values": {
+		"name": "Bloom", "damage_type": true, "element": true,
+		"description": "Growth. Strong against Tide and Volt."}},
+	{"id": "volt", "kind": "tag", "values": {
+		"name": "Volt", "damage_type": true, "element": true,
+		"description": "Lightning. Strong against Stone and Ember."}},
+	{"id": "stone", "kind": "tag", "values": {
+		"name": "Stone", "damage_type": true, "element": true,
+		"description": "Earth. Strong against Ember and Bloom."}},
+
+	{"id": "arena_chart", "kind": "element_chart", "values": {
+		"rows": [
+			{"attack": "ember", "against": {"bloom": 200, "tide": 200, "volt": 50, "stone": 50}},
+			{"attack": "bloom", "against": {"tide": 200, "volt": 200, "stone": 50, "ember": 50}},
+			{"attack": "tide", "against": {"volt": 200, "stone": 200, "ember": 50, "bloom": 50}},
+			{"attack": "volt", "against": {"stone": 200, "ember": 200, "bloom": 50, "tide": 50}},
+			{"attack": "stone", "against": {"ember": 200, "bloom": 200, "tide": 50, "volt": 50}}
+		]}}
+]
+}

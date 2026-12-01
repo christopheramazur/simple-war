@@ -93,6 +93,18 @@ const FIRE_POLICIES: Array[String] = ["nearest", "focus", "prowess"]
 ## What loses a readying or readied ability state (E3Q6).
 const LOSE_EVENTS: Array[String] = ["move", "attack", "damaged", "casualty"]
 
+## Creature Arena (docs/design/arena, sw-l1su.2). Handler commands a format
+## may accept (01 §3.1); the arena's move classes; the pools a move may cost
+## (named here until the pool registry, sw-l1su.3, owns them); and the only
+## percentages an element chart may hold (04 §3.3: 200 strong, 50 resisted,
+## 100 neutral, 0 immune). Unlisted pairs of a chart are neutral (100).
+const HANDLER_COMMANDS: Array[String] = ["switch", "forfeit"]
+const ARENA_CLASSES: Array[String] = ["standard", "support", "signature"]
+const ARENA_COSTS: Array[String] = ["energy", "momentum"]
+const CHART_VALUES: Array[int] = [0, 50, 100, 200]
+## Contact moves reach at most this far (02 §3.8), in metres.
+const CONTACT_RANGE_MAX_M := "2.5"
+
 ## Overworld (GDD 02 §2.9). Activities need a commander's route to end on
 ## the plot; "stable" outcomes resolve during planning, "uncertain" ones at
 ## the start of a turn with an uncontested commander (R6Q14).
@@ -193,6 +205,48 @@ const OBJECTS: Dictionary = {
 		"facing": {"type": "string", "enum": FACINGS},
 		"stamp": {"type": "ref:battle_map"},
 		"rotate": {"type": "int", "min": 0, "max": 270},
+		## Creature Arena elevation (05 §3.2): a cell entry that sets the
+		## level of its rectangle. It paints no feature and stamps nothing.
+		"elevation": {"type": "int", "min": 0, "max": 3},
+	},
+	## Creature Arena format parts (01 §3.1). Timers are seconds; ticks are sim ticks.
+	"format_preview": {
+		"timer_s": {"type": "int", "required": true, "min": 1},
+		"show_opponent": {"type": "string", "enum": ["roster"]},
+		"moves_reveal": {"type": "string", "enum": ["on_use"]},
+		"pick": {"type": "bool"},
+	},
+	"format_switch": {
+		"per_turn": {"type": "int", "min": 0},
+		"recall_lock_turns": {"type": "int", "min": 0},
+		"recall_ticks": {"type": "int", "min": 0},
+		"deploy_ticks": {"type": "int", "min": 0},
+		"landing_ticks": {"type": "int", "min": 0},
+		"landing_damage_pct": {"type": "int", "min": 0},
+		"reaction": {"type": "bool"},
+		"forced_timer_s": {"type": "int", "min": 1},
+		"forced_default": {"type": "string", "enum": ["roster_order"]},
+	},
+	## One start point of one side's slot (1 = lead), on the format's map.
+	"format_stand": {
+		"slot": {"type": "int", "required": true, "min": 1},
+		"x": {"type": "int", "required": true, "min": 0},
+		"y": {"type": "int", "required": true, "min": 0},
+		"facing": {"type": "int", "min": 0, "max": 3},
+	},
+	"format_victory": {
+		"turn_limit": {"type": "int", "required": true, "min": 1},
+		## count_then_hp: creatures standing, then share of HP, then a draw (overview).
+		"score": {"type": "string", "enum": ["count_then_hp", "value"]},
+		"tie": {"type": "string", "enum": ["draw"]},
+		"annihilation": {"type": "bool"},
+		"forfeit": {"type": "bool"},
+	},
+	## One row of an element chart: how this attacking element fares against
+	## each listed defending element (percent; unlisted pairs are 100).
+	"chart_row": {
+		"attack": {"type": "ref:tag", "required": true},
+		"against": {"type": "dict", "required": true},
 	},
 	"zone": {
 		"id": {"type": "string", "required": true},
@@ -423,6 +477,9 @@ const KINDS: Dictionary = {
 		## effect's damage_type names. Each flagged tag gets a resistance stat
 		## (defense.resist_pct.<tag>) in the stat registry; see damage_types().
 		"damage_type": {"type": "bool"},
+		## Marks an element (Creature Arena, element_chart): the tags a chart
+		## row names and a creature or move takes as its element.
+		"element": {"type": "bool"},
 	},
 	## A named group of effects: statuses, items, traits, features, zone
 	## conditions, Ruin effects (E1Q2).
@@ -762,6 +819,54 @@ const KINDS: Dictionary = {
 		"base": {"type": "ref:feature", "required": true},
 		"cells": {"type": "list:obj:map_cell"},
 	},
+	## Creature Arena (docs/design/arena, sw-l1su.2). A format record: the
+	## sides' bench sizes, the field, the start stands and the victory rule.
+	## Compiled by _check_format; the sim does not read formats yet.
+	"battle_format": {
+		"name": {"type": "string"},
+		"brought": {"type": "int", "required": true, "min": 1},
+		"roster": {"type": "int", "required": true, "min": 1},
+		"active": {"type": "int", "required": true, "min": 1},
+		"preview": {"type": "obj:format_preview"},
+		"switch": {"type": "obj:format_switch"},
+		"map": {"type": "ref:battle_map", "required": true},
+		"ticks_per_turn": {"type": "int", "required": true, "min": 1},
+		"stands": {"type": "list:obj:format_stand", "required": true},
+		"victory": {"type": "obj:format_victory", "required": true},
+		"orders_allowed": {"type": "list:string", "enum": BATTLE_ORDERS},
+		"handler_commands": {"type": "list:string", "enum": HANDLER_COMMANDS},
+	},
+	## A creature template (01 §3.3, 02 §3.4): one unit, with an element, a
+	## value for the score and one to four moves. Compiled by _check_creature.
+	"creature": {
+		"name": {"type": "string", "required": true},
+		"text": {"type": "string"},
+		"element": {"type": "string", "required": true},
+		"hp": {"type": "int", "required": true, "min": 1},
+		"value": {"type": "int", "required": true, "min": 0},
+		"moves": {"type": "list:ref:move", "required": true},
+	},
+	## A creature move (02 §2.2 shape, without bundles): its element, class,
+	## power, accuracy and reach. Compiled by _check_move. Moves are not
+	## abilities: an ability has no move block.
+	"move": {
+		"name": {"type": "string", "required": true},
+		"text": {"type": "string"},
+		"element": {"type": "string", "required": true},
+		"class": {"type": "string", "required": true, "enum": ARENA_CLASSES},
+		"power": {"type": "int", "required": true, "min": 0},
+		"accuracy_pm": {"type": "int", "required": true, "min": 0, "max": 1000},
+		"contact": {"type": "bool"},
+		"range_m": {"type": "fixed", "required": true, "min": 0},
+		"points": {"type": "int", "required": true, "min": 1},
+		"cooldown_turns": {"type": "int", "min": 0},
+		"costs": {"type": "map:int", "keys": ARENA_COSTS},
+	},
+	## The element chart (04 §3.3): one row per attacking element. Compiled by
+	## _check_element_chart, which checks the element tags and the counts.
+	"element_chart": {
+		"rows": {"type": "list:obj:chart_row", "required": true},
+	},
 	"scenario": {
 		"name": {"type": "string"},
 		"ruleset": {"type": "ref:ruleset", "required": true},
@@ -837,7 +942,178 @@ static func validate(table: TemplateTable) -> PackedStringArray:
 				errors.append("%s: %s" % [tid, e])
 		elif kind == "behaviour":
 			_check_behaviour(table.values_of(tid), tid, table, errors)
+		elif kind == "battle_map":
+			_check_map_elevation(table.values_of(tid), tid, errors)
+		elif kind == "battle_format":
+			_check_format(table.values_of(tid), tid, table, errors)
+		elif kind == "creature":
+			_check_creature(table.values_of(tid), tid, table, errors)
+		elif kind == "move":
+			_check_move(table.values_of(tid), tid, table, errors)
+		elif kind == "element_chart":
+			_check_element_chart(table.values_of(tid), tid, table, errors)
 	return errors
+
+
+## The ids of the element tags (tag templates with element: true), sorted.
+static func element_tags(table: TemplateTable) -> PackedStringArray:
+	var out := PackedStringArray()
+	for tid in table.ids():
+		if not table.is_abstract(tid) and table.kind_of(tid) == "tag" and table.values_of(tid).get("element", false) == true:
+			out.append(tid)
+	out.sort()
+	return out
+
+
+## A cell with elevation paints no feature and stamps nothing (05 §3.2).
+static func _check_map_elevation(values: Dictionary, tid: String, errors: PackedStringArray) -> void:
+	var cells: Variant = values.get("cells", [])
+	if typeof(cells) != TYPE_ARRAY:
+		return  # reported by the field check
+	for i in (cells as Array).size():
+		var c: Variant = cells[i]
+		if typeof(c) != TYPE_DICTIONARY or not (c as Dictionary).has("elevation"):
+			continue
+		if (c as Dictionary).has("feature") or (c as Dictionary).has("stamp"):
+			errors.append("%s: cells/%d sets 'elevation' and also 'feature' or 'stamp'; use one entry per shape" % [tid, i])
+
+
+## A format's bench and stands (01 §3.1, step 1): active fits in brought and
+## roster, the roster fits in brought, one stand per active slot (slots 1 to
+## active, each once), and every stand on the format's map, on its own cell.
+static func _check_format(values: Dictionary, tid: String, table: TemplateTable, errors: PackedStringArray) -> void:
+	var brought: Variant = values.get("brought")
+	var roster: Variant = values.get("roster")
+	var active: Variant = values.get("active")
+	if typeof(brought) == TYPE_INT and typeof(active) == TYPE_INT and active > brought:
+		errors.append("%s: 'active' (%d) is above 'brought' (%d)" % [tid, active, brought])
+	if typeof(roster) == TYPE_INT and typeof(active) == TYPE_INT and active > roster:
+		errors.append("%s: 'active' (%d) is above 'roster' (%d)" % [tid, active, roster])
+	if typeof(brought) == TYPE_INT and typeof(roster) == TYPE_INT and roster > brought:
+		errors.append("%s: 'roster' (%d) is above 'brought' (%d)" % [tid, roster, brought])
+	var stands: Variant = values.get("stands", [])
+	if typeof(stands) != TYPE_ARRAY:
+		return  # reported by the field check
+	if typeof(active) == TYPE_INT and (stands as Array).size() != active:
+		errors.append("%s: needs one stand per active slot (%d), has %d" % [tid, active, (stands as Array).size()])
+	var map_id: Variant = values.get("map")
+	var width := -1
+	var height := -1
+	if typeof(map_id) == TYPE_STRING and table.has(map_id) and table.kind_of(map_id) == "battle_map":
+		width = int(table.values_of(map_id).get("width", -1))
+		height = int(table.values_of(map_id).get("height", -1))
+	var slots := {}
+	var cells := {}
+	for i in (stands as Array).size():
+		var s: Variant = stands[i]
+		if typeof(s) != TYPE_DICTIONARY:
+			continue  # reported by the field check
+		var slot: Variant = s.get("slot")
+		if typeof(slot) == TYPE_INT:
+			if slots.has(slot):
+				errors.append("%s: stands/%d repeats slot %d" % [tid, i, slot])
+			slots[slot] = true
+			if typeof(active) == TYPE_INT and (slot > active or slot < 1):
+				errors.append("%s: stands/%d slot %d is outside 1..%d" % [tid, i, slot, active])
+		var x: Variant = s.get("x")
+		var y: Variant = s.get("y")
+		if typeof(x) != TYPE_INT or typeof(y) != TYPE_INT:
+			continue
+		if width >= 0 and (x >= width or y >= height):
+			errors.append("%s: stands/%d at (%d, %d) is off the %dx%d map" % [tid, i, x, y, width, height])
+		var cell := Vector2i(x, y)
+		if cells.has(cell):
+			errors.append("%s: stands/%d shares cell (%d, %d) with another stand" % [tid, i, x, y])
+		cells[cell] = true
+
+
+## A creature names an element tag and one to four moves (02 §3.8).
+static func _check_creature(values: Dictionary, tid: String, table: TemplateTable, errors: PackedStringArray) -> void:
+	var element: Variant = values.get("element")
+	if typeof(element) == TYPE_STRING and not element_tags(table).has(element):
+		errors.append("%s: 'element' '%s' is not an element tag (element: true)" % [tid, element])
+	var moves: Variant = values.get("moves", [])
+	if typeof(moves) == TYPE_ARRAY and ((moves as Array).size() < 1 or (moves as Array).size() > 4):
+		errors.append("%s: 'moves' needs one to four moves, has %d" % [tid, (moves as Array).size()])
+
+
+## A move's element is an element tag. A standard or signature move deals
+## damage, so its power is above zero. A contact move reaches at most 2.5 m.
+static func _check_move(values: Dictionary, tid: String, table: TemplateTable, errors: PackedStringArray) -> void:
+	var element: Variant = values.get("element")
+	if typeof(element) == TYPE_STRING and not element_tags(table).has(element):
+		errors.append("%s: 'element' '%s' is not an element tag (element: true)" % [tid, element])
+	var cls: Variant = values.get("class")
+	var power: Variant = values.get("power")
+	if cls in ["standard", "signature"] and typeof(power) == TYPE_INT and power <= 0:
+		errors.append("%s: a %s move needs 'power' above 0" % [tid, cls])
+	if values.get("contact", false) == true and values.has("range_m") and to_fixed(values["range_m"]) > to_fixed(CONTACT_RANGE_MAX_M):
+		errors.append("%s: a contact move has 'range_m' above %s" % [tid, CONTACT_RANGE_MAX_M])
+
+
+## An element chart (04 §3.3). Every attacker and every named defender is an
+## element tag; every value is 0, 50, 100 or 200; every element has one row;
+## every attacker has at least two strong entries (200) and one resisted
+## entry (under 100); every element is hit for 200 and resisted by some attacker.
+static func _check_element_chart(values: Dictionary, tid: String, table: TemplateTable, errors: PackedStringArray) -> void:
+	var elements := element_tags(table)
+	if elements.is_empty():
+		errors.append("%s: no element tags (element: true) to chart" % tid)
+		return
+	var rows: Variant = values.get("rows", [])
+	if typeof(rows) != TYPE_ARRAY:
+		return  # reported by the field check
+	var by_attack := {}  # attacker -> {defender: value}
+	for i in (rows as Array).size():
+		var row: Variant = rows[i]
+		if typeof(row) != TYPE_DICTIONARY:
+			continue  # reported by the field check
+		var attack: Variant = row.get("attack")
+		if typeof(attack) != TYPE_STRING or not elements.has(attack):
+			errors.append("%s: rows/%d attacks with '%s', which is not an element tag" % [tid, i, attack])
+			continue
+		if by_attack.has(attack):
+			errors.append("%s: rows/%d repeats the row for '%s'" % [tid, i, attack])
+			continue
+		var against: Variant = row.get("against", {})
+		if typeof(against) != TYPE_DICTIONARY:
+			continue  # reported by the field check
+		var entries := {}
+		for defender: Variant in against:
+			var v: Variant = against[defender]
+			if not elements.has(defender):
+				errors.append("%s: rows/%d names '%s', which is not an element tag" % [tid, i, defender])
+			if typeof(v) != TYPE_INT or not CHART_VALUES.has(v):
+				errors.append("%s: rows/%d '%s' is %s; chart values are 0, 50, 100 or 200" % [tid, i, defender, v])
+				continue
+			entries[defender] = v
+		by_attack[attack] = entries
+	for e in elements:
+		if not by_attack.has(e):
+			errors.append("%s: element '%s' has no row" % [tid, e])
+			continue
+		var strong := 0
+		var resisted := 0
+		for d: String in by_attack[e]:
+			if by_attack[e][d] == 200:
+				strong += 1
+			elif by_attack[e][d] < 100:
+				resisted += 1
+		if strong < 2:
+			errors.append("%s: attacker '%s' has %d strong entries; needs at least 2" % [tid, e, strong])
+		if resisted < 1:
+			errors.append("%s: attacker '%s' has no resisted entry" % [tid, e])
+	for d in elements:
+		var hit_strong := false
+		var resisted_by := false
+		for a: String in by_attack:
+			var v: Variant = by_attack[a].get(d, 100)
+			hit_strong = hit_strong or v == 200
+			resisted_by = resisted_by or v < 100
+		if not hit_strong:
+			errors.append("%s: '%s' is never hit for 200 by any element" % [tid, d])
+		if not resisted_by:
+			errors.append("%s: '%s' is never resisted by any element" % [tid, d])
 
 
 ## A behaviour's components (sw-txnj.9): each a known component, at most once,

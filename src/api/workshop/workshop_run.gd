@@ -74,7 +74,10 @@ var _sim: BattleSim
 ## The package's loader, cached per process (content is read-only).
 static func loader_for(package: String) -> PackageLoader:
 	if not _loaders.has(package):
-		_loaders[package] = PackageLoader.load_dirs(PackedStringArray([WorkshopScenario.PACKAGES[package]]))
+		var dirs := PackedStringArray([WorkshopScenario.PACKAGES[package]])
+		for need: String in WorkshopScenario.PACKAGE_NEEDS.get(package, []):
+			dirs.append(WorkshopScenario.PACKAGES[need])
+		_loaders[package] = PackageLoader.load_dirs(dirs)
 	return _loaders[package]
 
 
