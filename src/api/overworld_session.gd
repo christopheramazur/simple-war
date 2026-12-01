@@ -97,6 +97,12 @@ var _turn_ahead: Dictionary = {}
 ## Battle turns taken from the reaction forecast instead of run again
 ## (sw-kd5). A count for tests and profiling; not state.
 var kept_turns: int = 0
+## Step the battles of a turn on worker threads, one battle per task (sw-bwnd).
+## Battles share no state, so the result is the serial one; the record and
+## tick-hook paths stay serial. Off to compare the two in tests.
+var parallel_battles: bool = true
+## Battle turns run on worker threads (sw-bwnd). A count for tests and profiling.
+var threaded_turns: int = 0
 ## Engagement ID -> {"rules", "players", "frames", "shots", "volleys",
 ## "hits", "start" (BattleCursor.capture)} of the last turn.
 var _playback: Dictionary = {}
@@ -844,13 +850,28 @@ func _on_phase(phase: PulseClock.Phase, _turn: int) -> void:
 			_turn_ahead = {}
 			var ids: Array = battles.keys()
 			ids.sort()
+			var forecasts := {}  # eid -> forecast job on a worker thread (sw-bwnd)
+			var threads := _threads_ok() and reuse_forecast_turn
 			for eid: int in ids:
 				if not Reactions.any_reactions((battles[eid] as OverworldBattle).state):
 					_opportunities[eid] = []  # nothing to react with: no forecast turn (sw-kd5)
 					continue  # telegraphs() forecasts lazily for a battle that is looked at (sw-pcl)
+				if threads:
+					forecasts[eid] = _start_forecast_task((battles[eid] as OverworldBattle).state)
+					continue
 				var fc := _forecast(eid)
 				_opportunities[eid] = fc["opportunities"]
 				_telegraphs[eid] = fc["telegraphs"]
+			for eid: int in ids:
+				if not forecasts.has(eid):
+					continue
+				var job: Dictionary = forecasts[eid]
+				WorkerThreadPool.wait_for_task_completion(job["task"])
+				var run: Dictionary = job["run"]
+				threaded_turns += 1
+				_keep_forecast(eid, battles[eid], run)
+				_opportunities[eid] = run["forecast"]["opportunities"]
+				_telegraphs[eid] = run["forecast"]["telegraphs"]
 			_auto_ready = true
 		PulseClock.Phase.EXECUTE:
 			_execute_pending = true
@@ -932,6 +953,8 @@ func _run_battles() -> void:
 	ids.sort()
 	var done := []
 	_playback = {}
+	var threaded := []  # [eid, WorkerThreadPool task] of turns on worker threads
+	var threads := _threads_ok()
 	for eid: int in ids:
 		var b: OverworldBattle = battles[eid]
 		var ahead: Dictionary = _turn_ahead.get(eid, {})
@@ -942,8 +965,15 @@ func _run_battles() -> void:
 				_playback[eid] = ahead["record"]
 		elif keep_playback:
 			_record_turn(eid, b)
+		elif threads:
+			threaded.append([eid, _start_turn_task(b.state)])
 		else:
 			_battle_sim.execute_turn(b.state)
+	for job: Array in threaded:
+		WorkerThreadPool.wait_for_task_completion(job[1])
+	threaded_turns += threaded.size()
+	for eid: int in ids:
+		var b: OverworldBattle = battles[eid]
 		_record_bands(eid, b)
 		if b.state.is_over():
 			done.append(eid)
@@ -953,6 +983,40 @@ func _run_battles() -> void:
 		bus.unregister_context(b.context_id)
 		battles.erase(eid)
 		_band_history.erase(eid)
+
+
+## Starts one battle turn on a worker thread and returns its task. The shared
+## lookup tables and the battle's route and stat caches are built here, on the
+## caller's thread, before the task reads them (Stats.warm, Fixed.warm,
+## BattleRoute.warm). The sim is made here too, so the task only runs it.
+func _start_turn_task(state: BattleState) -> int:
+	_warm_for(state)
+	var sim := BattleSim.new()
+	return WorkerThreadPool.add_task(func() -> void: sim.execute_turn(state), false, "battle turn")
+
+
+## Starts a reaction forecast (Reactions.forecast_run) of one battle on a
+## worker thread (sw-bwnd). The job's "run" is set when its "task" finishes.
+func _start_forecast_task(state: BattleState) -> Dictionary:
+	_warm_for(state)
+	var sim := BattleSim.new()
+	var job := {"run": {}}
+	job["task"] = WorkerThreadPool.add_task(func() -> void: job["run"] = Reactions.forecast_run(state, sim), false, "reaction forecast")
+	return job
+
+
+## Builds what a worker thread reads from shared tables, on the caller's thread.
+static func _warm_for(state: BattleState) -> void:
+	Stats.warm(state.rules)
+	Fixed.warm()
+	state.rules.routes.warm(state.rules)
+
+
+## Whether battle turns and forecasts may run on worker threads now (sw-bwnd):
+## parallel_battles is on, no tick hook watches the sim, and no playback is kept
+## (those stay serial, since they read the shared sim or record in order).
+func _threads_ok() -> bool:
+	return parallel_battles and not _battle_sim.tick_hook.is_valid() and not keep_playback
 
 
 ## Reaction forecast for battle `eid` (Reactions.forecast_all's result). Its
@@ -967,8 +1031,13 @@ func _forecast(eid: int) -> Dictionary:
 	if keep_playback:
 		turn = func(sim: BattleSim, st: BattleState) -> Dictionary: return record_turn(sim, st)
 	var run := Reactions.forecast_run(b.state, _battle_sim, turn)
-	_turn_ahead[eid] = {"hash": b.state.state_hash(), "state": run["state"], "record": run["record"], "playback": keep_playback}
+	_keep_forecast(eid, b, run)
 	return run["forecast"]
+
+
+## Keeps a forecast's copy of battle eid's turn as the coming real turn (sw-kd5).
+func _keep_forecast(eid: int, b: OverworldBattle, run: Dictionary) -> void:
+	_turn_ahead[eid] = {"hash": b.state.state_hash(), "state": run["state"], "record": run["record"], "playback": keep_playback}
 
 
 ## Whether the forecast's turn `ahead` is this battle's real turn: forecast
