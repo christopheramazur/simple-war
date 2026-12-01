@@ -262,7 +262,7 @@ func _read_squads(v: Variant) -> void:
 			_err(f, "must be an object")
 			continue
 		for k: String in s:
-			if not k in ["key", "player", "squad", "at", "facing", "dummy", "patch"]:
+			if not k in ["key", "player", "squad", "at", "facing", "dummy", "patch", "bench", "slot"]:
 				_err("%s.%s" % [f, k], "unknown field")
 		var key: Variant = s.get("key")
 		if typeof(key) != TYPE_STRING or (key as String).is_empty():
@@ -273,7 +273,7 @@ func _read_squads(v: Variant) -> void:
 			continue
 		seen[key] = true
 		var out := {"key": key, "player": 1, "squad": "", "x": 0, "y": 0, "facing": 0,
-			"dummy": {"armed": true, "hp": -1, "stationary": false}, "patch": {}}
+			"dummy": {"armed": true, "hp": -1, "stationary": false}, "patch": {}, "bench": false, "slot": 0}
 		if not s.has("player") or not _is_whole(s["player"]) or int(s["player"]) < 1:
 			_err(f + ".player", "must be a player number (1, 2, ...)")
 		else:
@@ -296,6 +296,17 @@ func _read_squads(v: Variant) -> void:
 		if s.has("dummy"):
 			_read_dummy(s["dummy"], f + ".dummy", out["dummy"])
 		out["patch"] = _read_patch(s.get("patch", {}), f + ".patch")
+		# Arena (sw-l1su.10): a bench creature (alive, not fielded) or a field slot (1 and up).
+		if s.has("bench"):
+			if typeof(s["bench"]) != TYPE_BOOL:
+				_err(f + ".bench", "must be true or false")
+			else:
+				out["bench"] = s["bench"]
+		if s.has("slot"):
+			if not _is_whole(s["slot"]) or int(s["slot"]) < 1:
+				_err(f + ".slot", "must be a field slot (1 and up)")
+			else:
+				out["slot"] = int(s["slot"])
 		squads.append(out)
 
 
@@ -398,6 +409,8 @@ func _read_order(o: Variant, f: String, keys: Dictionary) -> Variant:
 	if typeof(o) != TYPE_DICTIONARY:
 		_err(f, "must be an order object")
 		return null
+	if (o as Dictionary).has("handler"):
+		return _read_handler(o, f, keys)
 	var out := {}
 	for k: String in o:
 		if not k in ORDER_KEYS:
@@ -436,6 +449,29 @@ func _read_order(o: Variant, f: String, keys: Dictionary) -> Variant:
 			return null
 		out["unchecked"] = o["unchecked"]
 	return out
+
+
+## A handler command (sw-l1su.10, the arena switch): {"handler": player,
+## "type": "switch", "slot": field slot, "in": squad key of a bench squad}.
+## Checked and executed after the turn's orders, as the battle's Reveal does.
+func _read_handler(o: Dictionary, f: String, keys: Dictionary) -> Variant:
+	for k: String in o:
+		if not k in ["handler", "type", "slot", "in"]:
+			_err("%s.%s" % [f, k], "unknown field (handler: handler, type, slot, in)")
+			return null
+	if not _is_whole(o["handler"]) or int(o["handler"]) < 1:
+		_err(f + ".handler", "must be a player number (1, 2, ...)")
+		return null
+	if o.get("type") != "switch":
+		_err(f + ".type", "must be \"switch\" (the only handler command the workshop plays)")
+		return null
+	if not _is_whole(o.get("slot", null)) or int(o["slot"]) < 1:
+		_err(f + ".slot", "must be a field slot (1 and up)")
+		return null
+	if typeof(o.get("in")) != TYPE_STRING or not keys.has(o["in"]):
+		_err(f + ".in", "must be a squad key from squads")
+		return null
+	return {"handler": int(o["handler"]), "type": "switch", "slot": int(o["slot"]), "in": o["in"]}
 
 
 func _read_variants(v: Variant, keys: Dictionary) -> void:

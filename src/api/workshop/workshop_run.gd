@@ -37,6 +37,8 @@ var snapshots: Dictionary = {}
 var events: Array[Array] = []
 ## squad key -> squad ID; unit ID -> squad key.
 var sids: Dictionary = {}
+## Handler commands the workshop refused (sw-l1su.10): {turn, player, reason}.
+var refusals: Array = []
 var unit_key: Dictionary = {}
 ## squad key -> per frame armed living units and how many fired that tick.
 var duty_armed: Dictionary = {}
@@ -152,6 +154,10 @@ func _build(squads: Array) -> bool:
 			_err("%s.squad: no squad template '%s' in package '%s'" % [f, d["squad"], scenario.package])
 			return false
 		sids[d["key"]] = sid
+		if d["bench"]:
+			state.squads.set_value(sid, &"slot", BattleSquads.BENCH)
+		elif d["slot"] > 0:
+			state.squads.set_value(sid, &"slot", d["slot"])
 		var dummy: Dictionary = d["dummy"]
 		if not dummy["armed"]:
 			ScenarioBuilder.disarm(state, sid)
@@ -243,6 +249,8 @@ func _orders(label: String, list: Array, batch: Dictionary = {}) -> bool:
 	var by_player := {}
 	var grants := []
 	for i in list.size():
+		if (list[i] as Dictionary).has("handler"):
+			continue  # handler commands: _handler_commands
 		var o: Dictionary = (list[i] as Dictionary).duplicate(true)
 		o["squad"] = sids[o["squad"]]
 		if o.has("target"):
@@ -269,7 +277,36 @@ func _orders(label: String, list: Array, batch: Dictionary = {}) -> bool:
 		if by_player.has(p):
 			BattleOrders.apply(state, p, by_player[p])
 	batch.merge(BattleCursor.order_batch(grants, by_player), true)
+	_handler_commands(list)
 	return true
+
+
+## A batch's handler commands (sw-l1su.10), as BattleSession does: every
+## handler's commands are checked against the state (HandlerCommands.check),
+## then the accepted switches run after the orders (BattleSwitch.execute). A
+## refusal goes to `refusals` (turn, player, reason): a result to check, not a
+## run error.
+func _handler_commands(list: Array) -> void:
+	var by_player := {}
+	for e: Variant in list:
+		if not (e as Dictionary).has("handler"):
+			continue
+		var p: int = e["handler"]
+		if not by_player.has(p):
+			by_player[p] = []
+		var c := {"type": e["type"], "slot": e["slot"], "in": sids[e["in"]]}
+		(by_player[p] as Array).append(c)
+	var players := by_player.keys()
+	players.sort()
+	var kept := {}
+	for p: int in players:
+		var checked := HandlerCommands.check(state, p, by_player[p])
+		for err: String in checked["errors"]:
+			refusals.append({"turn": state.turn + 1, "player": p, "reason": err})
+		kept[p] = checked["kept"]
+	for p: int in players:
+		for c: Dictionary in kept[p]:
+			BattleSwitch.execute(state, p, c)
 
 
 ## Marks `target` as seen by `player` for the order check (cross-check only).
