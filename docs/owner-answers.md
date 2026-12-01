@@ -56,3 +56,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Fixed.isqrt(2) returns 2 (floor sqrt is 1)** (decision, P3)
 
 > b
+
+## 2026-12-01 20:34 AEST · sw-jljn · release
+**Tighten tagger rules for harness/feature/ops boundaries and chat outcomes** (decision, P3)
+
+> keep tagging model as bonsai. have a haiku 5.5 high thinking session review the prompt and results to find an appropriate prompt update, which may include adding more examples. exclude probes, rewrite v2 tags.
