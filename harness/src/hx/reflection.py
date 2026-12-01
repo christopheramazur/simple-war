@@ -22,9 +22,9 @@ from pathlib import Path
 
 from hx import paths
 
-MAX_PROPOSALS = 5
+MAX_PROPOSALS = 7
 INTERVAL_DAYS = 7
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-opus-5-5"
 AREAS = {"harness", "routing", "tagging", "mining", "prompts", "docs", "workflow", "game", "budget"}
 DUP_OVERLAP = 0.6  # word overlap with an open task's title that counts as a duplicate
 # Actions that stay with the user (AGENTS.md §6). Mentioning a $0 budget is fine; raising one is not.
