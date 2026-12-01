@@ -255,7 +255,10 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 				Effects.on_event(state, "attack", sq.id_at(row), u.id_at(urow), sq.id_at(trow), u.id_at(victim), Fixed.ONE)
 			var hit := _roll_hit(u, urow, acc)
 			if state.trace_shots:
-				state.shot_trace.append_array(PackedInt64Array([state.tick, u.id_at(urow), u.id_at(victim), 1 if hit else 0]))
+				# Covered: the victim's queued damage (before this shot's own
+				# hit is queued) already reached its HP, so the shot is overkill.
+				var doomed := TargetPolicy.covered(u, victim, pending)
+				state.shot_trace.append_array(PackedInt64Array([state.tick, u.id_at(urow), u.id_at(victim), 1 if hit else 0, 1 if doomed else 0]))
 			if not hit:
 				continue
 			hits_total += 1

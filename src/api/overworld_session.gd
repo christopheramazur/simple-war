@@ -1023,7 +1023,7 @@ static func record_turn(sim: BattleSim, state: BattleState) -> Dictionary:
 	var volleys := []
 	var st := state.shot_trace
 	for o in range(0, st.size(), BattleState.SHOT_STRIDE):
-		volleys.append([clampi(st[o] - first_tick + 1, 0, last), st[o + 1], st[o + 2], st[o + 3] == 1])
+		volleys.append([clampi(st[o] - first_tick + 1, 0, last), st[o + 1], st[o + 2], st[o + 3] == 1, st[o + 4] == 1])
 	var hits := []
 	var ht := state.hit_trace
 	for o in range(0, ht.size(), BattleState.HIT_STRIDE):
@@ -1112,7 +1112,7 @@ static func _frame(st: BattleState) -> PackedInt64Array:
 ## also per unit "holds" (BattleActivity.Hold), "reload", "cooldown", "ammo"
 ## (sw-ll4.27.2), "shots":
 ## [[frame, squad, target]] where the player saw both ends, "volleys":
-## [[frame, shooter unit, victim unit, hit]] every shot where the player saw
+## [[frame, shooter unit, victim unit, hit, covered]] every shot where the player saw
 ## both units, landing (or passing) at that frame, and "hits": [[frame,
 ## victim unit, damage (fixed), by unit]] every hit on a unit the player saw}.
 ## A battle that ended this turn is still here.

@@ -30,7 +30,9 @@ const MISS_FLOAT_TICKS: float = 10.0
 ## Per frame: unit ID -> [point (metres), template ID, player].
 var _units: Array = []
 ## [{"launch", "land", "end" (frames), "from", "to", "past" (metres),
-## "shooter", "victim", "hit", "player"}]
+## "shooter", "victim", "hit", "covered", "player"}]. "covered": the victim
+## was already doomed (queued damage >= HP) when the shot was fired (sim's
+## shot trace, sw-pd2l.11); a 4-element volley row reads as not covered.
 var shots: Array = []
 ## [{"at" (frame), "unit", "damage" (fixed), "stack"}]
 var hits: Array = []
@@ -71,7 +73,8 @@ func _build(volleys: Array, hit_list: Array) -> void:
 		var dist := (from as Vector2).distance_to(to)
 		var flight := maxf(clampf(dist / SPEED, MIN_FLIGHT, MAX_FLIGHT) - k * BURST_GAP, 1.0)
 		var s := {"launch": maxf(land - flight, 0.0), "land": land, "end": land, "from": from, "to": to,
-			"past": to, "shooter": v[1], "victim": v[2], "hit": bool(v[3]), "player": _player_of(v[1], before)}
+			"past": to, "shooter": v[1], "victim": v[2], "hit": bool(v[3]),
+			"covered": v.size() > 4 and bool(v[4]), "player": _player_of(v[1], before)}
 		if not s["hit"]:
 			# Past the target and a little aside, alternating sides.
 			var dir := ((to as Vector2) - (from as Vector2)).normalized()
@@ -124,7 +127,8 @@ func point(uid: int, f: float) -> Variant:
 
 
 ## Projectiles in flight at frame `f`: [{"at", "tail" (metres), "alpha",
-## "player", "hit"}]. The tail trails the head toward where it came from.
+## "player", "hit", "covered"}]. The tail trails the head toward where it
+## came from; "covered" marks a shot into an already-doomed unit (overkill).
 func projectiles(f: float) -> Array:
 	var out := []
 	for s: Dictionary in shots:
@@ -149,7 +153,7 @@ func projectiles(f: float) -> Array:
 			back = s["to"]
 			alpha = 1.0 - q
 		var tail := at + (back - at).limit_length(1.6)
-		out.append({"at": at, "tail": tail, "alpha": alpha, "player": s["player"], "hit": s["hit"]})
+		out.append({"at": at, "tail": tail, "alpha": alpha, "player": s["player"], "hit": s["hit"], "covered": s["covered"]})
 	return out
 
 

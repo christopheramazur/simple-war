@@ -125,6 +125,9 @@ var drawn: Array[Dictionary] = []
 ## The played-back turn's effects (sw-aba), built once per playback entry.
 var _fx: BattleFx
 var _fx_src: Dictionary = {}
+## Tint of a tracer whose victim was already doomed when it fired (overkill).
+const OVERKILL_TINT := Color(1.0, 0.3, 0.25)
+
 ## Unit template ID -> white silhouette of its art, for hit flashes.
 var _silhouettes: Dictionary = {}
 ## What the last battle draw showed: [{"id", "c" (metres), "pts", ...}].
@@ -1507,6 +1510,10 @@ func _draw_fx(area: Rect2, k: float, font: Font) -> void:
 				draw_circle(at, 3.0, Color(BATTLE, fade))
 	for p: Dictionary in _fx.projectiles(f):
 		var col: Color = TeamPalette.color(p["player"], TEXT)
+		# A shot into a unit already doomed by queued fire: tinted red, so the
+		# overkill shows as it happens (sw-pd2l.11).
+		if p["covered"]:
+			col = col.lerp(OVERKILL_TINT, 0.6)
 		var head := area.position + (p["at"] as Vector2) * k
 		var tail := area.position + (p["tail"] as Vector2) * k
 		if not area.has_point(head):  # a miss leaving the field

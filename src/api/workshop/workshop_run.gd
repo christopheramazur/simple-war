@@ -345,7 +345,7 @@ func playback() -> Dictionary:
 	var st := state.shot_trace
 	for o in range(0, st.size(), BattleState.SHOT_STRIDE):
 		if at_tick.has(st[o]):
-			volleys.append([at_tick[st[o]], st[o + 1], st[o + 2], st[o + 3] == 1])
+			volleys.append([at_tick[st[o]], st[o + 1], st[o + 2], st[o + 3] == 1, st[o + 4] == 1])
 	var hits := []
 	var ht := state.hit_trace
 	for o in range(0, ht.size(), BattleState.HIT_STRIDE):
