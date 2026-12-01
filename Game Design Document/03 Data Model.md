@@ -24,6 +24,7 @@ Gameplay lives in data, never in scenes (AGENTS.md §5). Official content ships 
 | Field | Notes |
 |---|---|
 | SIMPL pools | Stamina, Instinct, Morale, Prowess, Legend. Each has a starting value, neutral value, drift rate and sensitivity profile; band ranges can be bespoke (R5Q3) |
+| Registry pools | `pool` templates (sw-l1su.3): `scope` (squad or handler: one per player, shared by its squads), `capacity`, `start`, `regen_per_turn` from `from_turn` (default 2), display `shown_as` and `marks`. The pool registry is the five SIMPL pools then these, sorted by ID; a pool may not reuse a SIMPL name. A battle keeps only the pools its ruleset lists in `pools`. They have no drift, neutral or band events. |
 | Total Hit Points | |
 | Formation Profile | Formation, coherence, stance or mode. Spacing (proposed, U1Q10), and a coherency radius per formation (U1Q29; default proposed: half-width + 4 m) that bounds units' firing positions (Rules Spec §2.15) |
 | Behaviours | `behaviours`: per battle order (`hold`, `move`, `attack_move`, `attack`, `fall_back`, `withdraw`), a behaviour template ID (Rules Spec §2.15; U1Q12, built sw-txnj.9). Inherited and merged like any map. Unset orders, and components a behaviour leaves out, use the default behaviour (today's closing to fire); core `humanity_squad` names `line_attack_move` and `line_attack` |
@@ -45,10 +46,10 @@ Gameplay lives in data, never in scenes (AGENTS.md §5). Official content ships 
 - **Ability:** a bundle plus an activation: costs, cooldown, charges, ready time, range, targeting, toggle.
   - **Activation fields:**
     - `timing`: order or reaction.
-    - Costs: `costs` (per pool, paid on use) and `upkeep_per_s` (per pool, while a toggle is on).
+    - Costs: `costs` (per pool, paid on use) and `upkeep_per_s` (per pool, while a toggle is on). Any registry pool. A plan whose ability costs overspend a handler pool is refused as a whole.
     - `auto_off_band`.
     - Limits: `cooldown_s`, `charges`.
-    - Readying: `ready_s`, `readying_prowess_per_s`, `lose_on`.
+    - Readying: `ready_s`, `readying_prowess_per_s`, `readying_pool` (the pool readying sinks, default Prowess), `lose_on`.
     - Targeting: `range`, `targeting` (none, self or squad; point is not supported yet), `toggle`.
   - **Detection source** (R7Q4): a toggle whose bundle raises the squad stat `detection_radius`. Instinct efficacy scales the radius. Zero upkeep means it is on by default.
   - **Concealment source** (R7Q4): a toggle whose bundle raises the squad stat `concealment_pct`. Terrain uses the `on_feature` condition; activities use the `moving` and `firing` conditions. Instinct shifts the result. Zero upkeep means it is on by default.
