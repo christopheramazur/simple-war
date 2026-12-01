@@ -317,7 +317,7 @@ static func _own_edge_is_west(state: BattleState, player: int) -> bool:
 	return true
 
 
-static func _set_byte(t: SoaTable, column: StringName, row: int, v: int) -> void:
+static func _set_byte(t: BattleSquads, column: StringName, row: int, v: int) -> void:
 	var col: PackedByteArray = t.take_column(column)
 	col[row] = v
 	t.put_column(column, col)

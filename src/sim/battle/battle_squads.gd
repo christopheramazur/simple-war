@@ -3,6 +3,8 @@ extends SoaTable
 ## One row per squad, the command unit. GDD 02 §2.3-2.8, 03 §3.3.
 ## Squads stay in the table after destruction (destroyed = 1) so IDs held by
 ## events, orders and scores stay meaningful for the whole battle.
+## Files that write its columns (linted by tests/sim/test_column_writers.gd):
+## Writers: battle_deploy.gd, battle_orders.gd, centroids.gd, combat_system.gd, firing_positions.gd, health_system.gd, intent_forecast.gd, movement_system.gd, pools.gd, reactions.gd, turn_resolution.gd, vision_system.gd
 
 enum Order { HOLD, MOVE, ATTACK_MOVE, ATTACK, FALL_BACK, WITHDRAW }
 

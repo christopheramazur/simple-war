@@ -1,7 +1,8 @@
 class_name OverworldCommanders
 extends SoaTable
-## One row per commander on the overworld (GDD 02 §2.3, §2.9). Written only
-## through Commanders, OverworldOrders and OverworldMovement.
+## One row per commander on the overworld (GDD 02 §2.3, §2.9).
+## Files that write its columns (linted by tests/sim/test_column_writers.gd):
+## Writers: overworld_activities.gd, overworld_movement.gd, overworld_orders.gd, triggers.gd
 
 var player := PackedInt64Array()      ## owning player
 var tmpl := PackedInt64Array()        ## OverworldRules commander index

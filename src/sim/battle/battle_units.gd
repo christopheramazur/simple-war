@@ -1,7 +1,8 @@
 class_name BattleUnits
 extends SoaTable
 ## One row per simulated model (Unit). GDD 02 §2.1, 03 §3.2.
-## Owner: the battle systems; only systems write these columns.
+## Files that write its columns (linted by tests/sim/test_column_writers.gd):
+## Writers: battle_deploy.gd, combat_system.gd, damage_pipeline.gd, firing_positions.gd, health.gd, health_system.gd, movement_system.gd, separation.gd, target_policy.gd
 
 var squad := PackedInt64Array()        ## owning squad ID
 var tmpl := PackedInt64Array()         ## BattleRules unit template index

@@ -3,8 +3,9 @@ extends SoaTable
 ## One row per detachment on the overworld (GDD 02 §2.3, R5Q9, R6Q13):
 ## squads without a commander. One holding a hex (dropped off, or produced
 ## with no supply line) has no destination; a convoy has one and moves.
-## Squads point here through OverworldSquads.detachment. Written only
-## through Detachments and Convoys.
+## Squads point here through OverworldSquads.detachment.
+## Files that write its columns (linted by tests/sim/test_column_writers.gd):
+## Writers: convoys.gd, detachments.gd, overworld_movement.gd
 
 var player := PackedInt64Array()      ## owning player
 var plot := PackedInt64Array()        ## the hex it holds

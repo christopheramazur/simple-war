@@ -2,8 +2,9 @@ class_name OverworldSquads
 extends SoaTable
 ## One row per squad held on the overworld (GDD 02 §2.3): commanders'
 ## armies and detachments (convoys come with sw-o1m.2.5). A squad has either
-## a holder or a detachment, the other -1. Written only through
-## OverworldArmies and Detachments.
+## a holder or a detachment, the other -1.
+## Files that write its columns (linted by tests/sim/test_column_writers.gd):
+## Writers: convoys.gd, detachments.gd, overworld_armies.gd, overworld_battleforce.gd, overworld_battles.gd, overworld_orders.gd, triggers.gd
 
 var holder := PackedInt64Array()   ## commander ID holding the squad, -1 = none
 ## Detachment holding the squad, -1 = none.

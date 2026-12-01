@@ -1,7 +1,8 @@
 class_name BattleEffects
 extends SoaTable
-## One row per active bundle instance (GDD 02 §2.13). Written only through
-## Effects (apply/remove) and EffectSystem.
+## One row per active bundle instance (GDD 02 §2.13).
+## Files that write its columns (linted by tests/sim/test_column_writers.gd):
+## Writers: effect_system.gd, effects.gd
 
 var bundle := PackedInt64Array()        ## EffectRules index
 var holder_squad := PackedInt64Array()  ## squad ID it sits on

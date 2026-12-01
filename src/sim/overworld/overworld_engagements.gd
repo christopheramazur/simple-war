@@ -4,6 +4,8 @@ extends SoaTable
 ## or running (a "battle tile", R4Q13). Commanders join by entering the hex;
 ## OverworldCommanders.engagement points back here. Battles are created from
 ## engagements at the start of a turn (R2Q1); results end them.
+## Files that write its columns (linted by tests/sim/test_column_writers.gd):
+## Writers: overworld_movement.gd
 
 const GUARD: int = 1       ## a neutral guard on the hex fights
 const COMMANDERS: int = 2  ## hostile commanders met

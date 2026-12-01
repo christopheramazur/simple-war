@@ -202,7 +202,6 @@ func export_row(id: int) -> Dictionary:
 	return out
 
 
-## Feeds the table's full state (ID mapping and columns) into a hash.
 ## Full state as plain data (Packed arrays copied), for saves and forecasts.
 func snapshot() -> Dictionary:
 	var cols := {}
@@ -239,6 +238,7 @@ func restore(snap: Dictionary) -> void:
 	_free_slots = (snap["free"] as PackedInt32Array).duplicate()
 
 
+## Feeds the table's full state (ID mapping and columns) into a hash.
 ## Every section is length-prefixed, so empty arrays still hash distinctly.
 func hash_into(ctx: HashingContext) -> void:
 	_feed(ctx, String(kind).to_utf8_buffer())

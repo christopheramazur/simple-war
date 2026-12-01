@@ -2,7 +2,8 @@ class_name BattleAbilities
 extends SoaTable
 ## One row per (squad, ability) the squad's template lists, created at spawn
 ## and kept for the whole battle, like squads (GDD 02 §2.13, E3Q6, E3Q7).
-## Written only through Abilities and AbilitySystem.
+## Files that write its columns (linted by tests/sim/test_column_writers.gd):
+## Writers: abilities.gd
 
 var squad := PackedInt64Array()          ## squad ID
 var ability := PackedInt64Array()        ## BattleRules ability index
