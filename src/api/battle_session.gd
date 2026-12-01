@@ -353,6 +353,9 @@ static func observe_state(state: BattleState, player: int, allies: PackedInt64Ar
 			d["band_floor_pct"] = Array(rules.band_floor_pct)
 		else:
 			d["activity"] = BattleActivity.squad_seen(state, row)
+			# A seen enemy's HP is public to its opponents (GDD 02 §2.6; arena 03 gap G12).
+			d["hp_lost"] = sq.hp_lost[row]
+			d["hp_max"] = sq.hp_max[row]
 			var et := sq.engaged[row]
 			var trow := sq.row_of(et)
 			if d["activity"] == BattleActivity.Squad.ENGAGED and trow >= 0 \

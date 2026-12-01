@@ -23,7 +23,10 @@ extends RefCounted
 ## Params: run (false), fall_back_pct (30, HP lost before falling back is
 ## considered), outcome_weight (1.0: winning zones outright; losing a
 ## leader costs the whole weight), leader_margin ("1.5": how much stronger
-## a leader must be to attack).
+## a leader must be to attack). A profile's "squads" param maps a squad
+## template name to its own overrides of these four (sw-l1su.4, arena 03
+## G2): params_for(squad_id) gives each squad its set, and a squad with no
+## entry plays the default set, so default battles decide as they always did.
 
 var player: int
 var mask: SimCriteria.Mask
@@ -36,6 +39,12 @@ var outcome_weight := 1.0
 var leader_margin := 1.5
 ## Battle squad IDs of leader squads (set by ProfileController).
 var leaders: Dictionary = {}
+## Per-squad overrides by squad template name (the profile's "squads" param).
+var by_template: Dictionary = {}
+## Per-squad overrides by battle squad ID, bound from by_template each decision.
+var squad_params: Dictionary = {}
+
+const SQUAD_KEYS := ["run", "fall_back_pct", "outcome_weight", "leader_margin"]
 
 
 func _init(player_id: int, mask_in: SimCriteria.Mask, params: Dictionary = {}, fuzz_in: float = 0.0, rng_in: SimRng = null) -> void:
@@ -47,6 +56,28 @@ func _init(player_id: int, mask_in: SimCriteria.Mask, params: Dictionary = {}, f
 	fall_back_pct = int(params.get("fall_back_pct", fall_back_pct))
 	outcome_weight = float(params.get("outcome_weight", outcome_weight))
 	leader_margin = float(params.get("leader_margin", leader_margin))
+	by_template = params.get("squads", {}) as Dictionary
+
+
+## The four per-squad params for one battle squad: the defaults, with any
+## override the squad has (set by orders from by_template).
+func params_for(squad_id: int) -> Dictionary:
+	var out := {"run": run, "fall_back_pct": fall_back_pct,
+		"outcome_weight": outcome_weight, "leader_margin": leader_margin}
+	var over: Dictionary = squad_params.get(squad_id, {})
+	for k: String in SQUAD_KEYS:
+		if over.has(k):
+			out[k] = over[k]
+	return out
+
+
+## Bind each own squad to its template's overrides (by_template), so
+## params_for can answer for it.
+func _bind_squads(obs: Dictionary) -> void:
+	squad_params = {}
+	for q: Dictionary in obs["squads"]:
+		if int(q["player"]) == player and by_template.has(String(q.get("template", ""))):
+			squad_params[int(q["id"])] = by_template[String(q["template"])]
 
 
 func _value(q: Dictionary) -> float:
@@ -58,6 +89,7 @@ func _value(q: Dictionary) -> float:
 
 
 func orders(obs: Dictionary) -> Array:
+	_bind_squads(obs)
 	var now := _values(obs)
 	var cond := _conditions(obs, now)
 	var w := mask.weights(cond)
@@ -93,16 +125,17 @@ func orders(obs: Dictionary) -> Array:
 	mine.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["id"]) < int(b["id"]))
 	for q: Dictionary in mine:
 		var v := _value(q)
+		var sp := params_for(int(q["id"]))
 		var leader := leaders.has(int(q["id"]))
-		var safe := own >= enemy * leader_margin if not enemies.is_empty() else mine.size() == 1
+		var safe := own >= enemy * float(sp["leader_margin"]) if not enemies.is_empty() else mine.size() == 1
 		var scored := []
 		for z: Dictionary in zones:
 			if leader and not safe:
 				continue
 			var p := now.duplicate()
 			p["objective_control"] = 0.0 if open <= 0 else float(held + (0 if int(z["owner"]) == player else 1)) / open
-			var bonus := outcome_weight * 0.25 if held + 1 >= open else 0.0
-			scored.append([_gain(p, w, base_u, bonus, q, z, reach), {"squad": q["id"], "type": "attack_move", "x": z["x"], "y": z["y"], "run": run}])
+			var bonus := float(sp["outcome_weight"]) * 0.25 if held + 1 >= open else 0.0
+			scored.append([_gain(p, w, base_u, bonus, q, z, reach), {"squad": q["id"], "type": "attack_move", "x": z["x"], "y": z["y"], "run": bool(sp["run"])}])
 		for e: Dictionary in enemies:
 			var ev := _value(e)
 			if leader and not safe:
@@ -120,8 +153,8 @@ func orders(obs: Dictionary) -> Array:
 			var e2 := enemy - killed
 			p["force_ratio"] = 0.5 if o2 + e2 <= 0.0 else o2 / (o2 + e2)
 			p["value_efficiency"] = _efficiency(obs, killed, lost)
-			scored.append([_gain(p, w, base_u, 0.0, q, e, reach), {"squad": q["id"], "type": "attack_move", "x": e["x"], "y": e["y"], "run": run}])
-		var hurt := int(q.get("hp_max", 0)) > 0 and int(q.get("hp_lost", 0)) * 100 >= int(q["hp_max"]) * fall_back_pct
+			scored.append([_gain(p, w, base_u, 0.0, q, e, reach), {"squad": q["id"], "type": "attack_move", "x": e["x"], "y": e["y"], "run": bool(sp["run"])}])
+		var hurt := int(q.get("hp_max", 0)) > 0 and int(q.get("hp_lost", 0)) * 100 >= int(q["hp_max"]) * int(sp["fall_back_pct"])
 		if (hurt or (leader and not safe and not enemies.is_empty())) and String(q.get("order", "")) != "fall_back":
 			var near := enemy if leader else 0.0
 			if not leader:
@@ -132,7 +165,7 @@ func orders(obs: Dictionary) -> Array:
 				# Staying risks the squad (chance near / (v + near)); falling back keeps it.
 				var p := now.duplicate()
 				p["force_ratio"] = 0.5 if own - v + enemy <= 0.0 else (own - v) / (own - v + enemy)
-				var kept := (base_u - SimCriteria.utility(p, w) + (outcome_weight if leader else 0.0)) * near / (v + near)
+				var kept := (base_u - SimCriteria.utility(p, w) + (float(sp["outcome_weight"]) if leader else 0.0)) * near / (v + near)
 				scored.append([kept, {"squad": q["id"], "type": "fall_back"}])
 		_add_fuzz(scored)
 		var best: Array = [0.0, {"squad": q["id"], "type": "hold"}]
