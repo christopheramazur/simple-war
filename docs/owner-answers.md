@@ -61,3 +61,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Tighten tagger rules for harness/feature/ops boundaries and chat outcomes** (decision, P3)
 
 > keep tagging model as bonsai. have a haiku 5.5 high thinking session review the prompt and results to find an appropriate prompt update, which may include adding more examples. exclude probes, rewrite v2 tags.
+
+## 2026-12-01 22:09 AEST · sw-pcl · release
+**War room: take Reactions.forecast_all scratch turn off the main thread or reuse it (sw-kd5 follow-up)** (blocked, P3)
+
+> good suggestion, yes
