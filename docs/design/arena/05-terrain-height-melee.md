@@ -505,9 +505,9 @@ Put these in the ruleset (`data/packages/core/defs/` rulesets, read by `BattleRu
 
 Each gap has an ID for the build order (section 9).
 
-**G1. No runtime terrain invalidation for routes.** `battle_route.gd` has no method that clears `_cache`, `_goal_trees`, `_costs`, `_regions`, `_min_costs`, the flipped copies, or `_gates`. Required: `BattleRoute.invalidate(route_classes, cells)`, and a per-sector rebuild of `RouteGates` so a change does not rebuild the whole gate graph. Also a leg check on every use (R9.3). Until this exists, a battle must not change terrain.
+**G1 (closed by sw-l1su.5, except the per-sector gate rebuild). No runtime terrain invalidation for routes.** `battle_route.gd` has no method that clears `_cache`, `_goal_trees`, `_costs`, `_regions`, `_min_costs`, the flipped copies, or `_gates`. Required: `BattleRoute.invalidate(route_classes, cells)`, and a per-sector rebuild of `RouteGates` so a change does not rebuild the whole gate graph. Also a leg check on every use (R9.3). Until this exists, a battle must not change terrain.
 
-**G2. No overlay in battle state.** `BattleRules.terrain` is compiled once and is not in `BattleState`. The overlay has to be a new `BattleState` field, hashed (`state_hash`) and snapshotted (`_snapshot_extra`), with the effective grid derived from it. The GDD (02 section 2.14) says "changing terrain mid-battle would need those rebuilt; nothing does yet". This is the thing it means.
+**G2 (closed by sw-l1su.5). No overlay in battle state.** `BattleRules.terrain` is compiled once and is not in `BattleState`. The overlay has to be a new `BattleState` field, hashed (`state_hash`) and snapshotted (`_snapshot_extra`), with the effective grid derived from it. The GDD (02 section 2.14) says "changing terrain mid-battle would need those rebuilt; nothing does yet". This is the thing it means.
 
 **G3. No timing for "move" or "tunnel", and no "enter" or "leave" timing.** The `when` list (`data_schema.gd`, line 83) has no event for "unit stepped onto this cell". The burrow tunnel needs one ("when the unit moves into a new cell"). The effect language's `every` timing with an `on_feature` condition covers standing hazards, but not an entry hook.
 

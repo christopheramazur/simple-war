@@ -51,6 +51,18 @@ var ledger: Dictionary = {}
 ## only when non-empty, so a battle without registry pools hashes as before,
 ## and an older save restores it empty. Pools owns every write.
 var pool_store: Dictionary = {}
+## Runtime terrain overlay (sw-l1su.5, arena 05 R1.2-R1.5): cell index ->
+## [group, feature, under, hp, expire_tick]. One record per cell. The base
+## map (BattleRules.terrain as compiled) is never saved; the effective grid
+## is that map with these records applied, and is derived, not saved.
+var terrain_overlay: Dictionary = {}
+## Bumped by every terrain change (R1.5). Hashed and saved while nonzero, so a
+## battle that never changes terrain hashes as before.
+var terrain_epoch: int = 0
+## The terrain epoch at which every squad's route leg was last checked
+## against the terrain (movement pass). Legs are stale while it differs from
+## terrain_epoch. Hashed and saved with the epoch.
+var legs_epoch: int = 0
 ## Empty while running; set once the battle ends.
 var result: Dictionary = {}
 ## Hits queued this tick for HealthSystem (Health.STRIDE ints each). Filled by
@@ -90,6 +102,9 @@ const HIT_STRIDE: int = 4
 func _init(context_id: int, battle_rules: BattleRules, seed_value: int = 0) -> void:
 	super(context_id, &"battle", seed_value)
 	rules = battle_rules
+	# Shared with this state: a runtime terrain change copies the rules first
+	# (set_terrain), so no other holder sees it (sw-l1su.5).
+	rules.terrain_shared = true
 	units = BattleUnits.new()
 	squads = BattleSquads.new()
 	effects = BattleEffects.new()
@@ -177,6 +192,82 @@ func clone() -> BattleState:
 	return c
 
 
+## Effective terrain feature of a cell: its overlay record's feature, or the
+## base map's (sw-l1su.5).
+func effective_feature(cell: int) -> int:
+	if terrain_overlay.has(cell):
+		return int((terrain_overlay[cell] as Array)[1])
+	return rules.terrain[cell]
+
+
+## Places an overlay record on a cell (replacing any record there), bumps the
+## terrain epoch and updates the effective grid, the route caches of every
+## class whose costs change, and the line-of-sight field (rebuilt lazily, at
+## the first query after a batch of changes). Arena 05 R1.2, R1.4, R1.5.
+func set_terrain(cell: int, group: int, feature: int, under: int, hp: int = 0, expire_tick: int = -1) -> void:
+	var rec := [group, feature, under, hp, expire_tick]
+	if terrain_overlay.has(cell) and terrain_overlay[cell] == rec:
+		return
+	terrain_overlay[cell] = rec
+	_write_terrain(PackedInt64Array([cell]), PackedInt64Array([feature]))
+	terrain_epoch += 1
+
+
+## Removes the overlay record on a cell: the cell shows its base feature again
+## (its record's `under`). Bumps the epoch (sw-l1su.5).
+func clear_terrain(cell: int) -> void:
+	if not terrain_overlay.has(cell):
+		return
+	var under := int((terrain_overlay[cell] as Array)[2])
+	terrain_overlay.erase(cell)
+	_write_terrain(PackedInt64Array([cell]), PackedInt64Array([under]))
+	terrain_epoch += 1
+
+
+## Writes features into the effective grid. Writes only the cells that change.
+## A battle sharing its rules with another holder writes a private copy
+## (BattleRules.terrain_copy). Drops the route caches of the route classes whose
+## costs change, and the line-of-sight field and cache.
+func _write_terrain(cells: PackedInt64Array, features: PackedInt64Array) -> void:
+	var changed := PackedInt64Array()
+	for i in cells.size():
+		if rules.terrain[cells[i]] != features[i]:
+			changed.append(i)
+	if changed.is_empty():
+		return
+	var classes := PackedInt64Array()
+	for cls in rules.rt_cost.size():
+		var costs: PackedInt32Array = rules.rt_cost[cls]
+		for i in changed:
+			if costs[rules.terrain[cells[i]]] != costs[features[i]]:
+				classes.append(cls)
+				break
+	if rules.terrain_shared:
+		rules = rules.terrain_copy()
+	for i in changed:
+		rules.terrain[cells[i]] = features[i]
+	rules.routes.invalidate(classes)
+	rules.los_dist = PackedByteArray()
+	rules.los_cache = PackedInt64Array()
+
+
+## Brings the effective grid in line with a restored overlay: the cells of the
+## old overlay go back to their record's `under` unless the new overlay sets
+## them, and the new overlay's features are written. Cells the overlay never
+## touched (for example, painted directly by a test) are left alone.
+func _restore_terrain(old_overlay: Dictionary, new_overlay: Dictionary) -> void:
+	var cells := PackedInt64Array()
+	var feats := PackedInt64Array()
+	for c: int in old_overlay:
+		if not new_overlay.has(c):
+			cells.append(c)
+			feats.append(int((old_overlay[c] as Array)[2]))
+	for c: int in new_overlay:
+		cells.append(c)
+		feats.append(int((new_overlay[c] as Array)[1]))
+	_write_terrain(cells, feats)
+
+
 func _snapshot_extra(snap: Dictionary) -> void:
 	snap["battle"] = {
 		"turn": turn, "players": players.duplicate(),
@@ -191,6 +282,8 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		snap["battle"]["deploying"] = true
 	if not pool_store.is_empty():
 		snap["battle"]["pool_store"] = pool_store.duplicate(true)
+	if terrain_epoch > 0:
+		snap["battle"]["terrain"] = {"epoch": terrain_epoch, "legs": legs_epoch, "overlay": terrain_overlay.duplicate(true)}
 
 
 func _restore_extra(snap: Dictionary) -> void:
@@ -210,6 +303,12 @@ func _restore_extra(snap: Dictionary) -> void:
 	auto_off_rules = (b.get("auto_off_rules", {}) as Dictionary).duplicate(true)
 	reveals = (b.get("reveals", []) as Array).duplicate(true)
 	pool_store = (b.get("pool_store", {}) as Dictionary).duplicate(true)
+	var old_overlay := terrain_overlay
+	var terr: Dictionary = b.get("terrain", {})
+	terrain_epoch = int(terr.get("epoch", 0))
+	legs_epoch = int(terr.get("legs", 0))
+	terrain_overlay = (terr.get("overlay", {}) as Dictionary).duplicate(true)
+	_restore_terrain(old_overlay, terrain_overlay)
 	# Not hashed, but EffectSystem reads it on the next tick: a restore that
 	# lost it would skip returning maxima to base (sw-tho3.7).
 	fx_had_mods = bool(b.get("fx_had_mods", false))
@@ -246,5 +345,12 @@ func state_hash() -> PackedByteArray:
 		pkeys.sort()
 		for k: String in pkeys:
 			text += "PS%s=%s;" % [k, ",".join(Array(pool_store[k]).map(func(x: int) -> String: return str(x)))]
+	if terrain_epoch > 0:
+		text += "TE%d;LE%d;" % [terrain_epoch, legs_epoch]
+		var cells: Array = terrain_overlay.keys()
+		cells.sort()
+		for c: int in cells:
+			var rec: Array = terrain_overlay[c]
+			text += "T%d:%d:%d:%d:%d:%d;" % [c, rec[0], rec[1], rec[2], rec[3], rec[4]]
 	h.update(text.to_utf8_buffer())
 	return h.finish()

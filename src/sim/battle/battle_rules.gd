@@ -54,6 +54,11 @@ var width: int = 0
 var height: int = 0
 ## Feature index per 1x1 cell, row-major.
 var terrain: PackedByteArray = PackedByteArray()
+## sw-l1su.5: set when a BattleState holds these rules (or a copy of them), so
+## a battle must not write terrain in place: it writes terrain_copy() instead.
+## Only BattleState's runtime terrain overlay writes terrain; compiled maps
+## and tests that paint terrain directly are unaffected.
+var terrain_shared: bool = false
 ## Per cell: 0 = no facing, else 1 + index in DataSchema.FACINGS (O1Q11).
 var facing: PackedByteArray = PackedByteArray()
 
@@ -332,6 +337,26 @@ func forecast_copy() -> BattleRules:
 	return c
 
 
+## A copy that owns its terrain and derived terrain caches (sw-l1su.5): a
+## battle that changes its terrain at runtime writes the copy, so no other
+## state sharing the original rules sees the change. Routes and line of sight
+## start empty and rebuild on first use.
+func terrain_copy() -> BattleRules:
+	var c := BattleRules.new()
+	for p in get_property_list():
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			c.set(p.name, get(p.name))
+	# Explicit duplicate: a copied packed array can share its buffer with the
+	# original, and an indexed write through the copy would reach both.
+	c.terrain = terrain.duplicate()
+	c.routes = BattleRoute.new()
+	c.los_dist = PackedByteArray()
+	c.los_cache = PackedInt64Array()
+	c.preview_memo = {}
+	c.terrain_shared = false
+	return c
+
+
 func feature_count() -> int:
 	return feature_ids.size()
 
@@ -424,6 +449,9 @@ const LOS_DIST_MAX: int = 255
 ## its own cache (forecast_copy), since copies may run on a worker thread.
 var los_dist: PackedByteArray = PackedByteArray()
 var los_cache: PackedInt64Array = PackedInt64Array()
+## Field rebuilds made by los_ready (sw-l1su.5: a test checks the rebuild is once per
+## batch of terrain changes). Not state.
+var los_builds: int = 0
 
 
 ## Drops the derived line-of-sight data and rebuilds it from the terrain.
@@ -443,6 +471,7 @@ func los_ready() -> void:
 	if los_dist.size() == width * height:
 		return
 	los_dist = LineOfSights.distance_field(self)
+	los_builds += 1
 
 
 func los(ax: int, ay: int, bx: int, by: int) -> bool:

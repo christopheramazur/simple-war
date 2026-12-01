@@ -148,6 +148,32 @@ func warm(r: BattleRules) -> void:
 		_gates_of(r, cls, true)
 
 
+## Route replans a battle may spend per tick on squads whose legs a terrain
+## change has cut (sw-l1su.5, arena 05 R9.5). The same budget as the firing
+## position search.
+const REPLAN_BUDGET: int = 2
+
+
+## Drops the cached costs, regions, gate graphs and plans of the route
+## classes whose costs a terrain change altered (sw-l1su.5, G1). Plans and
+## goal searches are keyed by class in part and are cheap to rebuild, so
+## they are cleared whole when any class is dropped. A cache: answers after
+## the call equal a fresh planner's on the same terrain (test T16).
+func invalidate(route_classes: PackedInt64Array) -> void:
+	if route_classes.is_empty():
+		return
+	for cls in route_classes:
+		_costs.erase(cls)
+		_regions.erase(cls)
+		_min_costs.erase(cls)
+		_costs_flipped.erase(cls)
+		_regions_flipped.erase(cls)
+		_gates.erase(cls * 2)
+		_gates.erase(cls * 2 + 1)
+	_cache.clear()
+	_goal_trees.clear()
+
+
 ## A copy that starts from this cache's answers (they depend only on the
 ## rules and cells, so a copy answers the same) but writes its own: for a
 ## re-simulation on the caller's thread (BattleCursor). Gate graphs are

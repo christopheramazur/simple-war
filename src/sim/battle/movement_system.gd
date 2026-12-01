@@ -67,6 +67,10 @@ func _plan_routes(state: BattleState, leads: Dictionary = {}) -> void:
 	# A lead is the lowest row of its cluster, so it is planned first.
 	var on_point := {}
 	var planned := {}
+	# Terrain changed since the last full leg check (sw-l1su.5): see below.
+	var stale := state.terrain_epoch != state.legs_epoch
+	var budget := BattleRoute.REPLAN_BUDGET
+	var deferred := false
 	for row in sq.count():
 		if not sq.is_active(row) or sq.alive[row] == 0:
 			continue
@@ -106,6 +110,16 @@ func _plan_routes(state: BattleState, leads: Dictionary = {}) -> void:
 				# (a fresh plan each tick, uncached) cost ~1 ms/tick at 200
 				# units (sw-txnj.5).
 				plan = route[row] == 1 or drift > (CHASE_STEP if chasing else ARRIVE)
+		# Terrain changed since the legs were last checked (sw-l1su.5, arena 05
+		# R9.3): a leg the new terrain cuts is planned again, within the
+		# per-tick replan budget. A row past the budget keeps its leg for now
+		# and the pass is not finished, so the next tick checks it again.
+		if not plan and stale and not r.routes.straight_clear(r, r.sq_route_class[sq.tmpl[row]], sq.ax[row], sq.ay[row], wx[row], wy[row]):
+			if budget > 0:
+				budget -= 1
+				plan = true
+			else:
+				deferred = true
 		# A cluster member re-plans when its lead does (onto its last leg).
 		plan = plan or fresh
 		if not plan:
@@ -126,6 +140,8 @@ func _plan_routes(state: BattleState, leads: Dictionary = {}) -> void:
 		route[row] = 2 if leg[2] == 1 else 1
 		rx[row] = dest[0]
 		ry[row] = dest[1]
+	if stale and not deferred:
+		state.legs_epoch = state.terrain_epoch
 	sq.put_column(&"route", route)
 	sq.put_column(&"wx", wx)
 	sq.put_column(&"wy", wy)
