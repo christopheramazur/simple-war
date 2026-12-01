@@ -67,6 +67,7 @@ data                  (immutable template tables from packages)
 ## 4.5 Client/server split (R3Q11)
 - **Always split:** the client and server are separate even in single-player. A client only receives and simulates what its server tells it.
 - **Every peer runs a server:** each one defers to an authoritative host, and the host can change during a game.
+- **Single machine today (sw-i2ug):** the war room holds a `GameClient` (`src/api/game_client.gd`), made by its `MatchDriver` for one player, and never the `OverworldSession`. The client exposes the fog-filtered views (`observe`, `observe_battle`, `inspect_*`, `playback`, ...), the commands with the player filled in, the public clock and outcome, the player's own commanders and convoys, site names, the battles the player can see and their public rules. It returns plain data or static rules, never `OverworldState`, `BattleState` or `OverworldBattle`. `MatchDriver` is the server side (AI seats, ending turns, saves, the match log). `tests/presentation/test_client_boundary.gd` fails if presentation code outside `mocks/` names the session's state or battles. There is no transport yet; one would replace `GameClient`'s body, not its callers.
 
 ## 4.6 Networking (R6Q20, R6Q21, R6Q22, R8Q8)
 - **Lockstep:** plain per-turn lockstep. Local prediction is used only for UI previews and forecasts. There is no rollback; it is unnecessary with 60 s WeGo turns.
