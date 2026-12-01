@@ -25,6 +25,7 @@ static func check(state: BattleState, player: int, commands: Array) -> Dictionar
 	var kept := []
 	var switches := 0
 	var forfeits := 0
+	var sent := {}
 	for i in commands.size():
 		var c: Variant = commands[i]
 		var err := ""
@@ -41,8 +42,13 @@ static func check(state: BattleState, player: int, commands: Array) -> Dictionar
 						forfeits += 1
 				TYPE_SWITCH:
 					err = BattleSwitch.refusal(state, player, c, switches)
+					if err.is_empty() and sent.has(int((c as Dictionary)["in"])):
+						err = BattleSwitch.ERR_SENT
 					if err.is_empty():
-						switches += 1
+						sent[int((c as Dictionary)["in"])] = true
+						# A forced switch (a faint-emptied slot) is free of the per-turn limit.
+						if not BattleSwitch.is_forced_command(state, player, c):
+							switches += 1
 				_:
 					err = "unknown handler command '%s'" % str((c as Dictionary).get("type", ""))
 		if err.is_empty():

@@ -29,6 +29,9 @@ var switch_lock_turns: int = 1
 var switch_deploy_ticks: int = 30
 var switch_landing_ticks: int = 20
 var switch_landing_pct: int = 125
+## The forced-switch timer (arena 01 §2.8 rule 5): the Planning cap for a side
+## with a faint-emptied slot. The format's forced_timer_s.
+var forced_ms: int = 30000
 ## The format's sides (sw-l1su.11; 01 §2.2, §2.3): how many creatures stand on
 ## the field, how many enter, whether the preview lets a handler pick, the
 ## preview timer and the side-1 stands ([x, y] fixed cell centres, by slot - 1;
@@ -656,6 +659,7 @@ func _compile_format(t: TemplateTable, sc: Dictionary) -> void:
 	switch_deploy_ticks = int(sw.get("deploy_ticks", 0))
 	switch_landing_ticks = int(sw.get("landing_ticks", 0))
 	switch_landing_pct = int(sw.get("landing_damage_pct", 100))
+	forced_ms = int(sw.get("forced_timer_s", 30)) * 1000
 	var fv := t.values_of(fid)
 	format_brought = int(fv.get("brought", 0))
 	format_roster = int(fv.get("roster", 0))

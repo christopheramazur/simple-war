@@ -18,6 +18,10 @@ extends RefCounted
 ## "no fielded creature in slot N", "locked: switched in last turn",
 ## "landing", "a second switch in one turn is refused", and
 ## "switching is not allowed in this format".
+##
+## A forced switch (sw-l1su.12; arena 01 §2.8) fills a slot a faint emptied.
+## It recalls nothing, so it has no recall lock or landing check, and it does
+## not count against the per-turn limit.
 
 const ERR_NOT_ALLOWED := "switching is not allowed in this format"
 const ERR_SECOND := "a second switch in one turn is refused"
@@ -28,21 +32,24 @@ const ERR_ON_FIELD := "already on field"
 const ERR_NOT_ROSTER := "not in roster"
 const ERR_LOCKED := "locked: switched in last turn"
 const ERR_LANDING := "landing"
+const ERR_SENT := "already sent in this turn"
 
 
 ## The reason the switch `c` is refused now, or "" if it is accepted.
-## `switches` counts the switch commands this handler already gave this turn.
+## `switches` counts the voluntary switch commands this handler already gave
+## this turn (forced ones are not counted).
 static func refusal(state: BattleState, player: int, c: Dictionary, switches: int) -> String:
 	var r := state.rules
 	var sq := state.squads
 	if r.switch_per_turn < 1:
 		return ERR_NOT_ALLOWED
-	if switches >= r.switch_per_turn:
-		return ERR_SECOND
 	var slot: Variant = c.get("slot", null)
 	var into: Variant = c.get("in", null)
 	if typeof(slot) != TYPE_INT or typeof(into) != TYPE_INT:
 		return ERR_BAD_TYPES
+	var forced := is_forced_slot(state, player, int(slot))
+	if not forced and switches >= r.switch_per_turn:
+		return ERR_SECOND
 	if not has_bench(state, player):
 		return ERR_NO_BENCH
 	var in_row := sq.row_of(int(into))
@@ -57,6 +64,8 @@ static func refusal(state: BattleState, player: int, c: Dictionary, switches: in
 		return ERR_ON_FIELD
 	else:
 		return ERR_NOT_ROSTER
+	if forced:
+		return ""
 	var out_row := fielded_row(state, player, int(slot))
 	if out_row < 0:
 		return "no fielded creature in slot %d" % int(slot)
@@ -70,7 +79,8 @@ static func refusal(state: BattleState, player: int, c: Dictionary, switches: in
 ## Executes an accepted switch at Reveal: the slot's creature is recalled to
 ## the bench (keeping its HP and pools, its readying lost), the benched one
 ## takes the slot and lands. Both creatures' orders are held, and the
-## outgoing creature's order is logged as void when it had one.
+## outgoing creature's order is logged as void when it had one. A forced
+## switch has no outgoing creature (the slot is empty), so nothing is recalled.
 static func execute(state: BattleState, player: int, c: Dictionary) -> void:
 	var r := state.rules
 	var sq := state.squads
@@ -78,23 +88,75 @@ static func execute(state: BattleState, player: int, c: Dictionary) -> void:
 	var out_row := fielded_row(state, player, slot)
 	var in_id := int(c["in"])
 	var in_row := sq.row_of(in_id)
-	var out_id := sq.id_at(out_row)
+	var out_id := -1
 	var t := state.tick
 	var turn := state.turn + 1
-	if sq.order[out_row] != BattleSquads.Order.HOLD:
-		state.events.push(&"orders_void", {"squad": out_id, "reason": "switching"}, t)
-	_hold(state, out_row)
+	if out_row >= 0:
+		out_id = sq.id_at(out_row)
+		if sq.order[out_row] != BattleSquads.Order.HOLD:
+			state.events.push(&"orders_void", {"squad": out_id, "reason": "switching"}, t)
+		_hold(state, out_row)
+		sq.set_value(out_id, &"slot", BattleSquads.BENCH)
+		sq.set_value(out_id, &"engaged", -1)
+		sq.set_value(out_id, &"reaction", -1)
+		sq.set_value(out_id, &"reaction_trigger", -1)
 	_hold(state, in_row)
-	sq.set_value(out_id, &"slot", BattleSquads.BENCH)
-	sq.set_value(out_id, &"engaged", -1)
-	sq.set_value(out_id, &"reaction", -1)
-	sq.set_value(out_id, &"reaction_trigger", -1)
 	sq.set_value(in_id, &"slot", slot)
 	sq.set_value(in_id, &"bonus_tick", t + r.switch_deploy_ticks)
 	sq.set_value(in_id, &"act_tick", t + r.switch_deploy_ticks + r.switch_landing_ticks)
 	sq.set_value(in_id, &"switched_turn", turn)
 	state.events.push(&"switch", {"player": player, "slot": slot, "out": out_id, "in": in_id,
-		"turn": turn, "can_act_tick": sq.act_tick[in_row]}, t)
+		"turn": turn, "can_act_tick": sq.act_tick[in_row], "forced": out_row < 0}, t)
+
+
+## Whether the switch command `c` of `player` is a forced one (its slot is empty
+## after a faint, see is_forced_slot). `c["slot"]` must be an int.
+static func is_forced_command(state: BattleState, player: int, c: Dictionary) -> bool:
+	return is_forced_slot(state, player, int(c["slot"]))
+
+
+## Whether field slot `slot` of `player` is empty because a creature there
+## fainted, with a bench to send in (arena 01 §2.8). Only formats that switch
+## have forced slots; a slot with no format is never forced.
+static func is_forced_slot(state: BattleState, player: int, slot: int) -> bool:
+	var r := state.rules
+	return r.switch_per_turn >= 1 and slot >= 1 and slot <= r.format_active \
+		and fielded_row(state, player, slot) < 0 and has_bench(state, player)
+
+
+## The forced slots of `player` in slot order: the prompt at the next Planning
+## (arena 01 §2.8 rules 3 and 8). [] when there are none.
+static func forced_slots(state: BattleState, player: int) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	for slot in range(1, state.rules.format_active + 1):
+		if is_forced_slot(state, player, slot):
+			out.append(slot)
+	return out
+
+
+## The timeout default (arena 01 §2.8 rule 6, G11): for each forced slot that
+## `held` (the player's commands this turn) does not fill, the first living
+## bench creature in roster order that neither `held` nor an earlier default
+## sends in. Returns switch commands flagged "default": true; [] when none.
+static func forced_defaults(state: BattleState, player: int, held: Array) -> Array:
+	var sq := state.squads
+	var used := {}
+	var filled := {}
+	for c: Variant in held:
+		if typeof(c) == TYPE_DICTIONARY and str((c as Dictionary).get("type", "")) == "switch":
+			used[int(c["in"])] = true
+			filled[int(c["slot"])] = true
+	var out := []
+	for slot: int in forced_slots(state, player):
+		if filled.has(slot):
+			continue
+		for row in sq.count():
+			var sid := sq.id_at(row)
+			if sq.player[row] == player and sq.is_bench(row) and not used.has(sid):
+				used[sid] = true
+				out.append({"type": "switch", "slot": slot, "in": sid, "default": true})
+				break
+	return out
 
 
 ## The squad row of `player`'s creature fielded in `slot`, or -1.

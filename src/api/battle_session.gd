@@ -333,8 +333,11 @@ func submit_reaction(player: int, squad: int, reaction: String, trigger: int) ->
 
 func _on_phase(phase: PulseClock.Phase, _turn: int) -> void:
 	match phase:
+		PulseClock.Phase.PLANNING:
+			_cap_forced_planning()
 		PulseClock.Phase.REVEAL:
 			_forecasts.clear()
+			_fill_forced_defaults()
 			_reveal_handler()
 			BattleDeploy.reveal(state, _deploys)
 			_deploys.clear()
@@ -378,6 +381,32 @@ func _pump() -> void:
 		clock.execute_finished()
 
 
+## A side with a forced switch pending (arena 01 §2.8 rule 5) has its Planning
+## capped at the format's forced timer: a per-phase timer override (G11).
+func _cap_forced_planning() -> void:
+	for p: int in state.players:
+		if not BattleSwitch.forced_slots(state, p).is_empty():
+			clock.set_planning_cap(p, state.rules.forced_ms)
+
+
+## Planning has ended: each forced slot a handler left empty (no choice in
+## time, or readied without one) gets the roster-order default (arena 01 §2.8
+## rule 6). The default is held with the turn's commands and logged as
+## "forced_default"; a replay skips it and derives it again, as it does for
+## preview_default. A forfeiting handler gets none.
+func _fill_forced_defaults() -> void:
+	var quitting := HandlerCommands.forfeiting(_handler)
+	for p: int in state.players:
+		if quitting.has(p):
+			continue
+		var held: Array = _handler.get(p, [])
+		var defaults := BattleSwitch.forced_defaults(state, p, held)
+		if defaults.is_empty():
+			continue
+		_handler[p] = held + defaults
+		_log(p, "forced_default", defaults)
+
+
 ## Reveal: the turn's handler commands become public (events, visible to both
 ## sides). A forfeit is accepted; a switch is "executed" when it runs after the
 ## orders (_reveal_switches), or dropped when the same handler forfeits (the
@@ -389,7 +418,10 @@ func _reveal_handler() -> void:
 			var status := "accepted"
 			if c["type"] == HandlerCommands.TYPE_SWITCH:
 				status = "dropped" if quitting.has(p) else "executed"
-			state.events.push(&"handler_command", {"player": p, "type": c["type"], "status": status}, state.tick)
+			var data := {"player": p, "type": c["type"], "status": status}
+			if c.get("default", false):
+				data["default"] = true  # the forced-switch timeout default (sw-l1su.12)
+			state.events.push(&"handler_command", data, state.tick)
 
 
 ## Reveal, after the orders: the turn's switches are executed (BattleSwitch),
