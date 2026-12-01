@@ -62,6 +62,8 @@ class Volley extends RefCounted:
 	## splash reaches, itself first}. Hits apply after fire, so the set of
 	## living targets is fixed for the volley.
 	var near: Dictionary = {}
+	## Expected damage memo of this tick's volley (see _expected_memo).
+	var ex: Dictionary = {}
 	## Prowess: the squad's focus quality (fixed, 0-ONE) and coordination
 	## (fixed percent), and whether the unit being resolved (view) sees the
 	## squad's queued hits.
@@ -148,9 +150,9 @@ static func pick(state: BattleState, urow: int, targets: PackedInt64Array, w: in
 	var reach := _reach(state, volley, targets, r.md_aoe[m])
 	if volley != null and volley.plan.has(urow) and volley.sees:
 		var pv: int = volley.plan[urow]
-		if reach.has(pv) and _area_score(state, reach[pv], dmg, r.wp_type[w], pending) > 0:
+		if reach.has(pv) and _area_score(state, reach[pv], dmg, r.wp_type[w], pending, _ex(volley)) > 0:
 			return pv
-	var best := _best_area(state, urow, targets, w, m, dmg, pending, reach)
+	var best := _best_area(state, urow, targets, w, m, dmg, pending, reach, _ex(volley))
 	return best if best >= 0 else nearest(state, urow, targets, w, m, pending)
 
 
@@ -280,7 +282,7 @@ static func _prowess(state: BattleState, urow: int, targets: PackedInt64Array, w
 				reach = _reach(state, volley, targets, r.md_aoe[m])
 		var key := 0
 		if area:
-			var score := _area_score(state, reach[t], dmg, dtype, pending)
+			var score := _area_score(state, reach[t], dmg, dtype, pending, _ex(volley))
 			if score <= 0:
 				skipped.append(t)
 				continue
@@ -330,7 +332,7 @@ static func _in_range(r: BattleRules, w: int, d: int) -> bool:
 ## victim in reach does useful damage. The splash set is the one
 ## CombatSystem._fire_squad queues: every living target within the radius of
 ## the victim, the victim included.
-static func _best_area(state: BattleState, urow: int, targets: PackedInt64Array, w: int, m: int, dmg: int, pending: Dictionary, reach: Dictionary) -> int:
+static func _best_area(state: BattleState, urow: int, targets: PackedInt64Array, w: int, m: int, dmg: int, pending: Dictionary, reach: Dictionary, ex: Dictionary) -> int:
 	var u := state.units
 	var dtype := state.rules.wp_type[w]
 	var best := -1
@@ -342,11 +344,12 @@ static func _best_area(state: BattleState, urow: int, targets: PackedInt64Array,
 		var d := Fixed.distance(u.x[urow], u.y[urow], u.x[v], u.y[v])
 		if not _in_range(state.rules, w, d):
 			continue
-		var score := _area_score(state, reach[v], dmg, dtype, pending)
-		if score <= 0:
+		var score := _area_score(state, reach[v], dmg, dtype, pending, ex)
+		if score <= 0 or (best >= 0 and score < best_score):
 			continue
+		# The unit ID only matters on a tie with the best so far (lowest wins).
 		var id := u.id_at(v)
-		if best >= 0 and (score < best_score or (score == best_score and id >= best_id)):
+		if best >= 0 and score == best_score and id >= best_id:
 			continue
 		if CombatSystem.shot_gate(state, urow, v, w, m, d) != CombatSystem.GATE_OK:
 			continue
@@ -359,7 +362,7 @@ static func _best_area(state: BattleState, urow: int, targets: PackedInt64Array,
 ## (kills << _KILL_SHIFT) + useful damage of one hit on victim v: kills are
 ## the units in the radius the hit finishes, useful damage its expected
 ## damage on each uncovered unit, up to that unit's remaining HP.
-static func _area_score(state: BattleState, splash: PackedInt64Array, dmg: int, dtype: int, pending: Dictionary) -> int:
+static func _area_score(state: BattleState, splash: PackedInt64Array, dmg: int, dtype: int, pending: Dictionary, ex: Dictionary) -> int:
 	var u := state.units
 	var kills := 0
 	var useful := 0
@@ -367,7 +370,7 @@ static func _area_score(state: BattleState, splash: PackedInt64Array, dmg: int, 
 		var rem := u.hp[o] - int(pending.get(o, 0))
 		if rem <= 0:
 			continue
-		var e := _expected(state, o, dmg, dtype)
+		var e := _expected_memo(state, ex, o, dmg, dtype)
 		useful += mini(e, rem)
 		if e >= rem:
 			kills += 1
@@ -375,9 +378,9 @@ static func _area_score(state: BattleState, splash: PackedInt64Array, dmg: int, 
 
 
 ## Adds (sign 1) or removes (sign -1) one hit's splash on victim v in `planned`.
-static func _splash(state: BattleState, splash: PackedInt64Array, dmg: int, dtype: int, planned: Dictionary, sign: int) -> void:
+static func _splash(state: BattleState, splash: PackedInt64Array, dmg: int, dtype: int, planned: Dictionary, sign: int, ex: Dictionary) -> void:
 	for o in splash:
-		planned[o] = int(planned.get(o, 0)) + sign * _expected(state, o, dmg, dtype)
+		planned[o] = int(planned.get(o, 0)) + sign * _expected_memo(state, ex, o, dmg, dtype)
 
 
 ## Each living target's splash set for one radius (see Volley.near), built
@@ -392,7 +395,7 @@ static func _reach(state: BattleState, volley: Volley, targets: PackedInt64Array
 			continue
 		var set := PackedInt64Array([v])
 		for o in targets:
-			if o != v and u.hp[o] > 0 and Fixed.distance(u.x[v], u.y[v], u.x[o], u.y[o]) <= radius:
+			if o != v and u.hp[o] > 0 and _within(u.x[o] - u.x[v], u.y[o] - u.y[v], radius):
 				set.append(o)
 		out[v] = set
 	if volley != null:
@@ -424,15 +427,16 @@ static func _plan_area(state: BattleState, row: int, targets: PackedInt64Array, 
 	var n := shooters.size()
 	if n < 2:
 		return
+	var ex := volley.ex
 	var dmgs := PackedInt64Array()
 	var choice := PackedInt64Array()
 	var planned := {}
 	for i in n:
 		dmgs.append(hit_damage(state, shooters[i], ms[i]))
 		var reach := _reach(state, volley, targets, r.md_aoe[ms[i]])
-		choice.append(_best_area(state, shooters[i], targets, ws[i], ms[i], dmgs[i], planned, reach))
+		choice.append(_best_area(state, shooters[i], targets, ws[i], ms[i], dmgs[i], planned, reach, ex))
 		if choice[i] >= 0:
-			_splash(state, reach[choice[i]], dmgs[i], r.wp_type[ws[i]], planned, 1)
+			_splash(state, reach[choice[i]], dmgs[i], r.wp_type[ws[i]], planned, 1, ex)
 	for _pass in PLAN_PASSES:
 		var changed := false
 		for i in n:
@@ -440,13 +444,13 @@ static func _plan_area(state: BattleState, row: int, targets: PackedInt64Array, 
 				continue
 			var reach := _reach(state, volley, targets, r.md_aoe[ms[i]])
 			var dtype := r.wp_type[ws[i]]
-			_splash(state, reach[choice[i]], dmgs[i], dtype, planned, -1)
-			var alt := _best_area(state, shooters[i], targets, ws[i], ms[i], dmgs[i], planned, reach)
-			if alt >= 0 and alt != choice[i] and _area_score(state, reach[alt], dmgs[i], dtype, planned) \
-					> _area_score(state, reach[choice[i]], dmgs[i], dtype, planned):
+			_splash(state, reach[choice[i]], dmgs[i], dtype, planned, -1, ex)
+			var alt := _best_area(state, shooters[i], targets, ws[i], ms[i], dmgs[i], planned, reach, ex)
+			if alt >= 0 and alt != choice[i] and _area_score(state, reach[alt], dmgs[i], dtype, planned, ex) \
+					> _area_score(state, reach[choice[i]], dmgs[i], dtype, planned, ex):
 				choice[i] = alt
 				changed = true
-			_splash(state, reach[choice[i]], dmgs[i], dtype, planned, 1)
+			_splash(state, reach[choice[i]], dmgs[i], dtype, planned, 1, ex)
 		if not changed:
 			break
 	for i in n:
@@ -461,6 +465,29 @@ static func _has_area(r: BattleRules, w: int) -> bool:
 		if r.md_aoe[m] > 0:
 			return true
 	return false
+
+
+## The expected damage of one hit on t, through the volley's memo `ex` (key:
+## damage, type and unit row, packed as DamagePipeline.preview packs them).
+static func _expected_memo(state: BattleState, ex: Dictionary, t: int, dmg: int, dtype: int) -> int:
+	var key := (dmg << 24) | (dtype << 16) | t
+	var e: Variant = ex.get(key)
+	if e == null:
+		e = _expected(state, t, dmg, dtype)
+		ex[key] = e
+	return e
+
+
+## The volley's memo, or a throwaway one for a call outside a volley.
+static func _ex(volley: Volley) -> Dictionary:
+	return volley.ex if volley != null else {}
+
+
+## Whether (x, y) is within r (r >= 0) of the origin, without the root:
+## Fixed.length is isqrt_round(x*x + y*y), which is <= r exactly when the
+## squared sum is <= r*r + r.
+static func _within(x: int, y: int, r: int) -> bool:
+	return x * x + y * y <= r * r + r
 
 
 ## Expected effective damage of one hit on unit row t (DamagePipeline.preview,
