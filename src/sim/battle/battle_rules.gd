@@ -20,6 +20,15 @@ var damage_types: Array[String] = []
 ## Stat id of each type's resistance, parallel to damage_types.
 var resist_stats: Array[StringName] = []
 var fx: EffectRules
+## Arena switching (sw-l1su.10; arena 01 §2.6, §2.7, §2.11): the scenario's
+## format `switch` block (`format`), or the 01 §2.11 defaults when a scenario
+## names no format. Core battles never switch, so their values are unread.
+var format_id: String = ""
+var switch_per_turn: int = 1
+var switch_lock_turns: int = 1
+var switch_deploy_ticks: int = 30
+var switch_landing_ticks: int = 20
+var switch_landing_pct: int = 125
 
 static var _registries: Dictionary = {}  # damage types joined -> StatRegistry
 var scenario_id: String
@@ -569,6 +578,7 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 		return
 	var sc := t.values_of(scenario)
 	_compile_ruleset(t.values_of(sc["ruleset"]))
+	_compile_format(t, sc)
 	var by_kind := {}
 	for tid in t.ids():
 		if t.is_abstract(tid):
@@ -607,6 +617,25 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 	BattleScenarios.compile(self, t, sc)
 	triggers = TriggerRules.compile(t, PackedStringArray(sc.get("triggers", [])), "battle", zone_ids)
 	errors.append_array(triggers.errors)
+
+
+## The scenario's format (sw-l1su.10): its switch block, read by BattleSwitch.
+## A scenario with no `format` keeps the 01 §2.11 defaults above.
+func _compile_format(t: TemplateTable, sc: Dictionary) -> void:
+	var fid := str(sc.get("format", ""))
+	if fid.is_empty():
+		return
+	if not t.has(fid) or t.kind_of(fid) != "battle_format":
+		errors.append("scenario format '%s' is not a battle format" % fid)
+		return
+	format_id = fid
+	var sw: Dictionary = t.values_of(fid).get("switch", {})
+	# A format with no switch block allows no switching.
+	switch_per_turn = int(sw.get("per_turn", 0))
+	switch_lock_turns = int(sw.get("recall_lock_turns", 0))
+	switch_deploy_ticks = int(sw.get("deploy_ticks", 0))
+	switch_landing_ticks = int(sw.get("landing_ticks", 0))
+	switch_landing_pct = int(sw.get("landing_damage_pct", 100))
 
 
 ## The pool registry (sw-l1su.3): SIMPL first, then the pool templates. Only

@@ -34,11 +34,12 @@ func run(ctx: SimContext) -> void:
 	var state := ctx as BattleState
 	var sq := state.squads
 	for row in sq.count():
-		_engage(state, row)
+		if not BattleSwitch.landing(state, row):
+			_engage(state, row)
 	_tick_timers(state)
 	for row in sq.count():
 		var target := sq.engaged[row]
-		if target < 0:
+		if target < 0 or BattleSwitch.landing(state, row):  # a landing creature cannot act (sw-l1su.10)
 			continue
 		var trow := sq.row_of(target)
 		if trow < 0 or not sq.is_active(trow):
@@ -285,6 +286,7 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 func _queue(state: BattleState, urow: int, row: int, trow: int, victim: int, dmg: int, dtype: int, pending: Dictionary) -> void:
 	var u := state.units
 	var sq := state.squads
+	dmg = BattleSwitch.landed_damage(state, trow, dmg)  # a landing target takes more (sw-l1su.10)
 	Health.queue(state, u.id_at(urow), sq.id_at(row), u.id_at(victim), sq.id_at(trow), dmg, dtype)
 	# Shooters see expected effective damage (GDD 02 §2.6 Remaining HP): the
 	# hit through the victim's defences, without evasion and block.

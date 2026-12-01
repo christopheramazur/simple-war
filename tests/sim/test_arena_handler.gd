@@ -164,7 +164,7 @@ func test_a_switch_is_held_as_pending_until_it_is_executed() -> void:
 	assert_false(s.is_over(), "a switch alone does not end the battle")
 	var statuses := _events(s, &"handler_command")
 	assert_eq(statuses.size(), 1)
-	assert_eq(statuses[0]["status"], "pending", "pending execution (sw-l1su.10)")
+	assert_eq(statuses[0]["status"], "executed", "a switch is executed at Reveal (sw-l1su.10)")
 
 
 # --- refusals and validation --------------------------------------------

@@ -908,6 +908,9 @@ const KINDS: Dictionary = {
 		"width": {"type": "int", "min": 1},
 		"height": {"type": "int", "min": 1},
 		"ticks_per_turn": {"type": "int", "required": true, "min": 1},
+		## Creature Arena (sw-l1su.10): the battle_format whose switch block
+		## the battle uses (BattleRules._compile_format). Optional.
+		"format": {"type": "ref:battle_format"},
 		## open (default): sides place their squads in their areas during
 		## turn-1 Planning (BattleDeploy); fixed: no deployment step.
 		"deployment": {"type": "string", "enum": ["open", "fixed"]},

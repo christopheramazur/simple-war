@@ -4,7 +4,7 @@ extends SoaTable
 ## Squads stay in the table after destruction (destroyed = 1) so IDs held by
 ## events, orders and scores stay meaningful for the whole battle.
 ## Files that write its columns (linted by tests/sim/test_column_writers.gd):
-## Writers: battle_deploy.gd, battle_orders.gd, centroids.gd, combat_system.gd, firing_positions.gd, health_system.gd, intent_forecast.gd, movement_system.gd, pools.gd, reactions.gd, turn_resolution.gd, vision_system.gd
+## Writers: battle_deploy.gd, battle_orders.gd, battle_switch.gd, centroids.gd, combat_system.gd, firing_positions.gd, health_system.gd, intent_forecast.gd, movement_system.gd, pools.gd, reactions.gd, turn_resolution.gd, vision_system.gd
 
 enum Order { HOLD, MOVE, ATTACK_MOVE, ATTACK, FALL_BACK, WITHDRAW }
 ## Squad slot value for a bench creature (see `slot`).
@@ -87,6 +87,12 @@ var c_legend := PackedInt64Array()
 ## squad, fights as before), BENCH = on the bench (alive, keeps its HP, not on
 ## the field), 1 and up = the field slot it fills. Hashed only when set.
 var slot := PackedInt64Array()
+## Arena switching (sw-l1su.10, BattleSwitch): the first tick the creature may
+## act (-1 none, it may act), the first tick its landing damage bonus applies
+## (-1 none), and the turn it was switched in (-1 never). Hashed only once set.
+var act_tick := PackedInt64Array()
+var bonus_tick := PackedInt64Array()
+var switched_turn := PackedInt64Array()
 
 
 func _init() -> void:
@@ -100,6 +106,8 @@ func _init() -> void:
 	for c: StringName in [&"target", &"engaged", &"fired_tick", &"reaction", &"reaction_trigger", &"fp_lack", &"cluster", &"fire_policy"]:
 		declare(c, -1)
 	declare_sparse(&"slot", -1)
+	for c: StringName in [&"act_tick", &"bonus_tick", &"switched_turn"]:
+		declare_sparse(c, -1)
 
 
 func is_active(row: int) -> bool:

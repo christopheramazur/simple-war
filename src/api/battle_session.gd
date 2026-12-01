@@ -266,6 +266,7 @@ func _on_phase(phase: PulseClock.Phase, _turn: int) -> void:
 			for p in state.players:
 				BattleOrders.apply(state, p, _orders.get(p, []))
 			_orders.clear()
+			_reveal_switches()
 		PulseClock.Phase.REACTION:
 			var fc: Dictionary
 			if sim.tick_hook.is_valid():
@@ -301,17 +302,30 @@ func _pump() -> void:
 
 
 ## Reveal: the turn's handler commands become public (events, visible to both
-## sides). A forfeit is accepted; a switch is held for sw-l1su.10 to execute
-## (status "pending") or dropped when the same handler forfeits (the forfeit
-## overrides a same-turn switch; arena 01 §7.2 B5).
+## sides). A forfeit is accepted; a switch is "executed" when it runs after the
+## orders (_reveal_switches), or dropped when the same handler forfeits (the
+## forfeit overrides a same-turn switch; arena 01 §7.2 B5).
 func _reveal_handler() -> void:
 	var quitting := HandlerCommands.forfeiting(_handler)
 	for p: int in _sorted_players():
 		for c: Dictionary in _handler[p]:
 			var status := "accepted"
 			if c["type"] == HandlerCommands.TYPE_SWITCH:
-				status = "dropped" if quitting.has(p) else "pending"
+				status = "dropped" if quitting.has(p) else "executed"
 			state.events.push(&"handler_command", {"player": p, "type": c["type"], "status": status}, state.tick)
+
+
+## Reveal, after the orders: the turn's switches are executed (BattleSwitch),
+## unless the same handler forfeits. A switch is checked again here, so a
+## refused one never changes the state (sw-l1su.10).
+func _reveal_switches() -> void:
+	var quitting := HandlerCommands.forfeiting(_handler)
+	for p: int in _sorted_players():
+		if quitting.has(p):
+			continue
+		for c: Dictionary in _handler[p]:
+			if c["type"] == HandlerCommands.TYPE_SWITCH and BattleSwitch.refusal(state, p, c, 0).is_empty():
+				BattleSwitch.execute(state, p, c)
 
 
 ## The end of Execute: a forfeit that is still standing ends the battle with
