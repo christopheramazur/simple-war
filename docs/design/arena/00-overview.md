@@ -1,0 +1,60 @@
+# Creature Arena: overview, settled defaults and merged build order
+
+- **Epic:** sw-l1su.
+- **Brief and legal line:** `BRIEF.md`.
+- **Design write-ups** (Haiku 5.5 delegates, 2026-12-01; about 53,000 words in total). Each one maps its topic onto the engine, names the gaps with file references, and sets out workshop tests and a build order.
+
+| File | Topic |
+|---|---|
+| `01-formats-and-roster.md` | Formats, the roster, recalling and deploying, win conditions |
+| `02-moves-and-resources.md` | Moves, area shapes, the damage formula, stat stages, move points, pools, melee |
+| `03-ai-and-handler-traits.md` | Autobattler temperaments, handler traits, the three control modes, tournaments |
+| `04-types-status-environment.md` | The element chart, statuses, weather, element terrain |
+| `05-terrain-height-melee.md` | Moves that change the terrain, obstacles, burrowing, elevation, melee space |
+
+## Where the write-ups disagree, and the default taken
+
+These are the defaults that beads build on. The owner can overturn any of them in sw-l1su's decision bead.
+
+| Topic | Write-ups | Default |
+|---|---|---|
+| Elements | 01: ten; 02: a five-element pentagon, then ten; 03: four, then six; 04: eleven | Start with the five-element pentagon. Grow to 04's eleven by data alone. The chart uses only the values 200, 50 and 0, so products stay exact. |
+| Energy and aura | 01: Stamina and Legend; 03: Stamina and Prowess; 02: a pool registry | **Pool registry** (02 step 7). The five existing pools are its first entries. Energy is per handler and shared; momentum (aura) is per creature. No arena pool borrows a main-track pool's name. |
+| Win at the turn cap | 01: value of the fainted enemies; 03: share of HP | Count of creatures still standing, then share of HP, then a draw. Simple to read; each format can choose its own rule. |
+| Active and reserve | 01: per format; 03: 2 active and 4 reserve | Set per format (1v1, 2v2, 3v3 and 6v6, from a roster of 6). |
+| Switching | 01: planning phase only, in v1; 03: a voluntary switch costs an arrival turn | Planning phase only. Replacing a fainted creature is free; a voluntary switch takes the landing delay in 01. |
+| Turn length | 02: 30 ticks (3 s) | 30 ticks for arena formats; it's a format field. |
+| AI scoring | 02 and 03: integers only for the arena controller | Integers only. The core utility AI keeps its floats until a separate bead says otherwise. |
+| Stat stages | 02: integer stages with a cached effective value | As 02. This doesn't wait on sw-sepf, though sw-sepf still goes first because sweeps multiply stat reads. |
+| Handler traits | 03: one per handler, with a strength dial | As 03. "Toxic Stall" is called **Venom Stall**. |
+| Package | 01, 03 and 04: `data/packages/arena/` | A separate package. Core battles are unchanged until a main-track bead opts in. |
+| Tunnels, barriers, Shellguard, body blocking | 05 D2 to D6 | As proposed in 05: tunnels are public; barriers block sight and do not soak shots; Shellguard absorbs every damage type; there is no body blocking. |
+
+## Decisions only the owner can make (blocking)
+
+1. **Random damage spread.** 02's damage formula has a spread, but E1Q6 ("no chance") and R2Q6 ("no hidden randomness") rule out random draws. 02 proposes that the seed sets each creature's starting step once, in a fixed cycle of 850, 900, 950 and 1000, with no draws during play. Until this is decided, the strike op is built with no spread.
+2. **Elevation.** 05 D1: GDD 02 §2.14 says adding height is a rules decision. The proposal is to build it behind `elevation: false`, with 05 §3.4's numbers.
+3. **Runtime terrain in Simple War's own battles.** 05 D7: the arena needs runtime terrain anyway; this decides whether main-track battles may use it too.
+
+## Engine findings worth knowing outside the arena
+
+- **Victory with reserves:** `turn_resolution.gd` counts only squads on the field, so a side with reserves left could lose (01 G4).
+- **Melee:** the sim has none; every hit is ranged fire (02 G-8).
+- **AI:** `UtilityBattle` never uses abilities or reactions, gives every squad the same parameters, and scores in floats (03).
+- **Runtime terrain:** terrain isn't in BattleState's hash or snapshot, and `battle_route.gd` has no way to invalidate a route. Any terrain change at runtime needs both (05 G1, G2).
+- **Possible bug:** toxic may tick 0, 1, 2, 3, 4 rather than 1 to 5 (04, read from the code, not run).
+- **Possible bug:** SimMetrics counts `squad_damaged` against the player who was damaged, while its header says attacker (03).
+- **Workshop:** it only loads the core and rules-fixture packages (02 G-14).
+
+## Merged build order
+
+The beads under sw-l1su follow this order, and their dependencies enforce it:
+
+- **Phase 0, foundations:** the package, schema kinds and workshop mapping; the pool registry; the integer scorer; terrain overlays and route invalidation; checking the two possible bugs.
+- **Phase 1, formats:** the bench and roster-aware victory; the handler command channel; switching; preview; forced switches; entry at a tick; win conditions.
+- **Phase 2, moves:** area shapes; the strike op; the element matchup step; stat stages; move points and loadouts; melee contact.
+- **Phase 3, status and environment:** status bundles; exclusive statuses and locks; weather; element terrain overlays.
+- **Phase 4, terrain moves:** boulders and demolition; barriers; Shellguard; burrowing and tunnels; hazards; elevation and how it's shown.
+- **Phase 5, AI:** temperaments and abilities in the scorer; the handler trait layer; mixing direct orders with the AI; switching and targeting AI; metrics and tournaments.
+- **Phase 6, presentation:** targeting indicators; slot cards and recall effects; status, weather and matchup forecast chips.
+- **Phase 7, main-track payoff:** commander traits, and weather and terrain in story battles.
