@@ -212,6 +212,16 @@ Raised cells do not count toward `LOS_DEPTH` (the feature rule of two blockers).
 
 **R7.10 Sight.** Observers on raised cells see further: +1 m of sight per level above the target (cap +2 m). This is a squad stat modifier with an `on_feature`-style condition on height, so it needs the height condition of gap G9. Off until built.
 
+**Built (sw-l1su.30).** `src/sim/battle/elevation.gd` holds the rules; the ruleset's `height` block is the switch (`elevation`, off in core's `standard`, on in the arena's `arena_height`, which `arena_rules` and the arena format scenarios use). Choices made in the build:
+- The height layer is static data compiled from the map (`BattleRules.elev`, empty with the switch off) and hashed in `BattleState.state_hash` only when on, so flat battles hash as before.
+- R7.2 applies at every range gate (`BattleRules.reach`: the shot gate, target choice, reach checks, firing positions; their broadphases pad by the cap). Minimum range is unchanged.
+- R7.5's fast accept uses the whole map as the box (the map's highest level against the lower eye); the walk is the cells `LineOfSights.jump` walks, so features and height judge the same cells. The answer is cached with the feature answer. The 8 m awareness radius still sees through everything.
+- R7.7 reads the point 1 m ahead toward the unit's goal: if it is higher than the unit's cell, top speed drops for that tick, so a climber slows over the last metre before the step.
+- R7.8 checks each unit's level before and after the move pass; falls go through the damage queue (no attacker) as `fall_damage_type` (default `crush`) and log `unit_fell`. Pushes call `Elevation.land` (the boulder crush push now; the melee push of §2.8 when it is built).
+- R7.10 is applied directly in vision (`VisionSystem`, `LineOfFire.own_sight`) rather than as a stat modifier, so gap G9 is not needed for it.
+- R7.3 (`height_accuracy_pct_per_level`) is in the schema at 0 and not read.
+- On the arena field (`arena_field`) the hill hides the two sides' stands from each other: creatures close or climb before they fire.
+
 ### 2.8 Melee space (contact, lock, push, bracing)
 
 **R8.1 Melee mode.** A weapon mode with `reach_m: 1.5` and `min_range_m: 0`. It is a short-range weapon in the existing model (GDD 02 section 2.15, Charges). It fires without a line-of-sight test, because it is within the 8 m awareness distance that always counts as visible (`BattleRules.AWARENESS`).
