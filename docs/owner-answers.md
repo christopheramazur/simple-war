@@ -81,3 +81,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Dialogue playback: present dialogue_started via Dialogic and save dialogue progress** (blocked, P3)
 
 > delegate an opus5.5 medium to review and determine if replacing dialogic works better for us
+
+## 2026-12-02 14:49 AEST · sw-jljn · release
+**Tighten tagger rules for harness/feature/ops boundaries and chat outcomes** (blocked, P3)
+
+> delegate a haiku5.5 high agent to do this, it's approved
