@@ -30,7 +30,13 @@
 		"name": "Pebblewarden", "text": "A heavy shelled creature that grinds through rock it leans on.",
 		"element": "stone", "hp": 80, "value": 5, "unit": "trooper", "demolish": 2,
 		"moves": ["burrow_strike"], "abilities": ["stone_barrier"]}},
-	{"id": "arena_rules", "kind": "ruleset", "parent": "standard", "values": {
+	{"id": "arena_height", "kind": "ruleset", "parent": "standard", "values": {
+		"height": {"elevation": true, "level_height_cm": 200, "eye_standing_cm": 150, "levels_max": 3,
+			"range_m_per_level": 2, "range_cap_levels": 2, "height_accuracy_pct_per_level": 0,
+			"uphill_speed_pct_per_level": 15, "uphill_floor_pct": 60,
+			"fall_impact_per_level": 3, "fall_impact_cap": 12, "fall_damage_type": "crush",
+			"sight_m_per_level": 1, "sight_cap_levels": 2}}},
+	{"id": "arena_rules", "kind": "ruleset", "parent": "arena_height", "values": {
 		"pools": ["arena_energy", "arena_momentum"]}},
 	{"id": "arena_doorway", "kind": "battle_map", "values": {
 		"name": "Wall with a doorway, 30 by 16",

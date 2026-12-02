@@ -222,7 +222,7 @@ static func _focus(state: BattleState, urow: int, targets: PackedInt64Array, w: 
 		if u.hp[t] <= 0:
 			continue
 		var d := Fixed.distance(u.x[urow], u.y[urow], u.x[t], u.y[t])
-		if not _in_range(r, w, d):
+		if not _in_range(r, w, d, u.x[urow], u.y[urow], u.x[t], u.y[t]):
 			continue
 		var rem := u.hp[t] - int(pending.get(t, 0))
 		if rem <= 0:
@@ -274,7 +274,7 @@ static func _prowess(state: BattleState, urow: int, targets: PackedInt64Array, w
 		if u.hp[t] <= 0:
 			continue
 		var d := Fixed.distance(u.x[urow], u.y[urow], u.x[t], u.y[t])
-		if not _in_range(r, w, d):
+		if not _in_range(r, w, d, u.x[urow], u.y[urow], u.x[t], u.y[t]):
 			continue
 		if dmg < 0:
 			dmg = hit_damage(state, urow, m)
@@ -322,9 +322,10 @@ static func _prowess(state: BattleState, urow: int, targets: PackedInt64Array, w
 	return cands[best][3]
 
 
-## The range half of CombatSystem.shot_gate (no line of sight).
-static func _in_range(r: BattleRules, w: int, d: int) -> bool:
-	return d <= r.wp_range[w] and d >= r.wp_min_range[w]
+## The range half of CombatSystem.shot_gate (no line of sight): the
+## shooter at (ax, ay), the target at (bx, by) (height, 05 R7.2).
+static func _in_range(r: BattleRules, w: int, d: int, ax: int, ay: int, bx: int, by: int) -> bool:
+	return d <= r.reach(w, ax, ay, bx, by) and d >= r.wp_min_range[w]
 
 
 ## Area modes: the victim whose radius holds the most units the hit would
@@ -342,7 +343,7 @@ static func _best_area(state: BattleState, urow: int, targets: PackedInt64Array,
 		if u.hp[v] <= 0:
 			continue
 		var d := Fixed.distance(u.x[urow], u.y[urow], u.x[v], u.y[v])
-		if not _in_range(state.rules, w, d):
+		if not _in_range(state.rules, w, d, u.x[urow], u.y[urow], u.x[v], u.y[v]):
 			continue
 		var score := _area_score(state, reach[v], dmg, dtype, pending, ex)
 		if score <= 0 or (best >= 0 and score < best_score):

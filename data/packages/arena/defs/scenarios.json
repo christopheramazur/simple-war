@@ -2,7 +2,7 @@
 "templates": [
 	{"id": "arena_format_1v1", "kind": "scenario", "values": {
 		"name": "Arena: single (format 1v1)",
-		"ruleset": "standard", "format": "format_1v1",
+		"ruleset": "arena_height", "format": "format_1v1",
 		"map": "arena_field", "ticks_per_turn": 30,
 		"sides": [
 			{"player": 1, "facing": 0, "deploy": {"x": 0, "y": 0, "w": 6, "h": 16}, "squads": ["rifle_squad"]},
@@ -11,7 +11,7 @@
 		"victory": {"turn_limit": 20, "primary": "value", "score_target": 0, "annihilation": true, "withdrawal": false}}},
 	{"id": "arena_format_2v2", "kind": "scenario", "values": {
 		"name": "Arena: double (format 2v2)",
-		"ruleset": "standard", "format": "format_2v2",
+		"ruleset": "arena_height", "format": "format_2v2",
 		"map": "arena_field", "ticks_per_turn": 30,
 		"sides": [
 			{"player": 1, "facing": 0, "deploy": {"x": 0, "y": 0, "w": 6, "h": 16}, "squads": ["rifle_squad", "rifle_squad"]},
@@ -20,7 +20,7 @@
 		"victory": {"turn_limit": 20, "primary": "value", "score_target": 0, "annihilation": true, "withdrawal": false}}},
 	{"id": "arena_team_1v1", "kind": "scenario", "values": {
 		"name": "Arena: single with team sheets (preview, leads)",
-		"ruleset": "standard", "format": "format_1v1",
+		"ruleset": "arena_height", "format": "format_1v1",
 		"map": "arena_field", "ticks_per_turn": 30, "deployment": "fixed",
 		"sides": [
 			{"player": 1, "facing": 0, "deploy": {"x": 0, "y": 0, "w": 6, "h": 16}, "squads": []},
@@ -33,7 +33,7 @@
 		"victory": {"turn_limit": 20, "primary": "value", "score_target": 0, "annihilation": true, "withdrawal": false}}},
 	{"id": "arena_team_2v2", "kind": "scenario", "values": {
 		"name": "Arena: double with team sheets (preview, leads)",
-		"ruleset": "standard", "format": "format_2v2",
+		"ruleset": "arena_height", "format": "format_2v2",
 		"map": "arena_field", "ticks_per_turn": 30, "deployment": "fixed",
 		"sides": [
 			{"player": 1, "facing": 0, "deploy": {"x": 0, "y": 0, "w": 6, "h": 16}, "squads": []},

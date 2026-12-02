@@ -318,7 +318,7 @@ static func _evaluate(state: BattleState, urow: int, row: int, trow: int, tgt: P
 	var sq := state.squads
 	var u := state.units
 	var radius := r.bh_coherency[bh(state, row)]
-	var reach := r.wp_range[u.weapon[urow]] + radius + REACH_SLACK
+	var reach := r.wp_range[u.weapon[urow]] + radius + REACH_SLACK + Elevation.max_reach_bonus(r)
 	var cdx := sq.cx[trow] - slot[0]
 	var cdy := sq.cy[trow] - slot[1]
 	if cdx * cdx + cdy * cdy > reach * reach + reach:
@@ -368,7 +368,7 @@ static func _slot_at(frame: PackedInt64Array, slot: int) -> PackedInt64Array:
 static func _too_far(state: BattleState, urow: int, row: int, trow: int) -> bool:
 	var sq := state.squads
 	var slot := MovementSystem.slot_point(state, urow, row)
-	var reach := state.rules.wp_range[state.units.weapon[urow]] + MovementSystem.coherency_m(state, row) + REACH_SLACK
+	var reach := state.rules.wp_range[state.units.weapon[urow]] + MovementSystem.coherency_m(state, row) + REACH_SLACK + Elevation.max_reach_bonus(state.rules)
 	return Fixed.distance(slot[0], slot[1], sq.cx[trow], sq.cy[trow]) > reach
 
 
@@ -385,7 +385,7 @@ static func _search(state: BattleState, urow: int, row: int, trow: int, tgt: Pac
 	# and shoots only at a target unit within range of it, so when every
 	# target unit is farther than range + coherency from the anchor, every
 	# candidate fails.
-	var reach := radius + r.wp_range[state.units.weapon[urow]]
+	var reach := radius + r.wp_range[state.units.weapon[urow]] + Elevation.max_reach_bonus(r)
 	var reach2 := reach * reach
 	var any := false
 	for i in range(0, tgt.size(), 2):
@@ -410,6 +410,7 @@ static func _search(state: BattleState, urow: int, row: int, trow: int, tgt: Pac
 	var height := r.height
 	var rng2 := sh[0]
 	var mn2 := sh[1]
+	var flat := r.elev.is_empty()
 	var toward := Fixed.atan2(sq.cy[trow] - gy, sq.cx[trow] - gx)
 	var spread := Fixed.ANGLE_HALF / (ANGLES - 1)
 	# The directions are the same on every ring: their cos and sin once.
@@ -443,6 +444,9 @@ static func _search(state: BattleState, urow: int, row: int, trow: int, tgt: Pac
 				var tdx := tgt[i] - px
 				var tdy := tgt[i + 1] - py
 				var d := tdx * tdx + tdy * tdy
+				if not flat:
+					var hr := sh[3] + Elevation.reach_bonus(r, px, py, tgt[i], tgt[i + 1])
+					rng2 = hr * hr
 				if d > rng2 or d < mn2:
 					continue
 				if d < best_d:
@@ -500,7 +504,7 @@ static func point_shot(state: BattleState, urow: int, trow: int, px: int, py: in
 		return false
 	var mn := _min_range(state, urow)
 	var rng := r.wp_range[w]
-	var sh := PackedInt64Array([rng * rng, mn * mn, r.md_indirect[m]])
+	var sh := PackedInt64Array([rng * rng, mn * mn, r.md_indirect[m], rng])
 	if living.is_empty():
 		living = living_of(state, trow)
 	return _shot(r, living, sh, px, py)
@@ -517,7 +521,7 @@ static func _standing_modes(r: BattleRules) -> PackedInt64Array:
 
 ## What a standing shot by weapon `w` (standing mode `m`) of a squad with
 ## `stand_off` needs: [range squared, minimum range (stand-off included)
-## squared, 1 if the mode is indirect].
+## squared, 1 if the mode is indirect, range].
 static func _shooter(r: BattleRules, w: int, m: int, stand_off: int) -> PackedInt64Array:
 	var rng := r.wp_range[w]
 	var mn := r.wp_min_range[w]
@@ -525,7 +529,7 @@ static func _shooter(r: BattleRules, w: int, m: int, stand_off: int) -> PackedIn
 		mn += stand_off
 	else:
 		mn = 0
-	return PackedInt64Array([rng * rng, mn * mn, 1 if r.md_indirect[m] != 0 else 0])
+	return PackedInt64Array([rng * rng, mn * mn, 1 if r.md_indirect[m] != 0 else 0, rng])
 
 
 ## Positions of squad `trow`'s living units, x and y interleaved, in unit
@@ -552,10 +556,15 @@ static func _shot(r: BattleRules, tgt: PackedInt64Array, sh: PackedInt64Array, p
 	var mn2 := sh[1]
 	var best := -1
 	var best_d := 1 << 62
+	var flat := r.elev.is_empty()
 	for i in range(0, tgt.size(), 2):
 		var dx := tgt[i] - px
 		var dy := tgt[i + 1] - py
 		var d := dx * dx + dy * dy
+		if not flat:
+			# Reach from this spot at this target's height (05 R7.2).
+			var hr := sh[3] + Elevation.reach_bonus(r, px, py, tgt[i], tgt[i + 1])
+			rng2 = hr * hr
 		if d > rng2 or d < mn2:
 			continue
 		if sh[2] != 0:

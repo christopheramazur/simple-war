@@ -100,7 +100,7 @@ static func pick_target(state: BattleState, row: int) -> int:
 static func in_reach(state: BattleState, row: int, t: int) -> bool:
 	var sq := state.squads
 	var r := state.rules
-	var broad := sq.reach[row] + MovementSystem.coherency_m(state, row) + MovementSystem.coherency_m(state, t)
+	var broad := sq.reach[row] + MovementSystem.coherency_m(state, row) + MovementSystem.coherency_m(state, t) + Elevation.max_reach_bonus(r)
 	if Fixed.distance(sq.cx[row], sq.cy[row], sq.cx[t], sq.cy[t]) > broad:
 		return false
 	var u := state.units
@@ -108,6 +108,7 @@ static func in_reach(state: BattleState, row: int, t: int) -> bool:
 	var hp := u.hp
 	var ux := u.x
 	var uy := u.y
+	var flat := r.elev.is_empty()
 	for a in Centroids.units_of(state, row):
 		var w := u.weapon[a]
 		if hp[a] <= 0 or w < 0:
@@ -121,8 +122,13 @@ static func in_reach(state: BattleState, row: int, t: int) -> bool:
 				continue
 			var dx := ux[b] - ax
 			var dy := uy[b] - ay
-			if dx * dx + dy * dy <= rng2:
-				return true
+			if flat:
+				if dx * dx + dy * dy <= rng2:
+					return true
+			else:
+				var hr := rng + Elevation.reach_bonus(r, ax, ay, ux[b], uy[b])
+				if dx * dx + dy * dy <= hr * hr:
+					return true
 	return false
 
 
@@ -326,7 +332,7 @@ enum { GATE_OK, GATE_OUT_OF_RANGE, GATE_MIN_RANGE, GATE_NO_LOS }
 static func shot_gate(state: BattleState, urow: int, t: int, w: int, m: int, d: int) -> int:
 	var r := state.rules
 	var u := state.units
-	if d > r.wp_range[w]:
+	if d > r.reach(w, u.x[urow], u.y[urow], u.x[t], u.y[t]):
 		return GATE_OUT_OF_RANGE
 	if d < r.wp_min_range[w]:
 		return GATE_MIN_RANGE

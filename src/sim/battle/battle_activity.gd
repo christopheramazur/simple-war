@@ -105,7 +105,7 @@ static func hold(state: BattleState, urow: int) -> int:
 	for t in sq.count():
 		if sq.player[t] == sq.player[row] or not sq.is_active(t) or sq.alive[t] == 0:
 			continue
-		if Fixed.distance(u.x[urow], u.y[urow], sq.cx[t], sq.cy[t]) > r.wp_range[w]:
+		if Fixed.distance(u.x[urow], u.y[urow], sq.cx[t], sq.cy[t]) > r.reach(w, u.x[urow], u.y[urow], sq.cx[t], sq.cy[t]):
 			continue
 		in_reach = true
 		if sq.seen_by[t] & me != 0:

@@ -164,8 +164,12 @@ func test_b1_a_used_move_is_revealed() -> void:
 	var mine := _sid(s, 1, "cindermole")
 	var target := _sid(s, 2, "shellguard")
 	var fired := false
+	var trow := s.state.squads.row_of(target)
 	for _t in 8:
-		s.submit_orders(1, [{"squad": mine, "type": "attack", "target": target}])
+		# Attack-move on the target's ground (sw-l1su.30): with elevation on,
+		# the arena field's hill hides the two sides' stands from each other,
+		# so the lead closes until it sees the target, then fires.
+		s.submit_orders(1, [{"squad": mine, "type": "attack_move", "x": s.state.squads.cx[trow], "y": s.state.squads.cy[trow]}])
 		_finish_turn(s)
 		for e: Dictionary in _events(s, &"squad_fired"):
 			if e["squad"] == mine:

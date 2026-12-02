@@ -158,6 +158,25 @@ const OBJECTS: Dictionary = {
 	},
 	## Ruleset fire distribution (GDD 02 §2.6): which targeting policy picks
 	## each shot's victim (default nearest).
+	## Raised ground (Creature Arena 05 §2.7 and §3.4, sw-l1su.30): the
+	## ruleset's switch and numbers, read by Elevation. Off by default (D1):
+	## core battles keep flat ground.
+	"height": {
+		"elevation": {"type": "bool"},
+		"level_height_cm": {"type": "int", "min": 1},
+		"eye_standing_cm": {"type": "int", "min": 0},
+		"levels_max": {"type": "int", "min": 0, "max": 255},
+		"range_m_per_level": {"type": "fixed", "min": 0},
+		"range_cap_levels": {"type": "int", "min": 0},
+		"height_accuracy_pct_per_level": {"type": "int", "min": 0, "max": 100},
+		"uphill_speed_pct_per_level": {"type": "int", "min": 0, "max": 100},
+		"uphill_floor_pct": {"type": "int", "min": 0, "max": 100},
+		"fall_impact_per_level": {"type": "int", "min": 0},
+		"fall_impact_cap": {"type": "int", "min": 0},
+		"sight_m_per_level": {"type": "fixed", "min": 0},
+		"sight_cap_levels": {"type": "int", "min": 0},
+		"fall_damage_type": {"type": "string"},
+	},
 	"fire": {
 		"policy": {"type": "string", "enum": FIRE_POLICIES},
 		## Defaults of the squad fire stats below (58 and 90).
@@ -674,6 +693,7 @@ const KINDS: Dictionary = {
 		## battle without them hashes as before.
 		"pools": {"type": "list:ref:pool"},
 		"fire": {"type": "obj:fire"},
+		"height": {"type": "obj:height"},
 		"sinks": {"type": "dict"},
 		"floats": {"type": "dict"},
 	},

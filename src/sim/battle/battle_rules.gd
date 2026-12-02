@@ -97,6 +97,26 @@ var f_life_turns: PackedInt64Array = PackedInt64Array()
 var f_cost_pct: PackedInt64Array = PackedInt64Array()
 var width: int = 0
 var height: int = 0
+## Raised ground (Creature Arena 05 §2.7, sw-l1su.30; Elevation). The
+## ruleset's height.elevation switch (off in core) and its numbers; elev is
+## the level per cell (width * height bytes), empty with the switch off.
+## Static: compiled from the map, never changed by the battle.
+var elevation: bool = false
+var elev: PackedByteArray = PackedByteArray()
+var el_max: int = 0
+var el_level_cm: int = 200
+var el_eye_cm: int = 150
+var el_levels_max: int = 3
+var el_range_per_level: int = 2 * Fixed.ONE
+var el_range_cap: int = 2
+var el_uphill_pct: int = 15
+var el_uphill_floor: int = 60
+var el_fall_per_level: int = 3
+var el_fall_cap: int = 12
+var el_sight_per_level: int = Fixed.ONE
+var el_sight_cap: int = 2
+var el_fall_dtype_name: String = "crush"
+var el_fall_dtype: int = 0
 ## Feature index per 1x1 cell, row-major.
 var terrain: PackedByteArray = PackedByteArray()
 ## sw-l1su.5: set when a BattleState holds these rules (or a copy of them), so
@@ -547,6 +567,9 @@ func los(ax: int, ay: int, bx: int, by: int) -> bool:
 	if e >= 0 and e >> 1 == key:
 		return e & 1 == 1
 	var sight := LineOfSights.jump(self, x0, y0, x1, y1)
+	# Raised ground between the eyes (05 R7.4; no layer, no change).
+	if sight and not elev.is_empty():
+		sight = Elevation.clear(self, x0, y0, x1, y1)
 	los_cache[slot] = (key << 1) | (1 if sight else 0)
 	return sight
 
@@ -561,6 +584,14 @@ func _walk_los(x0: int, y0: int, x1: int, y1: int) -> bool:
 ## (los_ready first).
 func _jump_los(x0: int, y0: int, x1: int, y1: int) -> bool:
 	return LineOfSights.jump(self, x0, y0, x1, y1)
+
+
+## Weapon w's reach from (ax, ay) at (bx, by), fixed: its range plus the
+## height bonus (05 R7.2; plain range on flat ground or with elevation off).
+func reach(w: int, ax: int, ay: int, bx: int, by: int) -> int:
+	if elev.is_empty():
+		return wp_range[w]
+	return wp_range[w] + Elevation.reach_bonus(self, ax, ay, bx, by)
 
 
 ## Longest weapon range among a squad template's members (fixed).
@@ -784,6 +815,7 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	fire_coordination_pct = int(fire.get("coordination_pct", 90))
 	_pool_defaults = rs.get("pool_defaults", {})
 	_ruleset_pools = PackedStringArray(rs.get("pools", []))
+	Elevation.compile_ruleset(self, rs)
 
 
 var _pool_defaults: Dictionary = {}

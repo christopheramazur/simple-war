@@ -58,12 +58,16 @@ static func compile_terrain(r: BattleRules, t: TemplateTable, sc: Dictionary) ->
 		var grid := raster_map(r, t, map_id, PackedStringArray())
 		if not grid.is_empty():
 			blit(r, grid, 0, 0)
+		Elevation.compile_layer(r, grid)
+	else:
+		Elevation.compile_layer(r, {})
 	return true
 
 
 ## A battle map's own entries drawn on a grid of its size: {w, h, feature
-## (-1 = not painted, so a stamp leaves what is under it), facing}. Its `base`
-## is not drawn. `chain` is the maps being stamped, outermost first.
+## (-1 = not painted, so a stamp leaves what is under it), facing, elev (the
+## level an `elevation` entry set, -1 = not set; 05 §3.2)}. Its `base` is not
+## drawn. `chain` is the maps being stamped, outermost first.
 static func raster_map(r: BattleRules, t: TemplateTable, map_id: String, chain: PackedStringArray) -> Dictionary:
 	if chain.has(map_id):
 		r.errors.append("battle map '%s' stamps itself (%s)" % [map_id, " > ".join(chain)])
@@ -79,14 +83,21 @@ static func raster_map(r: BattleRules, t: TemplateTable, map_id: String, chain: 
 	feat.fill(-1)
 	var face := PackedByteArray()
 	face.resize(w * h)
+	var elev := PackedInt32Array()
+	elev.resize(w * h)
+	elev.fill(-1)
 	var inner := chain.duplicate()
 	inner.append(map_id)
 	var cells: Array = m.get("cells", [])
 	for i in cells.size():
 		var c: Dictionary = cells[i]
-		# An elevation entry (05 §3.2) sets heights, which the sim does not
-		# read yet, so it paints nothing here.
+		# An elevation entry (05 §3.2) sets the level of its rectangle and
+		# paints no feature (Elevation.compile_layer reads it, sw-l1su.30).
 		if c.has("elevation") and not c.has("feature") and not c.has("stamp"):
+			var level := int(c["elevation"])
+			for y in range(int(c["y"]), mini(int(c["y"]) + int(c.get("h", 1)), h)):
+				for x in range(int(c["x"]), mini(int(c["x"]) + int(c.get("w", 1)), w)):
+					elev[y * w + x] = level
 			continue
 		if c.has("feature") == c.has("stamp"):
 			r.errors.append("battle map '%s': cells/%d needs exactly one of 'feature' and 'stamp'" % [map_id, i])
@@ -105,6 +116,7 @@ static func raster_map(r: BattleRules, t: TemplateTable, map_id: String, chain: 
 		var sw: int = stamp["w"]
 		var sfeat: PackedInt32Array = stamp["feature"]
 		var sface: PackedByteArray = stamp["facing"]
+		var selev: PackedInt32Array = stamp["elev"]
 		for sy in int(stamp["h"]):
 			var y := int(c["y"]) + sy
 			if y >= h:
@@ -114,7 +126,9 @@ static func raster_map(r: BattleRules, t: TemplateTable, map_id: String, chain: 
 				if x < w and sfeat[sy * sw + sx] >= 0:
 					feat[y * w + x] = sfeat[sy * sw + sx]
 					face[y * w + x] = sface[sy * sw + sx]
-	return {"w": w, "h": h, "feature": feat, "facing": face}
+				if x < w and selev[sy * sw + sx] >= 0:
+					elev[y * w + x] = selev[sy * sw + sx]
+	return {"w": w, "h": h, "feature": feat, "facing": face, "elev": elev}
 
 
 ## Paints one rectangle entry (x, y, optional w and h) onto a grid, clipped
@@ -138,6 +152,9 @@ static func turned(grid: Dictionary, quarter_turns: int) -> Dictionary:
 		nfeat.resize(w * h)
 		var nface := PackedByteArray()
 		nface.resize(w * h)
+		var elev: PackedInt32Array = out.get("elev", PackedInt32Array())
+		var nelev := PackedInt32Array()
+		nelev.resize(elev.size())
 		for y in h:
 			for x in w:
 				# (x, y) goes to (h - 1 - y, x) on a grid h wide and w tall.
@@ -145,7 +162,11 @@ static func turned(grid: Dictionary, quarter_turns: int) -> Dictionary:
 				nfeat[to] = feat[y * w + x]
 				var f := face[y * w + x]
 				nface[to] = 0 if f == 0 else f % 4 + 1
+				if not elev.is_empty():
+					nelev[to] = elev[y * w + x]
 		out = {"w": h, "h": w, "feature": nfeat, "facing": nface}
+		if not elev.is_empty():
+			out["elev"] = nelev
 	return out
 
 

@@ -558,6 +558,12 @@ func _move_units(state: BattleState) -> void:
 	var ut_movement := r.ut_movement
 	var sq_route_class := r.sq_route_class
 	var routes := r.routes
+	# Raised ground (05 R7.7, R7.8; sw-l1su.30): each unit's level before it
+	# moves, so a drop of 2 or more levels falls. Empty on flat ground.
+	var flat := r.elev.is_empty()
+	var pre_level := PackedInt64Array()
+	if not flat:
+		pre_level.resize(u.count())
 	for row in u.count():
 		moving[row] = 0
 		var srow := sq.row_of(squad_of[row])
@@ -565,6 +571,8 @@ func _move_units(state: BattleState) -> void:
 			continue
 		var px := x[row]
 		var py := y[row]
+		if not flat:
+			pre_level[row] = Elevation.level_at(r, px, py)
 		var ax := sq_ax[srow]
 		var ay := sq_ay[srow]
 		# Its firing position under attack orders (sw-txnj.5), else its slot.
@@ -615,6 +623,14 @@ func _move_units(state: BattleState) -> void:
 			facing[row] = _turn(facing[row], sq_facing[srow], mv_turn[profile])
 			continue
 		var top := _unit_max_speed(state, srow, row, profile, f0)
+		if not flat:
+			# R7.7: heading onto higher ground (the point 1 m on toward the
+			# goal stands higher) costs uphill_speed_pct_per_level per level.
+			var ahead_x := Fixed.clamp_fixed(px + Fixed.mul_ratio(dx, Fixed.ONE, dist), 0, max_x)
+			var ahead_y := Fixed.clamp_fixed(py + Fixed.mul_ratio(dy, Fixed.ONE, dist), 0, max_y)
+			var gain := Elevation.level_at(r, ahead_x, ahead_y) - pre_level[row]
+			if gain > 0:
+				top = Fixed.round_div(top * Elevation.uphill_pct(r, gain), 100)
 		speed[row] = mini(speed[row] + mv_accel[profile], top)
 		var step := mini(speed[row], dist)
 		if step <= 0:
@@ -674,6 +690,23 @@ func _move_units(state: BattleState) -> void:
 	u.put_column(&"facing", facing)
 	u.put_column(&"speed", speed)
 	u.put_column(&"moving", moving)
+	if not flat:
+		_falls(state, pre_level)
+
+
+## R7.8: units that walked down 2 or more levels this tick land hard
+## (Elevation.land), by unit ID (05 R9.1 step 4).
+func _falls(state: BattleState, pre_level: PackedInt64Array) -> void:
+	var r := state.rules
+	var u := state.units
+	var falls := []
+	for row in u.count():
+		if u.hp[row] > 0 and pre_level[row] - Elevation.level_at(r, u.x[row], u.y[row]) >= 2:
+			falls.append([u.id_at(row), pre_level[row]])
+	falls.sort()
+	for f: Array in falls:
+		var row := u.row_of(f[0])
+		Elevation.land(state, f[0], f[1], u.x[row], u.y[row])
 
 
 ## The feature of the cell under (x, y), as BattleRules.feature_at reads it.

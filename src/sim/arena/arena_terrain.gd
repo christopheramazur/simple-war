@@ -314,10 +314,13 @@ static func _crush_and_push(state: BattleState, by: int, x0: int, y0: int, n: in
 		var dest := _push_cell(state, row)
 		if dest < 0:
 			continue
+		var from_level := Elevation.level_at(r, u.x[row], u.y[row])
 		u.set_value(pair[0], &"x", Fixed.from_int(dest % r.width) + Fixed.HALF)
 		@warning_ignore("integer_division")
 		u.set_value(pair[0], &"y", Fixed.from_int(dest / r.width) + Fixed.HALF)
 		state.events.push(&"unit_pushed", {"unit": pair[0], "squad": u.squad[row], "cell": dest}, state.tick)
+		# Pushed off a ledge (05 R7.9): a drop of 2 or more levels falls.
+		Elevation.land(state, pair[0], from_level, u.x[row], u.y[row])
 
 
 ## The nearest cell unit `row` can enter (its movement profile's cost on the

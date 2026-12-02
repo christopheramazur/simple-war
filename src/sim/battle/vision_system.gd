@@ -74,6 +74,8 @@ func _compute(state: BattleState) -> void:
 	var cx := sq.cx
 	var cy := sq.cy
 	var player := sq.player
+	# Raised observers see further (05 R7.10): the grid cell covers it.
+	far += Elevation.max_sight_bonus(r)
 	var gw := maxi(1, (r.width * Fixed.ONE + far - 1) / far)
 	var gh := maxi(1, (r.height * Fixed.ONE + far - 1) / far)
 	var grid := {}
@@ -99,7 +101,7 @@ func _compute(state: BattleState) -> void:
 					var pbit := BattleSquads.bit(player[o])
 					if mask & pbit != 0:
 						continue
-					var reach := Fixed.round_div(sight[o] * (100 - ct), 100)
+					var reach := Fixed.round_div((sight[o] + Elevation.sight_bonus(r, cx[o], cy[o], cx[t], cy[t])) * (100 - ct), 100)
 					if ct > 0 and detect[o] >= 0:
 						reach = maxi(reach, detect[o])
 					# Fixed.distance(o, t) <= reach without the square root:
@@ -146,7 +148,8 @@ func _sees(state: BattleState, o: int, t: int, conceal: int) -> bool:
 	var r := state.rules
 	var sq := state.squads
 	var d := Fixed.distance(sq.cx[o], sq.cy[o], sq.cx[t], sq.cy[t])
-	var reach := Fixed.round_div(Stats.squad(state, o, &"squad.sight", r.sq_sight[sq.tmpl[o]]) * (100 - conceal), 100)
+	var sight := Stats.squad(state, o, &"squad.sight", r.sq_sight[sq.tmpl[o]]) + Elevation.sight_bonus(r, sq.cx[o], sq.cy[o], sq.cx[t], sq.cy[t])
+	var reach := Fixed.round_div(sight * (100 - conceal), 100)
 	if conceal > 0:
 		var det := Stats.squad(state, o, DETECT, r.sq_detection[sq.tmpl[o]])
 		if det > 0:

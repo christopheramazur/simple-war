@@ -346,6 +346,11 @@ func state_hash() -> PackedByteArray:
 	h.start(HashingContext.HASH_SHA256)
 	h.update(super.state_hash())
 	h.update(PackedInt64Array([turn]).to_byte_array())
+	# The height layer (05 §2.7, sw-l1su.30): static, compiled from the map,
+	# so restored from data on load, never saved; hashed only when the
+	# ruleset switches elevation on, so flat battles hash as before.
+	if not rules.elev.is_empty():
+		h.update(rules.elev)
 	if zone_owner.size() > 0:
 		h.update(zone_owner.to_byte_array())
 		h.update(zone_amount.to_byte_array())
