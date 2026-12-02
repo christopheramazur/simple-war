@@ -120,7 +120,7 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 	for tag: String in v.get("tags", []):
 		if not tags.has(tag):
 			errors.append("%s: unknown tag '%s'" % [src, tag])
-	var need_amount := op not in ["apply_bundle", "order"]
+	var need_amount := op not in ["apply_bundle", "order", "strike"]
 	if need_amount and not v.has("amount"):
 		errors.append("%s: '%s' needs an amount" % [src, op])
 	match op:
@@ -141,6 +141,17 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 			e["pool"] = pool_ids.find(str(v.get("pool", "")))
 			if e["pool"] < 0:
 				errors.append("%s: pool_flow needs a pool" % src)
+		"strike":
+			e["power"] = int(v.get("power", 0))
+			e["accuracy_pm"] = int(v.get("accuracy_pm", ArenaFormula.NEUTRAL))
+			e["element"] = str(v.get("element", ""))
+			e["dtype"] = damage_types.find(e["element"])
+			if e["dtype"] < 0:
+				errors.append("%s: strike needs an element (a damage_type tag)" % src)
+			if e["power"] < 0 or e["accuracy_pm"] < 0 or e["accuracy_pm"] > ArenaFormula.NEUTRAL:
+				errors.append("%s: strike needs power >= 0 and accuracy_pm in 0..1000" % src)
+			if e["when"] != "apply":
+				errors.append("%s: strike acts when the bundle is applied" % src)
 		"apply_bundle":
 			e["bundle"] = _index.get(v.get("bundle", ""), -1)
 			if e["bundle"] < 0:

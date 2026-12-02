@@ -104,6 +104,9 @@ static func run_effect(state: BattleState, eid: int, e: Dictionary, other_squad:
 				var dtype: int = maxi(e["dtype"], 0)
 				for uid in _units_of(state, ts, tu):
 					Health.queue(state, -1, by, uid, ts, signed, dtype, depth)
+			"strike":
+				for uid in _units_of(state, ts, tu):
+					ArenaStrike.strike(state, by, ts, uid, e, depth)
 			"pool_flow":
 				var trow := state.squads.row_of(ts)
 				if trow >= 0:

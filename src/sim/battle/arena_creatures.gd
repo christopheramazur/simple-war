@@ -45,7 +45,8 @@ static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv
 		BattleSquadProfiles.compile_squad(r, t, tid, sv, {tid: ui}, ab)
 		var moves := PackedStringArray(v.get("moves", []))
 		r.creature_of[st] = {"id": tid, "element": str(v.get("element", "")), "value": int(v["value"]),
-			"moves": moves, "strike": _strike(r, moves)}
+			"moves": moves, "strike": _strike(r, moves),
+			"attack": int(v.get("attack", ArenaStrike.BASE_STAT)), "defence": int(v.get("defence", ArenaStrike.BASE_STAT))}
 
 
 ## The creature's first move that deals damage (not a support move), or "".

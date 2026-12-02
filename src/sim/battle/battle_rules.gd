@@ -50,6 +50,8 @@ var teams: Dictionary = {}
 ## weapon stands for, "" none)}; and move ID -> {"name", "element", "class"}.
 var creature_of: Dictionary = {}
 var move_info: Dictionary = {}
+## The element chart (ArenaFormula.compile_chart): attacker -> defender -> permille.
+var arena_chart: Dictionary = {}
 
 static var _registries: Dictionary = {}  # damage types joined -> StatRegistry
 var scenario_id: String
@@ -635,6 +637,7 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 	var ut_index := BattleUnitProfiles.compile_units(self, t, by_kind.get("unit", PackedStringArray()), mv_index, df_index, wp_index)
 	BattleSquadProfiles.compile_squads(self, t, by_kind.get("squad", PackedStringArray()), ut_index, ab_index)
 	# After the core squads and units, so core template indices never move.
+	arena_chart = ArenaFormula.compile_chart(t)
 	ArenaCreatures.compile(self, t, by_kind.get("creature", PackedStringArray()), mv_index, df_index, wp_index, ab_index)
 	BattleUnitProfiles.compile_route_classes(self)
 	BattleScenarios.compile(self, t, sc)

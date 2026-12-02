@@ -32,7 +32,7 @@ const POOL_SCOPES: Array[String] = ["squad", "handler"]
 const BANDS: Array[String] = ["broken", "fraying", "neutral", "primed", "surging"]
 
 ## Effect language vocabulary (GDD 02 §2.13). Closed: engine-provided.
-const EFFECT_OPS: Array[String] = ["modify", "damage", "heal", "pool_flow", "apply_bundle", "order"]
+const EFFECT_OPS: Array[String] = ["modify", "damage", "heal", "pool_flow", "apply_bundle", "order", "strike"]
 ## Orders an "order" effect gives its holder (reactions, E3Q7). "attack"
 ## attacks the first squad the effect's target selector picks.
 const ORDERS: Array[String] = ["hold", "fall_back", "attack"]
@@ -402,6 +402,10 @@ const OBJECTS: Dictionary = {
 		"mod": {"type": "string", "enum": MOD_KINDS},
 		"amount": {"type": "fixed"},
 		"damage_type": {"type": "string", "enum": DYN_DAMAGE_TYPES},
+		## strike (sw-l1su.16): the move's power, element (a damage_type tag) and accuracy in permille.
+		"power": {"type": "int", "min": 0},
+		"element": {"type": "string", "enum": DYN_DAMAGE_TYPES},
+		"accuracy_pm": {"type": "int", "min": 0, "max": 1000},
 		"pool": {"type": "string", "enum": DYN_POOLS},
 		"bundle": {"type": "ref:bundle"},
 		"order": {"type": "string", "enum": ORDERS},
