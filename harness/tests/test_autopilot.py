@@ -414,3 +414,17 @@ def test_prompt_puts_the_merge_first_and_allows_merging_main(tmp_path):
     p = ap.prompt_for("sw-x", "show", "work", tmp_path, {}, C, clash=["a.txt"])
     assert "# First: main does not merge cleanly" in p and "a.txt" in p and "You may\n  `git merge main`" in p
     assert "# First:" not in ap.prompt_for("sw-x", "show", "work", tmp_path, {}, C)
+
+
+def test_env_drops_endpoint_and_model_overrides(monkeypatch):
+    # sw-zzcm: a PowerShell profile that routes Claude Code to a local model must not reach autopilot's claude.
+    for k, v in {"ANTHROPIC_BASE_URL": "http://localhost:8080/v1", "ANTHROPIC_AUTH_TOKEN": "x",
+                 "ANTHROPIC_API_KEY": "x", "ANTHROPIC_MODEL": "m.gguf", "ANTHROPIC_DEFAULT_HAIKU_MODEL": "m.gguf",
+                 "ANTHROPIC_DEFAULT_OPUS_MODEL": "m.gguf", "ANTHROPIC_DEFAULT_MODEL": "m.gguf",
+                 "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT": "1", "KEEP_ME": "1"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(ap, "log", lambda *_: None)
+    env = ap._env()
+    assert not [k for k in env if k.upper().startswith("ANTHROPIC_")]
+    assert "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT" not in env
+    assert env["KEEP_ME"] == "1" and env["HX_AUTOPILOT"] == "1"

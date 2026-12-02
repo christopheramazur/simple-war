@@ -155,10 +155,28 @@ def claude_exe() -> str:
     raise FileNotFoundError("claude CLI not found on PATH")
 
 
+# Variables that send headless claude to another endpoint, account or model
+# (sw-zzcm). The owner's PowerShell profile points Claude Code at the local
+# Bonsai server with these, so an autopilot started from PowerShell ran every
+# probe and session on Bonsai: `--model haiku` resolved to the gguf and the
+# plan limits could not be read. Autopilot always runs on the Claude plan.
+_ROUTING = re.compile(r"^(ANTHROPIC_(BASE_URL|AUTH_TOKEN|API_KEY|MODEL|SMALL_FAST_MODEL|DEFAULT_\w*MODEL\w*|CUSTOM_HEADERS)"
+                      r"|CLAUDE_CODE_(USE_BEDROCK|USE_VERTEX|USE_FOUNDRY|DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT|MAX_OUTPUT_TOKENS))$")
+_scrub_logged = False
+
+
 def _env() -> dict:
+    global _scrub_logged
     env = dict(os.environ, HX_AUTOPILOT="1", PYTHONUTF8="1")
     for k in ("HX_REPO_ROOT", "HX_SWARM", "HX_SWARM_ROLE", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
         env.pop(k, None)
+    dropped = sorted(k for k in env if _ROUTING.match(k.upper()))
+    for k in dropped:
+        env.pop(k)
+    if dropped and not _scrub_logged:
+        _scrub_logged = True
+        log("ignoring endpoint and model overrides from the environment (claude runs on the Claude plan): "
+            + ", ".join(dropped))
     return env
 
 
