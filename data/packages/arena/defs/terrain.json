@@ -10,6 +10,14 @@
 	{"id": "rubble", "kind": "feature", "values": {
 		"name": "Rubble", "color": "6b655c",
 		"cost_pct": 150, "lifetime_turns": 2}},
+	{"id": "barrier", "kind": "feature", "values": {
+		"name": "Stone barrier", "color": "9a9488",
+		"blocks_los": true, "opaque": true, "impassable": true,
+		"hp": 20, "breaks_to": "rubble"}},
+	{"id": "stone_barrier", "kind": "ability", "values": {
+		"name": "Stone Barrier", "bundle": "stone_barrier_landing",
+		"activation": {"targeting": "point", "range": 12, "radius": 0,
+			"costs": {"arena_energy": 2}, "cooldown_s": 3}}},
 	{"id": "boulder_toss", "kind": "ability", "values": {
 		"name": "Boulder Toss", "bundle": "boulder_toss_landing",
 		"activation": {"targeting": "point", "range": 12, "radius": 0,
@@ -21,7 +29,7 @@
 	{"id": "pebblewarden", "kind": "creature", "values": {
 		"name": "Pebblewarden", "text": "A heavy shelled creature that grinds through rock it leans on.",
 		"element": "stone", "hp": 80, "value": 5, "unit": "trooper", "demolish": 2,
-		"moves": ["burrow_strike"]}},
+		"moves": ["burrow_strike"], "abilities": ["stone_barrier"]}},
 	{"id": "arena_rules", "kind": "ruleset", "parent": "standard", "values": {
 		"pools": ["arena_energy", "arena_momentum"]}},
 	{"id": "arena_doorway", "kind": "battle_map", "values": {
@@ -44,6 +52,12 @@
 		"effects": [
 			{"op": "place_terrain", "feature": "boulder", "size": 2,
 			 "crush_in": 8, "crush_ring": 3, "damage_type": "crush", "when": "apply"}
+		]}},
+	{"id": "stone_barrier_landing", "kind": "bundle", "values": {
+		"name": "Stone barrier",
+		"effects": [
+			{"op": "place_terrain", "feature": "barrier", "shape": "line", "length": 12,
+			 "lifetime_turns": 3, "when": "apply"}
 		]}}
 ]
 }

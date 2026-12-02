@@ -38,6 +38,7 @@ fx.override,{stat} is {amount}{unit}
 fx.damage,Deals {amount} {damage_type} damage
 fx.heal,Restores {amount} HP
 fx.place_terrain,Places a {size} by {size} {feature}
+fx.place_terrain_line,Lays a {length} cell wall of {feature}
 fx.pool_flow,{sign}{amount} {pool}
 fx.apply_bundle,Applies {bundle}
 fx.order.hold,Halts

@@ -436,7 +436,10 @@ static func _burst(state: BattleState, aid: int) -> void:
 	# (sw-l1su.25, arena 05 R9.1).
 	for e: Dictionary in r.fx.bundles[r.ab_bundle[ab]]["effects"]:
 		if e["op"] == "place_terrain":
-			ArenaTerrain.place(state, me, t.tx[row], t.ty[row], e)
+			if e["line"]:
+				ArenaTerrain.place_line(state, me, t.tx[row], t.ty[row], e)
+			else:
+				ArenaTerrain.place(state, me, t.tx[row], t.ty[row], e)
 	var hit: Array = []
 	for s in sq.count():
 		if not sq.is_active(s) or sq.alive[s] <= 0:

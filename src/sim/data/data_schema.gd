@@ -415,6 +415,10 @@ const OBJECTS: Dictionary = {
 		"lifetime_turns": {"type": "int", "min": 0},
 		"crush_in": {"type": "int", "min": 0},
 		"crush_ring": {"type": "int", "min": 0},
+		## shape "line" (sw-l1su.26, Stone Barrier, arena 05 R3.1): a straight
+		## wall `length` cells long across the aim, centred on it.
+		"shape": {"type": "string", "enum": ["square", "line"]},
+		"length": {"type": "int", "min": 0, "max": 16},
 		"pool": {"type": "string", "enum": DYN_POOLS},
 		"bundle": {"type": "ref:bundle"},
 		"order": {"type": "string", "enum": ORDERS},

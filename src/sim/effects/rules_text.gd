@@ -44,7 +44,11 @@ static func effect(fx: EffectRules, bd: Dictionary, e: Dictionary, registry: Sta
 		"strike":
 			text = _f("fx.damage", {"amount": _num(e["power"]), "damage_type": _t("damage." + fx.damage_types[e["dtype"]], fx.damage_types[e["dtype"]])})
 		"place_terrain":
-			text = _f("fx.place_terrain", {"size": str(e["size"]), "feature": fx._features[e["feature"]] if e["feature"] >= 0 else "?"})
+			var feat: String = fx._features[e["feature"]] if e["feature"] >= 0 else "?"
+			if e["line"]:
+				text = _f("fx.place_terrain_line", {"length": str(e["length"]), "feature": feat})
+			else:
+				text = _f("fx.place_terrain", {"size": str(e["size"]), "feature": feat})
 		"pool_flow":
 			text = _f("fx.pool_flow", {"sign": "+" if amount >= 0 else "-", "amount": _num(absi(amount)), "pool": _pool(fx.pool_ids[e["pool"]])})
 		"apply_bundle":

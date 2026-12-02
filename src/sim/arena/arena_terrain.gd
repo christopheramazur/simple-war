@@ -25,6 +25,14 @@ extends RefCounted
 ##   deals that much to the nearest breakable overlay cell within 1 m, then
 ##   lowest index (R3.6). A shared-hp group loses hp on every cell at once.
 ##
+## Stone Barrier (sw-l1su.26, R3.1-R3.4, R3.7): a line of 1 x 1 barrier cells
+## centred on the aimed cell, across the bearing from the thrower to the aim.
+## The bearing snaps to 8 directions and the line runs perpendicular to it,
+## `length` cells long, clipped to the map. Each cell has its own hp (not a
+## shared pool). R3.2 is applied per cell: a cell holding a living unit or a
+## breakable record (boulder, barrier) gets no barrier and is left as a gap.
+## No crush: a barrier only stops movement and sight.
+##
 ## Fixed point throughout: cells are whole metres, positions Fixed.
 
 ## Demolish reach (R3.6): from the unit's centre to the nearest point of the cell.
@@ -61,6 +69,76 @@ static func place(state: BattleState, by: int, x: int, y: int, e: Dictionary, de
 	state.events.push(&"terrain_placed", {"squad": by, "feature": r.feature_ids[f], "group": group, "x": x0, "y": y0, "size": n}, state.tick)
 	_crush_and_push(state, by, x0, y0, n, e, depth)
 	return group
+
+
+## Lays a Stone Barrier line (`e` is a compiled place_terrain with line set)
+## for squad `by`, aimed at the fixed-point point (x, y). Returns the overlay
+## group ID, or -1 if no cell of the line could take a barrier.
+static func place_line(state: BattleState, by: int, x: int, y: int, e: Dictionary) -> int:
+	var r := state.rules
+	var sq := state.squads
+	var f: int = e["feature"]
+	var srow := sq.row_of(by)
+	if f < 0 or srow < 0:
+		return -1
+	var dir := _bearing(x - sq.cx[srow], y - sq.cy[srow])
+	var n: int = e["length"]
+	var cells := PackedInt64Array()
+	if dir != Vector2i.ZERO and n > 0:
+		# Perpendicular to the bearing: still one of the 8 directions.
+		var p := Vector2i(-dir.y, dir.x)
+		var cx := clampi(Fixed.to_int_floor(x), 0, r.width - 1)
+		var cy := clampi(Fixed.to_int_floor(y), 0, r.height - 1)
+		for k in range(-(n >> 1), n - (n >> 1)):
+			var tx := cx + k * p.x
+			var ty := cy + k * p.y
+			if tx < 0 or ty < 0 or tx >= r.width or ty >= r.height:
+				continue
+			var c := ty * r.width + tx
+			if _line_cell_free(state, c):
+				cells.append(c)
+	if cells.is_empty():
+		state.events.push(&"terrain_blocked", {"squad": by, "feature": r.feature_ids[f], "x": Fixed.to_int_floor(x), "y": Fixed.to_int_floor(y)}, state.tick)
+		return -1
+	var group := state.terrain_epoch + 1
+	var life: int = e["lifetime_turns"]
+	var expire := state.tick + life * r.ticks_per_turn if life > 0 else -1
+	for c in cells:
+		var under: int = (state.terrain_overlay[c] as Array)[2] if state.terrain_overlay.has(c) else r.terrain[c]
+		state.set_terrain(c, group, f, under, r.f_hp[f], expire)
+	state.events.push(&"terrain_placed", {"squad": by, "feature": r.feature_ids[f], "group": group, "cells": cells.size()}, state.tick)
+	return group
+
+
+## The 8-direction step nearest the bearing (dx, dy) (fixed point): cardinal
+## when one axis is under half the other, else diagonal. (0, 0) for no bearing.
+static func _bearing(dx: int, dy: int) -> Vector2i:
+	var ax := absi(dx)
+	var ay := absi(dy)
+	if ax == 0 and ay == 0:
+		return Vector2i.ZERO
+	if ay * 2 <= ax:
+		return Vector2i(signi(dx), 0)
+	if ax * 2 <= ay:
+		return Vector2i(0, signi(dy))
+	return Vector2i(signi(dx), signi(dy))
+
+
+## A line cell takes a barrier unless a living unit stands in it (R3.2) or it
+## holds a breakable record (R1.4).
+static func _line_cell_free(state: BattleState, c: int) -> bool:
+	var r := state.rules
+	if state.terrain_overlay.has(c) and r.f_hp[(state.terrain_overlay[c] as Array)[1]] > 0:
+		return false
+	var u := state.units
+	var sq := state.squads
+	for row in u.count():
+		if u.hp[row] <= 0 or Fixed.to_int_floor(u.y[row]) * r.width + Fixed.to_int_floor(u.x[row]) != c:
+			continue
+		var srow := sq.row_of(u.squad[row])
+		if srow >= 0 and sq.is_active(srow):
+			return false
+	return true
 
 
 ## Damages breakable overlay cell `cell` by `amount` hp: a shared group loses

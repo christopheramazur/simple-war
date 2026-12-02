@@ -160,6 +160,14 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 			e["crush_in"] = int(v.get("crush_in", 0))
 			e["crush_ring"] = int(v.get("crush_ring", 0))
 			e["dtype"] = damage_types.find(str(v.get("damage_type", "")))
+			# shape "line" (sw-l1su.26, arena 05 R3.1): a straight wall of
+			# `length` cells across the aim, not a square.
+			e["line"] = str(v.get("shape", "square")) == "line"
+			e["length"] = int(v.get("length", 0))
+			if not e["line"] and str(v.get("shape", "square")) != "square":
+				errors.append("%s: place_terrain shape must be square or line" % src)
+			if e["line"] and e["length"] < 1:
+				errors.append("%s: a line place_terrain needs a length of at least 1" % src)
 			if e["feature"] < 0:
 				errors.append("%s: place_terrain needs a feature" % src)
 			if (e["crush_in"] > 0 or e["crush_ring"] > 0) and e["dtype"] < 0:
