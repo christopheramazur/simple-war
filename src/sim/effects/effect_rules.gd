@@ -46,7 +46,7 @@ static func compile(t: TemplateTable, registry: StatRegistry, tps: int, features
 			ids.append(tid)
 		elif t.kind_of(tid) == "tag":
 			tags[tid] = true
-	ids.sort()
+	ids = t.compile_order(ids)
 	for tid in ids:
 		fx._index[tid] = fx.bundles.size()
 		fx.bundles.append({})

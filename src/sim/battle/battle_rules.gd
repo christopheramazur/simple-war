@@ -634,9 +634,7 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 		list.append(tid)
 		by_kind[k] = list
 	for k: String in by_kind:
-		var sorted_list: PackedStringArray = by_kind[k]
-		sorted_list.sort()
-		by_kind[k] = sorted_list
+		by_kind[k] = t.compile_order(by_kind[k])
 	damage_types = DataSchema.damage_types(t)
 	resist_stats.clear()
 	for dt in damage_types:
