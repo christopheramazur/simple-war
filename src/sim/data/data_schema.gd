@@ -32,7 +32,7 @@ const POOL_SCOPES: Array[String] = ["squad", "handler"]
 const BANDS: Array[String] = ["broken", "fraying", "neutral", "primed", "surging"]
 
 ## Effect language vocabulary (GDD 02 §2.13). Closed: engine-provided.
-const EFFECT_OPS: Array[String] = ["modify", "damage", "heal", "pool_flow", "apply_bundle", "order", "strike"]
+const EFFECT_OPS: Array[String] = ["modify", "damage", "heal", "pool_flow", "apply_bundle", "order", "strike", "place_terrain"]
 ## Orders an "order" effect gives its holder (reactions, E3Q7). "attack"
 ## attacks the first squad the effect's target selector picks.
 const ORDERS: Array[String] = ["hold", "fall_back", "attack"]
@@ -406,6 +406,15 @@ const OBJECTS: Dictionary = {
 		"power": {"type": "int", "min": 0},
 		"element": {"type": "string", "enum": DYN_DAMAGE_TYPES},
 		"accuracy_pm": {"type": "int", "min": 0, "max": 1000},
+		## place_terrain (sw-l1su.25, arena 05 R2.2-R2.6): a size x size square of
+		## `feature` at the aimed point of a point ability; crush_in damage to
+		## units in it, crush_ring to units in the ring around it (damage_type);
+		## lifetime_turns 0 = until broken.
+		"feature": {"type": "ref:feature"},
+		"size": {"type": "int", "min": 1, "max": 8},
+		"lifetime_turns": {"type": "int", "min": 0},
+		"crush_in": {"type": "int", "min": 0},
+		"crush_ring": {"type": "int", "min": 0},
 		"pool": {"type": "string", "enum": DYN_POOLS},
 		"bundle": {"type": "ref:bundle"},
 		"order": {"type": "string", "enum": ORDERS},
@@ -519,6 +528,10 @@ const KINDS: Dictionary = {
 		"texture": {"type": "string"},
 		"name": {"type": "string"},
 		"blocks_los": {"type": "bool"},
+		## Blocks sight on its own, even one cell thick (sw-l1su.25: a thrown
+		## boulder, arena 05 R2.4); plain blockers need more than
+		## BattleRules.LOS_DEPTH cells in a row.
+		"opaque": {"type": "bool"},
 		## No movement type can enter it unless its terrain_cost_pct says so
 		## (Rules Spec 2.14): the default cost becomes 0 instead of 100.
 		"impassable": {"type": "bool"},
@@ -529,6 +542,18 @@ const KINDS: Dictionary = {
 		"connects": {"type": "list:ref:feature"},
 		"cover_evasion_pct": {"type": "int", "min": 0, "max": 100},
 		"concealment_pct": {"type": "int", "min": 0, "max": 100},
+		## Runtime terrain (sw-l1su.25, arena 05 R2.4-R3.7). cost_pct: the cost
+		## for movement profiles that do not list the feature (default 100, or 0
+		## when impassable). hp: hit points of a placed obstacle (0 = cannot be
+		## broken); hp_shared: one pool for the whole placement, else per cell.
+		## breaks_to: the feature it becomes at 0 hp or on expiry (else it
+		## clears). lifetime_turns: how long a placed record of it lasts (0 =
+		## until removed), used when it is placed by breaking.
+		"cost_pct": {"type": "int", "min": 0, "max": 1000},
+		"hp": {"type": "int", "min": 0},
+		"hp_shared": {"type": "bool"},
+		"breaks_to": {"type": "ref:feature"},
+		"lifetime_turns": {"type": "int", "min": 0},
 	},
 	"weapon": {
 		"name": {"type": "string"},
@@ -578,6 +603,9 @@ const KINDS: Dictionary = {
 		"traits": {"type": "list:string"},
 		"tags": {"type": "list:string"},
 		"bundles": {"type": "list:ref:bundle"},
+		## Damage per tick to one breakable terrain cell within 1 m (arena 05
+		## R3.6, sw-l1su.25). 0 = cannot break terrain.
+		"demolish": {"type": "int", "min": 0},
 	},
 	"squad": {
 		## Drawing only (sw-kys.3): a package asset ID ("pkg:id", or a bare id).
@@ -892,6 +920,8 @@ const KINDS: Dictionary = {
 		## are sw-l1su.16). Its hp is the creature's. A creature without one
 		## cannot enter a battle.
 		"unit": {"type": "ref:unit"},
+		## Overrides its unit's demolish (arena 05 R3.6, sw-l1su.25).
+		"demolish": {"type": "int", "min": 0},
 		## Sight radius in metres (default 40).
 		"sight": {"type": "fixed", "min": 0},
 	},

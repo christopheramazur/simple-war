@@ -120,7 +120,7 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 	for tag: String in v.get("tags", []):
 		if not tags.has(tag):
 			errors.append("%s: unknown tag '%s'" % [src, tag])
-	var need_amount := op not in ["apply_bundle", "order", "strike"]
+	var need_amount := op not in ["apply_bundle", "order", "strike", "place_terrain"]
 	if need_amount and not v.has("amount"):
 		errors.append("%s: '%s' needs an amount" % [src, op])
 	match op:
@@ -152,6 +152,20 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 				errors.append("%s: strike needs power >= 0 and accuracy_pm in 0..1000" % src)
 			if e["when"] != "apply":
 				errors.append("%s: strike acts when the bundle is applied" % src)
+		"place_terrain":
+			# sw-l1su.25 (ArenaTerrain.place): runs once at a point ability's aim.
+			e["feature"] = _features.find(str(v.get("feature", "")))
+			e["size"] = int(v.get("size", 1))
+			e["lifetime_turns"] = int(v.get("lifetime_turns", 0))
+			e["crush_in"] = int(v.get("crush_in", 0))
+			e["crush_ring"] = int(v.get("crush_ring", 0))
+			e["dtype"] = damage_types.find(str(v.get("damage_type", "")))
+			if e["feature"] < 0:
+				errors.append("%s: place_terrain needs a feature" % src)
+			if (e["crush_in"] > 0 or e["crush_ring"] > 0) and e["dtype"] < 0:
+				errors.append("%s: place_terrain crush needs a damage_type" % src)
+			if e["when"] != "apply":
+				errors.append("%s: place_terrain acts when the bundle is applied" % src)
 		"apply_bundle":
 			e["bundle"] = _index.get(v.get("bundle", ""), -1)
 			if e["bundle"] < 0:

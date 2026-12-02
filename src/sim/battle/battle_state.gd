@@ -221,6 +221,18 @@ func set_terrain(cell: int, group: int, feature: int, under: int, hp: int = 0, e
 	terrain_epoch += 1
 
 
+## Sets the hit points of the overlay record on a cell (ArenaTerrain damage,
+## sw-l1su.25). Not a terrain change: the grid is the same, so the epoch does
+## not move and no route leg is checked again. The record is replaced, not
+## written in place, so a copy of the overlay never shares it.
+func set_terrain_hp(cell: int, hp: int) -> void:
+	if not terrain_overlay.has(cell):
+		return
+	var rec: Array = (terrain_overlay[cell] as Array).duplicate()
+	rec[3] = hp
+	terrain_overlay[cell] = rec
+
+
 ## Removes the overlay record on a cell: the cell shows its base feature again
 ## (its record's `under`). Bumps the epoch (sw-l1su.5).
 func clear_terrain(cell: int) -> void:

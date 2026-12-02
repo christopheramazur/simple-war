@@ -9,6 +9,7 @@
 	"data": [
 		"defs/pools.json",
 		"defs/elements.json",
+		"defs/terrain.json",
 		"defs/creatures.json",
 		"defs/formats.json",
 		"defs/maps.json",

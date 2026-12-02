@@ -1,0 +1,24 @@
+{
+"templates": [
+	{"id": "crush", "kind": "tag", "values": {
+		"name": "Crush", "damage_type": true,
+		"description": "Weight landing on a creature: a thrown boulder (arena 05 R2.3). Not an element."}},
+	{"id": "boulder", "kind": "feature", "values": {
+		"name": "Boulder", "color": "5a5650",
+		"blocks_los": true, "opaque": true, "impassable": true,
+		"hp": 30, "hp_shared": true, "breaks_to": "rubble"}},
+	{"id": "rubble", "kind": "feature", "values": {
+		"name": "Rubble", "color": "6b655c",
+		"cost_pct": 150, "lifetime_turns": 2}},
+	{"id": "boulder_toss", "kind": "ability", "values": {
+		"name": "Boulder Toss", "bundle": "boulder_toss_landing",
+		"activation": {"targeting": "point", "range": 12, "radius": 0,
+			"costs": {"arena_energy": 3}, "cooldown_s": 6}}},
+	{"id": "boulder_toss_landing", "kind": "bundle", "values": {
+		"name": "Boulder landing",
+		"effects": [
+			{"op": "place_terrain", "feature": "boulder", "size": 2,
+			 "crush_in": 8, "crush_ring": 3, "damage_type": "crush", "when": "apply"}
+		]}}
+]
+}

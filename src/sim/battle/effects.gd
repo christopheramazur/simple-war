@@ -95,6 +95,10 @@ static func run_effect(state: BattleState, eid: int, e: Dictionary, other_squad:
 	if e["op"] == "order":
 		_order(state, srow, e, targets(state, row, e["target"], other_squad, other_unit))
 		return
+	# place_terrain acts once at a point ability's aim (Abilities._burst), not
+	# per holder.
+	if e["op"] == "place_terrain":
+		return
 	for tgt in targets(state, row, e["target"], other_squad, other_unit):
 		var ts: int = tgt[0]
 		var tu: int = tgt[1]

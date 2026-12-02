@@ -13,10 +13,18 @@ static func compile_features(r: BattleRules, t: TemplateTable, ids: PackedString
 	for tid in ids:
 		var v := t.values_of(tid)
 		r.feature_ids.append(tid)
-		r.f_blocks_los.append(1 if v.get("blocks_los", false) else 0)
+		# Blocking weight per cell crossed (sw-l1su.25): an opaque feature
+		# blocks on its own, however thin; others count toward LOS_DEPTH.
+		r.f_blocks_los.append(BattleRules.LOS_DEPTH + 1 if v.get("opaque", false) else (1 if v.get("blocks_los", false) else 0))
 		r.f_impassable.append(1 if v.get("impassable", false) else 0)
 		r.f_cover_evasion.append(int(v.get("cover_evasion_pct", 0)))
 		r.f_concealment.append(int(v.get("concealment_pct", 0)))
+		r.f_hp.append(int(v.get("hp", 0)))
+		r.f_cost_pct.append(int(v.get("cost_pct", -1)))
+		r.f_hp_shared.append(1 if v.get("hp_shared", false) else 0)
+		r.f_life_turns.append(int(v.get("lifetime_turns", 0)))
+	for tid in ids:
+		r.f_breaks_to.append(ids.find(str(t.values_of(tid).get("breaks_to", ""))))
 
 
 ## Sizes and fills the terrain from the scenario's `map`, or from its own

@@ -62,8 +62,14 @@ static func compile_abilities(r: BattleRules, t: TemplateTable, ids: PackedStrin
 		r.ab_targeting.append(targeting)
 		r.ab_radius.append(DataSchema.to_fixed(act.get("radius", 0)))
 		r.ab_affects.append(String(act.get("affects", "all")))
-		if BattleRules.TARGETING[targeting] == "point" and (toggle or reaction or DataSchema.to_fixed(act.get("radius", 0)) <= 0):
-			r.errors.append("%s: a point ability is not a toggle or reaction and needs a radius" % tid)
+		# A point ability that places terrain (sw-l1su.25) acts at its aim and
+		# may have no burst radius.
+		var places := false
+		if r.ab_bundle[-1] >= 0:
+			for e: Dictionary in r.fx.bundles[r.ab_bundle[-1]]["effects"]:
+				places = places or e["op"] == "place_terrain"
+		if BattleRules.TARGETING[targeting] == "point" and (toggle or reaction or (DataSchema.to_fixed(act.get("radius", 0)) <= 0 and not places)):
+			r.errors.append("%s: a point ability is not a toggle or reaction and needs a radius (or places terrain)" % tid)
 		if reaction and (toggle or ready > 0):
 			r.errors.append("%s: a reaction acts at once (no toggle, no ready_s)" % tid)
 		if BattleRules.TARGETING[targeting] == "squad" and toggle:

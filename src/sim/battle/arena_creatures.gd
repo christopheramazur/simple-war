@@ -33,6 +33,8 @@ static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv
 		uv["name"] = v.get("name", tid)
 		uv["hp"] = v["hp"]
 		uv["tags"] = []  # one unit: never a leader
+		if v.has("demolish"):
+			uv["demolish"] = v["demolish"]
 		var ui := BattleUnitProfiles.compile_unit(r, tid, uv, mv, df, wp)
 		var sv := {
 			"name": v.get("name", tid), "value": int(v["value"]),

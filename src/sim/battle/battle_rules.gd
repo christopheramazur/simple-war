@@ -79,9 +79,22 @@ var fire_coordination_pct: int = 90
 
 # --- features / terrain ---
 var feature_ids: PackedStringArray = PackedStringArray()
+## Per feature: how much one cell of it adds to a sight line's blocking count
+## (0 none, 1 a blocker, LOS_DEPTH + 1 opaque: blocks alone).
 var f_blocks_los: PackedByteArray = PackedByteArray()
 var f_cover_evasion: PackedInt64Array = PackedInt64Array()
 var f_concealment: PackedInt64Array = PackedInt64Array()
+## Runtime terrain (sw-l1su.25, ArenaTerrain): hit points of a placed obstacle
+## (0 = unbreakable), 1 if one hp pool covers the whole placement, the feature
+## it becomes when broken or expired (-1 = it clears), and its lifetime in
+## turns when placed by breaking (0 = until removed).
+var f_hp: PackedInt64Array = PackedInt64Array()
+var f_hp_shared: PackedByteArray = PackedByteArray()
+var f_breaks_to: PackedInt64Array = PackedInt64Array()
+var f_life_turns: PackedInt64Array = PackedInt64Array()
+## Cost percent for movement profiles that do not list the feature (-1 =
+## unset: 100, or 0 when impassable).
+var f_cost_pct: PackedInt64Array = PackedInt64Array()
 var width: int = 0
 var height: int = 0
 ## Feature index per 1x1 cell, row-major.
@@ -230,6 +243,8 @@ var weapon_index: Dictionary = {}
 var defense_index: Dictionary = {}
 var ut_proficiency: PackedInt64Array = PackedInt64Array()
 var ut_leader: PackedByteArray = PackedByteArray()
+## Damage per tick to one breakable terrain cell within 1 m (arena 05 R3.6).
+var ut_demolish: PackedInt64Array = PackedInt64Array()
 ## Separation radius per unit template, fixed metres (its size_class).
 var ut_sep: PackedInt64Array = PackedInt64Array()
 
@@ -387,6 +402,14 @@ func terrain_copy() -> BattleRules:
 	c.preview_memo = {}
 	c.terrain_shared = false
 	return c
+
+
+## The cost percent of feature `fi` for a movement profile that does not list
+## it (Rules Spec 2.14; a feature's cost_pct, sw-l1su.25).
+func f_cost_default(fi: int) -> int:
+	if f_cost_pct[fi] >= 0:
+		return f_cost_pct[fi]
+	return 0 if f_impassable[fi] == 1 else 100
 
 
 func feature_count() -> int:

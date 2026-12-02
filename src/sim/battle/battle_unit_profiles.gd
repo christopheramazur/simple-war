@@ -19,7 +19,7 @@ static func compile_movement(r: BattleRules, t: TemplateTable, ids: PackedString
 		r.mv_turn.append(maxi(1, Fixed.round_div(int(v.get("turn_deg_per_s", 360)) * Fixed.ANGLE_FULL, 360 * r.tps)))
 		var costs: Dictionary = v.get("terrain_cost_pct", {})
 		for fi in r.feature_ids.size():
-			r.mv_cost.append(int(costs.get(r.feature_ids[fi], 0 if r.f_impassable[fi] == 1 else 100)))
+			r.mv_cost.append(int(costs.get(r.feature_ids[fi], r.f_cost_default(fi))))
 	return index
 
 
@@ -94,6 +94,7 @@ static func compile_unit(r: BattleRules, tid: String, v: Dictionary, mv: Diction
 	r.ut_weapon.append(wp[v["weapon"]] if v.has("weapon") else -1)
 	r.ut_proficiency.append(int(v.get("proficiency_pct", 100)))
 	r.ut_leader.append(1 if (v.get("tags", []) as Array).has("leader") else 0)
+	r.ut_demolish.append(int(v.get("demolish", 0)))
 	var sep_r: int = r.separation.get(str(v.get("size_class", "medium")), 0)
 	r.ut_sep.append(sep_r)
 	r.sep_cell = maxi(r.sep_cell, sep_r * Separation.CROWD_PCT / 100)

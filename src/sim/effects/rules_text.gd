@@ -43,6 +43,8 @@ static func effect(fx: EffectRules, bd: Dictionary, e: Dictionary, registry: Sta
 			text = _f("fx.heal", {"amount": _num(amount)})
 		"strike":
 			text = _f("fx.damage", {"amount": _num(e["power"]), "damage_type": _t("damage." + fx.damage_types[e["dtype"]], fx.damage_types[e["dtype"]])})
+		"place_terrain":
+			text = _f("fx.place_terrain", {"size": str(e["size"]), "feature": fx._features[e["feature"]] if e["feature"] >= 0 else "?"})
 		"pool_flow":
 			text = _f("fx.pool_flow", {"sign": "+" if amount >= 0 else "-", "amount": _num(absi(amount)), "pool": _pool(fx.pool_ids[e["pool"]])})
 		"apply_bundle":

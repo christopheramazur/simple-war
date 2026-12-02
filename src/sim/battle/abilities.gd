@@ -431,6 +431,12 @@ static func _burst(state: BattleState, aid: int) -> void:
 	var me := t.squad[row]
 	var sq := state.squads
 	var mrow := sq.row_of(me)
+	# Terrain the bundle places lands once at the aim, before the burst's
+	# squads are found, so a landing's crush and push-out come first
+	# (sw-l1su.25, arena 05 R9.1).
+	for e: Dictionary in r.fx.bundles[r.ab_bundle[ab]]["effects"]:
+		if e["op"] == "place_terrain":
+			ArenaTerrain.place(state, me, t.tx[row], t.ty[row], e)
 	var hit: Array = []
 	for s in sq.count():
 		if not sq.is_active(s) or sq.alive[s] <= 0:
