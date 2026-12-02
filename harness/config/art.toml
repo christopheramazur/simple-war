@@ -1,0 +1,17 @@
+# hx art: local sprite pipeline (sw-4vgd). Code: harness/src/hx/commands/art.py and harness/art/walk.py.
+# Everything generated lives under root, outside the repo.
+root = "D:/ai-art"
+# An outside Python with numpy and Pillow; ComfyUI's own environment has both.
+python = "D:/Users/chris/AppData/Local/Comfy-Desktop/ComfyUI-Installs/ComfyUI/ComfyUI/.venv/Scripts/python.exe"
+
+[comfy]  # a separate server on its own port; the Comfy Desktop app is not touched
+python = "D:/Users/chris/AppData/Local/Comfy-Desktop/ComfyUI-Installs/ComfyUI/ComfyUI/.venv/Scripts/python.exe"
+main = "D:/Users/chris/AppData/Local/Comfy-Desktop/ComfyUI-Installs/ComfyUI/ComfyUI/main.py"
+port = 8190
+
+[vision]  # Bonsai with its image reader, only while hx art runs
+exe = "C:/Users/chris/llmstuff/Bonsai-demo/bin/cuda/llama-server.exe"
+model = "C:/Users/chris/llmstuff/Bonsai-demo/models/bonsai2-gguf/27B/Ternary-Bonsai-2-27B-PQ2_0.gguf"
+mmproj = "C:/Users/chris/llmstuff/Bonsai-demo/models/bonsai2-gguf/27B/Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf"
+port = 8091
+args = ["-c", "16384", "-ngl", "99", "-fa", "on", "--jinja", "-np", "1", "--cache-type-k", "q4_0", "--cache-type-v", "q4_0", "--image-max-tokens", "1024"]
