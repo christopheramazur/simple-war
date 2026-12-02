@@ -1,0 +1,30 @@
+{
+	"id": "arena_barrier_road",
+	"component": "arena",
+	"doc": "Arena 05 T8 (sw-l1su.26): a Stone Barrier laid across a 30 by 16 lane at tick 0, a 12 cell line at x 15 from y 2 to y 13 (the ability's length; T8's six cells are a line of 6, not built here). The Pebblewarden lays it from (5, 4), with the aim at (15, 8), so the wall runs north to south. The watcher at (8, 8) has the dummy at (24, 8) in its line of fire. With 30 ticks to a turn, the barrier lasts 3 turns, which is 90 ticks (lifetime_turns, not T8's 300 ticks, which assumes 100 ticks to a turn): tick 89 is BLOCKED, and on tick 90 the cells are rubble and sight runs through.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_barrier_lab",
+	"seed": 1,
+	"turns": 4,
+	"probe_stride": 1,
+	"squads": [
+		{"key": "layer", "player": 1, "squad": "pebblewarden", "at": [5, 4], "facing": 0},
+		{"key": "watcher", "player": 1, "squad": "rifle_squad", "at": [8, 8], "facing": 0},
+		{"key": "dummy", "player": 2, "squad": "rifle_squad", "at": [24, 8], "facing": 180,
+			"dummy": {"armed": false, "hp": 1000, "stationary": true}}
+	],
+	"script": {
+		"1": [
+			{"squad": "layer", "type": "hold", "abilities": [{"id": "stone_barrier", "x": 15, "y": 8}]},
+			{"squad": "watcher", "type": "hold"}
+		]
+	},
+	"probes": [
+		{"id": "blocked_before_expiry", "at": "t3:29", "squad": "watcher", "target": "dummy", "fire": "BLOCKED",
+			"doc": "Tick 89: the barrier stands and blocks the line of fire (no shot is fired, R3.8)."},
+		{"id": "open_on_expiry", "at": "t4:0", "squad": "watcher", "target": "dummy", "fire": "SHOT",
+			"doc": "Tick 90: the barrier has expired to rubble, which does not block sight."}
+	],
+	"compare": []
+}

@@ -58,6 +58,17 @@
 		"effects": [
 			{"op": "place_terrain", "feature": "barrier", "shape": "line", "length": 12,
 			 "lifetime_turns": 3, "when": "apply"}
-		]}}
+		]}},
+	{"id": "arena_open_lane", "kind": "battle_map", "values": {
+		"name": "Open lane, 30 by 16",
+		"width": 30, "height": 16, "base": "open", "cells": []}},
+	{"id": "arena_barrier_lab", "kind": "scenario", "values": {
+		"name": "Arena lab: a stone barrier across a lane",
+		"ruleset": "arena_rules", "map": "arena_open_lane", "ticks_per_turn": 30,
+		"sides": [
+			{"player": 1, "facing": 0, "deploy": {"x": 0, "y": 0, "w": 12, "h": 16}, "squads": ["rifle_squad"]},
+			{"player": 2, "facing": 32768, "deploy": {"x": 18, "y": 0, "w": 12, "h": 16}, "squads": ["rifle_squad"]}
+		],
+		"victory": {"turn_limit": 20, "primary": "value", "score_target": 0, "annihilation": true, "withdrawal": false}}}
 ]
 }
