@@ -76,3 +76,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Creature Arena: owner decisions (damage spread, elevation, runtime terrain in main battles)** (decision, P3)
 
 > 1) No damage spread and no random draws. Damage varies only through stats and the pressure systems: how well a creature is doing at that moment (pools, stages, statuses, momentum) modulates its moves, on top of its inherent traits. 2) Build elevation now. Main track: behind a toggle (off) for now. Creature Arena tests and scenarios use elevation ON, in the sim and in the graphics. 3) Yes: add and improve whatever terrain the work needs, including runtime terrain in Simple War battles, and update or retire old tests so they keep up with the new terrain behaviour. sw-l1su.16 sw-l1su.30 sw-l1su.31 sw-l1su.40 sw-l1su.5
+
+## 2026-12-02 14:48 AEST · sw-62i · release
+**Dialogue playback: present dialogue_started via Dialogic and save dialogue progress** (blocked, P3)
+
+> delegate an opus5.5 medium to review and determine if replacing dialogic works better for us
