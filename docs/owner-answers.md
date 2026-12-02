@@ -86,3 +86,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Tighten tagger rules for harness/feature/ops boundaries and chat outcomes** (blocked, P3)
 
 > delegate a haiku5.5 high agent to do this, it's approved
+
+## 2026-12-02 14:51 AEST · sw-ryx · release
+**Make unknown billing visible instead of showing $0 in spend** (blocked, P3)
+
+> these should be set and good to go
