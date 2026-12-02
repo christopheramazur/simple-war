@@ -24,6 +24,7 @@ name = "Bonsai 2 27B (local llama-server)"
 kind = "local"
 base_url = "http://127.0.0.1:8080/v1"
 litellm_prefix = "openai/"
+billing = "none"  # local llama-server: no payment method (2026-11-01, see [provider.bonsai.server]); sw-ryx
 trains_on_data = false
 notes = "Started on demand by hx worker (sw-lbm.16); cost is wall time + GPU, not money."
 # Served by the gateway as bonsai/think and bonsai/nothink.
@@ -54,6 +55,7 @@ keys = ["OPENROUTER_API_KEY"]
 base_url = "https://openrouter.ai/api/v1"
 litellm_prefix = "openrouter/"
 models = [{ alias = "nemotron-ultra", model = "nvidia/nemotron-3-ultra-550b-a55b:free" }]
+billing = "card"  # the user bought the $10 credit on 2026-11-01, which needs a card (sw-ryx)
 monthly_budget_usd = 0
 hard_stop = true
 limits = { rpd = 1000 }  # 2026-11-01: user bought the one-time $10 credit (lifts :free models from 50/day)
@@ -136,6 +138,7 @@ verified = "2026-10-31"
 name = "Mistral La Plateforme (free 'Experiment' mode)"
 kind = "api"
 enabled = false  # 2026-11-01: Mistral no longer issues Experiment-tier keys (user report)
+billing = "card"  # not confirmed on the dashboard; "card" is the conservative value (list price counts as spend). Owner may change to "none" (sw-ryx)
 keys = ["MISTRAL_API_KEY"]
 base_url = "https://api.mistral.ai/v1"
 litellm_prefix = "mistral/"
