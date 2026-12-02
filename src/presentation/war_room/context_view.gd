@@ -150,6 +150,13 @@ var _handles: Dictionary = {}
 var _terrain_rules: BattleRules
 var _terrain_tex: ImageTexture
 var _terrain_names: PackedStringArray = PackedStringArray()
+## Raised ground in a battle (BattleHeight): the rules it was built from and
+## its layers (texture, contours, cliff faces, shadows, level cells).
+var _height_rules_built: BattleRules
+var _height_cache: Dictionary = {}
+## Level labels on the raised cells ("L2"), for a reader who wants the numbers
+## on the field (the pennant on each lifted unit shows its level regardless).
+var show_heights: bool = false
 ## Hex view layout cache (GDD 04 §4.8): plot -> {"key", "ground" (template
 ## index or -1), "paths" ([template index, sides]), "sites" (indices into
 ## the plot's observed features, input order), "lay" (HexLayout.compute),
@@ -977,10 +984,17 @@ func _draw_battle() -> void:
 	var tex := _terrain_texture(_overlay.get("terrain"))
 	if tex != null:
 		draw_texture_rect(tex, area, false)
-	draw_rect(area, LINE, false, 1.0)
 	var font := get_theme_default_font()
+	var hr := _height_rules()
+	if hr != null:
+		_draw_height_ground(font, area, k, hr)
+	draw_rect(area, LINE, false, 1.0)
 	if tex != null and not compact:
 		_draw_legend(font, area)
+	if hr != null and not compact:
+		draw_string(font, area.position + Vector2(8, 30),
+			"Raised ground: L1 to L%d, %d cm a level. A unit is lifted by its cell's level." % [hr.el_max, hr.el_level_cm],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT)
 	var playing := not _play.is_empty()
 	if not playing:
 		_draw_zones(font, area, k)
@@ -1291,7 +1305,7 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 		if not arted:  # unit art brings its own team-coloured shadow
 			draw_circle(at, halo, Color(col, 0.22))
 		front = maxf(front, (at - c).dot(dir))
-		top = minf(top, at.y)
+		top = minf(top, at.y - _unit_lift(p))
 	# Each unit as its own art (sw-aba), on a team-coloured shadow, with
 	# its health bar and activity tray; a dot without art or when compact.
 	var sz := _unit_px(k, d["pts"])
@@ -1318,16 +1332,22 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 		if tex == null:
 			tex = sprite
 		if compact or tex == null:
-			draw_circle(at, ur, col)
+			var dot_lift := _unit_lift(d["pts"][j])
+			draw_circle(at + Vector2(0.0, -dot_lift), ur, col)  # the ground halo stays at the cell
+			if dot_lift > 0.0:
+				_draw_pennant(at, sz, roundi(dot_lift / BattleHeight.LIFT_PX), font)
 			continue
 		per_unit = true
 		var uid: int = uids[j] if j < uids.size() else -1
-		_draw_unit(tex, tid, at, sz, col, float(tilt.get(uid, 0.0)), float(flash.get(uid, 0.0)))
+		var lift := _unit_lift(d["pts"][j])
+		_draw_unit(tex, tid, at, sz, col, float(tilt.get(uid, 0.0)), float(flash.get(uid, 0.0)), lift)
+		if lift > 0.0:
+			_draw_pennant(at, sz, roundi(lift / BattleHeight.LIFT_PX), font)
 		var act := int(acts[j]) if j < acts.size() else 0
 		var hold := int(holds[j]) if own and j < holds.size() else -1
 		var reload := int(reloads[j]) if own and j < reloads.size() else 0
 		var cool := int(cooldowns[j]) if own and j < cooldowns.size() else 0
-		status.append({"at": at + Vector2(0, -sz * 0.85 - 3.0), "hp": float(uhp[j]) if j < uhp.size() else -1.0,
+		status.append({"at": at + Vector2(0, -lift - sz * 0.85 - 3.0), "hp": float(uhp[j]) if j < uhp.size() else -1.0,
 			"size": sz, "squad": d["id"], "own": own, "hold": hold, "reload": reload, "cooldown": cool, "target": target,
 			"kinds": StatusMarks.unit_kinds(own, act, hold, j < fired.size() and bool(fired[j]))})
 	# Bars over every sprite, so a neighbour never hides one.
@@ -1382,10 +1402,12 @@ static func _unit_px(k: float, pts: Array = []) -> float:
 ## One unit's art standing at `at` (its feet), tilted by `tilt` radians
 ## about its feet (recoil), on a team-coloured shadow; `flash` (0..1) rings
 ## it in yellow-white and brightens it (a hit).
-func _draw_unit(tex: Texture2D, tmpl: String, at: Vector2, sz: float, col: Color, tilt: float, flash: float) -> void:
+## `lift` (pixels) draws the sprite that far above its feet (raised ground,
+## BattleHeight); the ground disc stays at the true cell.
+func _draw_unit(tex: Texture2D, tmpl: String, at: Vector2, sz: float, col: Color, tilt: float, flash: float, lift: float = 0.0) -> void:
 	draw_set_transform(at, 0.0, Vector2(1.0, 0.45))
 	draw_circle(Vector2.ZERO, sz * 0.42, Color(col, 0.85))
-	draw_set_transform(at, tilt, Vector2.ONE)
+	draw_set_transform(at + Vector2(0.0, -lift), tilt, Vector2.ONE)
 	var rect := Rect2(Vector2(-sz * 0.5, -sz * 0.85), Vector2(sz, sz))
 	var sil := _silhouette(tmpl, tex) if flash > 0.0 else null
 	if sil != null:
@@ -1684,6 +1706,69 @@ func _terrain_texture(rules: Variant) -> ImageTexture:
 		if seen.has(i):
 			_terrain_names.append(r.feature_ids[i])
 	return _terrain_tex
+
+
+## The battle's rules when they have raised ground to show (BattleHeight),
+## else null. Flat battles (every core battle) keep their look.
+func _height_rules() -> BattleRules:
+	var t: Variant = _overlay.get("terrain")
+	return t as BattleRules if BattleHeight.active(t) else null
+
+
+## The height layers of `r`, built once per BattleRules (elevation is static, R7.1).
+func _height_layers(r: BattleRules) -> Dictionary:
+	if r != _height_rules_built:
+		_height_rules_built = r
+		_height_cache = {
+			"shade": ImageTexture.create_from_image(BattleHeight.shade_image(r)),
+			"shadow": ImageTexture.create_from_image(BattleHeight.shadow_image(r)),
+			"contours": BattleHeight.contour_segments(r),
+			"faces": BattleHeight.cliff_faces(r),
+			"cells": BattleHeight.raised_cells(r),
+		}
+	return _height_cache
+
+
+## The ground under the units: cast shadows, the top-face wash, cliff faces
+## and contour lines, then the level labels when show_heights is set.
+func _draw_height_ground(font: Font, area: Rect2, k: float, r: BattleRules) -> void:
+	var layers := _height_layers(r)
+	draw_texture_rect(layers["shadow"], area, false)
+	draw_texture_rect(layers["shade"], area, false)
+	for f: Dictionary in layers["faces"]:
+		var a := area.position + Vector2(f["x"], f["y"]) * k
+		var b := a + Vector2(k, 0.0)
+		var depth := BattleHeight.FACE_PX * float(f["drop"])
+		draw_colored_polygon(PackedVector2Array([a, b, b + Vector2(0.0, depth), a + Vector2(0.0, depth)]), BattleHeight.FACE)
+	var seg: PackedVector2Array = layers["contours"]
+	for i in range(0, seg.size(), 2):
+		draw_line(area.position + seg[i] * k, area.position + seg[i + 1] * k, BattleHeight.CONTOUR, 1.0)
+	if show_heights:
+		for c: Dictionary in layers["cells"]:
+			var at := area.position + (Vector2(c["x"], c["y"]) + Vector2(0.15, 0.6)) * k
+			var label := "L%d" % int(c["level"])
+			draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8))
+			draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT)
+
+
+## How far a unit at metres `p` is lifted above its cell (0 when compact or flat).
+func _unit_lift(p: Vector2) -> float:
+	var r := _height_rules()
+	if compact or r == null:
+		return 0.0
+	return BattleHeight.lift_px(BattleHeight.level_at_m(r, p))
+
+
+## The high-ground pennant on a unit standing above level 0: a pole at its
+## feet with a flag and the level as text (the text, not the flag, carries it).
+func _draw_pennant(at: Vector2, sz: float, lvl: int, font: Font) -> void:
+	var pole := at + Vector2(sz * 0.42, 0.0)
+	var top := pole + Vector2(0.0, -sz * 0.62)
+	draw_line(pole, top, TEXT, 1.0)
+	draw_colored_polygon(PackedVector2Array([top, top + Vector2(sz * 0.3, sz * 0.12), top + Vector2(0.0, sz * 0.24)]), Color("ffd25a"))
+	var label := "L%d" % lvl
+	draw_string_outline(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0, 0, 0, 0.8))
+	draw_string(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, TEXT)
 
 
 func _draw_legend(font: Font, area: Rect2) -> void:

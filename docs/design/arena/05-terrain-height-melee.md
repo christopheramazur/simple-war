@@ -600,6 +600,14 @@ The battlefield is a 2D isometric view with desaturated terrain, so squads and u
 - **Range badge**: on attack previews, "+4 m, high ground" or "-4 m, low ground", with the arrow of the direction of fire.
 - **Sight line**: when the player selects a unit and hovers an enemy, a line shows the sight line: solid if clear, broken where a raised cell blocks it, with a small marker where the line is cut.
 
+**Built (sw-l1su.31).** `src/presentation/war_room/battle_height.gd` (pure, tested in `tests/presentation/test_battle_height.gd`) feeds `ContextView`, which draws every battle with raised ground (the workshop, the war room). Flat battles draw as before. Choices made in the build:
+- The view is plan, not isometric (the ContextView camera). Cliff faces and shadows are drawn as plan-view strips: a face hangs 6 px a level into the lower cell on a drop to the south (the one side a plan view shows); shadows are one-cell bands down and to the right, as far as the drop is deep (a cell is never shaded by a cell no higher than its neighbour up-left).
+- Contours: one line per edge between two levels, on the higher cell's side (a drop of 2 levels gets one line, not two).
+- Shading: a white wash of 8% a level on raised cells; base cells get a black wash of 10% once the map has raised ground.
+- Unit lift: 8 px a level, sprite or dot; the ground halo stays on the cell. A pennant with its level as text ("L2") marks every lifted unit. Level labels on every raised cell appear with `ContextView.show_heights` (off by default; the mock turns it on).
+- Not built: the range badge and the sight-line marker on the hover preview (§6.1, the preview beads), the cursor height readout, and east and west cliff faces (zero-width in plan).
+- Mock: `Game Design Document/Mocks/arena_height.png` (`src/presentation/mocks/arena_height_mock.gd`, the arena field with its plateau and peak). The playable scenario is the arena format scenarios on `arena_field` (e.g. `arena_creature_duel`).
+
 ### 6.2 Obstacles
 
 - **Boulder**: a grey stack of rounded shapes, 2 x 2 cells, with a hit-point ring around the base that empties as the boulder takes damage. When it breaks it becomes rubble (a scatter of grey chips).
