@@ -135,7 +135,7 @@ Gameplay lives in data, never in scenes (AGENTS.md §5). Official content ships 
   - **Locked zones:** a scenario zone can start `locked`. A locked zone neither accrues influence nor scores until a trigger unlocks it.
   - **Offers:** uncertain features take `choices` (default accept, decline). The session's `answer_offer(player, feature, choice)` emits `offer_answered`, which triggers handle.
   - **Examples in the data:** the `trigger_vale` map (Angels gather, the shrine's blessing, a capture reward) and the `hangar_drill` scenario.
-- **Dialogue:** Dialogic is presentation only. Disposition and relationship state live in the sim (R3Q18).
+- **Dialogue:** dialogue playback is presentation only (the `DialoguePanel` draws the sim's `dialogue_view`; see the decision log, sw-62i). Disposition and relationship state live in the sim (R3Q18).
 - **Factions:** Humanity, with three splinters as a doctrine layer on a shared core roster (Humanity First, CHI, Enlightened); then Lawbringers (R5Q12, R5Q16, R1Q11).
 - **Hex layout table** (`data/ui/hex_layout.json`, U1Q21–U1Q22; proposed, Round U1, awaiting review): UI data like `styles.json`, not a package template.
   - **Slots:** the slot points for 1–7 sites, in thousandths of the hex radius, and the site radius.

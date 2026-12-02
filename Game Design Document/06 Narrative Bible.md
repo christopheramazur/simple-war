@@ -100,7 +100,7 @@ Development order: the Humanity base for Duel first, with the three splinters as
 ## 6.8 The player and Jeff
 - **The player** creates a self-insert Commander. Campaigns may cast them as other commanders, or several (R1Q10).
 - **Death:** story-essential commanders revive only on easy (R2Q13).
-- **Relationships:** dispositions live in the sim; Dialogic presents them (R3Q18).
+- **Relationships:** dispositions live in the sim; the dialogue panel presents them (R3Q18; sw-62i).
 - **Jeff** (R1Q10, R2Q10, R3Q17): a conspiracy theorist on a backwater frontier planet. He spotted the Angelfall pattern through schizoid paranoia, which shows that absurd options can be right, though he is wrong about everything else.
   - **He recurs.** If he is mishandled, he retreats into seclusion and stops helping.
   - **Easter egg:** if the relationship is maintained, shortly before the preventable-Angelfall campaign Jeff says "angels almost never show up to a battle they can't lose". That line unlocks the inverted auto-resolve.
