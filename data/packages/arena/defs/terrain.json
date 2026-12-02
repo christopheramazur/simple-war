@@ -14,6 +14,31 @@
 		"name": "Boulder Toss", "bundle": "boulder_toss_landing",
 		"activation": {"targeting": "point", "range": 12, "radius": 0,
 			"costs": {"arena_energy": 3}, "cooldown_s": 6}}},
+	{"id": "ridgebuck", "kind": "creature", "values": {
+		"name": "Ridgebuck", "text": "A stone-horned grazer that hurls boulders into gaps and butts loose stone apart.",
+		"element": "stone", "hp": 70, "value": 4, "unit": "trooper", "demolish": 1,
+		"moves": ["burrow_strike"], "abilities": ["boulder_toss"]}},
+	{"id": "pebblewarden", "kind": "creature", "values": {
+		"name": "Pebblewarden", "text": "A heavy shelled creature that grinds through rock it leans on.",
+		"element": "stone", "hp": 80, "value": 5, "unit": "trooper", "demolish": 2,
+		"moves": ["burrow_strike"]}},
+	{"id": "arena_rules", "kind": "ruleset", "parent": "standard", "values": {
+		"pools": ["arena_energy", "arena_momentum"]}},
+	{"id": "arena_doorway", "kind": "battle_map", "values": {
+		"name": "Wall with a doorway, 30 by 16",
+		"width": 30, "height": 16, "base": "open",
+		"cells": [
+			{"feature": "wall", "x": 12, "y": 0, "w": 5, "h": 7},
+			{"feature": "wall", "x": 12, "y": 9, "w": 5, "h": 7}
+		]}},
+	{"id": "arena_boulder_lab", "kind": "scenario", "values": {
+		"name": "Arena lab: a boulder in a doorway",
+		"ruleset": "arena_rules", "map": "arena_doorway", "ticks_per_turn": 30,
+		"sides": [
+			{"player": 1, "facing": 0, "deploy": {"x": 0, "y": 0, "w": 12, "h": 16}, "squads": ["rifle_squad"]},
+			{"player": 2, "facing": 32768, "deploy": {"x": 18, "y": 0, "w": 12, "h": 16}, "squads": ["rifle_squad"]}
+		],
+		"victory": {"turn_limit": 20, "primary": "value", "score_target": 0, "annihilation": true, "withdrawal": false}}},
 	{"id": "boulder_toss_landing", "kind": "bundle", "values": {
 		"name": "Boulder landing",
 		"effects": [

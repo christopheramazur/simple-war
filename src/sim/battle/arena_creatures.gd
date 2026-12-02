@@ -42,6 +42,7 @@ static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv
 			"formation": {"shape": "blob", "spacing": 2},
 			"members": [{"unit": tid, "count": 1}],
 			"keywords": ["creature"],
+			"abilities": v.get("abilities", []),
 		}
 		var st := r.squad_ids.size()
 		BattleSquadProfiles.compile_squad(r, t, tid, sv, {tid: ui}, ab)

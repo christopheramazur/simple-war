@@ -177,11 +177,13 @@ func test_creatures_and_moves_are_well_formed() -> void:
 
 
 func test_arena_ids_do_not_clash_with_core() -> void:
-	# 4 formats, 4 creatures, 4 moves, 5 element tags, 1 chart, 1 map, 2 pools, 4 scenarios = 25 new templates.
+	# 4 formats, 4 creatures, 4 moves, 5 element tags, 1 chart, 1 map, 2 pools, 4 scenarios = 25 new templates,
+	# plus terrain.json (sw-l1su.25): crush tag, boulder and rubble features, Boulder Toss and its bundle,
+	# 2 creatures, 1 ruleset, 1 map and 1 scenario = 10.
 	var l := _arena()
 	assert_true(l.is_valid(), "\n".join(l.errors))
 	var core := PackageLoader.load_dirs(PackedStringArray([CORE]))
-	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 25, "every arena template is new (none redefines core)")
+	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 35, "every arena template is new (none redefines core)")
 
 
 # --- elevation on the arena map (owner note; 05 §3.2) ----------------------------

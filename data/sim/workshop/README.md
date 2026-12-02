@@ -57,6 +57,8 @@ A script entry with a `handler` key is a handler command, not an order: `{"handl
 
 `unchecked: true` is for cross-checks only. It grants the target's sighting for that one check. 01's table B was measured by setting orders without the sight check; the table B scenarios use it for their attack-from-44 m column, where the assault squad does not see the dummy. No other order uses it.
 
+An `abilities` entry that aims at a point gives `x` and `y` in metres too (`{"id": "boulder_toss", "x": 14, "y": 7}`, sw-l1su.25); they are fixed point in the order. Example: `arena_boulder_doorway.json`.
+
 ### Variants
 
 - `script`: each turn it names **replaces** that turn's base orders entirely. Turns it does not name keep the base orders.

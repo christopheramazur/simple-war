@@ -922,6 +922,9 @@ const KINDS: Dictionary = {
 		"unit": {"type": "ref:unit"},
 		## Overrides its unit's demolish (arena 05 R3.6, sw-l1su.25).
 		"demolish": {"type": "int", "min": 0},
+		## Abilities the creature's squad knows (sw-l1su.25: terrain moves such
+		## as Boulder Toss run as point abilities until moves run in the sim).
+		"abilities": {"type": "list:ref:ability"},
 		## Sight radius in metres (default 40).
 		"sight": {"type": "fixed", "min": 0},
 	},

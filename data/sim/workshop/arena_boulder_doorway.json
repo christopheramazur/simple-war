@@ -1,0 +1,53 @@
+{
+	"id": "arena_boulder_doorway",
+	"component": "arena",
+	"doc": "Arena 05 T6 and T7 (sw-l1su.25) on a 5 m thick wall (x 12 to 16) with a 2 m doorway (arena_doorway; thick, because plain wall cells block sight only more than LOS_DEPTH 2 in a row, and a line grazing a thinner doorway edge sees through). At the start of turn 1 the Ridgebuck throws Boulder Toss onto the doorway (x 13-14, y 7-8; no scatter). The boulder is opaque, so the watcher's line of fire to the dummy beyond the wall is BLOCKED; without the toss it is a SHOT. Three Pebblewardens (demolish 2) stand within 1 m of the boulder and break its 30 shared hp in 5 ticks (6 per tick, ticks 0 to 4): from t1:4 the doorway is rubble, which does not block sight. In the no_sappers variant the boulder stands for the whole turn.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_boulder_lab",
+	"seed": 1,
+	"turns": 1,
+	"probe_stride": 1,
+	"squads": [
+		{"key": "tosser", "player": 1, "squad": "ridgebuck", "at": [9, 3], "facing": 0},
+		{"key": "watcher", "player": 1, "squad": "rifle_squad", "at": [6, 8], "facing": 0},
+		{"key": "sap_a", "player": 1, "squad": "pebblewarden", "at": [12.5, 7.5], "facing": 0},
+		{"key": "sap_b", "player": 1, "squad": "pebblewarden", "at": [12.5, 8.5], "facing": 0},
+		{"key": "sap_c", "player": 1, "squad": "pebblewarden", "at": [15.5, 7.5], "facing": 0},
+		{"key": "dummy", "player": 2, "squad": "rifle_squad", "at": [24, 8], "facing": 180,
+			"dummy": {"armed": false, "hp": 1000, "stationary": true}}
+	],
+	"script": {
+		"1": [
+			{"squad": "tosser", "type": "hold", "abilities": [{"id": "boulder_toss", "x": 13, "y": 7}]},
+			{"squad": "watcher", "type": "hold"},
+			{"squad": "sap_a", "type": "hold"},
+			{"squad": "sap_b", "type": "hold"},
+			{"squad": "sap_c", "type": "hold"}
+		]
+	},
+	"variants": {
+		"no_toss": {
+			"doc": "The same squads, no Boulder Toss: the doorway is open.",
+			"script": {"1": [
+				{"squad": "tosser", "type": "hold"},
+				{"squad": "watcher", "type": "hold"}
+			]}
+		},
+		"no_sappers": {
+			"doc": "The Pebblewardens stand back 4 m from the wall: nothing breaks the boulder.",
+			"place": {"sap_a": [8, 12], "sap_b": [8, 13], "sap_c": [8, 14]}
+		}
+	},
+	"probes": [
+		{"id": "blocked_by_boulder", "at": "t1:3", "squad": "watcher", "target": "dummy", "fire": "BLOCKED", "variants": ["base", "no_sappers"],
+			"doc": "Tick 3: the boulder (6 hp left with sappers) blocks the line of fire through the doorway."},
+		{"id": "open_doorway", "at": "t1:3", "squad": "watcher", "target": "dummy", "fire": "SHOT", "variants": ["no_toss"],
+			"doc": "Without the toss the doorway gives a shot."},
+		{"id": "rubble_after_5_ticks", "at": "t1:4", "squad": "watcher", "target": "dummy", "fire": "SHOT", "variants": ["base"],
+			"doc": "Tick 4 is the fifth demolition pass: the boulder is rubble and sight runs through it."},
+		{"id": "boulder_stands", "at": "end", "squad": "watcher", "target": "dummy", "fire": "BLOCKED", "variants": ["no_sappers"],
+			"doc": "With no sapper in reach the boulder stands all turn."}
+	],
+	"compare": []
+}

@@ -440,9 +440,24 @@ func _read_order(o: Variant, f: String, keys: Dictionary) -> Variant:
 			_err(f + ".target", "must be a squad key from squads")
 			return null
 		out["target"] = o["target"]
-	for k: String in ["run", "abilities"]:
-		if o.has(k):
-			out[k] = o[k]
+	if o.has("run"):
+		out["run"] = o["run"]
+	if o.has("abilities"):
+		if typeof(o["abilities"]) != TYPE_ARRAY:
+			_err(f + ".abilities", "must be a list")
+			return null
+		# A point ability's aim is metres here, fixed in the order (sw-l1su.25).
+		var abl := []
+		for a: Variant in o["abilities"]:
+			if typeof(a) == TYPE_DICTIONARY:
+				var d := (a as Dictionary).duplicate()
+				for k: String in ["x", "y"]:
+					if d.has(k) and _is_num(d[k]):
+						d[k] = to_fixed(d[k])
+				abl.append(d)
+			else:
+				abl.append(a)
+		out["abilities"] = abl
 	if o.has("unchecked"):
 		if typeof(o["unchecked"]) != TYPE_BOOL:
 			_err(f + ".unchecked", "must be true or false")
