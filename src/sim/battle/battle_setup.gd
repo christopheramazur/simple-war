@@ -79,7 +79,7 @@ static func deploy_side(state: BattleState, side: Dictionary, jitter: int = 0, j
 ## members; otherwise only the first `units` members (losses come off the
 ## end of the member list). `gear` (WarChest.gear), per member: {"weapon",
 ## "defense" (template IDs, "" = the unit's own), "bundles"}.
-static func spawn_squad(state: BattleState, player: int, st: int, ax: int, ay: int, facing: int, units: int = -1, gear: Array = []) -> int:
+static func spawn_squad(state: BattleState, player: int, st: int, ax: int, ay: int, facing: int, units: int = -1, gear: Array = [], loadout: PackedStringArray = PackedStringArray()) -> int:
 	var r := state.rules
 	var anchor := open_point(r, st, ax, ay)
 	ax = anchor[0]
@@ -136,7 +136,7 @@ static func spawn_squad(state: BattleState, player: int, st: int, ax: int, ay: i
 				Effects.apply(state, r.fx.index_of(b), sid, uid)
 	for b in r.sq_bundles[st]:
 		Effects.apply(state, b, sid)
-	Abilities.spawn_for(state, sid, st)
+	Abilities.spawn_for(state, sid, st, loadout)
 	return sid
 
 

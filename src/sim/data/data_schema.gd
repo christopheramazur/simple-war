@@ -454,7 +454,7 @@ const OBJECTS: Dictionary = {
 		"upkeep_per_s": {"type": "map:fixed", "keys": DYN_POOLS, "min": 0},
 		"auto_off_band": {"type": "string", "enum": BANDS},
 		"cooldown_s": {"type": "fixed", "min": 0},
-		"charges": {"type": "int", "min": 1},
+		"charges": {"type": "int", "min": 0},
 		"ready_s": {"type": "fixed", "min": 0},
 		"readying_prowess_per_s": {"type": "fixed", "min": 0},
 		## The pool readying sinks (sw-l1su.3, 02 G-5); default prowess. The

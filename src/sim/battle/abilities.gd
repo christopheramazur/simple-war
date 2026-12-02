@@ -28,12 +28,33 @@ const RANGE_STAT: StringName = &"ability.activation.range"
 
 
 ## Creates the squad's ability rows; toggles that sink nothing start on.
-static func spawn_for(state: BattleState, squad_id: int, st: int) -> void:
+## `loadout` (sw-l1su.19, arena 02 §3.7) names the abilities to spawn; empty
+## keeps the template's whole list, as Simple War has always done. Rows are
+## made per battle, so charges (move points) reset at every battle start.
+static func spawn_for(state: BattleState, squad_id: int, st: int, loadout: PackedStringArray = PackedStringArray()) -> void:
 	var r := state.rules
 	for ab in r.sq_abilities[st]:
+		if not loadout.is_empty() and not loadout.has(r.ab_ids[ab]):
+			continue
 		var aid := state.abilities.spawn({"squad": squad_id, "ability": ab, "charges": r.ab_charges[ab]})
 		if r.ab_default_on[ab] == 1:
 			set_toggle(state, aid, true)
+
+
+## "" if every name in `loadout` is an ability of template `st`, each named
+## once; else why. An empty loadout is valid (the template's default list).
+static func loadout_error(r: BattleRules, st: int, loadout: PackedStringArray) -> String:
+	var known := PackedStringArray()
+	for ab in r.sq_abilities[st]:
+		known.append(r.ab_ids[ab])
+	var seen := PackedStringArray()
+	for id in loadout:
+		if not known.has(id):
+			return "'%s' is not an ability of this squad" % id
+		if seen.has(id):
+			return "'%s' is in the loadout twice" % id
+		seen.append(id)
+	return ""
 
 
 ## Ability row ID for (squad, ability index), or -1.
@@ -345,6 +366,37 @@ static func _begin(state: BattleState, aid: int, target_id: int) -> void:
 	_fire(state, aid)
 
 
+## Fire-time check (arena 02 R-P2, R-T2, G-11): "" if the ability can still
+## fire, else why it fizzles. A squad target must still be alive and active,
+## and both a squad and a point must still be within reach of the user. Only
+## the order-time check ran before, so a readied ability could fire at a
+## target that had moved away or died. Costs were paid at order (R-W1).
+static func fizzle_reason(state: BattleState, aid: int) -> String:
+	var t := state.abilities
+	var row := t.row_of(aid)
+	var ab := t.ability[row]
+	var r := state.rules
+	var sq := state.squads
+	var srow := sq.row_of(t.squad[row])
+	if srow < 0:
+		return "user gone"
+	var reach := Stats.squad(state, srow, RANGE_STAT, r.ab_range[ab]) if r.ab_range[ab] >= 0 else -1
+	match BattleRules.TARGETING[r.ab_targeting[ab]]:
+		"squad":
+			var tgt := t.target[row]
+			if tgt < 0 or tgt == t.squad[row]:
+				return ""
+			var trow := sq.row_of(tgt)
+			if trow < 0 or not sq.is_active(trow) or not sq.is_alive(tgt):
+				return "no target left"
+			if reach >= 0 and Fixed.distance(sq.cx[srow], sq.cy[srow], sq.cx[trow], sq.cy[trow]) > reach:
+				return "target out of range"
+		"point":
+			if reach >= 0 and Fixed.distance(sq.cx[srow], sq.cy[srow], t.tx[row], t.ty[row]) > reach:
+				return "target out of range"
+	return ""
+
+
 ## Applies the bundle: to the target squad (sourced from the user) or to
 ## the user itself.
 static func _fire(state: BattleState, aid: int) -> void:
@@ -353,6 +405,11 @@ static func _fire(state: BattleState, aid: int) -> void:
 	var me := t.squad[row]
 	var tgt := t.target[row]
 	var b := state.rules.ab_bundle[t.ability[row]]
+	var why := fizzle_reason(state, aid) if state.rules.ab_toggle[t.ability[row]] == 0 else ""
+	if not why.is_empty():
+		_end(state, aid, "fizzled")
+		state.events.push(&"ability_fizzled", {"squad": me, "ability": state.rules.ab_ids[t.ability[row]], "reason": why}, state.tick)
+		return
 	if BattleRules.TARGETING[state.rules.ab_targeting[t.ability[row]]] == "point":
 		_burst(state, aid)
 		return
