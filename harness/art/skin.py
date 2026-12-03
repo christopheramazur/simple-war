@@ -20,10 +20,16 @@ sys.path.insert(0, str(Path(__file__).parent))
 import walk  # noqa: E402
 
 HERE, GREEN, FIRST_LIMIT, LIMIT = Path(__file__).parent, (52, 222, 64), 330, 240
+TOUCHED = 51  # painting numbers from here on are touchups (touchup.py); used only when picks.json names them
 VIEW_WORDS = {"south": "seen from the front", "east": "seen from the side, facing right", "north": "seen from behind",
               "west": "seen from the side, facing left", "top": "seen from above, facing right"}
 STYLE = "Detailed hand-drawn game art, even soft light from all sides, no cast shadows, crisp small details. "
 KEEP = "Keep exactly the pose, outline, direction, position and size of image 1. Flat solid bright green background, no shadow, no ground."
+
+
+def picked(d):
+    f = d / "picks.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
 
 
 def parts(job):
@@ -117,7 +123,7 @@ def choose(d, job, picks):
     rows = {}
     for k, v, s in parts(job):
         src = np.asarray(Image.open(d / "in" / f"{k}_{v}.png").convert("RGBA"))
-        rows[k, v] = [(n, *score(np.asarray(Image.open(f).convert("RGB")), src)) for n in range(1, 21) if (f := d / "draw" / f"{k}_{v}_{n}_raw.png").exists()]
+        rows[k, v] = [(n, *score(np.asarray(Image.open(f).convert("RGB")), src)) for n in range(1, 100) if (n < TOUCHED or picks.get(f"{k}_{v}") == n) and (f := d / "draw" / f"{k}_{v}_{n}_raw.png").exists()]
         if not rows[k, v]:
             raise SystemExit(f"no painting of {k} {v} yet")
     report = []
@@ -150,7 +156,12 @@ def sheet(d, report):
 
 
 def finish(d, job, picks):
+    picks = picked(d) | picks
     report = choose(d, job, picks)
+    import touchup  # imports this file
+    rows = touchup.tune(d, job, report, picks)
+    walk.save_json(d / "agreement.json", rows)
+    walk.save_json(d / "picks.json", picks)
     sheet(d, report)
     (d / "out").mkdir(exist_ok=True)
     for ranked in report:
@@ -164,7 +175,8 @@ def finish(d, job, picks):
     walk.say("wrapping and rendering")
     blender(d, "render")
     subprocess.run([sys.executable, str(HERE / "claude3d_post.py"), str(d), job["subject"]], check=True)
-    print("SUMMARY " + json.dumps({"bad_views": bad, "used": {r[0]["view"]: r[0]["try"] for r in report}}), flush=True)
+    print("SUMMARY " + json.dumps({"bad_views": bad, "sides_differ": round(touchup.total(rows), 3),
+                                   "worst_parts": [f"{r['part']} {r['view']} {r['differs']:.0%}" for r in rows if r["differs"] >= .1][:5], "used": {r[0]["view"]: r[0]["try"] for r in report}}), flush=True)
 
 
 if __name__ == "__main__":

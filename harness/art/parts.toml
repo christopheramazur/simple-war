@@ -1,0 +1,30 @@
+# Parts that hx art touchup can repaint. A part is every pixel whose bone, base colour and place on the model match (what is left out matches all).
+# bones and base are the names in DIR/map/names.json; x, y, z are [low, high] in metres (z up, the front is -y). kind: gun is painted by itself.
+# Any bone name also works as a part. Text in what tells the painter what it is looking at.
+[human]
+helmet = {what = "helmet", bones = ["head"], base = ["566043", "454d38"]}
+head = {what = "helmet and visor", bones = ["head"]}
+chest = {what = "chest armor", bones = ["chest"], y = [-9, 0.06]}
+backpack = {what = "backpack with a rolled blanket", bones = ["chest"], y = [0.06, 9]}
+belt = {what = "belt and pouches", bones = ["pel"], base = ["8d7b52", "3a2f2a"]}
+arms = {what = "arms", bones = ["uaL", "uaR", "faL", "faR"]}
+legs = {what = "legs with knee and shin armor", bones = ["thL", "thR", "shL", "shR"], base = ["skin", "454d38", "566043", "8d7b52"]}
+boots = {what = "boots", base = ["3a2f2a", "1e1b1b"]}
+rifle = {what = "rifle", kind = "gun"}
+
+[tank]
+turret = {what = "turret", bones = ["hull"], z = [1.16, 9]}
+hatches = {what = "hatches and vents on top of the turret", bones = ["hull"], z = [1.56, 9]}
+hull = {what = "hull and side armor", bones = ["hull"], z = [0.5, 1.16]}
+gun = {what = "gun barrel", bones = ["gun"]}
+
+[quadruped_beast]
+head = {what = "head with fangs", bones = ["hd", "sn", "jw"]}
+plates = {what = "back plates", base = ["4a2418"]}
+body = {what = "body", bones = ["b1", "b2", "nk"], base = ["skin"]}
+legs = {what = "legs", bones = ["uFL", "uFR", "uBL", "uBR", "lFL", "lFR", "lBL", "lBR"]}
+paws = {what = "paws with claws", bones = ["pFL", "pFR", "pBL", "pBR"]}
+tail = {what = "tail", bones = ["ta", "tb", "tc"]}
+
+[biped_beast]
+[insect_beast]

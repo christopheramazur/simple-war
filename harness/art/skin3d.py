@@ -1,6 +1,7 @@
 """Wraps paintings onto a claude3d model, so painted details stay put in every frame. Engine: skin.py (hx art skin).
 
   blender -b --factory-startup -P skin3d.py -- views DIR     pictures to paint, in DIR/in
+  blender -b --factory-startup -P skin3d.py -- map DIR       which bone, base colour and place every pixel of those pictures shows, in DIR/map
   blender -b --factory-startup -P skin3d.py -- render DIR    every frame and facing, from the paintings in DIR/out
 
 DIR/job.json names the subject and its settings (skins.toml). Each surface is cut into small triangles. Every point takes its colour from the
@@ -176,6 +177,43 @@ def views(out, job):
             bpy.data.objects.remove(o)
 
 
+def pixel_map(out, job, size=512):
+    """DIR/map/<kind>_<view>.npz: bone and base (numbers into map/names.json, 255 is background) and xyz on the model, top row first."""
+    c3.setup()
+    m = c3.MODELS[job["subject"]]("move")
+    m.skin()
+    data = spread_mesh(m)
+    lab, kinds = labels(m, job)
+    of_face = [m.sn_[k] for k in (m.sw[[f[0] for f in m.sf]].argmax(1) if m.sv is not None else [])]
+    for b, s, _ in m.rigids:
+        of_face += [b] * len(s[1])
+    of_face += ["extra"] * (len(lab) - len(of_face))
+    bones = sorted(set(of_face))
+    F, c = data[1], data[2]
+    base = ["".join(f"{round(x * 255):02x}" for x in np.clip(c[f[0]], 0, 1)) if lab[i] else "skin" for i, f in enumerate(F)]
+    cols = sorted(set(base))
+    (out / "map").mkdir(exist_ok=True)
+    (out / "map" / "names.json").write_text(json.dumps({"bones": bones, "base": cols}), encoding="utf-8")
+    g = (np.arange(size) + .5) / size - .5
+    for kind, vs, scale, mid in groups(job):
+        ids = [i for i, k in enumerate(member(lab, kinds, kind)) if k]
+        sv, sF, _, _ = subset(data, member(lab, kinds, kind))
+        tree = BVHTree.FromPolygons(sv.tolist(), sF)
+        for nm, yaw, pitch in vs:
+            a, q = math.radians(yaw), math.radians(pitch)
+            R = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]])
+            up, to = np.array([0, math.sin(q), math.cos(q)]), np.array([0, -math.cos(q), math.sin(q)])
+            bone, bs = np.full((size, size), 255, np.uint8), np.full((size, size), 255, np.uint8)
+            xyz, d = np.zeros((size, size, 3), np.float32), Vector(-(R.T @ to))
+            for r in range(size):
+                w = np.outer(g * scale, [1, 0, 0]) - g[r] * scale * up + 10 * to + np.array([0, 0, mid])
+                for x, o in enumerate((w @ R).tolist()):
+                    hit, _, k, _ = tree.ray_cast(Vector(o), d)
+                    if hit is not None:
+                        bone[r, x], bs[r, x], xyz[r, x] = bones.index(of_face[ids[k]]), cols.index(base[ids[k]]), hit
+            np.savez_compressed(out / "map" / f"{kind}_{nm}.npz", bone=bone, base=bs, xyz=xyz)
+
+
 def load(f):
     im = bpy.data.images.load(str(f))
     im.colorspace_settings.name = "Non-Color"
@@ -337,5 +375,5 @@ def render(d, job):
 av = sys.argv[sys.argv.index("--") + 1:]
 folder = Path(av[1])
 settings = json.loads((folder / "job.json").read_text(encoding="utf-8"))
-(views if av[0] == "views" else render)(folder, settings)
+{"views": views, "map": pixel_map, "render": render}[av[0]](folder, settings)
 print("DONE", flush=True)

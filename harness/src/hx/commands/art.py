@@ -5,6 +5,9 @@
   hx art wireframe list | check | new <body> | draw    the pose guides concept uses (no GPU)
   hx art skin tank winter "white winter paint"         paint a 3D model and animate it in eight directions (GPU, 10 to 20 minutes)
   hx art skin tank winter --use body_east=2            use another painting from its choices.png (2 minutes, no GPU drawing)
+  hx art touchup human-first --check                   which parts do the paintings of a skin show differently? (seconds, no GPU)
+  hx art touchup human-first helmet "plain olive"      repaint one part of a skin, in every side it can be seen from (GPU, minutes)
+  hx art touchup human-first --keep helmet-1 body_east=2   put the tries you like in and wrap again (2 minutes); --undo takes all touchups out
   hx art status                                        is a concept run working, stalled or stopped?
   hx art list                                          the soldiers and concepts made so far
   hx art new <name> --from rust "dark slate armor"     a new outfit on the same body (uses the GPU, a few minutes)
@@ -20,8 +23,12 @@ walk.json (speed and ground line) under <root>/chars/<name>/walk/. Exit 1 when a
 Images that pass can still look wrong: a person picks the final ones. walk only knows the trooper body.
 skin paints a model from claude3d.py (human, tank, quadruped_beast, biped_beast, insect_beast; settings in art/skins.toml) from each side
 and wraps the paintings on it, so details stay put while it moves. Running it again continues; more --tries adds paintings. Exit 1 when
-no painting of a side passes the outline check; look at choices.png, then use --use or more --tries. Text replaces the whole description.
-new, walk, skin and concept stop the normal Bonsai server while they run and start it again afterwards; they refuse when it is
+no painting of a side passes the outline check; sides are chosen so that they agree in color, and worst_parts names what still differs (fix
+the words first, then hx art touchup); look at choices.png, then use --use or more --tries. Text replaces the whole description.
+touchup repaints one part (parts in art/parts.toml) in the flat paintings; nothing outside the part changes, and one wrap carries it to every
+frame. It stops after drawing: look at compare.png, then --keep (without views it keeps the best try that passed). It is good at
+removing or unifying markings, not at adding detail. --bonsai adds Bonsai's opinion, which is only a tie-break.
+new, walk, skin, touchup and concept stop the normal Bonsai server while they run and start it again afterwards; they refuse when it is
 busy or another hx art run is going. Settings: harness/config/art.toml. Engine: harness/art/walk.py.
 """
 
@@ -43,12 +50,14 @@ from hx import concept, localmodel, worker
 from hx.output import FAIL, OK, Check, Result
 from hx.paths import HARNESS_ROOT
 
-HELP = "Local sprites: concept | pick | skin | wireframe | new outfit | walk | join | sketch | list (ComfyUI and Bonsai, no cloud)"
+HELP = "Local sprites: concept | pick | skin | touchup | wireframe | new outfit | walk | join | sketch | list (ComfyUI and Bonsai, no cloud)"
 PID = "bonsai"
 ENGINE = HARNESS_ROOT / "art" / "walk.py"
 CONCEPT_ENGINE = HARNESS_ROOT / "art" / "concept.py"
 WIRE_ENGINE = HARNESS_ROOT / "art" / "wireframes.py"
 SKIN_ENGINE = HARNESS_ROOT / "art" / "skin.py"
+TOUCH_ENGINE = HARNESS_ROOT / "art" / "touchup.py"
+PARTS = HARNESS_ROOT / "art" / "parts.toml"
 SKINS = HARNESS_ROOT / "art" / "skins.toml"
 WIRES = HARNESS_ROOT / "art" / "wireframes"
 NEED_FREE_MIB = 10500
@@ -126,6 +135,18 @@ def add_concept_args(sub) -> None:
     q.add_argument("--use", nargs="+", metavar="view=try", help="use these paintings from choices.png; the others keep the check's choice")
     q.add_argument("--dry-run", action="store_true", help="print the settings, draw nothing")
     shared(q)
+    u = sub.add_parser("touchup", help="repaint one part of a skin")
+    u.add_argument("skin", help="subject-look, as in hx art list")
+    u.add_argument("part", nargs="?", help="a part from art/parts.toml")
+    u.add_argument("text", nargs="?", help="what the part looks like")
+    u.add_argument("--views", nargs="+", metavar="view", help="only these sides, such as body_east")
+    u.add_argument("--tries", type=int, default=3)
+    u.add_argument("--seed", type=int, default=101)
+    u.add_argument("--bonsai", action="store_true", help="Bonsai compares before and after")
+    u.add_argument("--keep", nargs="+", metavar="touchup", help="use a touchup's tries and wrap again; add view=try to choose, 0 leaves a side as it is")
+    u.add_argument("--check", action="store_true", help="only compare the paintings with each other")
+    u.add_argument("--undo", action="store_true", help="take all touchups out and wrap again")
+    shared(u)
     wf = sub.add_parser("wireframe", help="the pose guides: list, check, new, draw")
     wf.add_argument("what", choices=("list", "check", "new", "draw"))
     wf.add_argument("body", nargs="?")
@@ -233,6 +254,8 @@ def run(args) -> Result:
         return run_wireframe(args, cfg, r)
     if args.action == "skin":
         return run_skin(args, cfg, r)
+    if args.action == "touchup":
+        return run_touchup(args, cfg, r)
     chars = Path(cfg["root"]) / "chars"
     if args.action == "list":
         r.tables["soldiers"] = [{"name": d.name, "walk": "yes" if (d / "walk" / "walk.gif").exists() else "no"}
@@ -385,6 +408,62 @@ def run_skin(args, cfg: dict, r: Result) -> Result:
     bad = r.data.get("bad_views", [])
     r.data["choices"] = str(folder / "choices.png")
     r.checks.append(Check("outline check", FAIL if bad else OK, f"no good painting of {', '.join(bad)}; see choices.png" if bad else ""))
+    return r
+
+
+def run_touchup(args, cfg: dict, r: Result) -> Result:
+    folder = Path(cfg["root"]) / "skins" / args.skin
+    if not re.fullmatch(r"[a-z0-9_-]+", args.skin) or not (folder / "result.json").exists():
+        return refuse(r, f"no finished skin {args.skin!r}; see hx art list")
+    base = [cfg["python"], str(TOUCH_ENGINE)]
+    r.data["folder"] = str(folder)
+
+    def step(*cmd, gpu=False):
+        """True when the engine ran; its SUMMARY goes into the result."""
+        code, lines = with_gpu(r, list(cmd)) if gpu else engine(list(cmd))
+        for line in lines:
+            if line.startswith("SUMMARY "):
+                r.data.update(json.loads(line[8:]))
+        if code:
+            r.checks.append(Check("touchup", FAIL, (lines[-1] if lines else "no output")[:300]))
+        return code == 0
+
+    def wrap():
+        if step(cfg["python"], str(SKIN_ENGINE), "finish", str(folder)):
+            r.checks.append(Check("wrap", OK, ""))
+        return r
+
+    if args.check:
+        if step(*base, "check", str(folder)):
+            r.tables["worst"] = r.data.pop("worst")
+        return r
+    if args.undo:
+        return wrap() if step(*base, "undo", str(folder)) else r
+    if args.keep:
+        tid, *picks = args.keep
+        if not (folder / "touchup" / tid / "judged.json").exists():
+            return refuse(r, f"no finished touchup {tid!r} in {folder / 'touchup'}")
+        if any(not re.fullmatch(r"[a-z]+_(south|east|north|west|top)=\d{1,2}", w) for w in picks):
+            return refuse(r, "picks look like body_east=2")
+        return wrap() if step(*base, "keep", str(folder), tid, *picks) else r
+    if not args.part or not args.text:
+        return refuse(r, "give a part and what it looks like (or --check, --keep, --undo)")
+    if not 1 <= args.tries <= 20:
+        return refuse(r, "--tries: 1 to 20")
+    subject = json.loads((folder / "job.json").read_text(encoding="utf-8"))["subject"]
+    known = tomllib.loads(PARTS.read_text(encoding="utf-8")).get(subject, {})
+    if known and args.part not in known:
+        return refuse(r, f"no part {args.part!r}; there are: {', '.join(known)}")
+    n = 1
+    while (folder / "touchup" / f"{args.part}-{n}").exists():
+        n += 1
+    tid = f"{args.part}-{n}"
+    t = {"id": tid, "part": args.part, "text": args.text, "views": args.views, "tries": args.tries, "seed": args.seed, "bonsai": args.bonsai}
+    (folder / "touchup" / tid).mkdir(parents=True)
+    (folder / "touchup" / tid / "job.json").write_text(json.dumps(t, indent=1), encoding="utf-8", newline="\n")
+    r.data["touchup"] = tid
+    if step(*base, "draw", str(folder), tid, gpu=True) and step(*base, "judge", str(folder), tid, gpu=args.bonsai):
+        r.checks.append(Check("touchup", OK, f"look at compare.png, then: hx art touchup {args.skin} --keep {tid}"))
     return r
 
 

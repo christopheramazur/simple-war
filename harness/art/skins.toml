@@ -1,9 +1,11 @@
 # Subjects of hx art skin: 3D models from claude3d.py. scale and mid frame the pictures to paint (metres).
 # keep: base colours that stay as they are (team mark, glass); the painting only gives them light and dark.
 # top = true also paints a view from above. match: lowest outline match (0 to 1) that passes the check.
+# Words (tested): do not ask for single markings (a stripe on a helmet); each side invents its own place for them. Say where a feature is
+# ("one row along the spine") and what must not appear ("no armor, no straps"). This cut the colour mismatch between sides about nine times.
 [human]
 noun = "a sci-fi infantry soldier with no weapon"
-text = "olive camouflage cloth with folds and seams, dark green scratched armor plates with bolts and worn edges, a helmet with a blue visor and an orange stripe, tan pouches with straps and buckles, worn brown leather boots with laces, a backpack with a rolled tan blanket"
+text = "olive camouflage cloth with folds and seams, plain dark green scratched armor plates and helmet with bolts and worn edges, a blue visor, tan pouches with straps and buckles, worn brown leather boots with laces, a tan backpack with a rolled tan blanket"
 scale = 2.15
 mid = 0.98
 match = 0.88
@@ -27,7 +29,7 @@ keep = ["d9772b", "5fb7d6", "fff1c4"]
 
 [quadruped_beast]
 noun = "a four-legged monster with back plates and fangs"
-text = "thick reddish brown leathery hide with wrinkles, scales and dark stripes, bony dark back plates, ivory fangs, yellow eyes, dark claws"
+text = "thick reddish brown leathery hide with wrinkles and scales, thin dark stripes across the back, one row of dark bony plates along the spine, no armor, no straps, ivory fangs, yellow eyes, dark claws"
 scale = 3.1
 mid = 0.75
 match = 0.9
@@ -36,7 +38,7 @@ keep = ["ffd23f"]
 
 [biped_beast]
 noun = "a two-legged monster with back plates and big claws"
-text = "green scaly hide with wrinkles and darker spots, tan belly plates, bony grey back plates, ivory claws and fangs, amber eyes"
+text = "green scaly hide with wrinkles and darker spots, tan belly plates, one row of bony grey plates along the spine, no armor, no straps, ivory claws and fangs, amber eyes"
 scale = 2.9
 mid = 0.98
 match = 0.9

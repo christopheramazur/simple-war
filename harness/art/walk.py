@@ -188,9 +188,10 @@ def run_job(g, dest, seed, limit=900):
         return None
     files = [i["filename"] for o in h["outputs"].values() for i in o.get("images", []) if i.get("type") == "output"]
     out = COMFY_DIR / "output" / "hxart"
-    sprite = next(f for f in files if f.endswith("_x2.png")).replace("_x2.png", ".png")
+    sprite = next((f.replace("_x2.png", ".png") for f in files if f.endswith("_x2.png")), None)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy(out / sprite, dest)
+    if sprite:
+        shutil.copy(out / sprite, dest)
     shutil.copy(out / next(f for f in files if "_raw_" in f), dest.with_name(dest.stem + "_raw.png"))
     save_json(dest.with_suffix(".json"), {"seed": seed, "graph": g})
     return dest
