@@ -1,0 +1,19 @@
+# Defaults for this body. Pictures: <anim>/<frame>_<facing>.png. Drawn by harness/art/wireframes.py.
+subject = "an original two-legged hulking beast with a heavy tail, clawed hands and a blunt muzzle, small eyes, mossy green scales, a tan belly and bony back plates"
+key_facing = "southeast"
+
+[anim.move]
+fps = 6
+
+[anim.attack]
+fps = 4
+
+[notes.move]
+"1_contact" = "Striding, one foot far forward"
+"2_pass" = "Striding, one leg lifted"
+"3_contact" = "Striding, the other foot far forward"
+"4_pass" = "Striding, the other leg lifted"
+
+[notes.attack]
+"1_rear" = "Reared up, both arms raised"
+"2_strike" = "Striking down with both claws, jaws open"

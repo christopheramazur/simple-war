@@ -15,3 +15,29 @@ model = "C:/Users/chris/llmstuff/Bonsai-demo/models/bonsai2-gguf/27B/Ternary-Bon
 mmproj = "C:/Users/chris/llmstuff/Bonsai-demo/models/bonsai2-gguf/27B/Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf"
 port = 8091
 args = ["-c", "16384", "-ngl", "99", "-fa", "on", "--jinja", "-np", "1", "--cache-type-k", "q4_0", "--cache-type-v", "q4_0", "--image-max-tokens", "1024"]
+
+[concept]  # defaults for hx art concept; every one has a flag
+wireframe = "human"
+anim = "idle"          # one or more of the wireframe's folders, or "all"
+facings = "all"
+choices = 4            # designs per concept (columns of the spread)
+size = 256             # sprite pixels
+colors = 32            # per image
+lock_palette = 48      # shared colors per design across all its images; 0 = off
+steps = 4
+lora = 0.5             # pixel style strength
+seed = 1
+retries = 1            # draw again when a picture matches another facing better; the better one is kept
+mirror = false         # true: left views are flipped right views (quicker; flips one-sided gear)
+check = true           # Bonsai looks for damage
+style = "High-resolution detailed modern pixel art game sprite, crisp square pixels, clean continuous dark outline around the whole figure, limited color palette, hard-edged cel shading with light from the upper left, no blur, no gradients"
+
+[concept_preset.quick]  # a fast first look
+choices = 3
+facings = "southeast,northwest"
+check = false
+
+[concept_preset.full]
+anim = "all"
+choices = 1
+mirror = true

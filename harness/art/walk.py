@@ -121,14 +121,14 @@ def post(url, data, timeout=300):
 
 # ---------------- image jobs ----------------
 
-def graph(name, seed, prompt, refs, mask=None):
+def graph(name, seed, prompt, refs, mask=None, size=256, colors=32, lora=0.5, steps=4):
     """Klein edit of refs[0] (more refs are extra reference images); mask limits the change to its white area."""
     g = {"u": ("UNETLoader", {"unet_name": "flux-2-klein-4b.safetensors", "weight_dtype": "default"}),
          "c": ("CLIPLoader", {"clip_name": "qwen_3_4b.safetensors", "type": "flux2", "device": "default"}),
          "v": ("VAELoader", {"vae_name": "flux2-vae.safetensors"}),
          "p": ("CLIPTextEncode", {"text": prompt, "clip": ["c", 0]}),
          "n": ("ConditioningZeroOut", {"conditioning": ["p", 0]}),
-         "l": ("LoraLoaderModelOnly", {"model": ["u", 0], "lora_name": "spritekiln_klein_pixel_art.safetensors", "strength_model": 0.5})}
+         "l": ("LoraLoaderModelOnly", {"model": ["u", 0], "lora_name": "spritekiln_klein_pixel_art.safetensors", "strength_model": lora})}
     pos, neg = ["p", 0], ["n", 0]
     for i, ref in enumerate(refs):
         file = f"hxart_{name}_{i}.png"
@@ -154,7 +154,7 @@ def graph(name, seed, prompt, refs, mask=None):
         "rs": ("RandomNoise", {"noise_seed": seed}),
         "gd": ("CFGGuider", {"model": ["l", 0], "positive": pos, "negative": neg, "cfg": 1.0}),
         "ks": ("KSamplerSelect", {"sampler_name": "euler"}),
-        "sc": ("Flux2Scheduler", {"steps": 4, "width": 1024, "height": 1024}),
+        "sc": ("Flux2Scheduler", {"steps": steps, "width": 1024, "height": 1024}),
         "sa": ("SamplerCustomAdvanced", {"noise": ["rs", 0], "guider": ["gd", 0], "sampler": ["ks", 0], "sigmas": ["sc", 0], "latent_image": latent}),
         "d": ("VAEDecode", {"samples": ["sa", 0], "vae": ["v", 0]}),
         "raw": ("SaveImage", {"images": image, "filename_prefix": f"hxart/{name}_raw"}),
@@ -162,20 +162,20 @@ def graph(name, seed, prompt, refs, mask=None):
         "br": ("RemoveBackground", {"bg_removal_model": ["bm", 0], "image": image}),
         "k": ("SK_BackgroundRemove", {"image": image, "mode": "mask_and_key", "remove_shadow": True, "tolerance": 0.08, "mask_threshold": 0.5,
                                       "enabled": True, "foreground_mask": ["br", 0]}),
-        "pp": ("SK_PixelPerfect", {"image": ["k", 0], "mode": "fixed_size", "width": 256, "height": 256, "scale": 16, "method": "dominant", "pre_colors": 96}),
-        "pl": ("SK_Palette", {"image": ["pp", 0], "source": "auto", "colors": 32, "preset": "PICO-8", "dither": "none", "dither_strength": 0.5, "shared_palette": True}),
+        "pp": ("SK_PixelPerfect", {"image": ["k", 0], "mode": "fixed_size", "width": size, "height": size, "scale": 16, "method": "dominant", "pre_colors": 96}),
+        "pl": ("SK_Palette", {"image": ["pp", 0], "source": "auto", "colors": colors, "preset": "PICO-8", "dither": "none", "dither_strength": 0.5, "shared_palette": True}),
         "cl": ("SK_Cleanup", {"image": ["pl", 0], "speck_size": 2, "max_contrast": 0.12, "outline": "none", "outline_color": "#140c1c",
                               "outline_diagonal": False, "darken": 0.45}),
         "o": ("SK_SavePixelArt", {"images": ["cl", 0], "filename_prefix": f"hxart/{name}", "upscale": 2, "as_animation": False, "fps": 8.0, "sheet_columns": 0})})
     return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
 
 
-def run_job(g, dest, seed):
+def run_job(g, dest, seed, limit=900):
     """Run one graph; copies the 256 px sprite and the 1024 px picture next to dest. Returns the sprite path, or None."""
     t = time.time()
     pid = post(COMFY + "/prompt", {"prompt": g})["prompt_id"]
     while True:
-        if time.time() - t > 900:
+        if time.time() - t > limit:
             say("ERROR timed out", dest.name)
             return None
         h = json.loads(urllib.request.urlopen(COMFY + "/history/" + pid, timeout=30).read()).get(pid)
@@ -377,13 +377,13 @@ def parse_json(t):
         return {}
 
 
-def ask(im):
+def ask(im, question=QUESTION):
     im = im.convert("RGBA")
     bg = Image.new("RGBA", im.size, (150, 150, 160, 255))
     bg.alpha_composite(im)
     b = io.BytesIO()
     bg.convert("RGB").save(b, "PNG")
-    content = [{"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(b.getvalue()).decode()}}, {"type": "text", "text": QUESTION}]
+    content = [{"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(b.getvalue()).decode()}}, {"type": "text", "text": question}]
     d = post(VISION + "/v1/chat/completions", {"messages": [{"role": "user", "content": content}], "max_tokens": 300, "temperature": 0.2,
                                                "chat_template_kwargs": {"enable_thinking": False}})
     return parse_json(d["choices"][0]["message"]["content"])

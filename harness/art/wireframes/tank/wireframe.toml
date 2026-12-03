@@ -1,0 +1,17 @@
+# Defaults for this body. Pictures: <anim>/<frame>_<facing>.png. Drawn by harness/art/wireframes.py.
+subject = "a sci-fi battle tank with angular armor plates, one turret and one main gun, caterpillar tracks"
+key_facing = "southeast"
+
+[anim.move]
+fps = 6
+
+[anim.attack]
+fps = 4
+
+[notes.move]
+"1_roll" = "Driving"
+"2_roll" = "Driving"
+
+[notes.attack]
+"1_aim" = "Aiming the main gun"
+"2_recoil" = "Just fired, gun barrel pulled back, no smoke, no flash"

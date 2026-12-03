@@ -1,0 +1,22 @@
+# Defaults for this body. Pictures: <anim>/<frame>_<facing>.png. Drawn by harness/art/wireframes.py.
+subject = "an original large bird of prey with dark teal plumage, orange wing tips, a hooked beak and strong talons"
+key_facing = "southeast"
+
+[anim.move]
+fps = 6
+
+[anim.attack]
+fps = 4
+
+[notes.idle]
+"stand" = "Standing, wings folded"
+
+[notes.move]
+"1_up" = "Flying, wings raised"
+"2_glide" = "Flying, wings level"
+"3_down" = "Flying, wings pushed down"
+"4_glide" = "Flying, wings level"
+
+[notes.attack]
+"1_dive" = "Diving, head down"
+"2_talons" = "Attacking, wings raised, talons reaching forward"

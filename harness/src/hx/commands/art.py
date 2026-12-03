@@ -1,15 +1,22 @@
 """hx art: make game sprites on this computer, for free (ComfyUI draws, code checks, Bonsai looks for damage).
 
-  hx art list                                          the soldiers made so far
+  hx art concept [name] --wireframe tank --append "desert colors"    start from scratch: a spread of designs in every facing
+  hx art pick <concept> <design>                       final frames, sheet and GIFs of the design you chose (no GPU)
+  hx art wireframe list | check | new <body> | draw    the pose guides concept uses (no GPU)
+  hx art status                                        is a concept run working, stalled or stopped?
+  hx art list                                          the soldiers and concepts made so far
   hx art new <name> --from rust "dark slate armor"     a new outfit on the same body (uses the GPU, a few minutes)
   hx art walk <name> [--tries 6] [--rounds 2]          a four-frame walk (uses the GPU, 15 to 25 minutes)
   hx art join <name> [contactA=1003 ...]               rebuild the walk with the images you picked (seconds, no GPU)
   hx art sketch <name>                                 draw the pose guides only (no GPU)
 
+concept prints its prompt, settings and folder first (--dry-run stops there), shows progress, and can be stopped and
+continued with --resume. Defaults: [concept] in config/art.toml. One column of choices.png is one design seen from all sides.
+
 walk writes choices.png (the best three images per pose, each labelled pose=number), walk.gif, the frames and
 walk.json (speed and ground line) under <root>/chars/<name>/walk/. Exit 1 when a pose has no passing image.
-Images that pass can still look wrong: a person picks the final ones. Only the trooper body is set up.
-new and walk stop the normal Bonsai server while they run and start it again afterwards; they refuse when it is
+Images that pass can still look wrong: a person picks the final ones. walk only knows the trooper body.
+new, walk and concept stop the normal Bonsai server while they run and start it again afterwards; they refuse when it is
 busy or another hx art run is going. Settings: harness/config/art.toml. Engine: harness/art/walk.py.
 """
 
@@ -21,18 +28,22 @@ import os
 import re
 import subprocess
 import sys
+import time
 import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-from hx import localmodel, worker
+from hx import concept, localmodel, worker
 from hx.output import FAIL, OK, Check, Result
 from hx.paths import HARNESS_ROOT
 
-HELP = "Local sprites: new outfit | walk | join | sketch | list (ComfyUI and Bonsai, no cloud)"
+HELP = "Local sprites: concept | pick | wireframe | new outfit | walk | join | sketch | list (ComfyUI and Bonsai, no cloud)"
 PID = "bonsai"
 ENGINE = HARNESS_ROOT / "art" / "walk.py"
+CONCEPT_ENGINE = HARNESS_ROOT / "art" / "concept.py"
+WIRE_ENGINE = HARNESS_ROOT / "art" / "wireframes.py"
+WIRES = HARNESS_ROOT / "art" / "wireframes"
 NEED_FREE_MIB = 10500
 GPU = ("new", "walk")
 
@@ -43,10 +54,11 @@ def config() -> dict:
 
 def add_args(p) -> None:
     sub = p.add_subparsers(dest="action", required=True, metavar="<action>")
-    for a, h in (("list", "soldiers made so far"), ("new", "new outfit on an existing body"), ("walk", "make a four-frame walk"),
+    add_concept_args(sub)
+    for a, h in (("status", "is a concept run working, stalled or stopped?"), ("list", "soldiers and concepts made so far"), ("new", "new outfit on an existing body"), ("walk", "make a four-frame walk"),
                  ("join", "rebuild the walk from picked images"), ("sketch", "draw the pose guides only")):
         sp = sub.add_parser(a, help=h)
-        if a != "list":
+        if a not in ("list", "status"):
             sp.add_argument("name", help="soldier name: small letters, digits, - and _")
         if a == "new":
             sp.add_argument("text", help="what the outfit looks like")
@@ -59,6 +71,50 @@ def add_args(p) -> None:
             sp.add_argument("picks", nargs="*", metavar="pose=number", help="numbers from choices.png; others keep the top choice")
         sp.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         sp.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS)
+
+
+def shared(sp) -> None:
+    sp.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    sp.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS)
+
+
+def add_concept_args(sub) -> None:
+    c = sub.add_parser("concept", help="start from scratch: a spread of designs in every facing")
+    c.add_argument("name", nargs="?", help="concept name (default: wireframe plus the time)")
+    c.add_argument("--wireframe", help="body folder to pose from; see hx art wireframe list")
+    words = c.add_mutually_exclusive_group()
+    words.add_argument("--append", metavar="TEXT", help="add to the default prompt")
+    words.add_argument("--override", metavar="TEXT", help="replace the default subject and style")
+    c.add_argument("--style", metavar="TEXT", help="replace only the style part of the default prompt")
+    c.add_argument("--preset", help="a [concept_preset.NAME] from config/art.toml (quick, full)")
+    c.add_argument("--anim", help="animation folders, comma separated, or all (default idle)")
+    c.add_argument("--facings", help="comma separated: s,se,e,ne,n,nw,w,sw or all")
+    c.add_argument("--frames", help="only these frames, comma separated")
+    c.add_argument("--choices", type=int, help="designs to make")
+    c.add_argument("--size", type=int, help="sprite size in pixels: 64, 128, 256, 512")
+    c.add_argument("--colors", type=int, help="colors per image")
+    c.add_argument("--lock-palette", type=int, help="shared colors per design; 0 turns it off")
+    c.add_argument("--steps", type=int, help="drawing steps (4 is what the model is made for)")
+    c.add_argument("--lora", type=float, help="pixel style strength")
+    c.add_argument("--seed", type=int, help="another number gives other designs")
+    c.add_argument("--retries", type=int, choices=range(0, 4), help="draw again when the direction looks wrong")
+    c.add_argument("--mirror", action=argparse.BooleanOptionalAction, default=None, help="make left views by flipping right views")
+    c.add_argument("--check", action=argparse.BooleanOptionalAction, default=None, help="Bonsai looks for damage")
+    c.add_argument("--like", metavar="CONCEPT:DESIGN|PICTURE", help="copy a design you already have, for example to animate it")
+    c.add_argument("--dry-run", action="store_true", help="print the prompt and settings, draw nothing")
+    c.add_argument("--resume", action="store_true", help="continue a stopped concept (give its name)")
+    c.add_argument("--open", action="store_true", help="open the folder in File Explorer")
+    shared(c)
+    k = sub.add_parser("pick", help="final frames, sheet and GIFs of one design")
+    k.add_argument("name")
+    k.add_argument("design", type=int)
+    k.add_argument("swaps", nargs="*", metavar="picture=design", help="take one picture from another design")
+    shared(k)
+    wf = sub.add_parser("wireframe", help="the pose guides: list, check, new, draw")
+    wf.add_argument("what", choices=("list", "check", "new", "draw"))
+    wf.add_argument("body", nargs="?")
+    wf.add_argument("--like", help="new: start from a copy of this body")
+    shared(wf)
 
 
 def bonsai_busy() -> bool:
@@ -74,6 +130,27 @@ def free_mib() -> int | None:
     return None if used is None or total is None else total - used
 
 
+def bar(line: str) -> str:
+    """'PROGRESS 3 32 640 label' as a progress bar."""
+    _, done, total, left, *label = line.split(" ")
+    d, t, s = int(done), max(1, int(total)), int(left)
+    full = round(24 * d / t)
+    eta = "" if s < 0 or d >= t else f", about {max(1, round(s / 60))} min left"
+    return f"[{'#' * full}{'.' * (24 - full)}] {d}/{t} {' '.join(label)}{eta}"
+
+
+def show(line: str) -> None:
+    if not line.startswith("PROGRESS "):
+        if not line.startswith("SUMMARY "):
+            print(line, file=sys.stderr, flush=True)
+        return
+    text = bar(line)
+    if sys.stderr.isatty():  # redraw in place
+        print("\r\x1b[2K" + text, end="\n" if line.split(" ")[1] == line.split(" ")[2] else "", file=sys.stderr, flush=True)
+    else:
+        print(text, file=sys.stderr, flush=True)
+
+
 def engine(cmd: list[str]) -> tuple[int, list[str]]:
     """Run the engine, showing progress on stderr as it goes."""
     lines: list[str] = []
@@ -82,7 +159,7 @@ def engine(cmd: list[str]) -> tuple[int, list[str]]:
     try:
         for line in p.stdout:
             lines.append(line.rstrip())
-            print(line.rstrip(), file=sys.stderr, flush=True)
+            show(line.rstrip())
             lock = worker.delegate_lock()
             if lock.exists():
                 lock.touch()  # keeps the background worker off Bonsai during long runs
@@ -130,11 +207,23 @@ def problem(args, chars: Path) -> str | None:
 def run(args) -> Result:
     r = Result(f"art {args.action}")
     cfg = config()
+    if args.action == "status":
+        return run_status(cfg, r)
+    if args.action == "concept":
+        return run_concept(args, cfg, r)
+    if args.action == "pick":
+        return run_pick(args, cfg, r)
+    if args.action == "wireframe":
+        return run_wireframe(args, cfg, r)
     chars = Path(cfg["root"]) / "chars"
     if args.action == "list":
         r.tables["soldiers"] = [{"name": d.name, "walk": "yes" if (d / "walk" / "walk.gif").exists() else "no"}
                                 for d in sorted(chars.glob("*")) if (d / "base.png").exists()]
-        r.data["folder"] = str(chars)
+        done = Path(cfg["root"]) / "concepts"
+        r.tables["concepts"] = [{"name": d.name, "spread": "yes" if (d / "results.json").exists() else "not finished",
+                                 "picked": "yes" if (d / "picked.json").exists() else "no"}
+                                for d in sorted(done.glob("*")) if (d / "concept.json").exists()]
+        r.data["folder"] = str(cfg["root"])
         return r
     bad = problem(args, chars)
     if bad:
@@ -156,6 +245,136 @@ def run(args) -> Result:
         r.data.setdefault("gif", str(chars / args.name / "walk" / "walk.gif"))
     r.checks.append(Check("run", OK if code == 0 else FAIL, "" if code == 0 else
                           (f"no passing image for {', '.join(r.data['failed_poses'])}" if r.data.get("failed_poses") else (lines[-1] if lines else "no output")[:300])))
+    return r
+
+
+def refuse(r: Result, why: str) -> Result:
+    r.checks.append(Check("request", FAIL, why))
+    r.exit_override = 2
+    return r
+
+
+def like_file(text: str, concepts: Path) -> Path:
+    """--like: a picture on disk, or concept:design (that design's key picture)."""
+    f = Path(text)
+    if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"):
+        if not f.is_file():
+            raise concept.ConceptError(f"no picture {text}")
+        return f.resolve()
+    name, _, design = text.partition(":")
+    if not concept.NAME.fullmatch(name) or not design.isdigit():
+        raise concept.ConceptError("--like takes a picture file or concept:design, such as tank-1203:2")
+    raw = concepts / name / "images" / f"{concept.load(concepts / name)['key']}__d{design}_raw.png"
+    if not raw.exists():
+        raise concept.ConceptError(f"{name} has no design {design}")
+    return raw
+
+
+OPTS = ("append", "override", "style", "preset", "anim", "facings", "frames", "choices", "size", "colors", "lock_palette", "steps", "lora",
+        "seed", "mirror", "check", "like", "retries")
+
+
+def run_concept(args, cfg: dict, r: Result) -> Result:
+    concepts = Path(cfg["root"]) / "concepts"
+    opts = {k: getattr(args, k) for k in OPTS if getattr(args, k) is not None}
+    try:
+        if args.resume:
+            if not args.name or not concept.NAME.fullmatch(args.name):
+                return refuse(r, "--resume needs the concept's name")
+            if opts or args.wireframe:
+                return refuse(r, "--resume keeps the saved settings; leave the other options out")
+            plan = concept.load(concepts / args.name)
+        else:
+            plan = concept.plan(cfg, WIRES, concepts, name=args.name, wireframe=args.wireframe, opts=opts)
+            if (Path(plan["folder"]) / "concept.json").exists():
+                return refuse(r, f"{plan['name']} already exists; pick another name, or continue it with --resume")
+            if args.like:
+                plan["like_file"] = str(like_file(args.like, concepts))
+    except concept.ConceptError as e:
+        return refuse(r, str(e))
+    folder = Path(plan["folder"])
+    if not args.dry_run and not args.resume:
+        concept.save(plan)  # the folder exists before the link is printed
+    print(concept.describe(plan, concept.link(folder, sys.stderr.isatty())), file=sys.stderr, flush=True)
+    r.data.update({"concept": plan["name"], "folder": str(folder), "images": plan["images"]})
+    if args.dry_run:
+        r.data["dry_run"] = "nothing drawn"
+        return r
+    if args.open and hasattr(os, "startfile"):
+        os.startfile(folder)
+    code, lines = with_gpu(r, [cfg["python"], str(CONCEPT_ENGINE), "run", str(folder)])
+    if code is None:
+        r.data["continue_with"] = f"hx art concept {plan['name']} --resume"
+        return r
+    for line in lines:
+        if line.startswith("SUMMARY "):
+            s = json.loads(line[8:])
+            r.tables["designs"] = s.pop("designs", [])
+            r.data.update(s)
+    r.checks.append(Check("run", OK if code == 0 else FAIL, "" if code == 0 else
+                          (f"{r.data['failed']} pictures failed; run again with --resume" if r.data.get("failed") else (lines[-1] if lines else "no output")[:300])))
+    return r
+
+
+def run_status(cfg: dict, r: Result) -> Result:
+    files = sorted((Path(cfg["root"]) / "concepts").glob("*/progress.json"), key=lambda f: f.stat().st_mtime)
+    r.data["gpu_used_mib"], r.data["art_run_active"] = localmodel.vram_used_mib(), worker.delegate_active()
+    if not files:
+        r.data["concept"] = "no unfinished run"
+        return r
+    f = files[-1]
+    try:
+        p = json.loads(f.read_text(encoding="utf-8"))
+    except ValueError:
+        r.data["concept"] = "busy writing; try again"
+        return r
+    quiet = round(time.time() - p["updated"])
+    r.data.update({"concept": f.parent.name, "working_on": p["label"], "pictures": f"{p['done']} of {p['total']}", "seconds_since_last_step": quiet,
+                   "folder": str(f.parent)})
+    if not worker.delegate_active():
+        r.checks.append(Check("run", FAIL, f"stopped; continue with: hx art concept {f.parent.name} --resume"))
+    elif quiet > p["limit"]:
+        r.checks.append(Check("run", FAIL, f"stalled: no step for {quiet // 60} minutes"))
+    else:
+        r.checks.append(Check("run", OK, "working"))
+    return r
+
+
+def run_pick(args, cfg: dict, r: Result) -> Result:
+    folder = Path(cfg["root"]) / "concepts" / args.name
+    if not concept.NAME.fullmatch(args.name) or not (folder / "concept.json").exists():
+        return refuse(r, f"no concept called {args.name}; see hx art list")
+    if any(not re.fullmatch(r"[a-z0-9_-]+=\d+", s) for s in args.swaps):
+        return refuse(r, "swaps look like idle__stand__east=3")
+    code, lines = engine([cfg["python"], str(CONCEPT_ENGINE), "pick", str(folder), str(args.design), *args.swaps])
+    r.data["final"] = str(folder / "final")
+    r.checks.append(Check("pick", OK if code == 0 else FAIL, "" if code == 0 else (lines[-1] if lines else "no output")[:300]))
+    return r
+
+
+def run_wireframe(args, cfg: dict, r: Result) -> Result:
+    try:
+        if args.what == "new":
+            if not args.body:
+                return refuse(r, "give the new body a name")
+            r.data["folder"] = str(concept.new_body(WIRES, args.body, args.like))
+        elif args.what == "draw":
+            code, lines = engine([cfg["python"], str(WIRE_ENGINE), *([args.body] if args.body else [])])
+            r.checks.append(Check("draw", OK if code == 0 else FAIL, "" if code == 0 else (lines[-1] if lines else "")[:300]))
+        else:
+            names = [args.body] if args.body else concept.bodies(WIRES)
+            for n in names:
+                if n not in concept.bodies(WIRES):
+                    return refuse(r, f"no wireframe {n!r}")
+                if args.what == "check":
+                    bad = concept.check(WIRES / n)
+                    r.checks.append(Check(n, FAIL if bad else OK, "; ".join(bad)[:400]))
+            if args.what == "list":
+                r.tables["wireframes"] = [{"body": n, "anims": ", ".join(f"{a} {len({j['frame'] for j in concept.frames(WIRES / n, a)})}f" for a in concept.anims(WIRES / n)),
+                                           "pictures": sum(len(concept.frames(WIRES / n, a)) for a in concept.anims(WIRES / n))} for n in names]
+                r.data["folder"] = str(WIRES)
+    except concept.ConceptError as e:
+        return refuse(r, str(e))
     return r
 
 

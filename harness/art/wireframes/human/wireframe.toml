@@ -1,0 +1,19 @@
+# Defaults for this body. Pictures: <anim>/<frame>_<facing>.png. Drawn by harness/art/wireframes.py.
+subject = "a sci-fi infantry soldier in plain practical armor with a sealed helmet, carrying a rifle"
+key_facing = "southeast"
+
+[anim.move]
+fps = 6
+
+[anim.attack]
+fps = 4
+
+[notes.move]
+"1_contact" = "Walking, one foot far forward"
+"2_pass" = "Walking, one leg lifted as it passes the other"
+"3_contact" = "Walking, the other foot far forward"
+"4_pass" = "Walking, the other leg lifted as it passes"
+
+[notes.attack]
+"1_ready" = "Braced, weapon held ready"
+"2_strike" = "Attacking, weapon pushed forward"
