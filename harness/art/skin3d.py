@@ -1,12 +1,14 @@
-"""Trial (sw-him9): wrap local paintings onto the claude3d soldier, so painted details stay put in every frame.
+"""Wraps paintings onto a claude3d model, so painted details stay put in every frame. Engine: skin.py (hx art skin).
 
-  blender -b --factory-startup -P skin3d.py -- views DIR                 pictures to paint (body: 4 sides in a spread pose; gun: 3 sides)
-  blender -b --factory-startup -P skin3d.py -- render DIR BODY GUN OUT [--all]   BODY/GUN: painted picture sets in DIR/out
+  blender -b --factory-startup -P skin3d.py -- views DIR     pictures to paint, in DIR/in
+  blender -b --factory-startup -P skin3d.py -- render DIR    every frame and facing, from the paintings in DIR/out
 
-Each surface is cut into small triangles. Every point takes its colour from the paintings that see it (checked by rays, facing sides count most,
-outline pixels are left out); unseen points copy the nearest seen point of the same part. skin_paint.py does the painting.
+DIR/job.json names the subject and its settings (skins.toml). Each surface is cut into small triangles. Every point takes its colour from the
+paintings that see it (checked by rays, facing sides count most). Outline pixels, and colours unlike the rest of the same material, are left out.
+Unseen points copy the nearest seen point of the same part. Moving extras (tank tracks) get one painted colour per material.
 """
 
+import json
 import math
 import sys
 from pathlib import Path
@@ -19,15 +21,21 @@ from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import claude3d as c3  # noqa: E402
 
-BODY = [("south", 0, 15), ("east", 90, 15), ("north", 180, 15), ("west", 270, 15)]
-GUN = [("left", 90, 0), ("right", 270, 0), ("top", 90, 89.9)]
-B_SCALE, B_MID, G_SCALE, G_MID = 2.15, .98, 1.5, 0.0
-H, VIS = .0065, c3.hexc("5fb7d6")
+SIDES = [("south", 0, 15), ("east", 90, 15), ("north", 180, 15), ("west", 270, 15)]
+TOP, PART = ("top", 90, 72), [("east", 90, 0), ("west", 270, 0)]
+
+
+def groups(job):
+    """(kind, views, scale, mid): the body first, then parts painted by themselves."""
+    out = [("body", SIDES + [TOP] * job.get("top", False), job["scale"], job["mid"])]
+    return out + [(k, PART, v["scale"], v["mid"]) for k, v in job.items() if isinstance(v, dict)]
 
 
 def spread_pose(m):
-    """The rest pose, with legs and arms spread so the paintings see more."""
+    """The rest pose; a human's legs and arms are spread so the paintings see more."""
     j = {k: v.copy() for k, v in m.rest.items()}
+    if not isinstance(m, c3.Human):
+        return j
     for s, n in ((1, "L"), (-1, "R")):
         j["k" + n], j["a" + n] = c3.ik(j["h" + n], c3.V(.27 * s, .02, .1), .45, .45, c3.V(.15 * s, -1, 0))
         j["t" + n] = j["a" + n] + c3.V(.03 * s, -.17, -.06)
@@ -45,14 +53,23 @@ def spread_mesh(m):
     return data
 
 
-def labels(m):
-    """Item number of every face, and the numbers of the gun items (same order as Model.mesh)."""
-    out, gun = [0] * len(m.sf), set()
+def labels(m, job):
+    """Part number of every face (0 is the blended skin, below 0 are moving extras, one number per colour), and {part kind: numbers}."""
+    out, kinds = [0] * (len(m.sf) if m.sv is not None else 0), {k: set() for k, v in job.items() if isinstance(v, dict)}
     for i, (b, s, _) in enumerate(m.rigids):
         out += [i + 1] * len(s[1])
-        if b == "gun":
-            gun.add(i + 1)
-    return out, gun
+        if b in kinds:
+            kinds[b].add(i + 1)
+    seen = {}
+    for s, c in m.extra("move", 0):
+        out += [seen.setdefault(tuple(np.round(c, 3)), -1 - len(seen))] * len(s[1])
+    return out, kinds
+
+
+def member(lab, kinds, kind):
+    if kind == "body":
+        return [not any(x in k for k in kinds.values()) for x in lab]
+    return [x in kinds[kind] for x in lab]
 
 
 def view(p, yaw, pitch, scale, mid):
@@ -66,7 +83,7 @@ def view(p, yaw, pitch, scale, mid):
 class Tess:
     """Cuts every face into small triangles; attr() spreads any per-vertex value over the new points."""
 
-    def __init__(self, v, F, S, lab):
+    def __init__(self, v, F, S, lab, h):
         tris, tl, ts = [], [], []
         for f, lb, s in zip(F, lab, S):
             for k in range(1, len(f) - 1):
@@ -75,7 +92,7 @@ class Tess:
                 ts.append(s)
         self.tri, tl, self.ts = np.array(tris), np.array(tl), np.array(ts)
         a = v[self.tri]
-        n = np.clip(np.ceil(np.linalg.norm(a - np.roll(a, 1, 1), axis=2).max(1) / H), 1, 60).astype(int)
+        n = np.clip(np.ceil(np.linalg.norm(a - np.roll(a, 1, 1), axis=2).max(1) / h), 1, 60).astype(int)
         T, B, faces, off = [], [], [], 0
         for k in np.unique(n):
             ids = np.where(n == k)[0]
@@ -134,7 +151,7 @@ def new_root(sc):
     return root
 
 
-def views(out):
+def views(out, job):
     sc, cam, mat, ink = c3.setup()
     sc.render.resolution_x = sc.render.resolution_y = 1024
     for o in list(sc.collection.objects):  # weak light from the camera: the paintings should hold little light and shadow
@@ -144,12 +161,12 @@ def views(out):
             o.rotation_euler = (math.radians(60), 0, math.radians(-12))
     ramp_of(mat, [(x, x, x) for x in (.62, .72, .84, .95, 1.0)])
     root = new_root(sc)
-    m = c3.Human("move")
+    m = c3.MODELS[job["subject"]]("move")
     m.skin()
     data = spread_mesh(m)
-    lab, gun = labels(m)
-    for kind, vs, scale, mid in (("body", BODY, B_SCALE, B_MID), ("gun", GUN, G_SCALE, G_MID)):
-        obs = c3.objects(sc, mat, ink, subset(data, [(x in gun) == (kind == "gun") for x in lab]), scale / 1024 * 1.6, root)
+    lab, kinds = labels(m, job)
+    for kind, vs, scale, mid in groups(job):
+        obs = c3.objects(sc, mat, ink, subset(data, member(lab, kinds, kind)), scale / 1024 * 1.6, root)
         for nm, yaw, pitch in vs:
             camera(sc, cam, pitch, scale, mid)
             root.rotation_euler = (0, 0, math.radians(yaw))
@@ -182,56 +199,82 @@ def sample(im, uv):
     return (im[j, i] * (1 - fx) + im[j, i + 1] * fx) * (1 - fy) + (im[j + 1, i] * (1 - fx) + im[j + 1, i + 1] * fx) * fy
 
 
-def bake(d, m, body, gun_set):
-    data = spread_mesh(m)
-    v, F, c, S = data
-    lab, gun = labels(m)
-    ts = Tess(v, F, S, lab)
-    p, n, base = ts.attr(v), ts.normals(v), ts.attr(c)
-    isgun = np.isin(ts.lab, list(gun))
-    col, wsum = np.zeros_like(p), np.zeros(len(p))
-    for kind, vs, scale, mid, name in (("body", BODY, B_SCALE, B_MID, body), ("gun", GUN, G_SCALE, G_MID, gun_set)):
-        sel = np.where(isgun == (kind == "gun"))[0]
-        sv, sF, _, _ = subset(data, [(x in gun) == (kind == "gun") for x in lab])
+def soften(rgb, ok):
+    """Average over 5x5 solid pixels: the surface points are further apart than the painting's pixels."""
+    def box(a):
+        return sum(np.roll(np.roll(a, i, 0), j, 1) for i in range(-2, 3) for j in range(-2, 3))
+    w = box(ok[..., None].astype(np.float32))
+    return np.where(w > 0, box(rgb * ok[..., None]) / np.maximum(w, 1), rgb)
+
+
+def look(d, p, n, lab_of, data, lab, kinds, job):
+    """Every (point, painted colour, weight) the paintings give."""
+    shots = []
+    for kind, vs, scale, mid in groups(job):
+        keep = member(lab, kinds, kind)
+        sel = np.where(np.isin(lab_of, [x for x, k in zip(lab, keep) if k]))[0]
+        sv, sF, _, _ = subset(data, keep)
         tree = BVHTree.FromPolygons(sv.tolist(), sF)
         for nm, yaw, pitch in vs:
-            rgb = load(d / "out" / f"{name}_{nm}.png")[..., :3]
+            rgb = load(d / "out" / f"{kind}_{nm}.png")[..., :3]
             uv, to = view(p[sel], yaw, pitch, scale, mid)
             own = load(d / "in" / f"{kind}_{nm}.png")[..., 3] > .5
-            solid = own & ~((rgb[..., 1] - np.maximum(rgb[..., 0], rgb[..., 2])) > .16)
+            edge = np.concatenate([rgb[:24].reshape(-1, 3), rgb[-24:].reshape(-1, 3)])
+            solid = own & (np.abs(rgb - np.median(edge, 0)).max(2) > .2)  # unlike the background, which the painter may tint
             face = n[sel] @ to
             ids = np.where((sample(erode(solid, 5)[..., None].astype(float), uv)[:, 0] > .99) & (face > .12))[0]
-            tv = Vector(to)
-            see = np.array([tree.ray_cast(Vector(q) + tv * .006, tv)[0] is None for q in (p[sel[ids]] + n[sel[ids]] * .003).tolist()], bool)
+            tv, off = Vector(to), scale * .003
+            see = np.array([tree.ray_cast(Vector(q) + tv * off, tv)[0] is None for q in (p[sel[ids]] + n[sel[ids]] * off * .5).tolist()], bool)
             ids = ids[see]
-            got, want = sample(rgb, uv[ids]), base[sel[ids]]
-            lg, lw = got.mean(1), want.mean(1)
-            far = np.abs((got - lg[:, None]) - (want - lw[:, None])).max(1)  # paint meant for a neighbouring part: other hue, or outline black
-            w = face[ids] ** 5 * np.exp(-(far / .16) ** 2) * np.where(lg < .4 * lw, .001, 1)
-            ids, got, w = ids[w > 1e-3], got[w > 1e-3], w[w > 1e-3]
-            col[sel[ids]] += got * w[:, None]
-            wsum[sel[ids]] += w
+            shots.append((sel[ids], sample(soften(rgb, solid), uv[ids]), face[ids] ** 5))
+    return np.concatenate([x[0] for x in shots]), np.vstack([x[1] for x in shots]), np.concatenate([x[2] for x in shots])
+
+
+def bake(d, m, job):
+    data = spread_mesh(m)
+    v, F, c, S = data
+    lab, kinds = labels(m, job)
+    ts = Tess(v, F, S, lab, type(m).scale * .0024)
+    p, n, base = ts.attr(v), ts.normals(v), ts.attr(c)
+    mats, mat_of = np.unique(np.round(base * 6).astype(int), axis=0, return_inverse=True)
+    mat_of = mat_of.ravel()
+    at, got, w = look(d, p, n, ts.lab, data, lab, kinds, job)
+    lum = got.mean(1)
+    for k in range(len(mats)):  # paint meant for a neighbouring part: other hue than the same material elsewhere, or outline black
+        s = np.where(mat_of[at] == k)[0]
+        if len(s) < 30:
+            continue
+        mid = np.median(got[s], 0)
+        far = np.abs((got[s] - lum[s, None]) - (mid - mid.mean())).max(1)
+        w[s] *= np.where((far > .26) | (lum[s] < .4 * mid.mean()), 0, np.exp(-(far / .2) ** 2))
+    ok = w > 1e-3
+    col, wsum = np.zeros_like(p), np.zeros(len(p))
+    np.add.at(col, at[ok], got[ok] * w[ok, None])
+    np.add.at(wsum, at[ok], w[ok])
     seen = wsum > 0
     col[seen] /= wsum[seen][:, None]
-    print("DONE bake: seen", round(float(seen.mean()), 3), "points", len(p), flush=True)
-    for L in np.unique(ts.lab):  # unseen points copy the nearest seen point of their part
+    print("BAKE", round(float(seen.mean()), 3), "of", len(p), "points painted", flush=True)
+    for L in np.unique(ts.lab):
         a, b = np.where((ts.lab == L) & seen)[0], np.where((ts.lab == L) & ~seen)[0]
         if not len(b):
             continue
         if len(a) < 12:
-            col[b] = base[b]
-            continue
-        kd = kdtree.KDTree(len(a))
-        for k, q in enumerate(p[a].tolist()):
-            kd.insert(q, k)
-        kd.balance()
-        col[b] = col[a[[kd.find(q)[1] for q in p[b].tolist()]]]
+            same = np.where(seen & (mat_of == mat_of[b[0]]))[0]
+            col[b] = np.median(col[same], 0) if len(same) else base[b]
+        elif L > -1:
+            kd = kdtree.KDTree(len(a))
+            for k, q in enumerate(p[a].tolist()):
+                kd.insert(q, k)
+            kd.balance()
+            col[b] = col[a[[kd.find(q)[1] for q in p[b].tolist()]]]
+        else:  # moving extras: one colour, or a jump would show when the walk repeats
+            col[ts.lab == L] = np.median(col[a], 0)
     lum = col @ np.array([.3, .59, .11])
-    for L in np.unique(ts.lab):  # team mark and visor keep their own colour, with the painted light and dark
+    for L in np.unique(ts.lab[ts.lab > 0]):
         s = ts.lab == L
-        for k in (c3.TEAM, VIS):
-            if L > 0 and np.abs(base[s][0] - k).max() < .01:
-                col[s] = k * np.clip(lum[s] / max(np.median(lum[s]), .05), .55, 1.35)[:, None]
+        for k in map(c3.hexc, job.get("keep", [])):
+            if np.abs(base[s][0] - k).max() < .01:
+                col[s] = k * np.clip(lum[s] / max(np.median(lum[s]), .05), .6, 1.25)[:, None]
     return ts, np.clip(col, 0, 1)
 
 
@@ -256,24 +299,25 @@ def put(sc, root, mat, p, f, col, no):
     return ob
 
 
-def render(d, body, gun, out, full):
+def render(d, job):
     sc, cam, mat, ink = c3.setup()
     nt = mat.node_tree
     at, tr = nt.nodes.new("ShaderNodeAttribute"), nt.nodes.new("ShaderNodeVectorTransform")
     at.attribute_name, tr.vector_type, tr.convert_from, tr.convert_to = "nor", "NORMAL", "OBJECT", "WORLD"
     nt.links.new(at.outputs["Vector"], tr.inputs[0])
     nt.links.new(tr.outputs[0], next(x for x in nt.nodes if x.type == "BSDF_DIFFUSE").inputs["Normal"])
-    ramp_of(mat, ((.36, .34, .46), (.52, .5, .6), (.78, .76, .8), (1.05, 1.05, 1.02), (1.22, 1.2, 1.12)))
+    ramp_of(mat, ((.5, .48, .58), (.66, .64, .72), (.94, .92, .94), (1.16, 1.15, 1.12), (1.3, 1.28, 1.2)))
     root = new_root(sc)
-    m = c3.Human("move")
+    M = c3.MODELS[job["subject"]]
+    m = M("move")
     m.skin()
-    ts, col = bake(d, m, body, gun)
-    nf = len(labels(m)[0])
-    for anim, num in (c3.FRAMES if full else {"move": 8}).items():
+    nf = len(labels(m, job)[0])
+    ts, col = bake(d, m, job)
+    for anim, num in c3.FRAMES.items():
         m.anim = anim
         for i in range(num):
             data = m.mesh(i / num)
-            hull = c3.objects(sc, mat, ink, data, c3.Human.scale / c3.SIZE * 3.2, root)
+            hull = c3.objects(sc, mat, ink, data, M.scale / c3.SIZE * 3.2, root)
             bpy.data.objects.remove(hull[0])
             v, F = data[:2]
             obs = [hull[1], put(sc, root, mat, ts.attr(v), ts.f, col, ts.normals(v))]
@@ -281,21 +325,17 @@ def render(d, body, gun, out, full):
                 fl = subset(data, [q >= nf for q in range(len(F))])
                 tris = [(f[0], f[k], f[k + 1]) for f in fl[1] for k in range(1, len(f) - 1)]
                 obs.append(put(sc, root, mat, fl[0], tris, fl[2], np.tile((0., 0., 1.), (len(fl[0]), 1))))
-            camera(sc, cam, c3.PITCH, c3.Human.scale, c3.Human.mid)
+            camera(sc, cam, c3.PITCH, M.scale, M.mid)
             for k, fc in enumerate(c3.FACINGS):
-                if not full and fc not in ("south", "east", "northeast"):
-                    continue
                 root.rotation_euler = (0, 0, math.radians(45 * k))
-                sc.render.filepath = str(out / "raw" / "human" / f"{anim}_{i}_{fc}.png")
+                sc.render.filepath = str(d / "raw" / job["subject"] / f"{anim}_{i}_{fc}.png")
                 bpy.ops.render.render(write_still=True)
             for o in obs:
                 bpy.data.objects.remove(o)
-    print("DONE", flush=True)
 
 
 av = sys.argv[sys.argv.index("--") + 1:]
-if av[0] == "views":
-    views(Path(av[1]))
-    print("DONE")
-else:
-    render(Path(av[1]), av[2], av[3], Path(av[4]), "--all" in av)
+folder = Path(av[1])
+settings = json.loads((folder / "job.json").read_text(encoding="utf-8"))
+(views if av[0] == "views" else render)(folder, settings)
+print("DONE", flush=True)

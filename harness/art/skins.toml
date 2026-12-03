@@ -1,0 +1,53 @@
+# Subjects of hx art skin: 3D models from claude3d.py. scale and mid frame the pictures to paint (metres).
+# keep: base colours that stay as they are (team mark, glass); the painting only gives them light and dark.
+# top = true also paints a view from above. match: lowest outline match (0 to 1) that passes the check.
+[human]
+noun = "a sci-fi infantry soldier with no weapon"
+text = "olive camouflage cloth with folds and seams, dark green scratched armor plates with bolts and worn edges, a helmet with a blue visor and an orange stripe, tan pouches with straps and buckles, worn brown leather boots with laces, a backpack with a rolled tan blanket"
+scale = 2.15
+mid = 0.98
+match = 0.88
+keep = ["d9772b", "5fb7d6"]
+
+[human.gun] # a part painted by itself from one side; the other side is its mirror
+noun = "a rifle seen from the side"
+text = "black and dark grey metal, worn edges, screws, grooves, a scope with blue glass"
+scale = 1.5
+mid = 0.0
+match = 0.6
+
+[tank]
+noun = "a battle tank"
+text = "desert tan armor plates with bolts, weld seams, panel lines, scratches, chipped paint and dust, hatches, vents, small orange marks"
+scale = 6.2
+mid = 1.0
+match = 0.9
+top = true
+keep = ["d9772b", "5fb7d6", "fff1c4"]
+
+[quadruped_beast]
+noun = "a four-legged monster with back plates and fangs"
+text = "thick reddish brown leathery hide with wrinkles, scales and dark stripes, bony dark back plates, ivory fangs, yellow eyes, dark claws"
+scale = 3.1
+mid = 0.75
+match = 0.9
+top = true
+keep = ["ffd23f"]
+
+[biped_beast]
+noun = "a two-legged monster with back plates and big claws"
+text = "green scaly hide with wrinkles and darker spots, tan belly plates, bony grey back plates, ivory claws and fangs, amber eyes"
+scale = 2.9
+mid = 0.98
+match = 0.9
+top = true
+keep = ["ffb52e"]
+
+[insect_beast]
+noun = "a giant six-legged insect"
+text = "shiny dark red shell plates with ridges and pits, amber spines and jaws, orange belly rings, dark jointed legs, green eyes"
+scale = 2.9
+mid = 0.55
+match = 0.85
+top = true
+keep = ["2b5f4a", "b9f0a0"]

@@ -3,6 +3,8 @@
   hx art concept [name] --wireframe tank --append "desert colors"    start from scratch: a spread of designs in every facing
   hx art pick <concept> <design>                       final frames, sheet and GIFs of the design you chose (no GPU)
   hx art wireframe list | check | new <body> | draw    the pose guides concept uses (no GPU)
+  hx art skin tank winter "white winter paint"         paint a 3D model and animate it in eight directions (GPU, 10 to 20 minutes)
+  hx art skin tank winter --use body_east=2            use another painting from its choices.png (2 minutes, no GPU drawing)
   hx art status                                        is a concept run working, stalled or stopped?
   hx art list                                          the soldiers and concepts made so far
   hx art new <name> --from rust "dark slate armor"     a new outfit on the same body (uses the GPU, a few minutes)
@@ -16,7 +18,10 @@ continued with --resume. Defaults: [concept] in config/art.toml. One column of c
 walk writes choices.png (the best three images per pose, each labelled pose=number), walk.gif, the frames and
 walk.json (speed and ground line) under <root>/chars/<name>/walk/. Exit 1 when a pose has no passing image.
 Images that pass can still look wrong: a person picks the final ones. walk only knows the trooper body.
-new, walk and concept stop the normal Bonsai server while they run and start it again afterwards; they refuse when it is
+skin paints a model from claude3d.py (human, tank, quadruped_beast, biped_beast, insect_beast; settings in art/skins.toml) from each side
+and wraps the paintings on it, so details stay put while it moves. Running it again continues; more --tries adds paintings. Exit 1 when
+no painting of a side passes the outline check; look at choices.png, then use --use or more --tries. Text replaces the whole description.
+new, walk, skin and concept stop the normal Bonsai server while they run and start it again afterwards; they refuse when it is
 busy or another hx art run is going. Settings: harness/config/art.toml. Engine: harness/art/walk.py.
 """
 
@@ -38,11 +43,13 @@ from hx import concept, localmodel, worker
 from hx.output import FAIL, OK, Check, Result
 from hx.paths import HARNESS_ROOT
 
-HELP = "Local sprites: concept | pick | wireframe | new outfit | walk | join | sketch | list (ComfyUI and Bonsai, no cloud)"
+HELP = "Local sprites: concept | pick | skin | wireframe | new outfit | walk | join | sketch | list (ComfyUI and Bonsai, no cloud)"
 PID = "bonsai"
 ENGINE = HARNESS_ROOT / "art" / "walk.py"
 CONCEPT_ENGINE = HARNESS_ROOT / "art" / "concept.py"
 WIRE_ENGINE = HARNESS_ROOT / "art" / "wireframes.py"
+SKIN_ENGINE = HARNESS_ROOT / "art" / "skin.py"
+SKINS = HARNESS_ROOT / "art" / "skins.toml"
 WIRES = HARNESS_ROOT / "art" / "wireframes"
 NEED_FREE_MIB = 10500
 GPU = ("new", "walk")
@@ -110,6 +117,15 @@ def add_concept_args(sub) -> None:
     k.add_argument("design", type=int)
     k.add_argument("swaps", nargs="*", metavar="picture=design", help="take one picture from another design")
     shared(k)
+    q = sub.add_parser("skin", help="paint a 3D model and animate it in eight directions")
+    q.add_argument("subject", help="human, tank, quadruped_beast, biped_beast or insect_beast")
+    q.add_argument("look", help="name of this look: small letters, digits, - and _")
+    q.add_argument("text", nargs="?", help="what it looks like (default: the subject's text in art/skins.toml)")
+    q.add_argument("--tries", type=int, help="paintings per side (default 2)")
+    q.add_argument("--seed", type=int, help="another number gives other paintings (default 7)")
+    q.add_argument("--use", nargs="+", metavar="view=try", help="use these paintings from choices.png; the others keep the check's choice")
+    q.add_argument("--dry-run", action="store_true", help="print the settings, draw nothing")
+    shared(q)
     wf = sub.add_parser("wireframe", help="the pose guides: list, check, new, draw")
     wf.add_argument("what", choices=("list", "check", "new", "draw"))
     wf.add_argument("body", nargs="?")
@@ -215,6 +231,8 @@ def run(args) -> Result:
         return run_pick(args, cfg, r)
     if args.action == "wireframe":
         return run_wireframe(args, cfg, r)
+    if args.action == "skin":
+        return run_skin(args, cfg, r)
     chars = Path(cfg["root"]) / "chars"
     if args.action == "list":
         r.tables["soldiers"] = [{"name": d.name, "walk": "yes" if (d / "walk" / "walk.gif").exists() else "no"}
@@ -223,6 +241,8 @@ def run(args) -> Result:
         r.tables["concepts"] = [{"name": d.name, "spread": "yes" if (d / "results.json").exists() else "not finished",
                                  "picked": "yes" if (d / "picked.json").exists() else "no"}
                                 for d in sorted(done.glob("*")) if (d / "concept.json").exists()]
+        r.tables["skins"] = [{"name": d.name, "finished": "yes" if (d / "result.json").exists() else "no"}
+                             for d in sorted((Path(cfg["root"]) / "skins").glob("*")) if (d / "job.json").exists()]
         r.data["folder"] = str(cfg["root"])
         return r
     bad = problem(args, chars)
@@ -313,6 +333,58 @@ def run_concept(args, cfg: dict, r: Result) -> Result:
             r.data.update(s)
     r.checks.append(Check("run", OK if code == 0 else FAIL, "" if code == 0 else
                           (f"{r.data['failed']} pictures failed; run again with --resume" if r.data.get("failed") else (lines[-1] if lines else "no output")[:300])))
+    return r
+
+
+def run_skin(args, cfg: dict, r: Result) -> Result:
+    subjects = tomllib.loads(SKINS.read_text(encoding="utf-8"))
+    if args.subject not in subjects:
+        return refuse(r, f"no subject {args.subject!r}; there are: {', '.join(subjects)}")
+    if not concept.NAME.fullmatch(args.look):
+        return refuse(r, "look: use small letters, digits, - and _")
+    if args.tries is not None and not 1 <= args.tries <= 20:
+        return refuse(r, "--tries: 1 to 20")
+    if any(not re.fullmatch(r"[a-z]+_(south|east|north|west|top)=\d{1,2}", u) for u in args.use or []):
+        return refuse(r, "--use looks like body_east=2")
+    folder = Path(cfg["root"]) / "skins" / f"{args.subject}-{args.look}"
+    f = folder / "job.json"
+    r.data["folder"] = str(folder)
+    if f.exists():
+        job = json.loads(f.read_text(encoding="utf-8"))
+        if args.text or args.seed is not None:
+            return refuse(r, f"{folder.name} already exists; its text and seed are fixed, pick another look name")
+        job["tries"] = max(job["tries"], args.tries or 0)
+    else:
+        if args.use:
+            return refuse(r, f"no paintings for {folder.name} yet; run it without --use first")
+        job = {**subjects[args.subject], "subject": args.subject, "tries": args.tries or 2, "seed": 7 if args.seed is None else args.seed}
+        job["text"] = args.text or job["text"]
+    r.data.update({"text": job["text"], "tries": job["tries"]})
+    if args.dry_run:
+        r.data["dry_run"] = "nothing drawn"
+        return r
+    base = [cfg["python"], str(SKIN_ENGINE)]
+    if not args.use:
+        folder.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(job, indent=1), encoding="utf-8", newline="\n")
+        code, lines = engine([*base, "views", str(folder)])
+        if code == 0:
+            code, lines = with_gpu(r, [*base, "paint", str(folder)])
+        if code is None:
+            return r
+        if code:
+            r.checks.append(Check("paint", FAIL, (lines[-1] if lines else "no output")[:300]))
+            return r
+    code, lines = engine([*base, "finish", str(folder), *(args.use or [])])
+    if code:
+        r.checks.append(Check("finish", FAIL, (lines[-1] if lines else "no output")[:300]))
+        return r
+    for line in lines:
+        if line.startswith("SUMMARY "):
+            r.data.update(json.loads(line[8:]))
+    bad = r.data.get("bad_views", [])
+    r.data["choices"] = str(folder / "choices.png")
+    r.checks.append(Check("outline check", FAIL if bad else OK, f"no good painting of {', '.join(bad)}; see choices.png" if bad else ""))
     return r
 
 
