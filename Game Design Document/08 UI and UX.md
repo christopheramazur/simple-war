@@ -79,7 +79,7 @@ From the Game Accessibility Guidelines tiers, the items that apply to Simple War
 
 ## 8.8 Testing: the UI tour
 - **`src/presentation/capture/ui_tour.gd`** plays through the real screens (menu, options, lists, editor, arena, story, a skirmish played by the AI on both sides to its result) and writes a PNG plus a layout lint per stop: controls outside the window or a clipping parent (scrolled content excepted, per axis), text cut short, text under 12 physical pixels, targets under 24.
-  `harness/bin/hx godot run res://src/presentation/capture/ui_tour.gd --windowed -- --out <dir> --size 1280x720 --scale 1.0`
+  `harness/bin/hx ui tour [--variants 720,720@1.5,800] [--only menu,options] [--baseline DIR]` runs it per variant into `docs/design/ui-ux/shots/latest/<variant>/`, prints the lint counts per shot and exits non-zero on the pass rule below (or, with `--baseline`, on regressions only). One variant by hand: `harness/bin/hx godot run res://src/presentation/capture/ui_tour.gd --windowed -- --out <dir> --size 1280x720 --scale 1.0`
   It uses a temporary settings file and writes no save, autosave or match log.
 - **Matrix:** 1280×720 at 100% and 150%; 1280×800; 1920×1080 at 100% and 200%; 2560×1080. A change to a screen's layout reruns the tour on the first three.
 - **A screen passes** with zero `outside` and `cut_text` findings at 1280×720 and 1280×800, no `small_text` anywhere, and a look at the PNG for overlap the lint cannot see (floating labels, banners over the view).
