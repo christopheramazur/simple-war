@@ -122,6 +122,14 @@ var _play_frame: int = -1
 ## "squad", "player", "rect": Rect2, "fg": Color (labels: the text colour,
 ## alpha included)}] in draw order.
 var drawn: Array[Dictionary] = []
+## Floating text of the last battle draw after LabelLayout (GDD 08 §8.3,
+## sw-nlv4.12): [{"text", "priority", "state" (LabelLayout.SHOWN | GLYPH |
+## HIDDEN), "rect" (view pixels; Rect2() when hidden), "squad" (-1 for area
+## and zone labels)}] in queue order.
+var floating_labels: Array = []
+## The labels the current battle draw has queued (_queue_label), laid out
+## and drawn together once the squads are drawn (_draw_labels).
+var _label_queue: Array = []
 ## The played-back turn's effects (sw-aba), built once per playback entry.
 var _fx: BattleFx
 var _fx_src: Dictionary = {}
@@ -976,6 +984,8 @@ func pick_at(pos: Vector2) -> int:
 func _draw_battle() -> void:
 	drawn = []
 	_marks = []
+	_label_queue = []
+	floating_labels = []
 	var area := battle_area()
 	if area.size == Vector2.ZERO:
 		return
@@ -1049,6 +1059,7 @@ func _draw_battle() -> void:
 			draw_arc(c, r + 7.0, 0, TAU, 20, SELECT, 1.5)
 			draw_string(font, c + Vector2(r + 6, -r - 4), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, SELECT)
 			_marks.append({"kind": StatusMarks.REACTION, "rect": Rect2(c + Vector2(r + 5, -r - 18), Vector2(16, 20)), "own": true})
+	_draw_labels(font)
 	if playing and _fx != null:
 		_draw_fx(area, k, font)
 	_draw_fire_cues(font, pos, selected)
@@ -1373,14 +1384,23 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	var text := "%s %d/%d · P%d" % [d["name"], int(d.get("alive", 0)), int(d.get("size", 0)), int(d["player"])]
 	# Dimmed labels keep WCAG AA (4.5:1) over the field: 0.75 gave 3.7-4.0:1 on the fire_cues mock (sw-tho3.12).
 	var fg := TEXT if is_selected or marked else Color(TEXT, 0.92)
-	draw_string(font, Vector2(c.x - 70, top - 7), text, HORIZONTAL_ALIGNMENT_CENTER, 140, 11, fg)
+	# The name plate is queued, not drawn: LabelLayout places it above the
+	# squad, else below it, else collapses it to a side-number glyph, else
+	# hides it (GDD 08 §8.3, sw-nlv4.12).
 	var tsz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
 	var tw_drawn := minf(tsz.x, 140.0)
-	drawn.append({"kind": "label", "squad": d["id"], "player": d["player"], "fg": fg,
-		"rect": Rect2(Vector2(c.x - tw_drawn / 2.0, top - 7 - font.get_ascent(11)), Vector2(tw_drawn, tsz.y))})
-	if sprite != null and not per_unit:  # no unit art: one badge by the label
-		var tw := minf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x, 140.0)
-		draw_texture_rect(sprite, Rect2(Vector2(c.x - tw * 0.5 - 18, top - 21), Vector2(16, 16)), false)
+	var asc := font.get_ascent(11)
+	# No unit art: one badge left of the text, inside the label's rect.
+	var badge: Texture2D = sprite if not per_unit else null
+	var pad := 18.0 if badge != null else 0.0
+	var lsz := Vector2(tw_drawn + pad, tsz.y)
+	var lx := c.x - tw_drawn / 2.0 - pad
+	var above := Rect2(Vector2(lx, top - 7 - asc), lsz)
+	var below := Rect2(Vector2(lx, foot.end.y + halo + 4.0), lsz)
+	var prio := LabelLayout.SELECTED if is_selected else (LabelLayout.HOVERED if marked else (LabelLayout.OWN if own else LabelLayout.ENEMY))
+	_queue_label({"text": text, "rects": [above, below], "priority": prio, "fs": 11, "fg": fg, "pad": pad, "badge": badge,
+		"glyph": Rect2(Vector2(c.x - 7.0, top - 7 - asc * 0.5 - 7.0), Vector2(14, 14)),
+		"squad": d["id"], "player": d["player"]})
 	var hp_max := float(d.get("hp_max", 0))
 	if hp_max > 0.0:
 		var frac := clampf(1.0 - float(d.get("hp_lost", 0)) / hp_max, 0.0, 1.0)
@@ -1573,14 +1593,77 @@ func _draw_deploy_areas(font: Font, area: Rect2, k: float) -> void:
 			draw_rect(r, Color(col, 0.9), false, 2.0)
 			if not compact:
 				var mine := "Your arrival area" if a.get("arrival", false) else "Your deployment area"
-				draw_string(font, r.position + Vector2(6, 15), mine, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col.lightened(0.4))
+				_queue_area_label(font, r, [[mine, 12]], col.lightened(0.4))
 			continue
 		_hatch(r, Color(col, 0.35), 10.0)
 		draw_rect(r, Color(col, 0.6), false, 1.0)
 		if not compact:
-			var lc := col.lightened(0.4)
-			draw_string(font, r.position + Vector2(6, 15), "Player %d deploys here" % p, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, lc)
-			draw_string(font, r.position + Vector2(6, 29), "hidden until Reveal", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, lc)
+			_queue_area_label(font, r, [["Player %d deploys here" % p, 12], ["hidden until Reveal", 11]], col.lightened(0.4))
+
+
+## Queues floating text for this battle draw: {"text", "rects" (candidate
+## places), "priority" (LabelLayout), "fg", "fs" or "lines" ([text, font
+## size, baseline from the rect top]), optional "glyph" (Rect2), "avoid",
+## "squad", "player", "pad" (pixels before the text), "badge" (Texture2D)}.
+func _queue_label(item: Dictionary) -> void:
+	_label_queue.append(item)
+
+
+## Lays out the queued labels (LabelLayout: none overlaps another) and draws
+## them: shown ones as text, collapsed squad plates as a side-number disc,
+## and nothing for those that yield. Squad labels are recorded in `drawn`.
+func _draw_labels(font: Font) -> void:
+	var feet: Array = []
+	for d: Dictionary in drawn:
+		if d["kind"] == "footprint":
+			feet.append(d["rect"])
+	var res := LabelLayout.resolve(_label_queue, feet)
+	for i in _label_queue.size():
+		var it: Dictionary = _label_queue[i]
+		var state: String = res[i]["state"]
+		var r: Rect2 = res[i]["rect"]
+		var squad := int(it.get("squad", -1))
+		var fg: Color = it["fg"]
+		floating_labels.append({"text": it["text"], "priority": it["priority"], "state": state, "rect": r, "squad": squad})
+		if state == LabelLayout.HIDDEN:
+			continue
+		if squad >= 0:
+			drawn.append({"kind": "label", "squad": squad, "player": it["player"], "fg": fg, "rect": r})
+		if state == LabelLayout.GLYPH:
+			var gc := r.get_center()
+			var p := int(it["player"])
+			draw_circle(gc, r.size.x * 0.5, TeamPalette.color(p, TEXT))
+			draw_arc(gc, r.size.x * 0.5, 0, TAU, 16, Color(BG, 0.8), 1.0)
+			draw_string(font, gc + Vector2(-r.size.x * 0.5, 4), str(p), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, BG)
+			continue
+		if it.has("lines"):
+			for ln: Array in it["lines"]:
+				draw_string(font, r.position + Vector2(0, float(ln[2])), String(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(ln[1]), fg)
+			continue
+		var pad := float(it.get("pad", 0.0))
+		var fs := int(it["fs"])
+		draw_string(font, r.position + Vector2(pad, font.get_ascent(fs)), String(it["text"]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - pad, fs, fg)
+		var badge: Texture2D = it.get("badge")
+		if badge != null:
+			draw_texture_rect(badge, Rect2(r.position + Vector2(0, (r.size.y - 16.0) * 0.5), Vector2(16, 16)), false)
+
+
+## Queues an area's label (lines of [text, font size]) at the area's top
+## left inside, else its bottom left inside, else just above or below it. An area
+## label is last in priority and also keeps off squad footprints.
+func _queue_area_label(font: Font, r: Rect2, lines: Array, col: Color) -> void:
+	var w := 0.0
+	var h := 0.0
+	var drawn_lines: Array = []
+	for ln: Array in lines:
+		var fs: int = ln[1]
+		w = maxf(w, font.get_string_size(String(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		drawn_lines.append([ln[0], fs, h + font.get_ascent(fs)])
+		h += font.get_height(fs)
+	var sz := Vector2(w, h)
+	_queue_label({"text": String(lines[0][0]), "lines": drawn_lines, "fg": col, "priority": LabelLayout.AREA, "avoid": true,
+		"rects": [Rect2(r.position + Vector2(6, 4), sz), Rect2(Vector2(r.position.x + 6, r.end.y - 4 - h), sz),
+			Rect2(r.position - Vector2(-6, h + 2), sz), Rect2(Vector2(r.position.x + 6, r.end.y + 2), sz)]})
 
 
 ## Diagonal hatching inside a view rect.
@@ -1663,7 +1746,12 @@ func _draw_zones(font: Font, area: Rect2, k: float) -> void:
 		draw_arc(c, rad, 0, TAU, 48, Color(col, 0.8), 1.5 if held else 1.0)
 		if not compact:
 			var who := "unheld" if owner == 0 else ("player %d" % owner) + ("" if held else " taking")
-			draw_string(font, c + Vector2(-60, rad + 13), "zone %s · %s" % [z["id"], who], HORIZONTAL_ALIGNMENT_CENTER, 120, 11, Color(col.lightened(0.3), 0.9))
+			var text := "zone %s · %s" % [z["id"], who]
+			var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+			var x := c.x - sz.x * 0.5
+			# Below the circle, else above it; an area label in priority.
+			_queue_label({"text": text, "fs": 11, "fg": Color(col.lightened(0.3), 0.9), "priority": LabelLayout.AREA, "avoid": true,
+				"rects": [Rect2(Vector2(x, c.y + rad + 13 - font.get_ascent(11)), sz), Rect2(Vector2(x, c.y - rad - 4 - sz.y), sz)]})
 
 
 ## Shots fired in the last few ticks of the playback: a line from the

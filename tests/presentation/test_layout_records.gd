@@ -35,3 +35,18 @@ func test_selected_label_is_full_strength_and_others_are_dimmed() -> void:
 			alphas.append(snappedf((d["fg"] as Color).a, 0.001))
 	assert_has(alphas, 1.0, "the selected mortar team's label")
 	assert_has(alphas, 0.92, "the dimmed labels")
+
+
+func test_floating_labels_never_overlap_and_the_selected_one_is_shown() -> void:
+	# GDD 08 §8.3 (sw-nlv4.12): squad plates and area or zone labels yield by priority.
+	var v := await _view()
+	assert_gt(v.floating_labels.size(), 0, "the view laid out labels")
+	var shown := []
+	var selected_shown := false
+	for l: Dictionary in v.floating_labels:
+		if l["state"] != LabelLayout.HIDDEN:
+			shown.append(l["rect"])
+		if l["priority"] == LabelLayout.SELECTED:
+			selected_shown = l["state"] == LabelLayout.SHOWN
+	assert_false(LabelLayout.any_overlap(shown), "no two visible floating labels overlap")
+	assert_true(selected_shown, "the selected squad's name plate is shown in full")
