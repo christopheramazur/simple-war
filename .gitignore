@@ -46,6 +46,9 @@ simple-war.code-workspace
 .beads/proxieddb/
 *.gate.lock*
 
+# hx ui tour's default output (sw-nlv4.13); dated audit folders under shots/ stay committed.
+docs/design/ui-ux/shots/latest/
+
 # Generated per checkout and left untracked on main (sw-8dzf); tracking it breaks the autopilot fast-forward (sw-bafi.9).
 tests/sim/test_archetype_behaviours.gd.uid
 tests/sim/test_battle_placed.gd.uid
