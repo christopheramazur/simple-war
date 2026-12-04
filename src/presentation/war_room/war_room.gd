@@ -774,7 +774,7 @@ func _show_main() -> void:
 	var obs := _obs_battle(contexts.focus)
 	var pl := planner(contexts.focus)
 	pl.sync(obs)
-	_main.title = battle_name(contexts.focus)
+	_main.title = ""  # the top bar names the battle; the view keeps its space
 	var fc: Dictionary = _forecasts.get(contexts.focus, {})
 	var deploy := _deploy_overlay(pl)
 	if not deploy.is_empty():
@@ -1732,6 +1732,8 @@ func _on_battle_pressed(at: Vector2, button: int, shift: bool, ctrl: bool, alt: 
 	var hit := _main.squad_at(at)
 	if button == MOUSE_BUTTON_LEFT and (hit >= 0 or not (shift or ctrl)):
 		_inspected = hit  # any squad in sight: its card (empty ground closes it)
+		if hit >= 0:
+			layout.reveal("battle")  # the card column opens unless the player folded it
 		_queue_refresh()
 	if not _play.is_empty():
 		# Playback: selection and inspection, never orders (sw-bafi.2). The
@@ -2218,6 +2220,7 @@ func _toggle_inspect() -> void:
 		_inspected = -1
 	elif not pl.selection.is_empty():
 		_inspected = pl.selection[0]
+		layout.reveal("battle")
 	_queue_refresh()
 
 
@@ -2746,7 +2749,7 @@ func _show_play() -> void:
 	if eid == ViewContexts.OVERWORLD:
 		_main.show_overworld(_play["obs"], client.rules.feature_ids, contexts, {"play": _play["walks"], "t": t})
 	elif battles.has(eid):
-		_main.title = battle_name(eid)
+		_main.title = ""
 		_main.set_camera(contexts.zoom, contexts.battle_centre)
 		var selected: Array = (planners[eid] as BattlePlanner).selection if planners.has(eid) else []
 		_main.show_playback(battles[eid], t, _obs_battle(eid), _inspected, selected)

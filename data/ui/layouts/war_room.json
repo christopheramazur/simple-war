@@ -7,7 +7,10 @@
 			"style": "BattleColumnPanel",
 			"width": 290,
 			"views": ["battle"],
-			"scroll": ["battle_panel"]
+			"scroll": ["battle_panel"],
+			"collapse": true,
+			"collapse_title": "squad card",
+			"collapse_below": 1300
 		},
 		{
 			"id": "stage",

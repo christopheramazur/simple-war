@@ -53,7 +53,9 @@ func test_the_war_room_is_laid_out_from_its_file() -> void:
 	assert_false(w.layout.regions["battle"].visible, "the battle column waits for a battle")
 	assert_true(w.contexts.tab_in())
 	w._refresh()
-	assert_true(w.layout.regions["battle"].visible)
+	var col: Control = w.layout.regions["battle"]
+	var strip := col.get_parent().find_child("BattleFold", false, false) as Control
+	assert_true(col.visible or w.layout.is_folded("battle") and strip.visible, "the card column, or its fold strip on a narrow window")
 
 
 func test_a_players_layout_moves_panels() -> void:
@@ -62,6 +64,7 @@ func test_a_players_layout_moves_panels() -> void:
 	(side["feed"] as Array).erase("events")
 	(data["row"][0]["scroll"] as Array).append("events")
 	data["row"][0]["views"] = []
+	data["row"][0].erase("collapse")
 	var f := FileAccess.open(USER_DIR + "/war_room.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(data))
 	f.close()
@@ -156,3 +159,29 @@ func test_the_feed_collapses_and_remembers() -> void:
 	assert_false((again.layout.regions["side"].find_child("SideFeed", true, false) as Control).visible, "remembered")
 	(again.layout.regions["side"].find_child("SideFeedToggle", true, false) as Button).button_pressed = true
 	assert_true(UiLayout.feed_open["side"])
+
+
+## sw-nlv4.3: the squad card column folds for a narrow window so the battle
+## view gets the width; a squad's card opens it unless the player folded it.
+func test_the_card_column_folds_and_reveals() -> void:
+	UiLayout.folded.erase("battle")
+	UiLayout.chosen.erase("battle")
+	var w := _room()
+	var lay := w.layout
+	lay.set_folded("battle", true)
+	lay.set_view("battle")
+	var col: Control = lay.regions["battle"]
+	var strip := col.get_parent().find_child("BattleFold", false, false) as Button
+	assert_not_null(strip, "a fold strip beside the column")
+	assert_false(col.visible, "folded")
+	assert_true(strip.visible)
+	lay.reveal("battle")
+	assert_true(col.visible, "a card reveals a column the layout folded")
+	strip.button_pressed = false  # the player folds it
+	assert_false(col.visible)
+	lay.reveal("battle")
+	assert_false(col.visible, "the player's choice stands")
+	lay.set_view("overworld")
+	assert_false(strip.visible, "no strip outside its view")
+	UiLayout.folded.erase("battle")
+	UiLayout.chosen.erase("battle")

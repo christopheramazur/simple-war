@@ -284,6 +284,7 @@ func _battle_stops(w: WarRoom, eid: int, k: int) -> void:
 	if pl != null and not pl.own_squads().is_empty():
 		pl.select([pl.own_squads()[0]])
 		w._on_selection(eid)
+		w.layout.reveal("battle")  # as clicking the squad does: its card opens
 		await _wait(8)
 		await _shot("battle%d_squad_selected" % k)
 		pl.select(pl.own_squads())
@@ -474,6 +475,10 @@ func _check(c: Control, r: Rect2, clip: Rect2, free: Vector2i, px: float, found:
 	elif c is Button:
 		var b := c as Button
 		trims = b.clip_text or b.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING
+	# An ellipsis with the whole text in the tooltip is the rule, not a cut
+	# (GDD 08 §8.2); a hard clip, or an ellipsis with no way to read the rest, is.
+	if trims and c.tooltip_text.contains(text) and not text.is_empty() 			and not (c is Label and (c as Label).clip_text) and not (c is Button and (c as Button).clip_text):
+		trims = false
 	if trims and font != null:
 		var w := 0.0
 		for line in text.split("\n"):

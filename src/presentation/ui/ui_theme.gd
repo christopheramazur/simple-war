@@ -185,6 +185,14 @@ static func build(p: Dictionary) -> Theme:
 	t.set_stylebox("hover", "PrimaryButton", _box(color(p, "button_hover").lerp(accent, 0.5), accent, maxi(bw, 1), rad, pad))
 	t.set_stylebox("pressed", "PrimaryButton", _box(color(p, "button_pressed").lerp(accent, 0.6), accent, maxi(bw, 1), rad, pad))
 	t.set_stylebox("hover_pressed", "PrimaryButton", _box(color(p, "button_pressed").lerp(accent, 0.6), accent, maxi(bw, 1), rad, pad))
+	# Compact buttons (tabs in a narrow column): the same faces with less
+	# padding at the sides, so a row of short names fits without cutting.
+	t.set_type_variation("CompactButton", "Button")
+	for st: Array in [["normal", b_normal], ["hover", b_hover], ["pressed", b_pressed], ["hover_pressed", b_pressed], ["disabled", b_off], ["focus", focus]]:
+		var sb := (st[1] as StyleBoxFlat).duplicate() as StyleBoxFlat
+		sb.content_margin_left = 4
+		sb.content_margin_right = 4
+		t.set_stylebox(String(st[0]), "CompactButton", sb)
 	# Fields: things that take input. Dropdowns are fields, not buttons.
 	var f_normal := _box(color(p, "field"), color(p, "field_border"), maxi(bw, 1), rad, pad)
 	var f_hover := _box(color(p, "field"), accent, maxi(bw, 1), rad, pad)

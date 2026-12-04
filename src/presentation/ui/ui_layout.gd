@@ -16,7 +16,11 @@ extends RefCounted
 ## contexts it shows in; empty for all), scroll and footer (panel ids),
 ## feed (panel ids in a second bounded scroll between them, under a
 ## heading that collapses it: the event feed's own region, GDD 08 §8.3),
-## feed_title and feed_height (its height at base resolution).
+## feed_title and feed_height (its height at base resolution),
+## collapse (a strip on the column's edge that folds it away, so the stage
+## gets its width: GDD 08 §8.2), collapse_title (what the strip names) and
+## collapse_below (start folded when the window is narrower than this, in
+## logical px).
 ## Stage keys: id, kind "stage", layers (panel ids, or {id, anchor,
 ## offsets [left, top, right, bottom], grow "up"}). A panel registered as
 ## null is not on this screen and is skipped; a panel the layout leaves out
@@ -32,7 +36,7 @@ const ANCHORS: Dictionary = {
 	"top_left": Control.PRESET_TOP_LEFT, "top_right": Control.PRESET_TOP_RIGHT,
 	"bottom_left": Control.PRESET_BOTTOM_LEFT, "bottom_right": Control.PRESET_BOTTOM_RIGHT,
 }
-const COLUMN_KEYS: Array[String] = ["id", "kind", "style", "gap", "width", "min_width", "max_width", "width_setting", "grip", "views", "scroll", "footer", "feed", "feed_title", "feed_height"]
+const COLUMN_KEYS: Array[String] = ["id", "kind", "style", "gap", "width", "min_width", "max_width", "width_setting", "grip", "views", "scroll", "footer", "feed", "feed_title", "feed_height", "collapse", "collapse_title", "collapse_below"]
 const STAGE_KEYS: Array[String] = ["id", "kind", "layers"]
 const LAYER_KEYS: Array[String] = ["id", "anchor", "offsets", "grow"]
 
@@ -93,7 +97,7 @@ static func validate(data: Variant, panel_ids: Array) -> PackedStringArray:
 			for k: String in ["scroll", "footer", "views", "feed"]:
 				if reg.has(k) and not reg[k] is Array:
 					out.append("region %s: %s must be a list" % [rid, k])
-			for k: String in ["width", "min_width", "max_width", "feed_height"]:
+			for k: String in ["width", "min_width", "max_width", "feed_height", "collapse_below"]:
 				if reg.has(k) and not (reg[k] is float or reg[k] is int):
 					out.append("region %s: %s must be a number" % [rid, k])
 			ids = Array(reg.get("scroll", [])) + Array(reg.get("feed", [])) + Array(reg.get("footer", []))
@@ -138,6 +142,8 @@ static func build(data: Dictionary, panels: Dictionary, host: Control, use_setti
 		lay.regions[str(reg["id"])] = region
 		if not (reg.get("views", []) as Array).is_empty():
 			lay._views[region] = PackedStringArray(reg["views"])
+		if reg["kind"] == "column" and bool(reg.get("collapse", false)):
+			lay._add_collapse(reg, region, row, host)
 	# What the layout leaves out stays hidden but alive, so the screen can
 	# still fill it.
 	var spare := Control.new()
@@ -150,10 +156,81 @@ static func build(data: Dictionary, panels: Dictionary, host: Control, use_setti
 	return lay
 
 
-## Shows each region that belongs to view `v` ("overworld", "battle").
+## Shows each region that belongs to view `v` ("overworld", "battle"); a
+## folded column shows only its strip.
 func set_view(v: String) -> void:
+	_view = v
 	for region: Control in _views:
-		region.visible = (_views[region] as PackedStringArray).has(v)
+		_show_region(region)
+	for region: Control in _strips:
+		if not _views.has(region):
+			_show_region(region)
+
+
+## Whether each collapsible column is folded, by column id: the player's
+## last choice, for this run of the game.
+static var folded: Dictionary = {}
+var _view: String = ""
+## Collapsible column -> [its strip button, its id, its title].
+var _strips: Dictionary = {}
+
+
+## Folds or unfolds a collapsible column by id.
+func set_folded(column_id: String, on: bool) -> void:
+	folded[column_id] = on
+	var region: Control = regions.get(column_id)
+	if region != null and _strips.has(region):
+		_show_region(region)
+
+
+## Unfolds a column the layout folded for a narrow window, unless the
+## player folded it themself (their choice stands).
+func reveal(column_id: String) -> void:
+	if is_folded(column_id) and not bool(chosen.get(column_id, false)):
+		set_folded(column_id, false)
+
+
+## Columns the player folded or unfolded by hand, by id.
+static var chosen: Dictionary = {}
+
+
+func is_folded(column_id: String) -> bool:
+	return bool(folded.get(column_id, false))
+
+
+func _show_region(region: Control) -> void:
+	var in_view := not _views.has(region) or (_views[region] as PackedStringArray).has(_view)
+	if not _strips.has(region):
+		region.visible = in_view
+		return
+	var strip: Button = _strips[region][0]
+	var fold := is_folded(String(_strips[region][1]))
+	var title := String(_strips[region][2])
+	region.visible = in_view and not fold
+	strip.visible = in_view
+	strip.set_pressed_no_signal(not fold)
+	strip.text = "▸" if fold else "◂"
+	strip.tooltip_text = ("Show the %s" if fold else "Hide the %s (more room for the view)") % title
+
+
+func _add_collapse(reg: Dictionary, region: Control, row: HBoxContainer, host: Control) -> void:
+	var cid := str(reg["id"])
+	var strip := Button.new()
+	strip.name = "%sFold" % region.name
+	strip.toggle_mode = true
+	strip.focus_mode = Control.FOCUS_NONE  # Space stays the screen's
+	strip.custom_minimum_size = Vector2(18, 0)
+	strip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(strip)
+	_strips[region] = [strip, cid, str(reg.get("collapse_title", "panel"))]
+	if not folded.has(cid):
+		var below := float(reg.get("collapse_below", 0))
+		var wide := host.get_viewport_rect().size.x if host.is_inside_tree() else 1280.0
+		folded[cid] = below > 0.0 and wide < below
+	strip.toggled.connect(func(on: bool) -> void:
+		chosen[cid] = true
+		set_folded(cid, not on))
+	_show_region(region)
 
 
 static func _node_name(reg: Dictionary) -> String:
@@ -250,8 +327,31 @@ static func _fit_rows(col: Control) -> void:
 
 
 static func _tip_full_text(b: Variant) -> void:  # untyped: the button may be freed by then
-	if is_instance_valid(b) and b is Button and (b as Button).tooltip_text.is_empty():
-		(b as Button).tooltip_text = (b as Button).text
+	if not (is_instance_valid(b) and b is Button):
+		return
+	var btn := b as Button
+	if not btn.resized.is_connected(_tip_full_text.bind(btn)):
+		btn.resized.connect(_tip_full_text.bind(btn))
+	# The tooltip the button's owner set, without any label we added.
+	var own := String(btn.get_meta(&"own_tip", btn.tooltip_text))
+	if btn.has_meta(&"own_tip") and btn.tooltip_text != String(btn.get_meta(&"shown_tip", "")):
+		own = btn.tooltip_text  # the owner changed it since
+	var cut := false
+	if not btn.text.is_empty() and btn.size.x > 0.0:
+		var font := btn.get_theme_font("font")
+		var sb := btn.get_theme_stylebox("normal")
+		var room := btn.size.x - (sb.get_margin(SIDE_LEFT) + sb.get_margin(SIDE_RIGHT) if sb != null else 0.0)
+		if btn.icon != null:
+			room -= btn.icon.get_width()
+		cut = font != null and font.get_string_size(btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, btn.get_theme_font_size("font_size")).x > room + 1.0
+	# Only a cut label adds its whole text, first (GDD 08 §8.2).
+	var tip := own
+	if cut and not own.contains(btn.text):
+		tip = btn.text if own.is_empty() else "%s
+%s" % [btn.text, own]
+	btn.set_meta(&"own_tip", own)
+	btn.set_meta(&"shown_tip", tip)
+	btn.tooltip_text = tip
 
 
 static func _place(ids: Array, into: Control, panels: Dictionary, placed: Dictionary) -> void:
