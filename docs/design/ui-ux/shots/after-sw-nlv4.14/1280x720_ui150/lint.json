@@ -1,0 +1,169 @@
+{
+	"missed": [],
+	"scale": 1.5,
+	"shots": {
+		"01_editor.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"02_editor_tab_template.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"03_editor_tab_triggers.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"04_editor_tab_dialogues.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"05_editor_tab_maps.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"06_editor_tab_world_maps.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"07_editor_tab_problems.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"08_arena.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"09_arena_playing.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		}
+	},
+	"window": "(1280, 720)"
+}

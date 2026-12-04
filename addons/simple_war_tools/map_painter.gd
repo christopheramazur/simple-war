@@ -39,6 +39,7 @@ const TOOL_TIPS: PackedStringArray = [
 ]
 const MIRROR_NAMES: PackedStringArray = ["No mirror", "Left and right", "Top and bottom", "Four ways", "Half turn"]
 const FACING_NAMES: PackedStringArray = ["No facing", "North", "East", "South", "West"]
+const SCENARIO_TIP := "A scenario played on this map: its zones and deployment areas are drawn over the terrain"
 
 var model: PackageEditor
 var canvas: MapCanvas
@@ -66,8 +67,8 @@ var colors: Array[Color] = []
 var art: ArtSet
 
 var view: MapView
-var _maps: OptionButton
-var _scenarios: OptionButton
+var _maps: ToolUi.IdPicker
+var _scenarios: ToolUi.IdPicker
 var _new_scenario: LineEdit
 var _object_box: VBoxContainer
 var _new_id: LineEdit
@@ -78,9 +79,9 @@ var _brush: SpinBox
 var _features: ItemList
 var _facing: OptionButton
 var _mirror: OptionButton
-var _stamps: OptionButton
+var _stamps: ToolUi.IdPicker
 var _rotate: OptionButton
-var _file: OptionButton
+var _file: ToolUi.IdPicker
 var _result: Label
 var _status: Label
 var _selection_id: LineEdit
@@ -203,7 +204,7 @@ func new_scenario(id: String) -> bool:
 	select_object({})
 	_fill_scenarios()
 	set_tool(Tool.OBJECT)
-	_say("New scenario '%s' on '%s'. It is added to %s when you save." % [id, canvas.id, _file.get_item_text(_file.selected)])
+	_say("New scenario '%s' on '%s'. It is added to %s when you save." % [id, canvas.id, ToolUi.selected_id(_file)])
 	changed()
 	return true
 
@@ -250,7 +251,7 @@ func save_selection_as_map(id: String) -> PackedStringArray:
 	var text := canvas.selection_text(selection, id)
 	if text.is_empty():
 		return _refuse("The selection is outside the map.")
-	var errs := model.add(text, _file.get_item_text(_file.selected))
+	var errs := model.add(text, ToolUi.selected_id(_file))
 	if not errs.is_empty():
 		_say("Not saved:
 " + "
@@ -282,7 +283,7 @@ func new_map(id: String, w: int, h: int, base_feature: String) -> bool:
 	_use(MapCanvas.create(model.templates, id, w, h, base_feature))
 	_fill_scenarios()
 	_fill_object_box()
-	_say("New map '%s'. It is added to %s when you save." % [id, _file.get_item_text(_file.selected)])
+	_say("New map '%s'. It is added to %s when you save." % [id, ToolUi.selected_id(_file)])
 	return true
 
 
@@ -337,7 +338,7 @@ func save() -> PackedStringArray:
 ## Adds a template to the chosen file, or replaces its text if it exists.
 func _write(id: String, text: String) -> PackedStringArray:
 	if model.file_of(id) == "":
-		return model.add(text, _file.get_item_text(_file.selected))
+		return model.add(text, ToolUi.selected_id(_file))
 	return model.replace(id, text)
 
 
@@ -466,21 +467,18 @@ func _build() -> void:
 	scroll.add_child(side)
 
 	side.add_child(_heading("Map"))
-	_maps = OptionButton.new()
-	_maps.item_selected.connect(func(i: int) -> void: open_map(_maps.get_item_text(i)))
-	side.add_child(_maps)
-	var new_row := HBoxContainer.new()
-	side.add_child(new_row)
+	_maps = ToolUi.picker("The battle map being painted", "Choose a map")
+	_maps.item_selected.connect(func(i: int) -> void: open_map(ToolUi.id_at(_maps, i)))
+	side.add_child(_field("Open", _maps))
 	_new_id = LineEdit.new()
-	_new_id.placeholder_text = "new_map_id"
-	_new_id.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	new_row.add_child(_new_id)
+	_new_id.placeholder_text = "id for a new map"
+	_new_id.tooltip_text = "The id a new map gets: lower case, words joined by _"
+	side.add_child(_field("New id", _new_id))
 	_new_w = _spin(8, 1000, 120)
 	_new_w.tooltip_text = "Width in cells (1 cell = 1 m)"
-	new_row.add_child(_new_w)
 	_new_h = _spin(8, 1000, 80)
 	_new_h.tooltip_text = "Height in cells"
-	new_row.add_child(_new_h)
+	side.add_child(_size_field(_new_w, _new_h))
 	var size_row := HBoxContainer.new()
 	side.add_child(size_row)
 	size_row.add_child(_button("New", func() -> void: new_map(_new_id.text.strip_edges(), int(_new_w.value), int(_new_h.value), feature_ids[feature] if feature < feature_ids.size() else ""),
@@ -489,16 +487,13 @@ func _build() -> void:
 	size_row.add_child(_button("Set base", _set_base, "Make the selected feature the open map's base"))
 
 	side.add_child(_heading("Scenario"))
-	_scenarios = OptionButton.new()
-	_scenarios.tooltip_text = "A scenario played on this map: its zones and deployment areas are drawn over the terrain"
-	_scenarios.item_selected.connect(func(i: int) -> void: open_scenario("" if i == 0 else _scenarios.get_item_text(i)))
-	side.add_child(_scenarios)
-	var sc_row := HBoxContainer.new()
-	side.add_child(sc_row)
+	_scenarios = ToolUi.picker(SCENARIO_TIP, "Open a map first")
+	_scenarios.item_selected.connect(func(i: int) -> void: open_scenario(ToolUi.id_at(_scenarios, i)))
+	side.add_child(_field("Open", _scenarios))
 	_new_scenario = LineEdit.new()
-	_new_scenario.placeholder_text = "new_scenario_id"
-	_new_scenario.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc_row.add_child(_new_scenario)
+	_new_scenario.placeholder_text = "id for a new scenario"
+	var sc_row := _field("New id", _new_scenario)
+	side.add_child(sc_row)
 	sc_row.add_child(_button("New", func() -> void: new_scenario(_new_scenario.text.strip_edges()),
 		"Start a scenario on the open map: two deployment strips and a centre zone to begin with"))
 	var obj_row := HBoxContainer.new()
@@ -522,19 +517,15 @@ func _build() -> void:
 		b.pressed.connect(set_tool.bind(i))
 		grid.add_child(b)
 		_tools.append(b)
-	var brush_row := HBoxContainer.new()
-	side.add_child(brush_row)
-	var bl := Label.new()
-	bl.text = "Brush size"
-	brush_row.add_child(bl)
 	_brush = _spin(1, 32, 1)
 	_brush.value_changed.connect(func(v: float) -> void: brush = int(v))
-	brush_row.add_child(_brush)
+	side.add_child(_field("Brush size", _brush))
 	_mirror = _options(MIRROR_NAMES, func(i: int) -> void:
 		if canvas != null:
 			canvas.mirror = i
 		view.queue_redraw())
-	side.add_child(_mirror)
+	_mirror.tooltip_text = "Paint repeated across the map's middle"
+	side.add_child(_field("Mirror", _mirror))
 
 	side.add_child(_heading("Feature"))
 	_features = ItemList.new()
@@ -542,22 +533,23 @@ func _build() -> void:
 	_features.item_selected.connect(func(i: int) -> void: feature = i)
 	side.add_child(_features)
 	_facing = _options(FACING_NAMES, func(i: int) -> void: facing = i)
-	side.add_child(_facing)
+	_facing.tooltip_text = "The facing painted cells get (arrows over the map)"
+	side.add_child(_field("Facing", _facing))
 
 	side.add_child(_heading("Stamp"))
-	_stamps = OptionButton.new()
-	_stamps.tooltip_text = "The map the Stamp tool places. Right-click a stamp with the Stamp tool to remove it."
+	_stamps = ToolUi.picker("The map the Stamp tool places. Right-click a stamp with the Stamp tool to remove it.", "No maps")
 	_stamps.item_selected.connect(func(i: int) -> void:
-		stamp_id = _stamps.get_item_text(i)
+		stamp_id = ToolUi.id_at(_stamps, i)
 		set_tool(Tool.STAMP))
-	side.add_child(_stamps)
+	side.add_child(_field("Map", _stamps))
 	_rotate = _options(PackedStringArray(["Not turned", "Turned 90°", "Turned 180°", "Turned 270°"]), func(i: int) -> void:
 		stamp_rotate = i * 90
 		view.queue_redraw())
-	side.add_child(_rotate)
+	_rotate.tooltip_text = "How the stamp is turned"
+	side.add_child(_field("Turn", _rotate))
 	_selection_id = LineEdit.new()
 	_selection_id.placeholder_text = "id for the selection as a map"
-	side.add_child(_selection_id)
+	side.add_child(_field("New id", _selection_id))
 	side.add_child(_button("Save selection as a map", func() -> void:
 		if save_selection_as_map(_selection_id.text.strip_edges()).is_empty():
 			_selection_id.text = "",
@@ -571,14 +563,9 @@ func _build() -> void:
 	_redo = _button("Redo", redo, "Ctrl+Y")
 	undo_row.add_child(_redo)
 	undo_row.add_child(_button("Revert", revert, "Throw away unsaved changes"))
-	var save_row := HBoxContainer.new()
-	side.add_child(save_row)
-	save_row.add_child(_button("Save map", save, "Checks the whole package with this map and its open scenario, then writes them"))
-	_file = OptionButton.new()
-	_file.tooltip_text = "The data file a new map is added to"
-	_file.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_file.clip_text = true
-	save_row.add_child(_file)
+	_file = ToolUi.picker("The data file a new map is added to")
+	side.add_child(_field("File", _file))
+	side.add_child(_button("Save map", save, "Checks the whole package with this map and its open scenario, then writes them"))
 	_result = Label.new()
 	_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	side.add_child(_result)
@@ -592,6 +579,8 @@ func _build() -> void:
 	right.add_child(view)
 	_status = Label.new()
 	right.add_child(_status)
+	_select_map("")
+	_fill_scenarios()
 	changed()
 
 
@@ -630,44 +619,52 @@ func _fill_lists() -> void:
 	_maps.clear()
 	_stamps.clear()
 	for id in model.ids_of("battle_map"):
-		_maps.add_item(id)
-		_stamps.add_item(id)
-	if canvas != null:
-		_select_map(canvas.id)
-	else:
-		_maps.select(-1)
+		ToolUi.add_template(_maps, model, id)
+		ToolUi.add_template(_stamps, model, id)
+	_select_map(canvas.id if canvas != null else "")
 	if _stamps.item_count > 0:
-		var at := maxi(_index_of(_stamps, stamp_id), 0)
+		var at := maxi(ToolUi.index_of(_stamps, stamp_id), 0)
 		_stamps.select(at)
-		stamp_id = _stamps.get_item_text(at)
+		stamp_id = ToolUi.id_at(_stamps, at)
+	else:
+		ToolUi.show_empty(_stamps)
 	_features.clear()
 	for i in feature_ids.size():
-		var label := str(model.templates.values_of(feature_ids[i]).get("name", feature_ids[i]))
-		_features.add_item("%s  (%s)" % [label, feature_ids[i]], _swatch(feature_ids[i], colors[i]))
+		_features.add_item(ToolUi.name_of(model, feature_ids[i]), _swatch(feature_ids[i], colors[i]))
+		_features.set_item_tooltip(i, "Id: %s" % feature_ids[i])
 	set_feature(feature)
-	var keep := _file.get_item_text(_file.selected) if _file.selected >= 0 else ""
+	var keep := ToolUi.selected_id(_file)
 	if keep.is_empty() and _maps.item_count > 0:
-		keep = model.file_of(_maps.get_item_text(0))
+		keep = model.file_of(ToolUi.id_at(_maps, 0))
 	_file.clear()
 	for f in model.files:
-		_file.add_item(f)
+		ToolUi.add_file(_file, f)
 	if _file.item_count > 0:
-		_file.select(maxi(_index_of(_file, keep), 0))
+		_file.select(maxi(ToolUi.index_of(_file, keep), 0))
+	_fill_scenarios()
 
 
+## The scenarios played on the open map, by name, after "No scenario".
+## Without a map the picker is greyed out and says why (GDD 08 §8.4).
 func _fill_scenarios() -> void:
 	if _scenarios == null:
 		return
 	_scenarios.clear()
-	_scenarios.add_item("No scenario")
+	_scenarios.disabled = canvas == null
+	_scenarios.tip = SCENARIO_TIP if canvas != null else "Open a map first: a scenario is played on a map"
 	if canvas == null:
+		ToolUi.show_empty(_scenarios)
 		return
+	ToolUi.add_item(_scenarios, "No scenario", "", "Paint the map without a scenario's zones and areas")
 	var ids := scenarios_of(canvas.id)
 	if scenario != null and not ids.has(scenario.id):
 		ids.append(scenario.id)  # new, or not saved on this map yet
 	for id in ids:
-		_scenarios.add_item(id)
-	_scenarios.select(maxi(_index_of(_scenarios, scenario.id), 0) if scenario != null else 0)
+		if model.templates.has(id):
+			ToolUi.add_template(_scenarios, model, id)
+		else:
+			ToolUi.add_item(_scenarios, id, id, "Id: %s (not saved yet)" % id)
+	_scenarios.select(maxi(ToolUi.index_of(_scenarios, scenario.id), 0) if scenario != null else 0)
 
 
 func _add_zone() -> void:
@@ -906,15 +903,19 @@ func _field(text: String, control: Control) -> HBoxContainer:
 	return row
 
 
-func _index_of(o: OptionButton, text: String) -> int:
-	for i in o.item_count:
-		if o.get_item_text(i) == text:
-			return i
-	return -1
+## Width and height spin boxes on one labelled row.
+func _size_field(w: SpinBox, h: SpinBox) -> HBoxContainer:
+	var row := _field("Size", w)
+	var by := Label.new()
+	by.text = "×"
+	row.add_child(by)
+	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(h)
+	return row
 
 
 func _select_map(id: String) -> void:
-	_maps.select(_index_of(_maps, id))
+	ToolUi.select_id(_maps, id)
 
 
 func _use(c: MapCanvas) -> void:
@@ -931,9 +932,9 @@ func _use(c: MapCanvas) -> void:
 	if stamp_id == c.id:
 		# A map can't stamp itself: offer another one.
 		for i in _stamps.item_count:
-			if _stamps.get_item_text(i) != c.id:
+			if ToolUi.id_at(_stamps, i) != c.id:
 				_stamps.select(i)
-				stamp_id = _stamps.get_item_text(i)
+				stamp_id = ToolUi.id_at(_stamps, i)
 				break
 	if not same:
 		view.fit()
@@ -1281,7 +1282,7 @@ class MapView:
 		var c := painter.canvas
 		if c == null:
 			var font := get_theme_default_font()
-			draw_string(font, Vector2(16, 28), "Pick a map on the left, or give a new one an id and press New.", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("9aa3af"))
+			draw_multiline_string(font, Vector2(16, 28), "Pick a map on the left, or give a new one an id and press New.", HORIZONTAL_ALIGNMENT_LEFT, maxf(size.x - 32, 80), 14, -1, Color("9aa3af"))  # wraps in a narrow view
 			return
 		if _tex == null or _tex_of != c or _tex_rev != c.revision:
 			_rebuild(c)

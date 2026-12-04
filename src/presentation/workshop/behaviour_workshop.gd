@@ -56,6 +56,7 @@ var _probes: ItemList
 var _probe_frames: PackedInt64Array = PackedInt64Array()
 var _probe_squads: PackedStringArray = PackedStringArray()
 var _slider: HSlider
+var _play: Button
 var _hud: Label
 var _card_box: VBoxContainer
 var _layer_box: HFlowContainer
@@ -119,9 +120,8 @@ func load_scenario(path: String, variant_name: String = WorkshopScenario.BASE, k
 		var names := sc.variant_names()
 		variant = variant_name if variant_name in names else WorkshopScenario.BASE
 		for i in names.size():
-			_variant_pick.add_item(names[i])
-			if names[i] == variant:
-				_variant_pick.select(i)
+			ToolUi.add_item(_variant_pick, ToolUi.humanize(names[i]), names[i], "Id: %s" % names[i])
+		ToolUi.select_id(_variant_pick, variant)
 		run = WorkshopRun.execute(sc, variant, true, true)
 		if not run.is_ok():
 			error = "\n".join(run.errors)
@@ -131,7 +131,7 @@ func load_scenario(path: String, variant_name: String = WorkshopScenario.BASE, k
 		_rec = run.playback()
 		_obs = BattleSession.observe_state(run.state, 0)
 		view.terrain_colors = ContextView.feature_colors(WorkshopRun.loader_for(sc.package).templates)
-		view.title = "%s · %s" % [sc.id, variant]
+		view.title = "%s · %s" % [scenario_name(sc.id, component_filter), ToolUi.humanize(variant)]
 		_slider.max_value = maxi(run.frame_turn.size() - 1, 0)
 	_fill_probes()
 	playing = false
@@ -213,9 +213,13 @@ func _process(delta: float) -> void:
 # --- showing -------------------------------------------------------------------
 
 func _show() -> void:
+	_play.text = "Pause" if playing else "Play"
+	_play.disabled = run == null
+	_play.tooltip_text = ("Pause (Space)" if playing else "Play from here (Space)") if run != null \
+		else "Nothing to play: %s" % error
 	if run == null:
-		view.title = "Behaviour workshop"
-		_hud.text = "Behaviour workshop: %s" % error
+		view.title = screen_title(component_filter)
+		_hud.text = "%s: %s" % [screen_title(component_filter), error]
 		_fill_card()
 		return
 	var f := current_frame()
@@ -228,7 +232,7 @@ func _show() -> void:
 	var lines := PackedStringArray(["%s   frame %d/%d   %sx%s" % [when, f, n - 1, str(SPEEDS[speed_index]), "" if playing else "  (paused)"]])
 	if not error.is_empty():
 		lines.append(error)
-	lines.append("Space play   +/- speed   , . tick   Left/Right turn   Home start   F5 reload   wheel zoom")
+	lines.append("Space play/pause   +/- speed   , . tick   Left/Right turn   Home start   F5 reload   wheel zoom")
 	_hud.text = "\n".join(lines)
 	if f != _shown_frame:
 		_shown_frame = f
@@ -300,10 +304,13 @@ func _fill_probes() -> void:
 			var over := run.frames_over(p["over"])
 			f = over[0] if not over.is_empty() else -1
 		var value := JSON.stringify(WorkshopProbes.to_json(p["kind"], m["value"]))
-		_probes.add_item("%s %s  %s %s = %s%s" % [MARK[res], p["id"], p["kind"], WorkshopReport._when(p), value,
-			"  (pending)" if p["pending"] else ""])
+		var text := "%s %s  %s %s = %s%s" % [MARK[res], p["id"], p["kind"], WorkshopReport._when(p), value,
+			"  (pending)" if p["pending"] else ""]
+		_probes.add_item(text)
 		var row := _probes.item_count - 1
-		_probes.set_item_tooltip(row, m["error"] if m["error"] != "" else String(p.get("doc", "")))
+		# A long row ends in an ellipsis; its tooltip has the whole of it (GDD 08 §8.2).
+		var why := String(m["error"]) if m["error"] != "" else String(p.get("doc", ""))
+		_probes.set_item_tooltip(row, text if why.is_empty() else "%s\n%s" % [text, why])
 		_probe_frames.append(f)
 		_probe_squads.append(p["squad"])
 
@@ -346,9 +353,11 @@ func _build_ui() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 	var split := HSplitContainer.new()
-	split.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	split.split_offset = 380
-	add_child(split)
+	# An outer margin keeps every control off the window edge (GDD 08 §8.2).
+	var framed := ToolUi.margin(split)
+	framed.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(framed)
 	var side := VBoxContainer.new()
 	side.custom_minimum_size = Vector2(360, 0)
 	split.add_child(side)
@@ -360,22 +369,27 @@ func _build_ui() -> void:
 		back.text = tr("menu.back_to_menu")
 		back.pressed.connect(func() -> void: get_tree().change_scene_to_file.call_deferred(menu_scene))
 		head.add_child(back)
-	head.add_child(UiTheme.label("Behaviour workshop" if component_filter.is_empty()
-		else "Workshop: %s" % component_filter, "CardHeadLabel"))
-	_scenario_pick = OptionButton.new()
+	head.add_child(UiTheme.label(screen_title(component_filter), "CardHeadLabel"))
+	_scenario_pick = ToolUi.picker("The workshop scenario played", "No scenarios")
 	_paths = listed(component_filter)
 	for p in _paths:
-		_scenario_pick.add_item(p.get_file().get_basename())
+		var sc := WorkshopScenario.load_file(p)
+		var id := p.get_file().get_basename()
+		var doc := sc.doc if sc != null else ""
+		ToolUi.add_item(_scenario_pick, scenario_name(id, component_filter), id,
+			"Id: %s%s" % [id, "" if doc.is_empty() else "\n" + doc])
 	_scenario_pick.item_selected.connect(func(i: int) -> void: load_scenario(_paths[i], WorkshopScenario.BASE))
-	side.add_child(_scenario_pick)
-	_variant_pick = OptionButton.new()
-	_variant_pick.item_selected.connect(func(i: int) -> void: load_scenario(scenario_path, _variant_pick.get_item_text(i), current_frame()))
-	side.add_child(_variant_pick)
+	side.add_child(ToolUi.field("Scenario", _scenario_pick))
+	_variant_pick = ToolUi.picker("The scenario's variant: the same setup with one thing changed")
+	_variant_pick.item_selected.connect(func(i: int) -> void: load_scenario(scenario_path, ToolUi.id_at(_variant_pick, i), current_frame()))
+	side.add_child(ToolUi.field("Variant", _variant_pick))
+	side.add_child(UiTheme.label("Show", "SmallLabel"))
 	_layer_box = HFlowContainer.new()
 	side.add_child(_layer_box)
 	side.add_child(UiTheme.label("Probes", "SmallLabel"))
 	_probes = ItemList.new()
 	_probes.custom_minimum_size = Vector2(0, 160)
+	_probes.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_probes.item_clicked.connect(func(i: int, _at: Vector2, _b: int) -> void: pick_probe(i))
 	side.add_child(_probes)
 	var scroll := ScrollContainer.new()
@@ -391,7 +405,7 @@ func _build_ui() -> void:
 	view = ContextView.new()
 	view.art = ArtSet.core()
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	view.custom_minimum_size = Vector2(480, 320)
+	view.custom_minimum_size = Vector2(400, 300)  # fits beside the side column with the margin at 150% UI scale
 	view.battle_camera.connect(func(z: float, c: Vector2) -> void: view.set_camera(z, c))
 	view.battle_pressed.connect(_on_pressed)
 	main.add_child(view)
@@ -401,18 +415,52 @@ func _build_ui() -> void:
 	overlay.attach(view)
 	for layer in DebugOverlay.LAYERS:
 		var cb := CheckBox.new()
+		cb.name = "Layer_" + layer
 		cb.text = layer
 		cb.button_pressed = overlay.is_layer_on(layer)
 		cb.focus_mode = Control.FOCUS_NONE
 		cb.toggled.connect(func(on: bool) -> void: overlay.set_layer(layer, on))
 		_layer_box.add_child(cb)
+		_plain_toggle(cb)
+	var transport := HBoxContainer.new()
+	main.add_child(transport)
+	_play = Button.new()
+	_play.name = "Play"
+	_play.custom_minimum_size = Vector2(88, 0)
+	_play.focus_mode = Control.FOCUS_NONE  # Space is the play key: a focused button would take it too
+	_play.pressed.connect(toggle_play)
+	transport.add_child(_play)
 	_slider = HSlider.new()
 	_slider.step = 1.0
 	_slider.focus_mode = Control.FOCUS_NONE
+	_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_slider.tooltip_text = "Drag to scrub through the run"
 	_slider.value_changed.connect(func(v: float) -> void: playing = false; seek_frame(int(v)))
-	main.add_child(_slider)
+	transport.add_child(_slider)
 	_hud = UiTheme.label("", "SmallLabel", true)
 	main.add_child(_hud)
+
+
+## Toggled-on shows as the check mark alone, so it never looks like the
+## focus outline (GDD 08 §8.6, audit A1).
+func _plain_toggle(cb: CheckBox) -> void:
+	cb.add_theme_stylebox_override("pressed", cb.get_theme_stylebox("normal"))
+	cb.add_theme_stylebox_override("hover_pressed", cb.get_theme_stylebox("hover"))
+
+
+## The screen's heading: "Creature Arena" for the arena scenarios.
+static func screen_title(component: String) -> String:
+	if component.is_empty():
+		return "Behaviour workshop"
+	return "Creature Arena" if component == "arena" else "Workshop: %s" % ToolUi.humanize(component)
+
+
+## A scenario's name from its id: "arena_barrier_road" -> "Barrier road"
+## in the arena (the component's prefix is dropped), else the id in words.
+static func scenario_name(id: String, component: String = "") -> String:
+	var bare := id.trim_prefix(component + "_") if not component.is_empty() else id
+	return ToolUi.humanize(bare)
 
 
 func _on_pressed(at: Vector2, button: int, _shift: bool, _ctrl: bool, _alt: bool, _double: bool) -> void:

@@ -24,22 +24,26 @@ const NODE_UI_SCENE := "res://addons/simple_war_tools/war_graph_node_ui.tscn"
 var model: PackageEditor
 var selected_id: String = ""
 
-var _path: LineEdit
+var _package: ToolUi.IdPicker
 var _status: Label
+var _template_empty: Label
+var _template_body: VBoxContainer
+var _trig_empty: Label
+var _dlg_empty: Label
 var _tree: Tree
 var _tabs: TabContainer
 var _info: Label
 var _values: Tree
 var _source: TextEdit
-var _new_file: OptionButton
+var _new_file: ToolUi.IdPicker
 var _result: Label
-var _owners: OptionButton
+var _owners: ToolUi.IdPicker
 var _graph_holder: Control
 var _graph: Control
 var _graph_data: Dictionary = {}
 var _graph_owner: String = ""
 var _tresult: Label
-var _dialogues: OptionButton
+var _dialogues: ToolUi.IdPicker
 var _dgraph_holder: Control
 var _dgraph: Control
 var _dgraph_data: Dictionary = {}
@@ -54,7 +58,7 @@ var _problems: ItemList
 var _maps: MapPainter
 var _world: OverworldPainter
 var _trig_page: Control
-var _trig_pick: OptionButton
+var _trig_pick: ToolUi.IdPicker
 var _tf_head: Label
 var _tf_body: VBoxContainer
 var _tf_id: String = ""
@@ -80,7 +84,7 @@ func _ready() -> void:
 ## Loads (or reloads) a package.
 func open(dir: String) -> void:
 	package_dir = dir
-	_path.text = dir
+	_fill_packages()
 	model = PackageEditor.open(dir)
 	_fill_tree()
 	_fill_owners()
@@ -110,7 +114,10 @@ func show_maps() -> void:
 ## Shows one template.
 func select(id: String) -> void:
 	selected_id = id
-	_info.text = "%s  ·  %s  ·  %s" % [id, model.templates.kind_of(id), model.file_of(id)]
+	_template_empty.visible = false
+	_template_body.visible = true
+	_info.text = "%s  ·  %s" % [ToolUi.name_of(model, id), ToolUi.humanize(model.templates.kind_of(id))]
+	_info.tooltip_text = "Id: %s\nFile: %s" % [id, model.file_of(id)]
 	_values.clear()
 	var root := _values.create_item()
 	for row: Dictionary in model.flattened(id):
@@ -165,7 +172,7 @@ func apply_edit() -> PackedStringArray:
 
 ## Adds the edited text as a new template in the chosen data file.
 func add_new() -> PackedStringArray:
-	var file := _new_file.get_item_text(_new_file.selected) if _new_file.item_count > 0 else ""
+	var file := ToolUi.selected_id(_new_file)
 	var errs := model.add(_source.text, file)
 	_show(errs, "Added to %s." % file)
 	if errs.is_empty():
@@ -181,6 +188,7 @@ func add_new() -> PackedStringArray:
 func show_triggers(owner: String) -> void:
 	_graph_owner = owner
 	_tresult.text = ""
+	ToolUi.select_id(_owners, owner)
 	_draw_triggers()
 	_fill_trigger_pick()
 	_clear_trigger_form()
@@ -188,6 +196,8 @@ func show_triggers(owner: String) -> void:
 
 func _draw_triggers() -> void:
 	_graph_data = TriggerGraph.build(model.templates, _graph_owner)
+	_trig_empty.visible = false
+	_graph_holder.visible = true
 	_graph = _load_graph(_graph_holder, _graph, _graph_data)
 	var g: CGEGraph = _graph.get("graph")
 	g.node_created.connect(_on_trigger_graph_edited.unbind(1))
@@ -214,6 +224,7 @@ func open_trigger(id: String) -> void:
 	_tf_id = id
 	_tf_def = {}
 	_tf_original = {}
+	ToolUi.select_id(_trig_pick, id)
 	var owner_kind := model.templates.kind_of(_graph_owner) if model != null and model.templates.has(_graph_owner) else ""
 	_tf_context = TriggerEdit.context_of(owner_kind)
 	if _tf_context.is_empty():
@@ -250,7 +261,8 @@ func _clear_trigger_form() -> void:
 	_tf_def = {}
 	_tf_original = {}
 	_tf_body.visible = false
-	_tf_head.text = "Select a trigger above or in the graph to edit it here."
+	_tf_head.text = "Choose a trigger below or click one in the graph to edit it here." if not _graph_owner.is_empty() \
+		else "Choose a map or scenario above; then pick one of its triggers to edit it here."
 
 
 ## The trigger form's values: the trigger's `values`, edited in place.
@@ -258,12 +270,19 @@ func _tf_values() -> Dictionary:
 	return _tf_def.get("values", {}) as Dictionary
 
 
+## The trigger picker lists the shown owner's triggers by id, each with its
+## text as a tooltip; without an owner it is greyed out and says why.
 func _fill_trigger_pick() -> void:
 	_trig_pick.clear()
-	if _graph_owner.is_empty() or model == null or not model.templates.has(_graph_owner):
-		return
-	for id in model.templates.values_of(_graph_owner).get("triggers", []):
-		_trig_pick.add_item(String(id))
+	var has_owner := not _graph_owner.is_empty() and model != null and model.templates.has(_graph_owner)
+	_trig_pick.disabled = not has_owner
+	_trig_pick.tip = "The trigger the form edits" if has_owner else "Choose a map or scenario above first"
+	if has_owner:
+		for id in model.templates.values_of(_graph_owner).get("triggers", []):
+			var tid := String(id)
+			var text := str(model.templates.values_of(tid).get("text", "")) if model.templates.has(tid) else ""
+			ToolUi.add_item(_trig_pick, tid, tid, text if not text.is_empty() else tid)
+	ToolUi.select_id(_trig_pick, "")
 
 
 ## Fills the form's pickers for the loaded trigger and sets its event, fire
@@ -387,9 +406,9 @@ func _build_trigger_form(parent: Control) -> void:
 	_tf_head = Label.new()
 	_tf_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_tf_head)
-	_trig_pick = OptionButton.new()
-	_trig_pick.item_selected.connect(func(i: int) -> void: open_trigger(_trig_pick.get_item_text(i)))
-	col.add_child(_trig_pick)
+	_trig_pick = ToolUi.picker("", "Choose a trigger")
+	_trig_pick.item_selected.connect(func(i: int) -> void: open_trigger(ToolUi.id_at(_trig_pick, i)))
+	col.add_child(ToolUi.field("Trigger", _trig_pick))
 	_tf_body = VBoxContainer.new()
 	_tf_body.visible = false
 	col.add_child(_tf_body)
@@ -483,6 +502,9 @@ func apply_trigger() -> PackedStringArray:
 ## (sync_dialogue) and the graph is drawn again from the definition.
 func show_dialogue(id: String) -> void:
 	_dgraph_id = id
+	ToolUi.select_id(_dialogues, id)
+	_dlg_empty.visible = false
+	_dgraph_holder.visible = true
 	_dgraph_data = DialogueGraph.build(model.templates, id)
 	_dgraph = _load_graph(_dgraph_holder, _dgraph, _dgraph_data)
 	var g: CGEGraph = _dgraph.get("graph")
@@ -636,22 +658,28 @@ func dialogue_node_count() -> int:
 # --- building ------------------------------------------------------------------
 
 func _build() -> void:
+	# An outer margin keeps every control off the window edge (GDD 08 §8.2).
+	var body := VBoxContainer.new()
+	var framed := ToolUi.margin(body)
+	framed.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(framed)
 	var bar := HBoxContainer.new()
-	add_child(bar)
-	_path = LineEdit.new()
-	_path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_path.text_submitted.connect(func(t: String) -> void: open(t))
-	bar.add_child(_path)
+	body.add_child(bar)
+	_package = ToolUi.picker("The content package being edited: its folder is in this list's tooltips")
+	_package.item_selected.connect(func(i: int) -> void: open(ToolUi.id_at(_package, i)))
+	bar.add_child(ToolUi.field("Package", _package, 0))
+	_package.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var reload := Button.new()
 	reload.text = "Reload"
-	reload.pressed.connect(func() -> void: open(_path.text))
+	reload.tooltip_text = "Read the package's files again"
+	reload.pressed.connect(func() -> void: open(package_dir))
 	bar.add_child(reload)
 	_status = Label.new()
 	bar.add_child(_status)
 	var split := HSplitContainer.new()
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.split_offset = 260
-	add_child(split)
+	body.add_child(split)
 	_tree = Tree.new()
 	_tree.hide_root = true
 	_tree.custom_minimum_size = Vector2(240, 0)
@@ -662,8 +690,16 @@ func _build() -> void:
 	var page := VBoxContainer.new()
 	page.name = "Template"
 	_tabs.add_child(page)
+	_template_empty = ToolUi.empty_state("No template chosen. Pick one in the list on the left to see its values and edit its definition.\nTo add a template, pick one like it, give it a new id in its definition and press Add as new template.")
+	page.add_child(_template_empty)
+	_template_body = VBoxContainer.new()
+	_template_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_template_body.visible = false
+	page.add_child(_template_body)
 	_info = Label.new()
-	page.add_child(_info)
+	_info.mouse_filter = Control.MOUSE_FILTER_STOP  # its tooltip holds the id and file
+	_info.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_template_body.add_child(_info)
 	_values = Tree.new()
 	_values.columns = 3
 	_values.hide_root = true
@@ -671,61 +707,73 @@ func _build() -> void:
 	_values.set_column_title(0, "Field")
 	_values.set_column_title(1, "Value (flattened)")
 	_values.set_column_title(2, "Set by")
-	_values.custom_minimum_size = Vector2(0, 180)
-	page.add_child(_values)
+	_values.custom_minimum_size = Vector2(0, 100)
+	_values.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_template_body.add_child(_values)
 	_source = TextEdit.new()
 	_source.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_source.custom_minimum_size = Vector2(0, 200)
-	page.add_child(_source)
-	var actions := HBoxContainer.new()
-	page.add_child(actions)
-	for b: Array in [["Validate", validate_edit], ["Apply", apply_edit], ["Add as new template to", add_new]]:
+	_source.size_flags_stretch_ratio = 1.5
+	_source.custom_minimum_size = Vector2(0, 100)
+	_template_body.add_child(_source)
+	var actions := HFlowContainer.new()
+	_template_body.add_child(actions)
+	for b: Array in [["Validate", validate_edit, "Check the whole package with this definition, without writing it"],
+			["Apply", apply_edit, "Write this definition if the package stays valid"],
+			["Add as new template", add_new, "Add this definition as a new template to the chosen file (give it an id nothing else uses)"]]:
 		var btn := Button.new()
 		btn.text = b[0]
+		btn.tooltip_text = b[2]
 		btn.pressed.connect(b[1])
 		actions.add_child(btn)
-	_new_file = OptionButton.new()
-	actions.add_child(_new_file)
+	_new_file = ToolUi.picker("The data file a new template is added to")
+	var file_row := ToolUi.field("Add to file", _new_file)
+	file_row.custom_minimum_size = Vector2(260, 0)
+	actions.add_child(file_row)
 	_result = Label.new()
 	_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	page.add_child(_result)
+	_template_body.add_child(_result)
 	var trig := VBoxContainer.new()
 	trig.name = "Triggers"
 	_tabs.add_child(trig)
 	_trig_page = trig
-	_owners = OptionButton.new()
-	_owners.item_selected.connect(func(i: int) -> void: show_triggers(_owners.get_item_text(i)))
-	trig.add_child(_owners)
+	_owners = ToolUi.picker("The overworld maps and scenarios that have triggers", "Choose a map or scenario")
+	_owners.item_selected.connect(func(i: int) -> void: show_triggers(ToolUi.id_at(_owners, i)))
+	trig.add_child(ToolUi.field("Triggers of", _owners))
 	var tsplit := HSplitContainer.new()
 	tsplit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	trig.add_child(tsplit)
 	var gcol := VBoxContainer.new()
 	gcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tsplit.add_child(gcol)
+	_trig_empty = ToolUi.empty_state("")
+	gcol.add_child(_trig_empty)
 	_graph_holder = Control.new()
 	_graph_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_graph_holder.clip_contents = true
+	_graph_holder.visible = false
 	gcol.add_child(_graph_holder)
 	_tresult = Label.new()
 	_tresult.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	gcol.add_child(_tresult)
 	var fscroll := ScrollContainer.new()
 	fscroll.custom_minimum_size = Vector2(340, 0)
+	fscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	tsplit.add_child(fscroll)
 	_build_trigger_form(fscroll)
 	var dlg := VBoxContainer.new()
 	dlg.name = "Dialogues"
 	_tabs.add_child(dlg)
-	_dialogues = OptionButton.new()
-	_dialogues.item_selected.connect(func(i: int) -> void: show_dialogue(_dialogues.get_item_text(i)))
-	dlg.add_child(_dialogues)
-	var dhint := Label.new()
-	dhint.text = "Drag from a node to another: a node with choices gets a choice to it, any other node its next. Delete a link or a node to remove it. Add Node makes node_N. Select a node to edit its name, speaker and text below the graph (do and if: Template tab). Each change is saved."
-	dhint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dialogues = ToolUi.picker("The package's dialogues", "Choose a dialogue")
+	_dialogues.item_selected.connect(func(i: int) -> void: show_dialogue(ToolUi.id_at(_dialogues, i)))
+	dlg.add_child(ToolUi.field("Dialogue", _dialogues))
+	var dhint := ToolUi.hint("Drag from a node to another: a node with choices gets a choice to it, any other node its next. Delete a link or a node to remove it. Add Node makes node_N. Select a node to edit its name, speaker and text below the graph (do and if: Template tab). Each change is saved.")
 	dlg.add_child(dhint)
+	_dlg_empty = ToolUi.empty_state("")
+	dlg.add_child(_dlg_empty)
 	_dgraph_holder = Control.new()
 	_dgraph_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_dgraph_holder.clip_contents = true
+	_dgraph_holder.visible = false
 	dlg.add_child(_dgraph_holder)
 	_dinspect = GridContainer.new()
 	_dinspect.columns = 2
@@ -760,37 +808,89 @@ func _build() -> void:
 	_problems = ItemList.new()
 	_problems.name = "Problems"
 	_tabs.add_child(_problems)
+	_fill_trigger_pick()
+	_clear_trigger_form()
 
 
+## The packages under res://data/packages, and the open one, by name; the
+## folder is each item's tooltip (GDD 08 §8.1: no paths at rest).
+func _fill_packages() -> void:
+	_package.clear()
+	var dirs := package_dirs()
+	if not package_dir in dirs:
+		dirs.append(package_dir)
+	for d in dirs:
+		ToolUi.add_item(_package, package_name(d), d, d)
+	ToolUi.select_id(_package, package_dir)
+
+
+## The package folders under res://data/packages (each with a manifest).
+static func package_dirs(root: String = "res://data/packages") -> PackedStringArray:
+	var out := PackedStringArray()
+	for d in DirAccess.get_directories_at(root):
+		if FileAccess.file_exists("%s/%s/manifest.json" % [root, d]):
+			out.append("%s/%s" % [root, d])
+	return out
+
+
+## A package's name from its manifest, else its folder's name in words.
+static func package_name(dir: String) -> String:
+	var m: Variant = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("manifest.json")))
+	if m is Dictionary and not str((m as Dictionary).get("name", "")).is_empty():
+		return str(m["name"])
+	return ToolUi.humanize(dir.trim_suffix("/").get_file())
+
+
+## The templates by kind ("Battle map (5)"), each by name with its id and
+## file in the tooltip.
 func _fill_tree() -> void:
 	_tree.clear()
 	var root := _tree.create_item()
 	for kind in model.kinds():
 		var k := _tree.create_item(root)
-		k.set_text(0, "%s (%d)" % [kind, model.ids_of(kind).size()])
+		k.set_text(0, "%s (%d)" % [ToolUi.humanize(kind), model.ids_of(kind).size()])
+		k.set_tooltip_text(0, "Kind: %s" % kind)
 		k.set_selectable(0, false)
 		k.collapsed = true
 		for id in model.ids_of(kind):
 			var it := k.create_child()
-			it.set_text(0, id)
+			it.set_text(0, ToolUi.name_of(model, id))
+			it.set_tooltip_text(0, "Id: %s\nFile: %s" % [id, model.file_of(id)])
 			it.set_metadata(0, id)
+	var keep := ToolUi.selected_id(_new_file)
 	_new_file.clear()
 	for f in model.files:
-		_new_file.add_item(f)
+		ToolUi.add_file(_new_file, f)
+	if _new_file.item_count > 0:
+		_new_file.select(maxi(ToolUi.index_of(_new_file, keep), 0))
 
 
+## The maps and scenarios with triggers, by name. With none, or none
+## chosen, the graph's place says what to do (GDD 08 §8.5).
 func _fill_owners() -> void:
 	_owners.clear()
 	for kind: String in ["overworld_map", "scenario"]:
 		for id in model.ids_of(kind):
 			if not (model.templates.values_of(id).get("triggers", []) as Array).is_empty():
-				_owners.add_item(id)
+				ToolUi.add_template(_owners, model, id)
+	ToolUi.select_id(_owners, _graph_owner)
+	_owners.disabled = _owners.item_count == 0
+	_owners.tip = "The overworld maps and scenarios that have triggers" if _owners.item_count > 0 \
+		else "No map or scenario in this package has triggers"
+	_trig_empty.text = "No triggers drawn. Choose a map or scenario above to draw its triggers, then pick one of them on the right to edit it." \
+		if _owners.item_count > 0 else \
+		"No map or scenario in this package has triggers. Add a trigger template, then list its id in a map's or scenario's \"triggers\" (Template tab)."
 
 
 func _fill_dialogues() -> void:
 	_dialogues.clear()
 	for id in model.ids_of("dialogue"):
-		_dialogues.add_item(id)
+		ToolUi.add_template(_dialogues, model, id)
+	ToolUi.select_id(_dialogues, _dgraph_id)
+	_dialogues.disabled = _dialogues.item_count == 0
+	_dialogues.tip = "The package's dialogues" if _dialogues.item_count > 0 else "This package has no dialogues"
+	_dlg_empty.text = "No dialogue drawn. Choose one above to draw its nodes and edit them." if _dialogues.item_count > 0 \
+		else "This package has no dialogues. Add a dialogue template in the Template tab to draw it here."
 
 
 func _inspect_label(text: String) -> Label:
@@ -803,6 +903,9 @@ func _fill_problems() -> void:
 	_problems.clear()
 	for e in model.errors:
 		_problems.add_item(e)
+		_problems.set_item_tooltip(_problems.item_count - 1, e)
+	if model.errors.is_empty():
+		_problems.add_item("No problems: the package loads with every template.", null, false)
 	_status.text = "%d templates · %s" % [model.templates.ids().size() if model.templates != null else 0,
 		"no problems" if model.errors.is_empty() else "%d problems" % model.errors.size()]
 
