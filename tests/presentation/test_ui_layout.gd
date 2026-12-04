@@ -207,3 +207,17 @@ func test_the_card_column_folds_and_reveals() -> void:
 	assert_false(strip.visible, "no strip outside its view")
 	UiLayout.folded.erase("left")
 	UiLayout.chosen.erase("left")
+
+
+## F10 (the arrange_panels action) arranges; Esc ends it; the view's keys
+## pause meanwhile (GDD 08 §8.3a).
+func test_the_arrange_key_reaches_the_war_rooms_panels() -> void:
+	var w := _room()
+	var a: GUIDEAction = w.keys.actions[&"arrange_panels"]
+	a.just_triggered.emit()
+	a.completed.emit()
+	assert_true(w.arranging_panels(), "a tap of F10 arranges")
+	assert_false(w._keys_free(), "the view's keys pause")
+	w.keys.actions[&"cancel"].triggered.emit()
+	assert_false(w.arranging_panels(), "Esc ends it")
+	assert_true(w._keys_free())
