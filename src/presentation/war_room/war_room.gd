@@ -176,11 +176,16 @@ var _play_card_frame: int = -1
 ## The screen's windows (sw-ijp.2): modals, the playback blocker, the hover card.
 var ui: UiRoot
 var _blocker: PlaybackBlocker
-## The side column's scrolling list (commanders, the commander panel, battles):
-## open during overworld playback (sw-bafi.9).
-## What the player knows about the hex under the cursor.
-var _hover_card: PanelContainer
-var _hover_win: UiWindow
+## Hover cards that can be kept (GDD 08 §8.3a, PinCard): what the player
+## knows about the hex under the cursor (overworld), and the squad under it
+## (battle, when no squad is selected to compare it with).
+var _hex_card: PinCard
+var _squad_card: PinCard
+## The hex and squad the cards were last asked for ("" for none).
+var _hex_key: String = ""
+var _squad_key: String = ""
+## Whether the battle view shows a pair-relation tip (no squad card then).
+var _relation_on: bool = false
 var _terrain_colors: Dictionary = {}
 ## The results screen, while it is open.
 var results: ResultsScreen
@@ -298,16 +303,14 @@ func _build_ui() -> void:
 	_pip_layer = Control.new()
 	_pip_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panels["pips"] = _pip_layer
-	_hover_card = PanelContainer.new()
-	_hover_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hover_card.theme_type_variation = &"HoverCardPanel"
-	# Wrapped text measures tall until it has a width: follow it back down.
-	_hover_card.minimum_size_changed.connect(_hover_card.reset_size)
-	_hover_win = UiWindow.new()
-	_hover_win.layer = UiWindow.Layer.HUD
-	_hover_win.contexts = PackedStringArray(["overworld", "playback"])
-	_hover_win.wanted = false
-	_hover_win.add_child(_hover_card)
+	_hex_card = PinCard.new()
+	_hex_card.name = "HexCard"
+	_hex_card.contexts = PackedStringArray(["overworld", "playback"])
+	_hex_card.pin_requested.connect(_pin_card.bind(_hex_card))
+	_squad_card = PinCard.new()
+	_squad_card.name = "SquadHoverCard"
+	_squad_card.contexts = PackedStringArray(["battle", "playback"])
+	_squad_card.pin_requested.connect(_pin_card.bind(_squad_card))
 	_radial = ReactionRadial.new()
 	_radial.hide()
 	_radial.chosen.connect(_on_reaction_chosen)
@@ -473,7 +476,8 @@ func _build_ui() -> void:
 	stage.add_child(_dialogue_panel)
 	ui = UiRoot.new()  # its own, last, so it draws and hears keys first
 	add_child(ui)
-	ui.open(_hover_win, stage)
+	ui.open(_hex_card, stage)
+	ui.open(_squad_card, stage)
 	# While a turn plays out, the blocker keeps input from the side panels (no
 	# orders mid-turn). Over a battle the stage is left to the view: a left
 	# click inspects the squad under it, the wheel zooms and middle-drag pans
@@ -581,6 +585,10 @@ func _sync_ui_context() -> void:
 		return
 	var view := &"overworld" if contexts.focus == ViewContexts.OVERWORLD else &"battle"
 	layout.set_view(view)
+	# A hover card belongs to its view: it goes when the view changes.
+	var stale: PinCard = _squad_card if view == &"overworld" else _hex_card
+	if stale != null and stale.is_shown():
+		stale.dismiss()
 	# The side panel shows the context's content only (GDD 08 §8.3): in a
 	# battle, the overworld's commanders and their orders step aside.
 	var on_map := view == &"overworld"
@@ -1015,6 +1023,7 @@ func _refresh_relation_tip() -> void:
 			frame = RelationTip.frame_at((_play["battles"] as Dictionary).get(eid, {}), float(_play["t"]))
 		tip = RelationTip.for_pair(client, eid, playing, frame, _relation_anchor(eid), _hovered, glossary)
 	_main.set_relation_tip(tip)
+	_relation_on = not tip.is_empty()
 
 
 ## Weapon display names from the content packages (the rules carry only
@@ -1036,25 +1045,112 @@ func _on_squad_hovered(id: int) -> void:
 		return
 	_hovered = id
 	_refresh_battle_panel()
+	_refresh_squad_card()
 
 
 ## The card for the hex under the cursor: what the player knows is there
-## (HexCard, from inspect_plot). Hidden over unknown ground, in battles and
-## during playback.
+## (HexCard, from inspect_plot), beside the hex, in a PinCard: it stays while
+## hovered, on the way to it, while Alt is held or once middle-click locked,
+## so its buttons (orders for an own site) can be reached. None over unknown
+## ground or in battles; overworld playback keeps it (sw-bafi.9).
 func _refresh_hover_card() -> void:
-	_clear(_hover_card)
-	if ui == null:
+	if ui == null or _hex_card == null:
 		return
 	_sync_ui_context()
-	# Overworld playback too: the hex shows what the player knows now (sw-bafi.9).
 	var over := ui.context == &"overworld" or (ui.context == &"playback" and contexts.focus == ViewContexts.OVERWORLD)
 	var info := client.inspect_plot(_hover_plot) if _hover_plot >= 0 and over else {}
-	_hover_win.wanted = bool(info.get("known", false))
-	if not _hover_win.wanted:
+	var key := "hex:%d" % _hover_plot if bool(info.get("known", false)) else ""
+	if key != _hex_key and not _hex_key.is_empty():
+		_hex_card.hide_for(_hex_key)
+	_hex_key = key
+	if key.is_empty():
 		return
-	_hover_card.add_child(HexCard.build(info, client.rules, player))
-	_hover_card.position = Vector2(12.0 + (PIP_SIZE.x + 12.0 if not contexts.pips.is_empty() else 0.0), 12.0)
-	_hover_card.reset_size()
+	_hex_card.show_for(key, _main.plot_rect(_hover_plot), _hex_content(info))
+
+
+## A hex card's content: the card, then a button for each of the player's
+## own sites there, which selects it (its buy, make and rally orders show in
+## the Selection panel).
+func _hex_content(info: Dictionary) -> Control:
+	var col := VBoxContainer.new()
+	col.theme_type_variation = &"TightGap"
+	col.add_child(HexCard.build(info, client.rules, player))
+	for f: Dictionary in info.get("features", []):
+		if int(f.get("owner", 0)) != player or replay != null:
+			continue
+		var b := Button.new()
+		b.text = "Orders for %s" % str(f["name"])
+		b.tooltip_text = "Select the site: what it buys, makes and where it sends it"
+		b.theme_type_variation = &"CompactButton"
+		b.pressed.connect(select_feature.bind(int(f["id"]), int(info["plot"])))
+		col.add_child(b)
+	return col
+
+
+## The card for the squad under the cursor in a battle (GDD 08 §8.3a): when
+## no squad is selected to compare it with (the relation tip shows then) and
+## it is not the one the Squad panel already shows.
+func _refresh_squad_card() -> void:
+	if _squad_card == null or contexts == null:
+		return
+	var eid := contexts.focus
+	var id := _hovered
+	var key := ""
+	if id >= 0 and eid != ViewContexts.OVERWORLD and client.has_battle(eid) and not _relation_on and id != card_squad():
+		key = "squad:%d:%d" % [eid, id]
+	if key != _squad_key and not _squad_key.is_empty():
+		_squad_card.hide_for(_squad_key)
+	_squad_key = key
+	if key.is_empty():
+		return
+	var at := _squad_at_moment(eid, id)
+	if (at["squad"] as Dictionary).is_empty():
+		return
+	var r: BattleRules = at["rules"]
+	var ctx := {"rules": r, "weapon_names": _weapon_names(r), "glossary": glossary}
+	# The short card: who, how strong, doing what, pools and reach. The whole
+	# card (weapons, units) is a click away in the Squad panel.
+	_squad_card.show_for(key, _main.squad_rect(id), SquadCard.build(at["squad"], {}, player, r.tps if r != null else 10, false, ctx))
+
+
+## A squad as the player sees it now: the end of the turn, or during
+## playback the moment shown (SquadCard.moment). {squad, insp, rules}.
+func _squad_at_moment(eid: int, id: int) -> Dictionary:
+	var r := _battle_rules(eid)
+	var squad := _squad_obs(eid, id) if id >= 0 else {}
+	var insp := client.inspect_battle(eid, id) if id >= 0 else {}
+	if id >= 0 and not _play.is_empty():
+		var rec: Dictionary = (_play["battles"] as Dictionary).get(eid, {})
+		if not rec.is_empty():
+			var m := SquadCard.moment(rec, float(_play["t"]), id, player, squad, insp)
+			squad = m["squad"]
+			insp = m["insp"]
+			if r == null:
+				r = rec["rules"]
+	return {"squad": squad, "insp": insp, "rules": r}
+
+
+## "Pin" on a hover card: what it shows becomes a small panel of its own,
+## near where the card was (GDD 08 §8.3a), until its close button.
+func _pin_card(key: Variant, card: PinCard) -> void:
+	if layout == null or layout.frames == null:
+		return
+	var at := card.card_rect().position
+	var content := card.take_content()
+	if content == null:
+		return
+	var k := str(key)
+	var title := "Card"
+	var view := "overworld"
+	if k.begins_with("hex:"):
+		title = "Hex %s · turn %d" % [EventText.hex(int(k.get_slice(":", 1)), client.rules), client.turns_resolved() + 1]
+	elif k.begins_with("squad:"):
+		var sq := _squad_obs(int(k.get_slice(":", 1)), int(k.get_slice(":", 2)))
+		title = "%s · turn %d" % [str(sq.get("name", "Squad")), client.turns_resolved() + 1]
+		view = "battle"
+	layout.frames.add_pinned(title, content, at, view)
+	if card.is_shown():
+		card.dismiss()
 
 
 ## The squad whose card is shown: the one clicked, else the first selected,
@@ -1064,7 +1160,9 @@ func card_squad() -> int:
 	if eid == ViewContexts.OVERWORLD:
 		return -1
 	var pl := planner(eid)
-	return _first_in_sight(eid, [_inspected, pl.selection[0] if not pl.selection.is_empty() else -1, _hovered])
+	# The hovered squad has a hover card of its own (GDD 08 §8.3a); the panel
+	# keeps the clicked or selected one.
+	return _first_in_sight(eid, [_inspected, pl.selection[0] if not pl.selection.is_empty() else -1])
 
 
 ## The squad a hovered one is compared with (sw-bafi.7): the inspected squad,
@@ -2164,6 +2262,9 @@ func _bind_keys() -> void:
 	keys.on(&"previous_squad", func() -> void: _hotkey_free(_cycle_squad.bind(-1)))
 	keys.on(&"inspect_squad", func() -> void: _hotkey_free(_toggle_inspect))
 	keys.on(&"compare_squads", func() -> void: _key_command(_compare_keys))
+	for card: PinCard in [_hex_card, _squad_card]:
+		if card != null:
+			card.hold_action = keys.actions[&"hold_card"]
 	keys.enable(self)
 
 

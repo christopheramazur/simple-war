@@ -52,6 +52,13 @@ Owner direction 2026-12-04 (decision log, "Floating panels"): in the war room th
 - **Grouping (nesting):** in arrange mode, dropping a panel's title on another panel's title makes them tabs of one panel; dragging a tab out makes it a panel again. At most five tabs in a group (§8.3).
 - **Placement survives resizing:** a panel is stored by the window corner it is nearest to and its offset from that corner, and is kept inside the window when the window shrinks. The arrangement is saved per player (`user://ui_layouts/war_room.json`, the same layout file) and "Reset panels" in the game menu and Options restores the shipped one.
 - **Detail lives in hover cards, not panels** (§8.1 tiers): hovering a squad shows its card; hovering a site or hex shows what it is and what can be done there (buy, make, rally, supply). A card **stays while the pointer is on it or on its way to it** (a short grace path), **while Alt is held**, or when locked with a middle click, so its buttons can be used. "Pin" on a card turns it into a panel the player can place like any other. Controller and keyboard reach the same card through focus and an inspect button (§8.1).
+- **As built (sw-vwye, 2026-12-05):**
+  - The shipped arrangement at base size: Commanders or Squad (by view) top-left, Events bottom-left, Battles and Selection top-right, Orders and Replay bottom-right. A panel fits its content up to the height it was given, and never runs past the window or into a panel below it on the same side; it scrolls inside instead.
+  - The grid snap is 8 px. Edge-to-panel snapping is not built yet.
+  - A player's saved arrangement that leaves out a panel added since it was saved is not used; the shipped one is, so no panel is lost. Reset is in arrange mode's hint bar.
+  - The hex card sits beside the hex. For each of the player's own sites it adds an "Orders for <site>" button, which selects the site so its buy, make and rally orders show in Selection.
+  - The squad hover card is the short card (strength, activity, health, pools, reach); a click opens the whole card in the Squad panel. With a squad selected, hovering another shows the pair-relation tip instead of a card.
+  - A pinned card becomes a panel titled with what it shows and the turn. It is a snapshot with a close button, lasts for the session, is never saved, and does not group.
 
 ## 8.4 Tooltips
 - **Delay about 400 ms for mouse** (our call from design-system defaults of 300–500 ms), 150 ms when moving to a neighbouring tooltip, **0 ms on keyboard or controller focus**. The delay is a setting.

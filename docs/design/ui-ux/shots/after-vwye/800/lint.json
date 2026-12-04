@@ -92,7 +92,7 @@
 				"items": []
 			}
 		},
-		"06_war_room_turn_6.png": {
+		"06_war_room_arranging.png": {
 			"cut_text": {
 				"count": 0,
 				"items": []
@@ -110,7 +110,7 @@
 				"items": []
 			}
 		},
-		"07_battle1_focused.png": {
+		"07_war_room_hex_card.png": {
 			"cut_text": {
 				"count": 0,
 				"items": []
@@ -128,7 +128,7 @@
 				"items": []
 			}
 		},
-		"08_battle1_squad_selected.png": {
+		"08_war_room_pinned_card.png": {
 			"cut_text": {
 				"count": 0,
 				"items": []
@@ -146,7 +146,7 @@
 				"items": []
 			}
 		},
-		"09_battle1_all_selected.png": {
+		"09_war_room_turn_6.png": {
 			"cut_text": {
 				"count": 0,
 				"items": []
@@ -164,7 +164,7 @@
 				"items": []
 			}
 		},
-		"10_battle2_focused.png": {
+		"10_battle1_focused.png": {
 			"cut_text": {
 				"count": 0,
 				"items": []
@@ -182,7 +182,7 @@
 				"items": []
 			}
 		},
-		"11_battle2_squad_selected.png": {
+		"11_battle1_squad_hover_card.png": {
 			"cut_text": {
 				"count": 0,
 				"items": []
@@ -200,7 +200,7 @@
 				"items": []
 			}
 		},
-		"12_battle2_all_selected.png": {
+		"12_battle1_squad_selected.png": {
 			"cut_text": {
 				"count": 0,
 				"items": []
@@ -218,7 +218,7 @@
 				"items": []
 			}
 		},
-		"13_war_room_turn_16.png": {
+		"13_battle1_all_selected.png": {
 			"cut_text": {
 				"count": 0,
 				"items": []
@@ -236,7 +236,79 @@
 				"items": []
 			}
 		},
-		"14_results.png": {
+		"14_battle2_focused.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"15_battle2_squad_selected.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"16_battle2_all_selected.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"17_war_room_turn_16.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"18_results.png": {
 			"cut_text": {
 				"count": 0,
 				"items": []

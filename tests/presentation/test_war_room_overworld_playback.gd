@@ -94,10 +94,12 @@ func test_hovering_a_hex_shows_its_card_during_playback() -> void:
 	var w := _playing_overworld()
 	await get_tree().process_frame
 	var cmd := _own_commander(w)
+	w._hex_card.auto_tick = false
 	w._on_hex_hovered(int(cmd["plot"]))
-	assert_true(w._hover_win.wanted, "the hex card is wanted")
-	assert_true(w._hover_win.visible, "and shows in the playback context")
-	assert_gt(w._hover_card.get_child_count(), 0, "with the hex's card in it")
+	w._hex_card.tick(5.0, w._main.plot_rect(int(cmd["plot"])).get_center())
+	assert_true(w._hex_card.is_shown(), "the hex card shows")
+	assert_true(w._hex_card.visible, "in the playback context")
+	assert_not_null(w._hex_card.content(), "with the hex's card in it")
 	assert_true(w.playing())
 
 

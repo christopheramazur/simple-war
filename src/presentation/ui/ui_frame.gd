@@ -14,6 +14,8 @@ extends PanelContainer
 signal arranged(what: Dictionary)
 ## Folded, unfolded or turned to another page: the host saves.
 signal changed
+## A pinned card's close button (only frames made by pinning have one).
+signal close_requested
 ## Its content grew or shrank, or came or went: the host places it again.
 signal refit
 
@@ -27,6 +29,9 @@ const CORNER := 18.0
 var spec: Dictionary = {}
 ## Whether the host is arranging (shows the cover at the full size).
 var arranging: bool = false: set = set_arranging
+## The most height the host has room for here (the window, or down to a
+## frame below it); the frame scrolls inside it.
+var cap: float = INF
 
 var _head: HBoxContainer
 var _tabs: Array[Button] = []
@@ -90,6 +95,17 @@ static func make(frame_spec: Dictionary, panels: Dictionary) -> UiFrame:
 	f._fold.custom_minimum_size = Vector2(24, 24)
 	f._fold.pressed.connect(func() -> void: f.set_folded(not f.is_folded()))
 	f._head.add_child(f._fold)
+	if bool(frame_spec.get("transient", false)):
+		var x := Button.new()
+		x.name = "Close"
+		x.text = "✕"
+		x.flat = true
+		x.focus_mode = Control.FOCUS_NONE
+		x.theme_type_variation = &"CompactButton"
+		x.custom_minimum_size = Vector2(24, 24)
+		x.tooltip_text = "Close this pinned card"
+		x.pressed.connect(func() -> void: f.close_requested.emit())
+		f._head.add_child(x)
 	f._scroll = ScrollContainer.new()
 	f._scroll.name = "Body"
 	f._scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
@@ -190,13 +206,14 @@ func fit_height() -> float:
 	var pad := sb.get_minimum_size().y if sb != null else 0.0
 	var head := _head.get_combined_minimum_size().y
 	var gap := float(get_theme_constant("separation", &"TightGap")) if not is_folded() else 0.0
+	var least := pad + head
 	if arranging:
-		return maxf(want.y, pad + head + 8.0)
+		return clampf(want.y, least + 8.0, maxf(cap, least + 8.0))
 	if is_folded():
-		return pad + head
+		return least
 	var page := shown_page()
 	var content := _lists[page].get_combined_minimum_size().y if page < _lists.size() else 0.0
-	return minf(want.y, pad + head + gap + content)
+	return clampf(minf(want.y, least + gap + content), least, maxf(cap, least))
 
 
 func spec_size() -> Vector2:

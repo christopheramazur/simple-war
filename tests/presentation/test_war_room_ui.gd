@@ -385,7 +385,7 @@ func test_playback_camera_and_hover_reach_the_battle_view() -> void:
 	motion.position = w._main.to_view(centre)
 	w._main._gui_input(motion)
 	assert_eq(w._hovered, squad, "hovering a squad during playback marks it")
-	assert_eq(w.card_squad(), squad, "its card shows")
+	assert_eq(w._squad_key, "squad:%d:%d" % [w.contexts.focus, squad], "its hover card is asked for (GDD 08 §8.3a)")
 	# A repeat over the same squad leaves the card as it is.
 	var card_before := w._battle_box.get_children().map(func(c: Node) -> int: return c.get_instance_id())
 	w._on_squad_hovered(squad)
@@ -542,11 +542,14 @@ func test_hovering_a_hex_says_what_is_there() -> void:
 	assert_eq(s.inspect_plot(1, -1)["known"], false)
 	assert_eq(s.inspect_plot(9, found)["known"], false, "not for someone who is not playing")
 	# The hover card shows it, and hides over a battle view or unknown ground.
+	w._hex_card.auto_tick = false
 	w._on_hex_hovered(found)
-	assert_true(w._hover_card.is_visible_in_tree())
-	assert_string_contains("\n".join(_texts(w._hover_card)), str(feat["name"]))
+	w._hex_card.tick(5.0, w._main.plot_rect(found).get_center())
+	assert_true(w._hex_card.is_visible_in_tree())
+	assert_string_contains("\n".join(_texts(w._hex_card.content())), str(feat["name"]))
 	w._on_hex_hovered(-1)
-	assert_false(w._hover_card.is_visible_in_tree())
+	w._hex_card.tick(1.0, Vector2(-500, -500))
+	assert_false(w._hex_card.is_shown())
 	# The player's own commander's hex names the commander and its army.
 	var mine := _own_commander(w)
 	var here := "\n".join(HexCard.lines(s.inspect_plot(1, mine["plot"]), s.rules, 1).map(func(l: Array) -> String: return l[0]))

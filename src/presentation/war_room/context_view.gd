@@ -909,6 +909,30 @@ func _hex_points(c: Vector2, s: float) -> PackedVector2Array:
 	return pts
 
 
+## A hex's rect on the screen (canvas coordinates), for a card beside it;
+## empty off the overworld (GDD 08 §8.3a hover cards).
+func plot_rect(p: int) -> Rect2:
+	if mode != "overworld" or _width == 0 or p < 0:
+		return Rect2()
+	var s := _hex_size()
+	var c := get_global_transform() * (_origin() + _centre(p))
+	return Rect2(c - Vector2(s, s), Vector2(s, s) * 2.0)
+
+
+## A drawn squad's rect on the screen (canvas coordinates), or empty.
+func squad_rect(id: int) -> Rect2:
+	var squads := _shown if mode == "battle" and not _shown.is_empty() else _battle_squads()
+	for d: Dictionary in squads:
+		if int(d["id"]) != id:
+			continue
+		var r := Rect2(to_view(d["c"]), Vector2.ZERO)
+		for pt: Vector2 in d["pts"]:
+			r = r.expand(to_view(pt))
+		r = r.grow(6.0)
+		return Rect2(get_global_transform() * r.position, r.size)
+	return Rect2()
+
+
 ## The plot under a point of this view, or -1.
 func plot_at(pos: Vector2) -> int:
 	if mode != "overworld" or _width == 0:

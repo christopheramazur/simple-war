@@ -262,6 +262,24 @@ func _skirmish_tour() -> void:
 		await _shot("war_room_arranging")
 		w.toggle_arranging()
 		await _wait(2)
+		# The hex card beside the hovered hex, then pinned as a panel (§8.3a).
+		var plot: int = w.contexts.camera_plot
+		for c: Dictionary in w.client.observe().get("commanders", []):
+			if int(c["id"]) == own:
+				plot = int(c["plot"])
+		w._hex_card.auto_tick = false
+		w._main._hover_plot = plot
+		w._main.hex_hovered.emit(plot)
+		w._hex_card.tick(5.0, w._main.plot_rect(plot).get_center())
+		await _wait(5)
+		await _shot("war_room_hex_card")
+		w._hex_card.pin_requested.emit(w._hex_card.shown_key())
+		await _wait(5)
+		await _shot("war_room_pinned_card")
+		w.layout.frames.close_pinned(w.layout.frames.frames[-1])
+		w._hex_card.auto_tick = true
+		w._main.notification(Control.NOTIFICATION_MOUSE_EXIT)
+		await _wait(2)
 	# The AI plays the human's side too, so battles come without clicking.
 	w.driver.seat_everyone("profile_utility", 1)
 	var shot_battle := 0
@@ -290,6 +308,17 @@ func _battle_stops(w: WarRoom, eid: int, k: int) -> void:
 	await _wait(12)
 	await _shot("battle%d_focused" % k)
 	var pl := w.planner(eid)
+	# Nothing selected: the squad under the cursor gets a hover card (§8.3a).
+	if pl != null and not pl.own_squads().is_empty() and k == 1:
+		var sid: int = pl.own_squads()[0]
+		w._squad_card.auto_tick = false
+		w._on_squad_hovered(sid)
+		w._squad_card.tick(5.0, w._main.squad_rect(sid).get_center())
+		await _wait(5)
+		await _shot("battle%d_squad_hover_card" % k)
+		w._on_squad_hovered(-1)
+		w._squad_card.dismiss()
+		w._squad_card.auto_tick = true
 	if pl != null and not pl.own_squads().is_empty():
 		pl.select([pl.own_squads()[0]])
 		w._on_selection(eid)

@@ -21,7 +21,7 @@ const CORNERS: Array[String] = ["top_left", "top_right", "bottom_left", "bottom_
 const SNAP := 8.0
 ## At most this many panels share a frame as tabs (GDD 08 §8.3a).
 const MAX_PAGES := 5
-const FRAME_KEYS: Array[String] = ["id", "title", "panels", "pages", "views", "corner", "at", "size", "folded", "page"]
+const FRAME_KEYS: Array[String] = ["id", "title", "panels", "pages", "views", "corner", "at", "size", "folded", "page", "transient"]
 
 var arranging: bool = false
 ## The frames in drawing order.
@@ -36,6 +36,7 @@ var _hint: PanelContainer
 var _layer: Control
 var _spare: Control
 var _hold_from: int = -1
+var _pin_seq: int = 0
 
 
 func _init() -> void:
@@ -136,8 +137,44 @@ func load_frames(list: Array, screen_panels: Dictionary) -> void:
 func to_data() -> Array:
 	var out: Array = []
 	for f: UiFrame in frames:
-		out.append(f.spec.duplicate(true))
+		if not bool(f.spec.get("transient", false)):  # a pinned card lasts this session only
+			out.append(f.spec.duplicate(true))
 	return out
+
+
+## Makes a pinned card a frame of its own (PinCard "Pin", GDD 08 §8.3a):
+## `content` is owned by the frame from now on; it shows in view `view`,
+## near `global_at`, until its close button. It is not saved.
+func add_pinned(title: String, content: Control, global_at: Vector2, view: String) -> UiFrame:
+	_pin_seq += 1
+	var pid := "pinned_%d" % _pin_seq
+	panels[pid] = content
+	var want := content.get_combined_minimum_size()
+	var spec := {"id": pid, "pages": [{"title": title, "panels": [pid]}], "views": [view] if not view.is_empty() else [],
+		"size": [clampf(want.x + 24.0, UiFrame.MIN_SIZE.x, 420.0), 420.0], "transient": true}
+	_settle(spec, Rect2(global_at - get_global_rect().position, Vector2(spec["size"][0], minf(want.y + 48.0, 420.0))))
+	_specs.append(spec)
+	_add_frame(spec)
+	var f: UiFrame = frames[-1]
+	_show(f)
+	changed.emit()
+	return f
+
+
+## Closes a pinned card's frame and frees what it showed.
+func close_pinned(f: UiFrame) -> void:
+	if not frames.has(f):
+		return
+	var ids: Array = f.page_panels(0)
+	_specs.erase(f.spec)
+	frames.erase(f)
+	_release(f)
+	for pid: Variant in ids:
+		var c: Control = panels.get(str(pid))
+		panels.erase(str(pid))
+		if c != null and is_instance_valid(c):
+			c.queue_free()
+	changed.emit()
 
 
 func frame(frame_id: String) -> UiFrame:
@@ -162,6 +199,7 @@ func set_view(v: String) -> void:
 	_view = v
 	for f: UiFrame in frames:
 		_show(f)
+	place_all()
 
 
 ## Starts or ends arrange mode.
@@ -203,26 +241,40 @@ func hold_key_up() -> void:
 
 ## Places every frame from its corner and offset, inside the window.
 func place_all() -> void:
+	# Bottom frames first: a top frame stops above one below it.
 	for f: UiFrame in frames:
-		place(f)
+		if str(f.spec.get("corner", "")).begins_with("bottom"):
+			place(f)
+	for f: UiFrame in frames:
+		if not str(f.spec.get("corner", "")).begins_with("bottom"):
+			place(f)
 
 
 func place(f: UiFrame) -> void:
-	f.fit()
 	var room := size
 	var s := f.spec_size()
 	var w := minf(s.x, room.x)
-	var h := f.size.y
 	var at: Array = f.spec.get("at", [0, 0])
 	var corner := str(f.spec.get("corner", "top_left"))
 	var x := float(at[0])
 	var y := float(at[1])
 	var pos := Vector2.ZERO
 	pos.x = room.x - x - w if corner.ends_with("right") else x
+	pos.x = clampf(pos.x, 0.0, maxf(room.x - w, 0.0))
+	# Never taller than the window; in play, a top frame also ends above a
+	# bottom frame it would run into (GDD 08 §8.3a: panels do not overlap).
+	f.cap = room.y - y - SNAP
+	if not corner.begins_with("bottom") and not arranging:
+		for g: UiFrame in frames:
+			if g == f or not g.visible or not str(g.spec.get("corner", "")).begins_with("bottom"):
+				continue
+			if g.position.x < pos.x + w and pos.x < g.position.x + g.size.x and g.position.y > y:
+				f.cap = minf(f.cap, g.position.y - SNAP - y)
+	f.fit()
+	var h := f.size.y
 	# A bottom frame keeps its bottom edge where the player set it; a frame
 	# that fits its content shorter grows from there.
 	pos.y = room.y - y - h if corner.begins_with("bottom") else y
-	pos.x = clampf(pos.x, 0.0, maxf(room.x - w, 0.0))
 	pos.y = clampf(pos.y, 0.0, maxf(room.y - h, 0.0))
 	f.position = pos
 
@@ -240,7 +292,8 @@ func _on_arranged(what: Dictionary, f: UiFrame) -> void:
 	match str(what.get("kind", "")):
 		"move":
 			var onto := _frame_head_at(pointer, f)
-			if onto != null and onto.pages().size() + f.pages().size() <= MAX_PAGES:
+			var pinned := bool(f.spec.get("transient", false)) or (onto != null and bool(onto.spec.get("transient", false)))
+			if onto != null and not pinned and onto.pages().size() + f.pages().size() <= MAX_PAGES:
 				_group(f, onto)
 				return
 			_settle(f.spec, what["rect"])
@@ -335,7 +388,8 @@ func _add_frame(spec: Dictionary) -> void:
 		changed.emit())
 	f.refit.connect(func() -> void:
 		_show(f)
-		place(f))
+		place_all())
+	f.close_requested.connect(close_pinned.bind(f))
 	_layer.add_child(f)
 	frames.append(f)
 
