@@ -22,6 +22,7 @@ notes = "Main agent sessions. Quota from rate_limits in the status line; recorde
 [provider.bonsai]
 name = "Bonsai 2 27B (local llama-server)"
 kind = "local"
+billing = "none"  # local llama-server, no payment method (owner, 2026-12-02 via sw-ryx)
 base_url = "http://127.0.0.1:8080/v1"
 litellm_prefix = "openai/"
 trains_on_data = false
@@ -50,6 +51,7 @@ args = ["-ngl", "99", "-fa", "on", "--jinja", "-np", "1",
 [provider.openrouter]
 name = "OpenRouter (free :free models)"
 kind = "api"
+billing = "card"  # $10 credit bought 2026-11-01 needs a card (owner, 2026-12-02 via sw-ryx)
 keys = ["OPENROUTER_API_KEY"]
 base_url = "https://openrouter.ai/api/v1"
 litellm_prefix = "openrouter/"
@@ -135,6 +137,7 @@ verified = "2026-10-31"
 [provider.mistral]
 name = "Mistral La Plateforme (free 'Experiment' mode)"
 kind = "api"
+billing = "card"  # unconfirmed; conservative (list price counts as spend). Disabled anyway. (sw-ryx, 2026-12-04)
 enabled = false  # 2026-11-01: Mistral no longer issues Experiment-tier keys (user report)
 keys = ["MISTRAL_API_KEY"]
 base_url = "https://api.mistral.ai/v1"

@@ -11,7 +11,7 @@ This is the authority on game design. It was rewritten after the design intervie
 | 5 | [Harness and AI Factory](05%20Harness%20and%20AI%20Factory.md) | Headless runs, metrics, replays, Pressure Lab, controller profiles, evolution |
 | 6 | [Narrative Bible](06%20Narrative%20Bible.md) | Setting, magic, factions, the Angelfall tutorial, story scope |
 | 7 | [Glossary](07%20Glossary.md) | Defined terms. The source of in-game hoverable term tooltips |
-| 8 | [UI and UX](08%20UI%20and%20UX.md) | Disclosure tiers, layout and scaling, screen structure, tooltips, menus, input, accessibility, the UI tour. Proposed (sw-5s7q) |
+| 8 | [UI and UX](08%20UI%20and%20UX.md) | Disclosure tiers, layout and scaling, screen structure, tooltips, menus, input, accessibility, the UI tour (settled 2026-12-04, sw-nlv4.16) |
 | 9 | [Decision Log](Interview/decision-log.md) | Append-only interview record; [research notes](Interview/research-notes.md) beside it |
 
 ## Precedence

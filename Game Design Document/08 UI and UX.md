@@ -2,7 +2,7 @@
 
 How every screen should present information and take input. Vision and Pillars ("Input and UI", R1Q4, R8Q10) sets the goals: input-agnostic controls, a configurable HUD, scalable text, colour-blind-safe palettes, never colour alone, the untimed option. Systems Architecture §4.8 records what the war room does today. This document turns those goals into rules a screen can be checked against.
 
-**Status: proposed (sw-5s7q, 2026-12-04), awaiting the owner's review.** The rules come from three research notes in `docs/design/ui-ux/` (information hierarchy, layout and scaling, menus/input/accessibility). Where a number is "our call" rather than a published figure, it says so. The first audit against these rules, with screenshots, is `docs/design/ui-ux/audit-2026-12-04.md`. UI aesthetics (art direction) remain a separate pass (Vision, Presentation direction; R4Q22, R8Q11): this document covers layout, hierarchy, input and feedback, not style.
+**Status: settled (sw-nlv4.16, 2026-12-04; decision log, "Decision: UI and UX rules").** Numbers marked "our call" are starting values to tune in playtests. The rules come from three research notes in `docs/design/ui-ux/` (information hierarchy, layout and scaling, menus/input/accessibility). Where a number is "our call" rather than a published figure, it says so. The first audit against these rules, with screenshots, is `docs/design/ui-ux/audit-2026-12-04.md`. UI aesthetics (art direction) remain a separate pass (Vision, Presentation direction; R4Q22, R8Q11): this document covers layout, hierarchy, input and feedback, not style.
 
 ## 8.1 Disclosure tiers
 Every datum on a screen belongs to one tier. Mixing tiers is what overfills screens.
