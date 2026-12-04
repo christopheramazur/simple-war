@@ -49,6 +49,9 @@ func test_supply_lines_and_the_banner() -> void:
 	assert_eq(w.driver.session.set_supply_line(1, town, -1, jeff), "")
 	w.driver.session.state.outcome = {"outcome": "won", "key": "", "text": "Done.", "turn": 1}
 	w._refresh()
+	assert_false(w._banner.visible, "hidden behind the results screen (sw-nlv4.15)")
+	w.results.close()
+	w._refresh()
 	assert_true(w._banner.visible)
 	assert_string_contains(w._banner_text.text, "Mission won")
 

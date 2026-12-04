@@ -171,10 +171,14 @@ static func build(p: Dictionary) -> Theme:
 		t.set_stylebox("disabled", type, b_off)
 		t.set_stylebox("focus", type, focus)
 		_font_colors(t, type, text, dim)
-	# The one primary action on a screen (End turn, Start): an accent border
-	# at rest, so it reads as the default without colour alone (GDD 08 §8.2).
+	# The one primary action on a screen (End turn, Play again, Start):
+	# filled with the accent, so it reads as the main choice even when focus
+	# sits elsewhere, and outlined, so not by colour alone (GDD 08 §8.2).
 	t.set_type_variation("PrimaryButton", "Button")
-	t.set_stylebox("normal", "PrimaryButton", _box(color(p, "button"), accent, maxi(bw, 1) + 1, rad, pad))
+	t.set_stylebox("normal", "PrimaryButton", _box(color(p, "button").lerp(accent, 0.35), accent, maxi(bw, 1), rad, pad))
+	t.set_stylebox("hover", "PrimaryButton", _box(color(p, "button_hover").lerp(accent, 0.5), accent, maxi(bw, 1), rad, pad))
+	t.set_stylebox("pressed", "PrimaryButton", _box(color(p, "button_pressed").lerp(accent, 0.6), accent, maxi(bw, 1), rad, pad))
+	t.set_stylebox("hover_pressed", "PrimaryButton", _box(color(p, "button_pressed").lerp(accent, 0.6), accent, maxi(bw, 1), rad, pad))
 	# Fields: things that take input. Dropdowns are fields, not buttons.
 	var f_normal := _box(color(p, "field"), color(p, "field_border"), maxi(bw, 1), rad, pad)
 	var f_hover := _box(color(p, "field"), accent, maxi(bw, 1), rad, pad)

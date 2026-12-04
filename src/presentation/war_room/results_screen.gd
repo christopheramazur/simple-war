@@ -19,6 +19,29 @@ static func open_over(parent: Node, result: String, reason: String, stats: Dicti
 	return r
 
 
+## The outcome's reason in the viewer's words (sw-nlv4.15): a built-in
+## elimination names who won and which side has no commanders left ("You
+## win: Enemy (P2) has no commanders left."). Anything else keeps
+## `fallback` (a story trigger's own text).
+static func reason_for(outcome: Dictionary, viewer: int, fallback: String) -> String:
+	if String(outcome.get("key", "")) != "elimination" or not outcome.has("winner"):
+		return fallback
+	var winner := int(outcome["winner"])
+	var losers: Array = outcome.get("losers", [])
+	if winner <= 0:
+		return "No one wins: every side lost its last commander at once."
+	var head := "%s wins" % EventText.side(winner, viewer)
+	if winner == viewer:
+		head = "You win"
+	elif viewer > 0 and not losers.is_empty() and viewer not in losers:
+		head = "Your side wins"
+	var tail := "every other side has no commanders left"
+	if losers.size() == 1:
+		var p := int(losers[0])
+		tail = "you have no commanders left" if p == viewer else "%s has no commanders left" % EventText.side(p, viewer)
+	return "%s: %s." % [head, tail]
+
+
 func _build(result: String, reason: String, stats: Dictionary, viewer: int, offer: Dictionary) -> void:
 	var note := String(offer.get("note", ""))
 	var col := dialog(520)
@@ -68,11 +91,15 @@ func _build(result: String, reason: String, stats: Dictionary, viewer: int, offe
 		col.add_child(l)
 	var row := actions()
 	if bool(offer.get("replay", false)):
-		row.add_child(_button("Again", "Play again", play_again.emit))
+		var again := _button("Again", "Play again", play_again.emit)
+		again.theme_type_variation = &"PrimaryButton"  # the main choice, though not focused
+		row.add_child(again)
 	if bool(offer.get("menu", false)):
 		row.add_child(_button("Menu", "Main menu", main_menu.emit))
 	var look := _button("Look", "Look at the map", close_screen)
-	focus_target = look  # the harmless choice, for a player still pressing Space
+	# Focus stays on the harmless choice: a player still pressing Space to end
+	# turns must not start a new match by accident (sw-nlv4.15, R1).
+	focus_target = look
 	row.add_child(look)
 
 
