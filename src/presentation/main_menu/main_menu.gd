@@ -490,14 +490,21 @@ static func editor_screen() -> Control:
 	var col := VBoxContainer.new()
 	col.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(col)
+	# The bar keeps the tool screens' outer margin (GDD 08 §8.2, sw-nlv4.14).
 	var bar := HBoxContainer.new()
-	col.add_child(bar)
+	bar.name = "Bar"
+	bar.theme_type_variation = &"MenuGap"
+	var bar_box := MarginContainer.new()
+	for side: String in ["margin_left", "margin_right", "margin_top"]:
+		bar_box.add_theme_constant_override(side, ToolUi.MARGIN)
+	bar_box.add_child(bar)
+	col.add_child(bar_box)
 	var back := Button.new()
 	back.text = _text("menu.back_to_menu")
 	back.pressed.connect(func() -> void: root.get_tree().change_scene_to_file.call_deferred(MENU_SCENE))
 	bar.add_child(back)
-	var title := Label.new()
-	title.text = _text("menu.map_editor")
+	var title := UiTheme.label(_text("menu.map_editor"), "HeadingLabel")
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(title)
 	var panel := WarDataPanel.new()
 	panel.name = "WarData"
@@ -511,20 +518,19 @@ static func editor_screen() -> Control:
 	var said := Label.new()
 	said.name = "Said"
 	said.theme_type_variation = &"BadLabel"
-	bar.add_child(VSeparator.new())
-	bar.add_child(opponent)
-	bar.add_child(play)
+	opponent.custom_minimum_size.x = 200
 	bar.add_child(said)
+	bar.add_child(ToolUi.field(_text("menu.opponent"), opponent, 0))
+	bar.add_child(play)
 	panel.ready.connect(func() -> void:
 		panel.show_maps()
 		if panel.model.templates != null:
+			# Names at rest, ids in the tooltip (sw-nlv4.14).
 			for id in panel.model.ids_of("controller_profile"):
-				opponent.add_item(id)
-				if id == "profile_utility":
-					opponent.select(opponent.item_count - 1))
+				ToolUi.add_template(opponent, panel.model, id)
+			ToolUi.select_id(opponent, "profile_utility"))
 	play.pressed.connect(func() -> void:
-		var profile := opponent.get_item_text(opponent.selected) if opponent.selected >= 0 else ""
-		said.text = play_map(root, panel, profile))
+		said.text = play_map(root, panel, ToolUi.selected_id(opponent)))
 	col.add_child(panel)
 	return root
 
