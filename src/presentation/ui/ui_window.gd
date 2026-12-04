@@ -50,31 +50,99 @@ func close() -> void:
 	queue_free()
 
 
+## Space kept between a dialog and the window's edges.
+const DIALOG_MARGIN: float = 16.0
+
+var _panel: PanelContainer
+var _body_scroll: ScrollContainer
+var _body: VBoxContainer
+var _actions: HBoxContainer
+var _wanted_width: float = 0.0
+
+
 ## The usual modal body: the screen shaded, a centred panel `width` wide,
-## and the column to fill. The panel is centred while it fits and scrolls
-## vertically when the window is shorter than the body (a small window, or a
-## large UI scale) — the same fit as the main menu (sw-ll4.26.3). The scroll
-## region is the window's own area, so the visible body is bounded by the
-## viewport and the title (top) and Close (bottom) stay reachable by scrolling
-## one axis; horizontal scroll stays off so 200% never needs two axes
-## (sw-opt, XAG 101). The scroll takes no focus and passes Esc to the root.
-func dialog(width: float) -> VBoxContainer:
-	add_child(UiTheme.backdrop("ScreenShadePanel"))
-	var scroll := ScrollContainer.new()
-	scroll.name = "Scroll"
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.focus_mode = Control.FOCUS_NONE
-	add_child(scroll)
+## and the column to fill. Only the body scrolls (vertically, inside a region
+## capped to the window), so the buttons in `actions()` stay pinned at the
+## bottom and always visible, at any window size or UI scale (GDD 08 §8.2,
+## sw-nlv4.6; was the whole window scrolling, which pushed Close below the
+## fold at 720p). The panel narrows to the window when the window is
+## narrower than `width`. Horizontal scroll stays off so 200% never needs
+## two axes (sw-opt, XAG 101). The scroll takes no focus and passes Esc to
+## the root.
+##
+## `shade` false leaves the screen unshaded and clickable around the panel
+## (the Controls help, which stays open while playing).
+func dialog(width: float, shade: bool = true) -> VBoxContainer:
+	_wanted_width = width
+	if shade:
+		add_child(UiTheme.backdrop("ScreenShadePanel"))
 	var centre := CenterContainer.new()
-	centre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	centre.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.add_child(centre)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(width, 0)
-	panel.theme_type_variation = &"ModalPanel"
-	centre.add_child(panel)
-	var col := VBoxContainer.new()
-	col.theme_type_variation = &"ModalGap"
-	panel.add_child(col)
-	return col
+	centre.name = "Centre"
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(centre)
+	_panel = PanelContainer.new()
+	_panel.theme_type_variation = &"ModalPanel"
+	centre.add_child(_panel)
+	var frame := VBoxContainer.new()
+	frame.theme_type_variation = &"ModalGap"
+	_panel.add_child(frame)
+	_body_scroll = ScrollContainer.new()
+	_body_scroll.name = "Scroll"
+	_body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_body_scroll.focus_mode = Control.FOCUS_NONE
+	frame.add_child(_body_scroll)
+	_body = VBoxContainer.new()
+	_body.name = "Body"
+	_body.theme_type_variation = &"ModalGap"
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body_scroll.add_child(_body)
+	_actions = HBoxContainer.new()
+	_actions.name = "Actions"
+	_actions.theme_type_variation = &"MenuGap"
+	_actions.visible = false
+	frame.add_child(_actions)
+	_body.minimum_size_changed.connect(_fit_dialog)
+	_actions.minimum_size_changed.connect(_fit_dialog)
+	resized.connect(_fit_dialog)
+	_fit_dialog.call_deferred()
+	return _body
+
+
+## The dialog's pinned button row, under the scrolling body (call after
+## `dialog`). Buttons added here share the width.
+func actions() -> HBoxContainer:
+	_actions.visible = true
+	return _actions
+
+
+## Changes the dialog's wanted width (it still narrows to the window).
+func set_dialog_width(width: float) -> void:
+	_wanted_width = width
+	_fit_dialog()
+
+
+## Adds a button to the pinned row: expanding, 36 px tall.
+func add_action(text: String, on_press: Callable, node_name: String = "") -> Button:
+	var b := Button.new()
+	b.text = text
+	if not node_name.is_empty():
+		b.name = node_name
+	b.custom_minimum_size = Vector2(0, 36)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(on_press)
+	actions().add_child(b)
+	return b
+
+
+## Sizes the body's scroll to its content, capped so the whole panel (body,
+## buttons, padding) fits inside the window's margins; narrows the panel to
+## the window when needed.
+func _fit_dialog() -> void:
+	if _body_scroll == null or not is_inside_tree():
+		return
+	var avail := size - Vector2(DIALOG_MARGIN, DIALOG_MARGIN) * 2.0
+	_panel.custom_minimum_size.x = minf(_wanted_width, maxf(avail.x, 0.0))
+	var chrome := _panel.get_combined_minimum_size().y - _body_scroll.custom_minimum_size.y
+	var want := _body.get_combined_minimum_size().y
+	_body_scroll.custom_minimum_size.y = clampf(want, 0.0, maxf(avail.y - chrome, 48.0))

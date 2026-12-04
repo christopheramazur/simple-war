@@ -30,8 +30,7 @@ static var save_dir: String = "user://saves"
 const SAVE_VERSION: int = 1
 const AUTOSAVE := "autosave"
 ## Every save file starts with this, so other files are never decoded.
-const MAGIC := "SIMPLEWAR-SAVE
-"
+const MAGIC := "SIMPLEWAR-SAVE\n"
 ## Why the last save_game / load_game failed ("" on success).
 static var last_error: String = ""
 
@@ -104,6 +103,13 @@ static func opponents(s: OverworldSession, human_player: int, profile: String, s
 ## Seats `profile` (opponents) on every player but the human.
 func seat_opponents(profile: String, seed_value: int) -> Dictionary:
 	ai = opponents(session, human, profile, seed_value)
+	return ai
+
+
+## Seats `profile` on every player, the human's too, so the match plays
+## itself (the UI tour, sw-5s7q; demos).
+func seat_everyone(profile: String, seed_value: int) -> Dictionary:
+	ai = opponents(session, -1, profile, seed_value)
 	return ai
 
 

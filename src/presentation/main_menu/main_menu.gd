@@ -257,6 +257,7 @@ func open_replays() -> Control:
 		b.text = tr("menu.replay.row").format({"map": _name(map) if _templates != null and _templates.has(map) else map, "seed": int(m["seed"]),
 			"versus": "" if versus.is_empty() else tr("menu.versus").format({"name": _name(versus) if _templates != null and _templates.has(versus) else versus}), "started": String(m["started"])})
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_fit_row_button(b)
 		b.pressed.connect(func() -> void:
 			var w := replay_room(String(m["dir"]))
 			if w == null:
@@ -270,6 +271,14 @@ func open_replays() -> Control:
 
 ## A list over the menu with a heading, a scrolling list, a line for a
 ## refusal and a Back button: {"over", "list", "said"}.
+## A list row's button never widens the dialog: long text ends in an
+## ellipsis, with the whole text in its tooltip (GDD 08 §8.2).
+static func _fit_row_button(b: Button) -> void:
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.tooltip_text = b.text
+
+
 func _list_overlay(node_name: String, title: String) -> Dictionary:
 	var over := UiWindow.new()
 	over.name = node_name
@@ -277,21 +286,15 @@ func _list_overlay(node_name: String, title: String) -> Dictionary:
 	var col := over.dialog(560)
 	col.theme_type_variation = &"FormGap"
 	col.add_child(_heading(title))
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 300)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(scroll)
+	# The dialog's body scrolls; the list sits in it (one scroll per panel).
 	var list := VBoxContainer.new()
 	list.name = "List"
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
+	col.add_child(list)
 	var said := UiTheme.label("", "BadLabel")
 	said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(said)
-	var close := Button.new()
-	close.text = tr("menu.back")
-	close.pressed.connect(over.close)
-	col.add_child(close)
+	over.add_action(tr("menu.back"), over.close, "Back")
 	UiRoot.of(self).open(over)
 	return {"over": over, "list": list, "said": said}
 
@@ -316,6 +319,7 @@ func open_saves() -> Control:
 			"map": _name(map) if _templates != null and _templates.has(map) else map, "turn": int(sv["turn"]),
 			"versus": "" if versus.is_empty() else tr("menu.versus").format({"name": _name(versus) if _templates != null and _templates.has(versus) else versus}), "saved": String(sv["saved"])})
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_fit_row_button(b)
 		b.pressed.connect(func() -> void:
 			var w := load_room(String(sv["path"]))
 			if w == null:

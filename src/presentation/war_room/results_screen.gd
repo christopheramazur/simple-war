@@ -66,9 +66,7 @@ func _build(result: String, reason: String, stats: Dictionary, viewer: int, offe
 		l.custom_minimum_size = Vector2(470, 0)
 		l.theme_type_variation = &"CaptionDimLabel"
 		col.add_child(l)
-	col.add_child(HSeparator.new())
-	var row := HBoxContainer.new()
-	row.theme_type_variation = &"FormGap"
+	var row := actions()
 	if bool(offer.get("replay", false)):
 		row.add_child(_button("Again", "Play again", play_again.emit))
 	if bool(offer.get("menu", false)):
@@ -76,7 +74,6 @@ func _build(result: String, reason: String, stats: Dictionary, viewer: int, offe
 	var look := _button("Look", "Look at the map", close_screen)
 	focus_target = look  # the harmless choice, for a player still pressing Space
 	row.add_child(look)
-	col.add_child(row)
 
 
 func close_screen() -> void:

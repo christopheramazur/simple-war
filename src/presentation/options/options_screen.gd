@@ -140,12 +140,7 @@ func _ready() -> void:
 	_said = UiTheme.label("", "DimLabel", true)
 	_said.custom_minimum_size = Vector2(390, 0)
 	col.add_child(_said)
-	var close := Button.new()
-	close.name = "Close"
-	close.text = tr("options.close")
-	close.custom_minimum_size = Vector2(0, 38)
-	close.pressed.connect(close_screen)
-	col.add_child(close)
+	add_action(tr("options.close"), close_screen, "Close")
 	_sync()
 
 

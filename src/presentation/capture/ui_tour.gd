@@ -117,7 +117,7 @@ func _options_tour() -> void:
 		return
 	await _shot("options")
 	var top := (current_scene as MainMenu).ui.top()
-	var scroll := top.get_node_or_null("Scroll") as ScrollContainer if top != null else null
+	var scroll := top.find_child("Scroll", true, false) as ScrollContainer if top != null else null
 	if scroll != null:
 		scroll.scroll_vertical = 100000
 		await _shot("options_scrolled")
@@ -209,7 +209,7 @@ func _skirmish_tour() -> void:
 		await _wait(10)
 		await _shot("war_room_commander_selected")
 	# The AI plays the human's side too, so battles come without clicking.
-	w.driver.ai = MatchDriver.opponents(w.driver.session, -1, "profile_utility", 1)
+	w.driver.seat_everyone("profile_utility", 1)
 	var shot_battle := 0
 	for t in _turns:
 		w.end_turn_requested.emit()
