@@ -46,7 +46,7 @@ func _select_in_tree(panel: WarDataPanel, id: String) -> void:
 func _pick_on_maps_tab(panel: WarDataPanel, id: String) -> void:
 	var mp := panel.painter()
 	for i in mp._maps.item_count:
-		if mp._maps.get_item_text(i) == id:
+		if ToolUi.id_at(mp._maps, i) == id:  # items show names; the id is the metadata
 			mp._maps.select(i)
 			mp._maps.item_selected.emit(i)
 			return
