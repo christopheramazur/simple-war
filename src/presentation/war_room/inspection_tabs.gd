@@ -33,23 +33,35 @@ static func build(squad: Dictionary, insp: Dictionary, viewer: int, tps: int, ve
 		tab = "squad"
 	var col := VBoxContainer.new()
 	col.theme_type_variation = &"CardGap"
-	# Flows onto a second line when the column is narrow (sw-7m6).
-	var bar := HFlowContainer.new()
+	# One row of tabs (GDD 08 §8.3): the buttons share the width, a count
+	# follows the name, and a tab too narrow for its name ends in an ellipsis
+	# with the name in its tooltip.
+	var bar := HBoxContainer.new()
+	bar.name = "Tabs"
+	bar.theme_type_variation = &"TightGap"
 	for t: String in names:
 		var n := String(TAB_NAMES[t])
 		if t == "effects":
-			n += " (%d)" % (insp.get("effects", []) as Array).size()
+			n += " %d" % (insp.get("effects", []) as Array).size()
 		elif t == "abilities":
-			n += " (%d)" % (insp.get("abilities", []) as Array).size()
+			n += " %d" % (insp.get("abilities", []) as Array).size()
 		var b := Button.new()
 		b.text = n
+		b.tooltip_text = n
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.custom_minimum_size = Vector2(24, 32)
 		b.toggle_mode = true
 		b.button_pressed = t == tab
 		b.set_meta(&"tab", t)
 		b.pressed.connect(on_pick.bind(t, unit))
 		bar.add_child(b)
 	col.add_child(bar)
-	col.add_child(_header(squad, insp))
+	# The Squad tab's card shows strength and the pools as bars: the header
+	# would say it twice (GDD 08 §8.1), so there it keeps only whole-squad effects.
+	var head := _header(squad, insp, tab != "squad")
+	if head != null:
+		col.add_child(head)
 	match tab:
 		"units":
 			_units(col, insp, unit, on_pick)
@@ -87,12 +99,12 @@ static func _visibility(col: VBoxContainer, insp: Dictionary) -> void:
 
 ## The header on every tab (Mocks/inspection_window.png): strength, the pools
 ## the viewer can see, and the effects that act on the whole squad.
-static func _header(squad: Dictionary, insp: Dictionary) -> Control:
+static func _header(squad: Dictionary, insp: Dictionary, with_pools: bool = true) -> Control:
 	var strength: Dictionary = insp.get("strength", {})
 	var parts := PackedStringArray()
-	if not strength.is_empty():
+	if not strength.is_empty() and with_pools:
 		parts.append("%d / %d units" % [int(strength["alive"]), int(strength["start"])])
-	var pools: Dictionary = squad.get("pools", {})
+	var pools: Dictionary = squad.get("pools", {}) if with_pools else {}
 	for p: String in pools:
 		var pd: Dictionary = pools[p]
 		parts.append("%s %s %s" % [p.capitalize(), Fixed.to_display(int(pd["value"])), String(pd["band"]).capitalize()])
@@ -102,6 +114,8 @@ static func _header(squad: Dictionary, insp: Dictionary) -> Control:
 			whole.append(String(fx["name"]))
 	if not whole.is_empty():
 		parts.append("Whole squad: " + ", ".join(whole))
+	if parts.is_empty():
+		return null
 	var lbl := UiTheme.label("  ·  ".join(parts), "CaptionDimLabel", true)
 	return lbl
 
