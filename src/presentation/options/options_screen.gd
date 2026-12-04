@@ -1,12 +1,36 @@
 class_name OptionsScreen
 extends UiWindow
-## The options screen (sw-ll4.19; display part of sw-ll4.10): window mode,
-## window size, vsync, UI scale and turn playback time. An overlay any
-## screen can open over itself (`open_over`; Esc closes it). Each change applies at once
-## and is saved (GameSettings). Runs standalone (F6).
+## The options screen (sw-ll4.19; display part of sw-ll4.10; tabs, help line
+## and the display revert prompt sw-nlv4.8, GDD 08 §8.5). An overlay any
+## screen can open over itself (`open_over`; Esc closes it). Settings are
+## grouped in tabs (Gameplay, Controls, Display, Interface, Accessibility;
+## Language joins when there is a second language). A fixed help line under
+## the tab says what the pointed-at or focused setting does.
+##
+## Safe settings apply at once and are saved (GameSettings). Window mode,
+## window size and UI scale apply too, then ask "Keep these settings?": the
+## answer defaults to Revert, which happens by itself when the countdown
+## (a setting; it can be off) runs out, or when the screen closes unanswered.
+## Runs standalone (F6).
 
 signal setting_changed(key: String)
 
+## The tabs in order, the most used first. A tab with nothing in it is left
+## out (Language, while English is the only language).
+const TABS: Array[String] = ["gameplay", "controls", "display", "interface", "accessibility"]
+const WIDTH: float = 560.0
+const LABEL_WIDTH: float = 240.0
+## Every tab is at least this tall (the Controls list scrolls in it).
+const MIN_PAGE_HEIGHT: float = 300.0
+
+var _tabs: TabBar
+var _pages: Array[Control] = []
+var _help: Label
+var _ask: HBoxContainer
+var _ask_text: Label
+var _keep: Button
+var _revert: Button
+var _tick: Timer
 var _mode: OptionButton
 var _size: OptionButton
 var _vsync: CheckBox
@@ -16,8 +40,14 @@ var _theme: OptionButton
 var _palette: OptionButton
 var _turn: OptionButton
 var _alert: OptionButton
-var _said: Label
 var _sizes: Array[Vector2i] = []
+## What a risky change replaced, by setting key, while "Keep these
+## settings?" waits for an answer (empty when nothing waits).
+var _pending: Dictionary = {}
+## Seconds left before the pending change reverts; 0 while untimed.
+var _left: int = 0
+## The help line's text for each setting control.
+var _help_of: Dictionary = {}
 
 
 ## Opens the options over `parent` (a full-rect Control or the scene root).
@@ -30,118 +60,175 @@ static func open_over(parent: Node) -> OptionsScreen:
 
 func _ready() -> void:
 	UiTheme.ensure(get_window())
-	var col := dialog(440)
-	col.add_child(UiTheme.label(tr("options.title"), "TitleLabel"))
-	col.add_child(_heading(tr("options.heading.display")))
-	_mode = OptionButton.new()
-	_mode.name = "Mode"
-	for m in GameSettings.MODES:
-		_mode.add_item(tr(GameSettings.MODE_NAMES[m]))
-	_mode.select(maxi(GameSettings.MODES.find(String(GameSettings.value("window_mode"))), 0))
-	_mode.item_selected.connect(func(i: int) -> void: _change("window_mode", GameSettings.MODES[i]))
-	col.add_child(_row(tr("options.row.window_mode"), _mode))
-	_size = OptionButton.new()
-	_size.name = "Size"
-	var screen := Vector2i(3840, 2160)
-	if DisplayServer.get_name() != "headless":
-		screen = DisplayServer.screen_get_size(get_window().current_screen)
-	_sizes = GameSettings.sizes_for(screen)
-	var now := Vector2i(int(GameSettings.value("width")), int(GameSettings.value("height")))
-	for i in _sizes.size():
-		_size.add_item(tr("options.size.value").format({"w": _sizes[i].x, "h": _sizes[i].y}))
-		if _sizes[i] == now:
-			_size.select(i)
-	_size.item_selected.connect(func(i: int) -> void:
-		GameSettings.set_value("width", _sizes[i].x)
-		_change("height", _sizes[i].y))
-	col.add_child(_row(tr("options.row.window_size"), _size))
-	_vsync = CheckBox.new()
-	_vsync.name = "VSync"
-	_vsync.text = tr("options.on")
-	_vsync.button_pressed = bool(GameSettings.value("vsync"))
-	_vsync.toggled.connect(func(on: bool) -> void: _change("vsync", on))
-	col.add_child(_row(tr("options.row.vsync"), _vsync))
-	_fps = OptionButton.new()
-	_fps.name = "MaxFps"
-	for i in GameSettings.MAX_FPS.size():
-		var f := GameSettings.MAX_FPS[i]
-		_fps.add_item(tr("options.fps.unlimited") if f <= 0 else tr("options.fps.value").format({"fps": f}))
-		if f == int(GameSettings.value("max_fps")):
-			_fps.select(i)
-	_fps.item_selected.connect(func(i: int) -> void: _change("max_fps", GameSettings.MAX_FPS[i]))
-	col.add_child(_row(tr("options.row.frame_limit"), _fps))
-	_scale = OptionButton.new()
-	_scale.name = "Scale"
-	for i in GameSettings.UI_SCALES.size():
-		_scale.add_item(tr("options.scale.value").format({"percent": int(GameSettings.UI_SCALES[i] * 100)}))
-		if is_equal_approx(GameSettings.UI_SCALES[i], float(GameSettings.value("ui_scale"))):
-			_scale.select(i)
-	_scale.item_selected.connect(func(i: int) -> void: _change("ui_scale", GameSettings.UI_SCALES[i]))
-	col.add_child(_heading(tr("options.heading.interface")))
-	_theme = OptionButton.new()
-	_theme.name = "Theme"
-	var theme_ids := UiTheme.ids()
-	for i in theme_ids.size():
-		_theme.add_item(str(UiTheme.profile(theme_ids[i])["name"]))
-		if theme_ids[i] == str(GameSettings.value("ui_theme")):
-			_theme.select(i)
-	_theme.item_selected.connect(func(i: int) -> void: _change("ui_theme", theme_ids[i]))
-	col.add_child(_row(tr("options.row.theme"), _theme))
-	_palette = OptionButton.new()
-	_palette.name = "TeamPalette"
-	var palette_ids := TeamPalette.ids()
-	for i in palette_ids.size():
-		_palette.add_item(str(TeamPalette.preset(palette_ids[i])["name"]))
-		if palette_ids[i] == str(GameSettings.value("team_palette")):
-			_palette.select(i)
-	_palette.item_selected.connect(func(i: int) -> void: _change("team_palette", palette_ids[i]))
-	col.add_child(_row(tr("options.row.team_colours"), _palette))
-	col.add_child(_row(tr("options.row.ui_scale"), _scale))
-	var where := UiTheme.label(tr("options.themes_where").format({"path": ProjectSettings.globalize_path(UiTheme.USER_DIR)}), "CaptionDimLabel")
-	where.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	where.custom_minimum_size = Vector2(390, 0)
-	col.add_child(where)
-	col.add_child(_heading(tr("options.heading.game")))
-	_turn = OptionButton.new()
-	_turn.name = "Turn"
-	for i in GameSettings.TURN_SECONDS.size():
-		var s := GameSettings.TURN_SECONDS[i]
-		_turn.add_item(tr("options.turn.instant") if s <= 0.0 else tr("options.seconds").format({"n": int(s)}))
-		if is_equal_approx(s, float(GameSettings.value("turn_seconds"))):
-			_turn.select(i)
-	_turn.item_selected.connect(func(i: int) -> void: _change("turn_seconds", GameSettings.TURN_SECONDS[i]))
-	col.add_child(_row(tr("options.row.turn"), _turn))
-	_alert = OptionButton.new()
-	_alert.name = "AlertSeconds"
-	for i in GameSettings.ALERT_SECONDS.size():
-		var a := GameSettings.ALERT_SECONDS[i]
-		_alert.add_item(tr("options.alert.until_dismissed") if a <= 0.0 else tr("options.seconds").format({"n": int(a)}))
-		if is_equal_approx(a, float(GameSettings.value("alert_seconds"))):
-			_alert.select(i)
-	_alert.item_selected.connect(func(i: int) -> void: _change("alert_seconds", GameSettings.ALERT_SECONDS[i]))
-	col.add_child(_row(tr("options.row.alerts"), _alert))
-	var detail := OptionButton.new()
-	detail.name = "ForecastDetail"
-	for i in GameSettings.FORECAST_DETAILS.size():
-		var d := GameSettings.FORECAST_DETAILS[i]
-		detail.add_item(tr(GameSettings.FORECAST_DETAIL_NAMES[d]))
-		if d == str(GameSettings.value("forecast_detail")):
-			detail.select(i)
-	detail.item_selected.connect(func(i: int) -> void: _change("forecast_detail", GameSettings.FORECAST_DETAILS[i]))
-	col.add_child(_row(tr("options.row.forecast"), detail))
-	col.add_child(_heading(tr("options.heading.privacy")))
-	var telem := CheckBox.new()
-	telem.name = "Telemetry"
-	telem.text = tr("options.telemetry.share")
-	telem.tooltip_text = tr("options.telemetry.tip")
-	telem.button_pressed = bool(GameSettings.value("telemetry_opt_in"))
-	telem.toggled.connect(func(on: bool) -> void: _change("telemetry_opt_in", on))
-	col.add_child(_row(tr("options.row.telemetry"), telem))
-	_said = UiTheme.label("", "DimLabel", true)
-	_said.custom_minimum_size = Vector2(390, 0)
-	col.add_child(_said)
+	var col := dialog(WIDTH)
+	pin_above(UiTheme.label(tr("options.title"), "TitleLabel"))
+	_tabs = TabBar.new()
+	_tabs.name = "Tabs"
+	_tabs.clip_tabs = false
+	pin_above(_tabs)
+	for tab: String in TABS:
+		var page := _page(tab)
+		if page.get_child_count() == 0:
+			page.free()
+			continue
+		page.name = tab.capitalize().replace(" ", "")
+		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_child(page)
+		_pages.append(page)
+		_tabs.add_tab(tr("options.tab." + tab))
+	_tabs.tab_changed.connect(show_tab)
+	var foot := VBoxContainer.new()
+	foot.name = "Footer"
+	pin_below(foot)
+	foot.add_child(HSeparator.new())
+	_help = UiTheme.label("", "SoftLabel", true)
+	_help.name = "Help"
+	_help.custom_minimum_size = Vector2(WIDTH - 60.0, 46)
+	foot.add_child(_help)
+	_build_ask(foot)
 	add_action(tr("options.close"), close_screen, "Close")
+	_tick = Timer.new()
+	_tick.wait_time = 1.0
+	_tick.timeout.connect(tick)
+	add_child(_tick)
+	# Every tab is as tall as the tallest settings tab, so the tab bar and
+	# the buttons stay put while switching (the Controls list scrolls).
+	var tallest := MIN_PAGE_HEIGHT
+	for page in _pages:
+		if page.name != "Controls":
+			tallest = maxf(tallest, page.get_combined_minimum_size().y)
+	for page in _pages:
+		if page.name != "Controls":
+			page.custom_minimum_size.y = tallest
+	body_max_height = tallest
+	show_tab(0)
 	_sync()
+
+
+## Shows tab `i` (an index into the tab bar).
+func show_tab(i: int) -> void:
+	for p in _pages.size():
+		_pages[p].visible = p == i
+	if _tabs.current_tab != i:
+		_tabs.current_tab = i
+	_say("")
+
+
+## The page of settings for one tab; empty when the tab has nothing yet.
+func _page(tab: String) -> VBoxContainer:
+	var page := VBoxContainer.new()
+	page.theme_type_variation = &"FormGap"
+	match tab:
+		"gameplay":
+			_turn = _choice("Turn", GameSettings.TURN_SECONDS.map(func(s: float) -> String:
+				return tr("options.turn.instant") if s <= 0.0 else tr("options.seconds").format({"n": int(s)})),
+				GameSettings.TURN_SECONDS.find(_float_in(GameSettings.TURN_SECONDS, "turn_seconds")),
+				func(i: int) -> void: _change("turn_seconds", GameSettings.TURN_SECONDS[i]))
+			page.add_child(_row(tr("options.row.turn"), _turn, "turn"))
+			_alert = _choice("AlertSeconds", GameSettings.ALERT_SECONDS.map(func(a: float) -> String:
+				return tr("options.alert.until_dismissed") if a <= 0.0 else tr("options.seconds").format({"n": int(a)})),
+				GameSettings.ALERT_SECONDS.find(_float_in(GameSettings.ALERT_SECONDS, "alert_seconds")),
+				func(i: int) -> void: _change("alert_seconds", GameSettings.ALERT_SECONDS[i]))
+			page.add_child(_row(tr("options.row.alerts"), _alert, "alerts"))
+			var detail := _choice("ForecastDetail", GameSettings.FORECAST_DETAILS.map(func(d: String) -> String:
+				return tr(GameSettings.FORECAST_DETAIL_NAMES[d])),
+				GameSettings.FORECAST_DETAILS.find(str(GameSettings.value("forecast_detail"))),
+				func(i: int) -> void: _change("forecast_detail", GameSettings.FORECAST_DETAILS[i]))
+			page.add_child(_row(tr("options.row.forecast"), detail, "forecast"))
+			page.add_child(_heading(tr("options.heading.privacy")))
+			var telem := CheckBox.new()
+			telem.name = "Telemetry"
+			telem.text = tr("options.telemetry.share")
+			telem.button_pressed = bool(GameSettings.value("telemetry_opt_in"))
+			telem.toggled.connect(func(on: bool) -> void: _change("telemetry_opt_in", on))
+			page.add_child(_row(tr("options.row.telemetry"), telem, "telemetry"))
+		"controls":
+			for part: Array in ControlsHelp.help():
+				page.add_child(_heading(str(part[0])))
+				var body := UiTheme.label(str(part[1]), "SmallLabel", true)
+				body.custom_minimum_size.x = WIDTH - 90.0
+				page.add_child(body)
+		"display":
+			_mode = _choice("Mode", GameSettings.MODES.map(func(m: String) -> String: return tr(GameSettings.MODE_NAMES[m])),
+				GameSettings.MODES.find(str(GameSettings.value("window_mode"))),
+				func(i: int) -> void: _risky({"window_mode": GameSettings.MODES[i]}))
+			page.add_child(_row(tr("options.row.window_mode"), _mode, "window_mode"))
+			var screen := Vector2i(3840, 2160)
+			if DisplayServer.get_name() != "headless":
+				screen = DisplayServer.screen_get_size(get_window().current_screen)
+			_sizes = GameSettings.sizes_for(screen)
+			_size = _choice("Size", _sizes.map(func(s: Vector2i) -> String: return tr("options.size.value").format({"w": s.x, "h": s.y})),
+				-1, func(i: int) -> void: _risky({"width": _sizes[i].x, "height": _sizes[i].y}))
+			page.add_child(_row(tr("options.row.window_size"), _size, "window_size"))
+			_vsync = CheckBox.new()
+			_vsync.name = "VSync"
+			_vsync.text = tr("options.on")
+			_vsync.button_pressed = bool(GameSettings.value("vsync"))
+			_vsync.toggled.connect(func(on: bool) -> void: _change("vsync", on))
+			page.add_child(_row(tr("options.row.vsync"), _vsync, "vsync"))
+			_fps = _choice("MaxFps", GameSettings.MAX_FPS.map(func(f: int) -> String:
+				return tr("options.fps.unlimited") if f <= 0 else tr("options.fps.value").format({"fps": f})),
+				GameSettings.MAX_FPS.find(int(GameSettings.value("max_fps"))),
+				func(i: int) -> void: _change("max_fps", GameSettings.MAX_FPS[i]))
+			page.add_child(_row(tr("options.row.frame_limit"), _fps, "frame_limit"))
+			_scale = _choice("Scale", GameSettings.UI_SCALES.map(func(s: float) -> String:
+				return tr("options.scale.value").format({"percent": int(s * 100)})), -1,
+				func(i: int) -> void: _risky({"ui_scale": GameSettings.UI_SCALES[i]}))
+			page.add_child(_row(tr("options.row.ui_scale"), _scale, "ui_scale"))
+		"interface":
+			var theme_ids := UiTheme.ids()
+			_theme = _choice("Theme", Array(theme_ids).map(func(t: String) -> String: return str(UiTheme.profile(t)["name"])),
+				Array(theme_ids).find(str(GameSettings.value("ui_theme"))),
+				func(i: int) -> void: _change("ui_theme", theme_ids[i]))
+			page.add_child(_row(tr("options.row.theme"), _theme, "theme"))
+			var folder := Button.new()
+			folder.name = "ThemesFolder"
+			folder.text = tr("options.themes.open")
+			folder.tooltip_text = ProjectSettings.globalize_path(UiTheme.USER_DIR)
+			folder.pressed.connect(open_themes_folder)
+			page.add_child(_row(tr("options.row.own_themes"), folder, "own_themes"))
+			var delay := _choice("TooltipDelay", GameSettings.TOOLTIP_DELAYS.map(func(d: float) -> String:
+				return tr("options.delay.none") if d <= 0.0 else tr("options.ms").format({"n": roundi(d * 1000.0)})),
+				GameSettings.TOOLTIP_DELAYS.find(_float_in(GameSettings.TOOLTIP_DELAYS, "tooltip_delay")),
+				func(i: int) -> void: _change("tooltip_delay", GameSettings.TOOLTIP_DELAYS[i]))
+			page.add_child(_row(tr("options.row.tooltip_delay"), delay, "tooltip_delay"))
+		"accessibility":
+			var palette_ids := TeamPalette.ids()
+			_palette = _choice("TeamPalette", Array(palette_ids).map(func(p: String) -> String: return str(TeamPalette.preset(p)["name"])),
+				Array(palette_ids).find(str(GameSettings.value("team_palette"))),
+				func(i: int) -> void: _change("team_palette", palette_ids[i]))
+			page.add_child(_row(tr("options.row.team_colours"), _palette, "team_colours"))
+			var revert := _choice("RevertSeconds", GameSettings.REVERT_SECONDS.map(func(s: float) -> String:
+				return tr("options.revert.untimed") if s <= 0.0 else tr("options.seconds").format({"n": int(s)})),
+				GameSettings.REVERT_SECONDS.find(_float_in(GameSettings.REVERT_SECONDS, "display_revert_seconds")),
+				func(i: int) -> void: _change("display_revert_seconds", GameSettings.REVERT_SECONDS[i]))
+			page.add_child(_row(tr("options.row.revert"), revert, "revert"))
+	return page
+
+
+## The pinned "Keep these settings?" prompt (hidden until a risky change).
+func _build_ask(foot: Control) -> void:
+	_ask = HBoxContainer.new()
+	_ask.name = "KeepPrompt"
+	_ask.theme_type_variation = &"MenuGap"
+	_ask.visible = false
+	_ask_text = UiTheme.label("", "AccentLabel", true)
+	_ask_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ask_text.custom_minimum_size = Vector2(200, 0)
+	_ask.add_child(_ask_text)
+	_keep = Button.new()
+	_keep.name = "Keep"
+	_keep.text = tr("options.keep.keep")
+	_keep.custom_minimum_size = Vector2(0, 36)
+	_keep.pressed.connect(keep)
+	_ask.add_child(_keep)
+	_revert = Button.new()
+	_revert.name = "Revert"
+	_revert.text = tr("options.keep.revert")
+	_revert.custom_minimum_size = Vector2(0, 36)
+	_revert.pressed.connect(revert)
+	_ask.add_child(_revert)
+	foot.add_child(_ask)
 
 
 func _change(key: String, v: Variant) -> void:
@@ -149,30 +236,209 @@ func _change(key: String, v: Variant) -> void:
 	GameSettings.apply(get_window())
 	_sync()
 	if not err.is_empty():
-		_said.text = err
+		_say(err)
 	setting_changed.emit(key)
 
 
+## Applies a window mode, size or UI scale change, then asks to keep it.
+func _risky(changes: Dictionary) -> void:
+	var err := ""
+	for key: String in changes:
+		if not _pending.has(key):
+			_pending[key] = GameSettings.value(key)
+		var e := GameSettings.set_value(key, changes[key])
+		if err.is_empty():
+			err = e
+	GameSettings.apply(get_window())
+	_ask_keep()
+	_sync()
+	if not err.is_empty():
+		_say(err)
+	for key: String in changes:
+		setting_changed.emit(key)
+
+
+## Whether a display change waits for "Keep these settings?".
+func asking() -> bool:
+	return not _pending.is_empty()
+
+
+## Seconds left before the waiting change reverts (0: untimed or none).
+func seconds_left() -> int:
+	return _left if asking() else 0
+
+
+func _ask_keep() -> void:
+	_left = int(GameSettings.value("display_revert_seconds"))
+	_ask.visible = true
+	_help.visible = false
+	_show_left()
+	if _left > 0:
+		_tick.start()
+	else:
+		_tick.stop()
+	if is_inside_tree():
+		_revert.grab_focus()
+
+
+func _show_left() -> void:
+	_ask_text.text = tr("options.keep.question") if _left <= 0 else tr("options.keep.countdown").format({"n": _left})
+
+
+## One second of the countdown; reverts at zero.
+func tick() -> void:
+	if not asking() or _left <= 0:
+		return
+	_left -= 1
+	if _left <= 0:
+		revert()
+	else:
+		_show_left()
+
+
+## Keeps the waiting display change.
+func keep() -> void:
+	_pending.clear()
+	_end_ask()
+
+
+## Puts the display back as it was before the waiting change.
+func revert(refocus: bool = true) -> void:
+	if not asking():
+		return
+	var keys := _pending.keys()
+	for key: String in keys:
+		GameSettings.set_value(key, _pending[key])
+	_pending.clear()
+	GameSettings.apply(get_window())
+	_end_ask(refocus)
+	_sync()
+	for key: String in keys:
+		setting_changed.emit(key)
+
+
+func _end_ask(refocus: bool = true) -> void:
+	_tick.stop()
+	_left = 0
+	_ask.visible = false
+	_help.visible = true
+	if refocus and is_inside_tree() and _mode != null:
+		_mode.grab_focus()
+
+
+## Opens the folder for the player's own themes in the system's file browser.
+func open_themes_folder() -> void:
+	var path := ProjectSettings.globalize_path(UiTheme.USER_DIR)
+	DirAccess.make_dir_recursive_absolute(path)
+	OS.shell_open(path)
+
+
+## Shows every control as the saved settings stand; greys out what can't
+## be used, with the reason in its tooltip and the help line.
 func _sync() -> void:
 	var windowed := String(GameSettings.value("window_mode")) == "windowed"
+	var now := Vector2i(int(GameSettings.value("width")), int(GameSettings.value("height")))
+	_mode.select(maxi(GameSettings.MODES.find(String(GameSettings.value("window_mode"))), 0))
 	_size.disabled = not windowed
-	_said.text = "" if windowed else tr("options.said.fullscreen")
+	_size.tooltip_text = "" if windowed else tr("options.said.fullscreen")
+	_help_of[_size] = tr("options.help.window_size") if windowed else tr("options.said.fullscreen")
+	var scale := float(GameSettings.value("ui_scale"))
+	for i in _sizes.size():
+		var fits := GameSettings.scale_fits(scale, _sizes[i])
+		_size.set_item_disabled(i, not fits)
+		_size.set_item_tooltip(i, "" if fits else _too_small(_sizes[i], scale))
+		if _sizes[i] == now:
+			_size.select(i)
+	var px := _window_px()
+	for i in GameSettings.UI_SCALES.size():
+		var s := GameSettings.UI_SCALES[i]
+		var fits := GameSettings.scale_fits(s, px)
+		_scale.set_item_disabled(i, not fits)
+		_scale.set_item_tooltip(i, "" if fits else _too_small(px, s))
+		if is_equal_approx(s, scale):
+			_scale.select(i)
+
+
+## Why a scale and window size don't go together.
+func _too_small(px: Vector2i, scale: float) -> String:
+	return tr("options.scale.too_small").format({"percent": int(scale * 100), "w": px.x, "h": px.y,
+		"min_w": int(GameSettings.MIN_VIEW.x), "min_h": int(GameSettings.MIN_VIEW.y)})
+
+
+## The window's size in physical pixels as the settings make it: the chosen
+## size when windowed, the screen's in fullscreen.
+func _window_px() -> Vector2i:
+	var chosen := Vector2i(int(GameSettings.value("width")), int(GameSettings.value("height")))
+	if String(GameSettings.value("window_mode")) == "windowed" or DisplayServer.get_name() == "headless":
+		return chosen
+	return DisplayServer.screen_get_size(get_window().current_screen)
+
+
+## Closing with a display change unanswered reverts it (the default).
+func close() -> void:
+	revert(false)
+	super()
 
 
 func close_screen() -> void:
 	close()
 
 
+## The help line's text now ("" falls back to the focused setting's help,
+## then to the general hint).
+func help_text() -> String:
+	return _help.text
+
+
+func _say(text: String) -> void:
+	if text.is_empty():
+		var f := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+		var on_controls := _tabs != null and _tabs.current_tab >= 0 and _pages[_tabs.current_tab].name == "Controls"
+		text = str(_help_of.get(f, tr("options.controls.note") if on_controls else tr("options.help.default")))
+	_help.text = text
+
+
 func _heading(text: String) -> Label:
 	return UiTheme.label(text, "AccentLabel")
 
 
-func _row(text: String, control: Control) -> HBoxContainer:
+## A labelled row; `help` names its help line (options.help.<help>).
+func _row(text: String, control: Control, help: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	var l := Label.new()
 	l.text = text
-	l.custom_minimum_size = Vector2(190, 0)
+	l.custom_minimum_size = Vector2(LABEL_WIDTH, 0)
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_child(l)
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(control)
+	var said := tr("options.help." + help)
+	_help_of[control] = said
+	var tell := func() -> void: _say(str(_help_of.get(control, said)))
+	control.focus_entered.connect(tell)
+	control.mouse_entered.connect(tell)
+	l.mouse_entered.connect(tell)
+	control.mouse_exited.connect(_say.bind(""))
+	l.mouse_exited.connect(_say.bind(""))
 	return row
+
+
+func _choice(node_name: String, items: Array, selected: int, on_pick: Callable) -> OptionButton:
+	var b := OptionButton.new()
+	b.name = node_name
+	for t: String in items:
+		b.add_item(t)
+	if selected >= 0:
+		b.select(selected)
+	b.item_selected.connect(on_pick)
+	return b
+
+
+## The listed value equal to a float setting (so `find` matches it).
+func _float_in(values: Array[float], key: String) -> float:
+	var v := float(GameSettings.value(key))
+	for x in values:
+		if is_equal_approx(x, v):
+			return x
+	return v

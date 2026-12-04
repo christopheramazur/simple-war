@@ -117,10 +117,20 @@ func _options_tour() -> void:
 		return
 	await _shot("options")
 	var top := (current_scene as MainMenu).ui.top()
-	var scroll := top.find_child("Scroll", true, false) as ScrollContainer if top != null else null
-	if scroll != null:
-		scroll.scroll_vertical = 100000
-		await _shot("options_scrolled")
+	var bar := top.find_child("Tabs", true, false) as TabBar if top != null else null
+	if bar != null:
+		# Every tab, then the display revert prompt (the scale picked again,
+		# so nothing changes size).
+		for i in range(1, bar.tab_count):
+			top.call("show_tab", i)
+			await _wait(6)
+			await _shot("options_tab_%s" % bar.get_tab_title(i).to_snake_case())
+			var scale := top.find_child("Scale", true, false) as OptionButton
+			if scale != null and scale.is_visible_in_tree():
+				scale.item_selected.emit(scale.selected)
+				await _wait(6)
+				await _shot("options_keep_prompt")
+				top.call("revert")
 	_key(KEY_ESCAPE)
 	await _wait()
 

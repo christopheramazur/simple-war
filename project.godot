@@ -46,6 +46,10 @@ window/stretch/aspect="expand"
 
 enabled=PackedStringArray("res://addons/custom_graph_editor/plugin.cfg", "res://addons/dialogic/plugin.cfg", "res://addons/guide/plugin.cfg", "res://addons/gut/plugin.cfg", "res://addons/simple_war_tools/plugin.cfg")
 
+[gui]
+
+timers/tooltip_delay_sec=0.0
+
 [input]
 
 dialogic_default_action={

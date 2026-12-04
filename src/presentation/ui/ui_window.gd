@@ -58,6 +58,10 @@ var _body_scroll: ScrollContainer
 var _body: VBoxContainer
 var _actions: HBoxContainer
 var _wanted_width: float = 0.0
+## The tallest the scrolling body may grow, in logical pixels (0: as tall as
+## the window allows). A tabbed dialog sets it so every tab is the same
+## height and a long tab scrolls instead of moving the tab bar (sw-nlv4.8).
+var body_max_height: float = 0.0
 
 
 ## The usual modal body: the screen shaded, a centred panel `width` wide,
@@ -116,6 +120,24 @@ func actions() -> HBoxContainer:
 	return _actions
 
 
+## Pins `c` above the scrolling body (a title or a tab bar that must not
+## scroll away; sw-nlv4.8). Call after `dialog`.
+func pin_above(c: Control) -> Control:
+	_body_scroll.get_parent().add_child(c)
+	_body_scroll.get_parent().move_child(c, _body_scroll.get_index())
+	c.minimum_size_changed.connect(_fit_dialog)
+	return c
+
+
+## Pins `c` between the scrolling body and the action buttons (a help line
+## or a prompt that must stay in view; sw-nlv4.8). Call after `dialog`.
+func pin_below(c: Control) -> Control:
+	_body_scroll.get_parent().add_child(c)
+	_body_scroll.get_parent().move_child(c, _actions.get_index())
+	c.minimum_size_changed.connect(_fit_dialog)
+	return c
+
+
 ## Changes the dialog's wanted width (it still narrows to the window).
 func set_dialog_width(width: float) -> void:
 	_wanted_width = width
@@ -145,4 +167,7 @@ func _fit_dialog() -> void:
 	_panel.custom_minimum_size.x = minf(_wanted_width, maxf(avail.x, 0.0))
 	var chrome := _panel.get_combined_minimum_size().y - _body_scroll.custom_minimum_size.y
 	var want := _body.get_combined_minimum_size().y
-	_body_scroll.custom_minimum_size.y = clampf(want, 0.0, maxf(avail.y - chrome, 48.0))
+	var cap := maxf(avail.y - chrome, 48.0)
+	if body_max_height > 0.0:
+		cap = minf(cap, body_max_height)
+	_body_scroll.custom_minimum_size.y = clampf(want, 0.0, cap)
