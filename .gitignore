@@ -55,3 +55,6 @@ tests/sim/test_battle_placed.gd.uid
 
 # Visual captures and golden sets (sw-tho3.13): generated per machine (U1 OQ5), never committed.
 data/visual/
+
+# forma (hx forma): installed from harness/tools/forma/package-lock.json
+harness/tools/forma/node_modules/

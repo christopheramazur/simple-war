@@ -3,7 +3,7 @@
 root = "D:/ai-art"
 # An outside Python with numpy and Pillow; ComfyUI's own environment has both.
 python = "D:/Users/chris/AppData/Local/Comfy-Desktop/ComfyUI-Installs/ComfyUI/ComfyUI/.venv/Scripts/python.exe"
-blender = "C:/Program Files/Blender Foundation/Blender 4.2/blender.exe"  # for hx art skin
+blender = "C:/Program Files/Blender Foundation/Blender 4.2/blender.exe"  # only for unit sprites (hx art skin, touchup); 3D models use hx forma
 
 [comfy]  # a separate server on its own port; the Comfy Desktop app is not touched
 python = "D:/Users/chris/AppData/Local/Comfy-Desktop/ComfyUI-Installs/ComfyUI/ComfyUI/.venv/Scripts/python.exe"

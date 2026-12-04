@@ -104,7 +104,9 @@ material.cull_mode = BaseMaterial3D.CULL_DISABLED  # Show both sides
 mesh_instance.material_override = material
 ```
 
-### Option 3: Full 3D Models (Blender/Asset Library)
+### Option 3: Full 3D Models (forma / Asset Library)
+
+In Simple War new models come from forma (`.agents/skills/forma/SKILL.md`, `hx forma`), exported as `.glb`.
 
 ```gdscript
 # Import .glb, .fbx models

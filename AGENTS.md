@@ -26,7 +26,8 @@ Canonical instructions for every agent client (Claude Code reads this via `CLAUD
 | `%APPDATA%/Godot/app_userdata/Simple War/saves/` | Saved games (`MatchDriver.save_game`; `autosave.sav` is rewritten every turn of a game started from the menu). |
 | `%APPDATA%/Godot/app_userdata/Simple War/matches/` | Match logs of games played in the war room (`log.md` per turn, `match.sav` replayable); read these to review a playtest. |
 | `harness/` | Agent harness: the `hx` CLI, telemetry ledger, benchmarks. See `harness/README.md`; decisions and reasons are in `harness/DESIGN.md`. |
-| `.agents/skills/` | Client-agnostic agent skills (e.g. `beads`). |
+| `.agents/skills/` | Client-agnostic agent skills (`beads`; `forma` for 3D models, mirrored in `.claude/skills/`). |
+| `harness/tools/forma/` | The pinned forma build (npm `forma-3d`) that `hx forma` runs; `node_modules` is not committed. |
 
 ## 4. Classify the request, then read only this
 `dist` = `GD-Agentic-Skills/godot-skill-distillation.md`. Skill names below are `GD-Agentic-Skills/skills/godot-<name>/`.
@@ -37,6 +38,7 @@ Canonical instructions for every agent client (Claude Code reads this via `CLAUD
 | Architecture rules / never-dos | `dist` §1, §10, §14 | Reading whole skill modules |
 | Build a system / feature | `dist` §12 → the one named module; GDD for the rules | Absolute `$`/`get_node` paths; UI holding state |
 | Author content (squads, units, attacks, campaigns, maps) | GDD `03 Data Model.md`, then `data/` | Data in the scene tree |
+| Model a prop or hard-surface object (3D mesh, `.glb`) | `.agents/skills/forma/SKILL.md` | Blender for modelling (it stays only for unit sprites, `hx art skin`) |
 | UI / combat window / tabs / minimap | GDD `08 UI and UX.md`, `dist` §4; check with the UI tour (GDD 08 §8.8) | Wiring buttons straight to gameplay; `STOP` on transparent containers |
 | Multiplayer / ranked | `dist` §6 + `multiplayer-networking`, `server-architecture` | Trusting the client; JSON on the wire |
 | Save / load | `dist` §7 + `save-load-systems` | Saving whole `Node`s; JSON for typed data |
@@ -96,6 +98,7 @@ Canonical instructions for every agent client (Claude Code reads this via `CLAUD
 | Run one scene or script headless | `harness/bin/hx godot run <scene.tscn \| script.gd> [--quit-after N] [-- args]` (errors plus the output tail; `--editor` loads editor plugins). Don't call the Godot exe directly |
 | UI tour (GDD 08 §8.8) | `harness/bin/hx ui tour [--variants 720,720@1.5,800] [--only menu,options] [--baseline DIR]` (PNGs plus a lint table per variant in `docs/design/ui-ux/shots/latest/<variant>/`; exit 1 on `outside`/`cut_text` at 720 or 800) |
 | UI mock to PNG | `harness/bin/hx godot mock res://src/presentation/mocks/<name>_mock.gd` (opens a window briefly; writes `Game Design Document/Mocks/<name>.png`) |
+| 3D models (props, sites, vehicles) | `harness/bin/hx forma eval --strict --critique --scene --out assets/models/<name>/<name>.glb --render assets/models/<name>/<name>.png assets/models/<name>/<name>.forma` (milliseconds; `hx forma spec` is the language reference; skill: `.agents/skills/forma/SKILL.md`) |
 | Local sprites (free, no cloud) | New designs from pose guides: `harness/bin/hx art concept --wireframe tank --append "desert tan"` (add `--dry-run` to see the settings only), then `hx art pick <concept> <design>`. Animated in eight directions (3D model painted locally, best quality): `harness/bin/hx art skin tank winter "white winter paint"` (10 to 12 minutes, background). Remove or unify a marking on one part: `hx art touchup <skin> helmet "plain green, no orange"`, then `--keep` (`--check` lists where sides disagree; fix the words first). Walks: `harness/bin/hx art walk rust` (15 to 25 minutes, so run it in the background; Bonsai is off meanwhile); `hx art new <name> "outfit"`, `hx art join <name> passA=1003` (use the numbers on `choices.png`), `hx art list` |
 | Harness runs (scenario × variant) | `harness/bin/hx sim run duel_crossroads --variant baseline --variant cautious --seeds 3` (results in `harness/data/sim.duckdb`; `hx sim report`) |
 | Pressure Lab sweep | `harness/bin/hx sim lab morale_drift` (labs in `data/sim/labs/`, tropes in `data/sim/tropes.json`) |

@@ -1,0 +1,8 @@
+{
+  "name": "simple-war-forma",
+  "private": true,
+  "description": "Pinned forma (wrong-nebula/forma, GPL-3.0-or-later) for modelling props as .glb; run through `hx forma`.",
+  "dependencies": {
+    "forma-3d": "0.4.5"
+  }
+}
