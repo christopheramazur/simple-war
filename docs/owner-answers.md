@@ -91,3 +91,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Make unknown billing visible instead of showing $0 in spend** (blocked, P3)
 
 > these should be set and good to go
+
+## 2026-12-04 22:15 AEST · sw-ryx · close
+**Make unknown billing visible instead of showing $0 in spend** (blocked, P3)
+
+> Owner-authorised agent (2026-12-04, standing authorisation to unblock needs-human beads): applied the 2026-12-02 values at top level of harness/config/providers.toml: bonsai=none, openrouter=card, mistral=card (unconfirmed, conservative; provider disabled). No budget changed. claude-pro/opencode-zen/antigravity stay unknown (outside this bead).
