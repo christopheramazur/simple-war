@@ -88,7 +88,7 @@ func test_the_squad_card_shows_strength_weapons_and_range() -> void:
 	w._on_battle_pressed(Vector2(sq["x"], sq["y"]) / float(Fixed.ONE), MOUSE_BUTTON_LEFT, false, false, false, false)
 	assert_eq(w.card_squad(), sq["id"])
 	await get_tree().process_frame
-	assert_true(w.layout.regions["battle"].visible)
+	assert_true(w.layout.frames.frame("squad").visible, "the squad panel shows the card")
 	assert_string_contains("\n".join(_texts(w._battle_box)), "Weapon range 40 m")
 	assert_eq(w._main.squad_at(Vector2(sq["x"], sq["y"]) / float(Fixed.ONE)), sq["id"])
 
@@ -400,10 +400,10 @@ func test_playback_blocker_leaves_the_battle_stage_open() -> void:
 	_play_a_moving_turn(w)
 	await get_tree().process_frame
 	var inv := w._blocker.get_global_transform().affine_inverse()
-	var side: Control = w.layout.regions["side"]
-	var stage: Control = w.layout.regions["stage"]
-	assert_true(w._blocker._has_point(inv * side.get_global_rect().get_center()), "the side panels stay blocked")
-	assert_false(w._blocker._has_point(inv * stage.get_global_rect().get_center()), "the battle stage is open")
+	var orders: Control = w.layout.frames.frame("orders")
+	orders.show()  # whatever it holds now, it is covered while the turn plays
+	assert_true(w._blocker._has_point(inv * orders.get_global_rect().get_center()), "the orders panel stays blocked")
+	assert_false(w._blocker._has_point(inv * w._main.get_global_rect().get_center()), "the battle view is open")
 
 
 ## Space and Esc still skip the playback to its end (sw-ll4.27.4).

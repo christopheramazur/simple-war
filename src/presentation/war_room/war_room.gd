@@ -95,6 +95,8 @@ var _end_button: Button
 var _status: Label
 ## The "Battles" heading: shown only when there are battles to list.
 var _battles_title: Control
+## The top bar: where and when, the game menu, End turn (GDD 08 §8.3).
+var _top_bar: Control
 var _commanders_title: Control
 ## Replay: the side watched before the all-seeing view (player 0).
 var _watched: int = 1
@@ -176,7 +178,6 @@ var ui: UiRoot
 var _blocker: PlaybackBlocker
 ## The side column's scrolling list (commanders, the commander panel, battles):
 ## open during overworld playback (sw-bafi.9).
-var _side_scroll: Control
 ## What the player knows about the hex under the cursor.
 var _hover_card: PanelContainer
 var _hover_win: UiWindow
@@ -369,6 +370,8 @@ func _build_ui() -> void:
 	_phase_banner.theme_type_variation = &"BannerPanel"
 	_phase_text = UiTheme.label("", "AccentLabel", true)
 	_phase_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Centred between the floating panels, as wide as a line needs (it wraps).
+	_phase_text.custom_minimum_size.x = 460
 	_phase_banner.add_child(_phase_text)
 	_phase_banner.hide()
 	panels["phase_banner"] = _phase_banner
@@ -403,6 +406,7 @@ func _build_ui() -> void:
 	bar_row.add_child(end)
 	_end_button = end
 	panels["top_bar"] = bar
+	_top_bar = bar
 	panels["replay_controls"] = null
 	if replay != null:
 		end.text = "Next turn (Space)"
@@ -453,6 +457,8 @@ func _build_ui() -> void:
 		panels["replay_controls"] = watch
 	layout = UiLayout.build(UiLayout.spec("war_room", panels.keys()), panels, self, use_settings)
 	var stage: Control = layout.regions.get("stage", self)
+	if layout.frames != null:
+		layout.frames.changed.connect(_sync_ui_context)  # regrouped: the blocker's regions change
 	# A dialogue sits bottom-centre over the map, above the hint line (GDD 08
 	# §8.3); windows (help, options) are later siblings and draw over it.
 	_dialogue_panel = DialoguePanel.new()
@@ -472,9 +478,6 @@ func _build_ui() -> void:
 	# orders mid-turn). Over a battle the stage is left to the view: a left
 	# click inspects the squad under it, the wheel zooms and middle-drag pans
 	# (sw-bafi.1). Space and Esc still skip.
-	_side_scroll = _commander_box
-	while _side_scroll != null and not _side_scroll is ScrollContainer:
-		_side_scroll = _side_scroll.get_parent() as Control
 	_blocker = PlaybackBlocker.new()
 	_blocker.layer = UiWindow.Layer.BLOCKER
 	_blocker.contexts = PackedStringArray(["playback"])
@@ -590,16 +593,18 @@ func _sync_ui_context() -> void:
 	# commanders, hexes and battles can be inspected: every planning control
 	# in them is disabled with the reason (sw-bafi.9). The footer stays covered.
 	if _blocker != null:
-		var open: Array[Control] = []
-		var stage: Control = layout.regions.get("stage")
-		if stage != null:
-			open.append(stage)
-		if contexts.focus == ViewContexts.OVERWORLD and _side_scroll != null:
-			open.append(_side_scroll)
-		var feed := _log_box.get_parent().get_parent() as Control  # the feed's scroll
-		if feed is ScrollContainer:
-			open.append(feed)
+		var open: Array[Control] = [_main, _top_bar]
+		var shut: Array[Control] = []
+		# The panels that only inspect stay open; Orders stays covered.
+		var inspect := ["events", "battles", "commanders", "selection"] if contexts.focus == ViewContexts.OVERWORLD else ["events", "battles", "squad"]
+		if layout.frames != null:
+			for f: UiFrame in layout.frames.frames:
+				if inspect.has(f.id()):
+					open.append(f)
+				else:
+					shut.append(f)
 		_blocker.uncovered = open
+		_blocker.covered = shut
 
 
 func _clear(parent: Node) -> void:
@@ -2136,7 +2141,19 @@ func _bind_keys() -> void:
 	keys.on(&"next_battle", func() -> void: _hotkey_free(func() -> void: contexts.cycle(1)))
 	keys.on(&"previous_battle", func() -> void: _hotkey_free(func() -> void: contexts.cycle(-1)))
 	keys.on(&"focus_controls", _focus_first_control)
-	keys.on(&"cancel", func() -> void: _key_command(_on_cancel_key))
+	keys.on(&"cancel", func() -> void:
+		if arranging_panels():
+			layout.frames.set_arranging(false)
+		else:
+			_key_command(_on_cancel_key))
+	var arrange: GUIDEAction = keys.actions[&"arrange_panels"]
+	arrange.just_triggered.connect(func() -> void:
+		var w := ui.top() if ui != null else null
+		if layout.frames != null and (w == null or not w.captures_keys):
+			layout.frames.hold_key_down())
+	arrange.completed.connect(func() -> void:
+		if layout.frames != null:
+			layout.frames.hold_key_up())
 	keys.on(&"follow", func() -> void: _key_command(contexts.follow))
 	keys.on(&"next_player", func() -> void: _key_command(_on_next_player_key))
 	keys.on(&"deselect_all", func() -> void: _key_command(contexts.deselect_all))
@@ -2152,8 +2169,21 @@ func _bind_keys() -> void:
 
 ## A window that keeps the keys (options, dialogs) keeps them from the war room.
 func _keys_free() -> bool:
+	if arranging_panels():
+		return false  # the view is paused while the panels are arranged
 	var w := ui.top() if ui != null else null
 	return w == null or not w.captures_keys
+
+
+## Whether the player is arranging the floating panels (GDD 08 §8.3a).
+func arranging_panels() -> bool:
+	return layout != null and layout.frames != null and layout.frames.arranging
+
+
+## Starts or ends arranging the panels (F10, or the game menu).
+func toggle_arranging() -> void:
+	if layout != null and layout.frames != null:
+		layout.frames.toggle_arranging()
 
 
 func _key_command(fn: Callable) -> void:

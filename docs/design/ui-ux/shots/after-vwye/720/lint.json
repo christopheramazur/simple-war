@@ -1,0 +1,241 @@
+{
+	"missed": [],
+	"scale": 1.0,
+	"shots": {
+		"01_skirmish_menu.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"02_war_room_start.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"03_war_room_commander_selected.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"04_war_room_arranging.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"05_war_room_turn_6.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"06_battle1_focused.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"07_battle1_squad_selected.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"08_battle1_all_selected.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"09_battle2_focused.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"10_battle2_squad_selected.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"11_battle2_all_selected.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"12_war_room_turn_16.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"13_results.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		}
+	},
+	"window": "(1280, 720)"
+}

@@ -42,6 +42,12 @@ const LAYER_KEYS: Array[String] = ["id", "anchor", "offsets", "grow"]
 
 ## Which layout file was used, for the record.
 var source: String = ""
+## The layout as loaded (its "frames" follow the player's arrangement).
+var data: Dictionary = {}
+## The floating panels over the stage (null when the layout has no "frames").
+var frames: UiFrames
+## Whether arranging the frames is saved to the player's layout file.
+var persist: bool = false
 ## Each region's Control by id.
 var regions: Dictionary = {}
 var _views: Dictionary = {}
@@ -56,6 +62,8 @@ static func spec(id: String, panel_ids: Array) -> Dictionary:
 			continue
 		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 		var errors := validate(data, panel_ids)
+		if errors.is_empty() and dir == user_dir:
+			errors = _missing_panels(data, id, panel_ids)
 		if errors.is_empty():
 			(data as Dictionary)["source"] = path
 			return data
@@ -75,6 +83,11 @@ static func validate(data: Variant, panel_ids: Array) -> PackedStringArray:
 		return out
 	var placed := {}
 	var region_ids := {}
+	for k: String in data:
+		if not ["id", "row", "frames", "source"].has(k):
+			out.append("unknown key '%s'" % k)
+	if (data as Dictionary).has("frames"):
+		out.append_array(UiFrames.validate(data["frames"], panel_ids, placed))
 	for r: Variant in data["row"]:
 		if not r is Dictionary:
 			out.append("a region must be an object")
@@ -130,6 +143,8 @@ static func validate(data: Variant, panel_ids: Array) -> PackedStringArray:
 static func build(data: Dictionary, panels: Dictionary, host: Control, use_settings: bool = false) -> UiLayout:
 	var lay := UiLayout.new()
 	lay.source = str(data.get("source", ""))
+	lay.data = data
+	lay.persist = use_settings
 	var row := HBoxContainer.new()
 	row.name = "Layout"
 	row.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -144,6 +159,8 @@ static func build(data: Dictionary, panels: Dictionary, host: Control, use_setti
 			lay._views[region] = PackedStringArray(reg["views"])
 		if reg["kind"] == "column" and bool(reg.get("collapse", false)):
 			lay._add_collapse(reg, region, row, host)
+	if data.get("frames") is Array:
+		lay._build_frames(panels, placed)
 	# What the layout leaves out stays hidden but alive, so the screen can
 	# still fill it.
 	var spare := Control.new()
@@ -160,6 +177,8 @@ static func build(data: Dictionary, panels: Dictionary, host: Control, use_setti
 ## folded column shows only its strip.
 func set_view(v: String) -> void:
 	_view = v
+	if frames != null:
+		frames.set_view(v)
 	for region: Control in _views:
 		_show_region(region)
 	for region: Control in _strips:
@@ -231,6 +250,89 @@ func _add_collapse(reg: Dictionary, region: Control, row: HBoxContainer, host: C
 		chosen[cid] = true
 		set_folded(cid, not on))
 	_show_region(region)
+
+
+## The shipped layout `id` (the Reset of arrange mode), or {}.
+static func shipped(id: String) -> Dictionary:
+	var path := "%s/%s.json" % [SHIPPED_DIR, id]
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	return d if d is Dictionary else {}
+
+
+## A player's layout that leaves out a panel the shipped one places (a
+## panel added since it was saved) is not used: the panel would be lost.
+static func _missing_panels(d: Dictionary, id: String, panel_ids: Array) -> PackedStringArray:
+	var ship := shipped(id)
+	var theirs := {}
+	var mine := {}
+	UiFrames.validate(d.get("frames", []), panel_ids, theirs)
+	for r: Variant in d.get("row", []):
+		_collect(r, theirs)
+	UiFrames.validate(ship.get("frames", []), panel_ids, mine)
+	for r: Variant in ship.get("row", []):
+		_collect(r, mine)
+	var out := PackedStringArray()
+	for pid: String in mine:
+		if not theirs.has(pid):
+			out.append("it has no place for panel '%s'" % pid)
+	return out
+
+
+static func _collect(r: Variant, into: Dictionary) -> void:
+	if not r is Dictionary:
+		return
+	for k: String in ["scroll", "footer", "feed"]:
+		for pid: Variant in (r as Dictionary).get(k, []):
+			into[str(pid)] = true
+	for layer: Variant in (r as Dictionary).get("layers", []):
+		into[str(layer.get("id", "") if layer is Dictionary else layer)] = true
+
+
+## Puts the frames over the stage region (or the host).
+func _build_frames(panels: Dictionary, placed: Dictionary) -> void:
+	var stage: Control = null
+	for reg: Dictionary in data.get("row", []):
+		if reg["kind"] == "stage":
+			stage = regions.get(str(reg["id"]))
+	if stage == null:
+		return
+	frames = UiFrames.new()
+	stage.add_child(frames)
+	var list: Array = data["frames"]
+	for fd: Variant in list:
+		for page: Dictionary in UiFrames.normal_pages(fd):
+			for pid: Variant in page.get("panels", []):
+				placed[str(pid)] = true
+	frames.load_frames(list, panels)
+	frames.changed.connect(save)
+	frames.reset_requested.connect(reset_frames)
+
+
+## Writes the player's arrangement to their layout file (if `persist`).
+func save() -> void:
+	if not persist or frames == null:
+		return
+	var out := data.duplicate(true)
+	out.erase("source")
+	out["frames"] = frames.to_data()
+	DirAccess.make_dir_recursive_absolute(user_dir)
+	var path := "%s/%s.json" % [user_dir, str(data.get("id", "layout"))]
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		push_warning("UiLayout: could not save %s" % path)
+		return
+	f.store_string(JSON.stringify(out, "	"))
+
+
+## Puts the frames back as shipped and forgets the player's arrangement.
+func reset_frames() -> void:
+	if frames == null:
+		return
+	var ship := shipped(str(data.get("id", "")))
+	frames.reset_to(ship.get("frames", []))
+	var path := "%s/%s.json" % [user_dir, str(data.get("id", "layout"))]
+	if persist and FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
 
 
 static func _node_name(reg: Dictionary) -> String:

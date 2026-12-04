@@ -60,8 +60,10 @@ func test_the_map_side_lists_and_top_bar_are_open_during_playback() -> void:
 	var inv := w._blocker.get_global_transform().affine_inverse()
 	var stage: Control = w.layout.regions["stage"]
 	assert_false(w._blocker._has_point(inv * stage.get_global_rect().get_center()), "the overworld stage is open")
-	assert_not_null(w._side_scroll, "the side column's list is found")
-	assert_false(w._blocker._has_point(inv * w._side_scroll.get_global_rect().get_center()), "the side lists are open")
+	for fid: String in ["battles", "selection", "events"]:
+		var f: Control = w.layout.frames.frame(fid)
+		f.show()
+		assert_false(w._blocker._has_point(inv * f.get_global_rect().get_center()), "the %s panel is open" % fid)
 	# End turn in the top bar skips the playback, as Space does.
 	assert_false(w._blocker._has_point(inv * w._end_button.get_global_rect().get_center()), "End turn (skip) is reachable")
 	assert_string_contains(w.hints(), "Available in Planning")

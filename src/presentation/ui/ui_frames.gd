@@ -1,0 +1,399 @@
+class_name UiFrames
+extends Control
+## The floating panels over a screen's view (GDD 08 §8.3a), built from a
+## layout's "frames" list (UiLayout). Each frame is pinned to the window
+## corner nearest it, at an offset, so it stays put when the window
+## resizes. In play the frames are locked; arrange mode (F10, or the game
+## menu) lets the player move, resize and group them, with an 8 px snap,
+## and every change is saved through `changed`.
+##
+## Frame spec keys: id, title + panels (one page) or pages [{title,
+## panels}] (tabs), views (the screen views it belongs to; none = all),
+## corner (top_left | top_right | bottom_left | bottom_right), at [x, y]
+## (offset in from that corner), size [width, max height], folded, page.
+
+## The arrangement changed (moved, resized, folded, grouped): save it.
+signal changed
+## Arrange mode started or ended.
+signal arranging_changed(on: bool)
+
+const CORNERS: Array[String] = ["top_left", "top_right", "bottom_left", "bottom_right"]
+const SNAP := 8.0
+## At most this many panels share a frame as tabs (GDD 08 §8.3a).
+const MAX_PAGES := 5
+const FRAME_KEYS: Array[String] = ["id", "title", "panels", "pages", "views", "corner", "at", "size", "folded", "page"]
+
+var arranging: bool = false
+## The frames in drawing order.
+var frames: Array[UiFrame] = []
+## The screen's panels (id -> Control), so frames can be rebuilt.
+var panels: Dictionary = {}
+
+var _specs: Array = []
+var _view: String = ""
+var _shade: ColorRect
+var _hint: PanelContainer
+var _layer: Control
+var _spare: Control
+var _hold_from: int = -1
+
+
+func _init() -> void:
+	name = "Frames"
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shade = ColorRect.new()
+	_shade.name = "ArrangeShade"
+	_shade.color = Color(0, 0, 0, 0.35)
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.mouse_filter = Control.MOUSE_FILTER_STOP  # the view is paused while arranging
+	_shade.hide()
+	add_child(_shade)
+	_layer = Control.new()
+	_layer.name = "Layer"
+	_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_layer)
+	_spare = Control.new()
+	_spare.name = "Spare"
+	_spare.hide()
+	add_child(_spare)
+	_hint = _make_hint()
+	_hint.hide()
+	add_child(_hint)
+	resized.connect(place_all)
+
+
+## What is wrong with a frames list for these panel ids ([] if nothing);
+## `placed` collects the panel ids it places.
+static func validate(list: Variant, panel_ids: Array, placed: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	if not list is Array:
+		out.append("frames must be a list")
+		return out
+	var ids := {}
+	for f: Variant in list:
+		if not f is Dictionary:
+			out.append("a frame must be an object")
+			continue
+		var fd: Dictionary = f
+		var fid := str(fd.get("id", ""))
+		if fid.is_empty() or ids.has(fid):
+			out.append("frame ids must be present and unique ('%s')" % fid)
+		ids[fid] = true
+		for k: String in fd:
+			if not FRAME_KEYS.has(k):
+				out.append("frame %s: unknown key '%s'" % [fid, k])
+		if fd.has("corner") and not CORNERS.has(str(fd["corner"])):
+			out.append("frame %s: corner is one of %s" % [fid, ", ".join(CORNERS)])
+		for k: String in ["at", "size"]:
+			if fd.has(k) and not (fd[k] is Array and (fd[k] as Array).size() == 2):
+				out.append("frame %s: %s is [x, y]" % [fid, k])
+		var pages := normal_pages(fd)
+		if pages.is_empty():
+			out.append("frame %s: needs panels or pages" % fid)
+		if pages.size() > MAX_PAGES:
+			out.append("frame %s: at most %d pages" % [fid, MAX_PAGES])
+		for page: Dictionary in pages:
+			for pid: Variant in page.get("panels", []):
+				var p := str(pid)
+				if not panel_ids.has(p):
+					out.append("frame %s: no panel '%s' on this screen" % [fid, p])
+				elif placed.has(p):
+					out.append("panel '%s' is placed twice" % p)
+				placed[p] = true
+	return out
+
+
+## A frame's pages, from "pages" or the one-page shorthand "title" + "panels".
+static func normal_pages(fd: Dictionary) -> Array:
+	if fd.get("pages") is Array:
+		return (fd["pages"] as Array).filter(func(p: Variant) -> bool: return p is Dictionary)
+	if fd.get("panels") is Array:
+		return [{"title": str(fd.get("title", "")), "panels": fd["panels"]}]
+	return []
+
+
+## Builds (or rebuilds) the frames from `list`, taking panels from
+## `screen_panels`; a panel no frame lists is left where it is.
+func load_frames(list: Array, screen_panels: Dictionary) -> void:
+	panels = screen_panels
+	for f: UiFrame in frames:
+		_release(f)
+	frames.clear()
+	_specs = []
+	for fd: Dictionary in list:
+		var spec := fd.duplicate(true)
+		spec["pages"] = normal_pages(spec)
+		spec.erase("title")
+		spec.erase("panels")
+		_specs.append(spec)
+		_add_frame(spec)
+	set_view(_view)
+
+
+## The arrangement as a frames list (what the layout file stores).
+func to_data() -> Array:
+	var out: Array = []
+	for f: UiFrame in frames:
+		out.append(f.spec.duplicate(true))
+	return out
+
+
+func frame(frame_id: String) -> UiFrame:
+	for f: UiFrame in frames:
+		if f.id() == frame_id:
+			return f
+	return null
+
+
+## The frame that holds panel `panel_id` (null if none).
+func frame_of(panel_id: String) -> UiFrame:
+	for f: UiFrame in frames:
+		for i: int in f.pages().size():
+			if f.page_panels(i).has(panel_id):
+				return f
+	return null
+
+
+## Shows the frames of view `v` ("overworld", "battle") that have something
+## to show (all of that view's frames while arranging).
+func set_view(v: String) -> void:
+	_view = v
+	for f: UiFrame in frames:
+		_show(f)
+
+
+## Starts or ends arrange mode.
+func set_arranging(on: bool) -> void:
+	if on == arranging:
+		return
+	arranging = on
+	_shade.visible = on
+	_hint.visible = on
+	if on:
+		move_child(_hint, -1)
+	for f: UiFrame in frames:
+		f.arranging = on
+		_show(f)
+	place_all()
+	arranging_changed.emit(on)
+
+
+func toggle_arranging() -> void:
+	set_arranging(not arranging)
+
+
+## The arrange key went down: a tap toggles arrange mode; a hold arranges
+## until it is let go (GDD 08 §8.3a).
+func hold_key_down() -> void:
+	if arranging:
+		set_arranging(false)
+		_hold_from = -1
+	else:
+		set_arranging(true)
+		_hold_from = Time.get_ticks_msec()
+
+
+func hold_key_up() -> void:
+	if _hold_from >= 0 and Time.get_ticks_msec() - _hold_from > 350:
+		set_arranging(false)
+	_hold_from = -1
+
+
+## Places every frame from its corner and offset, inside the window.
+func place_all() -> void:
+	for f: UiFrame in frames:
+		place(f)
+
+
+func place(f: UiFrame) -> void:
+	f.fit()
+	var room := size
+	var s := f.spec_size()
+	var w := minf(s.x, room.x)
+	var h := f.size.y
+	var at: Array = f.spec.get("at", [0, 0])
+	var corner := str(f.spec.get("corner", "top_left"))
+	var x := float(at[0])
+	var y := float(at[1])
+	var pos := Vector2.ZERO
+	pos.x = room.x - x - w if corner.ends_with("right") else x
+	# A bottom frame keeps its bottom edge where the player set it; a frame
+	# that fits its content shorter grows from there.
+	pos.y = room.y - y - h if corner.begins_with("bottom") else y
+	pos.x = clampf(pos.x, 0.0, maxf(room.x - w, 0.0))
+	pos.y = clampf(pos.y, 0.0, maxf(room.y - h, 0.0))
+	f.position = pos
+
+
+## Resets every frame to the shipped arrangement `list` (and saves).
+func reset_to(list: Array) -> void:
+	load_frames(list, panels)
+	changed.emit()
+
+
+# --- settling what the player did while arranging ---------------------------
+
+func _on_arranged(what: Dictionary, f: UiFrame) -> void:
+	var pointer: Vector2 = what.get("pointer", Vector2.ZERO)
+	match str(what.get("kind", "")):
+		"move":
+			var onto := _frame_head_at(pointer, f)
+			if onto != null and onto.pages().size() + f.pages().size() <= MAX_PAGES:
+				_group(f, onto)
+				return
+			_settle(f.spec, what["rect"])
+		"resize":
+			_settle(f.spec, what["rect"])
+		"tab":
+			_tab_out(f, int(what.get("page", -1)), pointer)
+			return
+	place(f)
+	changed.emit()
+
+
+## Sets a frame spec's corner and offset from a rect it was dropped at.
+func _settle(spec: Dictionary, rect: Rect2) -> void:
+	var r := Rect2(rect.position.snapped(Vector2(SNAP, SNAP)), rect.size.snapped(Vector2(SNAP, SNAP)))
+	r.size = r.size.max(UiFrame.MIN_SIZE).min(size)
+	r.position = r.position.clamp(Vector2.ZERO, (size - r.size).max(Vector2.ZERO))
+	var right := r.get_center().x > size.x / 2.0
+	var bottom := r.get_center().y > size.y / 2.0
+	spec["corner"] = "%s_%s" % ["bottom" if bottom else "top", "right" if right else "left"]
+	spec["at"] = [size.x - r.end.x if right else r.position.x, size.y - r.end.y if bottom else r.position.y]
+	spec["size"] = [r.size.x, r.size.y]
+
+
+## Moves all of `f`'s pages into `onto` as tabs.
+func _group(f: UiFrame, onto: UiFrame) -> void:
+	var pages: Array = onto.pages().duplicate(true)
+	pages.append_array(f.pages().duplicate(true))
+	onto.spec["pages"] = pages
+	onto.spec["page"] = pages.size() - 1
+	_specs.erase(f.spec)
+	_rebuild()
+
+
+## Drags page `i` out of `f`: onto another frame's title it joins that
+## frame; anywhere else it becomes a frame of its own there.
+func _tab_out(f: UiFrame, i: int, pointer: Vector2) -> void:
+	if i < 0 or i >= f.pages().size() or f.pages().size() < 2:
+		return
+	var page: Dictionary = (f.pages()[i] as Dictionary).duplicate(true)
+	var onto := _frame_head_at(pointer, f)
+	if onto == f:
+		return
+	if onto != null and onto.pages().size() >= MAX_PAGES:
+		onto = null
+	(f.spec["pages"] as Array).remove_at(i)
+	f.spec["page"] = clampi(int(f.spec.get("page", 0)), 0, (f.spec["pages"] as Array).size() - 1)
+	if onto != null:
+		(onto.spec["pages"] as Array).append(page)
+		onto.spec["page"] = (onto.spec["pages"] as Array).size() - 1
+	else:
+		var spec := {"id": _new_id(str(f.spec.get("id", "frame"))), "pages": [page], "views": f.spec.get("views", []).duplicate(),
+			"size": f.spec.get("size", [240, 300]).duplicate(), "folded": false}
+		var s := f.spec_size()
+		var local := pointer - get_global_rect().position - Vector2(16, 12)
+		_settle(spec, Rect2(local, s))
+		_specs.append(spec)
+	_rebuild()
+
+
+func _rebuild() -> void:
+	load_frames(_specs.duplicate(), panels)
+	changed.emit()
+
+
+func _new_id(base: String) -> String:
+	var n := 2
+	var ids := {}
+	for s: Dictionary in _specs:
+		ids[str(s.get("id", ""))] = true
+	while ids.has("%s_%d" % [base, n]):
+		n += 1
+	return "%s_%d" % [base, n]
+
+
+func _frame_head_at(pointer: Vector2, except: UiFrame) -> UiFrame:
+	for i: int in range(frames.size() - 1, -1, -1):
+		var o := frames[i]
+		if o != except and o.visible and o.head_rect().has_point(pointer):
+			return o
+	return null
+
+
+# --- building ------------------------------------------------------------------
+
+func _add_frame(spec: Dictionary) -> void:
+	var f := UiFrame.make(spec, panels)
+	f.arranging = arranging
+	f.arranged.connect(_on_arranged.bind(f))
+	f.changed.connect(func() -> void:
+		place(f)
+		changed.emit())
+	f.refit.connect(func() -> void:
+		_show(f)
+		place(f))
+	_layer.add_child(f)
+	frames.append(f)
+
+
+## Takes a frame's panels back out before it is freed, so they live on.
+func _release(f: UiFrame) -> void:
+	for i: int in f.pages().size():
+		for pid: Variant in f.page_panels(i):
+			var c: Control = panels.get(str(pid))
+			if c != null and is_instance_valid(c) and f.is_ancestor_of(c):
+				c.visibility_changed.disconnect(f.queue_refit)
+				c.minimum_size_changed.disconnect(f.queue_refit)
+				c.get_parent().remove_child(c)
+				_spare.add_child(c)
+	_layer.remove_child(f)
+	f.queue_free()
+
+
+func _show(f: UiFrame) -> void:
+	var views: Array = f.spec.get("views", [])
+	var in_view := views.is_empty() or views.has(_view)
+	f.visible = in_view and f.has_panels() and (arranging or f.has_content())
+	if f.visible:
+		place(f)
+
+
+func _make_hint() -> PanelContainer:
+	var bar := PanelContainer.new()
+	bar.name = "ArrangeHint"
+	bar.theme_type_variation = &"TopBarPanel"
+	bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bar.offset_top = 52
+	var row := HBoxContainer.new()
+	row.theme_type_variation = &"MenuGap"
+	bar.add_child(row)
+	var say := UiTheme.label("Arranging panels: drag to move, the corner to resize, onto a title to group. A tab dragged out stands alone.", "SmallLabel", true)
+	say.custom_minimum_size.x = 360
+	say.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(say)
+	var reset := Button.new()
+	reset.name = "ResetPanels"
+	reset.text = "Reset"
+	reset.tooltip_text = "Put every panel back where the game first had it"
+	reset.focus_mode = Control.FOCUS_NONE
+	reset.custom_minimum_size = Vector2(72, 32)
+	reset.pressed.connect(func() -> void: reset_requested.emit())
+	row.add_child(reset)
+	var done := Button.new()
+	done.name = "DoneArranging"
+	done.text = "Done (F10)"
+	done.theme_type_variation = &"PrimaryButton"
+	done.focus_mode = Control.FOCUS_NONE
+	done.custom_minimum_size = Vector2(96, 32)
+	done.pressed.connect(set_arranging.bind(false))
+	row.add_child(done)
+	return bar
+
+
+## The Reset button: the layout puts the shipped frames back (reset_to).
+signal reset_requested

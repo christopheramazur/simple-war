@@ -40,6 +40,7 @@
 		"BattleColumnPanel": {"bg": "panel", "margin": 10},
 		"SideColumnPanel": {"bg": "panel", "margin": [10, 10, 10, 8]},
 		"TopBarPanel": {"bg": "panel", "alpha": 0.94, "margin": [10, 4, 6, 4]},
+		"FramePanel": {"bg": "panel", "alpha": 0.94, "border": "line", "border_width": 1, "margin": [8, 4, 6, 8], "radius": 4},
 		"DialoguePanel": {"bg": "panel", "border": "accent", "border_width": 1, "margin": 16, "radius": 6},
 		"TooltipCardPanel": {"bg": "panel", "border": "line", "border_width": 1, "margin": 10, "radius": 4},
 		"HoverCardPanel": {"bg": "background", "alpha": 0.94, "border": "field_border", "border_width": 1, "margin": 10, "radius": 4},

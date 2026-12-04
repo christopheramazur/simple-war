@@ -30,6 +30,9 @@ static func war_room() -> GuideKeys:
 	# The comparison menu (sw-bafi.8): the selected (or inspected) squad against
 	# the one under the cursor, else the nearest squad of the other side.
 	g.bind(&"compare_squads", "Compare squads (relation menu)", [GuideKeys.key(KEY_C, false, false, true), GuideKeys.pad(JOY_BUTTON_PADDLE2)])
+	# Floating panels (GDD 08 §8.3a): tap to arrange, tap again to finish, or
+	# hold to arrange until let go.
+	g.bind(&"arrange_panels", "Arrange the panels (tap, or hold)", [GuideKeys.key(KEY_F10, false, false, true)], GuideKeys.DOWN)
 	return g
 
 

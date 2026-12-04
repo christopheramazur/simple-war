@@ -52,6 +52,9 @@ func _initialize() -> void:
 	cfg.set_value(GameSettings.SECTION, "max_fps", 60)
 	cfg.save(SETTINGS)
 	GameSettings.path = SETTINGS
+	# The shipped panel arrangement, never the owner's (and none saved over it).
+	UiLayout.user_dir = "user://ui_tour_layouts"
+	DirAccess.remove_absolute(UiLayout.user_dir + "/war_room.json")
 	DisplayServer.window_set_size(size)
 	_run.call_deferred()
 
@@ -253,6 +256,12 @@ func _skirmish_tour() -> void:
 		w.contexts.select_commander(own)
 		await _wait(10)
 		await _shot("war_room_commander_selected")
+		# Arrange mode (GDD 08 §8.3a): the panels outlined over a paused view.
+		w.toggle_arranging()
+		await _wait(5)
+		await _shot("war_room_arranging")
+		w.toggle_arranging()
+		await _wait(2)
 	# The AI plays the human's side too, so battles come without clicking.
 	w.driver.seat_everyone("profile_utility", 1)
 	var shot_battle := 0

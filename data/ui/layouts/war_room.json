@@ -2,44 +2,26 @@
 	"id": "war_room",
 	"row": [
 		{
-			"id": "battle",
-			"kind": "column",
-			"style": "BattleColumnPanel",
-			"width": 290,
-			"views": ["battle"],
-			"scroll": ["battle_panel"],
-			"collapse": true,
-			"collapse_title": "squad card",
-			"collapse_below": 1300
-		},
-		{
 			"id": "stage",
 			"kind": "stage",
 			"layers": [
-				{"id": "map", "anchor": "full_rect", "offsets": [0, 44, 0, -44]},
+				{"id": "map", "anchor": "full_rect", "offsets": [0, 44, 0, 0]},
 				{"id": "top_bar", "anchor": "top_wide"},
 				{"id": "pips", "anchor": "full_rect"},
 				"radial",
 				{"id": "hud", "anchor": "bottom_wide", "offsets": [8, 0, -8, -4], "grow": "up"},
 				{"id": "outcome_banner", "anchor": "center_top", "offsets": [0, 16, 0, 0]},
-				{"id": "phase_banner", "anchor": "top_wide", "offsets": [60, 56, -60, 0]}
+				{"id": "phase_banner", "anchor": "center_top", "offsets": [0, 56, 0, 0]}
 			]
-		},
-		{
-			"id": "side",
-			"kind": "column",
-			"style": "SideColumnPanel",
-			"gap": "ListGap",
-			"width": 250,
-			"min_width": 220,
-			"max_width": 640,
-			"width_setting": "side_width",
-			"grip": true,
-			"scroll": ["battles_title", "battles", "commanders_title", "commanders", "commander", "orders", "reactions"],
-			"footer": ["replay_controls"],
-			"feed": ["alerts", "events"],
-			"feed_title": "Events",
-			"feed_height": 170
 		}
+	],
+	"frames": [
+		{"id": "commanders", "title": "Commanders", "panels": ["commanders"], "views": ["overworld"], "corner": "top_left", "at": [8, 52], "size": [232, 200]},
+		{"id": "squad", "title": "Squad", "panels": ["battle_panel"], "views": ["battle"], "corner": "top_left", "at": [8, 52], "size": [296, 440]},
+		{"id": "events", "title": "Events", "panels": ["alerts", "events"], "corner": "bottom_left", "at": [8, 36], "size": [300, 176]},
+		{"id": "battles", "title": "Battles", "panels": ["battles"], "corner": "top_right", "at": [8, 52], "size": [252, 200]},
+		{"id": "selection", "title": "Selection", "panels": ["commander"], "views": ["overworld"], "corner": "top_right", "at": [8, 264], "size": [280, 264]},
+		{"id": "orders", "title": "Orders", "panels": ["orders", "reactions"], "corner": "bottom_right", "at": [8, 36], "size": [280, 152]},
+		{"id": "replay", "title": "Replay", "panels": ["replay_controls"], "corner": "bottom_right", "at": [8, 36], "size": [440, 64]}
 	]
 }

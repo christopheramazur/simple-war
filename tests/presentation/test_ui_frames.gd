@@ -1,0 +1,211 @@
+extends GutTest
+## Floating panels (sw-vwye.1, GDD 08 §8.3a): frames pinned to a corner,
+## locked in play, moved, resized and grouped only while arranging, and the
+## arrangement saved and reset.
+
+const USER_DIR := "user://test_ui_frames"
+
+
+func before_each() -> void:
+	UiLayout.user_dir = USER_DIR
+	DirAccess.make_dir_recursive_absolute(USER_DIR)
+	DirAccess.remove_absolute(USER_DIR + "/frames_test.json")
+
+
+func after_all() -> void:
+	DirAccess.remove_absolute(USER_DIR + "/frames_test.json")
+	DirAccess.remove_absolute(USER_DIR)
+	UiLayout.user_dir = "user://ui_layouts"
+
+
+func _panel(lines: int) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	for i: int in lines:
+		var l := Label.new()
+		l.text = "line %d" % i
+		box.add_child(l)
+	return box
+
+
+func _host(list: Array, panels: Dictionary) -> UiFrames:
+	var root := Control.new()
+	root.size = Vector2(1280, 720)
+	add_child_autofree(root)
+	var f := UiFrames.new()
+	root.add_child(f)
+	f.load_frames(list, panels)
+	return f
+
+
+func _two() -> Array:
+	return [
+		{"id": "a", "title": "Alpha", "panels": ["p1"], "corner": "top_left", "at": [8, 52], "size": [240, 400]},
+		{"id": "b", "title": "Beta", "panels": ["p2"], "corner": "bottom_right", "at": [8, 8], "size": [260, 300]},
+	]
+
+
+func test_frames_sit_at_their_corner_and_fit_their_content() -> void:
+	var f := _host(_two(), {"p1": _panel(2), "p2": _panel(3)})
+	await wait_process_frames(2)
+	var a := f.frame("a")
+	var b := f.frame("b")
+	assert_eq(a.position, Vector2(8, 52), "top-left corner plus offset")
+	assert_almost_eq(b.position.x + b.size.x, 1280.0 - 8.0, 0.5, "the right edge stays 8 px in")
+	assert_almost_eq(b.position.y + b.size.y, 720.0 - 8.0, 0.5, "the bottom edge stays 8 px up")
+	assert_lt(a.size.y, 400.0, "a short panel makes a short frame (it fits its content)")
+	assert_eq(a.size.x, 240.0)
+
+
+func test_a_frame_follows_its_corner_when_the_window_resizes() -> void:
+	var f := _host(_two(), {"p1": _panel(2), "p2": _panel(3)})
+	await wait_process_frames(2)
+	(f.get_parent() as Control).size = Vector2(1000, 600)
+	await wait_process_frames(1)
+	var b := f.frame("b")
+	assert_almost_eq(b.position.x + b.size.x, 1000.0 - 8.0, 0.5)
+	assert_almost_eq(b.position.y + b.size.y, 600.0 - 8.0, 0.5)
+
+
+func test_an_empty_frame_hides_until_arranging() -> void:
+	var empty := VBoxContainer.new()
+	var f := _host(_two(), {"p1": empty, "p2": _panel(1)})
+	await wait_process_frames(2)
+	assert_false(f.frame("a").visible, "nothing to show: no empty box over the view")
+	f.set_arranging(true)
+	assert_true(f.frame("a").visible, "arranging shows it, so it can be placed")
+	f.set_arranging(false)
+	empty.add_child(Label.new())
+	(empty.get_child(0) as Label).text = "now"
+	await wait_process_frames(2)
+	assert_true(f.frame("a").visible, "content brings it back")
+
+
+func test_in_play_the_title_only_folds() -> void:
+	var f := _host(_two(), {"p1": _panel(4), "p2": _panel(1)})
+	await wait_process_frames(2)
+	var a := f.frame("a")
+	var tall := a.size.y
+	var before := a.position
+	a._on_head_input(_click(true))
+	await wait_process_frames(1)
+	assert_true(a.is_folded())
+	assert_lt(a.size.y, tall, "folded to its title row")
+	assert_eq(a.position, before, "a click never moves a pinned frame")
+	assert_false(f.find_child("Cover", true, false).visible, "no arrange cover in play")
+
+
+func test_arranging_moves_and_snaps_to_the_nearest_corner() -> void:
+	var f := _host(_two(), {"p1": _panel(2), "p2": _panel(1)})
+	await wait_process_frames(2)
+	f.set_arranging(true)
+	var a := f.frame("a")
+	# Dropped near the bottom-right: it pins there, snapped to 8 px.
+	f._on_arranged({"kind": "move", "rect": Rect2(Vector2(1003, 403), Vector2(240, 300)), "pointer": Vector2(-1, -1)}, a)
+	assert_eq(str(a.spec["corner"]), "bottom_right")
+	assert_eq(a.spec["at"], [1280.0 - (1000.0 + 240.0), 720.0 - (400.0 + 304.0)])
+	assert_eq(a.spec["size"], [240.0, 304.0])
+
+
+func test_arranging_resizes_within_limits() -> void:
+	var f := _host(_two(), {"p1": _panel(2), "p2": _panel(1)})
+	await wait_process_frames(2)
+	f.set_arranging(true)
+	var a := f.frame("a")
+	f._on_arranged({"kind": "resize", "rect": Rect2(Vector2(8, 52), Vector2(40, 20)), "pointer": Vector2(-1, -1)}, a)
+	assert_eq(a.spec_size(), UiFrame.MIN_SIZE, "never smaller than the least useful size")
+	assert_lt(a.size.y, 80.0, "arranging shows the whole (small) box")
+
+
+func test_dropping_a_frame_on_a_title_groups_them_as_tabs_and_dragging_a_tab_out_parts_them() -> void:
+	var p1 := _panel(2)
+	var p2 := _panel(1)
+	var f := _host(_two(), {"p1": p1, "p2": p2})
+	await wait_process_frames(2)
+	f.set_arranging(true)
+	await wait_process_frames(1)
+	var b := f.frame("b")
+	var onto := b.head_rect().get_center()
+	f._on_arranged({"kind": "move", "rect": Rect2(), "pointer": onto}, f.frame("a"))
+	await wait_process_frames(1)
+	assert_eq(f.frames.size(), 1, "one frame now")
+	var g := f.frame("b")
+	assert_eq(g.pages().size(), 2)
+	assert_true(g.is_ancestor_of(p1) and g.is_ancestor_of(p2), "both panels live in it")
+	assert_not_null(g.find_child("Tab1", true, false), "a tab per page")
+	f._on_arranged({"kind": "tab", "page": 1, "pointer": Vector2(300, 300)}, g)
+	await wait_process_frames(1)
+	assert_eq(f.frames.size(), 2, "the tab stands alone again")
+	assert_true(f.frame_of("p1") != f.frame_of("p2"))
+	assert_true(is_instance_valid(p1) and p1.is_inside_tree(), "panels outlive the frames that held them")
+
+
+func test_tabs_show_one_page_at_a_time() -> void:
+	var p1 := _panel(1)
+	var p2 := _panel(1)
+	var list := [{"id": "g", "pages": [{"title": "One", "panels": ["p1"]}, {"title": "Two", "panels": ["p2"]}], "size": [240, 300]}]
+	var f := _host(list, {"p1": p1, "p2": p2})
+	await wait_process_frames(2)
+	var g := f.frame("g")
+	assert_true(p1.is_visible_in_tree())
+	assert_false(p2.is_visible_in_tree())
+	g.set_page(1)
+	assert_false(p1.is_visible_in_tree())
+	assert_true(p2.is_visible_in_tree())
+
+
+func test_views_pick_which_frames_show() -> void:
+	var list := _two()
+	list[1]["views"] = ["battle"]
+	var f := _host(list, {"p1": _panel(1), "p2": _panel(1)})
+	f.set_view("overworld")
+	assert_true(f.frame("a").visible)
+	assert_false(f.frame("b").visible, "a battle frame waits for a battle")
+	f.set_view("battle")
+	assert_true(f.frame("b").visible)
+
+
+func test_the_arrange_key_taps_on_and_off_or_holds() -> void:
+	var f := _host(_two(), {"p1": _panel(1), "p2": _panel(1)})
+	f.hold_key_down()
+	f.hold_key_up()
+	assert_true(f.arranging, "a tap stays in arrange mode")
+	f.hold_key_down()
+	assert_false(f.arranging, "a second tap ends it")
+	f.hold_key_up()
+	f.hold_key_down()
+	f._hold_from -= 1000  # held a second
+	f.hold_key_up()
+	assert_false(f.arranging, "a hold ends with the key")
+
+
+func test_validate_names_what_is_wrong() -> void:
+	var placed := {}
+	var errs := UiFrames.validate([{"id": "a", "panels": ["nope"], "corner": "middle", "at": [1], "colour": 3}], ["p1"], placed)
+	var all := " | ".join(errs)
+	assert_string_contains(all, "no panel 'nope'")
+	assert_string_contains(all, "corner is one of")
+	assert_string_contains(all, "at is [x, y]")
+	assert_string_contains(all, "unknown key 'colour'")
+	assert_true(UiFrames.validate(_two(), ["p1", "p2"], {}).is_empty())
+
+
+func test_a_layout_saves_the_arrangement_and_resets_it() -> void:
+	var data := {"id": "frames_test", "row": [{"id": "stage", "kind": "stage", "layers": []}], "frames": _two()}
+	var host := Control.new()
+	host.size = Vector2(1280, 720)
+	add_child_autofree(host)
+	var lay := UiLayout.build(data, {"p1": _panel(1), "p2": _panel(1)}, host, true)
+	await wait_process_frames(2)
+	lay.frames.frame("a").set_folded(true)
+	var path := USER_DIR + "/frames_test.json"
+	assert_true(FileAccess.file_exists(path), "a fold is saved")
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	assert_true(bool((saved["frames"] as Array)[0]["folded"]))
+	assert_false(saved.has("source"))
+
+
+func _click(pressed: bool) -> InputEventMouseButton:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = pressed
+	return e
