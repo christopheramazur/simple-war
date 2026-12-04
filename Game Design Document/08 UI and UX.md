@@ -25,13 +25,13 @@ Every datum on a screen belongs to one tier. Mixing tiers is what overfills scre
 ## 8.2 Layout and scaling
 - **Base resolution 1280×720** (Steam Deck 1280×800 is the design target). Stretch `canvas_items`, aspect `expand` (already the project settings). `Window.min_size` is the base size.
 - **Every screen fits 1280×720 at 100% UI scale with no horizontal scrolling and nothing clipped.** Vertical scrolling is allowed inside a bounded region (a list, a feed, a card body), never for the screen as a whole.
-- **UI scale** (`content_scale_factor`) may not shrink the logical viewport below about 960×540 (our call). Choices that would are greyed out with the reason. 150% at 720p is the largest supported combination; 200% needs a window of at least 1920×1080.
+- **UI scale** (`content_scale_factor`) may not shrink the logical viewport below 853×480 (our call: that is 150% at 1280×720, the largest supported combination). Choices that would are greyed out with the reason. 200% needs a window of at least 1920×1080.
 - **Text:** 12 px is the smallest size at the 1280×720 base (Valve's recommended size at 1280×800; its hard floor is 9 px). Body text 14 px, headings 16 px and up. Measured as rendered height, not the font-size number.
 - **Hit targets:** at least 24 px on a side for mouse (WCAG 2.2); buttons 36 px tall, list rows 32 px, icon buttons a 32 px hit area even if the art is 16 px (our call). Touch-first screens 44 px.
 - **Contrast:** 4.5:1 for normal text, 3:1 for large and disabled text, 7:1 in the high-contrast theme. Text drawn over the map or battle view has a solid or semi-opaque backing.
 - **Lines** of prose at most about 80 characters. Left-aligned, sentence case.
 - **Menus and dialogs** are centred columns 440–640 px wide at base (our call). A dialog's body scrolls inside a bounded region; its action buttons (Back, Apply, Close, Start) are **pinned outside the scroll** and always visible.
-- **Side panels** have a fixed width (300–380 px at base; `side_width` setting) and scroll inside. They never resize with their content and never scroll horizontally: long text wraps or ends in an ellipsis with the full text in a tooltip.
+- **Side panels** have a fixed width (300–380 px at base; `side_width` setting) and scroll inside. A secondary column (the squad card in battle) folds to a strip, folded by default on narrow windows, so the view keeps the width. They never resize with their content and never scroll horizontally: long text wraps or ends in an ellipsis with the full text in a tooltip.
 - **On wide screens**, extra width goes to the map or battle view; menus and dialogs stay centred at their maximum width; HUD clusters anchor to the window edges.
 - **Godot:** containers, size flags and `custom_minimum_size` decide layout; code never sets `size` or `position` on a container's child. Autowrapped labels always have a width. `clip_text` is replaced by `OVERRUN_TRIM_ELLIPSIS` plus a tooltip. One `ScrollContainer` per panel.
 

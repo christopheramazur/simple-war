@@ -581,8 +581,9 @@ func _sync_ui_context() -> void:
 	# The side panel shows the context's content only (GDD 08 §8.3): in a
 	# battle, the overworld's commanders and their orders step aside.
 	var on_map := view == &"overworld"
-	for c: Control in [_commanders_title, _cmds, _commander_box]:
+	for c: Control in [_cmds, _commander_box]:
 		c.visible = on_map
+	_commanders_title.visible = on_map and _cmds.get_child_count() > 0
 	ui.context = &"playback" if not _play.is_empty() else view
 	# A battle's stage stays open during playback (inspect, zoom, pan;
 	# sw-bafi.1). On the overworld the side panels' lists open too, so the
@@ -1343,6 +1344,8 @@ func _refresh_commanders() -> void:
 		b.text = "Commander %d%s" % [cmd["id"] & 0xffff, "" if tags.is_empty() else " (%s)" % ", ".join(tags)]
 		b.pressed.connect(contexts.select_commander.bind(cmd["id"]))
 		_cmds.add_child(b)
+	# No heading over an empty list (GDD 08 §8.5).
+	_commanders_title.visible = contexts.focus == ViewContexts.OVERWORLD and _cmds.get_child_count() > 0
 
 
 # --- input ---------------------------------------------------------------------
