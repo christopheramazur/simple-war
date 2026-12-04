@@ -2426,19 +2426,22 @@ func _refresh_log() -> void:
 				l.theme_type_variation = &""
 				_log_box.add_child(l)
 	var outcome: Dictionary = _obs().get("outcome", {})
-	_banner.visible = not outcome.is_empty()
-	if _banner.visible:
+	# The banner says the result once the results screen is closed, never
+	# behind it (sw-nlv4.15, R2).
+	_banner.visible = not outcome.is_empty() and not (is_instance_valid(results) and results.is_inside_tree() and not results.is_queued_for_deletion())
+	if not outcome.is_empty():
 		var won: bool = outcome["outcome"] == "won"
 		if outcome.has("winner"):  # a built-in win condition names its winner
 			won = int(outcome["winner"]) == player
 		var head := "✔ Mission won — " if won else ("✖ Mission lost — " if outcome["outcome"] != "drew" else "Draw — ")
 		if not ai.is_empty():
 			head = "✔ Victory — " if won else ("✖ Defeat — " if outcome["outcome"] != "drew" else "Draw — ")
-		_banner_text.text = head + _say(String(outcome["key"]), String(outcome["text"]))
+		var reason := ResultsScreen.reason_for(outcome, player, _say(String(outcome["key"]), String(outcome["text"])))
+		_banner_text.text = head + reason
 		_banner_text.theme_type_variation = &"HeadingGoodLabel" if won else &"HeadingBadLabel"
 		if not _results_shown and _play.is_empty():
 			_results_shown = true
-			_open_results("won" if won else ("drew" if outcome["outcome"] == "drew" else "lost"), _say(String(outcome["key"]), String(outcome["text"])))
+			_open_results("won" if won else ("drew" if outcome["outcome"] == "drew" else "lost"), reason)
 
 
 ## The results screen, once, when the match ends.
@@ -2450,6 +2453,8 @@ func _open_results(result: String, reason: String) -> void:
 		"note": "" if match_log == null else "Match log: " + match_log.os_path()})
 	results.main_menu.connect(func() -> void: get_tree().change_scene_to_file.call_deferred(menu_scene))
 	results.play_again.connect(play_again)
+	results.closed.connect(_queue_refresh)  # the banner comes back once it closes
+	_banner.hide()
 
 
 ## A new game on the same map, seed and opponent, in place of this one.

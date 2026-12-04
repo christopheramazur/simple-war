@@ -49,6 +49,9 @@ func test_a_skirmish_ends_with_a_banner() -> void:
 	var w := _skirmish()
 	w.driver.session.state.outcome = {"outcome": "lost", "winner": 2, "key": "", "text": "Player 2 wins.", "turn": 5}
 	w._refresh()
+	assert_false(w._banner.visible, "hidden behind the results screen (sw-nlv4.15)")
+	w.results.close()
+	w._refresh()
 	assert_true(w._banner.visible)
 	assert_string_contains(w._banner_text.text, "Defeat")
 	var turns := w.driver.session.turns_resolved()
