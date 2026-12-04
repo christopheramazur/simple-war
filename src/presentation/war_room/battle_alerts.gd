@@ -9,11 +9,16 @@ extends VBoxContainer
 ## (GameSettings `alert_seconds`; 0 = until dismissed) runs out.
 
 const KEEP: int = 12
+## One type size for every entry (GDD 08 §8.3): severity is the symbol and
+## word first, then the tone; a seen entry goes dim.
 const KINDS: Dictionary = {
-	"start": {"mark": "⚔ BATTLE START", "style": "AccentLabel"},
-	"end": {"mark": "■ BATTLE END", "style": "DimLabel"},
-	"alert": {"mark": "⚠ ALERT", "style": "HeadingBadLabel"},
+	"start": {"mark": "⚔ Battle start", "style": "SmallAccentLabel"},
+	"end": {"mark": "■ Battle end", "style": "SmallLabel"},
+	"alert": {"mark": "⚠ Losses", "style": "SmallBadLabel"},
 }
+
+## The player clicked an alert: go to its battle.
+signal jump(eid: int)
 
 ## {"kind", "text", "eid", "turn", "age" (seconds), "new"}, oldest first.
 var entries: Array[Dictionary] = []
@@ -101,4 +106,13 @@ func _rebuild() -> void:
 		var l := UiTheme.label("%s%s · T%d · %s" % ["NEW  " if e["new"] else "", k["mark"], int(e["turn"]), e["text"]],
 			k["style"] if e["new"] else "SmallDimLabel", true)
 		l.name = "Alert%d" % i
+		var eid := int(e["eid"])
+		if eid >= 0:
+			l.mouse_filter = Control.MOUSE_FILTER_STOP
+			l.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			l.tooltip_text = "%sClick to go to this battle" % ("New since you last looked. " if e["new"] else "")
+			l.gui_input.connect(func(ev: InputEvent) -> void:
+				var mb := ev as InputEventMouseButton
+				if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+					jump.emit(eid))
 		add_child(l)

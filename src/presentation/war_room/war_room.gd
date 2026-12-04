@@ -352,6 +352,9 @@ func _build_ui() -> void:
 	_log_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panels["events"] = _log_box
 	_alerts = BattleAlerts.new()
+	_alerts.jump.connect(func(eid: int) -> void:
+		if contexts.battles().has(eid):
+			contexts.focus_battle(eid))
 	_alerts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panels["alerts"] = _alerts
 	_banner = PanelContainer.new()
@@ -2454,6 +2457,25 @@ func _battle_feed() -> void:
 				messages.append("T%d · %s" % [_log_turn, line])
 
 
+## How many lines the event feed shows (after grouping repeats).
+const FEED_KEEP: int = 14
+
+
+## The feed's lines newest first as [text, count]: repeats of one line next
+## to each other (the same turn's "produced a Civilian Group", one per unit)
+## become one entry with their count. At most `keep` entries.
+static func feed_groups(lines: PackedStringArray, keep: int) -> Array:
+	var out: Array = []
+	for i in range(lines.size() - 1, -1, -1):
+		if not out.is_empty() and out[-1][0] == lines[i]:
+			out[-1][1] += 1
+			continue
+		if out.size() >= keep:
+			break
+		out.append([lines[i], 1])
+	return out
+
+
 ## Battle start/end and losses go to the persistent alert panel (sw-9un).
 func _alert_from(e: Dictionary, d: Dictionary, line: String) -> void:
 	var kind := ""
@@ -2497,9 +2519,11 @@ func _refresh_log() -> void:
 		if messages.is_empty():
 			_log_box.add_child(UiTheme.label("Nothing has happened yet. Events of each turn appear here, newest first.", "SmallDimLabel", true))
 		else:
-			for i in range(messages.size() - 1, maxi(messages.size() - 14, 0) - 1, -1):
-				var l := _title(messages[i])
-				l.theme_type_variation = &""
+			# Newest first; a line repeated in one turn reads once with a
+			# count (GDD 08 §8.3), and every line has one type size.
+			for g: Array in feed_groups(messages, FEED_KEEP):
+				var l := _title(String(g[0]) if int(g[1]) == 1 else "%s  ×%d" % [g[0], g[1]])
+				l.theme_type_variation = &"SmallLabel"
 				_log_box.add_child(l)
 	var outcome: Dictionary = _obs().get("outcome", {})
 	# The banner says the result once the results screen is closed, never

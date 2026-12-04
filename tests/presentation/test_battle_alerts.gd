@@ -53,7 +53,7 @@ func test_alerts_say_their_kind_in_words() -> void:
 	p.add("alert", "Lost.", 1, 2, false)
 	var found := false
 	for c in p.get_children():
-		if c is Label and "ALERT" in (c as Label).text and "NEW" in (c as Label).text:
+		if c is Label and "Losses" in (c as Label).text and "NEW" in (c as Label).text:
 			found = true
 	assert_true(found)
 
@@ -64,3 +64,31 @@ func test_the_duration_setting_survives_a_restart() -> void:
 	GameSettings._loaded_from = ""  # a fresh start reads the file again
 	assert_eq(float(GameSettings.value("alert_seconds")), 60.0)
 	assert_true(GameSettings.ALERT_SECONDS.max() >= 60.0, "at least 10x the default")
+
+
+## GDD 08 §8.3: one type size for every entry; a click goes to the battle.
+func test_entries_share_one_size_and_jump_to_their_battle() -> void:
+	var p := _panel()
+	p.add("alert", "Lost.", 7, 2, false)
+	p.add("start", "Begins.", 8, 2, true)
+	var styles := {}
+	var target: Label
+	for c in p.get_children():
+		if c is Label:
+			styles[String((c as Label).theme_type_variation).left(5)] = true
+			if "Lost." in (c as Label).text:
+				target = c
+	assert_eq(styles.keys(), ["Small"], "every entry is the Small size")
+	var got := []
+	p.jump.connect(func(eid: int) -> void: got.append(eid))
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	target.gui_input.emit(click)
+	assert_eq(got, [7])
+
+
+func test_the_feed_groups_repeats_newest_first() -> void:
+	var lines := PackedStringArray(["T1 · a", "T2 · b", "T2 · b", "T2 · b", "T3 · c"])
+	assert_eq(WarRoom.feed_groups(lines, 10), [["T3 · c", 1], ["T2 · b", 3], ["T1 · a", 1]])
+	assert_eq(WarRoom.feed_groups(lines, 2), [["T3 · c", 1], ["T2 · b", 3]])
