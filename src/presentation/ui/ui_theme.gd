@@ -138,6 +138,8 @@ static func apply(window: Window, id: String = "") -> void:
 	if id.is_empty():
 		id = str(GameSettings.value("ui_theme"))
 	window.theme = build(profile(id))
+	if window.is_inside_tree():
+		UiTooltip.install(window.get_tree())
 
 
 ## Themes a window nothing has themed yet (a scene run on its own, F6).
@@ -160,7 +162,11 @@ static func build(p: Dictionary) -> Theme:
 	# Buttons: things that act when pressed.
 	var b_normal := _box(color(p, "button"), color(p, "button_border"), bw, rad, pad)
 	var b_hover := _box(color(p, "button_hover"), accent, bw, rad, pad)
-	var b_pressed := _box(color(p, "button_pressed"), accent, bw, rad, pad)
+	# Pressed and toggled on: a darker face with a light rim and a thick
+	# bottom edge, so it never reads as the focus ring (an accent outline of
+	# even weight; GDD 08 §8.6, sw-nlv4.8 O5).
+	var b_pressed := _box(color(p, "button_pressed"), color(p, "soft"), bw, rad, pad)
+	b_pressed.border_width_bottom = maxi(bw, 1) + 2
 	var b_off := _box(Color(color(p, "button"), 0.5), Color(color(p, "button_border"), 0.4), bw, rad, pad)
 	var focus := _box(Color(0, 0, 0, 0), accent, maxi(bw, 1) + 1, rad, pad)
 	for type: String in ["Button", "MenuButton"]:
@@ -204,9 +210,26 @@ static func build(p: Dictionary) -> Theme:
 		t.set_stylebox("selected_focus", type, _box(color(p, "selection"), Color(0, 0, 0, 0), 0, 2, 2))
 		t.set_color("font_color", type, text)
 		t.set_color("font_selected_color", type, Color.WHITE)
+	# Check boxes show "on" by their check mark or switch, not by a box: they
+	# would otherwise take the button's pressed face (sw-nlv4.8 O5, A1).
+	var c_flat := _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, rad, pad)
+	var c_hover := _box(Color(color(p, "button_hover"), 0.5), Color(0, 0, 0, 0), 0, rad, pad)
 	for type: String in ["CheckBox", "CheckButton"]:
 		_font_colors(t, type, text, dim)
+		t.set_color("font_pressed_color", type, text)
 		t.set_stylebox("focus", type, focus)
+		for state: String in ["normal", "pressed", "disabled"]:
+			t.set_stylebox(state, type, c_flat)
+		for state: String in ["hover", "hover_pressed"]:
+			t.set_stylebox(state, type, c_hover)
+	# Godot's own boxes are dark grey, lost on a dark panel: an outlined box
+	# when off, a filled box with a tick when on.
+	var box_size := clampi(size + 2, 16, 28)
+	var soft := color(p, "soft")
+	t.set_icon("unchecked", "CheckBox", _check_icon(false, soft, accent, color(p, "background"), box_size, 1.0))
+	t.set_icon("checked", "CheckBox", _check_icon(true, soft, accent, color(p, "background"), box_size, 1.0))
+	t.set_icon("unchecked_disabled", "CheckBox", _check_icon(false, soft, accent, color(p, "background"), box_size, 0.4))
+	t.set_icon("checked_disabled", "CheckBox", _check_icon(true, soft, accent, color(p, "background"), box_size, 0.4))
 	# Popups, tooltips, tabs, text.
 	t.set_stylebox("panel", "PopupMenu", _box(color(p, "panel"), color(p, "field_border"), maxi(bw, 1), rad, 6))
 	t.set_stylebox("hover", "PopupMenu", _box(color(p, "selection"), Color(0, 0, 0, 0), 0, 2, 2))
@@ -222,6 +245,17 @@ static func build(p: Dictionary) -> Theme:
 	t.set_color("font_selected_color", "TabContainer", text)
 	t.set_color("font_unselected_color", "TabContainer", dim)
 	t.set_color("font_hovered_color", "TabContainer", text)
+	# A bare tab bar (the options tabs): the same tabs, plus a focus ring.
+	# Selected: a thick accent top edge only, unlike the even focus ring.
+	var tab_on := _box(color(p, "panel"), accent, 0, rad, pad)
+	tab_on.border_width_top = maxi(bw, 1) + 2
+	t.set_stylebox("tab_selected", "TabBar", tab_on)
+	t.set_stylebox("tab_unselected", "TabBar", _box(color(p, "background"), color(p, "button_border"), bw, rad, pad))
+	t.set_stylebox("tab_hovered", "TabBar", b_hover)
+	t.set_stylebox("tab_focus", "TabBar", focus)
+	t.set_color("font_selected_color", "TabBar", text)
+	t.set_color("font_unselected_color", "TabBar", dim)
+	t.set_color("font_hovered_color", "TabBar", text)
 	t.set_color("font_color", "Label", text)
 	t.set_color("default_color", "RichTextLabel", text)
 	var line := StyleBoxLine.new()
@@ -316,6 +350,37 @@ static func _font_colors(t: Theme, type: String, text: Color, dim: Color) -> voi
 	t.set_color("font_pressed_color", type, Color.WHITE)
 	t.set_color("font_focus_color", type, text)
 	t.set_color("font_disabled_color", type, Color(dim, 0.6))
+
+
+## A check box icon `px` square: off, an outline in `line`; on, filled with
+## `fill` and ticked in `tick`. `alpha` dims it (disabled).
+static func _check_icon(on: bool, line: Color, fill: Color, tick: Color, px: int, alpha: float) -> ImageTexture:
+	var img := Image.create_empty(px, px, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var edge := Color(fill if on else line, alpha)
+	var w := maxi(2, roundi(px / 9.0))
+	for y in px:
+		for x in px:
+			var inner := x >= w and y >= w and x < px - w and y < px - w
+			if not inner:
+				img.set_pixel(x, y, edge)
+			elif on:
+				img.set_pixel(x, y, Color(fill, alpha))
+	if on:
+		# The tick: down from the left third, then up to the top right.
+		var a := Vector2(px * 0.24, px * 0.52)
+		var b := Vector2(px * 0.42, px * 0.72)
+		var c := Vector2(px * 0.78, px * 0.30)
+		for seg: Array in [[a, b], [b, c]]:
+			var steps := int(px * 2)
+			for i in steps + 1:
+				var pt: Vector2 = (seg[0] as Vector2).lerp(seg[1], float(i) / steps)
+				for dy in range(-1, w):
+					for dx in range(-1, w):
+						var q := Vector2i(int(pt.x) + dx, int(pt.y) + dy)
+						if q.x >= 0 and q.y >= 0 and q.x < px and q.y < px:
+							img.set_pixelv(q, Color(tick, alpha))
+	return ImageTexture.create_from_image(img)
 
 
 static func _box(bg: Color, border: Color, width: int, radius: int, pad: int) -> StyleBoxFlat:

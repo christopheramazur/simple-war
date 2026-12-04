@@ -102,10 +102,14 @@ func test_options_render_english_labels_and_choices() -> void:
 	var o := OptionsScreen.new()
 	add_child_autofree(o)
 	var texts := _texts(o, [])
-	for want: String in ["Options", "Display", "Window mode", "Window size", "VSync", "Frame rate limit",
-			"Interface", "Theme", "Team colours", "UI scale", "Game", "A turn plays out over",
+	for want: String in ["Options", "Window mode", "Window size", "VSync", "Frame rate limit",
+			"Theme", "Your own themes", "Open themes folder", "Tooltips show after", "Team colours", "UI scale",
+			"Display changes revert after", "A turn plays out over",
 			"Battle alerts stay new for", "Forecast detail", "Privacy", "Telemetry", "Close (Esc)"]:
 		assert_has(texts, want)
+	var bar := o.find_child("Tabs", true, false) as TabBar
+	assert_eq(range(bar.tab_count).map(func(i: int) -> String: return bar.get_tab_title(i)),
+		["Gameplay", "Controls", "Display", "Interface", "Accessibility"])
 	assert_eq(_items(o.find_child("Mode", true, false)), ["Windowed", "Borderless fullscreen", "Exclusive fullscreen"])
 	assert_has(_items(o.find_child("MaxFps", true, false)), "Unlimited")
 	assert_has(_items(o.find_child("Turn", true, false)), "Instant")

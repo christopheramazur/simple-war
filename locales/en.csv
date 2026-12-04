@@ -235,9 +235,6 @@ menu.date.this_year,"{day} {month}, {time}"
 menu.date.other_year,"{day} {month} {year}, {time}"
 menu.date.months,Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec
 options.title,Options
-options.heading.display,Display
-options.heading.interface,Interface
-options.heading.game,Game
 options.heading.privacy,Privacy
 options.on,On
 options.row.window_mode,Window mode
@@ -259,10 +256,44 @@ options.turn.instant,Instant
 options.seconds,{n} seconds
 options.alert.until_dismissed,Until dismissed
 options.said.fullscreen,Fullscreen uses the screen's own resolution. Window size applies in Windowed mode.
-options.themes_where,Your own themes: put a .json file like the ones in data/ui/themes into {path}
 options.telemetry.share,Share anonymous usage data
 options.telemetry.tip,"Off by default. Sends only allowlisted match statistics, never a player id."
 options.close,Close (Esc)
+options.tab.gameplay,Gameplay
+options.tab.controls,Controls
+options.tab.display,Display
+options.tab.interface,Interface
+options.tab.accessibility,Accessibility
+options.tab.language,Language
+options.row.own_themes,Your own themes
+options.row.tooltip_delay,Tooltips show after
+options.row.revert,Display changes revert after
+options.themes.open,Open themes folder
+options.delay.none,No delay
+options.ms,{n} ms
+options.revert.untimed,"Never (wait for an answer)"
+options.keep.question,Keep these display settings?
+options.keep.countdown,Keep these display settings? Reverting in {n} seconds.
+options.keep.keep,Keep settings
+options.keep.revert,Revert
+options.scale.too_small,"{percent}% in a {w} × {h} window leaves less than {min_w} × {min_h} of room, so screens would not fit."
+options.controls.note,"The war room's controls. Changing the keys is not available yet."
+options.help.default,Point at a setting or move to it to see what it does.
+options.help.turn,How long a turn takes to play out after you end it. Instant skips the playback.
+options.help.alerts,How long a battle alert stays marked new.
+options.help.forecast,"How much a forecast marker says: a summary, or the numbers (tick and reactions)."
+options.help.telemetry,"Off by default. Sends only allowlisted match statistics, never a player id."
+options.help.window_mode,"Windowed, borderless fullscreen or exclusive fullscreen. Asks you to keep the change."
+options.help.window_size,The window's size in Windowed mode. Asks you to keep the change.
+options.help.vsync,"Waits for the screen to refresh before drawing, so the picture does not tear."
+options.help.frame_limit,The most frames drawn each second. A lower limit keeps the computer cooler while you plan.
+options.help.ui_scale,Makes every menu and panel larger or smaller. Asks you to keep the change.
+options.help.theme,The colours and text size of every screen. High contrast is the easiest to read.
+options.help.own_themes,"Opens the folder for your own themes: put a .json file like the ones in data/ui/themes there."
+options.help.tooltip_delay,How long the pointer rests on something before its tooltip shows.
+options.help.team_colours,The colours that tell the sides apart. Okabe-Ito is safe for colour-blind players.
+options.help.revert,"How long ""Keep these display settings?"" waits before it puts the display back. Never waits for your answer."
+tooltip.more_rows,+{n} more
 options.mode.windowed,Windowed
 options.mode.borderless,Borderless fullscreen
 options.mode.fullscreen,Exclusive fullscreen
