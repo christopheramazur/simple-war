@@ -136,7 +136,9 @@ func _fill(into: Container, sections: Array, model: Dictionary) -> void:
 			"label":
 				var text := str(lookup(model, str(s["bind"]))) if s.has("bind") else str(s.get("text", ""))
 				var style := str(lookup(model, str(s["style_bind"]))) if s.has("style_bind") else str(s.get("style", ""))
-				var l := UiTheme.label(text, style, bool(s.get("wrap", false)))
+				# Wrap by default so a long line never widens the column it sits
+				# in (GDD 08 §8.2, sw-nlv4.2); a label in a row keeps one line.
+				var l := UiTheme.label(text, style, bool(s.get("wrap", not into is HBoxContainer)))
 				var tip := str(lookup(model, str(s["tip"]))) if s.has("tip") else ""
 				if not tip.is_empty() and tip != "<null>":
 					l.mouse_filter = Control.MOUSE_FILTER_STOP
