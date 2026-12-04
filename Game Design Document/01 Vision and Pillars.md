@@ -48,6 +48,7 @@ The modes above are the long-term scope. They are built in this order, and each 
 - **Command set:** modern RTS/TBS commands. Select by type, on screen, or by control group. Move in formation, or to a new formation. Camera bookmarks. A consolidated ability menu across several squads.
 - **HUD:** every HUD and UI portion is individually configurable.
 - **Accessibility:** scalable UI and text size, colour-blind-safe palettes, never colour alone to convey state, and the untimed option.
+- **Rules for screens:** [UI and UX](08%20UI%20and%20UX.md) turns these goals into checkable rules (proposed, sw-5s7q).
 - **Localisation:** every player-facing string is a translation key from day one, glossary terms included. English only at launch.
 - **In play (sw-ip8.3):** the war room's planning UI (`src/presentation/planning/`, mock `Mocks/war_room.png`).
   - **Model:** `BattlePlanner` keeps each battle's selection, control groups and drafted orders. Drafts are submitted as they change.

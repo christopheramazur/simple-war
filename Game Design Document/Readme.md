@@ -11,11 +11,12 @@ This is the authority on game design. It was rewritten after the design intervie
 | 5 | [Harness and AI Factory](05%20Harness%20and%20AI%20Factory.md) | Headless runs, metrics, replays, Pressure Lab, controller profiles, evolution |
 | 6 | [Narrative Bible](06%20Narrative%20Bible.md) | Setting, magic, factions, the Angelfall tutorial, story scope |
 | 7 | [Glossary](07%20Glossary.md) | Defined terms. The source of in-game hoverable term tooltips |
-| 8 | [Decision Log](Interview/decision-log.md) | Append-only interview record; [research notes](Interview/research-notes.md) beside it |
+| 8 | [UI and UX](08%20UI%20and%20UX.md) | Disclosure tiers, layout and scaling, screen structure, tooltips, menus, input, accessibility, the UI tour. Proposed (sw-5s7q) |
+| 9 | [Decision Log](Interview/decision-log.md) | Append-only interview record; [research notes](Interview/research-notes.md) beside it |
 
 ## Precedence
 1. The decision log records what the designer decided. If a document contradicts it, the document is wrong: fix the document.
-2. Documents 1–7 are the readable, consolidated form. Code follows the Rules Spec and Data Model.
+2. Documents 1–8 are the readable, consolidated form. Code follows the Rules Spec and Data Model.
 3. `History/` holds the pre-interview GDD and the old `data/defaults` JSON. It is reference only. Where it conflicts with the documents above, it is superseded. Known issues in it: the old tabletop framing (statlines, dice, Baseline Competence), the "~50 Ma" Humanity date in the Timeline (R2Q9), the Second Magic and Ruin definitions in the zone table (R1Q15), and many places where "Squad" still stands for what is now a Unit (model).
 
 ## Open topics (each gets its own interview, R8Q16)

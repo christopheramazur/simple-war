@@ -1,0 +1,708 @@
+{
+	"missed": [],
+	"scale": 1.5,
+	"shots": {
+		"01_main_menu.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"02_main_menu_tooltip.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"03_main_menu_profile_dropdown.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"04_main_menu_other_profile.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"05_options.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"06_options_scrolled.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"07_load_game.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 8,
+				"items": [
+					"Label 'Load game' at [24,37 1087x28] (clip [0,0 853x480])",
+					"LineEdit '' at [846,73 110x31] (clip [24,73 829x300])",
+					"Button 'Rename' at [960,73 80x31] (clip [24,73 829x300])",
+					"Button 'Delete' at [1044,73 67x31] (clip [24,73 829x300])",
+					"LineEdit '' at [846,108 110x31] (clip [24,73 829x300])",
+					"Button 'Rename' at [960,108 80x31] (clip [24,73 829x300])",
+					"Button 'Delete' at [1044,108 67x31] (clip [24,73 829x300])",
+					"Button 'Back' at [24,412 1087x31] (clip [0,0 853x480])"
+				]
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"08_replays.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"09_editor.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"10_editor_tab_template.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 4,
+				"items": [
+					"Button 'Validate' at [278,519 79x31] (clip [0,0 853x480])",
+					"Button 'Apply' at [361,519 60x31] (clip [0,0 853x480])",
+					"Button 'Add as new template to' at [425,519 199x31] (clip [0,0 853x480])",
+					"OptionButton 'defs/terrain.json' at [628,519 205x31] (clip [0,0 853x480])"
+				]
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"11_editor_tab_triggers.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"12_editor_tab_dialogues.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"13_editor_tab_maps.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"14_editor_tab_world_maps.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"15_editor_tab_problems.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"16_arena.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"17_arena_playing.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"18_story_start.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"19_story_after_dialogue.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"20_story_controls.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"21_skirmish_menu.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"22_war_room_start.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"23_war_room_controls.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"24_war_room_commander_selected.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"25_war_room_turn_6.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"26_battle1_focused.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 41,
+				"items": [
+					"Button 'Dismiss' at [791,10 76x31] (clip [542,10 301x351])",
+					"Label '⚔ BATTLE START · T7 · A battle begins at' at [542,45 325x18] (clip [542,10 301x351])",
+					"RichTextLabel 'Battles' at [542,69 325x23] (clip [542,10 301x351])",
+					"Button 'PiP' at [826,98 41x31] (clip [542,10 301x351])",
+					"RichTextLabel '◇ Neutral · steady →' at [542,133 325x19] (clip [542,10 301x351])",
+					"Label '1 reserve squad can join this battle' at [542,156 325x18] (clip [542,10 301x351])",
+					"Button 'Exit to overworld (Esc)' at [542,178 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Commanders' at [542,215 325x23] (clip [542,10 301x351])",
+					"Button 'Commander 0 (selected, in battle)' at [542,244 325x31] (clip [542,10 301x351])",
+					"Button 'Commander 2' at [542,279 325x31] (clip [542,10 301x351])",
+					"Button 'Commander 3' at [542,314 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Commander 0: army 2/6 squads' at [542,351 325x23] (clip [542,10 301x351])",
+					"Label '  Rifle squad (own)  8/8 units  · battle' at [542,378 325x18] (clip [542,10 301x351])",
+					"Label '  Rifle squad  8/8 units  · battleforce' at [542,400 325x18] (clip [542,10 301x351])",
+					"Label '  Rifle squad  8/8 units' at [542,422 325x18] (clip [542,10 301x351])",
+					"RichTextLabel 'Movement' at [542,444 325x23] (clip [542,10 301x351])",
+					"Label 'In a battle: it can't move until the bat' at [542,471 325x18] (clip [542,10 301x351])",
+					"Button 'Call here: garrison at (1,4) (3 squads)' at [542,493 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Commander 0: battleforce' at [542,528 325x23] (clip [542,10 301x351])",
+					"OptionButton 'Strongest first' at [542,555 325x31] (clip [542,10 301x351])",
+					"CheckBox 'Commander's own squad fights' at [542,590 325x31] (clip [542,10 301x351])",
+					"Label 'Commander 0: reserves (room for 1 more)' at [542,627 325x23] (clip [542,10 301x351])",
+					"Button 'Send in Rifle squad  8/8' at [542,654 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Deployment (0 placed)' at [542,689 325x23] (clip [542,10 301x351])",
+					"Button 'Reset to automatic' at [542,716 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Orders (0 selected)' at [542,751 325x23] (clip [542,10 301x351])",
+					"RichTextLabel 'Events' at [542,786 325x23] (clip [542,10 301x351])",
+					"RichTextLabel 'T7 · A battle begins at (9,4).' at [542,813 325x23] (clip [542,10 301x351])",
+					"RichTextLabel 'T7 · You bought a Scout Team at (1,4).' at [542,840 325x23] (clip [542,10 301x351])",
+					"RichTextLabel 'T7 · You hired Commander 3, an outrider ' at [542,867 325x46] (clip [542,10 301x351])"
+				]
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"27_battle1_squad_selected.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 42,
+				"items": [
+					"Button 'Dismiss' at [791,10 76x31] (clip [542,10 301x351])",
+					"Label '⚔ BATTLE START · T7 · A battle begins at' at [542,45 325x18] (clip [542,10 301x351])",
+					"RichTextLabel 'Battles' at [542,69 325x23] (clip [542,10 301x351])",
+					"Button 'PiP' at [826,98 41x31] (clip [542,10 301x351])",
+					"RichTextLabel '◇ Neutral · steady →' at [542,133 325x19] (clip [542,10 301x351])",
+					"Label '1 reserve squad can join this battle' at [542,156 325x18] (clip [542,10 301x351])",
+					"Button 'Exit to overworld (Esc)' at [542,178 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Commanders' at [542,215 325x23] (clip [542,10 301x351])",
+					"Button 'Commander 0 (selected, in battle)' at [542,244 325x31] (clip [542,10 301x351])",
+					"Button 'Commander 2' at [542,279 325x31] (clip [542,10 301x351])",
+					"Button 'Commander 3' at [542,314 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Commander 0: army 2/6 squads' at [542,351 325x23] (clip [542,10 301x351])",
+					"Label '  Rifle squad (own)  8/8 units  · battle' at [542,378 325x18] (clip [542,10 301x351])",
+					"Label '  Rifle squad  8/8 units  · battleforce' at [542,400 325x18] (clip [542,10 301x351])",
+					"Label '  Rifle squad  8/8 units' at [542,422 325x18] (clip [542,10 301x351])",
+					"RichTextLabel 'Movement' at [542,444 325x23] (clip [542,10 301x351])",
+					"Label 'In a battle: it can't move until the bat' at [542,471 325x18] (clip [542,10 301x351])",
+					"Button 'Call here: garrison at (1,4) (3 squads)' at [542,493 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Commander 0: battleforce' at [542,528 325x23] (clip [542,10 301x351])",
+					"OptionButton 'Strongest first' at [542,555 325x31] (clip [542,10 301x351])",
+					"CheckBox 'Commander's own squad fights' at [542,590 325x31] (clip [542,10 301x351])",
+					"Label 'Commander 0: reserves (room for 1 more)' at [542,627 325x23] (clip [542,10 301x351])",
+					"Button 'Send in Rifle squad  8/8' at [542,654 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Deployment (0 placed)' at [542,689 325x23] (clip [542,10 301x351])",
+					"Button 'Reset to automatic' at [542,716 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Orders (1 selected)' at [542,751 325x23] (clip [542,10 301x351])",
+					"Button 'Run (R)' at [791,813 72x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Events' at [542,856 325x23] (clip [542,10 301x351])",
+					"RichTextLabel 'T7 · A battle begins at (9,4).' at [542,883 325x23] (clip [542,10 301x351])",
+					"RichTextLabel 'T7 · You bought a Scout Team at (1,4).' at [542,910 325x23] (clip [542,10 301x351])"
+				]
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"28_battle1_all_selected.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 42,
+				"items": [
+					"Button 'Dismiss' at [791,10 76x31] (clip [542,10 301x351])",
+					"Label '⚔ BATTLE START · T7 · A battle begins at' at [542,45 325x18] (clip [542,10 301x351])",
+					"RichTextLabel 'Battles' at [542,69 325x23] (clip [542,10 301x351])",
+					"Button 'PiP' at [826,98 41x31] (clip [542,10 301x351])",
+					"RichTextLabel '◇ Neutral · steady →' at [542,133 325x19] (clip [542,10 301x351])",
+					"Label '1 reserve squad can join this battle' at [542,156 325x18] (clip [542,10 301x351])",
+					"Button 'Exit to overworld (Esc)' at [542,178 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Commanders' at [542,215 325x23] (clip [542,10 301x351])",
+					"Button 'Commander 0 (selected, in battle)' at [542,244 325x31] (clip [542,10 301x351])",
+					"Button 'Commander 2' at [542,279 325x31] (clip [542,10 301x351])",
+					"Button 'Commander 3' at [542,314 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Commander 0: army 2/6 squads' at [542,351 325x23] (clip [542,10 301x351])",
+					"Label '  Rifle squad (own)  8/8 units  · battle' at [542,378 325x18] (clip [542,10 301x351])",
+					"Label '  Rifle squad  8/8 units  · battleforce' at [542,400 325x18] (clip [542,10 301x351])",
+					"Label '  Rifle squad  8/8 units' at [542,422 325x18] (clip [542,10 301x351])",
+					"RichTextLabel 'Movement' at [542,444 325x23] (clip [542,10 301x351])",
+					"Label 'In a battle: it can't move until the bat' at [542,471 325x18] (clip [542,10 301x351])",
+					"Button 'Call here: garrison at (1,4) (3 squads)' at [542,493 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Commander 0: battleforce' at [542,528 325x23] (clip [542,10 301x351])",
+					"OptionButton 'Strongest first' at [542,555 325x31] (clip [542,10 301x351])",
+					"CheckBox 'Commander's own squad fights' at [542,590 325x31] (clip [542,10 301x351])",
+					"Label 'Commander 0: reserves (room for 1 more)' at [542,627 325x23] (clip [542,10 301x351])",
+					"Button 'Send in Rifle squad  8/8' at [542,654 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Deployment (0 placed)' at [542,689 325x23] (clip [542,10 301x351])",
+					"Button 'Reset to automatic' at [542,716 325x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Orders (2 selected)' at [542,751 325x23] (clip [542,10 301x351])",
+					"Button 'Run (R)' at [791,813 72x31] (clip [542,10 301x351])",
+					"RichTextLabel 'Events' at [542,856 325x23] (clip [542,10 301x351])",
+					"RichTextLabel 'T7 · A battle begins at (9,4).' at [542,883 325x23] (clip [542,10 301x351])",
+					"RichTextLabel 'T7 · You bought a Scout Team at (1,4).' at [542,910 325x23] (clip [542,10 301x351])"
+				]
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"29_battle2_focused.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"30_battle2_squad_selected.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"31_battle2_all_selected.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"32_war_room_turn_16.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"33_results.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		}
+	},
+	"window": "(1280, 720)"
+}

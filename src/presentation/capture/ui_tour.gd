@@ -1,0 +1,469 @@
+extends SceneTree
+## UI tour (sw-5s7q): plays through the real screens the way a player would
+## reach them, and at each stop writes a screenshot plus a layout lint of
+## what is on screen. For UI/UX audits and before/after checks of layout fixes.
+##
+##   harness/bin/hx godot run res://src/presentation/capture/ui_tour.gd --windowed -- \
+##       --out docs/design/ui-ux/shots/1280x720 [--size 1280x720] [--scale 1.0] \
+##       [--only menu,options,lists,editor,arena,story,skirmish] [--turns 40]
+##
+## Writes <out>/NN_<stop>.png and <out>/lint.json: per shot, the controls
+## that fall outside the window or outside a clipping parent (not counting
+## scrolled content), labels and buttons whose text is cut short, text under
+## 12 physical pixels, and buttons under 24 physical pixels on a side.
+##
+## Leaves the player's own files alone: the settings come from a temporary
+## file (windowed at --size, --scale UI scale, instant turn playback), the
+## skirmish writes no autosave and no match log, and nothing is saved.
+
+const MENU := "res://src/presentation/main_menu/main_menu.tscn"
+const SETTINGS := "user://ui_tour_settings.cfg"
+const MIN_TEXT_PX := 12.0
+const MIN_TARGET_PX := 24.0
+const LIST_CAP := 30
+
+var _out: String = ""
+var _only: PackedStringArray = PackedStringArray()
+var _turns: int = 40
+var _n: int = 0
+var _lint: Dictionary = {}
+var _missed: PackedStringArray = PackedStringArray()
+
+
+func _initialize() -> void:
+	var args := _user_args()
+	var size_s := String(args.get("size", "1280x720")).split("x")
+	var size := Vector2i(int(size_s[0]), int(size_s[1]))
+	_out = String(args.get("out", "docs/design/ui-ux/shots/%dx%d" % [size.x, size.y]))
+	if not _out.is_absolute_path():
+		_out = ProjectSettings.globalize_path("res://").path_join(_out)
+	DirAccess.make_dir_recursive_absolute(_out)
+	if args.has("only"):
+		_only = String(args["only"]).split(",")
+	_turns = int(args.get("turns", "40"))
+	var cfg := ConfigFile.new()
+	for k: String in GameSettings.DEFAULTS:
+		cfg.set_value(GameSettings.SECTION, k, GameSettings.DEFAULTS[k])
+	cfg.set_value(GameSettings.SECTION, "window_mode", "windowed")
+	cfg.set_value(GameSettings.SECTION, "width", size.x)
+	cfg.set_value(GameSettings.SECTION, "height", size.y)
+	cfg.set_value(GameSettings.SECTION, "ui_scale", float(args.get("scale", "1.0")))
+	cfg.set_value(GameSettings.SECTION, "turn_seconds", 0.0)
+	cfg.set_value(GameSettings.SECTION, "max_fps", 60)
+	cfg.save(SETTINGS)
+	GameSettings.path = SETTINGS
+	DisplayServer.window_set_size(size)
+	_run.call_deferred()
+
+
+func _wants(section: String) -> bool:
+	return _only.is_empty() or _only.has(section)
+
+
+func _run() -> void:
+	if _wants("menu"):
+		await _menu_tour()
+	if _wants("options"):
+		await _options_tour()
+	if _wants("lists"):
+		await _lists_tour()
+	if _wants("editor"):
+		await _editor_tour()
+	if _wants("arena"):
+		await _arena_tour()
+	if _wants("story"):
+		await _story_tour()
+	if _wants("skirmish"):
+		await _skirmish_tour()
+	var f := FileAccess.open(_out.path_join("lint.json"), FileAccess.WRITE)
+	f.store_string(JSON.stringify({"window": DisplayServer.window_get_size(), "scale": GameSettings.value("ui_scale"),
+		"missed": _missed, "shots": _lint}, "\t"))
+	f.close()
+	print("ui_tour: %d shots in %s; missed: %s" % [_n, _out, ", ".join(_missed)])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS))
+	quit(0)
+
+
+# --- tours ---------------------------------------------------------------
+
+func _to_menu() -> void:
+	change_scene_to_file(MENU)
+	await _wait(20)
+
+
+func _menu_tour() -> void:
+	await _to_menu()
+	await _shot("main_menu")
+	var arena := _btn("Arena")
+	if arena != null:
+		await _hover(arena)
+		await _secs(1.2)
+		await _shot("main_menu_tooltip")
+	var pick := _first(current_scene, "OptionButton") as OptionButton
+	if pick != null:
+		pick.show_popup()
+		await _wait(6)
+		await _shot("main_menu_profile_dropdown")
+		pick.get_popup().hide()
+		if pick.item_count > 1:
+			pick.select(pick.item_count - 1)
+			pick.item_selected.emit(pick.item_count - 1)
+			await _shot("main_menu_other_profile")
+
+
+func _options_tour() -> void:
+	await _to_menu()
+	if not await _press("Options"):
+		return
+	await _shot("options")
+	var top := (current_scene as MainMenu).ui.top()
+	var scroll := top.get_node_or_null("Scroll") as ScrollContainer if top != null else null
+	if scroll != null:
+		scroll.scroll_vertical = 100000
+		await _shot("options_scrolled")
+	_key(KEY_ESCAPE)
+	await _wait()
+
+
+func _lists_tour() -> void:
+	await _to_menu()
+	for b: String in ["Load game", "Replays"]:
+		if await _press(b):
+			await _shot(b.to_snake_case())
+			_key(KEY_ESCAPE)
+			await _wait()
+
+
+func _editor_tour() -> void:
+	await _to_menu()
+	if not await _press("Map editor"):
+		return
+	await _wait(30)
+	await _shot("editor")
+	var tabs := _first(current_scene, "TabContainer") as TabContainer
+	if tabs != null:
+		for i in tabs.get_tab_count():
+			tabs.current_tab = i
+			await _wait(10)
+			await _shot("editor_tab_%s" % tabs.get_tab_title(i).to_snake_case())
+	else:
+		var bar := _first(current_scene, "TabBar") as TabBar
+		if bar != null:
+			for i in bar.tab_count:
+				bar.current_tab = i
+				bar.tab_changed.emit(i)
+				await _wait(10)
+				await _shot("editor_tab_%s" % bar.get_tab_title(i).to_snake_case())
+
+
+func _arena_tour() -> void:
+	await _to_menu()
+	if not await _press("Arena"):
+		return
+	await _wait(30)
+	await _shot("arena")
+	_key(KEY_SPACE)
+	await _secs(2.5)
+	await _shot("arena_playing")
+
+
+func _story_tour() -> void:
+	await _to_menu()
+	# As the menu's Story button does, but recording no match log.
+	var story: WarRoom = load(MainMenu.STORY_SCENE).instantiate()
+	story.record_match = false
+	_swap(story)
+	await _wait(40)
+	await _shot("story_start")
+	for i in 4:
+		_key(KEY_SPACE)
+		await _secs(0.6)
+	await _shot("story_after_dialogue")
+	var help := _btn("Controls")
+	if help != null:
+		help.pressed.emit()
+		await _wait()
+		await _shot("story_controls")
+
+
+func _skirmish_tour() -> void:
+	await _to_menu()
+	await _shot("skirmish_menu")
+	var w := MainMenu.skirmish_room("profile_utility", MainMenu.FACTORY_MAP, 1)
+	w.use_settings = true
+	w.record_match = false
+	w.autosave = false
+	_swap(w)
+	await _wait(30)
+	await _shot("war_room_start")
+	var help := _btn("Controls")
+	if help != null:
+		help.pressed.emit()
+		await _wait()
+		await _shot("war_room_controls")
+		help.pressed.emit()
+		await _wait()
+	var own := _own_commander(w)
+	if own >= 0:
+		w.contexts.select_commander(own)
+		await _wait(10)
+		await _shot("war_room_commander_selected")
+	# The AI plays the human's side too, so battles come without clicking.
+	w.driver.ai = MatchDriver.opponents(w.driver.session, -1, "profile_utility", 1)
+	var shot_battle := 0
+	for t in _turns:
+		w.end_turn_requested.emit()
+		await _wait(8)
+		if w.results != null:
+			break
+		var battles: Array[int] = w.contexts.battles()
+		if not battles.is_empty() and shot_battle < 2:
+			shot_battle += 1
+			await _battle_stops(w, battles[0], shot_battle)
+		if t == 5 or t == 15:
+			w.contexts.exit()
+			await _wait()
+			await _shot("war_room_turn_%d" % (t + 1))
+	if w.results != null:
+		await _wait(10)
+		await _shot("results")
+	else:
+		_missed.append("results (no winner in %d turns)" % _turns)
+
+
+func _battle_stops(w: WarRoom, eid: int, k: int) -> void:
+	w.contexts.focus_battle(eid)
+	await _wait(12)
+	await _shot("battle%d_focused" % k)
+	var pl := w.planner(eid)
+	if pl != null and not pl.own_squads().is_empty():
+		pl.select([pl.own_squads()[0]])
+		w._on_selection(eid)
+		await _wait(8)
+		await _shot("battle%d_squad_selected" % k)
+		pl.select(pl.own_squads())
+		w._on_selection(eid)
+		await _wait(8)
+		await _shot("battle%d_all_selected" % k)
+		pl.deselect()
+	var menu_btn := _btn("Battles")
+	if menu_btn != null:
+		menu_btn.pressed.emit()
+		await _wait()
+		await _shot("battle%d_battles_menu" % k)
+		_key(KEY_ESCAPE)
+		await _wait()
+	w.contexts.exit()
+	await _wait(8)
+
+
+func _swap(scene: Node) -> void:
+	var old := current_scene
+	root.add_child(scene)
+	current_scene = scene
+	if old != null:
+		old.queue_free()
+
+
+func _own_commander(w: WarRoom) -> int:
+	for c: Dictionary in w.client.observe().get("commanders", []):
+		if int(c["player"]) == w.player:
+			return int(c["id"])
+	return -1
+
+
+# --- driving -------------------------------------------------------------
+
+func _wait(frames: int = 8) -> void:
+	for i in frames:
+		await process_frame
+
+
+func _secs(t: float) -> void:
+	await create_timer(t).timeout
+
+
+func _key(code: Key) -> void:
+	for down: bool in [true, false]:
+		var ev := InputEventKey.new()
+		ev.keycode = code
+		ev.physical_keycode = code
+		ev.pressed = down
+		Input.parse_input_event(ev)
+
+
+func _hover(c: Control) -> void:
+	var p := root.get_final_transform() * c.get_global_rect().get_center()
+	Input.warp_mouse(p)
+	var ev := InputEventMouseMotion.new()
+	ev.position = p
+	ev.global_position = p
+	Input.parse_input_event(ev)
+	await _wait(2)
+
+
+func _press(text: String) -> bool:
+	var b := _btn(text)
+	if b == null:
+		_missed.append("button '%s' on %s" % [text, current_scene.name if current_scene else "?"])
+		return false
+	b.pressed.emit()
+	await _wait(12)
+	return true
+
+
+## The visible button whose text is `text` (any case), else the first that
+## contains it.
+func _btn(text: String) -> BaseButton:
+	var want := text.to_lower()
+	var near: BaseButton = null
+	for n in _all(root):
+		if n is Button and (n as Button).is_visible_in_tree():
+			var t := (n as Button).text.to_lower()
+			if t == want:
+				return n
+			if near == null and t.contains(want):
+				near = n
+	return near
+
+
+func _first(from: Node, cls: String) -> Node:
+	for n in _all(from):
+		if n.is_class(cls) and (not n is CanvasItem or (n as CanvasItem).is_visible_in_tree()):
+			return n
+	return null
+
+
+func _all(from: Node) -> Array[Node]:
+	var out: Array[Node] = []
+	var stack: Array[Node] = [from]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		out.append(n)
+		var kids := n.get_children()
+		kids.reverse()
+		stack.append_array(kids)
+	return out
+
+
+# --- shots and lint ------------------------------------------------------
+
+func _shot(stop: String) -> void:
+	await _wait(4)
+	await RenderingServer.frame_post_draw
+	_n += 1
+	var file := "%02d_%s.png" % [_n, stop]
+	root.get_texture().get_image().save_png(_out.path_join(file))
+	_lint[file] = _lint_now()
+	print("ui_tour: %s" % file)
+
+
+func _lint_now() -> Dictionary:
+	var found := {"outside": [], "cut_text": [], "small_text": [], "small_target": []}
+	var px := root.get_final_transform().get_scale().y
+	_walk(root, root.get_visible_rect(), Vector2i.ZERO, px, found)
+	var out := {}
+	for k: String in found:
+		var seen := {}
+		var rows: Array = []
+		for r: String in found[k]:
+			if not seen.has(r):
+				seen[r] = true
+				rows.append(r)
+		out[k] = {"count": rows.size(), "items": rows.slice(0, LIST_CAP)}
+	return out
+
+
+## `free` says which axes the content may run past `clip` on because a
+## ScrollContainer above scrolls that way: x, y.
+func _walk(n: Node, clip: Rect2, free: Vector2i, px: float, found: Dictionary) -> void:
+	for c in n.get_children():
+		if c is Window:
+			continue
+		if c is CanvasItem and not (c as CanvasItem).visible:
+			continue
+		var sub := clip
+		var sub_free := free
+		if c is Control:
+			var ctl := c as Control
+			var r := ctl.get_global_rect()
+			if r.size.x >= 1.0 and r.size.y >= 1.0 and ctl.modulate.a > 0.01:
+				_check(ctl, r, clip, free, px, found)
+			if c is ScrollContainer:
+				var sc := c as ScrollContainer
+				sub_free = Vector2i(int(_scrolls(sc.horizontal_scroll_mode)), int(_scrolls(sc.vertical_scroll_mode)))
+				sub = clip.intersection(r)
+			elif ctl.clip_contents:
+				sub = clip.intersection(r)
+		_walk(c, sub, sub_free, px, found)
+
+
+## Whether a player can see and reach content past the edge on this axis:
+## SHOW_NEVER scrolls in code but shows no bar, so overflow there is cut.
+static func _scrolls(mode: ScrollContainer.ScrollMode) -> bool:
+	return mode == ScrollContainer.SCROLL_MODE_AUTO or mode == ScrollContainer.SCROLL_MODE_SHOW_ALWAYS 		or mode == ScrollContainer.SCROLL_MODE_RESERVE
+
+
+func _check(c: Control, r: Rect2, clip: Rect2, free: Vector2i, px: float, found: Dictionary) -> void:
+	var text := _text_of(c)
+	var leaf := not text.is_empty() or c is Range or c is TextureRect or c is LineEdit
+	var out_x := r.position.x < clip.position.x - 2.0 or r.end.x > clip.end.x + 2.0
+	var out_y := r.position.y < clip.position.y - 2.0 or r.end.y > clip.end.y + 2.0
+	if leaf and ((out_x and free.x == 0) or (out_y and free.y == 0)):
+		found["outside"].append("%s '%s' at %s (clip %s)" % [c.get_class(), text.left(40), _rect(r), _rect(clip)])
+	if text.is_empty():
+		return
+	var font := c.get_theme_font("font")
+	var fs := c.get_theme_font_size("font_size")
+	if c is RichTextLabel:
+		font = c.get_theme_font("normal_font")
+		fs = c.get_theme_font_size("normal_font_size")
+	if fs * px < MIN_TEXT_PX:
+		found["small_text"].append("%s %dpx (%.1f on screen) '%s'" % [c.get_class(), fs, fs * px, text.left(40)])
+	if c is BaseButton and minf(r.size.x, r.size.y) * px < MIN_TARGET_PX:
+		found["small_target"].append("%s '%s' %s" % [c.get_class(), text.left(40), _rect(r)])
+	var trims := false
+	if c is Label:
+		var l := c as Label
+		trims = l.autowrap_mode == TextServer.AUTOWRAP_OFF and (l.clip_text or l.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING)
+	elif c is Button:
+		var b := c as Button
+		trims = b.clip_text or b.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING
+	if trims and font != null:
+		var w := 0.0
+		for line in text.split("\n"):
+			w = maxf(w, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		if w > r.size.x + 1.0:
+			found["cut_text"].append("%s '%s' needs %d px, has %d" % [c.get_class(), text.left(40), int(w), int(r.size.x)])
+
+
+static func _text_of(c: Control) -> String:
+	if c is Label:
+		return (c as Label).text
+	if c is Button:
+		return (c as Button).text
+	if c is RichTextLabel:
+		return (c as RichTextLabel).get_parsed_text()
+	if c is LineEdit:
+		return (c as LineEdit).text
+	return ""
+
+
+static func _rect(r: Rect2) -> String:
+	return "[%d,%d %dx%d]" % [int(r.position.x), int(r.position.y), int(r.size.x), int(r.size.y)]
+
+
+func _user_args() -> Dictionary:
+	var out := {}
+	var a := OS.get_cmdline_user_args()
+	var i := 0
+	while i < a.size():
+		if a[i].begins_with("--"):
+			var k := a[i].substr(2)
+			if i + 1 < a.size() and not a[i + 1].begins_with("--"):
+				out[k] = a[i + 1]
+				i += 1
+			else:
+				out[k] = "1"
+		i += 1
+	return out
