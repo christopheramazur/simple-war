@@ -8,6 +8,9 @@ extends GutTest
 
 const SOURCES := [
 	"res://src/presentation/main_menu/main_menu.gd",
+	"res://src/presentation/main_menu/skirmish_setup.gd",
+	"res://src/presentation/main_menu/menu_list.gd",
+	"res://src/presentation/main_menu/confirm_window.gd",
 	"res://src/presentation/options/options_screen.gd",
 	"res://src/presentation/options/game_settings.gd",
 	"res://src/presentation/planning/reaction_radial.gd",
@@ -62,11 +65,14 @@ func test_plain_keys_resolve_to_the_english_text() -> void:
 
 
 func test_placeholder_keys_fill_as_the_formats_did() -> void:
-	assert_eq(_t("menu.replay.row").format({"map": "Skirmish Mirror", "seed": 3,
-		"versus": "", "started": "2026-11-30 07:00"}), "Skirmish Mirror  ·  seed 3  ·  2026-11-30 07:00")
+	assert_eq(_t("menu.replay.row").format({"map": "Skirmish Mirror", "versus": "", "when": "Today, 07:00"}),
+		"Skirmish Mirror  ·  Today, 07:00")
+	assert_eq(_t("menu.replay.tip").format({"map": "Skirmish Mirror", "versus": " vs Turtle", "seed": 3, "when": "Today, 07:00"}),
+		"Skirmish Mirror vs Turtle, seed 3, started Today, 07:00")
 	assert_eq(_t("menu.versus").format({"name": "Turtle"}), " vs Turtle")
-	assert_eq(_t("menu.save.row").format({"slot": "Autosave", "map": "Mirror", "turn": 4,
-		"versus": "", "saved": "today"}), "Autosave  ·  Mirror, turn 4  ·  today")
+	assert_eq(_t("menu.save.row").format({"name": "Autosave  ·  ", "map": "Mirror", "turn": 4,
+		"versus": "", "when": "Today, 07:00"}), "Autosave  ·  Mirror, turn 4  ·  Today, 07:00")
+	assert_eq(_t("menu.date.yesterday").format({"time": "22:17"}), "Yesterday, 22:17")
 	assert_eq(_t("menu.error.content").format({"errors": "a; b"}), "Content failed to load: a; b")
 	assert_eq(_t("menu.playtest.title").format({"name": "Mirror", "scenario": "",
 		"unsaved": _t("menu.playtest.unsaved")}), "Playtest: Mirror  (unsaved changes)")
@@ -82,8 +88,13 @@ func test_main_menu_renders_english() -> void:
 	var m: MainMenu = load("res://src/presentation/main_menu/main_menu.tscn").instantiate()
 	add_child_autofree(m)
 	var texts := _texts(m, [])
-	for want: String in ["Simple War", "Story: Angelfall", "Skirmish", "Opponent", "Map", "Seed",
-			"Random", "Start skirmish", "Load game", "Replays", "Map editor", "Options", "Quit"]:
+	for want: String in ["Simple War", "Story: Angelfall", "Skirmish", "Load game", "Replays", "Tools", "Options", "Quit"]:
+		assert_has(texts, want)
+	texts = _texts(m.open_skirmish(), [])
+	for want: String in ["Skirmish", "Opponent", "Map", "Seed", "Random", "Back", "Start skirmish"]:
+		assert_has(texts, want)
+	texts = _texts(m.open_tools(), [])
+	for want: String in ["Tools", "Map editor", "Creature Arena (test)", "Behaviour workshop", "Back"]:
 		assert_has(texts, want)
 
 

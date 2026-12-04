@@ -584,6 +584,8 @@ func test_themes_are_data_and_fields_differ_from_buttons() -> void:
 	UiTheme.apply(get_window())
 
 
+## 1280x720 at 150% UI scale is 853x480: the one-column menu fits it with no
+## scrolling (sw-nlv4.7); a smaller window scrolls instead of cutting it off.
 func test_the_main_menu_fits_a_short_window() -> void:
 	var holder := Control.new()
 	holder.size = Vector2(853, 480)
@@ -595,9 +597,12 @@ func test_the_main_menu_fits_a_short_window() -> void:
 	var scroll: ScrollContainer = m.find_child("Scroll", true, false)
 	var menu: Control = m.find_child("Menu", true, false)
 	assert_almost_eq(scroll.size.y, 480.0, 1.0, "the menu's scroll area is the window")
-	assert_gt(menu.size.y, 480.0, "the menu is taller than this window")
+	assert_lt(menu.size.y, 480.0, "the menu fits 1280x720 at 150%")
+	holder.size = Vector2(853, 300)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_gt(menu.size.y, scroll.size.y, "the menu is taller than a tiny window")
 	assert_gt(scroll.get_v_scroll_bar().max_value, scroll.size.y, "so it scrolls instead of being cut off")
-	assert_lt(menu.size.y, 700.0, "and it fits a 720-pixel window without scrolling")
 
 
 func test_without_playback_time_the_result_shows_at_once() -> void:

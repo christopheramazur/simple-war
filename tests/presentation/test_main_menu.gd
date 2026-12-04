@@ -140,7 +140,7 @@ func test_play_this_map_opens_a_battle_on_the_painted_map() -> void:
 
 func test_creature_arena_opens_the_workshop_on_the_arena_scenarios() -> void:
 	var m := _menu()
-	assert_not_null(m.find_child("Arena", true, false), "the menu has a Creature Arena button")
+	assert_not_null(m.open_tools().find_child("Arena", true, false), "Tools has a Creature Arena button")
 	var w := MainMenu.arena_screen() as BehaviourWorkshop
 	add_child_autofree(w)
 	assert_eq(w.component_filter, "arena")

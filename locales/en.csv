@@ -162,36 +162,63 @@ mark.spotted_text,Seen through an ally's spotting, not by this squad's own sight
 mark.in_range_text,One of our units has a shot at it: in range with a line of fire.
 mark.range_text,The reach of this squad's longest weapon.
 menu.title,Simple War
+menu.continue,"Continue: {map}, turn {turn}"
+menu.continue.tip,"Your last game{versus}, saved {when}"
+menu.continue.cannot,The last game can not be continued: {error}
 menu.story,Story: Angelfall
 menu.skirmish,Skirmish
 menu.opponent,Opponent
+menu.opponent.tip,How this opponent plays:
+menu.profile.fallback,{difficulty} opponent.
+menu.profile.profile_utility,Balanced: takes ground and fights when the odds favour it.
+menu.profile.profile_aggressor,Aggressive: hunts your forces and keeps up the pressure.
+menu.profile.profile_turtle,Defensive: builds up and fights only with a clear edge.
 menu.map,Map
-menu.map.factory, (AI factory map)
+menu.map.factory_tip,The map the AI factory trains on. The seed scatters its terrain.
 menu.seed,Seed
+menu.advanced,Advanced
+menu.seed.tip,"The same seed, map and opponent give the same match."
 menu.random,Random
+menu.random.tip,Pick a random seed
 menu.start,Start skirmish
+menu.start.none,Nothing to play: no opponent or no skirmish map loaded.
 menu.load_game,Load game
 menu.replays,Replays
+menu.tools,Tools
+menu.tools.title,Tools
 menu.map_editor,Map editor
+menu.map_editor.line,"Paint battle and world maps, then fight a battle on one against the AI."
 menu.arena,Creature Arena (test)
-menu.arena.tip,"Watch the Creature Arena scenarios in the behaviour workshop: switching, landing and creature duels. Not playable by hand yet."
+menu.arena.tip,"Watch the arena scenarios: switching, landing and creature duels. Not playable by hand yet."
+menu.workshop,Behaviour workshop
+menu.workshop.line,Step through a test scenario to see why units act as they do.
 menu.options,Options
 menu.quit,Quit
 menu.back,Back
+menu.cancel,Cancel
 menu.back_to_menu,Back to menu
 menu.error.content,Content failed to load: {errors}
-menu.replays.empty,No recorded matches yet. Every skirmish started from this menu is recorded.
-menu.replay.row,{map}  ·  seed {seed}{versus}  ·  {started}
+menu.replays.empty,No recorded matches yet. Every skirmish you play is recorded here.
+menu.replay.row,{map}{versus}  ·  {when}
+menu.replay.tip,"{map}{versus}, seed {seed}, started {when}"
+menu.replay.watch,Watch
 menu.replay.cannot,This match can not be replayed: {error}
 menu.versus, vs {name}
-menu.saves.empty,"No saved games yet. A skirmish saves itself every turn, and the war room has a Save button."
-menu.save.row,"{slot}  ·  {map}, turn {turn}{versus}  ·  {saved}"
+menu.saves.empty,No saved games yet. A skirmish saves itself every turn.
+menu.empty.skirmish,Start a skirmish
+menu.save.row,"{name}{map}, turn {turn}{versus}  ·  {when}"
 menu.save.autosave,Autosave
+menu.save.load,Load
 menu.save.cannot,This save can not be loaded: {error}
 menu.save.rename_hint,new name
 menu.save.rename,Rename
+menu.save.rename_ok,Save name
 menu.save.rename_failed,Could not rename: {error}
-menu.save.delete,Delete
+menu.save.delete,Delete…
+menu.save.delete_title,Delete this save?
+menu.save.what,"{map}, turn {turn}"
+menu.save.delete_text,"""{name}"" will be deleted. This can't be undone."
+menu.save.delete_confirm,Delete save
 menu.save.delete_failed,Could not delete: {error}
 menu.editor.opponent_tip,The AI that plays player 2 in a playtest
 menu.editor.play,Play this map
@@ -202,6 +229,11 @@ menu.editor.cannot_play,Can't play this map: {error}
 menu.playtest.title,Playtest: {name}{scenario}{unsaved}
 menu.playtest.scenario,  ·  scenario {id}
 menu.playtest.unsaved,  (unsaved changes)
+menu.date.today,"Today, {time}"
+menu.date.yesterday,"Yesterday, {time}"
+menu.date.this_year,"{day} {month}, {time}"
+menu.date.other_year,"{day} {month} {year}, {time}"
+menu.date.months,Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec
 options.title,Options
 options.heading.display,Display
 options.heading.interface,Interface

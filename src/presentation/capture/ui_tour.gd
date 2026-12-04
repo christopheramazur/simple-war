@@ -91,24 +91,42 @@ func _to_menu() -> void:
 	await _wait(20)
 
 
+## The menu, its Tools submenu, and the skirmish setup (sw-nlv4.7): the
+## opponent's details on hover, the picker open, another opponent, Advanced
+## open.
 func _menu_tour() -> void:
 	await _to_menu()
 	await _shot("main_menu")
-	var arena := _btn("Arena")
-	if arena != null:
-		await _hover(arena)
+	if await _press("Tools"):
+		await _shot("main_menu_tools")
+		_key(KEY_ESCAPE)
+		await _wait()
+	if not await _press("Skirmish"):
+		return
+	await _shot("skirmish_setup")
+	var line := current_scene.find_child("OpponentLine", true, false) as Control
+	if line != null:
+		await _hover(line)
 		await _secs(1.2)
-		await _shot("main_menu_tooltip")
-	var pick := _first(current_scene, "OptionButton") as OptionButton
+		await _shot("skirmish_setup_tooltip")
+	var pick := current_scene.find_child("Opponent", true, false) as OptionButton
 	if pick != null:
 		pick.show_popup()
 		await _wait(6)
-		await _shot("main_menu_profile_dropdown")
+		await _shot("skirmish_setup_profile_dropdown")
 		pick.get_popup().hide()
 		if pick.item_count > 1:
 			pick.select(pick.item_count - 1)
 			pick.item_selected.emit(pick.item_count - 1)
-			await _shot("main_menu_other_profile")
+			await _shot("skirmish_setup_other_profile")
+	var advanced := current_scene.find_child("Advanced", true, false) as Button
+	if advanced != null:
+		advanced.button_pressed = true
+		await _wait()
+		await _shot("skirmish_setup_advanced")
+		advanced.button_pressed = false  # the setup remembers it for the session
+	_key(KEY_ESCAPE)
+	await _wait()
 
 
 func _options_tour() -> void:
@@ -125,18 +143,35 @@ func _options_tour() -> void:
 	await _wait()
 
 
+## The saves and replays lists (sw-nlv4.9): each as it opens, then with its
+## first row selected; for saves, the delete confirm too. The confirm is
+## only ever cancelled (Esc): the tour deletes nothing.
 func _lists_tour() -> void:
 	await _to_menu()
 	for b: String in ["Load game", "Replays"]:
-		if await _press(b):
-			await _shot(b.to_snake_case())
-			_key(KEY_ESCAPE)
+		if not await _press(b):
+			continue
+		var stop := b.to_snake_case()
+		await _shot(stop)
+		var list := current_scene.find_child("List", true, false) as MenuList
+		if list != null and not list.rows().is_empty():
+			list.select(list.rows()[0])
 			await _wait()
+			await _shot(stop + "_selected")
+			var del := list.rows()[0].find_child("Delete", true, false) as Button
+			if del != null:
+				del.pressed.emit()
+				await _wait()
+				await _shot(stop + "_delete_confirm")
+				_key(KEY_ESCAPE)
+				await _wait()
+		_key(KEY_ESCAPE)
+		await _wait()
 
 
 func _editor_tour() -> void:
 	await _to_menu()
-	if not await _press("Map editor"):
+	if not await _press("Tools") or not await _press("Map editor"):
 		return
 	await _wait(30)
 	await _shot("editor")
@@ -158,7 +193,7 @@ func _editor_tour() -> void:
 
 func _arena_tour() -> void:
 	await _to_menu()
-	if not await _press("Arena"):
+	if not await _press("Tools") or not await _press("Arena"):
 		return
 	await _wait(30)
 	await _shot("arena")

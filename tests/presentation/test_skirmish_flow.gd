@@ -126,8 +126,7 @@ func test_the_main_menu_lists_saved_games() -> void:
 	var list := over.find_child("List", true, false)
 	assert_eq(list.get_child_count(), 1)
 	var text: String = (list.get_child(0).get_child(0) as Button).text
-	assert_string_contains(text, "Autosave")
-	assert_string_contains(text, "turn 1 vs Turtle")
+	assert_true(text.begins_with("Autosave  ·  Mirror skirmish, turn 1 vs Turtle  ·  Today, "), text)
 
 
 func test_saves_can_be_renamed_and_deleted() -> void:

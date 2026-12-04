@@ -41,6 +41,20 @@ static func _seconds(ms: int) -> String:
 	return "%.1f s" % (ms / 1000.0)
 
 
+## The player-facing line shown at rest in the skirmish setup (GDD 08 §8.1,
+## §8.5, sw-nlv4.7): "Standard · Balanced: takes ground ...". The sentence is
+## the `menu.profile.<id>` string; a profile without one (a mod's, a factory
+## variant) says only its difficulty. The card's internals (the profile's own
+## `text`, fuzz, think limit) are hover content: `text()`.
+static func line(id: String, values: Dictionary) -> String:
+	var difficulty := String(values.get("difficulty", DEFAULT_DIFFICULTY))
+	var key := "menu.profile." + id
+	var said := String(TranslationServer.translate(key))
+	if said == key or said.is_empty():
+		return String(TranslationServer.translate("menu.profile.fallback")).format({"difficulty": difficulty})
+	return "%s · %s" % [difficulty, said]
+
+
 ## The card as one wrapped label's text.
 static func text(values: Dictionary) -> String:
 	var d := describe(values)
