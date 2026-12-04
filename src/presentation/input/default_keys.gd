@@ -33,6 +33,15 @@ static func war_room() -> GuideKeys:
 	# Floating panels (GDD 08 §8.3a): tap to arrange, tap again to finish, or
 	# hold to arrange until let go.
 	g.bind(&"arrange_panels", "Arrange the panels (tap, or hold)", [GuideKeys.key(KEY_F10, false, false, true)], GuideKeys.DOWN)
+	return card_keys(g)
+
+
+## The hover card's keys (sw-vwye.4, PinCard.hold_action): hold to keep the
+## card where it is. Both bumpers already cycle battles, so the pad default is
+## a paddle; controller players reach cards by focus, which keeps them anyway.
+## Locking is a middle click on the card itself (PinCard handles it).
+static func card_keys(g: GuideKeys) -> GuideKeys:
+	g.bind(&"hold_card", "Keep the hover card (hold)", [GuideKeys.key(KEY_ALT, false, false, true), GuideKeys.pad(JOY_BUTTON_PADDLE3)], GuideKeys.DOWN)
 	return g
 
 
