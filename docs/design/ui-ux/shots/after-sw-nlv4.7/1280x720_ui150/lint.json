@@ -1,0 +1,223 @@
+{
+	"missed": [],
+	"scale": 1.5,
+	"shots": {
+		"01_main_menu.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"02_main_menu_tools.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"03_skirmish_setup.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"04_skirmish_setup_tooltip.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"05_skirmish_setup_profile_dropdown.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"06_skirmish_setup_other_profile.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"07_skirmish_setup_advanced.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"08_load_game.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"09_load_game_selected.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"10_load_game_delete_confirm.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"11_replays.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		},
+		"12_replays_selected.png": {
+			"cut_text": {
+				"count": 0,
+				"items": []
+			},
+			"outside": {
+				"count": 0,
+				"items": []
+			},
+			"small_target": {
+				"count": 0,
+				"items": []
+			},
+			"small_text": {
+				"count": 0,
+				"items": []
+			}
+		}
+	},
+	"window": "(1280, 720)"
+}
