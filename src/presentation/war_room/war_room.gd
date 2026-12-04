@@ -91,6 +91,11 @@ var replay: MatchReplay
 ## Replay: play the next turn as soon as one has been shown.
 var auto_play: bool = false
 var _end_button: Button
+## The top bar's turn, phase and place.
+var _status: Label
+## The "Battles" heading: shown only when there are battles to list.
+var _battles_title: Control
+var _commanders_title: Control
 ## Replay: the side watched before the all-seeing view (player 0).
 var _watched: int = 1
 var _turn_slider: HSlider
@@ -203,8 +208,8 @@ func _ready() -> void:
 	driver.autosave = autosave
 	if record_match and not map_id.is_empty() and match_log == null:
 		match_log = driver.start_log({"human": player, "opponent": ai_profile if not ai.is_empty() else "story"})
-		if match_log != null:
-			messages.append("Match log: " + match_log.os_path())
+		if match_log != null:  # developer information: the console, not the feed (GDD 08 §8.1)
+			print("Match log: " + match_log.os_path())
 	driver.match_log = match_log
 	glossary = Glossary.from_templates(client.templates)
 	_build_ui()
@@ -316,10 +321,12 @@ func _build_ui() -> void:
 	_hud = UiTheme.label("", "HudLabel", true)
 	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panels["hud"] = _hud
-	panels["battles_title"] = _title("Battles")
+	_battles_title = _title("Battles")
+	panels["battles_title"] = _battles_title
 	_menu = VBoxContainer.new()
 	panels["battles"] = _menu
-	panels["commanders_title"] = _title("Commanders")
+	_commanders_title = _title("Commanders")
+	panels["commanders_title"] = _commanders_title
 	_cmds = VBoxContainer.new()
 	panels["commanders"] = _cmds
 	_commander_box = CommandPanel.new()
@@ -362,11 +369,37 @@ func _build_ui() -> void:
 	_phase_banner.add_child(_phase_text)
 	_phase_banner.hide()
 	panels["phase_banner"] = _phase_banner
+	# The top bar (GDD 08 §8.3): where and when, the game menu, End turn.
+	var bar := PanelContainer.new()
+	bar.name = "TopStrip"
+	bar.theme_type_variation = &"TopBarPanel"
+	var bar_row := HBoxContainer.new()
+	bar_row.theme_type_variation = &"MenuGap"
+	bar.add_child(bar_row)
+	_status = UiTheme.label("", "", false)
+	_status.name = "Status"
+	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_status.mouse_filter = Control.MOUSE_FILTER_PASS
+	bar_row.add_child(_status)
+	var menu := Button.new()
+	menu.name = "Menu"
+	menu.text = "Menu (Esc)"
+	menu.tooltip_text = "Save, controls, options, main menu"
+	menu.focus_mode = Control.FOCUS_NONE  # Space stays "end turn"
+	menu.custom_minimum_size.y = 36
+	menu.pressed.connect(toggle_menu)
+	bar_row.add_child(menu)
 	var end := Button.new()
+	end.name = "EndTurn"
 	end.text = "End turn (Space)"
+	end.theme_type_variation = &"PrimaryButton"
+	end.custom_minimum_size = Vector2(150, 36)
 	end.pressed.connect(func() -> void: end_turn_requested.emit())
-	panels["end_turn"] = end
+	bar_row.add_child(end)
 	_end_button = end
+	panels["top_bar"] = bar
 	panels["replay_controls"] = null
 	if replay != null:
 		end.text = "Next turn (Space)"
@@ -415,50 +448,20 @@ func _build_ui() -> void:
 		_turn_slider = slider
 		watch.add_child(slider)
 		panels["replay_controls"] = watch
-	var tools := HBoxContainer.new()
-	var controls := Button.new()
-	controls.text = "Controls"
-	controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	controls.pressed.connect(toggle_help)
-	tools.add_child(controls)
-	var options := Button.new()
-	options.text = "Options"
-	options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	options.pressed.connect(func() -> void:
-		if ui.find(&"options") == null:
-			var o := OptionsScreen.open_over(self)
-			# Palette and theme changes redraw the views and panels (sw-ijp.5).
-			o.setting_changed.connect(func(_key: String) -> void: _queue_refresh())
-			o.closed.connect(_queue_refresh))
-	tools.add_child(options)
-	var save := Button.new()
-	save.text = "Save"
-	save.tooltip_text = "Save the game as it is now. Load it from the main menu."
-	save.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var save_name := LineEdit.new()
-	save_name.name = "SaveName"
-	save_name.placeholder_text = "Save name (optional)"
-	save_name.editable = replay == null
-	save.pressed.connect(func() -> void: save_game(save_name.text))
-	save.disabled = replay != null
-	tools.add_child(save_name)
-	tools.add_child(save)
-	panels["tools"] = tools
-	panels["main_menu"] = null
-	if not menu_scene.is_empty() and ResourceLoader.exists(menu_scene):
-		var back := Button.new()
-		back.text = "Main menu"
-		back.pressed.connect(func() -> void: get_tree().change_scene_to_file.call_deferred(menu_scene))
-		panels["main_menu"] = back
 	layout = UiLayout.build(UiLayout.spec("war_room", panels.keys()), panels, self, use_settings)
 	var stage: Control = layout.regions.get("stage", self)
+	# A dialogue sits bottom-centre over the map, above the hint line (GDD 08
+	# §8.3); windows (help, options) are later siblings and draw over it.
 	_dialogue_panel = DialoguePanel.new()
+	_dialogue_panel.name = "Dialogue"
 	_dialogue_panel.visible = false
-	_dialogue_panel.z_index = 100
-	_dialogue_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_dialogue_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_dialogue_panel.offset_bottom = -DIALOGUE_LIFT
+	_dialogue_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_dialogue_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_dialogue_panel.picked.connect(_on_dialogue_picked)
 	_dialogue_panel.closed.connect(_next_dialogue)
-	add_child(_dialogue_panel)
+	stage.add_child(_dialogue_panel)
 	ui = UiRoot.new()  # its own, last, so it draws and hears keys first
 	add_child(ui)
 	ui.open(_hover_win, stage)
@@ -501,6 +504,7 @@ func _show_dialogue() -> void:
 		_show_dialogue()
 		return
 	_dialogue_panel.show_view(client.dialogue_view(_dialogues[0]))
+	_hold_end_turn()
 
 
 func _on_dialogue_picked(choice: int) -> void:
@@ -509,12 +513,54 @@ func _on_dialogue_picked(choice: int) -> void:
 	if not err.is_empty():
 		_note(err)
 	_dialogue_panel.show_view(client.dialogue_view(id))
+	_hold_end_turn()
 
 
 func _next_dialogue() -> void:
 	if not _dialogues.is_empty():
 		_dialogues.remove_at(0)
 	_show_dialogue()
+	_hold_end_turn()
+
+
+## End turn waits while a dialogue is on screen, and says why (GDD 08 §8.4).
+func _hold_end_turn() -> void:
+	if _end_button == null:
+		return
+	var held := dialogue_holds_turn()
+	_end_button.disabled = held
+	_end_button.tooltip_text = "Answer the dialogue first" if held else ""
+	_queue_refresh()
+
+
+## Opens or closes the game menu (save, controls, options, main menu).
+func toggle_menu() -> void:
+	ui.toggle(&"game_menu", GameMenu.window.bind(self))
+
+
+## Opens the options over the room; their changes redraw it.
+func open_options() -> void:
+	if ui.find(&"options") != null:
+		return
+	var o := OptionsScreen.open_over(self)
+	# Palette and theme changes redraw the views and panels (sw-ijp.5).
+	o.setting_changed.connect(func(_key: String) -> void: _queue_refresh())
+	o.closed.connect(_queue_refresh)
+
+
+## Whether the room can go back to a main menu scene.
+func has_main_menu() -> bool:
+	return not menu_scene.is_empty() and ResourceLoader.exists(menu_scene)
+
+
+func to_main_menu() -> void:
+	if has_main_menu():
+		get_tree().change_scene_to_file.call_deferred(menu_scene)
+
+
+## Whether a resolved turn is playing out on screen.
+func is_playing() -> bool:
+	return not _play.is_empty()
 
 
 ## Opens or closes the controls list.
@@ -529,6 +575,11 @@ func _sync_ui_context() -> void:
 		return
 	var view := &"overworld" if contexts.focus == ViewContexts.OVERWORLD else &"battle"
 	layout.set_view(view)
+	# The side panel shows the context's content only (GDD 08 §8.3): in a
+	# battle, the overworld's commanders and their orders step aside.
+	var on_map := view == &"overworld"
+	for c: Control in [_commanders_title, _cmds, _commander_box]:
+		c.visible = on_map
 	ui.context = &"playback" if not _play.is_empty() else view
 	# A battle's stage stays open during playback (inspect, zoom, pan;
 	# sw-bafi.1). On the overworld the side panels' lists open too, so the
@@ -541,6 +592,9 @@ func _sync_ui_context() -> void:
 			open.append(stage)
 		if contexts.focus == ViewContexts.OVERWORLD and _side_scroll != null:
 			open.append(_side_scroll)
+		var feed := _log_box.get_parent().get_parent() as Control  # the feed's scroll
+		if feed is ScrollContainer:
+			open.append(feed)
 		_blocker.uncovered = open
 
 
@@ -732,12 +786,13 @@ func _refresh_hud() -> void:
 	if _turn_slider != null:
 		_turn_slider.set_value_no_signal(client.turns_resolved() + 1)
 	var where := "Overworld" if contexts.focus == ViewContexts.OVERWORLD else battle_name(contexts.focus)
-	var status := "%s  ·  %s  ·  turn %d" % [where, client.phase_name().capitalize(), client.turns_resolved() + 1]
+	var status := "Turn %d  ·  %s  ·  %s" % [client.turns_resolved() + 1, client.phase_name().capitalize(), where]
 	if contexts.followed >= 0:
-		status += "  ·  following commander %d" % (contexts.followed & 0xffff)
-	if not _hud_note.is_empty():
-		status += "  ·  " + _hud_note
-	_hud.text = "%s\n%s" % [status, hints()]
+		status += "  ·  following %s" % EventText.commander(contexts.followed)
+	_status.text = status
+	_status.tooltip_text = status
+	# The bottom line: the last note (a refusal, a save), then the controls.
+	_hud.text = hints() if _hud_note.is_empty() else "%s\n%s" % [_hud_note, hints()]
 
 
 ## Watches as another player: that player's fog, battles and armies.
@@ -809,6 +864,10 @@ func view_next_player() -> void:
 
 ## What the mouse and keys do in the present context, in one line.
 func hints() -> String:
+	if _play.is_empty() and dialogue_holds_turn():
+		if _dialogue_panel.has_choices():
+			return "Dialogue: click an answer to go on (the turn waits for it)"
+		return "Dialogue: Space or Continue to go on (the turn waits for it)"
 	if not _play.is_empty():
 		if contexts.focus == ViewContexts.OVERWORLD:
 			return "Turn %d is playing out.  Space or Esc: skip to the end  ·  click a commander or a hex: inspect it  ·  wheel: zoom  ·  routes and orders: %s" % [int(_play["turn"]), PLANNING_ONLY_NOTE]
@@ -1240,6 +1299,8 @@ func _refresh_menu() -> void:
 		var can_join := reserves_ready(m["engagement"])
 		if can_join > 0:
 			_menu.add_child(UiTheme.label("%d reserve squad%s can join this battle" % [can_join, "" if can_join == 1 else "s"], "SmallAccentLabel", true))
+	# No heading over an empty list (GDD 08 §8.5).
+	_battles_title.visible = _menu.get_child_count() > 0 or contexts.focus != ViewContexts.OVERWORLD
 	if contexts.focus != ViewContexts.OVERWORLD:
 		var back := Button.new()
 		back.text = "Exit to overworld (Esc)"
@@ -2028,6 +2089,8 @@ func _input(event: InputEvent) -> void:
 
 ## Arrow keys: how far one press (or key repeat) pans the battle camera.
 const PAN_STEP: float = 60.0
+## How far above the stage's bottom edge a dialogue sits (clear of the hint line).
+const DIALOGUE_LIFT: float = 72.0
 
 ## The phase banner while the focused battle deploys (sw-bafi.12).
 const DEPLOY_BANNER: String = "Deployment: place your squads; the enemy can't see them until Reveal"
@@ -2161,6 +2224,8 @@ func _on_cancel_key() -> void:
 		_queue_refresh()
 	elif not _play.is_empty():
 		skip_playback()
+	elif contexts.focus == ViewContexts.OVERWORLD:
+		toggle_menu()  # nothing left to back out of (GDD 08 §8.5)
 	else:
 		contexts.exit()
 
@@ -2173,8 +2238,18 @@ func _on_next_player_key() -> void:
 func _on_end_turn_key() -> void:
 	if not _play.is_empty():
 		skip_playback()
+	elif dialogue_holds_turn():
+		# A dialogue takes Space until it is answered (GDD 08 §8.6): a line
+		# goes on, a choice waits for the player.
+		_dialogue_panel.advance()
 	else:
 		end_turn_requested.emit()
+
+
+## Whether a dialogue on screen keeps the turn from ending: its line or
+## choice has not been answered yet.
+func dialogue_holds_turn() -> bool:
+	return _dialogue_panel != null and _dialogue_panel.visible
 
 
 ## Whether the "route via" modifier (Shift by default) is held.
@@ -2419,8 +2494,9 @@ func _refresh_log() -> void:
 	if log_key != _log_key or _log_box.get_child_count() == 0 and not messages.is_empty():
 		_log_key = log_key
 		_clear(_log_box)
-		if not messages.is_empty():
-			_log_box.add_child(_title("Events"))
+		if messages.is_empty():
+			_log_box.add_child(UiTheme.label("Nothing has happened yet. Events of each turn appear here, newest first.", "SmallDimLabel", true))
+		else:
 			for i in range(messages.size() - 1, maxi(messages.size() - 14, 0) - 1, -1):
 				var l := _title(messages[i])
 				l.theme_type_variation = &""
@@ -2447,7 +2523,7 @@ func _open_results(result: String, reason: String) -> void:
 	var replay := not String(driver.meta.get("map", "")).is_empty() and not String(driver.meta.get("profile", "")).is_empty()
 	results = ResultsScreen.open_over(self, result, reason, driver.stats, player, {
 		"replay": replay, "menu": not menu_scene.is_empty() and ResourceLoader.exists(menu_scene),
-		"note": "" if match_log == null else "Match log: " + match_log.os_path()})
+		"note": ""})  # the match log's path goes to the console (GDD 08 §8.1)
 	results.main_menu.connect(func() -> void: get_tree().change_scene_to_file.call_deferred(menu_scene))
 	results.play_again.connect(play_again)
 

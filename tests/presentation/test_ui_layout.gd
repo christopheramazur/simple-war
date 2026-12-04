@@ -45,7 +45,10 @@ func test_the_war_room_is_laid_out_from_its_file() -> void:
 	assert_eq(w.layout.source, "res://data/ui/layouts/war_room.json")
 	var side: Control = w.layout.regions["side"]
 	assert_true(side.is_ancestor_of(w._menu), "battles are in the side column")
-	assert_true(side.is_ancestor_of(w._end_button))
+	assert_true(w.layout.regions["stage"].is_ancestor_of(w._end_button), "End turn is in the top bar (GDD 08 §8.3)")
+	var feed := side.find_child("SideFeed", true, false) as ScrollContainer
+	assert_not_null(feed, "the side column has its own feed region")
+	assert_true(feed.is_ancestor_of(w._log_box), "events sit in the feed, not under the selection")
 	assert_true(w.layout.regions["stage"].is_ancestor_of(w._main))
 	assert_false(w.layout.regions["battle"].visible, "the battle column waits for a battle")
 	assert_true(w.contexts.tab_in())
@@ -56,7 +59,7 @@ func test_the_war_room_is_laid_out_from_its_file() -> void:
 func test_a_players_layout_moves_panels() -> void:
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/ui/layouts/war_room.json"))
 	var side: Dictionary = data["row"][2]
-	(side["scroll"] as Array).erase("events")
+	(side["feed"] as Array).erase("events")
 	(data["row"][0]["scroll"] as Array).append("events")
 	data["row"][0]["views"] = []
 	var f := FileAccess.open(USER_DIR + "/war_room.json", FileAccess.WRITE)
@@ -139,3 +142,17 @@ func test_the_battle_column_does_not_grow_for_a_squad_card() -> void:
 		widest = maxf(widest, (c as Control).get_combined_minimum_size().x)
 	var room := (w._battle_box as Control).get_parent_control().size.x
 	assert_true(room <= 0.0 or widest <= room + 0.5, "the card fits the column (widest %d, room %d)" % [widest, room])
+
+
+## The feed's heading closes and opens it; the choice outlasts the room.
+func test_the_feed_collapses_and_remembers() -> void:
+	var w := _room()
+	var toggle := w.layout.regions["side"].find_child("SideFeedToggle", true, false) as Button
+	var feed := w.layout.regions["side"].find_child("SideFeed", true, false) as Control
+	assert_true(feed.visible)
+	toggle.button_pressed = false
+	assert_false(feed.visible)
+	var again := _room()
+	assert_false((again.layout.regions["side"].find_child("SideFeed", true, false) as Control).visible, "remembered")
+	(again.layout.regions["side"].find_child("SideFeedToggle", true, false) as Button).button_pressed = true
+	assert_true(UiLayout.feed_open["side"])

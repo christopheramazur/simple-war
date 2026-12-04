@@ -64,3 +64,32 @@ func test_jeff_briefing_plays_after_the_first_turn() -> void:
 	w._on_dialogue_picked(-1)
 	assert_eq(w.current_dialogue(), "")
 	assert_eq(w.driver.session.state.vars.get("briefed_careful", 0), 1)
+
+
+## GDD 08 §8.6: a dialogue takes Space until it is answered; End turn waits
+## and says why; the panel sits in the stage, under any window (sw-nlv4.10).
+func test_a_dialogue_holds_the_turn_until_answered() -> void:
+	var w := _room()
+	w.end_turn_requested.emit()
+	await get_tree().process_frame
+	assert_eq(w.current_dialogue(), "af_jeff_briefing")
+	var turn: int = w.driver.session.state.turn
+	assert_true(w._dialogue_panel.has_choices(), "the briefing opens on a choice")
+	assert_true(w._end_button.disabled)
+	assert_string_contains(w._end_button.tooltip_text, "dialogue")
+	w._on_end_turn_key()
+	assert_eq(w.driver.session.state.turn, turn, "Space does not end the turn under a choice")
+	assert_eq(w.current_dialogue(), "af_jeff_briefing", "nor does it pick for the player")
+	w._on_dialogue_picked(1)
+	var guard := 0
+	while w.current_dialogue() != "" and guard < 6:
+		guard += 1
+		assert_false(w._dialogue_panel.has_choices())
+		w._on_end_turn_key()  # Space goes on from a line
+	assert_eq(w.current_dialogue(), "")
+	assert_eq(w.driver.session.state.turn, turn, "going through the lines ends no turn")
+	assert_false(w._end_button.disabled)
+	var stage: Control = w.layout.regions["stage"]
+	assert_true(stage.is_ancestor_of(w._dialogue_panel), "the dialogue sits over the map, not the side panel")
+	assert_true(w._dialogue_panel.get_index() < w.ui.get_index() or not w._dialogue_panel.get_parent() == w.ui.get_parent(), "windows draw over the dialogue")
+	assert_eq(w._dialogue_panel.z_index, 0)

@@ -13,7 +13,10 @@ extends RefCounted
 ## Column keys: id, kind "column", style (a panel style), gap (a gap
 ## style), width, min_width, max_width, width_setting (a GameSettings key
 ## that remembers it), grip (a drag handle on its left), views (the view
-## contexts it shows in; empty for all), scroll and footer (panel ids).
+## contexts it shows in; empty for all), scroll and footer (panel ids),
+## feed (panel ids in a second bounded scroll between them, under a
+## heading that collapses it: the event feed's own region, GDD 08 §8.3),
+## feed_title and feed_height (its height at base resolution).
 ## Stage keys: id, kind "stage", layers (panel ids, or {id, anchor,
 ## offsets [left, top, right, bottom], grow "up"}). A panel registered as
 ## null is not on this screen and is skipped; a panel the layout leaves out
@@ -29,7 +32,7 @@ const ANCHORS: Dictionary = {
 	"top_left": Control.PRESET_TOP_LEFT, "top_right": Control.PRESET_TOP_RIGHT,
 	"bottom_left": Control.PRESET_BOTTOM_LEFT, "bottom_right": Control.PRESET_BOTTOM_RIGHT,
 }
-const COLUMN_KEYS: Array[String] = ["id", "kind", "style", "gap", "width", "min_width", "max_width", "width_setting", "grip", "views", "scroll", "footer"]
+const COLUMN_KEYS: Array[String] = ["id", "kind", "style", "gap", "width", "min_width", "max_width", "width_setting", "grip", "views", "scroll", "footer", "feed", "feed_title", "feed_height"]
 const STAGE_KEYS: Array[String] = ["id", "kind", "layers"]
 const LAYER_KEYS: Array[String] = ["id", "anchor", "offsets", "grow"]
 
@@ -87,13 +90,13 @@ static func validate(data: Variant, panel_ids: Array) -> PackedStringArray:
 				out.append("region %s: unknown key '%s'" % [rid, k])
 		var ids: Array = []
 		if kind == "column":
-			for k: String in ["scroll", "footer", "views"]:
+			for k: String in ["scroll", "footer", "views", "feed"]:
 				if reg.has(k) and not reg[k] is Array:
 					out.append("region %s: %s must be a list" % [rid, k])
-			for k: String in ["width", "min_width", "max_width"]:
+			for k: String in ["width", "min_width", "max_width", "feed_height"]:
 				if reg.has(k) and not (reg[k] is float or reg[k] is int):
 					out.append("region %s: %s must be a number" % [rid, k])
-			ids = Array(reg.get("scroll", [])) + Array(reg.get("footer", []))
+			ids = Array(reg.get("scroll", [])) + Array(reg.get("feed", [])) + Array(reg.get("footer", []))
 		else:
 			for layer: Variant in reg.get("layers", []):
 				if layer is Dictionary:
@@ -178,6 +181,9 @@ static func _stage(reg: Dictionary, panels: Dictionary, placed: Dictionary) -> C
 			c.offset_bottom = o[3]
 		if str(d.get("grow", "")) == "up":
 			c.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		# A centred layer grows both ways, so it stays centred as it widens.
+		if is_equal_approx(c.anchor_left, c.anchor_right) and is_equal_approx(c.anchor_left, 0.5):
+			c.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		stage.add_child(c)
 	return stage
 
@@ -210,13 +216,89 @@ static func _column(reg: Dictionary, panels: Dictionary, placed: Dictionary, row
 	list.theme_type_variation = box.theme_type_variation
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
-	for part: Array in [[reg.get("scroll", []), list], [reg.get("footer", []), box]]:
-		for pid: Variant in part[0]:
-			placed[str(pid)] = true
-			var c: Control = panels.get(str(pid))
-			if c != null:
-				(part[1] as Control).add_child(c)
+	_place(reg.get("scroll", []), list, panels, placed)
+	if not (reg.get("feed", []) as Array).is_empty():
+		_feed(reg, col, box, panels, placed)
+	_place(reg.get("footer", []), box, panels, placed)
+	_fit_rows(col)
 	return col
+
+
+## A column never widens for a long button (GDD 08 §8.2): every button
+## that enters it, now or later, ends in an ellipsis and shows its full text
+## as a tooltip (a dropdown no longer sizes to its longest item). A button
+## in a row keeps its width unless it expands, so short row buttons ("PiP",
+## "Halt") and flowing tabs stay whole.
+static func _fit_rows(col: Control) -> void:
+	var fit := func(n: Node) -> void:
+		var b := n as Button
+		if b == null or not col.is_ancestor_of(b) or b.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING:
+			return
+		var row := b.get_parent()
+		if not (row is VBoxContainer or row is HBoxContainer and (b.size_flags_horizontal & Control.SIZE_EXPAND)):
+			return  # flow rows (tabs) and fixed row buttons keep their width
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if b is OptionButton:
+			(b as OptionButton).fit_to_longest_item = false
+		_tip_full_text.call_deferred(b)
+	col.tree_entered.connect(func() -> void:
+		if not col.get_tree().node_added.is_connected(fit):
+			col.get_tree().node_added.connect(fit))
+	col.tree_exiting.connect(func() -> void:
+		if col.get_tree().node_added.is_connected(fit):
+			col.get_tree().node_added.disconnect(fit))
+
+
+static func _tip_full_text(b: Variant) -> void:  # untyped: the button may be freed by then
+	if is_instance_valid(b) and b is Button and (b as Button).tooltip_text.is_empty():
+		(b as Button).tooltip_text = (b as Button).text
+
+
+static func _place(ids: Array, into: Control, panels: Dictionary, placed: Dictionary) -> void:
+	for pid: Variant in ids:
+		placed[str(pid)] = true
+		var c: Control = panels.get(str(pid))
+		if c != null:
+			into.add_child(c)
+
+
+## Whether each column's feed is open, by column id: the player's last
+## choice, for this run of the game.
+static var feed_open: Dictionary = {}
+
+
+## A column's feed: a heading that opens and closes it, then its own
+## bounded scroll, so a long log never pushes the selection off the column.
+static func _feed(reg: Dictionary, col: Control, box: VBoxContainer, panels: Dictionary, placed: Dictionary) -> void:
+	var cid := str(reg["id"])
+	var title := str(reg.get("feed_title", "Events"))
+	var head := Button.new()
+	head.name = "%sFeedToggle" % col.name
+	head.toggle_mode = true
+	head.flat = true
+	head.focus_mode = Control.FOCUS_NONE  # Space stays the screen's
+	head.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	head.custom_minimum_size.y = 28
+	head.tooltip_text = "Show or hide the %s" % title.to_lower()
+	box.add_child(head)
+	var scroll := ScrollContainer.new()
+	scroll.name = "%sFeed" % col.name
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroll.custom_minimum_size.y = float(reg.get("feed_height", 180))
+	box.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.theme_type_variation = box.theme_type_variation
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	_place(reg.get("feed", []), list, panels, placed)
+	var show := func(on: bool) -> void:
+		feed_open[cid] = on
+		scroll.visible = on
+		head.text = ("▾ " if on else "▸ ") + title
+	head.toggled.connect(show)
+	var open := bool(feed_open.get(cid, true))
+	head.set_pressed_no_signal(open)
+	show.call(open)
 
 
 ## A handle on the column's left edge: drag to resize, remembered in

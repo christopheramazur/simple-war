@@ -234,3 +234,22 @@ func test_telemetry_opt_in_defaults_off_and_saves() -> void:
 	box.button_pressed = true
 	assert_true(bool(GameSettings.value("telemetry_opt_in")))
 	o.close()
+
+
+## The game menu (sw-nlv4.1): Esc on the overworld opens it; it saves with
+## a reason when it can't, and Resume closes it.
+func test_esc_on_the_overworld_opens_the_game_menu() -> void:
+	var w: WarRoom = load("res://src/presentation/war_room/war_room.tscn").instantiate()
+	w.use_settings = false
+	w.record_match = false
+	add_child_autofree(w)
+	await get_tree().process_frame
+	w._on_cancel_key()
+	var m := w.ui.find(&"game_menu")
+	assert_not_null(m, "Esc with nothing to back out of opens the menu")
+	assert_not_null(m.find_child("SaveName", true, false))
+	assert_not_null(m.find_child("Resume", true, false))
+	assert_eq(GameMenu.save_blocked(w), "")
+	(m.find_child("Resume", true, false) as Button).pressed.emit()
+	await get_tree().process_frame
+	assert_null(w.ui.find(&"game_menu"))
