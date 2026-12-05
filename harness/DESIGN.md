@@ -243,6 +243,11 @@ Tagged after each session by Bonsai, with confidence. *Built (sw-lbm.17):*
 - **Qwen4 as the art judge (2026-12-06, sw-0rao):** `art/touchup_trial.py` plants five kinds of flaw in finished skin paintings; 120 crops (20 clean) against Bonsai's 108 (18 clean, 2026-12-03).
   - Flaws found: free question 90% (Bonsai 73%), yes/no per flaw 90% (81%), yes/no beside the plain model 93% (69%), the before/after duel 92% (91%).
   - False alarms on clean crops: 6/20, 3/20, 4/20 (Bonsai 0/18, 1/18, 0/18). It is more sensitive and more jumpy; its flags only ask a person to look, and touchup's choice rests on the duel.
+- **Qwen4 writing Blender models (2026-12-06, sw-0rao):** `art/angels_trial.py` has it invent four "strange and wonderful angels", write a `build()` script for each (Blender runs it, `art/angels_blender.py` lights and renders it), then describe its render blind and score it against the description.
+  - With thinking on, every attempt spent its 24k tokens thinking and never wrote the script (0/4, about 10 minutes per attempt). Build with thinking off (the default; `--think` to try again).
+  - Thinking off: 4/4 built, 3 on the first try (one `mathutils.Vector` misuse, fixed from the traceback). 2,500 to 6,000 tokens and 1 to 2.5 minutes a script; 215 to 1,033 objects, 5 to 8 materials, glow in all four.
+  - Its own scores against the description: match 3 to 7, wonder 6 to 9. They agree with a reviewer's view: big structure and materials land (rings, cages, stacked bells, fern wings), while fine parts named in the description (eyes, strings, slatted wings) go missing or come out too small to read.
+  - Usable for props and sketch-level shapes from a description; not yet for finished assets without a person (or a critique loop on its own renders) in the loop. forma (`hx forma`) stays the tool for game props.
 - **Fixtures:** frozen in `harness/bench/`, sourced from:
   - GD-Agentic-Skills `.gd` files (held-out functions, L4)
   - GDD plus schemas (L2)
