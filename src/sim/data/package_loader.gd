@@ -21,7 +21,7 @@ const FORMAT: int = 1
 ## Template fields naming art assets (drawing only, sw-kys.3), and the kinds
 ## whose fields they are (an item's `icon` is a UI glyph name, not an asset).
 const ART_FIELDS: Array[String] = ["icon", "tile", "texture"]
-const ART_KINDS: Array[String] = ["unit", "squad", "commander", "hex_feature", "feature"]
+const ART_KINDS: Array[String] = ["unit", "squad", "commander", "hex_feature", "feature", "creature"]
 const ASSET_EXTENSIONS: Array[String] = ["png", "webp", "jpg", "jpeg", "ogg", "wav", "mp3", "ttf", "otf"]
 
 ## Result fields.
@@ -239,6 +239,11 @@ func _check_art() -> void:
 		for f in ART_FIELDS:
 			if v.has(f) and resolve_asset(String(v[f])).is_empty():
 				errors.append("%s: %s '%s' is not an asset of any package" % [id, f, v[f]])
+		var sprite: Variant = v.get("sprite")
+		if typeof(sprite) == TYPE_DICTIONARY and typeof(sprite.get("anims")) == TYPE_DICTIONARY:
+			for anim: String in sprite["anims"]:
+				if resolve_asset(String(sprite["anims"][anim])).is_empty():
+					errors.append("%s: sprite %s '%s' is not an asset of any package" % [id, anim, sprite["anims"][anim]])
 
 
 ## Loads an image asset through our own loader (never ResourceLoader on mod

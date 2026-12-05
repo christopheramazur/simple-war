@@ -4,7 +4,10 @@
 	"version": "0.1.0",
 	"name": "Creature Arena (side project, original content)",
 	"dependencies": [
-		{"id": "core", "min_version": "0.1.0"}
+		{
+			"id": "core",
+			"min_version": "0.1.0"
+		}
 	],
 	"data": [
 		"defs/pools.json",
@@ -14,5 +17,10 @@
 		"defs/formats.json",
 		"defs/maps.json",
 		"defs/scenarios.json"
-	]
+	],
+	"assets": {
+		"sprite_cindermole_attack": "art/sprites/cindermole_attack.png",
+		"sprite_cindermole_idle": "art/sprites/cindermole_idle.png",
+		"sprite_cindermole_move": "art/sprites/cindermole_move.png"
+	}
 }

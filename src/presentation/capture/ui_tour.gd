@@ -213,6 +213,34 @@ func _arena_tour() -> void:
 	_key(KEY_SPACE)
 	await _secs(2.5)
 	await _shot("arena_playing")
+	# The playable mode (sw-l1su.52): the recruit window, a battle turn, the end.
+	await _to_menu()
+	if not await _press("Creature Arena"):
+		return
+	await _wait(20)
+	var a := current_scene as CreatureArena
+	if a == null:
+		_missed.append("creature_arena")
+		return
+	a.seed_value = 5
+	a.set_format("format_2v2")
+	for id: String in ["cindermole", "tidewisp", "mossbound"]:
+		a.recruit(id)
+	a.select("cindermole")
+	await _wait(10)
+	await _shot("creature_arena_recruit")
+	a.start_battle()
+	a.fight_turn()
+	await _secs(1.0)
+	await _shot("creature_arena_turn_playing")
+	var guard := 0
+	while not a.arena.is_over() and guard < 25:
+		a.finish_playback()
+		a.fight_turn()
+		guard += 1
+	a.finish_playback()
+	await _wait(10)
+	await _shot("creature_arena_end")
 
 
 func _story_tour() -> void:

@@ -21,6 +21,9 @@ var _refs: Dictionary = {}
 var _tex: Dictionary = {}
 ## Asset ID -> Image (for compositing battle terrain).
 var _img: Dictionary = {}
+## Template -> its `sprite` block (sw-l1su.51), and the loaded ArtSprite.
+var _sprite_blocks: Dictionary = {}
+var _sprites: Dictionary = {}
 
 
 static func from_loader(loader: PackageLoader) -> ArtSet:
@@ -36,6 +39,14 @@ static func from_loader(loader: PackageLoader) -> ArtSet:
 		for f in PackageLoader.ART_FIELDS:
 			if v.has(f):
 				a._refs["%s|%s" % [id, f]] = String(v[f])
+		# The nearer one wins: a child that sets its own icon keeps it over a
+		# sprite it only inherits (a Sergeant keeps its badge under Trooper's
+		# soldier).
+		if typeof(v.get("sprite")) == TYPE_DICTIONARY:
+			var own_icon := t.provenance(id, "icon") == id
+			var own_sprite := t.provenance(id, "sprite/w") == id
+			if own_sprite or not own_icon:
+				a._sprite_blocks[id] = v["sprite"]
 	return a
 
 
@@ -44,6 +55,32 @@ static func core() -> ArtSet:
 	if _core == null:
 		_core = from_loader(PackageLoader.load_dirs(PackedStringArray([CORE])))
 	return _core
+
+
+## The template's animated art (ArtSprite), or null.
+func sprite(template: String) -> ArtSprite:
+	if not _sprite_blocks.has(template):
+		return null
+	if not _sprites.has(template):
+		_sprites[template] = ArtSprite.from_block(_sprite_blocks[template], _asset_image)
+	return _sprites[template]
+
+
+func has_sprite(template: String) -> bool:
+	return _sprite_blocks.has(template)
+
+
+## An asset as an Image (RGBA8), or null; cached by asset ID.
+func _asset_image(ref: String) -> Image:
+	if _loader == null:
+		return null
+	if not _img.has(ref):
+		var path: String = _loader.assets.get(_loader.resolve_asset(ref), "")
+		var img: Image = Image.load_from_file(path) if not path.is_empty() else null
+		if img != null:
+			img.convert(Image.FORMAT_RGBA8)
+		_img[ref] = img
+	return _img[ref]
 
 
 func has_art(template: String, field: String = "icon") -> bool:
@@ -103,12 +140,6 @@ static func ground_image(art: ArtSet, w: int, h: int, cells: PackedInt32Array, i
 ## The template's art as an Image (RGBA8), or null.
 func image(template: String, field: String = "icon") -> Image:
 	var ref: String = _refs.get("%s|%s" % [template, field], "")
-	if ref.is_empty() or _loader == null:
+	if ref.is_empty():
 		return null
-	if not _img.has(ref):
-		var path: String = _loader.assets.get(_loader.resolve_asset(ref), "")
-		var img: Image = Image.load_from_file(path) if not path.is_empty() else null
-		if img != null:
-			img.convert(Image.FORMAT_RGBA8)
-		_img[ref] = img
-	return _img[ref]
+	return _asset_image(ref)

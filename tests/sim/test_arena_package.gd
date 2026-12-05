@@ -183,7 +183,7 @@ func test_arena_ids_do_not_clash_with_core() -> void:
 	var l := _arena()
 	assert_true(l.is_valid(), "\n".join(l.errors))
 	var core := PackageLoader.load_dirs(PackedStringArray([CORE]))
-	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 41, "every arena template is new (none redefines core)")
+	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 42, "every arena template is new (none redefines core)")
 
 
 # --- elevation on the arena map (owner note; 05 §3.2) ----------------------------

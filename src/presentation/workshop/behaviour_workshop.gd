@@ -49,6 +49,7 @@ var overlay: DebugOverlay
 var _rec: Dictionary = {}
 var _obs: Dictionary = {}
 var _paths: PackedStringArray = PackedStringArray()
+static var _arts: Dictionary = {}
 var _scenario_pick: OptionButton
 var _variant_pick: OptionButton
 var _probes: ItemList
@@ -131,6 +132,7 @@ func load_scenario(path: String, variant_name: String = WorkshopScenario.BASE, k
 		_rec = run.playback()
 		_obs = BattleSession.observe_state(run.state, 0)
 		view.terrain_colors = ContextView.feature_colors(WorkshopRun.loader_for(sc.package).templates)
+		view.art = art_for(sc.package)
 		view.title = "%s · %s" % [scenario_name(sc.id, component_filter), ToolUi.humanize(variant)]
 		_slider.max_value = maxi(run.frame_turn.size() - 1, 0)
 	_fill_probes()
@@ -139,6 +141,16 @@ func load_scenario(path: String, variant_name: String = WorkshopScenario.BASE, k
 		inspected = -1
 	_shown_frame = -1
 	seek_frame(keep)
+
+
+## The art of a workshop package (its own and its dependencies'), loaded
+## once per package: arena creatures bring their sprites (sw-l1su.51).
+static func art_for(package: String) -> ArtSet:
+	if package == "core" or not WorkshopScenario.PACKAGES.has(package):
+		return ArtSet.core()
+	if not _arts.has(package):
+		_arts[package] = ArtSet.from_loader(WorkshopRun.loader_for(package))
+	return _arts[package]
 
 
 ## Re-reads the scenario file and runs it again, at the same frame (F5).

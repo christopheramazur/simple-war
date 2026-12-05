@@ -167,6 +167,7 @@ menu.continue.tip,"Your last game{versus}, saved {when}"
 menu.continue.cannot,The last game can not be continued: {error}
 menu.story,Story: Angelfall
 menu.skirmish,Skirmish
+menu.creature_arena,Creature Arena
 menu.opponent,Opponent
 menu.opponent.tip,How this opponent plays:
 menu.profile.fallback,{difficulty} opponent.
@@ -188,8 +189,8 @@ menu.tools,Tools
 menu.tools.title,Tools
 menu.map_editor,Map editor
 menu.map_editor.line,"Paint battle and world maps, then fight a battle on one against the AI."
-menu.arena,Creature Arena (test)
-menu.arena.tip,"Watch the arena scenarios: switching, landing and creature duels. Not playable by hand yet."
+menu.arena,Arena workshop (test)
+menu.arena.tip,"Watch the Creature Arena test scenarios: switching, landing and creature duels."
 menu.workshop,Behaviour workshop
 menu.workshop.line,Step through a test scenario to see why units act as they do.
 menu.options,Options

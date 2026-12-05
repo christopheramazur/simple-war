@@ -56,7 +56,7 @@ func _esc() -> InputEventKey:
 
 func test_without_an_autosave_the_menu_has_no_continue_and_focuses_story() -> void:
 	var m := _menu()
-	assert_eq(_entries(m), ["Story", "Skirmish", "Load", "Replays", "Tools", "Options"])
+	assert_eq(_entries(m), ["Story", "Skirmish", "CreatureArena", "Load", "Replays", "Tools", "Options"])
 	assert_not_null(m.find_child("Quit", true, false))
 	assert_null(m.find_child("Arena", true, false), "the arena is under Tools")
 	assert_null(m.find_child("Opponent", true, false), "the skirmish setup is its own screen")

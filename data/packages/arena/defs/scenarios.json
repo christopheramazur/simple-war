@@ -18,6 +18,15 @@
 			{"player": 2, "facing": 32768, "deploy": {"x": 18, "y": 0, "w": 6, "h": 16}, "squads": ["rifle_squad", "rifle_squad"]}
 		],
 		"victory": {"turn_limit": 20, "primary": "value", "score_target": 0, "annihilation": true, "withdrawal": false}}},
+	{"id": "arena_format_3v3", "kind": "scenario", "values": {
+		"name": "Arena: triple (format 3v3)",
+		"ruleset": "arena_height", "format": "format_3v3",
+		"map": "arena_field", "ticks_per_turn": 30,
+		"sides": [
+			{"player": 1, "facing": 0, "deploy": {"x": 0, "y": 0, "w": 6, "h": 16}, "squads": ["rifle_squad", "rifle_squad", "rifle_squad"]},
+			{"player": 2, "facing": 32768, "deploy": {"x": 18, "y": 0, "w": 6, "h": 16}, "squads": ["rifle_squad", "rifle_squad", "rifle_squad"]}
+		],
+		"victory": {"turn_limit": 20, "primary": "value", "score_target": 0, "annihilation": true, "withdrawal": false}}},
 	{"id": "arena_team_1v1", "kind": "scenario", "values": {
 		"name": "Arena: single with team sheets (preview, leads)",
 		"ruleset": "arena_height", "format": "format_1v1",

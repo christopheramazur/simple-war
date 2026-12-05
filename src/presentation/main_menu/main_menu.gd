@@ -4,8 +4,9 @@ extends Control
 ## entries. Continue (the autosave, first and focused when there is one),
 ## Story (the Angelfall slice), Skirmish (its own setup overlay,
 ## SkirmishSetup: an AI controller profile on a skirmish map, the AI
-## factory's maps, GDD 05 §5.4), Load game, Replays, Tools (a submenu: the
-## Map editor, the War Data screen on its Maps tab; the Creature Arena; the
+## factory's maps, GDD 05 §5.4), Creature Arena (recruit a lineup and fight
+## an AI handler, CreatureArena), Load game, Replays, Tools (a submenu: the
+## Map editor, the War Data screen on its Maps tab; the arena workshop; the
 ## behaviour workshop), Options and Quit. Esc at the menu focuses Quit.
 ## Presentation only: it reads the core package to list profiles and maps,
 ## then hands a configured WarRoom the choice. Runs standalone (F6).
@@ -14,6 +15,7 @@ const STORY_SCENE := "res://src/presentation/angelfall/angelfall.tscn"
 const WAR_ROOM_SCENE := "res://src/presentation/war_room/war_room.tscn"
 const MENU_SCENE := "res://src/presentation/main_menu/main_menu.tscn"
 const WORKSHOP_SCENE := "res://src/presentation/workshop/behaviour_workshop.tscn"
+const CREATURE_ARENA_SCENE := "res://src/presentation/arena/creature_arena.tscn"
 ## The map the factory plays by default (hx.factory DEFAULTS["scenario"]).
 const FACTORY_MAP := "skirmish_seeded"
 ## The separator between parts of a list row.
@@ -128,6 +130,7 @@ func _build_ui() -> void:
 			"when": MenuList.friendly_date(String(auto["saved"]))})
 	_entry("Story", tr("menu.story"), start_story)
 	_entry("Skirmish", tr("menu.skirmish"), open_skirmish)
+	_entry("CreatureArena", tr("menu.creature_arena"), start_creature_arena)
 	_entry("Load", tr("menu.load_game"), open_saves)
 	_entry("Replays", tr("menu.replays"), open_replays)
 	_entry("Tools", tr("menu.tools"), open_tools)
@@ -582,6 +585,18 @@ static func play_map(root: Control, panel: WarDataPanel, profile: String) -> Str
 
 func start_editor() -> void:
 	_swap_to.call_deferred(editor_screen())
+
+
+## Creature Arena, the playable mode (sw-l1su.52): recruit a lineup, then
+## fight an AI handler turn by turn; its Menu button comes back here.
+static func creature_arena_screen() -> Control:
+	var a: CreatureArena = load(CREATURE_ARENA_SCENE).instantiate()
+	a.menu_scene = MENU_SCENE
+	return a
+
+
+func start_creature_arena() -> void:
+	_swap_to.call_deferred(creature_arena_screen())
 
 
 ## The Creature Arena test bench (sw-l1su): the behaviour workshop listing

@@ -1,0 +1,125 @@
+extends GutTest
+## Creature Arena, the playable mode (sw-l1su.52): the recruit window (roster
+## cards, the detail panel, the lineup strip and its limits), a battle turn
+## played and shown, the end panel, and the main menu entry. Also the
+## creature sprites (sw-l1su.51): ArtSet finds Cindermole's sheets and picks
+## frames by facing.
+
+const SCENE := "res://src/presentation/arena/creature_arena.tscn"
+
+
+func _arena() -> CreatureArena:
+	var a: CreatureArena = load(SCENE).instantiate()
+	add_child_autofree(a)
+	a.seed_value = 11
+	return a
+
+
+func test_the_roster_has_a_card_per_creature_and_shows_the_first() -> void:
+	var a := _arena()
+	assert_gt(a.roster.size(), 3)
+	for id in a.roster:
+		assert_not_null(a.find_child("Card_" + id, true, false), id)
+	assert_eq(a.selected, a.roster[0])
+	a.select("cindermole")
+	assert_eq(a._detail_name.text, "Cindermole")
+	assert_eq(a._moves.get_child_count(), 4, "two moves, a name and a line each")
+
+
+func test_recruit_fills_the_lineup_up_to_the_format() -> void:
+	var a := _arena()
+	a.set_format("format_1v1")
+	for i in 7:
+		a.recruit("tidewisp")
+	assert_eq(a.lineup.size(), 6, "a lineup holds six")
+	assert_false(a.recruit("cindermole"), "full")
+	a.dismiss(0)
+	assert_true(a.recruit("cindermole"))
+	assert_eq(a.lineup[5], "cindermole")
+	a.move_earlier(5)
+	assert_eq(a.lineup[4], "cindermole")
+
+
+func test_start_needs_enough_creatures_for_the_field() -> void:
+	var a := _arena()
+	a.set_format("format_2v2")
+	a.recruit("cindermole")
+	assert_true(a._start.disabled)
+	assert_false(a.start_battle())
+	a.recruit("mossbound")
+	assert_false(a._start.disabled)
+
+
+func test_a_battle_turn_plays_and_shows() -> void:
+	var a := _arena()
+	a.set_format("format_1v1")
+	a.recruit("cindermole")
+	a.recruit("tidewisp")
+	assert_true(a.start_battle())
+	assert_true(a._battle.visible)
+	assert_false(a._recruit.visible)
+	assert_not_null(a.find_child("Order_p1_0", true, false), "an order picker for the lead")
+	watch_signals(a)
+	assert_true(a.fight_turn())
+	assert_true(a.playing)
+	assert_true(a._fight.disabled, "no new turn while one plays")
+	a.finish_playback()
+	assert_false(a.playing)
+	assert_signal_emitted_with_parameters(a, "turn_shown", [1])
+	assert_eq(a.arena.turn, 1)
+
+
+func test_the_end_panel_shows_when_the_match_ends() -> void:
+	var a := _arena()
+	a.set_format("format_1v1")
+	a.recruit("shellguard")
+	assert_true(a.start_battle())
+	var guard := 0
+	while not a.arena.is_over() and guard < 25:
+		assert_true(a.fight_turn(), a._notes.text)
+		a.finish_playback()
+		guard += 1
+	assert_true(a._end.visible)
+	assert_true(a._end_title.text in ["Victory", "Defeat", "Draw"])
+	a.show_recruit()
+	assert_true(a._recruit.visible)
+
+
+func test_the_menu_has_a_creature_arena_entry() -> void:
+	var m: MainMenu = load("res://src/presentation/main_menu/main_menu.tscn").instantiate()
+	add_child_autofree(m)
+	assert_not_null(m.find_child("CreatureArena", true, false))
+	var s := MainMenu.creature_arena_screen()
+	assert_true(s is CreatureArena)
+	assert_eq((s as CreatureArena).menu_scene, MainMenu.MENU_SCENE)
+	s.free()
+
+
+func test_cindermole_has_a_sprite_and_frames_follow_the_facing() -> void:
+	var art := BehaviourWorkshop.art_for("arena")
+	var s := art.sprite("cindermole")
+	assert_not_null(s)
+	for anim: String in [ArtSprite.IDLE, ArtSprite.MOVE, ArtSprite.ATTACK]:
+		assert_true(s.sheets.has(anim), anim)
+	assert_eq(s.frames[ArtSprite.IDLE], 4)
+	assert_eq(s.region(ArtSprite.IDLE, 0.0, 0.0).position.y, 0.0, "east is row 0")
+	assert_eq(s.region(ArtSprite.IDLE, PI / 2.0, 0.0).position.y, 2.0 * s.h, "south (screen down) is row 2")
+	assert_eq(s.region(ArtSprite.MOVE, 0.0, 1.0 / s.fps).position.x, float(s.w), "the next frame after 1/fps s")
+	assert_null(art.sprite("tidewisp"), "no art yet")
+	assert_eq(ContextView.anim_for(BattleSession.ACT_MOVING, false), ArtSprite.MOVE)
+	assert_eq(ContextView.anim_for(0, true), ArtSprite.ATTACK)
+	assert_eq(ContextView.anim_for(0, false), ArtSprite.IDLE)
+
+
+func test_a_child_keeps_its_own_icon_over_an_inherited_sprite() -> void:
+	var t := TemplateTable.build([
+		{"id": "base", "kind": "unit", "values": {"icon": "a", "sprite": {"anims": {"idle": "x"}, "w": 1, "h": 1, "ax": 0, "ay": 0}}},
+		{"id": "kid", "parent": "base", "values": {"icon": "b"}},
+		{"id": "plain", "parent": "base", "values": {"name": "Plain"}},
+	])
+	var l := PackageLoader.new()
+	l.templates = t
+	var art := ArtSet.from_loader(l)
+	assert_true(art.has_sprite("base"))
+	assert_false(art.has_sprite("kid"), "its own icon wins")
+	assert_true(art.has_sprite("plain"), "no icon of its own: it inherits the sprite")

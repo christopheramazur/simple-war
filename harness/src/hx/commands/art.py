@@ -8,6 +8,7 @@
   hx art touchup human-first --check                   which parts do the paintings of a skin show differently? (seconds, no GPU)
   hx art touchup human-first helmet "plain olive"      repaint one part of a skin, in every side it can be seen from (GPU, minutes)
   hx art touchup human-first --keep helmet-1 body_east=2   put the tries you like in and wrap again (2 minutes); --undo takes all touchups out
+  hx art port quadruped_beast-touch-kept cindermole --package arena   a finished skin as sprite sheets in a game package (no GPU)
   hx art status                                        is a concept run working, stalled or stopped?
   hx art list                                          the soldiers and concepts made so far
   hx art new <name> --from rust "dark slate armor"     a new outfit on the same body (uses the GPU, a few minutes)
@@ -48,7 +49,7 @@ from pathlib import Path
 
 from hx import concept, localmodel, worker
 from hx.output import FAIL, OK, Check, Result
-from hx.paths import HARNESS_ROOT
+from hx.paths import HARNESS_ROOT, repo_root
 
 HELP = "Local sprites: concept | pick | skin | touchup | wireframe | new outfit | walk | join | sketch | list (ComfyUI and Bonsai, no cloud)"
 PID = "bonsai"
@@ -57,6 +58,7 @@ CONCEPT_ENGINE = HARNESS_ROOT / "art" / "concept.py"
 WIRE_ENGINE = HARNESS_ROOT / "art" / "wireframes.py"
 SKIN_ENGINE = HARNESS_ROOT / "art" / "skin.py"
 TOUCH_ENGINE = HARNESS_ROOT / "art" / "touchup.py"
+PORT_ENGINE = HARNESS_ROOT / "art" / "port.py"
 PARTS = HARNESS_ROOT / "art" / "parts.toml"
 SKINS = HARNESS_ROOT / "art" / "skins.toml"
 WIRES = HARNESS_ROOT / "art" / "wireframes"
@@ -135,6 +137,13 @@ def add_concept_args(sub) -> None:
     q.add_argument("--use", nargs="+", metavar="view=try", help="use these paintings from choices.png; the others keep the check's choice")
     q.add_argument("--dry-run", action="store_true", help="print the settings, draw nothing")
     shared(q)
+    o = sub.add_parser("port", help="a finished skin as sprite sheets in a game package")
+    o.add_argument("skin", help="subject-look, as in hx art list")
+    o.add_argument("name", help="sprite name in the package: small letters, digits and _")
+    o.add_argument("--package", default="arena", help="package folder under data/packages (default arena)")
+    o.add_argument("--scale", type=float, default=0.5, help="size of the 256 px frames in the game (default 0.5)")
+    o.add_argument("--fps", type=int, default=8)
+    shared(o)
     u = sub.add_parser("touchup", help="repaint one part of a skin")
     u.add_argument("skin", help="subject-look, as in hx art list")
     u.add_argument("part", nargs="?", help="a part from art/parts.toml")
@@ -256,6 +265,8 @@ def run(args) -> Result:
         return run_skin(args, cfg, r)
     if args.action == "touchup":
         return run_touchup(args, cfg, r)
+    if args.action == "port":
+        return run_port(args, cfg, r)
     chars = Path(cfg["root"]) / "chars"
     if args.action == "list":
         r.tables["soldiers"] = [{"name": d.name, "walk": "yes" if (d / "walk" / "walk.gif").exists() else "no"}
@@ -408,6 +419,35 @@ def run_skin(args, cfg: dict, r: Result) -> Result:
     bad = r.data.get("bad_views", [])
     r.data["choices"] = str(folder / "choices.png")
     r.checks.append(Check("outline check", FAIL if bad else OK, f"no good painting of {', '.join(bad)}; see choices.png" if bad else ""))
+    return r
+
+
+def run_port(args, cfg: dict, r: Result) -> Result:
+    """Sheets into data/packages/<package>/art/sprites, their asset IDs into the manifest; data["sprite"] is the
+    template's `sprite` block to paste into its JSON (hand-formatted files are not rewritten)."""
+    skin = Path(cfg["root"]) / "skins" / args.skin
+    pkg = repo_root() / "data" / "packages" / args.package
+    if not (skin / "sprites").is_dir():
+        return refuse(r, f"no finished skin called {args.skin}; see hx art list")
+    if not re.fullmatch(r"[a-z0-9_]+", args.name):
+        return refuse(r, "name: small letters, digits and _")
+    if not (pkg / "manifest.json").exists():
+        return refuse(r, f"no package {args.package} under data/packages")
+    if not 0.1 <= args.scale <= 1.0:
+        return refuse(r, "--scale: 0.1 to 1")
+    code, lines = engine([cfg["python"], str(PORT_ENGINE), str(skin), str(pkg), args.name, "--scale", str(args.scale), "--fps", str(args.fps)])
+    if code != 0 or not lines:
+        r.checks.append(Check("port", FAIL, (lines[-1] if lines else "no output")[:300]))
+        return r
+    block = json.loads(lines[-1])
+    man_file = pkg / "manifest.json"
+    man = json.loads(man_file.read_text(encoding="utf-8"))
+    assets = man.setdefault("assets", {})
+    for anim, aid in block["anims"].items():
+        assets[aid] = f"art/sprites/{args.name}_{anim}.png"
+    man_file.write_text(json.dumps(man, indent="\t", ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    r.data["sprite"] = block
+    r.checks.append(Check("port", OK, f"{len(block['anims'])} sheets, {block['w']}x{block['h']} px frames"))
     return r
 
 

@@ -135,6 +135,11 @@ var _fx: BattleFx
 var _fx_src: Dictionary = {}
 ## Unit template ID -> white silhouette of its art, for hit flashes.
 var _silhouettes: Dictionary = {}
+## True when the last draw showed animated art (ArtSprite): _process redraws
+## at ANIM_HZ so idle loops run while nothing else changes (sw-l1su.51).
+var _animating: bool = false
+var _anim_wait: float = 0.0
+const ANIM_HZ: float = 12.0
 ## What the last battle draw showed: [{"id", "c" (metres), "pts", ...}].
 var _shown: Array = []
 var _press_at: Vector2 = Vector2.ZERO
@@ -343,6 +348,7 @@ func show_playback_frame(rec: Dictionary, frame: int, obs: Dictionary = {}, insp
 func _draw() -> void:
 	var sec := &"draw_pip" if compact else (&"draw_overworld" if mode == "overworld" else &"draw_battle")
 	PerfRecorder.begin(sec)
+	_animating = false
 	draw_rect(Rect2(Vector2.ZERO, size), BG)
 	if mode == "overworld":
 		_draw_overworld()
@@ -1333,8 +1339,10 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	var front := 0.0
 	var top := c.y
 	var sprite: Texture2D = art.texture(String(d["template"])) if art != null and d.has("template") else null
+	var squad_anim: ArtSprite = art.sprite(String(d["template"])) if art != null and d.has("template") else null
 	var tmpls: Array = d.get("tmpls", [])
-	var arted := not compact and art != null and (sprite != null or (not tmpls.is_empty() and art.has_art(String(tmpls[0]))))
+	var arted := not compact and art != null and (sprite != null or squad_anim != null
+		or (not tmpls.is_empty() and (art.has_art(String(tmpls[0])) or art.has_sprite(String(tmpls[0])))))
 	for p: Vector2 in d["pts"]:
 		var at := area.position + p * k
 		if not arted:  # unit art brings its own team-coloured shadow
@@ -1351,6 +1359,7 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	var tilt: Dictionary = _fx.recoil(_frame_f()) if playing else {}
 	var flash: Dictionary = _fx.flashes(_frame_f()) if playing else {}
 	var per_unit := false
+	var art_h := sz * 0.85  # how far unit art reaches above its feet
 	var status := []
 	var own: bool = d.get("own", false)
 	var holds: Array = d.get("holds", [])
@@ -1366,6 +1375,28 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 		var tex: Texture2D = art.texture(tid) if art != null and not tid.is_empty() else null
 		if tex == null:
 			tex = sprite
+		var anim: ArtSprite = art.sprite(tid) if art != null and not tid.is_empty() else null
+		if anim == null:
+			anim = squad_anim
+		if not compact and anim != null:
+			per_unit = true
+			var a_uid: int = uids[j] if j < uids.size() else -1
+			var a_lift := _unit_lift(d["pts"][j])
+			var a_act := int(acts[j]) if j < acts.size() else 0
+			var a_fired := j < fired.size() and bool(fired[j])
+			# Animated art grows with the zoom past the 30 px cap of still icons.
+			var a_sz := clampf(k * 2.6, sz, 72.0)
+			art_h = maxf(art_h, a_sz * 1.3)
+			_draw_animated(anim, ContextView.anim_for(a_act, a_fired), ang, at, a_sz, col, float(tilt.get(a_uid, 0.0)), float(flash.get(a_uid, 0.0)), a_lift)
+			if a_lift > 0.0:
+				_draw_pennant(at, sz, roundi(a_lift / BattleHeight.LIFT_PX), font)
+			var a_hold := int(holds[j]) if own and j < holds.size() else -1
+			status.append({"at": at + Vector2(0, -a_lift - a_sz * 1.3 - 3.0), "hp": float(uhp[j]) if j < uhp.size() else -1.0,
+				"size": a_sz, "squad": d["id"], "own": own, "hold": a_hold,
+				"reload": int(reloads[j]) if own and j < reloads.size() else 0,
+				"cooldown": int(cooldowns[j]) if own and j < cooldowns.size() else 0, "target": target,
+				"kinds": StatusMarks.unit_kinds(own, a_act, a_hold, a_fired)})
+			continue
 		if compact or tex == null:
 			var dot_lift := _unit_lift(d["pts"][j])
 			draw_circle(at + Vector2(0.0, -dot_lift), ur, col)  # the ground halo stays at the cell
@@ -1389,7 +1420,7 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	for st: Dictionary in status:
 		_draw_unit_status(st)
 	if per_unit:
-		top -= sz * 0.85 + 5.0
+		top -= art_h + 5.0
 	# Facing: an arrow ahead of the front rank.
 	var side := dir.orthogonal() * (3.0 if compact else 5.0)
 	var base := c + dir * (front + halo + 2.0)
@@ -1462,6 +1493,46 @@ func _draw_unit(tex: Texture2D, tmpl: String, at: Vector2, sz: float, col: Color
 	if sil != null:
 		draw_texture_rect(sil, rect, false, Color(1.0, 1.0, 0.85, 0.45 * flash))
 	draw_set_transform(Vector2.ZERO)
+
+
+## The animation for a unit's activity bits (BattleSession.ACT_*): attack
+## while it fires, move while it moves, else idle.
+static func anim_for(acts: int, fired: bool) -> String:
+	if fired or acts & BattleSession.ACT_ATTACKING != 0:
+		return ArtSprite.ATTACK
+	if acts & BattleSession.ACT_MOVING != 0:
+		return ArtSprite.MOVE
+	return ArtSprite.IDLE
+
+
+## One unit's animated art (ArtSprite) with its feet at `at`: `anim` facing
+## `angle` (screen radians), on a team-coloured shadow; about 1.3 `sz` tall.
+## `flash` rings it in yellow-white (a hit), `tilt` leans it (recoil).
+func _draw_animated(spr: ArtSprite, anim: String, angle: float, at: Vector2, sz: float, col: Color, tilt: float, flash: float, lift: float) -> void:
+	_animating = true
+	var scale := sz * 1.3 / maxf(float(spr.ay), 1.0)
+	draw_set_transform(at, 0.0, Vector2(1.0, 0.45))
+	draw_circle(Vector2.ZERO, sz * 0.45, Color(col, 0.85))
+	draw_set_transform(at + Vector2(0.0, -lift), tilt, Vector2.ONE)
+	var t := Time.get_ticks_msec() / 1000.0
+	var tex := spr.texture(anim)
+	var src := spr.region(anim, angle, t)
+	var rect := spr.rect_at(Vector2.ZERO, scale)
+	if flash > 0.0:
+		var ring := Color(1.0, 0.95, 0.55, flash)
+		for o: Vector2 in [Vector2(-1.5, 0), Vector2(1.5, 0), Vector2(0, -1.5), Vector2(0, 1.5)]:
+			draw_texture_rect_region(tex, Rect2(rect.position + o, rect.size), src, ring)
+	draw_texture_rect_region(tex, rect, src)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _process(delta: float) -> void:
+	if not _animating or not is_visible_in_tree():
+		return
+	_anim_wait -= delta
+	if _anim_wait <= 0.0:
+		_anim_wait = 1.0 / ANIM_HZ
+		queue_redraw()
 
 
 ## A unit's art as a white silhouette (cached per template), or null.

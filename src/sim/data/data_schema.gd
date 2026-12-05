@@ -259,6 +259,19 @@ const OBJECTS: Dictionary = {
 		"player": {"type": "int", "required": true, "min": 1},
 		"team": {"type": "list:ref:creature", "required": true},
 	},
+	## Animated art (drawing only, sw-l1su.51): one sheet per animation
+	## (`anims`: idle, move, attack -> package asset ID), each a column per
+	## frame and a row per facing in ArtSprite.DIRS order; frames are `w` x `h`
+	## pixels and (`ax`, `ay`) is the pixel that stands on the unit's position.
+	## Made by `hx art port`.
+	"sprite_set": {
+		"anims": {"type": "map:string", "required": true, "keys": ["idle", "move", "attack"]},
+		"w": {"type": "int", "required": true, "min": 1, "stat": false},
+		"h": {"type": "int", "required": true, "min": 1, "stat": false},
+		"ax": {"type": "int", "required": true, "min": 0, "stat": false},
+		"ay": {"type": "int", "required": true, "min": 0, "stat": false},
+		"fps": {"type": "int", "min": 1, "max": 60, "stat": false},
+	},
 	## One start point of one side's slot (1 = lead), on the format's map.
 	"format_stand": {
 		"slot": {"type": "int", "required": true, "min": 1},
@@ -616,6 +629,8 @@ const KINDS: Dictionary = {
 	"unit": {
 		## Drawing only (sw-kys.3): a package asset ID ("pkg:id", or a bare id).
 		"icon": {"type": "string"},
+		## Drawing only: animated art in eight facings (sw-l1su.51).
+		"sprite": {"type": "obj:sprite_set"},
 		"name": {"type": "string"},
 		"hp": {"type": "fixed", "required": true, "min": 1},
 		"size_class": {"type": "string", "enum": SIZE_CLASSES},
@@ -933,6 +948,9 @@ const KINDS: Dictionary = {
 	## A creature template (01 §3.3, 02 §3.4): one unit, with an element, a
 	## value for the score and one to four moves. Compiled by _check_creature.
 	"creature": {
+		## Drawing only: a portrait asset and animated art (sw-l1su.51).
+		"icon": {"type": "string"},
+		"sprite": {"type": "obj:sprite_set"},
 		"name": {"type": "string", "required": true},
 		"text": {"type": "string"},
 		"element": {"type": "string", "required": true},

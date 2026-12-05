@@ -88,13 +88,13 @@ func test_main_menu_renders_english() -> void:
 	var m: MainMenu = load("res://src/presentation/main_menu/main_menu.tscn").instantiate()
 	add_child_autofree(m)
 	var texts := _texts(m, [])
-	for want: String in ["Simple War", "Story: Angelfall", "Skirmish", "Load game", "Replays", "Tools", "Options", "Quit"]:
+	for want: String in ["Simple War", "Story: Angelfall", "Skirmish", "Creature Arena", "Load game", "Replays", "Tools", "Options", "Quit"]:
 		assert_has(texts, want)
 	texts = _texts(m.open_skirmish(), [])
 	for want: String in ["Skirmish", "Opponent", "Map", "Seed", "Random", "Back", "Start skirmish"]:
 		assert_has(texts, want)
 	texts = _texts(m.open_tools(), [])
-	for want: String in ["Tools", "Map editor", "Creature Arena (test)", "Behaviour workshop", "Back"]:
+	for want: String in ["Tools", "Map editor", "Arena workshop (test)", "Behaviour workshop", "Back"]:
 		assert_has(texts, want)
 
 

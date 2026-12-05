@@ -3,7 +3,9 @@
 	{"id": "cindermole", "kind": "creature", "values": {
 		"name": "Cindermole", "text": "A small heat-shelled creature that wakes its burrow at the first spark.",
 		"element": "ember", "hp": 60, "value": 4, "unit": "trooper",
-		"moves": ["cinder_puff", "burrow_strike"]}},
+		"moves": ["cinder_puff", "burrow_strike"],
+		"sprite": {"anims": {"idle": "sprite_cindermole_idle", "move": "sprite_cindermole_move", "attack": "sprite_cindermole_attack"},
+			"w": 120, "h": 72, "ax": 60, "ay": 68, "fps": 8}}},
 	{"id": "tidewisp", "kind": "creature", "values": {
 		"name": "Tidewisp", "text": "A drifting light over still water that lashes out when startled.",
 		"element": "tide", "hp": 50, "value": 3, "unit": "trooper",

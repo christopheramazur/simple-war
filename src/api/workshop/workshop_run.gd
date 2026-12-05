@@ -50,6 +50,8 @@ var turns_run: int = 0
 ## When set before play, every frame also gets a WorkshopDebug frame
 ## (frame -> Dictionary of plain data) for the debug overlay.
 var debug: bool = false
+## Whether playback frames are recorded (debug runs, played matches).
+var record_playback: bool = false
 var debug_frames: Dictionary = {}
 ## The debug capture's own route planner (the battle's cache is untouched).
 var _debug_routes: BattleRoute
@@ -85,13 +87,16 @@ static func loader_for(package: String) -> PackageLoader:
 
 ## Builds the battle and, when `play`, runs it (false: placed, not run).
 ## `with_debug` records a WorkshopDebug frame per frame (debug_frames).
+## `with_playback` records only the playback frames (playback()), as a played
+## match needs (ArenaMatch); `with_debug` records them too.
 ## `sim` (optional) is the BattleSim to play on: the capture runner passes
 ## one that records playback (CaptureSim, sw-tho3.9); its tick hook is
 ## replaced by the run's.
 static func execute(sc: WorkshopScenario, variant_name: String = WorkshopScenario.BASE, play: bool = true,
-		with_debug: bool = false, sim: BattleSim = null) -> WorkshopRun:
+		with_debug: bool = false, sim: BattleSim = null, with_playback: bool = false) -> WorkshopRun:
 	var run := WorkshopRun.new()
 	run._sim = sim
+	run.record_playback = with_playback or with_debug
 	run.scenario = sc
 	run.variant = variant_name
 	run.debug = with_debug
@@ -213,29 +218,67 @@ func _play(script: Dictionary) -> void:
 			_err("script %d@%d: turn %d has %d ticks" % [k.x, k.y, k.x, rules.ticks_per_turn])
 			return
 		_timed[k] = script[k]
+	_begin()
+	for t in range(1, scenario.turns + 1):
+		if state.is_over():
+			break
+		if not _turn_with(t, script.get(t, []), "script turn %d" % t):
+			return
+	final_hash = state.state_hash_hex()
+
+
+## Starts recording: the recorder, frame 0 and the turn-0 snapshot.
+func _begin() -> void:
 	recorder = ReplayRecorder.new()
 	recorder.rules = rules
 	recorder.players = state.players.duplicate()
 	_frame(state, 0, -1, -1)
 	snapshots[0] = BattleProbe.snapshot(state, 0)
-	var sim := _sim if _sim != null else BattleSim.new()
-	sim.tick_hook = _on_tick
-	for t in range(1, scenario.turns + 1):
-		if state.is_over():
-			break
-		if not _orders("script turn %d" % t, script.get(t, [])):
-			return
-		_turn = t
-		_k = 0
-		_seen = 0
-		_start = BattleCursor.capture(state) if debug else {}
-		sim.execute_turn(state)
-		if debug:
-			BattleCursor.seal(_start, state)
-			cursor_records[t] = _start
-		turns_run = t
-		turn_hashes.append(state.state_hash_hex())
+	if _sim == null:
+		_sim = BattleSim.new()
+	_sim.tick_hook = _on_tick
+
+
+## Applies turn `t`'s orders and handler commands (WorkshopScenario's read
+## form) and runs the turn. False when an order is refused (errors).
+func _turn_with(t: int, list: Array, label: String) -> bool:
+	if not _orders(label, list):
+		return false
+	_turn = t
+	_k = 0
+	_seen = 0
+	_start = BattleCursor.capture(state) if debug else {}
+	_sim.execute_turn(state)
+	if debug:
+		BattleCursor.seal(_start, state)
+		cursor_records[t] = _start
+	turns_run = t
+	turn_hashes.append(state.state_hash_hex())
+	return true
+
+
+## A run that is placed and recording but has played no turn yet: a played
+## match (ArenaMatch) adds turns one at a time with play_next, the same as
+## one execute of every turn's commands would play them.
+static func begin(sc: WorkshopScenario, with_playback: bool = true) -> WorkshopRun:
+	var run := execute(sc, WorkshopScenario.BASE, false, false, null, with_playback)
+	if run.is_ok() and run.state != null:
+		run._begin()
+		run.final_hash = run.state.state_hash_hex()
+	return run
+
+
+## Plays the next turn of a begun run with `list` (orders and handler
+## commands in WorkshopScenario's read form: squad keys, metres in fixed
+## point). False when the battle is over or an order is refused (errors).
+func play_next(list: Array) -> bool:
+	if recorder == null or state.is_over():
+		return false
+	var t := turns_run + 1
+	if not _turn_with(t, list, "turn %d" % t):
+		return false
 	final_hash = state.state_hash_hex()
+	return true
 
 
 ## Validates a batch of orders as BattleSession.submit_orders does, then
@@ -341,6 +384,7 @@ func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
 		if _debug_routes == null:
 			_debug_routes = BattleRoute.new()
 		debug_frames[f] = WorkshopDebug.capture(st, _debug_routes)
+	if record_playback:
 		playback_frames.append(OverworldSession.playback_frame(st))
 	frame_turn.append(turn)
 	frame_tick.append(tick)
@@ -373,7 +417,7 @@ func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
 
 
 ## The whole run as one OverworldSession.playback entry, all-seeing (needs
-## `debug`): every frame, the squads' shots and each volley and hit landing
+## `record_playback`): every frame, the squads' shots and each volley and hit landing
 ## at the frame that shows the state after its tick. {} without frames.
 func playback() -> Dictionary:
 	if playback_frames.is_empty():
