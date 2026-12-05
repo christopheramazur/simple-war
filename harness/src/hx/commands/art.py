@@ -1,4 +1,4 @@
-"""hx art: make game sprites on this computer, for free (ComfyUI draws, code checks, Bonsai looks for damage).
+"""hx art: make game sprites on this computer, for free (ComfyUI draws, code checks, the local model (Qwen4) looks for damage).
 
   hx art concept [name] --wireframe tank --append "desert colors"    start from scratch: a spread of designs in every facing
   hx art pick <concept> <design>                       final frames, sheet and GIFs of the design you chose (no GPU)
@@ -29,7 +29,7 @@ the words first, then hx art touchup); look at choices.png, then use --use or mo
 touchup repaints one part (parts in art/parts.toml) in the flat paintings; nothing outside the part changes, and one wrap carries it to every
 frame. It stops after drawing: look at compare.png, then --keep (without views it keeps the best try that passed). It is good at
 removing or unifying markings, not at adding detail. --bonsai adds Bonsai's opinion, which is only a tie-break.
-new, walk, skin, touchup and concept stop the normal Bonsai server while they run and start it again afterwards; they refuse when it is
+new, walk, skin, touchup and concept stop the normal local model server (Qwen4) while they run and start it again afterwards; they refuse when it is
 busy or another hx art run is going. Settings: harness/config/art.toml. Engine: harness/art/walk.py.
 """
 
@@ -51,8 +51,7 @@ from hx import concept, localmodel, worker
 from hx.output import FAIL, OK, Check, Result
 from hx.paths import HARNESS_ROOT, repo_root
 
-HELP = "Local sprites: concept | pick | skin | touchup | wireframe | new outfit | walk | join | sketch | list (ComfyUI and Bonsai, no cloud)"
-PID = "bonsai"
+HELP = "Local sprites: concept | pick | skin | touchup | wireframe | new outfit | walk | join | sketch | list (ComfyUI and Qwen4, no cloud)"
 ENGINE = HARNESS_ROOT / "art" / "walk.py"
 CONCEPT_ENGINE = HARNESS_ROOT / "art" / "concept.py"
 WIRE_ENGINE = HARNESS_ROOT / "art" / "wireframes.py"
@@ -169,7 +168,7 @@ def add_concept_args(sub) -> None:
 
 def bonsai_busy() -> bool:
     try:
-        with urllib.request.urlopen(localmodel.url(PID) + "/slots", timeout=3) as r:
+        with urllib.request.urlopen(localmodel.url() + "/slots", timeout=3) as r:
             return any(s.get("is_processing") for s in json.loads(r.read()))
     except (urllib.error.URLError, OSError, ValueError):
         return False
@@ -593,17 +592,17 @@ def run_wireframe(args, cfg: dict, r: Result) -> Result:
 
 
 def with_gpu(r: Result, cmd: list[str]) -> tuple[int | None, list[str]]:
-    """Run cmd with the normal Bonsai server out of the way, and put it back however the run ends."""
+    """Run cmd with the normal local model server out of the way, and put it back however the run ends."""
     lock = worker.delegate_lock()
     lock.parent.mkdir(parents=True, exist_ok=True)
     if worker.delegate_active() or bonsai_busy():
-        r.checks.append(Check("gpu", FAIL, "Bonsai is busy, or another hx art run is going; try again later"))
+        r.checks.append(Check("gpu", FAIL, "The local model is busy, or another hx art run is going; try again later"))
         return None, []
-    was_up = localmodel.alive(PID)
+    was_up = localmodel.alive()
     lock.write_text("hx art")
     try:
         if was_up:
-            localmodel.stop(PID)
+            localmodel.stop()
         free = free_mib()
         if free is not None and free < NEED_FREE_MIB:
             r.checks.append(Check("gpu", FAIL, f"only {free} MiB of GPU memory is free, {NEED_FREE_MIB} needed; close other GPU programs"))
@@ -612,7 +611,7 @@ def with_gpu(r: Result, cmd: list[str]) -> tuple[int | None, list[str]]:
     finally:
         try:
             if was_up:
-                ok, msg = localmodel.start(PID)
-                r.checks.append(Check("bonsai restored", OK if ok else FAIL, msg))
+                ok, msg = localmodel.start()
+                r.checks.append(Check("local model restored", OK if ok else FAIL, msg))
         finally:
             lock.unlink(missing_ok=True)

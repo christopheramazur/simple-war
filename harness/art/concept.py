@@ -310,7 +310,7 @@ def review(p, folder):
     have = [(j, d) for d in range(1, p["choices"] + 1) for j in p["jobs"] if image_path(folder, j, d).exists()]
     try:
         if p["check"] and have:
-            print("Bonsai is looking for damage", flush=True)
+            print("Qwen4 is looking for damage", flush=True)
             proc = walk.start_vision()
         for n, (j, d) in enumerate(have):
             im = Image.open(image_path(folder, j, d)).convert("RGBA")
@@ -325,7 +325,7 @@ def review(p, folder):
                 r["bonsai"] = walk.ask(im.resize((im.width * k, im.height * k), 0), QUESTION.format(what=p["prompt"][:160]))
                 bad = [a.replace("_", " ") for a in ASKED if str(r["bonsai"].get(a, "")).lower() != "yes"]
                 if bad:
-                    r["flags"].append("Bonsai: look closely")
+                    r["flags"].append("Qwen4: look closely")
             results[f"{j['key']}__d{d}"] = r
         if proc:
             print(f"PROGRESS {len(have)} {len(have)} 0 checking done", flush=True)

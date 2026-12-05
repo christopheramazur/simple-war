@@ -1,5 +1,5 @@
-"""hx bonsai: the local llama-server models (Bonsai by default; --provider qwen4 for another
-local provider in providers.toml, sw-ajgw).
+"""hx bonsai: the local llama-server models (providers.toml `local_model` by default, Qwen4 since
+sw-0rao; --provider ID for another local provider).
 
   hx bonsai start [--ctx N] | stop | status
   hx bonsai probe [--sizes 200k,128k,96k,64k,32k] [--apply]   find the largest context that fits at full speed
@@ -13,8 +13,7 @@ import sys
 from hx import localmodel, providers
 from hx.output import FAIL, OK, WARN, Check, Result
 
-HELP = "Local model server (Bonsai, or --provider ID): start | stop | status | probe"
-PID = "bonsai"
+HELP = "Local model server (local_model in providers.toml, or --provider ID): start | stop | status | probe"
 
 
 def add_args(p) -> None:
@@ -23,7 +22,7 @@ def add_args(p) -> None:
         sp = sub.add_parser(name)
         sp.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         sp.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS)
-        sp.add_argument("--provider", default=PID, help="local provider id in providers.toml (default bonsai)")
+        sp.add_argument("--provider", help="local provider id in providers.toml (default: local_model there)")
         if name == "start":
             sp.add_argument("--ctx", type=int, help="override the configured context size")
         if name == "probe":
@@ -39,7 +38,7 @@ def _size(s: str) -> int:
 
 
 def run(args) -> Result:
-    pid = getattr(args, "provider", PID)
+    pid = getattr(args, "provider", None) or providers.local_model()
     r = Result(f"{pid} {args.action}")
     if args.action == "start":
         ok, msg = localmodel.start(pid, args.ctx)

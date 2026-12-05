@@ -5,8 +5,8 @@ and are run by `hx worker run` (a detached loop started with `hx worker start`).
 
 - Queue: SQLite at data/worker/queue.sqlite. Not the DuckDB ledger: DuckDB locks its file
   across processes, and hooks enqueue while the worker or `hx ingest` hold it.
-- Local model: a job with needs_local starts Bonsai only when about 11 GB of VRAM is free, and
-  waits otherwise. The worker stops Bonsai after 10 idle minutes, but only if the worker
+- Local model (providers.toml `local_model`; Qwen4 since sw-0rao): a job with needs_local starts it only when about 11 GB of VRAM is free, and
+  waits otherwise. The worker stops it after 10 idle minutes, but only if the worker
   started it.
 - `hx delegate` jumps the queue: while its lock file is fresh, the worker takes no local jobs.
 """
@@ -20,7 +20,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from hx import paths
+from hx import paths, providers
 
 IDLE_STOP_S = 600
 IDLE_EXIT_S = 900   # the worker exits after this long with nothing to do; tick or a hook restarts it
@@ -271,9 +271,10 @@ def delegate_active() -> bool:
 class Lifecycle:
     """Starts the local model for local jobs and stops it after IDLE_STOP_S, if this worker started it."""
 
-    def __init__(self, pid: str = "bonsai", lm=None, clock=time.time, mtime=lambda p: p.stat().st_mtime):
+    def __init__(self, pid: str | None = None, lm=None, clock=time.time, mtime=lambda p: p.stat().st_mtime):
         if lm is None:
             from hx import localmodel as lm
+        pid = pid or providers.local_model()
         self.pid, self.lm, self.clock, self.mtime = pid, lm, clock, mtime
         self.started_by_us = (state_dir() / f"{pid}.started").exists()
         self.last_used = clock()

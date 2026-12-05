@@ -194,6 +194,10 @@ Tagged after each session by Bonsai, with confidence. *Built (sw-lbm.17):*
   - Retire: the `hx` entry in `.mcp.json` (protected file; the autopilot can't edit it, so the user empties it to `{"mcpServers": {}}`). It costs context in every Claude Code session for a tool nobody called. `hx mcp` stays in the CLI; re-add the entry if agents ever need it.
   - Kept: `hx delegate`, the gateway and the benchmark ladder. The session tagger, the worker and the swarm all route through them, and cloud candidates (Cloudflare, OpenRouter) do serve calls. sw-hbz already stops the doomed Bonsai start.
   - Not done: a smaller local model. Revisit only if the weekly reflection shows tagging or delegate spend that a local model would save; the benchmark ladder (§8) is the way to qualify one.
+- **Decision (sw-0rao, owner 2026-12-06): Qwen4 35B-A3B replaces Bonsai as the local model.**
+  - One setting names it: top-level `local_model = "qwen4"` in `providers.toml`. The worker, `hx delegate` (through `routing.toml`), `hx bonsai` (the verb keeps its name; `--provider` picks another) and `hx art` (stopping and restoring the server; `[vision]` in `art.toml` is Qwen4 with its mmproj) all follow it.
+  - Bonsai stays in the roster with `enabled = false`; `hx bench route` skips disabled providers, so every route went to Qwen4 (filter_sort l with thinking, on one run). To switch back: `local_model = "bonsai"`, enable it, point `[vision]` back, `hx bench route --write`.
+  - Weights on the NVMe F: (`F:/llm/models/qwen4-35b-a3b`); llama.cpp b13007 on D: (`D:/llm/llama.cpp/b13007`). The first download, on D:, is the owner's to keep or delete.
 - **Context (Q18c):** 200k may not fit (estimated 10.4 GiB). The benchmark finds the best context size for the VRAM that's free.
   - *Measured (sw-lbm.12, `hx bonsai probe`):* every size up to 200k loads and fills on the RTX 3060.
   - Short-prompt generation speed is 34.5 t/s up to 128k, then 31.1 at 160k and 25.2 at 200k. Generation on a short prompt shouldn't depend on context size, so the drop means the driver is spilling into shared memory.
@@ -235,7 +239,10 @@ Tagged after each session by Bonsai, with confidence. *Built (sw-lbm.17):*
   - Think, 1 run: 18/20. It solves filter_sort l, misses json_to_table m and l by one row, and never hits the 16k output cap (Bonsai think: 7/12 on L1).
   - Padded context, small tasks: no-think 5/6 at 32k and 48k; filter_sort s answers `[]` (misses its one row) at both. Thinking mode passes it. Bonsai held 6/6 to 96k.
   - Through the gateway (`qwen4/nothink`): L3 5/5.
-  - Verdict: better than Bonsai on every short-context measure, faster, and leaves the GPU the same headroom; weaker on a needle under long padding without thinking. The switch is the owner's call (routing, worker, art pipeline).
+  - Verdict: better than Bonsai on every short-context measure, faster, and leaves the GPU the same headroom; weaker on a needle under long padding without thinking. Owner switched on 2026-12-06 (sw-0rao, §7).
+- **Qwen4 as the art judge (2026-12-06, sw-0rao):** `art/touchup_trial.py` plants five kinds of flaw in finished skin paintings; 120 crops (20 clean) against Bonsai's 108 (18 clean, 2026-12-03).
+  - Flaws found: free question 90% (Bonsai 73%), yes/no per flaw 90% (81%), yes/no beside the plain model 93% (69%), the before/after duel 92% (91%).
+  - False alarms on clean crops: 6/20, 3/20, 4/20 (Bonsai 0/18, 1/18, 0/18). It is more sensitive and more jumpy; its flags only ask a person to look, and touchup's choice rests on the duel.
 - **Fixtures:** frozen in `harness/bench/`, sourced from:
   - GD-Agentic-Skills `.gd` files (held-out functions, L4)
   - GDD plus schemas (L2)

@@ -20,8 +20,13 @@ from hx import background, providers
 from hx.paths import data_dir
 
 
-def state_dir(pid: str = "bonsai") -> Path:
-    return data_dir() / pid
+def default() -> str:
+    """The configured local model (providers.toml `local_model`)."""
+    return providers.local_model()
+
+
+def state_dir(pid: str | None = None) -> Path:
+    return data_dir() / (pid or default())
 
 
 def _server(pid: str) -> tuple[providers.Provider, dict]:
@@ -31,12 +36,14 @@ def _server(pid: str) -> tuple[providers.Provider, dict]:
     return p, p.server
 
 
-def url(pid: str = "bonsai") -> str:
+def url(pid: str | None = None) -> str:
+    pid = pid or default()
     _, s = _server(pid)
     return f"http://{s.get('host', '127.0.0.1')}:{s.get('port', 8080)}"
 
 
-def alive(pid: str = "bonsai", timeout: float = 2) -> bool:
+def alive(pid: str | None = None, timeout: float = 2) -> bool:
+    pid = pid or default()
     try:
         with urllib.request.urlopen(url(pid) + "/health", timeout=timeout) as r:
             return json.loads(r.read() or b"{}").get("status") == "ok"
@@ -44,7 +51,8 @@ def alive(pid: str = "bonsai", timeout: float = 2) -> bool:
         return False
 
 
-def command(pid: str = "bonsai", ctx: int | None = None) -> list[str]:
+def command(pid: str | None = None, ctx: int | None = None) -> list[str]:
+    pid = pid or default()
     _, s = _server(pid)
     root = Path(s.get("root", "."))
     cmd = [str(root / s["exe"]), "-m", str(root / s["model"]), "--host", s.get("host", "127.0.0.1"),
@@ -54,7 +62,8 @@ def command(pid: str = "bonsai", ctx: int | None = None) -> list[str]:
     return cmd
 
 
-def start(pid: str = "bonsai", ctx: int | None = None, wait: float = 300) -> tuple[bool, str]:
+def start(pid: str | None = None, ctx: int | None = None, wait: float = 300) -> tuple[bool, str]:
+    pid = pid or default()
     if alive(pid):
         return True, "already running"
     cmd = command(pid, ctx)
@@ -88,8 +97,9 @@ def _save_footprint(pid: str, ctx, mib: int) -> None:
     f.write_text(json.dumps(d))
 
 
-def required_free_mib(pid: str = "bonsai", ctx: int | None = None) -> int:
+def required_free_mib(pid: str | None = None, ctx: int | None = None) -> int:
     """VRAM that must be free to start: the footprint measured at this ctx on an earlier start, plus a margin."""
+    pid = pid or default()
     ctx = ctx or _server(pid)[1].get("ctx")
     f = state_dir(pid) / "footprint.json"
     mib = json.loads(f.read_text()).get(str(ctx)) if f.exists() else None
@@ -100,12 +110,13 @@ PROBE_TTL_S = 60
 _probe_cache: dict[str, tuple[float, str | None]] = {}
 
 
-def can_start(pid: str = "bonsai") -> str | None:
+def can_start(pid: str | None = None) -> str | None:
     """None if there's room to start the server now, else why not.
 
     A refusal is cached for PROBE_TTL_S so repeated delegate calls don't re-run nvidia-smi;
     the cache is per process, so it only helps long-lived callers (the worker, tests).
     """
+    pid = pid or default()
     hit = _probe_cache.get(pid)
     if hit and hit[1] and time.monotonic() - hit[0] < PROBE_TTL_S:
         return hit[1]
@@ -124,7 +135,8 @@ def _can_start(pid: str) -> str | None:
     return None
 
 
-def stop(pid: str = "bonsai") -> str:
+def stop(pid: str | None = None) -> str:
+    pid = pid or default()
     pf = state_dir(pid) / "server.pid"
     if not pf.exists():
         return "not running (no pid file)"

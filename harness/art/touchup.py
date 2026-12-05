@@ -225,7 +225,7 @@ class Eyes:
             except (OSError, KeyError):  # no answer, or an error page
                 if last:
                     raise
-                walk.say("Bonsai stopped answering, starting it again")
+                walk.say("Qwen4 stopped answering, starting it again")
                 walk.kill(self.proc)
                 self.proc = walk.start_vision()
 

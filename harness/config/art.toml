@@ -10,12 +10,13 @@ python = "D:/Users/chris/AppData/Local/Comfy-Desktop/ComfyUI-Installs/ComfyUI/Co
 main = "D:/Users/chris/AppData/Local/Comfy-Desktop/ComfyUI-Installs/ComfyUI/ComfyUI/main.py"
 port = 8190
 
-[vision]  # Bonsai with its image reader, only while hx art runs
-exe = "C:/Users/chris/llmstuff/Bonsai-demo/bin/cuda/llama-server.exe"
-model = "C:/Users/chris/llmstuff/Bonsai-demo/models/bonsai2-gguf/27B/Ternary-Bonsai-2-27B-PQ2_0.gguf"
-mmproj = "C:/Users/chris/llmstuff/Bonsai-demo/models/bonsai2-gguf/27B/Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf"
+[vision]  # the local model with its image reader, only while hx art runs (Qwen4 since sw-0rao; Bonsai before)
+exe = "D:/llm/llama.cpp/b13007/llama-server.exe"
+model = "F:/llm/models/qwen4-35b-a3b/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
+mmproj = "F:/llm/models/qwen4-35b-a3b/mmproj-Qwen4-35B-A3B-Q8_0.gguf"
 port = 8091
-args = ["-c", "16384", "-ngl", "99", "-fa", "on", "--jinja", "-np", "1", "--cache-type-k", "q4_0", "--cache-type-v", "q4_0", "--image-max-tokens", "1024"]
+# ComfyUI is stopped before this starts, so it has the whole card: experts of 28 layers on the CPU, as providers.toml.
+args = ["-c", "16384", "-ngl", "99", "--n-cpu-moe", "28", "-fa", "on", "--jinja", "-np", "1", "--image-max-tokens", "1024"]
 
 [concept]  # defaults for hx art concept; every one has a flag
 wireframe = "human"
@@ -30,7 +31,7 @@ lora = 0.5             # pixel style strength
 seed = 1
 retries = 1            # draw again when a picture matches another facing better; the better one is kept
 mirror = false         # true: left views are flipped right views (quicker; flips one-sided gear)
-check = true           # Bonsai looks for damage
+check = true           # the local model (Qwen4) looks for damage
 style = "High-resolution detailed modern pixel art game sprite, crisp square pixels, clean continuous dark outline around the whole figure, limited color palette, hard-edged cel shading with light from the upper left, no blur, no gradients"
 
 [concept_preset.quick]  # a fast first look

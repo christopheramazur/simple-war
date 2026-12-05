@@ -56,6 +56,8 @@ def build(rows: list[dict], targets: dict[str, dict], roster: dict[str, provider
                 continue
             t = targets[tname]
             p = roster.get(t.get("provider", ""))
+            if p is not None and not p.enabled:  # kept on record, not routed (sw-0rao: Bonsai)
+                continue
             tier = TIER.get(p.kind, 9) if p else 9
             rate = sum(passes) / len(passes)
             lats = sorted(lat[key + (tname,)])

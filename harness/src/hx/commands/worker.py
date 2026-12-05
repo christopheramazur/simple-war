@@ -14,9 +14,10 @@ import argparse
 import json
 import sys
 
+from hx import providers
 from hx.output import FAIL, OK, WARN, Check, Result
 
-HELP = "Background job queue and Bonsai lifecycle: enqueue | tick | start | stop | status | run"
+HELP = "Background job queue and local model lifecycle: enqueue | tick | start | stop | status | run"
 
 
 def add_args(p) -> None:
@@ -136,7 +137,9 @@ def _status(args) -> Result:
         hb = worker.state_dir() / "worker.heartbeat"
         r.data["heartbeat"] = hb.read_text() if hb.exists() else "never"
         r.data["jobs"] = worker.counts(con) or "none"
-        r.data["bonsai_started_by_worker"] = (worker.state_dir() / "bonsai.started").exists()
+        lm = providers.local_model()
+        r.data["local_model"] = lm
+        r.data["local_started_by_worker"] = (worker.state_dir() / f"{lm}.started").exists()
         r.tables["recent"] = [dict(row) for row in con.execute(
             "SELECT id, kind, status, attempts, created_at, finished_at, substr(coalesce(result, ''), 1, 80) AS result "
             "FROM job ORDER BY id DESC LIMIT 10")]

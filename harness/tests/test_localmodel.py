@@ -106,4 +106,24 @@ def test_bonsai_verb_takes_another_local_provider(cfg, monkeypatch):
     r = bonsai.run(p.parse_args(["start", "--provider", "other"]))
     assert started == ["other"] and r.data["url"] == "http://other/v1"
     bonsai.run(p.parse_args(["start"]))
-    assert started[-1] == "bonsai", "Bonsai stays the default"
+    assert started[-1] == "bonsai", "without --provider: local_model (unset here, so Bonsai)"
+
+
+def test_local_model_setting_picks_the_default(cfg):
+    """sw-0rao: one top-level setting says which local model everything uses."""
+    assert providers.local_model() == "bonsai", "unset: Bonsai, as before"
+    cfg.write_text('local_model = "other"\n' + CFG)
+    assert localmodel.default() == "other"
+    assert localmodel.state_dir().name == "other"
+
+
+def test_routing_skips_disabled_providers():
+    from hx.bench import routing
+    from hx.providers import Provider
+    roster = {"old": Provider(id="old", name="o", kind="local", enabled=False),
+              "new": Provider(id="new", name="n", kind="local")}
+    targets = {"o": {"provider": "old", "model": "o"}, "n": {"provider": "new", "model": "n"}}
+    rows = [{"suite_version": routing.SUITE_VERSION, "target": t, "task_class": "c", "size": "s", "level": "L1",
+             "passed": True, "latency_s": lat} for t, lat in (("o", 1.0), ("n", 9.0))]
+    (route,) = routing.build(rows, targets, roster)
+    assert route["target"] == "n" and [c["target"] for c in route["candidates"]] == ["n"]

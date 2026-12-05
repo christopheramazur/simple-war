@@ -10,6 +10,10 @@
 #   model list (`hx gateway discover <provider>` lists them once the key is stored). Example:
 #   models = [{ alias = "llama70b", model = "llama-3.3-70b-versatile" }]
 
+# The local model the worker, hx delegate, hx bonsai and hx art use (sw-0rao, owner 2026-12-06:
+# Qwen4 replaced Bonsai after the sw-ajgw ladder). Set back to "bonsai" (and enable it) to undo.
+local_model = "qwen4"
+
 [provider.claude-pro]
 name = "Claude Pro"
 kind = "subscription"
@@ -22,6 +26,7 @@ notes = "Main agent sessions. Quota from rate_limits in the status line; recorde
 [provider.bonsai]
 name = "Bonsai 2 27B (local llama-server)"
 kind = "local"
+enabled = false  # replaced by qwen4 (sw-0rao, owner 2026-12-06); kept for the record and to switch back
 billing = "none"  # local llama-server, no payment method (owner, 2026-12-02 via sw-ryx)
 base_url = "http://127.0.0.1:8080/v1"
 litellm_prefix = "openai/"

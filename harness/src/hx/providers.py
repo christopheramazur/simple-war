@@ -59,6 +59,11 @@ def find_cli(p: Provider) -> str | None:
     return None
 
 
+def local_model(path: Path | None = None) -> str:
+    """The local provider the worker, delegate, hx bonsai and hx art use (top-level `local_model`)."""
+    return tomllib.loads((path or PROVIDERS_FILE).read_text(encoding="utf-8")).get("local_model", "bonsai")
+
+
 def load(path: Path | None = None) -> dict[str, Provider]:
     data = tomllib.loads((path or PROVIDERS_FILE).read_text(encoding="utf-8")).get("provider", {})
     out = {}

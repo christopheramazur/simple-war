@@ -118,7 +118,7 @@ def test_model_started_by_delegate_is_idled_from_marker_time():
     marked = {}
     life = worker.Lifecycle(lm=lm, clock=clock, mtime=lambda p: marked["t"])
     clock.t += 5000  # worker has been up a long time before anything is started
-    (worker.state_dir() / "bonsai.started").write_text("delegate")
+    (worker.state_dir() / f"{life.pid}.started").write_text("delegate")
     marked["t"] = clock.t
     assert not life.maybe_stop(busy=False) and lm.stops == 0  # just started: not idle yet
     clock.t += worker.IDLE_STOP_S + 1
