@@ -916,7 +916,7 @@ func hints() -> String:
 	if _attack_armed:
 		return "ATTACK-MOVE: right click where to go; the squads fight what they meet"
 	if pl != null and not pl.selection.is_empty():
-		return "Right click: move  ·  Right click an enemy: attack  ·  Alt+right click: new line  ·  H hold  ·  A attack-move  ·  B fall back  ·  R run  ·  Ctrl+1-9: make a group  ·  Space: end turn"
+		return "Right click: move  ·  Right click an enemy: attack  ·  Alt+right click: new line  ·  E / Shift+E: turn (where the order ends)  ·  H hold  ·  A attack-move  ·  B fall back  ·  R run  ·  Ctrl+1-9: make a group  ·  Space: end turn"
 	return "Left click or drag: select squads  ·  Click any squad: its card  ·  Wheel: zoom  ·  Middle drag or arrows: pan  ·  Tab: next battle  ·  Esc: overworld  ·  Space: end turn"
 
 
@@ -1969,8 +1969,9 @@ func _on_command(name: StringName, arg: int) -> void:
 		&"abilities":
 			_queue_refresh()
 		&"rotate", &"rotate_back":
-			if deploying_now(pl):
-				pl.rotate(pl.selection, arg)
+			# Deploying it turns the placements; in battle, the facing the
+			# selection's orders end on.
+			pl.rotate(pl.selection, arg)
 		&"assign_group":
 			pl.assign_group(arg)
 		&"add_group":

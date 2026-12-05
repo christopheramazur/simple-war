@@ -272,3 +272,30 @@ func test_war_room_reaction_window() -> void:
 	w._react(o, o["reactions"][0])
 	assert_eq(w._reactable(o["engagement"])[o["squad"]], o["reactions"][0], "marked as queued")
 	assert_true(w.driver.session.input_log.any(func(i: Dictionary) -> bool: return i["kind"] == "reaction"))
+
+
+## After deployment the rotate key and the facing handle turn the facing
+## squads' orders end on (BattleOrders "facing").
+func test_turning_squads_in_battle_sets_the_facing_their_orders_end_on() -> void:
+	var p := _planner()
+	var step := BattlePlanner.FACING_STEP
+	assert_false(p.can_deploy())
+	watch_signals(p)
+	p.rotate([1], 2)
+	assert_signal_emitted(p, "changed")
+	assert_eq(p.drafts[1], {"type": "hold", "facing": 2 * step, "squad": 1}, "a squad with no order holds and turns")
+	p.rotate([1], 1)
+	assert_eq(int(p.drafts[1]["facing"]), 3 * step, "turns on from its planned facing")
+	p.select([2])
+	p.move_to(Vector2(60, 10))
+	p.face([2], Vector2(60, 0))
+	assert_eq(String(p.drafts[2]["type"]), "move", "the move keeps going")
+	assert_eq(int(p.drafts[2]["facing"]), 6 * step, "it faces north once it gets there")
+	p.attack(9)
+	p.rotate([2], 1)
+	assert_false(p.drafts[2].has("facing"), "an attack faces its target")
+	p.rotate([9], 1)
+	assert_false(p.drafts.has(9), "only own squads")
+	for o: Dictionary in p.orders():
+		if o.has("facing"):
+			assert_true(o["facing"] >= 0 and o["facing"] < Fixed.ANGLE_FULL)

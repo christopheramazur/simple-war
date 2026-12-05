@@ -1071,6 +1071,14 @@ func _draw_battle() -> void:
 			draw_line(to + Vector2(-4, 4), to + Vector2(4, -4), col, 1.5)
 			if pending:
 				draw_string(font, to + Vector2(6, -4), "queued", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, SELECT)
+		if o.has("facing") and pos.has(id) and not compact:
+			# The way the squad faces once it stands there.
+			var at: Vector2 = area.position + Vector2(o["x"] / ONE, o["y"] / ONE) * k if o.has("x") else pos[id]
+			var dir := Vector2.from_angle(float(o["facing"]) / Fixed.ANGLE_FULL * TAU)
+			var tip := at + dir * 16.0
+			draw_line(at, tip, SELECT, 2.0)
+			draw_line(tip, tip - dir.rotated(0.5) * 6.0, SELECT, 2.0)
+			draw_line(tip, tip - dir.rotated(-0.5) * 6.0, SELECT, 2.0)
 	if playing and not _play.has("volleys"):
 		_draw_shots(pos)
 	var selected: Array = _overlay.get("selected", [])

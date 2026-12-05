@@ -229,6 +229,12 @@ func _move_anchors(state: BattleState, leads: Dictionary = {}) -> void:
 			ay = sq.take_column(&"ay")
 			facing = sq.take_column(&"facing")
 			moving = sq.take_column(&"moving")
+	# A standing squad takes the facing its order ends on; its units wheel
+	# into the turned formation (the unit pass turns them at their own rate).
+	var end_facing := sq.end_facing
+	for row in sq.count():
+		if end_facing[row] >= 0 and moving[row] == 0 and sq.is_active(row) and sq.alive[row] > 0:
+			facing[row] = end_facing[row]
 	sq.put_column(&"ax", ax)
 	sq.put_column(&"ay", ay)
 	sq.put_column(&"facing", facing)

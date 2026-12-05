@@ -93,6 +93,9 @@ var slot := PackedInt64Array()
 var act_tick := PackedInt64Array()
 var bonus_tick := PackedInt64Array()
 var switched_turn := PackedInt64Array()
+## The facing the squad's order ends on (binary angle, -1 none; BattleOrders
+## "facing"). Hashed only once set.
+var end_facing := PackedInt64Array()
 
 
 func _init() -> void:
@@ -106,7 +109,10 @@ func _init() -> void:
 	for c: StringName in [&"target", &"engaged", &"fired_tick", &"reaction", &"reaction_trigger", &"fp_lack", &"cluster", &"fire_policy"]:
 		declare(c, -1)
 	declare_sparse(&"slot", -1)
-	for c: StringName in [&"act_tick", &"bonus_tick", &"switched_turn"]:
+	# The facing an order ends on (sw-iqil follow-up): a binary angle, -1 for
+	# none. A standing squad turns to it; its units wheel into the turned
+	# formation at their own turn rate.
+	for c: StringName in [&"act_tick", &"bonus_tick", &"switched_turn", &"end_facing"]:
 		declare_sparse(c, -1)
 
 

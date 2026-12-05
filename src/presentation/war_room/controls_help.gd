@@ -33,6 +33,7 @@ Garrisons, convoys and producing sites: select them, press \"Send to\" or \"Set 
 		["Battle", "Left click or drag a box: select your squads (Shift adds, Ctrl toggles, double click selects the type)
 Left click any squad: show its card on the left. Hovering shows its weapon range
 Right click: move the selection there (Alt: in a new line). Right click an enemy: attack it
+E / Shift+E: turn the selection an eighth: the way it faces once it stands (a squad with no order holds and turns; a move turns at its point; an attack faces its target)
 %s
 %s
 %s

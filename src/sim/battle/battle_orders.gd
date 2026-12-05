@@ -6,7 +6,11 @@ extends RefCounted
 ## Order dict (all positions are raw fixed ints):
 ##   {"squad": id, "type": "hold"|"move"|"attack_move"|"attack"|"fall_back"|"withdraw",
 ##    "x": fx, "y": fy, "target": squad_id, "run": bool, "cluster": int,
+##    "facing": binary angle,
 ##    "abilities": [{"id": ability, "on": bool} | {"id": ability, "target": squad_id}]}
+## "facing" (optional; hold, move and attack-move): the way the squad faces
+## once it stands. A hold with a facing turns the squad where it stands. An
+## order without one clears the last.
 ## Abilities are planning orders validated against their activation
 ## (E3Q7); toggles such as Detection and Concealment switch at execute
 ## start (R8Q2). See Abilities.validate_use.
@@ -219,6 +223,11 @@ static func validate(state: BattleState, player: int, o: Variant) -> String:
 		return "cluster must be an integer"
 	if o.has("run") and typeof(o["run"]) != TYPE_BOOL:
 		return "run must be true or false"
+	if o.has("facing"):
+		if typeof(o["facing"]) != TYPE_INT or o["facing"] < 0 or o["facing"] >= Fixed.ANGLE_FULL:
+			return "facing must be an angle (0 to %d)" % (Fixed.ANGLE_FULL - 1)
+		if not t in ["hold", "move", "attack_move"]:
+			return "only hold, move and attack-move take a facing"
 	var abl: Variant = o.get("abilities", [])
 	if typeof(abl) != TYPE_ARRAY:
 		return "abilities must be a list"
@@ -283,6 +292,9 @@ static func _apply_one(state: BattleState, o: Dictionary) -> void:
 			tx = 0 if _own_edge_is_west(state, sq.player[row]) else Fixed.from_int(state.rules.width)
 			ty = sq.cy[row]
 	set_order(state, row, t, tx, ty, target, run)
+	var ef: PackedInt64Array = sq.take_column(&"end_facing")
+	ef[row] = int(o.get("facing", -1))
+	sq.put_column(&"end_facing", ef)
 	# A new order leaves any cluster; apply forms this order's clusters.
 	var cl: PackedInt64Array = sq.take_column(&"cluster")
 	cl[row] = -1

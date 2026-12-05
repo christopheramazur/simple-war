@@ -124,6 +124,7 @@ A battle starts with a deployment step: each side places its squads inside its d
 - **Scenario switch** (U1Q30): a scenario's `deployment` is `open` (default) or `fixed` (no step: squads start at their automatic places, for scripted and tutorial battles; Story battles stay `fixed` until the tutorial teaches deployment). An ambush start that skips deployment is a later option.
 - **Determinism** (U1Q30): placements are inputs like orders (validated by the sim, logged, saved with the battle and replayed). Automatic places are exactly today's deployment, so a battle with no placement input runs as before.
 - **Time** (U1Q30): deployment uses the Planning timer. A player gets `deployment_bonus` extra seconds (clock config; default 15 s, 10 s ranked) for each battle they deploy in that Planning, on top of the parallel-battle bonus.
+- **Turning after deployment** (built, 2026-12-05): a hold, move or attack-move order may carry `facing` (a binary angle), the way the squad faces once it stands. A hold with a facing turns the squad where it stands; a move walks facing its way and turns at its point. The units wheel into the turned formation at their own turn rate. An order without a facing clears the last one; attack and fall back face their own way. In the war room E / Shift+E turn the selection an eighth of a turn (placements while deploying, then the facing its orders end on), drawn as an arrow at the order's end.
 
 ### Victory conditions (R7Q6)
 These are data. The starting set:
