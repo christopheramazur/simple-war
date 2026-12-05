@@ -38,7 +38,7 @@ const ZOOM_DEFAULT: float = 1.0
 ## (s = 160 px).
 const ZOOM_ENTER: float = 2.5
 const MAX_PIPS: int = 3
-const BATTLE_ZOOM_MAX: float = 6.0
+const BATTLE_ZOOM_MAX: float = 12.0
 const NO_CENTRE: Vector2 = Vector2(-1, -1)
 
 ## Engagement ID of the focused battle, or OVERWORLD.

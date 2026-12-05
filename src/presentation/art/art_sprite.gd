@@ -24,8 +24,12 @@ var frames: Dictionary = {}
 
 
 ## Builds one from a `sprite` block; `load_image` maps an asset ID to an
-## Image (or null). Null when no sheet loads.
-static func from_block(block: Dictionary, load_image: Callable) -> ArtSprite:
+## Image (or null). Null when no sheet loads. `layers` (DataSchema
+## "sprite_layer": the unit's weapon, armour, pack) are baked into the body's
+## sheets once, lowest `z` first, so a soldier with any kit is still one draw
+## (sw-iqil). A layer sheet that is not the body's size is left out. Sheets
+## carry mipmaps, so a far zoom shrinks them without shimmer.
+static func from_block(block: Dictionary, load_image: Callable, layers: Array = []) -> ArtSprite:
 	var s := ArtSprite.new()
 	s.w = maxi(int(block.get("w", 1)), 1)
 	s.h = maxi(int(block.get("h", 1)), 1)
@@ -33,11 +37,32 @@ static func from_block(block: Dictionary, load_image: Callable) -> ArtSprite:
 	s.ay = int(block.get("ay", s.h))
 	s.fps = maxi(int(block.get("fps", 8)), 1)
 	var anims: Dictionary = block.get("anims", {})
+	var order := layers.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("z", 0)) < int(b.get("z", 0)))
 	for anim: String in anims:
 		var img: Image = load_image.call(String(anims[anim]))
 		if img == null or img.get_height() < s.h * DIRS.size():
 			continue
-		s.sheets[anim] = ImageTexture.create_from_image(img)
+		img = img.duplicate()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		for layer: Dictionary in order:
+			var ref: String = (layer.get("anims", {}) as Dictionary).get(anim, "")
+			var top: Image = load_image.call(ref) if not ref.is_empty() else null
+			if top == null or top.get_size() != img.get_size():
+				continue
+			if top.get_format() != Image.FORMAT_RGBA8:
+				top = top.duplicate()
+				top.convert(Image.FORMAT_RGBA8)
+			img.blend_rect(top, Rect2i(Vector2i.ZERO, top.get_size()), Vector2i.ZERO)
+		img.generate_mipmaps()
+		# Its own filter: views of pixel-art ground draw NEAREST, which would
+		# skip the mipmaps and shimmer a shrunken sheet.
+		var tex := CanvasTexture.new()
+		tex.diffuse_texture = ImageTexture.create_from_image(img)
+		tex.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		s.sheets[anim] = tex
 		s.frames[anim] = maxi(img.get_width() / s.w, 1)
 	return s if not s.sheets.is_empty() else null
 

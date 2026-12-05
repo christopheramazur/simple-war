@@ -271,6 +271,19 @@ const OBJECTS: Dictionary = {
 		"ax": {"type": "int", "required": true, "min": 0, "stat": false},
 		"ay": {"type": "int", "required": true, "min": 0, "stat": false},
 		"fps": {"type": "int", "min": 1, "max": 60, "stat": false},
+		## Kit worn by default (sw-iqil): layers drawn over the body, one per
+		## slot. A unit's weapon or defense with its own `sprite_layer` of the
+		## same slot replaces the default, so a variant soldier needs no new art.
+		"layers": {"type": "list:obj:sprite_layer"},
+	},
+	## One piece of kit drawn over a body (`hx art port --layers`): sheets on
+	## the body's frame grid (same w, h, frames and facings), painted with the
+	## body as a holdout so the body hides what is behind it. `slot` (weapon,
+	## pack, ...) says what it replaces; higher `z` draws later.
+	"sprite_layer": {
+		"slot": {"type": "string", "required": true},
+		"anims": {"type": "map:string", "required": true, "keys": ["idle", "move", "attack"]},
+		"z": {"type": "int", "stat": false},
 	},
 	## One start point of one side's slot (1 = lead), on the format's map.
 	"format_stand": {
@@ -599,8 +612,12 @@ const KINDS: Dictionary = {
 		"modes": {"type": "map:obj:fire_mode", "required": true},
 		"magazine": {"type": "int", "min": 0},
 		"reload_ticks": {"type": "int", "min": 0},
+		## Drawing only: the weapon as a layer over its carrier's body (sw-iqil).
+		"sprite_layer": {"type": "obj:sprite_layer"},
 	},
 	"defense": {
+		## Drawing only: the armour as a layer over its wearer's body (sw-iqil).
+		"sprite_layer": {"type": "obj:sprite_layer"},
 		"evasion_pct": {"type": "int", "min": 0, "max": 100},
 		"block_chance_pct": {"type": "int", "min": 0, "max": 100},
 		"block_amount_pct": {"type": "int", "min": 0, "max": 100},

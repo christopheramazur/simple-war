@@ -44,7 +44,8 @@ func _duel(measure: bool) -> Array:
 	var m := SimMetrics.new()
 	if measure:
 		m.watch_battle(s.state, s.sim)
-	HeadlessDuel.play(s, {1: ZoneController.new(1), 2: ZoneController.new(2)}, 4)
+	# Seven turns: on the 300 m Crossroads (sw-iqil) squads fall from turn 5.
+	HeadlessDuel.play(s, {1: ZoneController.new(1), 2: ZoneController.new(2)}, 7)
 	return [s, m]
 
 

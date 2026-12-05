@@ -58,7 +58,7 @@ const PATCH: int = 28
 const FRAME_MARGIN: float = 0.1
 const FRAME_MIN: float = 0.3
 const ZOOM_MIN: float = 1.0
-const ZOOM_MAX: float = 6.0
+const ZOOM_MAX: float = 12.0
 const PAD: float = 16.0
 const DEFAULTS: Dictionary = {
 	"views": [0], "kinds": ["game", "control"], "forms": ["still", "strip"], "stages": [],

@@ -124,14 +124,14 @@ func test_play_this_map_opens_a_battle_on_the_painted_map() -> void:
 	# Unsaved paint is played: a wall across the middle with one gap.
 	var wall := mp.canvas.features.find("wall")
 	mp.canvas.begin()
-	mp.canvas.rect(60, 0, 60, 35, wall, 0)
-	mp.canvas.rect(60, 45, 60, 79, wall, 0)
+	mp.canvas.rect(90, 0, 90, 55, wall, 0)
+	mp.canvas.rect(90, 65, 90, 119, wall, 0)
 	assert_eq(MainMenu.play_map(screen, panel, "profile_utility"), "")
 	var w: WarRoom = screen.find_child("Playtest", false, false).get_child(1)
 	assert_eq(w.driver.session.battles.size(), 1)
 	var b: OverworldBattle = w.driver.session.battles.values()[0]
-	assert_eq([b.rules.width, b.rules.height], [120, 80])
-	assert_eq(b.rules.feature_ids[b.rules.terrain[10 * 120 + 60]], "wall", "the unsaved wall is on the field")
+	assert_eq([b.rules.width, b.rules.height], [180, 120])
+	assert_eq(b.rules.feature_ids[b.rules.terrain[10 * 180 + 90]], "wall", "the unsaved wall is on the field")
 	assert_eq(Array(b.state.players), [1, 2])
 	assert_eq(w.ai.keys(), [2], "the profile plays player 2")
 	assert_eq(w.contexts.focus, b.engagement, "the room opens on the battle")

@@ -186,5 +186,12 @@ if __name__ == "__main__":
         blender(folder, "views")
     elif sys.argv[1] == "paint":
         paint(folder, settings)
+    elif sys.argv[1] == "layers":  # the body and each part painted by itself as separate frames (no GPU; about 4 minutes)
+        walk.say("rendering the body and its parts apart")
+        blender(folder, "layers")
+        parts = [k for k, v in settings.items() if isinstance(v, dict)]
+        subprocess.run([sys.executable, str(HERE / "claude3d_post.py"), str(folder),
+                        *[f"{settings['subject']}.{k}" for k in ["body"] + parts]], check=True)
+        print("SUMMARY " + json.dumps({"layers": ["body"] + parts}), flush=True)
     else:
         finish(folder, settings, {a.split("=")[0]: int(a.split("=")[1]) for a in sys.argv[3:]})

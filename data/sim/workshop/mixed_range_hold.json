@@ -10,8 +10,8 @@
 	"turns": 3,
 	"probe_stride": 10,
 	"squads": [
-		{"key": "assault", "player": 1, "squad": "assault_squad", "at": [73, 80], "facing": 0},
-		{"key": "dummy", "player": 2, "squad": "rifle_squad", "at": [85, 80], "facing": 180,
+		{"key": "assault", "player": 1, "squad": "assault_squad", "at": [73, 100], "facing": 0},
+		{"key": "dummy", "player": 2, "squad": "rifle_squad", "at": [85, 100], "facing": 180,
 			"dummy": {"armed": false, "hp": 1000, "stationary": true}}
 	],
 	"script": {

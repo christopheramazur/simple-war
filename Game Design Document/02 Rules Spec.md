@@ -227,6 +227,15 @@ Example: **Bad Hit** = a hit greater than 50% of the unit's HP (R3Q10).
 
 ## 2.7 Vision, Detection and Concealment
 - **Sight** (R8Q1): every squad has a sight radius, limited by line of sight. Sight reveals normal enemies and lifts the fog of war.
+  - **Scale** (owner, 2026-12-05, sw-iqil): sight is large compared with range and movement, so a battle is mostly about who sees whom first. The yardstick is the line rifle squad, which sees about twice its rifle's range (80 m against 40 m). Other squads are set from their senses, not their weapons:
+
+    | Sees | Squads |
+    |---|---|
+    | Further than a rifle squad | scouts (110 m), marksmen with optics (120 m), angels (100 m), robot sensors (90 m) |
+    | As far as a rifle squad | line infantry: rifle, assault, heavy weapons, rocket and engineer teams (80 m) |
+    | Less far | mortar crews heads-down on the tube, who rely on spotters (70 m); untrained civilians (50 to 60 m) |
+
+  - **Battlefields** are sized to match: deployment areas are about 200 m apart on Crossroads (300 × 150 m), so the sides start out of each other's sight. Arena pits stay small, and everything in them is in sight by design.
   - **Built** (sw-arse): each tick the vision pass reads every squad's sight and detection reach once, and a squad tests only the enemy squads in a grid around it whose cells are as wide as the longest reach. Same result as testing every pair, at 2.4 ms instead of 24 per tick for 160 squads (`docs/design/u1/firing-positions-los.md`).
 - **Detection and Concealment** (R7Q4) are *abilities* some squads have, natively or through abilities or equipment. They are not universal stats.
   - **Detection:** reveals concealed squads within its radius. Its source defines the radius and how Instinct affects it.

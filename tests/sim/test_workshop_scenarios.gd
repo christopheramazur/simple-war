@@ -194,6 +194,11 @@ func test_unchecked_order_is_the_only_way_past_the_sight_check() -> void:
 	assert_true(sc.is_valid(), "\n".join(sc.errors))
 	assert_true(WorkshopRun.execute(sc, "attack").is_ok(), "unchecked: the table B attack from 44 m runs")
 	raw["variants"]["attack"]["script"]["1"][0].erase("unchecked")
+	# Out of sight: an assault squad sees 80 m since sw-iqil, so the dummy
+	# stands 115 m off for the checked order.
+	for q: Dictionary in raw["squads"]:
+		if q["key"] == "dummy":
+			q["at"] = [140, 100]
 	var checked := WorkshopRun.execute(WorkshopScenario.from_dict(raw, file), "attack")
-	assert_false(checked.is_ok(), "checked: the squad does not see the dummy at 44 m at turn start")
+	assert_false(checked.is_ok(), "checked: the squad does not see the dummy at 115 m at turn start")
 	assert_true("not visible" in checked.errors[0], checked.errors[0])

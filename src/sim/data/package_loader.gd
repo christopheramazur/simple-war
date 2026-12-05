@@ -21,7 +21,7 @@ const FORMAT: int = 1
 ## Template fields naming art assets (drawing only, sw-kys.3), and the kinds
 ## whose fields they are (an item's `icon` is a UI glyph name, not an asset).
 const ART_FIELDS: Array[String] = ["icon", "tile", "texture"]
-const ART_KINDS: Array[String] = ["unit", "squad", "commander", "hex_feature", "feature", "creature"]
+const ART_KINDS: Array[String] = ["unit", "squad", "commander", "hex_feature", "feature", "creature", "weapon", "defense"]
 const ASSET_EXTENSIONS: Array[String] = ["png", "webp", "jpg", "jpeg", "ogg", "wav", "mp3", "ttf", "otf"]
 
 ## Result fields.
@@ -239,11 +239,20 @@ func _check_art() -> void:
 		for f in ART_FIELDS:
 			if v.has(f) and resolve_asset(String(v[f])).is_empty():
 				errors.append("%s: %s '%s' is not an asset of any package" % [id, f, v[f]])
+		var sheets: Array = []
 		var sprite: Variant = v.get("sprite")
-		if typeof(sprite) == TYPE_DICTIONARY and typeof(sprite.get("anims")) == TYPE_DICTIONARY:
-			for anim: String in sprite["anims"]:
-				if resolve_asset(String(sprite["anims"][anim])).is_empty():
-					errors.append("%s: sprite %s '%s' is not an asset of any package" % [id, anim, sprite["anims"][anim]])
+		if typeof(sprite) == TYPE_DICTIONARY:
+			sheets.append(sprite)
+			if typeof(sprite.get("layers")) == TYPE_ARRAY:
+				sheets.append_array(sprite["layers"])
+		if typeof(v.get("sprite_layer")) == TYPE_DICTIONARY:
+			sheets.append(v["sprite_layer"])
+		for sheet: Variant in sheets:
+			if typeof(sheet) != TYPE_DICTIONARY or typeof(sheet.get("anims")) != TYPE_DICTIONARY:
+				continue
+			for anim: String in sheet["anims"]:
+				if resolve_asset(String(sheet["anims"][anim])).is_empty():
+					errors.append("%s: sprite %s '%s' is not an asset of any package" % [id, anim, sheet["anims"][anim]])
 
 
 ## Loads an image asset through our own loader (never ResourceLoader on mod

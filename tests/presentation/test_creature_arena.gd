@@ -111,15 +111,20 @@ func test_cindermole_has_a_sprite_and_frames_follow_the_facing() -> void:
 	assert_eq(ContextView.anim_for(0, false), ArtSprite.IDLE)
 
 
-func test_a_child_keeps_its_own_icon_over_an_inherited_sprite() -> void:
+func test_a_child_inherits_the_sprite_unless_its_weapon_has_no_art() -> void:
 	var t := TemplateTable.build([
-		{"id": "base", "kind": "unit", "values": {"icon": "a", "sprite": {"anims": {"idle": "x"}, "w": 1, "h": 1, "ax": 0, "ay": 0}}},
+		{"id": "rifle", "kind": "weapon", "values": {"range": 40}},
+		{"id": "tube", "kind": "weapon", "values": {"range": 90}},
+		{"id": "carbine", "kind": "weapon", "values": {"range": 30, "sprite_layer": {"slot": "weapon", "anims": {"idle": "c"}}}},
+		{"id": "base", "kind": "unit", "values": {"icon": "a", "weapon": "rifle", "sprite": {"anims": {"idle": "x"}, "w": 1, "h": 1, "ax": 0, "ay": 0}}},
 		{"id": "kid", "parent": "base", "values": {"icon": "b"}},
-		{"id": "plain", "parent": "base", "values": {"name": "Plain"}},
+		{"id": "mortar_kid", "parent": "base", "values": {"icon": "m", "weapon": "tube"}},
+		{"id": "scout_kid", "parent": "base", "values": {"weapon": "carbine"}},
 	])
 	var l := PackageLoader.new()
 	l.templates = t
 	var art := ArtSet.from_loader(l)
 	assert_true(art.has_sprite("base"))
-	assert_false(art.has_sprite("kid"), "its own icon wins")
-	assert_true(art.has_sprite("plain"), "no icon of its own: it inherits the sprite")
+	assert_true(art.has_sprite("kid"), "its own icon shows at mid zoom; the body near (sw-iqil)")
+	assert_false(art.has_sprite("mortar_kid"), "no art for its weapon: no rifle in its hands")
+	assert_true(art.has_sprite("scout_kid"), "its weapon has art")

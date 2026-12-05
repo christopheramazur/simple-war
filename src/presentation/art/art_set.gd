@@ -24,6 +24,11 @@ var _img: Dictionary = {}
 ## Template -> its `sprite` block (sw-l1su.51), and the loaded ArtSprite.
 var _sprite_blocks: Dictionary = {}
 var _sprites: Dictionary = {}
+## Template -> the kit layers drawn over its body (sw-iqil), by slot order.
+var _sprite_layers: Dictionary = {}
+## Body plus kit (their sheet IDs) -> ArtSprite: units with the same look
+## share one baked sheet.
+var _looks: Dictionary = {}
 
 
 static func from_loader(loader: PackageLoader) -> ArtSet:
@@ -39,15 +44,47 @@ static func from_loader(loader: PackageLoader) -> ArtSet:
 		for f in PackageLoader.ART_FIELDS:
 			if v.has(f):
 				a._refs["%s|%s" % [id, f]] = String(v[f])
-		# The nearer one wins: a child that sets its own icon keeps it over a
-		# sprite it only inherits (a Sergeant keeps its badge under Trooper's
-		# soldier).
-		if typeof(v.get("sprite")) == TYPE_DICTIONARY:
-			var own_icon := t.provenance(id, "icon") == id
-			var own_sprite := t.provenance(id, "sprite/w") == id
-			if own_sprite or not own_icon:
-				a._sprite_blocks[id] = v["sprite"]
+		# A child inherits its parent's body (sw-iqil) unless it carries a
+		# weapon with no art of its own: then a rifle would be drawn in its
+		# hands, so it keeps its icon until its weapon is painted.
+		if typeof(v.get("sprite")) == TYPE_DICTIONARY and draws_its_kit(t, id):
+			a._sprite_blocks[id] = v["sprite"]
+			a._sprite_layers[id] = kit_layers(t, id)
 	return a
+
+
+## Whether `id`'s inherited sprite shows what it carries: its own sprite, the
+## same weapon as the template the sprite comes from, or a weapon with art.
+static func draws_its_kit(t: TemplateTable, id: String) -> bool:
+	var owner := t.provenance(id, "sprite/w")
+	if owner == id or owner.is_empty() or not t.has(owner):
+		return true
+	var weapon := String(t.values_of(id).get("weapon", ""))
+	if weapon == String(t.values_of(owner).get("weapon", "")):
+		return true
+	return t.has(weapon) and typeof(t.values_of(weapon).get("sprite_layer")) == TYPE_DICTIONARY
+
+
+## The layers drawn over a unit's body (sw-iqil): its sprite's default
+## `layers`, each replaced by the slot's layer of the unit's own weapon or
+## defense when that template has one. So a gunner (a trooper with an LMG)
+## shows the LMG over the trooper's body with no art of its own.
+static func kit_layers(t: TemplateTable, id: String) -> Array:
+	var v := t.values_of(id)
+	var by_slot := {}
+	var sprite: Variant = v.get("sprite")
+	if typeof(sprite) == TYPE_DICTIONARY and typeof(sprite.get("layers")) == TYPE_ARRAY:
+		for layer: Variant in sprite["layers"]:
+			if typeof(layer) == TYPE_DICTIONARY:
+				by_slot[String(layer.get("slot", ""))] = layer
+	for field: String in ["defense", "weapon"]:
+		var ref := String(v.get(field, ""))
+		if ref.is_empty() or not t.has(ref):
+			continue
+		var layer: Variant = t.values_of(ref).get("sprite_layer")
+		if typeof(layer) == TYPE_DICTIONARY:
+			by_slot[String(layer.get("slot", field))] = layer
+	return by_slot.values()
 
 
 ## The core package's art, loaded once.
@@ -62,7 +99,12 @@ func sprite(template: String) -> ArtSprite:
 	if not _sprite_blocks.has(template):
 		return null
 	if not _sprites.has(template):
-		_sprites[template] = ArtSprite.from_block(_sprite_blocks[template], _asset_image)
+		var block: Dictionary = _sprite_blocks[template]
+		var layers: Array = _sprite_layers.get(template, [])
+		var look := JSON.stringify([block.get("anims", {}), layers.map(func(l: Dictionary) -> Variant: return [l.get("anims"), l.get("z", 0)])])
+		if not _looks.has(look):
+			_looks[look] = ArtSprite.from_block(block, _asset_image, layers)
+		_sprites[template] = _looks[look]
 	return _sprites[template]
 
 

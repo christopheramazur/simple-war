@@ -62,7 +62,7 @@ func _compiled(t: TemplateTable, scenario: String) -> Array:
 func test_the_canvas_shows_what_the_game_compiles() -> void:
 	var m := PackageEditor.open(COPY)
 	var c := _open(m, "crossroads_map")
-	assert_eq([c.width, c.height, c.features[c.base]], [200, 100, "open"])
+	assert_eq([c.width, c.height, c.features[c.base]], [300, 150, "open"])
 	assert_eq(c.stamps.size(), 2, "stamps stay objects")
 	assert_eq(c.notes.size(), 0)
 	assert_eq(_seen(c), _compiled(m.templates, "duel_crossroads"))
@@ -73,8 +73,8 @@ func test_saving_an_untouched_map_changes_no_terrain() -> void:
 	var before := _compiled(m.templates, "duel_crossroads")
 	var c := _open(m, "crossroads_map")
 	var text := c.definition_text()
-	assert_string_contains(text, "{\"feature\": \"road\", \"x\": 0, \"y\": 48, \"w\": 200, \"h\": 4, \"facing\": \"e\"}")
-	assert_string_contains(text, "{\"stamp\": \"ruin_block\", \"x\": 92, \"y\": 52, \"rotate\": 180}")
+	assert_string_contains(text, "{\"feature\": \"road\", \"x\": 0, \"y\": 72, \"w\": 300, \"h\": 6, \"facing\": \"e\"}")
+	assert_string_contains(text, "{\"stamp\": \"ruin_block\", \"x\": 142, \"y\": 78, \"rotate\": 180}")
 	assert_eq(m.replace("crossroads_map", text), PackedStringArray())
 	assert_eq(_compiled(m.templates, "duel_crossroads"), before)
 	assert_eq(_open(m, "crossroads_map").definition_text(), text, "saving again writes the same text")
@@ -244,7 +244,7 @@ func test_the_maps_tab_paints_and_saves_a_new_map() -> void:
 	add_child_autofree(p)
 	var mp: MapPainter = p._maps
 	assert_true(mp.open_map("field_map"))
-	assert_eq(mp.canvas.width, 120)
+	assert_eq(mp.canvas.width, 180)
 	assert_true(mp.new_map("test_yard", 30, 20, "open"))
 	mp.set_feature(mp.feature_ids.find("wall"))
 	mp.set_tool(MapPainter.Tool.RECT)

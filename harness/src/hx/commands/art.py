@@ -143,7 +143,11 @@ def add_concept_args(sub) -> None:
     o.add_argument("--package", default="arena", help="package folder under data/packages (default arena)")
     o.add_argument("--scale", type=float, default=0.5, help="size of the 256 px frames in the game (default 0.5)")
     o.add_argument("--fps", type=int, default=8)
+    o.add_argument("--layers", action="store_true", help="the body and its weapon as separate sheets (run hx art layers first)")
     shared(o)
+    y = sub.add_parser("layers", help="render a finished skin's body and weapon apart, for swappable kit")
+    y.add_argument("skin", help="subject-look, as in hx art list")
+    shared(y)
     u = sub.add_parser("touchup", help="repaint one part of a skin")
     u.add_argument("skin", help="subject-look, as in hx art list")
     u.add_argument("part", nargs="?", help="a part from art/parts.toml")
@@ -267,6 +271,8 @@ def run(args) -> Result:
         return run_touchup(args, cfg, r)
     if args.action == "port":
         return run_port(args, cfg, r)
+    if args.action == "layers":
+        return run_layers(args, cfg, r)
     chars = Path(cfg["root"]) / "chars"
     if args.action == "list":
         r.tables["soldiers"] = [{"name": d.name, "walk": "yes" if (d / "walk" / "walk.gif").exists() else "no"}
@@ -435,7 +441,8 @@ def run_port(args, cfg: dict, r: Result) -> Result:
         return refuse(r, f"no package {args.package} under data/packages")
     if not 0.1 <= args.scale <= 1.0:
         return refuse(r, "--scale: 0.1 to 1")
-    code, lines = engine([cfg["python"], str(PORT_ENGINE), str(skin), str(pkg), args.name, "--scale", str(args.scale), "--fps", str(args.fps)])
+    cmd = [cfg["python"], str(PORT_ENGINE), str(skin), str(pkg), args.name, "--scale", str(args.scale), "--fps", str(args.fps)]
+    code, lines = engine(cmd + (["--layers"] if getattr(args, "layers", False) else []))
     if code != 0 or not lines:
         r.checks.append(Check("port", FAIL, (lines[-1] if lines else "no output")[:300]))
         return r
@@ -443,11 +450,27 @@ def run_port(args, cfg: dict, r: Result) -> Result:
     man_file = pkg / "manifest.json"
     man = json.loads(man_file.read_text(encoding="utf-8"))
     assets = man.setdefault("assets", {})
-    for anim, aid in block["anims"].items():
-        assets[aid] = f"art/sprites/{args.name}_{anim}.png"
+    for aid in list(block["anims"].values()) + [a for lay in block.get("layers", []) for a in lay["anims"].values()]:
+        assets[aid] = f"art/sprites/{aid.removeprefix('sprite_')}.png"
     man_file.write_text(json.dumps(man, indent="\t", ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     r.data["sprite"] = block
     r.checks.append(Check("port", OK, f"{len(block['anims'])} sheets, {block['w']}x{block['h']} px frames"))
+    return r
+
+
+def run_layers(args, cfg: dict, r: Result) -> Result:
+    """Body and weapon as separate frames under <skin>/sprites/<subject>.body and .<part>, for hx art port --layers."""
+    folder = Path(cfg["root"]) / "skins" / args.skin
+    if not re.fullmatch(r"[a-z0-9_-]+", args.skin) or not (folder / "result.json").exists():
+        return refuse(r, f"no finished skin {args.skin!r}; see hx art list")
+    r.data["folder"] = str(folder)
+    code, lines = engine([cfg["python"], str(SKIN_ENGINE), "layers", str(folder)])
+    summary = next((x for x in reversed(lines) if x.startswith("SUMMARY ")), None)
+    if code != 0 or summary is None:
+        r.checks.append(Check("layers", FAIL, (lines[-1] if lines else "no output")[:300]))
+        return r
+    r.data.update(json.loads(summary[len("SUMMARY "):]))
+    r.checks.append(Check("layers", OK, f"next: hx art port {args.skin} <name> --layers"))
     return r
 
 

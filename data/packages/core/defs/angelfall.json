@@ -34,23 +34,23 @@
 			"weapon": "choir_light", "proficiency_pct": 100, "tags": ["angel"]}},
 
 		{"id": "civilian_base", "kind": "squad", "abstract": true, "values": {
-			"faction": "civilian", "capture_rate": 10, "sight": 30,
+			"faction": "civilian", "capture_rate": 10, "sight": 50,
 			"formation": {"shape": "blob", "spacing": 2},
 			"abilities": ["halt", "fall_back"], "legend_archetype": "support"}},
 		{"id": "civilian_group", "parent": "civilian_base", "values": {
 			"name": "Civilians", "value": 20, "keywords": ["civilian"],
 			"members": [{"unit": "civilian", "count": 6}]}},
 		{"id": "jeff_squad", "parent": "civilian_base", "values": {
-			"name": "Jeff and the stragglers", "value": 40, "sight": 40, "keywords": ["leader"],
+			"name": "Jeff and the stragglers", "value": 40, "sight": 60, "keywords": ["leader"],
 			"members": [{"unit": "jeff", "count": 1}, {"unit": "civilian", "count": 2}]}},
 		{"id": "cr0_patrol", "kind": "squad", "values": {
-			"name": "CR-0 patrol", "faction": "planetary_ai", "value": 90, "capture_rate": 0, "sight": 50,
+			"name": "CR-0 patrol", "faction": "planetary_ai", "value": 90, "capture_rate": 0, "sight": 90,
 			"formation": {"shape": "line", "spacing": 3}, "abilities": ["halt", "retarget"],
 			"keywords": ["robot"], "legend_archetype": "tank",
 			"fire": {"coordination_pct": 100, "datalink": true},
 			"members": [{"unit": "cr0_unit", "count": 3}]}},
 		{"id": "angel_base", "kind": "squad", "abstract": true, "values": {
-			"faction": "angel", "capture_rate": 10, "sight": 50,
+			"faction": "angel", "capture_rate": 10, "sight": 100,
 			"formation": {"shape": "wedge", "spacing": 3}, "keywords": ["angel", "hunter"]}},
 		{"id": "angel_host", "parent": "angel_base", "values": {
 			"name": "Angel host", "value": 100, "legend_archetype": "damage",
@@ -154,23 +154,23 @@
 		{"id": "angelfall_spaceport", "kind": "scenario", "values": {
 			"name": "Angelfall: the spaceport",
 			"ruleset": "standard",
-			"width": 160, "height": 100, "ticks_per_turn": 100,
+			"width": 240, "height": 150, "ticks_per_turn": 100,
 			"deployment": "fixed",
 			"terrain_default": "open",
 			"terrain": [
-				{"feature": "road", "x": 0, "y": 48, "w": 160, "h": 4},
-				{"feature": "ruins", "x": 70, "y": 30, "w": 14, "h": 10},
-				{"feature": "ruins", "x": 70, "y": 60, "w": 14, "h": 10}
+				{"feature": "road", "x": 0, "y": 72, "w": 240, "h": 6},
+				{"feature": "ruins", "x": 105, "y": 45, "w": 21, "h": 15},
+				{"feature": "ruins", "x": 105, "y": 90, "w": 21, "h": 15}
 			],
 			"zones": [
-				{"id": "control", "x": 45, "y": 50, "radius": 10, "decay": 10, "threshold": 10, "buffer": 0, "vp": 0},
-				{"id": "hangar_a", "x": 135, "y": 25, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 3, "locked": true},
-				{"id": "hangar_b", "x": 135, "y": 75, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 3, "locked": true}
+				{"id": "control", "x": 68, "y": 75, "radius": 10, "decay": 10, "threshold": 10, "buffer": 0, "vp": 0},
+				{"id": "hangar_a", "x": 202, "y": 38, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 3, "locked": true},
+				{"id": "hangar_b", "x": 202, "y": 112, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 3, "locked": true}
 			],
 			"sides": [
-				{"player": 1, "facing": 0, "deploy": {"x": 5, "y": 20, "w": 20, "h": 60},
+				{"player": 1, "facing": 0, "deploy": {"x": 8, "y": 30, "w": 30, "h": 90},
 					"squads": ["jeff_squad", "civilian_group", "civilian_group", "cr0_patrol"]},
-				{"player": 2, "facing": 16384, "deploy": {"x": 70, "y": 2, "w": 20, "h": 12},
+				{"player": 2, "facing": 16384, "deploy": {"x": 105, "y": 3, "w": 30, "h": 18},
 					"squads": ["angel_host", "angel_choir"]}
 			],
 			"victory": {"turn_limit": 12, "primary": "influence", "score_target": 12, "annihilation": true, "withdrawal": true},

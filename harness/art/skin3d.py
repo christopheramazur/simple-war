@@ -372,8 +372,65 @@ def render(d, job):
                 bpy.data.objects.remove(o)
 
 
+def layers(d, job):
+    """The body and every part painted by itself (the gun) as separate frames, so a game can swap weapons and wargear.
+
+    raw/<subject>.body holds the body alone; raw/<subject>.<part> holds the part alone, with the body as a holdout: pixels of the
+    part behind the body are cut away, so drawing the part over the body gives the same picture as one render of both.
+    Muzzle flashes go with the gun. Same camera, frames and facings as render, so the layers stack pixel for pixel.
+    """
+    sc, cam, mat, ink = c3.setup()
+    nt = mat.node_tree
+    at, tr = nt.nodes.new("ShaderNodeAttribute"), nt.nodes.new("ShaderNodeVectorTransform")
+    at.attribute_name, tr.vector_type, tr.convert_from, tr.convert_to = "nor", "NORMAL", "OBJECT", "WORLD"
+    nt.links.new(at.outputs["Vector"], tr.inputs[0])
+    nt.links.new(tr.outputs[0], next(x for x in nt.nodes if x.type == "BSDF_DIFFUSE").inputs["Normal"])
+    ramp_of(mat, ((.5, .48, .58), (.66, .64, .72), (.94, .92, .94), (1.16, 1.15, 1.12), (1.3, 1.28, 1.2)))
+    root = new_root(sc)
+    M = c3.MODELS[job["subject"]]
+    m = M("move")
+    m.skin()
+    lab, kinds = labels(m, job)
+    nf = len(lab)
+    parts = [k for k in kinds if kinds[k]]
+    ts, col = bake(d, m, job)
+    tri_lab = ts.lab[ts.f[:, 0]]
+    tri_of = {k: np.isin(tri_lab, list(kinds[k])) for k in parts}
+    tri_of["body"] = ~np.any([tri_of[k] for k in parts], axis=0) if parts else np.ones(len(ts.f), bool)
+    face_of = {k: member(lab, kinds, k) for k in ["body"] + parts}
+    flash_to = "gun" if "gun" in parts else "body"
+    for anim, num in c3.FRAMES.items():
+        m.anim = anim
+        for i in range(num):
+            data = m.mesh(i / num)
+            v, F = data[:2]
+            camera(sc, cam, c3.PITCH, M.scale, M.mid)
+            obs = {}
+            for k in ["body"] + parts:
+                keep = face_of[k] + [k == flash_to] * (len(F) - nf)
+                if not any(keep):
+                    continue
+                hull = c3.objects(sc, mat, ink, subset(data, keep), M.scale / c3.SIZE * 3.2, root)
+                bpy.data.objects.remove(hull[0])
+                obs[k] = [hull[1], put(sc, root, mat, ts.attr(v), ts.f[tri_of[k]], col, ts.normals(v))]
+                if k == flash_to and len(F) > nf:  # muzzle flash: no painting
+                    fl = subset(data, [q >= nf for q in range(len(F))])
+                    tris = [(f[0], f[j], f[j + 1]) for f in fl[1] for j in range(1, len(f) - 1)]
+                    obs[k].append(put(sc, root, mat, fl[0], tris, fl[2], np.tile((0., 0., 1.), (len(fl[0]), 1))))
+            for k in obs:
+                for o, kk in ((o, kk) for kk in obs for o in obs[kk]):
+                    o.hide_render = kk != k and not (kk == "body" and k != "body")
+                    o.is_holdout = kk != k
+                for fk, fc in enumerate(c3.FACINGS):
+                    root.rotation_euler = (0, 0, math.radians(45 * fk))
+                    sc.render.filepath = str(d / "raw" / f"{job['subject']}.{k}" / f"{anim}_{i}_{fc}.png")
+                    bpy.ops.render.render(write_still=True)
+            for o in (o for k in obs for o in obs[k]):
+                bpy.data.objects.remove(o)
+
+
 av = sys.argv[sys.argv.index("--") + 1:]
 folder = Path(av[1])
 settings = json.loads((folder / "job.json").read_text(encoding="utf-8"))
-{"views": views, "map": pixel_map, "render": render}[av[0]](folder, settings)
+{"views": views, "map": pixel_map, "render": render, "layers": layers}[av[0]](folder, settings)
 print("DONE", flush=True)

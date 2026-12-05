@@ -71,7 +71,8 @@ func test_battle_forms() -> void:
 	var mask := SimCriteria.Mask.new(spec["shaping"], int(spec["hold_turns"]))
 	var ctl := {1: ZoneController.new(1), 2: ZoneController.new(2)}
 	var d := {}
-	for t in range(2, 7):
+	# Crossroads is 300 m wide (sw-iqil): the sides meet in the centre by turn 8.
+	for t in range(2, 11):
 		HeadlessDuel.play(s, ctl, 50, t)
 		d = mask.battle(s.observe(1), s.state.rules)
 		_in_range(d["values"])

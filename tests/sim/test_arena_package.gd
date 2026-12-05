@@ -8,7 +8,8 @@ const ARENA := "res://data/packages/arena"
 const TMP := "user://test_arena_package"
 ## Core's data hash on its own (sw-l1su.2 moved nothing in core). Pinned so a
 ## change to core content or to the hashed template shape shows up here.
-const CORE_HASH := "f378d31b3aba329c66349851c83e49ad852a13397d57c27f4096f3932c66626b"
+## Moved by sw-iqil (sight, map sizes, the soldier sprite and rifle layer).
+const CORE_HASH := "c78d9e93d3a2e7421e455e029d38f717f0cd5b6e7c743c6b93b9f28b7a69bcfe"
 
 
 func _write(path: String, data: Variant) -> void:

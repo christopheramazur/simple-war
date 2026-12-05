@@ -13,6 +13,7 @@
 
 		{"id": "rifle", "kind": "weapon", "values": {
 			"name": "Service rifle", "range": 40, "damage_type": "kinetic", "magazine": 30, "reload_ticks": 20,
+			"sprite_layer": {"slot": "weapon", "anims": {"idle": "sprite_soldier_weapon_idle", "move": "sprite_soldier_weapon_move", "attack": "sprite_soldier_weapon_attack"}},
 			"modes": {
 				"aimed": {"shots": 1, "cooldown_ticks": 10, "accuracy": "0.6", "damage": 3, "crit_every": 8, "crit_bonus_pct": 100},
 				"burst": {"shots": 3, "cooldown_ticks": 15, "accuracy": "0.3", "damage": 3, "moving": true}}}},

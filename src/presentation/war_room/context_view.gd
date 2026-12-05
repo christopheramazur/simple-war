@@ -1341,7 +1341,10 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	var sprite: Texture2D = art.texture(String(d["template"])) if art != null and d.has("template") else null
 	var squad_anim: ArtSprite = art.sprite(String(d["template"])) if art != null and d.has("template") else null
 	var tmpls: Array = d.get("tmpls", [])
-	var arted := not compact and art != null and (sprite != null or squad_anim != null
+	# Detail by zoom (sw-iqil): far, a squad is one counter over a dot per
+	# unit; mid, each unit is its still icon; near, its animated sprite.
+	var lod := LOD_NEAR if compact else lod_for(k)
+	var arted := not compact and lod != LOD_FAR and art != null and (sprite != null or squad_anim != null
 		or (not tmpls.is_empty() and (art.has_art(String(tmpls[0])) or art.has_sprite(String(tmpls[0])))))
 	for p: Vector2 in d["pts"]:
 		var at := area.position + p * k
@@ -1378,7 +1381,7 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 		var anim: ArtSprite = art.sprite(tid) if art != null and not tid.is_empty() else null
 		if anim == null:
 			anim = squad_anim
-		if not compact and anim != null:
+		if not compact and anim != null and (lod == LOD_NEAR or (lod == LOD_MID and tex == null)):
 			per_unit = true
 			var a_uid: int = uids[j] if j < uids.size() else -1
 			var a_lift := _unit_lift(d["pts"][j])
@@ -1397,7 +1400,7 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 				"cooldown": int(cooldowns[j]) if own and j < cooldowns.size() else 0, "target": target,
 				"kinds": StatusMarks.unit_kinds(own, a_act, a_hold, a_fired)})
 			continue
-		if compact or tex == null:
+		if compact or lod == LOD_FAR or tex == null:
 			var dot_lift := _unit_lift(d["pts"][j])
 			draw_circle(at + Vector2(0.0, -dot_lift), ur, col)  # the ground halo stays at the cell
 			if dot_lift > 0.0:
@@ -1421,6 +1424,11 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 		_draw_unit_status(st)
 	if per_unit:
 		top -= art_h + 5.0
+	var counter: Texture2D = null
+	if lod == LOD_FAR and not compact:
+		counter = sprite if sprite != null else (art.texture(String(tmpls[0])) if art != null and not tmpls.is_empty() else null)
+		top = minf(top, c.y - COUNTER_PX * 0.5 - 2.0)
+		_draw_counter(c, counter, col, d)
 	# Facing: an arrow ahead of the front rank.
 	var side := dir.orthogonal() * (3.0 if compact else 5.0)
 	var base := c + dir * (front + halo + 2.0)
@@ -1446,7 +1454,7 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	var tw_drawn := minf(tsz.x, 140.0)
 	var asc := font.get_ascent(11)
 	# No unit art: one badge left of the text, inside the label's rect.
-	var badge: Texture2D = sprite if not per_unit else null
+	var badge: Texture2D = sprite if not per_unit and counter == null else null
 	var pad := 18.0 if badge != null else 0.0
 	var lsz := Vector2(tw_drawn + pad, tsz.y)
 	var lx := c.x - tw_drawn / 2.0 - pad
@@ -1462,6 +1470,40 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 		draw_rect(Rect2(Vector2(c.x - 15, top - 4), Vector2(30, 3)), Color(0, 0, 0, 0.6))
 		draw_rect(Rect2(Vector2(c.x - 15, top - 4), Vector2(30 * frac, 3)), Color("74d18a") if frac > 0.5 else BATTLE)
 	return r
+
+
+## Detail levels by zoom (sw-iqil), from how many pixels a 2.6 m unit gets.
+const LOD_FAR := 0
+const LOD_MID := 1
+const LOD_NEAR := 2
+const UNIT_M := 2.6
+## Below this many pixels a unit is a dot and its squad one counter.
+const LOD_MID_PX := 11.0
+## From this many pixels units are drawn animated.
+const LOD_NEAR_PX := 26.0
+const COUNTER_PX := 20.0
+
+
+## The detail level at `k` pixels per metre: LOD_FAR, LOD_MID or LOD_NEAR.
+static func lod_for(k: float) -> int:
+	var px := k * UNIT_M
+	if px < LOD_MID_PX:
+		return LOD_FAR
+	return LOD_MID if px < LOD_NEAR_PX else LOD_NEAR
+
+
+## A squad seen from far: a team-coloured counter at its centre with its
+## icon (or its initial), over the dots of its units.
+func _draw_counter(c: Vector2, icon: Texture2D, col: Color, d: Dictionary) -> void:
+	var half := COUNTER_PX * 0.5
+	var box := Rect2(c - Vector2(half, half), Vector2(COUNTER_PX, COUNTER_PX))
+	draw_rect(box, Color(0.07, 0.08, 0.1, 0.85))
+	draw_rect(box, col, false, 2.0)
+	if icon != null:
+		draw_texture_rect(icon, box.grow(-3.0), false)
+	elif d.has("name"):
+		var font := get_theme_default_font()
+		draw_string(font, box.position + Vector2(0, half + 4), String(d["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, COUNTER_PX, 11, col.lightened(0.4))
 
 
 ## A unit's art size in pixels at `k` pixels per metre: about 2.6 m, but
