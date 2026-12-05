@@ -114,15 +114,15 @@ func test_every_arena_scenario_runs_with_elevation_on() -> void:
 	assert_gt(n, 5, "the arena formats and labs")
 
 
-func test_arena_field_carries_its_hill() -> void:
+func test_the_arena_map_carries_its_hill() -> void:
 	var r := BattleRules.compile(_l().templates, "arena_format_1v1", _l().data_hash)
 	assert_eq(r.el_max, 2)
 	assert_eq(Elevation.level_of_cell(r, 0, 0), 0)
-	assert_eq(Elevation.level_of_cell(r, 8, 6), 1, "the hill")
-	assert_eq(Elevation.level_of_cell(r, 15, 11), 1)
-	assert_eq(Elevation.level_of_cell(r, 11, 8), 2, "its top, painted later")
-	assert_eq(Elevation.level_of_cell(r, 16, 11), 0)
-	assert_eq(r.terrain[8 * r.width + 11], r.feature_ids.find("open"), "an elevation entry paints no feature")
+	assert_eq(Elevation.level_of_cell(r, 24, 14), 1, "the hill")
+	assert_eq(Elevation.level_of_cell(r, 35, 25), 1)
+	assert_eq(Elevation.level_of_cell(r, 28, 18), 2, "its top, painted later")
+	assert_eq(Elevation.level_of_cell(r, 36, 25), 0)
+	assert_eq(r.terrain[18 * r.width + 28], r.feature_ids.find("open"), "an elevation entry paints no feature")
 
 
 func test_a_stamp_carries_its_heights_and_turns_them() -> void:

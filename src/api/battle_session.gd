@@ -552,6 +552,7 @@ static func observe_state(state: BattleState, player: int, allies: PackedInt64Ar
 		var ut := u.tmpl[row]
 		var ud := {"id": u.id_at(row), "squad": u.squad[row], "x": u.x[row], "y": u.y[row], "hp": u.hp[row],
 			"hp_max": u.hp_max[row], "tmpl": rules.unit_ids[ut] if ut >= 0 and ut < rules.unit_ids.size() else "",
+			"body": rules.ut_body[ut] if ut >= 0 and ut < rules.ut_body.size() else 0,
 			"acts": activity(state, row)}
 		if by_id[u.squad[row]]["player"] == player:
 			ud.merge(BattleActivity.unit_report(state, row))

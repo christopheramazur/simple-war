@@ -6,9 +6,10 @@ extends GutTest
 const ONE := Fixed.ONE
 ## Core's utility battles on duel_crossroads, both seats on the default
 ## profile, 50 turns (the duel ends at turn 6). Captured before the per-squad
-## params and the enemy HP landed; they must not move.
-const DUEL_HASH := {1: "807cbc1acfcb8cbe8c016eb521bdbf836361a1c7a64ade3294177163ddde922b",
-	2: "5a4428a18d3b9989929c7484cf29d07ffaaa83d1e55122358a78ca2cf2246d9e"}
+## params and the enemy HP landed; they must not move. Repinned by
+## sw-txnj.20 (squad-mates keep their separation; was 807cbc1a..., 5a4428a1...).
+const DUEL_HASH := {1: "ef6f38263f4a34a10c9e8e110b57a46e59b1df206a15b956be4ee13d846ef05b",
+	2: "6cddc0c5dc6de03699b82647d0a514f53b2bf9094b499626394e615edd72e0f5"}
 
 static var _loader: PackageLoader
 

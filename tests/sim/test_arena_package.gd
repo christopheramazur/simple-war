@@ -142,14 +142,14 @@ func test_formats_cover_1v1_2v2_3v3_6v6() -> void:
 		assert_eq(v["brought"], 6, "%s brought" % id)
 		assert_eq(v["roster"], 6, "%s roster" % id)
 		assert_eq(v["ticks_per_turn"], 30, "%s turn length" % id)
-		assert_eq(v["map"], "arena_field", "%s map" % id)
+		assert_eq(v["map"], "arena_grove", "%s map (sw-af71: room for sight)" % id)
 		assert_eq(v["stands"].size(), want[id], "%s has one stand per active slot" % id)
 
 
 func test_format_stands_are_on_the_map_and_distinct() -> void:
 	var l := _arena()
-	var w: int = l.templates.values_of("arena_field")["width"]
-	var h: int = l.templates.values_of("arena_field")["height"]
+	var w: int = l.templates.values_of("arena_grove")["width"]
+	var h: int = l.templates.values_of("arena_grove")["height"]
 	for id: String in ["format_1v1", "format_2v2", "format_3v3", "format_6v6"]:
 		var seen := {}
 		for s: Dictionary in l.templates.values_of(id)["stands"]:
@@ -180,17 +180,17 @@ func test_creatures_and_moves_are_well_formed() -> void:
 func test_arena_ids_do_not_clash_with_core() -> void:
 	# 4 formats, 4 creatures, 4 moves, 5 element tags, 1 chart, 1 map, 2 pools, 4 scenarios = 25 new templates,
 	# plus terrain.json (sw-l1su.25): crush tag, boulder and rubble features, Boulder Toss and its bundle,
-	# 2 creatures, 1 ruleset, 1 map and 1 scenario = 10, and the Stone Barrier (sw-l1su.26): barrier feature, ability and bundle = 3, and the lane map and barrier lab scenario (workshop gate) = 2, and the arena_height ruleset (sw-l1su.30, elevation on) = 1.
+	# 2 creatures, 1 ruleset, 1 map and 1 scenario = 10, and the Stone Barrier (sw-l1su.26): barrier feature, ability and bundle = 3, and the lane map and barrier lab scenario (workshop gate) = 2, and the arena_height ruleset (sw-l1su.30, elevation on) = 1, and the arena grove map (sw-af71) = 1.
 	var l := _arena()
 	assert_true(l.is_valid(), "\n".join(l.errors))
 	var core := PackageLoader.load_dirs(PackedStringArray([CORE]))
-	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 42, "every arena template is new (none redefines core)")
+	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 43, "every arena template is new (none redefines core)")
 
 
 # --- elevation on the arena map (owner note; 05 §3.2) ----------------------------
 
 func test_arena_map_carries_elevation() -> void:
-	var cells: Array = _arena().templates.values_of("arena_field")["cells"]
+	var cells: Array = _arena().templates.values_of("arena_grove")["cells"]
 	var levels := []
 	for c: Dictionary in cells:
 		if c.has("elevation"):

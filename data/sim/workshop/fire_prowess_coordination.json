@@ -67,15 +67,15 @@
 		{"id": "hold_c100_wipe", "over": "all", "squad": "sh_c100", "target": "tg_c100", "wipe": 60, "variants": ["hold"]},
 		{"id": "hold_c100_waste", "over": "all", "squad": "sh_c100", "target": "tg_c100", "waste": 0.146, "variants": ["hold"]},
 		{"id": "hold_c100_first_shot_ticks", "over": "all", "squad": "sh_c100", "target": "tg_c100", "first_shot_ticks": 1, "variants": ["hold"]},
-		{"id": "oblique_c0_first_kill", "over": "all", "squad": "sh_c0", "target": "tg_c0", "first_kill": 105, "variants": ["oblique"], "doc": "Oblique approach: units open fire on 5-6 different ticks (movement-driven stagger). Coordination 100 still cuts waste by about 45% and the wipe by 14 ticks: the coordination stat matters with stagger (U1Q28)."},
-		{"id": "oblique_c0_mean_kill", "over": "all", "squad": "sh_c0", "target": "tg_c0", "mean_kill": 123, "variants": ["oblique"]},
-		{"id": "oblique_c0_wipe", "over": "all", "squad": "sh_c0", "target": "tg_c0", "wipe": 140, "variants": ["oblique"]},
-		{"id": "oblique_c0_waste", "over": "all", "squad": "sh_c0", "target": "tg_c0", "waste": 0.2, "variants": ["oblique"]},
-		{"id": "oblique_c0_first_shot_ticks", "over": "all", "squad": "sh_c0", "target": "tg_c0", "first_shot_ticks": 6, "variants": ["oblique"]},
-		{"id": "oblique_c100_first_kill", "over": "all", "squad": "sh_c100", "target": "tg_c100", "first_kill": 103, "variants": ["oblique"]},
-		{"id": "oblique_c100_mean_kill", "over": "all", "squad": "sh_c100", "target": "tg_c100", "mean_kill": 115, "variants": ["oblique"]},
-		{"id": "oblique_c100_wipe", "over": "all", "squad": "sh_c100", "target": "tg_c100", "wipe": 126, "variants": ["oblique"]},
-		{"id": "oblique_c100_waste", "over": "all", "squad": "sh_c100", "target": "tg_c100", "waste": 0.111, "variants": ["oblique"]},
-		{"id": "oblique_c100_first_shot_ticks", "over": "all", "squad": "sh_c100", "target": "tg_c100", "first_shot_ticks": 5, "variants": ["oblique"]}
+		{"id": "oblique_c0_first_kill", "over": "all", "squad": "sh_c0", "target": "tg_c0", "first_kill": 122, "variants": ["oblique"], "doc": "Oblique approach: units open fire on 5-6 different ticks (movement-driven stagger). Coordination 100 still cuts waste and the wipe: the coordination stat matters with stagger (U1Q28). Since squad-mates keep their separation (sw-txnj.20, 2026-12-05) the lines stagger less evenly: waste 0.167 to 0.152 and the wipe 11 ticks sooner (before: 0.2 to 0.111, 14 ticks)."},
+		{"id": "oblique_c0_mean_kill", "over": "all", "squad": "sh_c0", "target": "tg_c0", "mean_kill": 128, "variants": ["oblique"]},
+		{"id": "oblique_c0_wipe", "over": "all", "squad": "sh_c0", "target": "tg_c0", "wipe": 134, "variants": ["oblique"]},
+		{"id": "oblique_c0_waste", "over": "all", "squad": "sh_c0", "target": "tg_c0", "waste": 0.167, "variants": ["oblique"]},
+		{"id": "oblique_c0_first_shot_ticks", "over": "all", "squad": "sh_c0", "target": "tg_c0", "first_shot_ticks": 5, "variants": ["oblique"]},
+		{"id": "oblique_c100_first_kill", "over": "all", "squad": "sh_c100", "target": "tg_c100", "first_kill": 113, "variants": ["oblique"]},
+		{"id": "oblique_c100_mean_kill", "over": "all", "squad": "sh_c100", "target": "tg_c100", "mean_kill": 118, "variants": ["oblique"]},
+		{"id": "oblique_c100_wipe", "over": "all", "squad": "sh_c100", "target": "tg_c100", "wipe": 123, "variants": ["oblique"]},
+		{"id": "oblique_c100_waste", "over": "all", "squad": "sh_c100", "target": "tg_c100", "waste": 0.152, "variants": ["oblique"]},
+		{"id": "oblique_c100_first_shot_ticks", "over": "all", "squad": "sh_c100", "target": "tg_c100", "first_shot_ticks": 6, "variants": ["oblique"]}
 	]
 }

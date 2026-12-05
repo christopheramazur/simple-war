@@ -1193,7 +1193,7 @@ func _battle_squads() -> Array:
 			for uid: Variant in sa["ids"]:
 				fired.append(shooters.has(uid))
 			d.merge({"id": id, "player": sa["player"], "facing": sa["facing"], "pts": pts, "alive": pts.size(),
-				"uids": sa["ids"], "tmpls": sa.get("tmpls", []), "uhp": sa.get("hp", []), "acts": sa.get("acts", []),
+				"uids": sa["ids"], "tmpls": sa.get("tmpls", []), "body": sa.get("body", []), "uhp": sa.get("hp", []), "acts": sa.get("acts", []),
 				"activity": sa.get("activity", -1), "own": sa.has("holds"), "fired": fired}, true)
 			if sa.has("holds"):
 				d.merge({"holds": sa["holds"], "reload": sa.get("reload", []), "cooldown": sa.get("cooldown", [])}, true)
@@ -1202,11 +1202,12 @@ func _battle_squads() -> Array:
 		var by := {}
 		for u: Dictionary in _obs.get("units", []):
 			if not by.has(u["squad"]):
-				by[u["squad"]] = {"pts": [], "uids": [], "tmpls": [], "uhp": [], "acts": [], "holds": [], "reload": [], "cooldown": []}
+				by[u["squad"]] = {"pts": [], "uids": [], "tmpls": [], "body": [], "uhp": [], "acts": [], "holds": [], "reload": [], "cooldown": []}
 			var b: Dictionary = by[u["squad"]]
 			(b["pts"] as Array).append(Vector2(u["x"], u["y"]) / ONE)
 			(b["uids"] as Array).append(u["id"])
 			(b["tmpls"] as Array).append(u.get("tmpl", ""))
+			(b["body"] as Array).append(float(u.get("body", 0)) / ONE)
 			(b["uhp"] as Array).append(clampf(float(u["hp"]) / maxf(float(u.get("hp_max", u["hp"])), 1.0), 0.0, 1.0))
 			(b["acts"] as Array).append(int(u.get("acts", 0)))
 			(b["holds"] as Array).append(int(u.get("hold", -1)))
@@ -1240,7 +1241,16 @@ func _battle_squads() -> Array:
 		for p: Vector2 in d["pts"]:
 			c += p
 		d["c"] = c / maxf((d["pts"] as Array).size(), 1.0)
+	out.sort_custom(ContextView._front_after)
 	return out
+
+
+## Draw order (sw-txnj.21): squads further down the screen are nearer the
+## viewer, so they draw later, over the ones behind.
+static func _front_after(a: Dictionary, b: Dictionary) -> bool:
+	var ay: float = (a["c"] as Vector2).y
+	var by: float = (b["c"] as Vector2).y
+	return ay < by if ay != by else int(a["id"]) < int(b["id"])
 
 
 ## The units that fired at playback frame `i`: their volleys land there (the
@@ -1362,7 +1372,8 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 		top = minf(top, at.y - _unit_lift(p))
 	# Each unit as its own art (sw-aba), on a team-coloured shadow, with
 	# its health bar and activity tray; a dot without art or when compact.
-	var sz := _unit_px(k, d["pts"])
+	var bodies: Array = d.get("body", [])
+	var sz := _unit_px(k, float(bodies[0]) if not bodies.is_empty() else 0.0)
 	var uids: Array = d.get("uids", [])
 	var uhp: Array = d.get("uhp", [])
 	var acts: Array = d.get("acts", [])
@@ -1380,9 +1391,16 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	# The target's name, live only: a playback frame does not know the
 	# squad's current target.
 	var target := "" if playing else String(d.get("target_name", ""))
-	for j in (d["pts"] as Array).size():
+	# Units back to front by y, so a nearer unit is drawn over one behind it.
+	var order := range((d["pts"] as Array).size())
+	order.sort_custom(func(a: int, b: int) -> bool:
+		var pa: Vector2 = d["pts"][a]
+		var pb: Vector2 = d["pts"][b]
+		return pa.y < pb.y if pa.y != pb.y else a < b)
+	for j: int in order:
 		var at := area.position + (d["pts"][j] as Vector2) * k
 		var tid := String(tmpls[j]) if j < tmpls.size() else ""
+		var u_sz := _unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0)
 		var tex: Texture2D = art.texture(tid) if art != null and not tid.is_empty() else null
 		if tex == null:
 			tex = sprite
@@ -1395,8 +1413,7 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 			var a_lift := _unit_lift(d["pts"][j])
 			var a_act := int(acts[j]) if j < acts.size() else 0
 			var a_fired := j < fired.size() and bool(fired[j])
-			# Animated art grows with the zoom past the 30 px cap of still icons.
-			var a_sz := clampf(k * 2.6, sz, 72.0)
+			var a_sz := u_sz
 			art_h = maxf(art_h, a_sz * 1.3)
 			_draw_animated(anim, ContextView.anim_for(a_act, a_fired), ang, at, a_sz, col, float(tilt.get(a_uid, 0.0)), float(flash.get(a_uid, 0.0)), a_lift)
 			if a_lift > 0.0:
@@ -1417,7 +1434,7 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 		per_unit = true
 		var uid: int = uids[j] if j < uids.size() else -1
 		var lift := _unit_lift(d["pts"][j])
-		_draw_unit(tex, tid, at, sz, col, float(tilt.get(uid, 0.0)), float(flash.get(uid, 0.0)), lift)
+		_draw_unit(tex, tid, at, u_sz, col, float(tilt.get(uid, 0.0)), float(flash.get(uid, 0.0)), lift)
 		if lift > 0.0:
 			_draw_pennant(at, sz, roundi(lift / BattleHeight.LIFT_PX), font)
 		var act := int(acts[j]) if j < acts.size() else 0
@@ -1485,6 +1502,10 @@ const LOD_FAR := 0
 const LOD_MID := 1
 const LOD_NEAR := 2
 const UNIT_M := 2.6
+## The zoom clamp on a unit's drawn size (pixels): never smaller (legible),
+## never larger (the closest zoom).
+const UNIT_PX_MIN := 10.0
+const UNIT_PX_MAX := 160.0
 ## Below this many pixels a unit is a dot and its squad one counter.
 const LOD_MID_PX := 11.0
 ## From this many pixels units are drawn animated.
@@ -1514,14 +1535,13 @@ func _draw_counter(c: Vector2, icon: Texture2D, col: Color, d: Dictionary) -> vo
 		draw_string(font, box.position + Vector2(0, half + 4), String(d["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, COUNTER_PX, 11, col.lightened(0.4))
 
 
-## A unit's art size in pixels at `k` pixels per metre: about 2.6 m, but
-## no wider than its squad's closest pair of units, so a rank stays legible.
-static func _unit_px(k: float, pts: Array = []) -> float:
-	var gap := INF
-	for i in pts.size():
-		for j in range(i + 1, pts.size()):
-			gap = minf(gap, (pts[i] as Vector2).distance_to(pts[j]))
-	return clampf(minf(k * 2.6, gap * k * 1.15), 10.0, 30.0)
+## A unit's art size in pixels at `k` pixels per metre: its body size in
+## metres (BattleRules.ut_body, from the ruleset's body_m by size class; UNIT_M
+## when unknown) times k (sw-txnj.21). Only the zoom clamps it, the same for
+## every unit (UNIT_PX_MIN for legibility far out, UNIT_PX_MAX at the closest
+## zoom); a unit's neighbours never change its size.
+static func _unit_px(k: float, body_m: float = 0.0) -> float:
+	return clampf(k * (body_m if body_m > 0.0 else UNIT_M), UNIT_PX_MIN, UNIT_PX_MAX)
 
 
 ## One unit's art standing at `at` (its feet), tilted by `tilt` radians
@@ -1679,7 +1699,7 @@ func _frame_f() -> float:
 ## fading, projectiles in flight, and floating damage and "miss" text.
 func _draw_fx(area: Rect2, k: float, font: Font) -> void:
 	var f := _frame_f()
-	var sz := _unit_px(k, [Vector2.ZERO, Vector2(2.5, 0)])
+	var sz := _unit_px(k)
 	if not compact:
 		for d: Dictionary in _fx.dying(f):
 			var tid := String(d["tmpl"])

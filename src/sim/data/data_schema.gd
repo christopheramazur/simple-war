@@ -716,6 +716,12 @@ const KINDS: Dictionary = {
 		## another squad is pushed apart. Defaults small 0.4, medium 0.6,
 		## large 1.2, huge 2.4.
 		"separation_m": {"type": "map:fixed", "keys": SIZE_CLASSES, "min": 0},
+		## How big a unit of each size class is drawn, metres (sw-txnj.20;
+		## defaults small 2.0, medium 2.6, large 3.4, huge 4.8). A class
+		## separation_m leaves out separates at a quarter of it.
+		"body_m": {"type": "map:fixed", "keys": SIZE_CLASSES, "min": 0},
+		## Whether units of one squad are pushed apart too (default true).
+		"same_squad_separation": {"type": "bool"},
 		## How recent a volley must be, in ticks, for the "under fire" pair
 		## relation (SquadRelation; default one second of ticks).
 		"relation_recent_fire_ticks": {"type": "int", "min": 1},
@@ -986,6 +992,9 @@ const KINDS: Dictionary = {
 		"abilities": {"type": "list:ref:ability"},
 		## Sight radius in metres (default 40).
 		"sight": {"type": "fixed", "min": 0},
+		## Overrides its unit's size class: how big it is drawn and how far
+		## it keeps from others (ruleset body_m, separation_m).
+		"size_class": {"type": "string", "enum": SIZE_CLASSES},
 	},
 	## A creature move (02 §2.2 shape, without bundles): its element, class,
 	## power, accuracy and reach. Compiled by _check_move. Moves are not

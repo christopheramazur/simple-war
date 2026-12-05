@@ -606,7 +606,7 @@ The battlefield is a 2D isometric view with desaturated terrain, so squads and u
 - Shading: a white wash of 8% a level on raised cells; base cells get a black wash of 10% once the map has raised ground.
 - Unit lift: 8 px a level, sprite or dot; the ground halo stays on the cell. A pennant with its level as text ("L2") marks every lifted unit. Level labels on every raised cell appear with `ContextView.show_heights` (off by default; the mock turns it on).
 - Not built: the range badge and the sight-line marker on the hover preview (§6.1, the preview beads), the cursor height readout, and east and west cliff faces (zero-width in plan).
-- Mock: `Game Design Document/Mocks/arena_height.png` (`src/presentation/mocks/arena_height_mock.gd`, the arena field with its plateau and peak). The playable scenario is the arena format scenarios on `arena_field` (e.g. `arena_creature_duel`).
+- Mock: `Game Design Document/Mocks/arena_height.png` (`src/presentation/mocks/arena_height_mock.gd`, the arena field with its plateau and peak). The playable scenario is the arena format scenarios, on `arena_grove` since sw-af71 (60 by 40 m: two groves, boulders and a pond a side, and the knoll in the middle; creatures see 22 to 34 m by their senses, so sight decides when they meet). `arena_field` (24 by 16) stays for labs and mocks.
 
 ### 6.2 Obstacles
 

@@ -1,5 +1,22 @@
 {
 "templates": [
+	{"id": "arena_grove", "kind": "battle_map", "values": {
+		"name": "Arena grove, 60 by 40",
+		"width": 60, "height": 40, "base": "open",
+		"cells": [
+			{"feature": "forest", "x": 11, "y": 3, "w": 8, "h": 6},
+			{"feature": "forest", "x": 41, "y": 31, "w": 8, "h": 6},
+			{"feature": "forest", "x": 15, "y": 27, "w": 5, "h": 7},
+			{"feature": "forest", "x": 40, "y": 6, "w": 5, "h": 7},
+			{"feature": "boulder", "x": 23, "y": 9, "w": 2, "h": 2},
+			{"feature": "boulder", "x": 35, "y": 29, "w": 2, "h": 2},
+			{"feature": "boulder", "x": 12, "y": 18, "w": 2, "h": 3},
+			{"feature": "boulder", "x": 46, "y": 19, "w": 2, "h": 3},
+			{"feature": "water", "x": 27, "y": 1, "w": 6, "h": 3},
+			{"feature": "water", "x": 27, "y": 36, "w": 6, "h": 3},
+			{"elevation": 1, "x": 24, "y": 14, "w": 12, "h": 12},
+			{"elevation": 2, "x": 28, "y": 18, "w": 4, "h": 4}
+		]}},
 	{"id": "arena_field", "kind": "battle_map", "values": {
 		"name": "Arena field, 24 by 16",
 		"width": 24, "height": 16, "base": "open",

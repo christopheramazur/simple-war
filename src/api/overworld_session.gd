@@ -1111,7 +1111,7 @@ static func _frame(st: BattleState) -> PackedInt64Array:
 ## {"rules" (BattleRules), "width", "height", "frames": one Dictionary per
 ## tick (the first is the turn's start), squad ID -> {"player", "facing",
 ## "ids": unit IDs, "units": their points in metres, "tmpls": unit template
-## IDs, "hp": HP fractions (0..1), "acts": activity bits (ACT_*), "activity":
+## IDs, "body": their body sizes in metres (BattleRules.ut_body), "hp": HP fractions (0..1), "acts": activity bits (ACT_*), "activity":
 ## BattleActivity.Squad code (enemy squads: behaviour only)}, own squads
 ## also per unit "holds" (BattleActivity.Hold), "reload", "cooldown", "ammo"
 ## (sw-ll4.27.2), "shots":
@@ -1151,7 +1151,7 @@ static func playback_entry(rec: Dictionary, player: int) -> Dictionary:
 				continue
 			var own_unit := f[o + 2] == player
 			if not squads.has(f[o + 1]):
-				squads[f[o + 1]] = {"player": f[o + 2], "facing": f[o + 5], "ids": [], "units": [], "tmpls": [], "hp": [], "acts": [],
+				squads[f[o + 1]] = {"player": f[o + 2], "facing": f[o + 5], "ids": [], "units": [], "tmpls": [], "body": [], "hp": [], "acts": [],
 					"activity": f[o + 12] if own_unit else BattleActivity.squad_public(f[o + 12], f[o + 10] & BattleSession.ACT_MOVING != 0)}
 				if own_unit:
 					squads[f[o + 1]]["holds"] = []
@@ -1163,6 +1163,7 @@ static func playback_entry(rec: Dictionary, player: int) -> Dictionary:
 			(d["units"] as Array).append(Vector2(f[o + 3], f[o + 4]) / float(Fixed.ONE))
 			var t := f[o + 7]
 			(d["tmpls"] as Array).append(r.unit_ids[t] if t >= 0 and t < r.unit_ids.size() else "")
+			(d["body"] as Array).append(float(r.ut_body[t]) / Fixed.ONE if t >= 0 and t < r.ut_body.size() else 0.0)
 			(d["hp"] as Array).append(clampf(float(f[o + 8]) / maxf(float(f[o + 9]), 1.0), 0.0, 1.0))
 			(d["acts"] as Array).append(f[o + 10])
 			if own_unit:

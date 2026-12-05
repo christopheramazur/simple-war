@@ -563,7 +563,7 @@ Fields: starting value, value, step size, counted event (second, attack, hit, he
   - **Measured** (200 × 100 map, one plan): about 17 ms across open ground with forests, about 48 ms through a comb of walls, 2 µs when cached. A plan happens once per leg, not per tick.
 
 ### What v1 leaves out
-- **Body blocking:** units and squads don't block each other's movement or routes. Units of different squads are kept apart by separation (Separation and coherency, below), so two squads sent to one place interleave instead of stacking; nothing stops a squad walking through another.
+- **Body blocking:** units and squads don't block each other's movement or routes. Units are kept apart by separation (Separation and coherency, below), squad-mates too, so two squads sent to one place interleave instead of stacking; nothing stops a squad walking through another.
 - **Elevation:** there is no height. The map format reserves an elevation layer (Data Model §3.5) so it can be added without a format change. Adding it is a rules decision, not a presentation one.
 - **Formation width:** a route is planned for the anchor point, so a wide formation may reach past impassable cells at its edges. Units handle that themselves (next section).
 
@@ -576,8 +576,9 @@ Fields: starting value, value, step size, counted event (second, attack, hit, he
 ### Separation and coherency (U1Q10)
 **Status:** the coherency radius (sw-txnj.4), separation (sw-txnj.12) and squad footprints (sw-txnj.13) and clusters (sw-txnj.14) are built. "What v1 leaves out → Body blocking" (O1Q8) and "Unit movement → Coherency" above still hold.
 - **No body blocking.** Units and squads never block movement or routes. Routes stay static and cached (§2.14 Routing).
-- **Separation** (built, sw-txnj.12): after units steer to their slots, a unit closer than its separation radius to a unit of *another* squad is pushed apart along the line between them, half the overlap each. Units of one squad are never pushed.
-  - **Radius by size class** (ruleset `separation_m`, a unit's `size_class`, default medium): small 0.4 m, medium 0.6 m, large 1.2 m, huge 2.4 m. A squad's behaviour for its current order can set its own radius instead (`separate`, §2.15; sw-txnj.17). A pair keeps the larger of its two radii apart.
+- **Separation** (built, sw-txnj.12): after units steer to their slots, a unit closer than its separation radius to another unit is pushed apart along the line between them, half the overlap each. Squad-mates are pushed too (sw-txnj.20, ruleset `same_squad_separation`, default on: owner 2026-11-28, sw-lonr), so units converging on slots or firing positions never stand on top of each other. Measured before the flip (sw-txnj.20): fp_dps damage within a few percent either way; separation cost at 208 units 0.38 ms off, 0.46 ms on.
+  - **Radius by size class** (ruleset `separation_m`, a unit's `size_class`, default medium): small 0.4 m, medium 0.6 m, large 1.2 m, huge 2.4 m. A class `separation_m` leaves out separates at a quarter of its body size. A squad's behaviour for its current order can set its own radius instead (`separate`, §2.15; sw-txnj.17). A pair keeps the larger of its two radii apart.
+  - **Body size** (ruleset `body_m` by size class, sw-txnj.20; small 2.0 m, medium 2.6 m, large 3.4 m, huge 4.8 m): how big a unit is drawn. It is separate from the separation radius (owner 2026-11-28). The battle observation carries it per unit (`body`), and the battle view draws every unit at its body size times the zoom, clamped only by zoom (10 to 160 px), never by its neighbours, back to front by y (sw-txnj.21). A creature may set its own `size_class`.
   - **Pushes:** computed from the positions after units step, summed per unit, capped at the unit's speed (at least its walk speed per tick, so a standing unit can be nudged), and applied together, so row order doesn't matter. Integer math.
   - **Walls:** a push never enters a cell the unit can't (the terrain-collision slide rule applies: x first, then y, else the push is dropped).
   - **Tie-breaks:** units on the same point push along the lower unit ID's facing: that unit steps forward, the other back.

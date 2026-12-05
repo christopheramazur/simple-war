@@ -138,7 +138,11 @@ func start() -> bool:
 ## The match as a workshop scenario: the format's turn limit, and every
 ## command so far as its script.
 func scenario() -> Dictionary:
-	var stands: Array = loader().templates.values_of(format_id)["stands"]
+	var t := loader().templates
+	var stands: Array = t.values_of(format_id)["stands"]
+	var field := t.values_of(String(t.values_of(SCENARIO_OF[format_id])["map"]))
+	var w := int(field["width"])
+	var h := int(field["height"])
 	var squads := []
 	for p: int in [HUMAN, AI]:
 		var team: PackedStringArray = teams[p]
@@ -146,11 +150,14 @@ func scenario() -> Dictionary:
 		for i in team.size():
 			var s := {"key": keys[p][i], "player": p, "squad": team[i], "facing": 0 if p == HUMAN else 180}
 			if i < active:
+				# On its format stand; the AI's is the stand's half-turn
+				# (ArenaPreview.stand), as a switch-in lands.
+				var x := int(stands[i]["x"]) if i < stands.size() else 4
 				var y := int(stands[i]["y"]) if i < stands.size() else 2 + 4 * i
-				s["at"] = [4 if p == HUMAN else 19, y]
+				s["at"] = [x, y] if p == HUMAN else [w - 1 - x, h - 1 - y]
 				s["slot"] = i + 1
 			else:
-				s["at"] = [1 if p == HUMAN else 22, 2 + 3 * bench_i]
+				s["at"] = [1 if p == HUMAN else w - 2, 2 + 3 * bench_i]
 				s["bench"] = true
 				bench_i += 1
 			squads.append(s)

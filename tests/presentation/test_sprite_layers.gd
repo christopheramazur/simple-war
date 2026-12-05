@@ -102,3 +102,29 @@ func test_the_schema_takes_kit_layers() -> void:
 	assert_eq(_errors({"slot": "weapon", "anims": {"idle": "a"}, "z": 1}), [])
 	assert_gt(_errors({"anims": {"idle": "a"}}).size(), 0, "a layer names its slot")
 	assert_gt(_errors({"slot": "weapon", "anims": {"run": "a"}}).size(), 0, "only idle, move and attack")
+
+
+## sw-txnj.21: a unit is drawn at its body size (data) times the zoom, never
+## sized by its neighbours; only a uniform zoom clamp; nearer squads last.
+func test_units_are_drawn_at_their_data_size() -> void:
+	assert_eq(ContextView._unit_px(10.0, 2.6), 26.0, "a medium body at 10 px per metre")
+	assert_eq(ContextView._unit_px(10.0, 3.4), 34.0, "a large one is larger")
+	assert_eq(ContextView._unit_px(10.0), ContextView._unit_px(10.0, ContextView.UNIT_M), "unknown: the default")
+	assert_eq(ContextView._unit_px(0.5, 2.6), ContextView.UNIT_PX_MIN, "legible far out")
+	assert_eq(ContextView._unit_px(500.0, 2.6), ContextView.UNIT_PX_MAX)
+	var near := {"id": 1, "c": Vector2(0, 50)}
+	var far := {"id": 2, "c": Vector2(0, 10)}
+	var out := [near, far]
+	out.sort_custom(ContextView._front_after)
+	assert_eq(out[0], far, "the squad further up the screen draws first")
+
+
+func test_the_battle_observation_carries_each_units_body_size() -> void:
+	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
+	var r := BattleRules.compile(l.templates, "duel_crossroads", l.data_hash)
+	var s := BattleState.new(1, r, 1)
+	BattleSetup.spawn_squad(s, 1, r.squad_index("rifle_squad"), 60 * Fixed.ONE, 100 * Fixed.ONE, 0)
+	var obs := BattleSession.observe_state(s, 1)
+	assert_gt((obs["units"] as Array).size(), 0)
+	for u: Dictionary in obs["units"]:
+		assert_eq(int(u["body"]), r.body["medium"], "troopers are medium")

@@ -1,7 +1,8 @@
 extends GutTest
 ## Separation between squads (sw-txnj.12, U1Q10; GDD 02 §2.14 Separation and
-## coherency): units of different squads closer than the separation distance
-## of their size class are pushed apart; units of one squad never are. Core
+## coherency): units closer than the separation distance of their size class
+## are pushed apart, units of one squad too (sw-txnj.20; ruleset
+## same_squad_separation, on by default). Core
 ## package squads on Crossroads' open lane (y = 80), as
 ## test_behaviour_movement.
 
@@ -96,8 +97,11 @@ func test_two_squads_on_one_point_end_apart_by_size_class() -> void:
 		assert_true(Fixed.distance(s.squads.ax[s.squads.row_of(north)], s.squads.ay[s.squads.row_of(north)], 55 * ONE, LANE * ONE) <= ONE, "%s: north arrived" % size)
 
 
-func test_units_of_one_squad_are_never_pushed() -> void:
-	var s := BattleState.new(1, _rules(), 1)
+func test_units_of_one_squad_are_pushed_only_while_the_ruleset_says() -> void:
+	var r := _rules()
+	assert_true(r.same_squad_separation, "on by default (owner 2026-11-28, sw-lonr)")
+	r.same_squad_separation = false
+	var s := BattleState.new(1, r, 1)
 	var sid := _place(s, 1, 50, LANE)
 	var rows := _rows(s, sid)
 	_put(s, rows[0], 50 * ONE, LANE * ONE)
@@ -106,6 +110,42 @@ func test_units_of_one_squad_are_never_pushed() -> void:
 	assert_eq(s.units.x[rows[0]], 50 * ONE)
 	assert_eq(s.units.x[rows[1]], 50 * ONE)
 	assert_eq(s.units.crowded[rows[0]], 0)
+	r.same_squad_separation = true
+	Separation.new().run(s)
+	assert_ne(Vector2i(s.units.x[rows[0]], s.units.y[rows[0]]), Vector2i(s.units.x[rows[1]], s.units.y[rows[1]]), "squad-mates on one point part")
+	assert_eq(s.units.crowded[rows[0]], 1)
+
+
+## A squad whose units are all piled on one point spreads out so no pair of
+## squad-mates stays closer than their separation distance.
+func test_a_piled_squad_spreads_to_its_separation() -> void:
+	var r := _rules()
+	var s := BattleState.new(1, r, 1)
+	var sid := _place(s, 1, 50, LANE)
+	for row in _rows(s, sid):
+		_put(s, row, 50 * ONE, LANE * ONE)
+	_run(s, 60)
+	var rows := _rows(s, sid)
+	var u := s.units
+	var lim: int = r.separation["medium"]
+	for i in rows.size():
+		for j in range(i + 1, rows.size()):
+			var d := Fixed.distance(u.x[rows[i]], u.y[rows[i]], u.x[rows[j]], u.y[rows[j]])
+			assert_true(d >= lim * 9 / 10, "units %d and %d %.2f m apart" % [i, j, d / float(ONE)])
+
+
+func test_body_size_by_size_class_and_separation_derived_from_it() -> void:
+	var r := _rules()
+	assert_eq(r.body["medium"], DataSchema.to_fixed("2.6"))
+	assert_eq(r.ut_body[r.unit_ids.find("trooper")], r.body["medium"], "drawn at its class's size")
+	var t := TemplateTable.build([{"id": "rs", "kind": "ruleset", "values": {
+		"body_m": {"large": "4"}, "separation_m": {"small": "0.5"}}}])
+	var c := BattleRules.new()
+	c._compile_ruleset(t.values_of("rs"))
+	assert_eq(c.body["large"], 4 * ONE)
+	assert_eq(c.separation["large"], ONE, "not set: a quarter of the body")
+	assert_eq(c.separation["small"], DataSchema.to_fixed("0.5"), "set: its own")
+	assert_true(c.same_squad_separation)
 
 
 func test_pair_is_pushed_apart_half_each_and_marked_crowded() -> void:
