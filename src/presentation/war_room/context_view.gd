@@ -118,7 +118,8 @@ var _play_t: float = 0.0
 ## The playback frame shown exactly (show_playback_frame); -1 = from _play_t.
 var _play_frame: int = -1
 ## What the last battle draw put on screen, in view pixels (sw-tho3.9, for
-## the capture runner and layout lint): [{"kind": "label" | "footprint",
+## the capture runner and layout lint): [{"kind": "label" | "footprint" |
+## "body" (all a squad draws: art, bars, counter; squad_rect),
 ## "squad", "player", "rect": Rect2, "fg": Color (labels: the text colour,
 ## alpha included)}] in draw order.
 var drawn: Array[Dictionary] = []
@@ -925,8 +926,19 @@ func plot_rect(p: int) -> Rect2:
 	return Rect2(c - Vector2(s, s), Vector2(s, s) * 2.0)
 
 
-## A drawn squad's rect on the screen (canvas coordinates), or empty.
+## A drawn squad's rect on the screen (canvas coordinates), or empty: all
+## it draws (unit art at its size, bars, counter, name plate), so a card or
+## tooltip beside it never covers it (sw-o0oz).
 func squad_rect(id: int) -> Rect2:
+	var box := Rect2()
+	for d: Dictionary in drawn:
+		if d["kind"] == "body" and int(d["squad"]) == id:
+			box = d["rect"]
+	if box.size != Vector2.ZERO:
+		for fl: Dictionary in floating_labels:
+			if int(fl.get("squad", -1)) == id and (fl["rect"] as Rect2).size != Vector2.ZERO:
+				box = box.merge(fl["rect"])
+		return Rect2(get_global_transform() * box.position, box.size)
 	var squads := _shown if mode == "battle" and not _shown.is_empty() else _battle_squads()
 	for d: Dictionary in squads:
 		if int(d["id"]) != id:
@@ -1466,6 +1478,17 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	for p: Vector2 in d["pts"]:
 		foot = foot.expand(area.position + p * k)
 	drawn.append({"kind": "footprint", "squad": d["id"], "player": d["player"], "rect": foot.grow(halo)})
+	# All the squad draws, for what is hovered (squad_rect): each unit's art
+	# at its size (lifted on raised ground) and the bars over it, the counter.
+	var body := foot.grow(halo)
+	for j in (d["pts"] as Array).size():
+		var at := area.position + (d["pts"][j] as Vector2) * k
+		var u := _unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0) if per_unit else ur * 2.0
+		var up := _unit_lift(d["pts"][j]) + (art_h + 12.0 if per_unit else ur)
+		body = body.merge(Rect2(at.x - u * 0.5, at.y - up, u, up + u * 0.25))
+	if counter != null or (lod == LOD_FAR and not compact):
+		body = body.merge(Rect2(c - Vector2.ONE * COUNTER_PX * 0.5, Vector2.ONE * COUNTER_PX))
+	drawn.append({"kind": "body", "squad": d["id"], "player": d["player"], "rect": body})
 	if compact or not d.has("name"):
 		return r
 	top -= halo + (5.0 if is_selected or marked else 0.0)
@@ -2192,14 +2215,18 @@ func _show_mark_tip(m: Dictionary) -> void:
 		_mark_tip.top_level = true
 		add_child(_mark_tip)
 	_mark_tip.show_tip(StatusMarks.mark_tip(m))
-	_mark_tip.position = get_global_mouse_position() + Vector2(14, 18)
+	# Beside the mark, never over it (sw-o0oz).
+	var mr: Rect2 = m.get("rect", Rect2())
+	var box := _mark_tip.get_combined_minimum_size().max(_mark_tip.size)
+	_mark_tip.global_position = GlossaryTooltip.at_cursor(get_global_mouse_position(), box, get_viewport_rect(),
+		Rect2(get_global_transform() * mr.position, mr.size) if mr.size != Vector2.ZERO else Rect2())
 	_mark_tip.show()
 
 
 ## The pair-relation tooltip for the squad under the cursor (sw-bafi.7). The
 ## owner sets `tip` (RelationTip.for_pair; {} = none). It shows only over a
 ## battle squad, with no status mark under the cursor, and follows the cursor
-## clamped on screen (GlossaryTooltip.at_cursor, sw-dqj).
+## beside the squad on screen (GlossaryTooltip.at_cursor, sw-dqj, sw-o0oz).
 func set_relation_tip(tip: Dictionary) -> void:
 	_relation_tip = tip
 	_refresh_relation_tip()
@@ -2220,7 +2247,8 @@ func _refresh_relation_tip() -> void:
 		_relation_shown = _relation_tip
 		_relation_node.show_tip(_relation_tip)
 	var box := _relation_node.get_combined_minimum_size().max(_relation_node.size)
-	_relation_node.global_position = GlossaryTooltip.at_cursor(get_global_mouse_position(), box, get_viewport_rect())
+	# Beside the squad's drawn art, never over it (sw-o0oz).
+	_relation_node.global_position = GlossaryTooltip.at_cursor(get_global_mouse_position(), box, get_viewport_rect(), squad_rect(_hover_squad))
 	_relation_node.show()
 
 

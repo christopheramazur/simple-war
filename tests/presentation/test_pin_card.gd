@@ -310,3 +310,28 @@ func test_hide_before_the_delay_drops_the_request() -> void:
 	assert_false(card.is_shown())
 	await get_tree().process_frame
 	assert_false(is_instance_valid(c), "dropped content is freed")
+
+
+## Key reminders (sw-af41): the pin key in the Pin button's corner, the hold
+## key and the middle click beside it; the pin key pins as the button does.
+func test_the_header_reminds_of_the_keys_and_the_pin_key_pins() -> void:
+	card.pin_key = "P"
+	card.hold_key = "Alt"
+	_open()
+	var pin := card.find_child("Pin", true, false) as Button
+	var corner := pin.get_node_or_null(^"KeyHint") as Label
+	assert_not_null(corner, "a key in the Pin button's corner")
+	assert_eq(corner.text, "P")
+	assert_eq(corner.mouse_filter, Control.MOUSE_FILTER_IGNORE, "it never takes the pointer")
+	assert_lt(corner.modulate.a, 1.0, "faint")
+	var hint := card.find_child("KeyHint", true, false) as Label
+	assert_string_contains(hint.text, "hold Alt")
+	assert_string_contains(hint.text, "middle-click")
+	card.set_locked(true)
+	assert_string_contains(hint.text, "unlock")
+	card.set_locked(false)
+	watch_signals(card)
+	assert_true(card.pin())
+	assert_signal_emitted_with_parameters(card, "pin_requested", [&"a"])
+	assert_false(card.is_shown())
+	assert_false(card.pin(), "nothing shows: nothing to pin")

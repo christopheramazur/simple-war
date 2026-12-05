@@ -126,3 +126,73 @@ func test_the_delay_setting_holds_the_tooltip_back() -> void:
 	assert_false(panel.visible, "held hidden at first")
 	await get_tree().create_timer(0.35).timeout
 	assert_true(panel.visible, "shown once the delay has passed")
+
+
+## Placement (sw-o0oz): a tooltip never covers what it describes.
+func test_a_tooltip_sits_beside_its_object_never_over_it() -> void:
+	var win := Rect2(0, 0, 1280, 720)
+	var box := Vector2(300, 90)
+	for x in range(0, 1280, 80):
+		for y in range(0, 720, 60):
+			var obj := Rect2(x, y, 64, 32)
+			var p := obj.get_center()
+			var o := UiTooltip.hovered(obj, p, win)
+			var at: Vector2 = UiTooltip.beside(o, box, win, p)["position"]
+			var tip := Rect2(at, box)
+			assert_true(win.encloses(tip), "inside the window for %s" % obj)
+			assert_false(tip.intersects(obj), "never over the object at %s" % obj)
+			assert_false(tip.has_point(p), "never over the pointer at %s" % obj)
+
+
+func test_below_first_then_above_right_left() -> void:
+	var win := Rect2(0, 0, 1280, 720)
+	var box := Vector2(200, 80)
+	var mid := Rect2(600, 300, 80, 30)
+	assert_eq(UiTooltip.beside(mid, box, win, mid.get_center())["side"], UiTooltip.Side.BELOW)
+	var low := Rect2(600, 680, 80, 30)
+	assert_eq(UiTooltip.beside(low, box, win, low.get_center())["side"], UiTooltip.Side.ABOVE)
+	var tall := Rect2(100, 0, 60, 720)
+	assert_eq(UiTooltip.beside(tall, box, Rect2(0, 0, 1280, 720), Vector2(130, 300), UiTooltip.ORDER)["side"], UiTooltip.Side.RIGHT,
+		"a full-height column: beside it")
+
+
+func test_a_control_too_big_to_be_one_object_stands_in_as_the_pointer() -> void:
+	var win := Rect2(0, 0, 1280, 720)
+	var o := UiTooltip.hovered(win, Vector2(640, 360), win)
+	assert_lt(o.size.x, 100.0, "a whole-window map is not the object")
+	assert_true(o.has_point(Vector2(640, 360)))
+	assert_true(o.encloses(Rect2(Vector2(640, 360), UiTooltip.CURSOR)), "the cursor's arrow is kept clear")
+
+
+func test_a_list_tooltip_describes_the_row_under_the_pointer() -> void:
+	var il := ItemList.new()
+	il.size = Vector2(200, 300)
+	for i in 6:
+		il.add_item("Row %d" % i)
+	add_child_autofree(il)
+	await get_tree().process_frame
+	var r := UiTooltip.item_rect(il, il.get_item_rect(3).get_center())
+	assert_lt(r.size.y, 100.0, "one row, not the list")
+	assert_true(r.has_point(il.get_item_rect(3).get_center()))
+	assert_eq(UiTooltip.item_rect(il, Vector2(100, 290)), Rect2(Vector2.ZERO, il.size), "below the rows: the list")
+
+
+func test_godots_own_tooltip_moves_beside_its_control() -> void:
+	UiTooltip.install(get_tree())
+	var b := Button.new()
+	b.text = "Recruit"
+	b.position = Vector2(300, 200)
+	b.size = Vector2(120, 40)
+	add_child_autofree(b)
+	var panel := PopupPanel.new()
+	panel.theme_type_variation = &"TooltipPanel"
+	panel.add_child(UiTheme.label("Add this creature to your lineup"))
+	b.add_child(panel)
+	panel.position = Vector2i(310, 210)  # where Godot puts it: on the button
+	panel.size = Vector2i(220, 40)
+	panel.show()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var tip := Rect2(Vector2(panel.position), Vector2(panel.size))
+	assert_false(tip.intersects(b.get_global_rect()), "moved off the button: %s" % tip)
+	assert_true(Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).encloses(tip))

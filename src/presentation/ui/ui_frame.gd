@@ -37,6 +37,9 @@ var _head: HBoxContainer
 var _tabs: Array[Button] = []
 var _title: Label
 var _fold: Button
+var _key_hint: Label
+## The arrange key's name, shown faintly beside the fold button (sw-af41).
+var arrange_key: String = "": set = set_arrange_key
 var _scroll: ScrollContainer
 var _lists: Array[VBoxContainer] = []
 var _cover: _Cover
@@ -87,6 +90,9 @@ static func make(frame_spec: Dictionary, panels: Dictionary) -> UiFrame:
 			t.pressed.connect(f.set_page.bind(i))
 			f._head.add_child(t)
 			f._tabs.append(t)
+	f._key_hint = UiKeyHint.make("")
+	f._key_hint.visible = false
+	f._head.add_child(f._key_hint)
 	f._fold = Button.new()
 	f._fold.name = "Fold"
 	f._fold.flat = true
@@ -233,8 +239,20 @@ func fit() -> void:
 	size = Vector2(w, h)
 
 
+## The arrange key reminder beside the fold button ("" hides it). It hides
+## while arranging: the arrange bar names the key then.
+func set_arrange_key(text: String) -> void:
+	arrange_key = text
+	if _key_hint != null:
+		_key_hint.text = text
+		_key_hint.visible = not text.is_empty() and not arranging
+		_show_page()
+
+
 func set_arranging(on: bool) -> void:
 	arranging = on
+	if _key_hint != null:
+		_key_hint.visible = not arrange_key.is_empty() and not on
 	if _cover != null:
 		_cover.visible = on
 		_cover.queue_redraw()
@@ -292,6 +310,8 @@ func _show_page() -> void:
 	_fold.text = "▸" if is_folded() else "▾"
 	var title := str((pages()[page] as Dictionary).get("title", "panel")) if page < pages().size() else "panel"
 	_fold.tooltip_text = ("Show the %s" if is_folded() else "Fold the %s to its title") % title.to_lower()
+	if not arrange_key.is_empty():
+		_fold.tooltip_text += "\n%s: move and group the panels" % arrange_key
 
 
 func _on_head_input(e: InputEvent) -> void:

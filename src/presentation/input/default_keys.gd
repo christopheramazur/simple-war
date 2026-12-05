@@ -42,6 +42,8 @@ static func war_room() -> GuideKeys:
 ## Locking is a middle click on the card itself (PinCard handles it).
 static func card_keys(g: GuideKeys) -> GuideKeys:
 	g.bind(&"hold_card", "Keep the hover card (hold)", [GuideKeys.key(KEY_ALT, false, false, true), GuideKeys.pad(JOY_BUTTON_PADDLE3)], GuideKeys.DOWN)
+	# Pin the card the pointer shows without reaching for its button (sw-af41).
+	g.bind(&"pin_card", "Pin the hover card as a panel", [GuideKeys.key(KEY_P, false, false, true)])
 	return g
 
 

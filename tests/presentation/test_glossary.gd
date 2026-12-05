@@ -158,11 +158,17 @@ func test_tooltip_stays_inside_the_window() -> void:
 			"top-left inside for cursor %s" % cursor)
 		assert_true(r.end.x <= win.end.x and r.end.y <= win.end.y,
 			"bottom-right inside for cursor %s: %s in %s" % [cursor, r, win])
-	# Away from the edges the tip keeps the cursor offset.
+	# Away from the edges the tip sits below the pointer, clear of the cursor
+	# (sw-o0oz: never over what it describes).
 	var mid := win.position + win.size * 0.5
 	l._place_tip(mid)
-	assert_eq(l._tip.global_position, mid + Vector2(14, 18))
-	# Near the bottom-right corner it flips to the cursor's left and above.
+	var at := Rect2(l._tip.global_position, l._tip.size)
+	assert_gte(at.position.y, mid.y + UiTooltip.CURSOR.y, "below the cursor's arrow")
+	assert_false(at.intersects(Rect2(mid, UiTooltip.CURSOR)), "not over the cursor")
+	# Near the bottom it goes above the pointer instead.
 	l._place_tip(win.end - Vector2(4, 4))
-	assert_lt(l._tip.global_position.x, win.end.x - 4, "flipped left of the cursor")
-	assert_lt(l._tip.global_position.y, win.end.y - 4, "flipped above the cursor")
+	assert_lt(l._tip.global_position.y + l._tip.size.y, win.end.y - 4, "above the pointer")
+	# Beside a hovered term, never over it.
+	var term := l.term_rect(0)
+	l._place_tip(term.get_center(), term)
+	assert_false(Rect2(l._tip.global_position, l._tip.size).intersects(term), "clear of the term")

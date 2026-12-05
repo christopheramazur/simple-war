@@ -16,6 +16,13 @@ extends RefCounted
 ##   as plain text for `tooltip_text`. Modifier rows are signed and coloured
 ##   (never colour alone): `+15%` in the good tone, `−15%` in the bad.
 ##
+## - **Place:** beside the object it describes, never over it (`beside`,
+##   sw-o0oz): below it, else above, else right, else left, in the window.
+##   The object is what the pointer is on: the control, or its list row or
+##   tab; a control too big to be one object (a map, a whole panel) stands in
+##   as a box around the pointer. The cursor's arrow is kept clear too.
+##   Godot's own tooltips are moved there as they open (`install`).
+##
 ## Keyboard focus does not show a tooltip: Godot has no call to open its
 ## tooltip for a focused control. Screens show the focused control's help in
 ## a fixed line instead (the options screen does).
@@ -30,6 +37,21 @@ const NEIGHBOUR_MS: int = 500
 const MAX_ROWS: int = 6
 ## A real minus sign, so a negative row reads as one at a glance.
 const MINUS := "−"
+
+## The sides a tooltip tries, in order (hover cards use their own order).
+enum Side { BELOW, ABOVE, RIGHT, LEFT }
+const ORDER: Array = [Side.BELOW, Side.ABOVE, Side.RIGHT, Side.LEFT]
+## Space between a tooltip and what it describes.
+const GAP: float = 6.0
+## Space kept between a tooltip and the window's edges.
+const EDGE: float = 4.0
+## The arrow cursor's box, down and right from the pointer's hot spot.
+const CURSOR := Vector2(16, 22)
+## Half the side of the box that stands in for the hovered object when the
+## control under the pointer is too big to be one.
+const POINTER_HALF: float = 20.0
+## A control wider or taller than this share of the window is not one object.
+const HUGE: float = 0.4
 
 static var _last_closed_ms: int = -1000000
 
@@ -55,6 +77,110 @@ static func _on_node_added(n: Node) -> void:
 		wrap_label(n as Label)
 	elif n is PopupPanel and (n as PopupPanel).theme_type_variation == &"TooltipPanel":
 		_hold(n as PopupPanel)
+		# Godot places it at the pointer once it is in the tree; move it
+		# beside its control after that, and again if its content resizes.
+		var panel := n as PopupPanel
+		_place_popup.call_deferred(panel)
+		panel.size_changed.connect(func() -> void: _place_popup.call_deferred(panel))
+
+
+# --- placement --------------------------------------------------------------------
+
+## The object a tooltip describes, for `beside`: `target` (window
+## coordinates), unless it is too big to be one object (HUGE of `bounds`),
+## then a box around `pointer`. Either way grown to keep the cursor's arrow
+## clear when the pointer is on it.
+static func hovered(target: Rect2, pointer: Vector2, bounds: Rect2) -> Rect2:
+	var r := target
+	if r.size == Vector2.ZERO or r.size.x > bounds.size.x * HUGE or r.size.y > bounds.size.y * HUGE:
+		r = Rect2(pointer - Vector2.ONE * POINTER_HALF, Vector2.ONE * POINTER_HALF * 2.0)
+	if r.grow(1.0).has_point(pointer):
+		r = r.merge(Rect2(pointer, CURSOR))
+	return r
+
+
+## Where a `box`-sized tooltip goes beside `object` inside `bounds`: the first
+## side of `order` where it fits whole, its other axis lined up with the
+## pointer (kept on screen); when no side fits, the roomiest, clamped.
+## Returns {position: Vector2, side: Side}. Never over `object` when a side fits.
+static func beside(object: Rect2, box: Vector2, bounds: Rect2, pointer: Vector2, order: Array = ORDER) -> Dictionary:
+	var inner := bounds.grow(-EDGE)
+	var px := _along(pointer.x - 12.0, inner.position.x, inner.end.x, box.x)
+	var py := _along(pointer.y - 12.0, inner.position.y, inner.end.y, box.y)
+	var at := {
+		Side.BELOW: Vector2(px, object.end.y + GAP),
+		Side.ABOVE: Vector2(px, object.position.y - GAP - box.y),
+		Side.RIGHT: Vector2(object.end.x + GAP, py),
+		Side.LEFT: Vector2(object.position.x - GAP - box.x, py),
+	}
+	for s: int in order:
+		if inner.encloses(Rect2(at[s], box)):
+			return {"position": at[s], "side": s}
+	var room := {Side.BELOW: inner.end.y - object.end.y - box.y, Side.ABOVE: object.position.y - inner.position.y - box.y,
+		Side.RIGHT: inner.end.x - object.end.x - box.x, Side.LEFT: object.position.x - inner.position.x - box.x}
+	var best: int = order[0]
+	for s: int in order:
+		if room[s] > room[best]:
+			best = s
+	var p: Vector2 = at[best]
+	return {"position": Vector2(_along(p.x, inner.position.x, inner.end.x, box.x),
+		_along(p.y, inner.position.y, inner.end.y, box.y)), "side": best}
+
+
+## `v` kept so [v, v + length] lies in [lo, hi]; the start wins when it can't.
+static func _along(v: float, lo: float, hi: float, length: float) -> float:
+	return maxf(lo, minf(v, hi - length))
+
+
+## What a control's tooltip describes under `local` (its own coordinates):
+## the row of an ItemList or Tree, the tab of a TabBar, else the control.
+static func item_rect(host: Control, local: Vector2) -> Rect2:
+	var whole := Rect2(Vector2.ZERO, host.size)
+	var r := whole
+	if host is ItemList:
+		var il := host as ItemList
+		var i := il.get_item_at_position(local, true)
+		if i >= 0:
+			r = il.get_item_rect(i)
+	elif host is Tree:
+		var t := host as Tree
+		var it := t.get_item_at_position(local)
+		if it != null:
+			r = t.get_item_area_rect(it, -1)
+	elif host is TabBar:
+		var tb := host as TabBar
+		var i := tb.get_tab_idx_at_point(local)
+		if i >= 0:
+			r = tb.get_tab_rect(i)
+	# A row the pointer is not on (scrolled away, say) falls back to the control.
+	return r.intersection(whole) if r.grow(1.0).has_point(local) else whole
+
+
+## Moves Godot's tooltip popup beside its control (window coordinates).
+static func _place_popup(held: Variant) -> void:
+	# Untyped: the tooltip may be freed before this deferred call runs.
+	if not is_instance_valid(held):
+		return
+	var panel := held as PopupPanel
+	var host := panel.get_parent() as Control
+	if host == null or not panel.is_inside_tree() or not panel.is_embedded():
+		return
+	var xf := host.get_global_transform_with_canvas()
+	var r := xf * item_rect(host, xf.affine_inverse() * host.get_viewport().get_mouse_position())
+	# The viewport that embeds the popup is the nearest that embeds windows; a
+	# control inside an embedded window adds that window's place.
+	var emb := host.get_viewport()
+	while not emb.gui_embed_subwindows:
+		var w := emb as Window
+		if w == null or not w.is_embedded() or w.get_parent() == null:
+			return
+		r.position += Vector2(w.position)
+		emb = w.get_parent().get_viewport()
+	var bounds: Rect2 = emb.get_visible_rect()
+	var pointer: Vector2 = emb.get_mouse_position()
+	var box := Vector2(panel.size)
+	var at: Vector2 = beside(hovered(r, pointer, bounds), box, bounds, pointer)["position"]
+	panel.position = Vector2i(at.round())
 
 
 ## Wraps a label whose text is wider than `width` and fixes it at that width;

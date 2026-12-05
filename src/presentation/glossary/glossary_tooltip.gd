@@ -6,8 +6,6 @@ extends PanelContainer
 ## Glossary.tooltip; holds no game state.
 
 const WIDTH: float = 300.0
-## The gap between a cursor and the tooltip that follows it.
-const TIP_OFFSET := Vector2(14, 18)
 
 var _title: Label
 var _value: Label
@@ -48,16 +46,12 @@ func show_tip(tip: Dictionary) -> void:
 	reset_size()
 
 
-## Where a tooltip of `box` size goes for a cursor (global): right and below
-## it, flipped to the cursor's left or above when it would leave the window,
-## and clamped inside the window (sw-dqj).
-static func at_cursor(cursor: Vector2, box: Vector2, win: Rect2) -> Vector2:
-	var pos := cursor + TIP_OFFSET
-	if pos.x + box.x > win.end.x:
-		pos.x = cursor.x - TIP_OFFSET.x - box.x
-	if pos.y + box.y > win.end.y:
-		pos.y = cursor.y - TIP_OFFSET.y - box.y
-	return inside_window(pos, box, win)
+## Where a `box`-sized tip goes for the pointer at `cursor` (global): beside
+## `target`, the object it describes (UiTooltip.beside: below, else above,
+## else right, else left; never over it, sw-o0oz), or beside the pointer when
+## no target is given; inside `win`.
+static func at_cursor(cursor: Vector2, box: Vector2, win: Rect2, target: Rect2 = Rect2()) -> Vector2:
+	return UiTooltip.beside(UiTooltip.hovered(target, cursor, win), box, win, cursor)["position"]
 
 
 ## `pos` moved as little as needed to keep a `box`-sized tooltip inside `win`.

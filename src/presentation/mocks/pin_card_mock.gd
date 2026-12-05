@@ -57,6 +57,7 @@ static func build() -> Control:
 static func _card(root: Control) -> PinCard:
 	var c := PinCard.new()
 	c.auto_tick = false
+	c.pin_key = "P"  # the war room sets it from its bindings (sw-af41)
 	root.add_child(c)
 	return c
 

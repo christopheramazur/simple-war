@@ -209,3 +209,24 @@ func _click(pressed: bool) -> InputEventMouseButton:
 	e.button_index = MOUSE_BUTTON_LEFT
 	e.pressed = pressed
 	return e
+
+
+## Key reminders (sw-af41): the arrange key faintly beside every frame's
+## fold button, hidden while arranging (the bar names it then).
+func test_frames_remind_of_the_arrange_key() -> void:
+	var f := _host(_two(), {"p1": _panel(2), "p2": _panel(3)})
+	await wait_process_frames(2)
+	var a := f.frame("a")
+	var hint := a.find_child("KeyHint", true, false) as Label
+	assert_not_null(hint)
+	assert_eq(hint.text, "F10")
+	assert_true(hint.visible)
+	assert_eq(hint.get_index() + 1, (a.find_child("Fold", true, false) as Control).get_index(), "just before the fold button")
+	f.arrange_key = "F9"
+	assert_eq(hint.text, "F9", "follows the binding")
+	assert_string_contains((a.find_child("Fold", true, false) as Button).tooltip_text, "F9")
+	assert_eq((f.find_child("DoneArranging", true, false) as Button).text, "Done (F9)")
+	f.set_arranging(true)
+	assert_false(hint.visible, "hidden while arranging")
+	f.set_arranging(false)
+	assert_true(hint.visible)

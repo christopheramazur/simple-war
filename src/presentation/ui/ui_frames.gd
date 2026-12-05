@@ -24,6 +24,9 @@ const MAX_PAGES := 5
 const FRAME_KEYS: Array[String] = ["id", "title", "panels", "pages", "views", "corner", "at", "size", "folded", "page", "transient"]
 
 var arranging: bool = false
+## The arrange key's name: shown faintly on every frame and on the Done
+## button (sw-af41); the screen sets it from its bindings.
+var arrange_key: String = "F10": set = set_arrange_key
 ## The frames in drawing order.
 var frames: Array[UiFrame] = []
 ## The screen's panels (id -> Control), so frames can be rebuilt.
@@ -200,6 +203,15 @@ func set_view(v: String) -> void:
 	for f: UiFrame in frames:
 		_show(f)
 	place_all()
+
+
+func set_arrange_key(text: String) -> void:
+	arrange_key = text
+	for f: UiFrame in frames:
+		f.arrange_key = text
+	var done := _hint.find_child("DoneArranging", true, false) as Button if _hint != null else null
+	if done != null:
+		done.text = "Done (%s)" % text if not text.is_empty() else "Done"
 
 
 ## Starts or ends arrange mode.
@@ -382,6 +394,7 @@ func _frame_head_at(pointer: Vector2, except: UiFrame) -> UiFrame:
 func _add_frame(spec: Dictionary) -> void:
 	var f := UiFrame.make(spec, panels)
 	f.arranging = arranging
+	f.arrange_key = arrange_key
 	f.arranged.connect(_on_arranged.bind(f))
 	f.changed.connect(func() -> void:
 		place(f)
@@ -440,7 +453,7 @@ func _make_hint() -> PanelContainer:
 	row.add_child(reset)
 	var done := Button.new()
 	done.name = "DoneArranging"
-	done.text = "Done (F10)"
+	done.text = "Done (%s)" % arrange_key
 	done.theme_type_variation = &"PrimaryButton"
 	done.focus_mode = Control.FOCUS_NONE
 	done.custom_minimum_size = Vector2(96, 32)

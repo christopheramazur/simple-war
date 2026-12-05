@@ -23,9 +23,11 @@ extends UiWindow
 ##
 ## Keyboard and controller: `show_now` opens at once (focus or an inspect
 ## button) and keeps the card until `hide_for` and focus has left the card;
-## `focus_card` moves focus into it. "Pin" in the header (`show_pin`) emits
-## `pin_requested(key)`; the caller may `take_content()` in the handler to
-## make a panel of it, then the card closes.
+## `focus_card` moves focus into it. "Pin" in the header (`show_pin`), or
+## `pin()` (the pin key), emits `pin_requested(key)`; the caller may
+## `take_content()` in the handler to make a panel of it, then the card closes.
+## The header reminds of the keys faintly (sw-af41): the pin key in the Pin
+## button's corner, the hold key and the middle click beside it.
 ##
 ## The card owns the content it is given: replaced or dropped content is
 ## freed. It holds no game state; times run on its own clock (`tick`), so a
@@ -59,6 +61,10 @@ var show_pin: bool = true: set = set_show_pin
 var hold_action: GUIDEAction
 ## The delay in seconds; below 0 uses the `tooltip_delay` setting.
 var delay_override: float = -1.0
+## The pin key's name, shown faintly in the Pin button's corner ("" = none).
+var pin_key: String = "": set = set_pin_key
+## The hold key's name, in the faint reminder beside Pin.
+var hold_key: String = "Alt": set = set_hold_key
 ## Whether `_process` drives `tick` with the real pointer (tests turn it off
 ## and call `tick` themselves).
 var auto_tick: bool = true
@@ -67,6 +73,7 @@ var _card: PanelContainer
 var _head: HBoxContainer
 var _lock_mark: Label
 var _pin_button: Button
+var _key_hint: Label
 var _holder: VBoxContainer
 
 var _shown: bool = false
@@ -119,11 +126,13 @@ func _init() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_head.add_child(spacer)
+	_key_hint = UiKeyHint.make("")
+	_head.add_child(_key_hint)
 	_pin_button = Button.new()
 	_pin_button.name = "Pin"
 	_pin_button.text = "Pin"
 	_pin_button.tooltip_text = "Make this card a panel you can place"
-	_pin_button.custom_minimum_size = Vector2(48, 32)
+	_pin_button.custom_minimum_size = Vector2(56, 32)
 	_pin_button.pressed.connect(_on_pin)
 	_head.add_child(_pin_button)
 	_holder = VBoxContainer.new()
@@ -262,6 +271,27 @@ func set_locked(on: bool) -> void:
 ## GUIDE, and tests).
 func set_held(on: bool) -> void:
 	_forced_held = on
+
+
+func set_pin_key(text: String) -> void:
+	pin_key = text
+	if _pin_button != null:
+		UiKeyHint.corner(_pin_button, text)
+		_pin_button.tooltip_text = "Make this card a panel you can place" + ("" if text.is_empty() else " (%s)" % text)
+
+
+func set_hold_key(text: String) -> void:
+	hold_key = text
+	if _head != null:
+		_update_head()
+
+
+## Pins the shown card (the pin key): as the Pin button. False when none shows.
+func pin() -> bool:
+	if not _shown or not show_pin:
+		return false
+	_on_pin()
+	return true
 
 
 func set_show_pin(on: bool) -> void:
@@ -544,6 +574,10 @@ func _on_card_resized() -> void:
 
 func _update_head() -> void:
 	_lock_mark.visible = _locked
+	if _locked:
+		_key_hint.text = "middle-click: unlock"
+	else:
+		_key_hint.text = ("hold %s · " % hold_key if not hold_key.is_empty() else "") + "middle-click: lock"
 	_pin_button.visible = show_pin
 	_head.visible = show_pin or _locked
 

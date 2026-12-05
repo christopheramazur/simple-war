@@ -60,12 +60,28 @@ Owner direction 2026-12-04 (decision log, "Floating panels"): in the war room th
   - The hex card sits beside the hex. For each of the player's own sites it adds an "Orders for <site>" button, which selects the site so its buy, make and rally orders show in Selection.
   - The squad hover card is the short card (strength, activity, health, pools, reach); a click opens the whole card in the Squad panel. With a squad selected, hovering another shows the pair-relation tip instead of a card.
   - A pinned card becomes a panel titled with what it shows and the turn. It is a snapshot with a close button, lasts for the session, is never saved, and does not group.
+- **Key reminders (sw-af41, owner 2026-12-05):** the keys for pinning and arranging are written small and faint where they apply, from the live bindings, so they are learnt in passing:
+  - **P** pins the hover card that shows, as its Pin button does. The key sits in the Pin button's corner, with "hold Alt · middle-click: lock" beside it ("middle-click: unlock" while locked).
+  - Each floating panel shows the arrange key (**F10**) just before its fold button, and the fold button's tooltip says what the key does. The reminder hides while arranging, when the hint bar's "Done (F10)" names the key.
+  - A reminder never takes the pointer.
 
 ## 8.4 Tooltips
 - **Delay about 400 ms for mouse** (our call from design-system defaults of 300–500 ms), 150 ms when moving to a neighbouring tooltip, **0 ms on keyboard or controller focus**. The delay is a setting.
 - **Fixed shape:** header (name and icon), value (large, one line), breakdown (signed rows, largest first: base 60, cover −15 = 45%), source of each row, then a dim hint line ("Click to open"). About six to eight lines; more goes behind a lock or a click.
 - **Maximum width about 420 px at base (our call), text wraps.** A tooltip never spans the window.
 - **Placed beside the target, clamped to the window**, never covering the target or End turn.
+  - **The rule (sw-o0oz, owner 2026-12-05): a tooltip never covers what it describes.**
+  - **What is hovered:**
+    - an ordinary control;
+    - one row of a list or tree, or one tab;
+    - a glossary term in a line of text;
+    - a status mark;
+    - everything a squad draws: its units' art at their size, the bars over them, its counter and its name plate.
+  - **Too big to be one object:** a control wider or taller than 40% of the window, such as the map or a whole panel, is not treated as the object. A box around the pointer stands in for it.
+  - **The cursor's arrow** is kept clear too.
+  - **Where it goes:** the tooltip tries below the object, then above, then right, then left, and takes the first side where it fits whole inside the window. Along that side it lines up with the pointer.
+  - **Hover cards** use their own order (right, left, below, above), so a squad's card and its relation tip do not land on each other.
+  - **Godot's own tooltips** are moved to that place as they open (UiTooltip.beside).
 - **Nested tooltips** for glossary terms inside tooltips (GDD 07), depth at most three, lockable by a click (middle click or a controller button) as well as by a timer. Any click outside closes them.
 - **Show the number the simulation uses.** The simulation is deterministic; a displayed figure never differs from the one resolved.
 - **Never colour alone:** a beneficial modification is green *and* signed (+), a harmful one red *and* signed (−).

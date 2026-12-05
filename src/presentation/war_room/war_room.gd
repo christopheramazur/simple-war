@@ -2263,10 +2263,23 @@ func _bind_keys() -> void:
 	keys.on(&"previous_squad", func() -> void: _hotkey_free(_cycle_squad.bind(-1)))
 	keys.on(&"inspect_squad", func() -> void: _hotkey_free(_toggle_inspect))
 	keys.on(&"compare_squads", func() -> void: _key_command(_compare_keys))
+	keys.on(&"pin_card", func() -> void: _key_command(_pin_shown_card))
 	for card: PinCard in [_hex_card, _squad_card]:
 		if card != null:
 			card.hold_action = keys.actions[&"hold_card"]
+			# Faint reminders of the keys (sw-af41), from the bindings.
+			card.pin_key = keys.text_of(&"pin_card")
+			card.hold_key = keys.text_of(&"hold_card")
+	if layout != null and layout.frames != null:
+		layout.frames.arrange_key = keys.text_of(&"arrange_panels")
 	keys.enable(self)
+
+
+## The pin key: the hover card that shows becomes a panel (as its Pin button).
+func _pin_shown_card() -> void:
+	for card: PinCard in [_squad_card, _hex_card]:
+		if card != null and card.is_shown() and card.pin():
+			return
 
 
 ## A window that keeps the keys (options, dialogs) keeps them from the war room.

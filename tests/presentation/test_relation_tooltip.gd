@@ -56,7 +56,13 @@ func test_the_tip_is_kept_on_screen() -> void:
 	var at := GlossaryTooltip.at_cursor(Vector2(790, 590), box, win)
 	assert_true(win.encloses(Rect2(at, box)), "right and bottom edges clamped")
 	var near := GlossaryTooltip.at_cursor(Vector2(100, 100), box, win)
-	assert_eq(near, Vector2(100, 100) + GlossaryTooltip.TIP_OFFSET, "room to spare: the usual offset")
+	assert_false(Rect2(near, box).has_point(Vector2(100, 100)), "room to spare: clear of the pointer")
+	assert_gt(near.y, 100.0, "below it")
+	# Beside the squad it describes, never over it (sw-o0oz).
+	var squad := Rect2(380, 250, 90, 120)
+	var by := GlossaryTooltip.at_cursor(Vector2(420, 300), box, win, squad)
+	assert_false(Rect2(by, box).intersects(squad), "clear of the squad")
+	assert_true(win.encloses(Rect2(by, box)))
 
 
 func test_planning_and_playback_read_the_session() -> void:
