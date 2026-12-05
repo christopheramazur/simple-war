@@ -48,6 +48,36 @@ args = ["-ngl", "99", "-fa", "on", "--jinja", "-np", "1",
         "--cache-type-k", "q4_0", "--cache-type-v", "q4_0",
         "--temp", "1.0", "--top-p", "0.95", "--top-k", "20"]
 
+# Candidate replacement for Bonsai (sw-ajgw, owner 2026-12-05). 35B MoE, 3B active; needs a
+# llama.cpp with qwen4_moe (ggml-org PR 33626, official build b13007), not the PrismML fork.
+# Runtime on D: (D:/llm/llama.cpp); weights on the NVMe F: (F:/llm/models): from the HDD D: a cold
+# start crawled at 4-5 t/s while the page cache filled. Experts that don't fit the 12 GB card run on the CPU
+# (--n-cpu-moe); the 20B n-gram table is read from disk on demand, never resident.
+[provider.qwen4]
+name = "Qwen4 35B-A3B (local llama-server)"
+kind = "local"
+billing = "none"  # local llama-server, no payment method
+base_url = "http://127.0.0.1:8081/v1"
+litellm_prefix = "openai/"
+trains_on_data = false
+notes = "Benchmarked against Bonsai (sw-ajgw); hx bonsai start --provider qwen4."
+# Served by the gateway as qwen4/think and qwen4/nothink.
+models = [
+  { alias = "think", model = "Qwen4-35B-A3B-Q4_K_M" },
+  { alias = "nothink", model = "Qwen4-35B-A3B-Q4_K_M", params = { extra_body = { chat_template_kwargs = { enable_thinking = false } } } },
+]
+
+[provider.qwen4.server]
+root = "F:/llm"
+exe = "D:/llm/llama.cpp/b13007/llama-server.exe"
+model = "models/qwen4-35b-a3b/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
+host = "127.0.0.1"
+port = 8081
+ctx = 65536
+args = ["-ngl", "99", "--n-cpu-moe", "28", "-fa", "on", "--jinja", "-np", "1",
+        "--alias", "Qwen4-35B-A3B-Q4_K_M",
+        "--temp", "1.0", "--top-p", "0.95", "--top-k", "20"]
+
 [provider.openrouter]
 name = "OpenRouter (free :free models)"
 kind = "api"

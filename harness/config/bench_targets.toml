@@ -43,6 +43,35 @@ model = "Ternary-Bonsai-2-27B-PQ2_0.gguf"
 thinking = false
 params = { temperature = 0.0, max_tokens = 16384, chat_template_kwargs = { enable_thinking = false } }
 
+# Local Qwen4 35B-A3B (sw-ajgw): candidate replacement for Bonsai. hx bonsai start --provider qwen4.
+[target.qwen4]
+provider = "qwen4"
+route_model = "qwen4/think"
+adapter = "openai"
+base_url = "http://127.0.0.1:8081/v1"
+model = "Qwen4-35B-A3B-Q4_K_M"
+thinking = true
+params = { temperature = 0.0, max_tokens = 16384 }
+
+[target.qwen4-nothink]
+provider = "qwen4"
+route_model = "qwen4/nothink"
+adapter = "openai"
+base_url = "http://127.0.0.1:8081/v1"
+model = "Qwen4-35B-A3B-Q4_K_M"
+thinking = false
+params = { temperature = 0.0, max_tokens = 16384, chat_template_kwargs = { enable_thinking = false } }
+
+[target.gateway-qwen4]
+provider = "qwen4"
+route_model = "qwen4/nothink"
+adapter = "openai"
+base_url = "http://127.0.0.1:4000/v1"
+model = "qwen4/nothink"
+api_key_secret = "HX_GATEWAY_KEY"
+thinking = false
+params = { temperature = 0.0, max_tokens = 16384 }
+
 # Free-tier API models, all through the gateway (budget gate + call log). Picked 2026-11-01 from
 # `hx gateway discover`: the strongest free general model each provider serves.
 

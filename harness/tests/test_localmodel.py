@@ -90,3 +90,20 @@ def test_required_free_uses_measured_footprint(cfg, tmp_path, monkeypatch):
     assert localmodel.can_start("bonsai") is None
     monkeypatch.setattr(localmodel, "vram_used_mib", lambda: 3000)
     assert "need 9912" in localmodel.can_start("bonsai")
+
+
+def test_bonsai_verb_takes_another_local_provider(cfg, monkeypatch):
+    """hx bonsai --provider ID drives any local provider (sw-ajgw: Qwen4 beside Bonsai)."""
+    import argparse
+
+    from hx.commands import bonsai
+
+    p = argparse.ArgumentParser()
+    bonsai.add_args(p)
+    started = []
+    monkeypatch.setattr(localmodel, "start", lambda pid, ctx=None: (started.append(pid), (True, "ok"))[1])
+    monkeypatch.setattr(localmodel, "url", lambda pid="bonsai": f"http://{pid}")
+    r = bonsai.run(p.parse_args(["start", "--provider", "other"]))
+    assert started == ["other"] and r.data["url"] == "http://other/v1"
+    bonsai.run(p.parse_args(["start"]))
+    assert started[-1] == "bonsai", "Bonsai stays the default"

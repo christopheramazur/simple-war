@@ -227,6 +227,15 @@ Tagged after each session by Bonsai, with confidence. *Built (sw-lbm.17):*
   - Every route now has a free model; Haiku remains a fallback candidate only. filter_sort l and json_to_table l go to Gemini.
   - Bench calls retry upstream 429s that carry a "try again in Xs" hint.
   - Routing ignores gate refusals and connection errors: they say nothing about the model.
+- **Qwen4 35B-A3B ladder (2026-12-06, sw-ajgw):** a candidate to replace Bonsai, run on the same RTX 3060 against Bonsai's 2026-11-01 suite v1 runs.
+  - Setup: ggml-org Q4_K_M GGUF (31 GB, a 10 GB n-gram table read from disk on demand) on llama.cpp b13007 (official; `qwen4_moe` needs PR 33626, which the PrismML fork lacks). Provider `qwen4`, port 8081, `hx bonsai start --provider qwen4`.
+  - Disk: the weights must sit on an SSD. Served from the HDD D:, a cold start ran at 4-5 t/s until the page cache filled; from the NVMe F: the first call ran at 32 t/s.
+  - Placement: 28 of 40 layers' experts on the CPU (`--n-cpu-moe 28`) uses 10.2 GB of VRAM at 41 t/s; 24 reaches 11.9 GB and 20 spills to shared memory (23 t/s). Probe: 64k context at full speed (34 t/s generation, 423 t/s prefill); 128k spills (28.5 t/s).
+  - No-think, 3 runs: 19/20 `auto` (Bonsai 17/20). It passes filter_sort m and json_to_table l, which Bonsai fails; only filter_sort l fails (as for Bonsai). p50 latency is 20-60% lower, partly from fewer tokens per output (csv_to_json l: 6.4k against 11.2k).
+  - Think, 1 run: 18/20. It solves filter_sort l, misses json_to_table m and l by one row, and never hits the 16k output cap (Bonsai think: 7/12 on L1).
+  - Padded context, small tasks: no-think 5/6 at 32k and 48k; filter_sort s answers `[]` (misses its one row) at both. Thinking mode passes it. Bonsai held 6/6 to 96k.
+  - Through the gateway (`qwen4/nothink`): L3 5/5.
+  - Verdict: better than Bonsai on every short-context measure, faster, and leaves the GPU the same headroom; weaker on a needle under long padding without thinking. The switch is the owner's call (routing, worker, art pipeline).
 - **Fixtures:** frozen in `harness/bench/`, sourced from:
   - GD-Agentic-Skills `.gd` files (held-out functions, L4)
   - GDD plus schemas (L2)
