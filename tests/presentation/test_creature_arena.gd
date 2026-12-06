@@ -106,7 +106,9 @@ func test_cindermole_has_a_sprite_and_frames_follow_the_facing() -> void:
 	assert_eq(s.region(ArtSprite.IDLE, 0.0, 0.0).position.y, 0.0, "east is row 0")
 	assert_eq(s.region(ArtSprite.IDLE, PI / 2.0, 0.0).position.y, 2.0 * s.h, "south (screen down) is row 2")
 	assert_eq(s.region(ArtSprite.MOVE, 0.0, 1.0 / s.fps).position.x, float(s.w), "the next frame after 1/fps s")
-	assert_null(art.sprite("tidewisp"), "no art yet")
+	for id: String in ArenaMatch.roster():
+		assert_not_null(art.sprite(id), "%s has its sprite" % id)
+	assert_null(art.sprite("no_such_creature"), "no art for an unknown id")
 	assert_eq(ContextView.anim_for(BattleSession.ACT_MOVING, false), ArtSprite.MOVE)
 	assert_eq(ContextView.anim_for(0, true), ArtSprite.ATTACK)
 	assert_eq(ContextView.anim_for(0, false), ArtSprite.IDLE)
