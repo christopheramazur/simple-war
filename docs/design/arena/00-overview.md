@@ -58,6 +58,38 @@ These are the defaults that beads build on; the owner can overturn any of them.
 - **Stone Barrier (done, sw-l1su.26; 05 build step 5):** the `place_terrain` op takes `shape: "line"` and `length`: a 1 cell thick wall centred on the aimed cell, perpendicular to the bearing from the thrower to the aim (snapped to 8 directions), clipped to the map (`ArenaTerrain.place_line`). Barrier feature: 20 hp per cell (not shared), opaque (one cell thick would not block sight alone), impassable, breaks to rubble. A cell with a living unit or a boulder or barrier gets no barrier (a gap, R3.2, R1.4). Expiry is 3 turns (90 ticks at the arena's 30 ticks a turn; the 05 doc's 300 ticks assumes 100). **Decision:** the aim is one point (no second endpoint), so the order and ability state stay as they are; the owner can overturn it. Stone Barrier is on Pebblewarden (2 energy, 3 s cooldown). Tests: `tests/sim/test_arena_barrier.gd` (T8 on the tick, demolition, sight, save); workshop gate `arena_barrier_road`.
 - **Creature sprites (done, sw-l1su.51):** `hx art port <skin> <name> --package arena` crops, scales (0.5) and packs a finished `hx art skin` into one sheet per animation (idle, move, attack; a column per frame, a row per facing in `ArtSprite.DIRS` order) under `art/sprites/`, adds the asset IDs to the manifest and prints the template's `sprite` block (`DataSchema` `sprite_set`: `anims`, `w`, `h`, anchor `ax`/`ay`, `fps`). `ArtSet.sprite()` loads it; the battle view draws the frame for the unit's activity (attack while it fires, move while it moves, else idle) and facing, growing with zoom past the 30 px icon cap. A child template's own `icon` wins over a sprite it only inherits. Cindermole has art; the other creatures still show discs. Package art folders carry a `.gdignore` (read raw, never imported).
 - **Playable mode (done, sw-l1su.52):** main menu > Creature Arena (`CreatureArena`, `src/presentation/arena/`). A recruit window (roster cards with animated portraits; the chosen creature's big portrait cycles idle, move and attack and turns through its facings; element, HP, Value, moves; a lineup strip of up to six, the first `active` on the field) and a format pick (1v1, 2v2, 3v3). `ArenaMatch` (`src/api/arena/`) plays the lineup against an AI handler turn by turn on a resumable `WorkshopRun` (`begin`, `play_next`): per creature fight freely (attack the nearest foe, or attack-move toward it while unseen), attack one foe, or hold; one switch a turn; slots a faint emptied are filled by choice or, by default, the first on the bench. The AI attacks the nearest foe, swaps out a creature under 35% HP for a bench creature over 60%, and fills emptied slots with its healthiest. At the turn cap the format's `count_then_hp` decides (creatures standing, then HP share) until the battle does it itself (sw-l1su.14). `ArenaMatch.scenario()` is the whole match as one workshop scenario; one run of it gives the same battle.
+- **Roster of 26 and three new elements (sw-l1su.54, 2026-12-06):**
+  - **New elements:** Gale, Frost and Shade join the pentagon. Their chart entries are 200, 50 or 0 only, and every element is hit for 200 by one element and resisted by another (`test_chart_rules_hold_for_every_element`). The first five still form the mirrored pentagon among themselves.
+  - **New creatures:** 20, in `defs/roster.json`. Each element has three or four creatures.
+  - **Roles:** each creature has a role (sweeper, tank, support, artillery, controller, disruptor, skirmisher), shown on its card and set by data:
+    - a body: `body_brawler`, `body_sprinter`, `body_spitter`, `body_lobber`, `body_bulwark` or `body_glider`. Each body is a unit with arena movement (`creature_swift`, `creature_heavy`, `creature_glide`), a defence (`hide`, `plumage`, `shell`) and a natural weapon (`fangs`, `spines`, `lob`);
+    - the creature's own `attack`, `defence`, `sight` and `size_class`.
+  - **The original six** keep the trooper body.
+- **Active abilities (sw-l1su.55):**
+  - **Coverage:** every creature knows one, listed in its `abilities`. Each is an ability and a bundle in data, built only from existing effect ops:
+    - `strike`: one foe, or a burst at a point;
+    - `heal`;
+    - `modify`, held for 2 turns as a buff or debuff: speed, evasion, resistance, weapon damage and accuracy, sight, concealment;
+    - `place_terrain`: Ice Wall, Frost Field (rime), Bramble Snare, Boulder Toss, Stone Barrier.
+  - **Costs:** abilities cost arena energy, so the arena formats now play on `arena_rules`, which keeps the energy and momentum pools. Cooldowns are 6 to 12 s.
+  - **Orders:** in `ArenaMatch`, an order may carry `"ability": {"target": key}`. `_ability_entry` aims it:
+    - a foe or an ally for a squad ability;
+    - a point at the foe or ally for a burst;
+    - halfway to the foe for a wall.
+    - A point beyond reach is pulled back. A burst on a foe out of reach is dropped with a note.
+  - **Energy budget:** uses past the side's energy are dropped in roster order, so the whole-plan check never refuses a turn.
+  - **The AI:** it heals its most hurt ally under 60% HP, buffs when a foe is within 18 m, and aims strikes, bursts and terrain at the foe its element hurts most.
+  - **Workshop scripts:** an ability's `target` names a squad key, mapped by `WorkshopRun`.
+  - **Not built:** moves still do not run as abilities (sw-mg7p).
+- **General commands (sw-l1su.56):**
+  - **Orders:** advance (attack-move on the nearest foe), fall back, take the high ground (the nearest cell of the highest level), guard an ally (attack-move to it), move to a point, hold, and the old fight freely and attack.
+  - **Everyone:** an "Everyone" picker gives every creature on the field one order and keeps each one's ability choice.
+- **Bigger field (sw-l1su.57):**
+  - **The map:** `arena_vale`, 120 × 80 m (the grove was 60 × 40). It is half-turn symmetric and has:
+    - a three-level central plateau with ruins on its flanks;
+    - a low hill on each side;
+    - roads, groves, tall grass (concealment 30), mud (cost 170), creeks of shallows (cost 150) with deep pools, a ruined courtyard with broken walls, and boulders.
+  - **Formats:** stands are 18 m in from each edge, so the sides start 83 m apart. The turn limit is 30.
 - **Workshop:** it loaded only the core and rules-fixture packages (02 G-14). Done in sw-l1su.2: `arena` is a workshop package, and `WorkshopScenario.PACKAGE_NEEDS` loads core beside it.
 
 ## Merged build order

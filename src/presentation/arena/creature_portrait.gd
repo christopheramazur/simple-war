@@ -13,6 +13,7 @@ extends Control
 const ELEMENT_COLORS: Dictionary = {
 	"ember": Color("e0663a"), "tide": Color("3f8fd8"), "bloom": Color("5cb85c"),
 	"volt": Color("e8c547"), "stone": Color("9a8f80"),
+	"gale": Color("9fd3c7"), "frost": Color("a8d8f0"), "shade": Color("7a5ea8"),
 }
 const CYCLE: Array[String] = [ArtSprite.IDLE, ArtSprite.MOVE, ArtSprite.ATTACK]
 ## Seconds each animation plays when cycling.

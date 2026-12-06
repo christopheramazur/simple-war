@@ -65,14 +65,15 @@ func test_an_order_on_a_benched_foe_fights_the_nearest_instead() -> void:
 func test_creatures_close_in_and_fight() -> void:
 	var m := _match("format_1v1")
 	var start := m._pos("p1_0")
-	for i in 4:
+	# The vale (sw-l1su.57) starts the sides 83 m apart.
+	for i in 8:
 		assert_true(m.play_turn({}), m.error)
 	assert_gt(start.distance_to(m._pos("p1_0")), 1.0, "the free fighter moved toward its foe")
 	var hurt := 0
 	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
 		for c: Dictionary in m.lineup(p):
 			hurt += int(c["hp_max"]) - int(c["hp"])
-	assert_gt(hurt, 0, "someone was hit in four turns")
+	assert_gt(hurt, 0, "someone was hit in eight turns")
 
 
 func test_attack_orders_and_hold_play() -> void:

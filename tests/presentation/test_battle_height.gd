@@ -3,12 +3,17 @@ extends GutTest
 ## reads the sim's height layer and gives the view its shading, contours,
 ## cliff faces, shadows and unit lift. Flat battles draw nothing new.
 
-## The arena grove (60 by 40, the formats' map since sw-af71): a level 1
-## plateau at x 24..35, y 14..25, and a level 2 peak at x 28..31, y 18..21
-## (arena_grove, data/packages/arena).
+## The arena grove (60 by 40; the formats' map from sw-af71 until the vale,
+## sw-l1su.57): a level 1 plateau at x 24..35, y 14..25, and a level 2 peak at
+## x 28..31, y 18..21 (arena_grove, data/packages/arena). The double format
+## played on it, so these checks keep their small, known field.
 static func _arena_rules() -> BattleRules:
 	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core", "res://data/packages/arena"]))
-	return BattleRules.compile(l.templates, "arena_format_2v2", l.data_hash)
+	var defs := l.defs.duplicate(true)
+	var sc: Dictionary = l.templates.values_of("arena_format_2v2").duplicate(true)
+	sc["map"] = "arena_grove"
+	defs.append({"id": "t_grove_2v2", "kind": "scenario", "values": sc})
+	return BattleRules.compile(TemplateTable.build(defs), "t_grove_2v2", l.data_hash)
 
 
 static func _flat_rules() -> BattleRules:

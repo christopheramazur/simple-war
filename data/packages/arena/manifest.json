@@ -13,6 +13,7 @@
 		"defs/pools.json",
 		"defs/elements.json",
 		"defs/terrain.json",
+		"defs/roster.json",
 		"defs/creatures.json",
 		"defs/formats.json",
 		"defs/maps.json",
@@ -21,6 +22,15 @@
 	"assets": {
 		"sprite_cindermole_attack": "art/sprites/cindermole_attack.png",
 		"sprite_cindermole_idle": "art/sprites/cindermole_idle.png",
-		"sprite_cindermole_move": "art/sprites/cindermole_move.png"
+		"sprite_cindermole_move": "art/sprites/cindermole_move.png",
+		"sprite_shellguard_idle": "art/sprites/shellguard_idle.png",
+		"sprite_shellguard_move": "art/sprites/shellguard_move.png",
+		"sprite_shellguard_attack": "art/sprites/shellguard_attack.png",
+		"sprite_mossbound_idle": "art/sprites/mossbound_idle.png",
+		"sprite_mossbound_move": "art/sprites/mossbound_move.png",
+		"sprite_mossbound_attack": "art/sprites/mossbound_attack.png",
+		"sprite_tidewisp_idle": "art/sprites/tidewisp_idle.png",
+		"sprite_tidewisp_move": "art/sprites/tidewisp_move.png",
+		"sprite_tidewisp_attack": "art/sprites/tidewisp_attack.png"
 	}
 }

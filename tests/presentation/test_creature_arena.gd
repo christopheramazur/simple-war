@@ -23,7 +23,8 @@ func test_the_roster_has_a_card_per_creature_and_shows_the_first() -> void:
 	assert_eq(a.selected, a.roster[0])
 	a.select("cindermole")
 	assert_eq(a._detail_name.text, "Cindermole")
-	assert_eq(a._moves.get_child_count(), 4, "two moves, a name and a line each")
+	assert_eq(a._moves.get_child_count(), 7, "two moves, a name and a line each; its active ability, a name and two lines")
+	assert_not_null(a._moves.find_child("Ability_flare_burst", true, false), "the active ability is shown")
 
 
 func test_recruit_fills_the_lineup_up_to_the_format() -> void:

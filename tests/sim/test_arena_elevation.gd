@@ -116,13 +116,15 @@ func test_every_arena_scenario_runs_with_elevation_on() -> void:
 
 func test_the_arena_map_carries_its_hill() -> void:
 	var r := BattleRules.compile(_l().templates, "arena_format_1v1", _l().data_hash)
-	assert_eq(r.el_max, 2)
+	# arena_vale (sw-l1su.57): a three-level plateau in the middle of 120 x 80.
+	assert_eq(r.el_max, 3)
 	assert_eq(Elevation.level_of_cell(r, 0, 0), 0)
-	assert_eq(Elevation.level_of_cell(r, 24, 14), 1, "the hill")
-	assert_eq(Elevation.level_of_cell(r, 35, 25), 1)
-	assert_eq(Elevation.level_of_cell(r, 28, 18), 2, "its top, painted later")
-	assert_eq(Elevation.level_of_cell(r, 36, 25), 0)
-	assert_eq(r.terrain[18 * r.width + 28], r.feature_ids.find("open"), "an elevation entry paints no feature")
+	assert_eq(Elevation.level_of_cell(r, 48, 28), 1, "the plateau")
+	assert_eq(Elevation.level_of_cell(r, 71, 51), 1)
+	assert_eq(Elevation.level_of_cell(r, 54, 34), 2, "its second level, painted later")
+	assert_eq(Elevation.level_of_cell(r, 58, 38), 3, "its peak")
+	assert_eq(Elevation.level_of_cell(r, 72, 52), 0)
+	assert_eq(r.terrain[38 * r.width + 58], r.feature_ids.find("open"), "an elevation entry paints no feature")
 
 
 func test_a_stamp_carries_its_heights_and_turns_them() -> void:

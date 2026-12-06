@@ -224,17 +224,23 @@ func _arena_tour() -> void:
 		return
 	a.seed_value = 5
 	a.set_format("format_2v2")
-	for id: String in ["cindermole", "tidewisp", "mossbound"]:
+	for id: String in ["cindermole", "sparkhound", "puddlefin"]:
 		a.recruit(id)
-	a.select("cindermole")
+	a.select("sparkhound")
 	await _wait(10)
 	await _shot("creature_arena_recruit")
 	a.start_battle()
+	# The planning panel with an order for everyone and an ability chosen (sw-l1su.56).
+	a.order_everyone({"type": ArenaMatch.ADVANCE})
+	a.plan["p1_0"]["ability"] = {"target": "p2_0"}
+	a._fill_plan()
+	await _wait(10)
+	await _shot("creature_arena_plan")
 	a.fight_turn()
 	await _secs(1.0)
 	await _shot("creature_arena_turn_playing")
 	var guard := 0
-	while not a.arena.is_over() and guard < 25:
+	while not a.arena.is_over() and guard < 35:
 		a.finish_playback()
 		a.fight_turn()
 		guard += 1

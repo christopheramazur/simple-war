@@ -25,11 +25,11 @@
 	{"id": "ridgebuck", "kind": "creature", "values": {
 		"name": "Ridgebuck", "text": "A stone-horned grazer that hurls boulders into gaps and butts loose stone apart.",
 		"element": "stone", "hp": 70, "value": 4, "unit": "trooper", "demolish": 1,
-		"moves": ["burrow_strike"], "abilities": ["boulder_toss"]}},
+		"moves": ["burrow_strike"], "abilities": ["boulder_toss"], "role": "controller"}},
 	{"id": "pebblewarden", "kind": "creature", "values": {
 		"name": "Pebblewarden", "text": "A heavy shelled creature that grinds through rock it leans on.",
 		"element": "stone", "hp": 80, "value": 5, "unit": "trooper", "demolish": 2,
-		"moves": ["burrow_strike"], "abilities": ["stone_barrier"]}},
+		"moves": ["burrow_strike"], "abilities": ["stone_barrier"], "role": "tank"}},
 	{"id": "arena_height", "kind": "ruleset", "parent": "standard", "values": {
 		"height": {"elevation": true, "level_height_cm": 200, "eye_standing_cm": 150, "levels_max": 3,
 			"range_m_per_level": 2, "range_cap_levels": 2, "height_accuracy_pct_per_level": 0,

@@ -1,0 +1,26 @@
+# Creature Arena sprite batch (sw-l1su.53): creature	subject	paint (hx art skin text). Run by harness/art/arena_sprites.sh.
+shellguard	insect_beast	slate grey stone shell plates with ridges and moss in the cracks, dark grey jointed legs, pale amber eyes, no armor, no straps
+mossbound	quadruped_beast	mossy green hide with small pale flowers, leafy fronds along the spine, brown bark-like legs, no armor, no straps
+tidewisp	biped_beast	smooth wet teal-blue skin, translucent blue fins along the arms and back, pale belly, glowing white eyes, no armor, no straps
+ridgebuck	quadruped_beast	sandy grey hide with stone-grey horn ridges along the back, rocky grey plates on the shoulders, dark hooves, no armor, no straps
+pebblewarden	insect_beast	rounded pebble-grey shell plates studded with small stones, brown jointed legs, dull orange eyes, no armor, no straps
+sparkhound	quadruped_beast	short sleek yellow fur with black lightning-bolt stripes, electric blue eyes, white belly, no armor, no straps
+coilback	insect_beast	glossy black shell plates with bright copper coils and wires along the back, yellow glowing joints, no armor, no straps
+glintwing	insect_beast	pale violet shell with glittering silver dust, yellow electric spots on the back, thin grey legs, no armor, no straps
+jolthorn	quadruped_beast	dark slate-blue hide with bright yellow horn ridges along the spine, yellow lightning marks on the flanks, no armor, no straps
+zephyrkit	biped_beast	soft white and pale sky-blue fur, long feathery ears, wispy white tail tufts, light grey claws, no armor, no straps
+squallbeak	biped_beast	grey-blue feathered hide with white wind streaks, a hooked dark beak-like snout, yellow taloned feet, no armor, no straps
+driftmantle	insect_beast	pale grey and sky-blue shell plates like drifting clouds, white frilled edges, soft grey legs, no armor, no straps
+rimefang	quadruped_beast	pale white-blue fur with frost crystals on the muzzle and spine, icy blue eyes, white claws, no armor, no straps
+glacierback	quadruped_beast	thick white and pale blue hide, a ridge of translucent ice spikes along the back, grey-blue legs, no armor, no straps
+hoarmite	insect_beast	frost-white furry shell with icy blue spines, pale blue jointed legs, black eyes, no armor, no straps
+duskprowl	quadruped_beast	sleek near-black fur with faint purple sheen and dark violet stripes, glowing violet eyes, no armor, no straps
+gloomcap	biped_beast	dark purple-grey skin, a broad dark mushroom-like cap on the head with pale spots, pale violet belly, no armor, no straps
+murkveil	biped_beast	smoky dark grey skin with trailing black veil-like fins, faint violet glow on the chest, pale eyes, no armor, no straps
+pyrestag	quadruped_beast	deep red-brown hide with charcoal-black spots, glowing orange embers along the spine and shoulders, black hooves, no armor, no straps
+kilnback	insect_beast	dark charcoal shell plates with glowing orange-red cracks like a kiln, black legs, orange eyes, no armor, no straps
+shoalclaw	insect_beast	sea-blue and coral-orange shell plates with white barnacles, blue jointed legs, black eyes, no armor, no straps
+puddlefin	biped_beast	round smooth light blue skin with darker blue spots, small fins on the head and arms, pale belly, no armor, no straps
+thornback	quadruped_beast	dark green leathery hide with rows of brown thorns along the back, leafy green tail tip, brown legs, no armor, no straps
+pollenpod	insect_beast	leaf-green shell with yellow pollen pods on the back, pale green legs, orange eyes, no armor, no straps
+quarrymaw	biped_beast	rough brown and grey stony hide, a heavy rock-crusted jaw, grey stone plates on the shoulders, no armor, no straps

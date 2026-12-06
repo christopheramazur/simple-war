@@ -9,8 +9,11 @@ extends Control
 ##    strip at the bottom (up to the format's `brought`; the first `active`
 ##    start on the field, slot 1 is the lead). Pick a format and start.
 ## 2. Battle: the battle view plays each turn. The player gives each creature
-##    on the field an order (fight freely, attack one foe, hold) and at most
-##    one switch from the bench, then Fight turn. The AI handler answers
+##    on the field an order (fight freely, attack one foe, advance, fall back,
+##    take the high ground, guard an ally, hold), may order its active ability
+##    used (on a foe, an ally or itself; energy and cooldown permitting), can
+##    give everyone one order at once, and makes at most one switch from the
+##    bench, then Fight turn. The AI handler answers
 ##    (ArenaMatch). Both lineups show HP and who is on the field.
 ## 3. End: who won and why; rematch, a new lineup, or the menu.
 ##
@@ -38,7 +41,8 @@ var lineup: PackedStringArray = PackedStringArray()
 var format_id: String = "format_2v2"
 var seed_value: int = 1
 var arena: ArenaMatch
-## Planning: squad key -> {"type", "target"}; the switch {"slot", "in"} or {}.
+## Planning: squad key -> {"type", "target", "ability": {"target"} or absent};
+## the switch {"slot", "in"} or {}.
 var plan: Dictionary = {}
 var plan_switch: Dictionary = {}
 ## Who fills each field slot a faint emptied: slot -> bench key.
@@ -284,7 +288,7 @@ func _roster_card(id: String) -> Control:
 	var b := Button.new()
 	b.name = "Card_" + id
 	b.toggle_mode = true
-	b.custom_minimum_size = Vector2(112, 128)
+	b.custom_minimum_size = Vector2(112, 142)
 	b.tooltip_text = "%s: show it on the right (double-click to recruit)" % _name(id)
 	b.pressed.connect(func() -> void: select(id))
 	b.gui_input.connect(func(e: InputEvent) -> void:
@@ -310,7 +314,10 @@ func _roster_card(id: String) -> Control:
 	var line := UiTheme.label("%s · HP %d" % [_element_name(String(v.get("element", ""))), int(v.get("hp", 0))], "SmallDimLabel")
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(line)
-	for c: Control in [n, line]:
+	var role := UiTheme.label(String(v.get("role", "")).capitalize(), "CaptionDimLabel")
+	role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(role)
+	for c: Control in [n, line, role]:
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
 
@@ -331,7 +338,8 @@ func select(id: String) -> void:
 	_turn_big(0)
 	_detail_name.text = _name(id)
 	var e := String(v.get("element", ""))
-	_detail_line.text = "%s   ·   HP %d   ·   Value %d" % [_element_name(e), int(v.get("hp", 0)), int(v.get("value", 0))]
+	_detail_line.text = "%s   ·   %s   ·   HP %d   ·   Value %d" % [_element_name(e), String(v.get("role", "")).capitalize(),
+		int(v.get("hp", 0)), int(v.get("value", 0))]
 	_detail_line.add_theme_color_override("font_color", CreaturePortrait.element_color(e).lightened(0.25))
 	var desc := String(v.get("text", ""))
 	if templates.has(e):
@@ -362,6 +370,23 @@ func select(id: String) -> void:
 		mname.mouse_filter = Control.MOUSE_FILTER_PASS
 		_moves.add_child(mname)
 		_moves.add_child(UiTheme.label(" · ".join(bits), "SmallDimLabel", true))
+	for aid: String in v.get("abilities", []):
+		if not templates.has(aid):
+			continue
+		var av := templates.values_of(aid)
+		var act: Dictionary = av.get("activation", {})
+		var abits := PackedStringArray(["active ability"])
+		for pool: String in (act.get("costs", {}) as Dictionary):
+			abits.append("%s %s" % [act["costs"][pool], String(templates.values_of(pool).get("name", pool)) if templates.has(pool) else pool])
+		if act.has("range"):
+			abits.append("range %d m" % int(act["range"]))
+		if float(act.get("cooldown_s", 0)) > 0.0:
+			abits.append("ready again in %s s" % str(act["cooldown_s"]))
+		var aname := UiTheme.label("Active ability: %s" % String(av.get("name", aid)), "SmallAccentLabel")
+		aname.name = "Ability_" + aid
+		_moves.add_child(aname)
+		_moves.add_child(UiTheme.label(String(av.get("text", "")), "SmallDimLabel", true))
+		_moves.add_child(UiTheme.label(" · ".join(abits.slice(1)), "SmallDimLabel", true))
 	_refresh_recruit()
 
 
@@ -528,9 +553,19 @@ func _build_battle() -> Control:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.theme_type_variation = &"CardGap"
 	col.add_child(body)
+	# The lineup and the orders scroll; Fight turn stays below them, always
+	# in reach (the orders grew with abilities and the Everyone order).
+	var side := VBoxContainer.new()
+	side.custom_minimum_size = Vector2(340, 0)
+	body.add_child(side)
+	var scroll := ScrollContainer.new()
+	scroll.name = "PlanScroll"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	side.add_child(scroll)
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(270, 0)
-	body.add_child(left)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(left)
 	left.add_child(UiTheme.label("Your lineup", "CardHeadLabel"))
 	_mine_box = VBoxContainer.new()
 	_mine_box.name = "Mine"
@@ -543,7 +578,7 @@ func _build_battle() -> Control:
 	_fight.name = "Fight"
 	_fight.text = "Fight turn"
 	_fight.pressed.connect(fight_turn)
-	left.add_child(_fight)
+	side.add_child(_fight)
 	_view = ContextView.new()
 	_view.name = "View"
 	_view.art = BehaviourWorkshop.art_for(ArenaMatch.PACKAGE)
@@ -592,6 +627,12 @@ func _battle_card(c: Dictionary) -> Control:
 	bar.add_theme_stylebox_override("fill", fill)
 	col.add_child(bar)
 	col.add_child(UiTheme.label("HP %d/%d" % [int(c["hp"]), int(c["hp_max"])], "CaptionDimLabel"))
+	var ab := arena.ability(c["key"]) if c["on_field"] else {}
+	if not ab.is_empty():
+		var line := UiTheme.label("%s: %s" % [ab["name"], "ready" if ab["ready"] else String(ab["why"])], "CaptionDimLabel")
+		line.tooltip_text = String(ab["text"])
+		line.mouse_filter = Control.MOUSE_FILTER_PASS
+		col.add_child(line)
 	return row
 
 
@@ -611,10 +652,12 @@ func _refresh_battle() -> void:
 	_fight.disabled = playing or arena.is_over()
 
 
-## The planning controls: an order picker per creature on the field, and
-## one switch picker.
+## The planning controls (sw-l1su.56): the side's energy; one order for
+## everyone; per creature on the field an order picker and an ability picker;
+## the fills for slots a faint emptied; and one switch picker.
 func _fill_plan() -> void:
 	for c in _plan_box.get_children():
+		_plan_box.remove_child(c)
 		c.queue_free()
 	var foes := []
 	for c: Dictionary in arena.lineup(ArenaMatch.AI):
@@ -627,28 +670,37 @@ func _fill_plan() -> void:
 			field.append(c)
 		elif not c["fainted"]:
 			bench.append(c)
+	var energy := UiTheme.label("Energy %d · abilities spend it (cost in brackets)" % arena.energy(ArenaMatch.HUMAN), "SmallAccentLabel")
+	energy.tooltip_text = "The side's shared energy: 6 at the start, +3 each turn from turn 2, up to 10"
+	energy.mouse_filter = Control.MOUSE_FILTER_PASS
+	energy.name = "Energy"
+	_plan_box.add_child(energy)
+	# One order for everyone on the field (keeps each creature's ability choice).
+	var all := _picker()
+	all.name = "Everyone"
+	all.tooltip_text = "Give every creature on the field the same order"
+	var all_opts := [{}]
+	all.add_item("Everyone: …")
+	for o: Array in [[ArenaMatch.AUTO, "fight freely"], [ArenaMatch.ADVANCE, "advance"], [ArenaMatch.FALL_BACK, "fall back"],
+			[ArenaMatch.HIGH_GROUND, "take the high ground"], [ArenaMatch.HOLD, "hold"]]:
+		all.add_item("Everyone: %s" % o[1])
+		all_opts.append({"type": o[0]})
+	for f: Dictionary in foes:
+		all.add_item("Everyone: focus %s" % _name(f["creature"]))
+		all_opts.append({"type": ArenaMatch.ATTACK, "target": f["key"]})
+	all.item_selected.connect(func(i: int) -> void:
+		if i > 0:
+			order_everyone(all_opts[i]))
+	_plan_box.add_child(all)
 	for c: Dictionary in field:
-		var pick := OptionButton.new()
-		pick.name = "Order_" + String(c["key"])
-		pick.tooltip_text = "What %s does next turn" % _name(c["creature"])
-		var opts := [{"type": ArenaMatch.AUTO}]
-		pick.add_item("%s: fight freely" % _name(c["creature"]))
-		for f: Dictionary in foes:
-			pick.add_item("%s: attack %s" % [_name(c["creature"]), _name(f["creature"])])
-			opts.append({"type": ArenaMatch.ATTACK, "target": f["key"]})
-		pick.add_item("%s: hold" % _name(c["creature"]))
-		opts.append({"type": ArenaMatch.HOLD})
-		var now: Dictionary = plan.get(c["key"], {"type": ArenaMatch.AUTO})
-		for i in opts.size():
-			if opts[i] == now:
-				pick.select(i)
-		var key: String = c["key"]
-		pick.item_selected.connect(func(i: int) -> void: plan[key] = opts[i])
-		_plan_box.add_child(pick)
+		_plan_box.add_child(_order_pick(c, foes, field))
+		var ab := _ability_pick(c, foes, field)
+		if ab != null:
+			_plan_box.add_child(ab)
 	# Slots a faint emptied: who goes in (the first on the bench by default).
 	var sending := {}
 	for slot: int in arena.forced_slots(ArenaMatch.HUMAN):
-		var fill := OptionButton.new()
+		var fill := _picker()
 		fill.name = "Fill%d" % slot
 		fill.tooltip_text = "Slot %d is empty: choose who goes in (free, beside the one switch)" % slot
 		var keys := []
@@ -670,7 +722,7 @@ func _fill_plan() -> void:
 			plan_fills[s_slot] = keys[i]
 			_fill_plan())
 		_plan_box.add_child(fill)
-	var sw := OptionButton.new()
+	var sw := _picker()
 	sw.name = "Switch"
 	sw.tooltip_text = "At most one switch a turn: recall a creature to its orb and send one from the bench"
 	var sw_opts := [{}]
@@ -689,6 +741,107 @@ func _fill_plan() -> void:
 	_plan_box.add_child(sw)
 
 
+## Gives every creature on the field order `o`, keeping its ability choice.
+func order_everyone(o: Dictionary) -> void:
+	if arena == null:
+		return
+	for c: Dictionary in arena.lineup(ArenaMatch.HUMAN):
+		if not c["on_field"]:
+			continue
+		var now: Dictionary = plan.get(c["key"], {})
+		var next := o.duplicate()
+		if now.has("ability"):
+			next["ability"] = now["ability"]
+		plan[c["key"]] = next
+	_fill_plan()
+
+
+## One creature's order picker.
+func _order_pick(c: Dictionary, foes: Array, field: Array) -> OptionButton:
+	var pick := _picker()
+	pick.name = "Order_" + String(c["key"])
+	var who := _name(c["creature"])
+	pick.tooltip_text = "What %s does next turn" % who
+	var opts := [{"type": ArenaMatch.AUTO}]
+	pick.add_item("%s: fight freely" % who)
+	for f: Dictionary in foes:
+		pick.add_item("%s: attack %s" % [who, _name(f["creature"])])
+		opts.append({"type": ArenaMatch.ATTACK, "target": f["key"]})
+	for o: Array in [[ArenaMatch.ADVANCE, "advance"], [ArenaMatch.FALL_BACK, "fall back"], [ArenaMatch.HIGH_GROUND, "take the high ground"]]:
+		pick.add_item("%s: %s" % [who, o[1]])
+		opts.append({"type": o[0]})
+	for a: Dictionary in field:
+		if a["key"] != c["key"]:
+			pick.add_item("%s: guard %s" % [who, _name(a["creature"])])
+			opts.append({"type": ArenaMatch.GUARD, "target": a["key"]})
+	pick.add_item("%s: hold" % who)
+	opts.append({"type": ArenaMatch.HOLD})
+	var now: Dictionary = plan.get(c["key"], {"type": ArenaMatch.AUTO}).duplicate()
+	now.erase("ability")
+	for i in opts.size():
+		if opts[i] == now:
+			pick.select(i)
+	var key: String = c["key"]
+	pick.item_selected.connect(func(i: int) -> void:
+		var next: Dictionary = opts[i].duplicate()
+		var was: Dictionary = plan.get(key, {})
+		if was.has("ability"):
+			next["ability"] = was["ability"]
+		plan[key] = next)
+	return pick
+
+
+## One creature's ability picker, or null when it has no active ability.
+func _ability_pick(c: Dictionary, foes: Array, field: Array) -> OptionButton:
+	var info := arena.ability(c["key"])
+	if info.is_empty():
+		return null
+	var pick := _picker()
+	pick.name = "Ability_" + String(c["key"])
+	var aname := String(info["name"])
+	pick.tooltip_text = "%s (%d energy%s)\n%s" % [aname, int(info["cost"]),
+		", range %d m" % int(info["range"]) if float(info["range"]) >= 0.0 else "", info["text"]]
+	var opts := [{}]
+	pick.add_item("  %s: not this turn%s" % [aname, "" if info["ready"] else " (%s)" % info["why"]])
+	if info["ready"]:
+		match String(info["aim"]):
+			"self":
+				pick.add_item("  %s: use it (%d)" % [aname, int(info["cost"])])
+				opts.append({"target": ""})
+			"ally":
+				for a: Dictionary in field:
+					pick.add_item("  %s → %s (%d)" % [aname, "itself" if a["key"] == c["key"] else _name(a["creature"]), int(info["cost"])])
+					opts.append({"target": a["key"]})
+			_:
+				for f: Dictionary in foes:
+					pick.add_item("  %s → %s (%d)" % [aname, _name(f["creature"]), int(info["cost"])])
+					opts.append({"target": f["key"]})
+	var key: String = c["key"]
+	var now: Dictionary = (plan.get(key, {}) as Dictionary).get("ability", {})
+	for i in opts.size():
+		if opts[i] == now:
+			pick.select(i)
+	pick.disabled = opts.size() == 1
+	pick.item_selected.connect(func(i: int) -> void:
+		var next: Dictionary = (plan.get(key, {"type": ArenaMatch.AUTO}) as Dictionary).duplicate()
+		if opts[i].is_empty():
+			next.erase("ability")
+		else:
+			next["ability"] = opts[i]
+		plan[key] = next)
+	return pick
+
+
+## A planning picker that keeps to the side panel's width (long choices clip;
+## the full text is in the list and the tooltip).
+func _picker() -> OptionButton:
+	var p := OptionButton.new()
+	p.fit_to_longest_item = false
+	p.clip_text = true
+	p.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	return p
+
+
 ## Plays the next turn with the planned orders and switch, then shows it.
 func fight_turn() -> bool:
 	if arena == null or playing or arena.is_over():
@@ -698,10 +851,13 @@ func fight_turn() -> bool:
 		return false
 	plan_switch = {}
 	plan_fills = {}
-	# Orders stand until changed; drop those of creatures no longer on the field.
+	# Orders stand until changed; an ability use is for one turn only. Drop
+	# the orders of creatures no longer on the field.
 	for k: String in plan.keys():
 		if not arena.creature(k)["on_field"]:
 			plan.erase(k)
+		else:
+			(plan[k] as Dictionary).erase("ability")
 	_rec = arena.run.playback()
 	play_pos = float(arena.turn_start_frame(arena.turn))
 	playing = true

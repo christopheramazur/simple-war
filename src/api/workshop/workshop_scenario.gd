@@ -451,6 +451,9 @@ func _read_order(o: Variant, f: String, keys: Dictionary) -> Variant:
 		for a: Variant in o["abilities"]:
 			if typeof(a) == TYPE_DICTIONARY:
 				var d := (a as Dictionary).duplicate()
+				if d.has("target") and (typeof(d["target"]) != TYPE_STRING or not keys.has(d["target"])):
+					_err(f + ".abilities.target", "must be a squad key from squads")
+					return null
 				for k: String in ["x", "y"]:
 					if d.has(k) and _is_num(d[k]):
 						d[k] = to_fixed(d[k])

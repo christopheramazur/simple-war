@@ -15,14 +15,26 @@
 	{"id": "stone", "kind": "tag", "values": {
 		"name": "Stone", "damage_type": true, "element": true,
 		"description": "Earth. Strong against Ember and Bloom."}},
+	{"id": "gale", "kind": "tag", "values": {
+		"name": "Gale", "damage_type": true, "element": true,
+		"description": "Wind. Strong against Bloom and Shade."}},
+	{"id": "frost", "kind": "tag", "values": {
+		"name": "Frost", "damage_type": true, "element": true,
+		"description": "Ice. Strong against Gale and Bloom."}},
+	{"id": "shade", "kind": "tag", "values": {
+		"name": "Shade", "damage_type": true, "element": true,
+		"description": "Dark. Strong against Volt and Frost."}},
 
 	{"id": "arena_chart", "kind": "element_chart", "values": {
 		"rows": [
-			{"attack": "ember", "against": {"bloom": 200, "tide": 200, "volt": 50, "stone": 50}},
-			{"attack": "bloom", "against": {"tide": 200, "volt": 200, "stone": 50, "ember": 50}},
-			{"attack": "tide", "against": {"volt": 200, "stone": 200, "ember": 50, "bloom": 50}},
-			{"attack": "volt", "against": {"stone": 200, "ember": 200, "bloom": 50, "tide": 50}},
-			{"attack": "stone", "against": {"ember": 200, "bloom": 200, "tide": 50, "volt": 50}}
+			{"attack": "ember", "against": {"bloom": 200, "tide": 200, "frost": 200, "volt": 50, "stone": 50}},
+			{"attack": "bloom", "against": {"tide": 200, "volt": 200, "stone": 50, "ember": 50, "gale": 50}},
+			{"attack": "tide", "against": {"volt": 200, "stone": 200, "ember": 50, "bloom": 50, "frost": 50}},
+			{"attack": "volt", "against": {"stone": 200, "ember": 200, "gale": 200, "bloom": 50, "tide": 50}},
+			{"attack": "stone", "against": {"ember": 200, "bloom": 200, "frost": 200, "tide": 50, "volt": 50, "gale": 50}},
+			{"attack": "gale", "against": {"bloom": 200, "shade": 200, "volt": 50, "stone": 50}},
+			{"attack": "frost", "against": {"gale": 200, "bloom": 200, "ember": 50, "frost": 50}},
+			{"attack": "shade", "against": {"volt": 200, "frost": 200, "gale": 50, "shade": 50}}
 		]}}
 ]
 }

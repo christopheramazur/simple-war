@@ -298,6 +298,10 @@ func _orders(label: String, list: Array, batch: Dictionary = {}) -> bool:
 		o["squad"] = sids[o["squad"]]
 		if o.has("target"):
 			o["target"] = sids[o["target"]]
+		# A squad-targeted ability names its target by squad key too (sw-l1su.55).
+		for a: Variant in o.get("abilities", []):
+			if typeof(a) == TYPE_DICTIONARY and typeof((a as Dictionary).get("target")) == TYPE_STRING:
+				a["target"] = sids.get(a["target"], -1)
 		var player := state.squads.player[state.squads.row_of(o["squad"])]
 		if o.get("unchecked", false) and o.has("target"):
 			_grant_sight(o["target"], player)

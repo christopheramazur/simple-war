@@ -91,24 +91,33 @@ func test_arena_changes_the_combined_hash_only() -> void:
 
 func test_element_tags_are_damage_types_and_elements() -> void:
 	var l := _arena()
-	assert_eq(DataSchema.element_tags(l.templates), PackedStringArray(["bloom", "ember", "stone", "tide", "volt"]))
+	assert_eq(DataSchema.element_tags(l.templates), PackedStringArray(["bloom", "ember", "frost", "gale", "shade", "stone", "tide", "volt"]))
 	assert_true(l.templates.values_of("ember")["damage_type"], "an element is a damage type")
 	assert_true(DataSchema.damage_types(l.templates).has("ember"))
 	assert_eq(DataSchema.damage_types(PackageLoader.load_dirs(PackedStringArray([CORE])).templates).size(), 4, "core alone keeps four")
 
 
-# --- the pentagon chart (values 200 and 50) --------------------------------------
+# --- the chart: the first five form a pentagon; Gale, Frost and Shade join it (sw-l1su.54) ---
 
-func test_chart_is_a_pentagon() -> void:
-	var rows: Array = _arena().templates.values_of("arena_chart")["rows"]
-	assert_eq(rows.size(), 5, "one row per element")
+const PENTAGON: Array[String] = ["ember", "tide", "bloom", "volt", "stone"]
+
+
+func _chart() -> Dictionary:
 	var by := {}
-	for r: Dictionary in rows:
+	for r: Dictionary in _arena().templates.values_of("arena_chart")["rows"]:
 		by[r["attack"]] = r["against"]
-	for a: String in by:
+	return by
+
+
+func test_chart_keeps_the_pentagon() -> void:
+	var by := _chart()
+	assert_eq(by.size(), 8, "one row per element")
+	for a: String in PENTAGON:
 		var strong := 0
 		var resisted := 0
-		for d: String in by[a]:
+		for d: String in PENTAGON:
+			if not by[a].has(d):
+				continue
 			var v: int = by[a][d]
 			assert_true(v == 200 or v == 50, "pentagon uses only 200 and 50: %s vs %s" % [a, d])
 			if v == 200:
@@ -116,19 +125,33 @@ func test_chart_is_a_pentagon() -> void:
 			else:
 				resisted += 1
 			assert_eq(by[d][a], 250 - v, "the reverse of %s vs %s mirrors it" % [a, d])
-		assert_eq(strong, 2, "%s is strong against two" % a)
-		assert_eq(resisted, 2, "%s is resisted by two" % a)
+		assert_eq(strong, 2, "%s is strong against two of the five" % a)
+		assert_eq(resisted, 2, "%s is resisted by two of the five" % a)
 
 
-func test_each_element_is_hit_and_resisted() -> void:
-	var by := {}
-	for r: Dictionary in _arena().templates.values_of("arena_chart")["rows"]:
-		by[r["attack"]] = r["against"]
-	for d: String in ["ember", "tide", "bloom", "volt", "stone"]:
+func test_chart_rules_hold_for_every_element() -> void:
+	# Arena 04 R2.2.4 and R2.2.5: only 0, 50 and 200; every attacker has two strong
+	# entries and one resisted; every element is hit for 200 and resisted by someone.
+	var by := _chart()
+	for a: String in by:
+		var strong := 0
+		var resisted := 0
+		for d: String in by[a]:
+			var v: int = by[a][d]
+			assert_true(v in [0, 50, 200], "%s vs %s: %d" % [a, d, v])
+			assert_true(by.has(d), "%s names %s, which has no row" % [a, d])
+			strong += 1 if v == 200 else 0
+			resisted += 1 if v == 50 else 0
+		assert_gte(strong, 2, "%s is strong against two" % a)
+		assert_gte(resisted, 1, "%s is resisted by one" % a)
+	for d: String in by:
 		var hit := false
+		var held := false
 		for a: String in by:
 			hit = hit or by[a].get(d, 100) == 200
+			held = held or by[a].get(d, 100) == 50
 		assert_true(hit, "%s is hit for 200 by some element" % d)
+		assert_true(held, "%s resists some element" % d)
 
 
 # --- the format records ----------------------------------------------------------
@@ -142,14 +165,14 @@ func test_formats_cover_1v1_2v2_3v3_6v6() -> void:
 		assert_eq(v["brought"], 6, "%s brought" % id)
 		assert_eq(v["roster"], 6, "%s roster" % id)
 		assert_eq(v["ticks_per_turn"], 30, "%s turn length" % id)
-		assert_eq(v["map"], "arena_grove", "%s map (sw-af71: room for sight)" % id)
+		assert_eq(v["map"], "arena_vale", "%s map (sw-l1su.57: twice the grove)" % id)
 		assert_eq(v["stands"].size(), want[id], "%s has one stand per active slot" % id)
 
 
 func test_format_stands_are_on_the_map_and_distinct() -> void:
 	var l := _arena()
-	var w: int = l.templates.values_of("arena_grove")["width"]
-	var h: int = l.templates.values_of("arena_grove")["height"]
+	var w: int = l.templates.values_of("arena_vale")["width"]
+	var h: int = l.templates.values_of("arena_vale")["height"]
 	for id: String in ["format_1v1", "format_2v2", "format_3v3", "format_6v6"]:
 		var seen := {}
 		for s: Dictionary in l.templates.values_of(id)["stands"]:
@@ -184,7 +207,7 @@ func test_arena_ids_do_not_clash_with_core() -> void:
 	var l := _arena()
 	assert_true(l.is_valid(), "\n".join(l.errors))
 	var core := PackageLoader.load_dirs(PackedStringArray([CORE]))
-	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 43, "every arena template is new (none redefines core)")
+	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 148, "every arena template is new (none redefines core)")
 
 
 # --- elevation on the arena map (owner note; 05 §3.2) ----------------------------
@@ -288,8 +311,7 @@ func test_chart_value_must_be_0_50_100_or_200() -> void:
 
 
 func test_chart_needs_a_row_for_every_element() -> void:
-	var rows := _pentagon_rows()
-	rows.pop_back()  # drops stone's row
+	var rows := _pentagon_rows().filter(func(r: Dictionary) -> bool: return r["attack"] != "stone")
 	var l := _load_with([{"id": "bad_chart", "kind": "element_chart", "values": {"rows": rows}}])
 	assert_true(_has(l.errors, "element 'stone' has no row"), "\n".join(l.errors))
 
@@ -304,6 +326,7 @@ func test_chart_row_names_only_element_tags() -> void:
 func test_chart_attacker_needs_two_strong_entries() -> void:
 	var rows := _pentagon_rows()
 	rows[0]["against"]["bloom"] = 100
+	rows[0]["against"]["frost"] = 100
 	var l := _load_with([{"id": "bad_chart", "kind": "element_chart", "values": {"rows": rows}}])
 	assert_true(_has(l.errors, "attacker 'ember' has 1 strong entries; needs at least 2"), "\n".join(l.errors))
 

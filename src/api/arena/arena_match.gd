@@ -16,10 +16,29 @@ extends RefCounted
 const PACKAGE := "arena"
 const HUMAN := 1
 const AI := 2
-## Order kinds the player can give a creature on the field.
+## Order kinds the player can give a creature on the field (sw-l1su.56).
+## AUTO attacks the nearest foe; ATTACK one foe ("target"); HOLD stands;
+## ADVANCE attack-moves on the nearest foe (the field's centre when none is
+## out); FALL_BACK retreats from the nearest foe it sees; HIGH_GROUND climbs
+## to the nearest cell of the highest level; GUARD ("target": an ally) goes
+## to stand by an ally and fights what comes; MOVE walks to "x", "y" (m).
+## Any order may carry "ability": {} (do not use it) or {"target": key}
+## (use the creature's active ability on that creature, or at it for a point
+## ability; "" for one that needs no target).
 const AUTO := "auto"
 const ATTACK := "attack"
 const HOLD := "hold"
+const ADVANCE := "advance"
+const FALL_BACK := "fall_back"
+const HIGH_GROUND := "high_ground"
+const GUARD := "guard"
+const MOVE := "move"
+## The arena handler's shared energy pool, which abilities spend.
+const ENERGY := "arena_energy"
+## The AI heals an ally below this share of its HP.
+const AI_HEAL_BELOW_PCT := 60
+## The AI buffs itself or its side when a foe is this close (m).
+const AI_BUFF_WITHIN_M := 18.0
 ## The AI switches a creature out below this share of its HP...
 const AI_SWITCH_BELOW_PCT := 35
 ## ... for a bench creature with at least this share.
@@ -223,9 +242,11 @@ func lineup(player: int) -> Array:
 	return out
 
 
-## Plays the next turn. `orders`: squad key -> {"type": AUTO | ATTACK | HOLD,
-## "target": enemy key}; a creature on the field without one fights freely
-## (AUTO). `switch`: {} or {"slot": field slot, "in": bench key}. `fills`:
+## Plays the next turn. `orders`: squad key -> {"type": one of the order
+## kinds above, "target": key, "x", "y", "ability": {"target": key}}; a
+## creature on the field without one fights freely (AUTO). Ability uses past
+## the side's energy are dropped (named in `notes`), first come first served
+## in roster order. `switch`: {} or {"slot": field slot, "in": bench key}. `fills`:
 ## slot -> bench key for the slots a faint emptied (forced_slots); a slot
 ## without one gets the first creature on the bench in roster order (arena 01
 ## §2.8, the timeout default). Forced fills are free of the one-switch limit.
@@ -239,11 +260,16 @@ func play_turn(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = 
 		return false
 	var t := turn + 1
 	var entries := []
+	var budget := energy(HUMAN)
 	for c: Dictionary in lineup(HUMAN):
 		if c["on_field"]:
-			var o := _order(HUMAN, c["key"], orders.get(c["key"], {"type": AUTO}))
-			if not o.is_empty():
-				entries.append(o)
+			var want: Dictionary = orders.get(c["key"], {"type": AUTO})
+			var o := _order(HUMAN, c["key"], want)
+			if o.is_empty():
+				continue
+			if want.has("ability") and want["ability"] is Dictionary:
+				budget = _with_ability(HUMAN, o, want["ability"], budget)
+			entries.append(o)
 	var sent := {}
 	for slot: int in forced_slots(HUMAN):
 		var into := String(fills.get(slot, ""))
@@ -259,11 +285,7 @@ func play_turn(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = 
 	# its read form, metres in fixed point.
 	var read := []
 	for e: Dictionary in entries:
-		var r := e.duplicate()
-		for k: String in ["x", "y"]:
-			if r.has(k):
-				r[k] = int(r[k]) * Fixed.ONE
-		read.append(r)
+		read.append(_read_form(e))
 	var errs := run.errors.size()
 	if not run.play_next(read):
 		error = "\n".join(run.errors.slice(errs)) if run.errors.size() > errs else "the battle is over"
@@ -287,21 +309,44 @@ func turn_start_frame(t: int) -> int:
 	return maxi(run.frame_turn.size() - 1, 0)
 
 
-## One creature's order as a script entry, or {} (no foe on the field, or
-## refused: notes). AUTO attacks the nearest foe on the field; an attack on a
-## foe the creature cannot see yet becomes an attack-move to where the foe
-## stands, so it closes in.
+## One creature's order as a script entry, or {} (nothing to do, or refused:
+## notes). AUTO attacks the nearest foe on the field; an attack on a foe the
+## creature cannot see yet becomes an attack-move to where the foe stands, so
+## it closes in. The other kinds are described with the constants.
 func _order(player: int, key: String, o: Dictionary) -> Dictionary:
 	if not run.sids.has(key):
 		return {}
 	var kind := String(o.get("type", AUTO))
-	if kind == HOLD:
-		return _checked(player, {"squad": key, "type": HOLD})
+	match kind:
+		HOLD:
+			return _checked(player, {"squad": key, "type": HOLD})
+		FALL_BACK:
+			var back := _checked(player, {"squad": key, "type": FALL_BACK}, false)
+			return back if not back.is_empty() else _checked(player, {"squad": key, "type": HOLD})
+		MOVE:
+			if o.has("x") and o.has("y"):
+				return _checked(player, {"squad": key, "type": "move", "x": roundi(float(o["x"])), "y": roundi(float(o["y"]))})
+			return _checked(player, {"squad": key, "type": HOLD})
+		HIGH_GROUND:
+			var top := high_ground(key)
+			if top.x < 0.0:
+				return _checked(player, {"squad": key, "type": HOLD})
+			return _checked(player, {"squad": key, "type": "move", "x": roundi(top.x), "y": roundi(top.y)})
+		GUARD:
+			var ward := String(o.get("target", ""))
+			if not creature(ward).get("on_field", false) or creature(ward)["player"] != player:
+				ward = key
+			var at := _pos(ward)
+			return _checked(player, {"squad": key, "type": "attack_move", "x": roundi(at.x), "y": roundi(at.y)})
+		ADVANCE:
+			var foe := _nearest_foe(player, key)
+			var to := _pos(foe) if not foe.is_empty() else Vector2(run.rules.width, run.rules.height) / 2.0
+			return _checked(player, {"squad": key, "type": "attack_move", "x": roundi(to.x), "y": roundi(to.y)})
 	var target := String(o.get("target", ""))
 	if kind == AUTO or not creature(target).get("on_field", false):
 		target = _nearest_foe(player, key)
 	if target.is_empty():
-		return {}
+		return _checked(player, {"squad": key, "type": HOLD})
 	var e := _checked(player, {"squad": key, "type": ATTACK, "target": target}, false)
 	if not e.is_empty():
 		return e
@@ -313,19 +358,290 @@ func _order(player: int, key: String, o: Dictionary) -> Dictionary:
 ## turn starts from), else {} and, when `say`, a note. One bad order never
 ## stops the run.
 func _checked(player: int, e: Dictionary, say: bool = true) -> Dictionary:
-	var check := e.duplicate()
-	check["squad"] = run.sids[e["squad"]]
-	if check.has("target"):
-		check["target"] = run.sids[check["target"]]
-	for k: String in ["x", "y"]:
-		if check.has(k):
-			check[k] = int(check[k]) * Fixed.ONE
-	var err := BattleOrders.validate(run.state, player, check)
+	var err := _refusal(player, e)
 	if err.is_empty():
 		return e
 	if say and player == HUMAN:
 		notes.append("%s: order not given (%s)" % [_name(e["squad"]), err])
 	return {}
+
+
+## Why the battle would refuse `e` (a script entry in metres and keys), or "".
+func _refusal(player: int, e: Dictionary) -> String:
+	var check := _read_form(e)
+	check["squad"] = run.sids[e["squad"]]
+	if check.has("target"):
+		check["target"] = run.sids[check["target"]]
+	for a: Dictionary in check.get("abilities", []):
+		if a.has("target"):
+			a["target"] = run.sids.get(a["target"], -1)
+	return BattleOrders.validate(run.state, player, check)
+
+
+## A script entry as the run reads it: metres in fixed point, an ability's
+## aim too (keys stay keys: WorkshopRun maps them).
+static func _read_form(e: Dictionary) -> Dictionary:
+	var r := e.duplicate(true)
+	for k: String in ["x", "y"]:
+		if r.has(k):
+			r[k] = int(r[k]) * Fixed.ONE
+	for a: Dictionary in r.get("abilities", []):
+		for k: String in ["x", "y"]:
+			if a.has(k):
+				a[k] = int(a[k]) * Fixed.ONE
+	return r
+
+
+# --- active abilities (sw-l1su.55) ------------------------------------------------
+
+## `player`'s energy left (whole points; 0 when the battle keeps none).
+func energy(player: int) -> int:
+	if run == null:
+		return 0
+	var pool := run.rules.pool_ids.find(ENERGY)
+	if pool < 0 or not run.rules.pools_handler.has(pool):
+		return 0
+	return Pools.handler_value(run.state, player, pool) / Fixed.ONE
+
+
+## The creature's active ability as the UI shows it, or {} when it has none:
+## {"id", "name", "text", "aim" ("foe", "ally", "self" or "ground"),
+## "range" (m, -1 none), "radius" (m), "cost" (energy), "ready" (bool),
+## "why" (why not ready, "")}. "ground" abilities place terrain: they are
+## aimed by naming a foe (a wall goes up halfway to it, the rest land on it).
+func ability(key: String) -> Dictionary:
+	if run == null or not run.sids.has(key):
+		return {}
+	var sid: int = run.sids[key]
+	var row := run.state.squads.row_of(sid)
+	if row < 0:
+		return {}
+	var ids := Abilities.of_squad(run.state, sid)
+	if ids.is_empty():
+		return {}
+	var aid := ids[0]
+	var r := run.rules
+	var ab := run.state.abilities.ability[run.state.abilities.row_of(aid)]
+	var id := String(r.ab_ids[ab])
+	var t := loader().templates
+	var v := t.values_of(id)
+	var bv := t.values_of(String(v["bundle"]))
+	var act: Dictionary = v.get("activation", {})
+	var ops := []
+	for e: Dictionary in bv.get("effects", []):
+		ops.append(String(e.get("op", "")))
+	var aim := "self"
+	match String(act.get("targeting", "self")):
+		"squad":
+			aim = "foe" if "strike" in ops or "debuff" in bv.get("tags", []) else "ally"
+		"point":
+			if "place_terrain" in ops:
+				aim = "ground"
+			else:
+				aim = "ally" if String(act.get("affects", "all")) == "allies" else "foe"
+	var pool := r.pool_ids.find(ENERGY)
+	var cost := Abilities.cost(run.state, row, ab, pool) / Fixed.ONE if pool >= 0 else 0
+	var why := Abilities.can_use(run.state, aid)
+	if why.is_empty() and cost > energy(int(run.state.squads.player[row])):
+		why = "not enough energy"
+	return {"id": id, "name": String(v.get("name", id)), "text": String(v.get("text", "")), "aim": aim,
+		"range": float(act.get("range", -1)), "radius": float(act.get("radius", 0)), "cost": cost,
+		"ready": why.is_empty() and sq_ready(row), "why": why if sq_ready(row) else "still landing"}
+
+
+## False while the creature is landing after a switch-in (it cannot act).
+func sq_ready(row: int) -> bool:
+	var sq := run.state.squads
+	return row >= sq.act_tick.size() or sq.act_tick[row] < 0 or sq.act_tick[row] <= run.state.tick
+
+
+## Adds the creature's ability use to its order entry `o` when it can go:
+## `use` is {"target": key}; returns the energy left. A use that cannot go
+## (not ready, no energy, out of range, no target) is dropped with a note.
+func _with_ability(player: int, o: Dictionary, use: Dictionary, budget: int) -> int:
+	var key := String(o["squad"])
+	var info := ability(key)
+	var who := _name(key)
+	var say := func(why: String) -> void:
+		if player == HUMAN:
+			notes.append("%s: %s not used (%s)" % [who, String(info.get("name", "ability")), why])
+	if info.is_empty():
+		say.call("it has none")
+		return budget
+	if not info["ready"]:
+		say.call(String(info["why"]))
+		return budget
+	if int(info["cost"]) > budget:
+		say.call("not enough energy left this turn")
+		return budget
+	var entry := _ability_entry(player, key, info, String(use.get("target", "")))
+	if entry.is_empty():
+		say.call("no target in range")
+		return budget
+	var with := o.duplicate(true)
+	with["abilities"] = [entry]
+	var err := _refusal(player, with)
+	if not err.is_empty():
+		say.call(err)
+		return budget
+	o["abilities"] = [entry]
+	var on := String(use.get("target", ""))
+	var line := "%s %s uses %s%s." % ["Your" if player == HUMAN else "The opponent's", who, info["name"],
+		"" if on.is_empty() or on == key or info["aim"] == "self" else " on %s" % _name(on)]
+	notes.append(line)
+	return budget - int(info["cost"])
+
+
+## The ability entry for an order: {"id"} for self, {"id", "target": key} for
+## a squad ability, {"id", "x", "y"} (m) for a point one; {} when it has no
+## sensible target. A point aim beyond reach is pulled back along the line
+## from the user; a burst on a foe out of reach is no use and is dropped.
+func _ability_entry(player: int, key: String, info: Dictionary, target: String) -> Dictionary:
+	var id := String(info["id"])
+	var targeting := String((loader().templates.values_of(id).get("activation", {}) as Dictionary).get("targeting", "self"))
+	if targeting == "self":
+		return {"id": id}
+	var c := creature(target)
+	var ok_target: bool = c.get("on_field", false) and (c["player"] != player if info["aim"] in ["foe", "ground"] else c["player"] == player)
+	if not ok_target:
+		target = _nearest_foe(player, key) if info["aim"] in ["foe", "ground"] else key
+	if target.is_empty():
+		return {}
+	if targeting == "squad":
+		return {"id": id, "target": target}
+	var me := _pos(key)
+	var at := _pos(target)
+	var reach := float(info["range"])
+	if info["aim"] == "ground" and float(info["radius"]) <= 0.0 and _places_line(id):
+		at = me.lerp(at, 0.5)
+	if reach >= 0.0 and me.distance_to(at) > reach - 1.0:
+		if info["aim"] == "foe" and me.distance_to(at) > reach + float(info["radius"]):
+			return {}
+		at = me + (at - me).normalized() * maxf(reach - 1.0, 0.0)
+	var w := float(run.rules.width)
+	var h := float(run.rules.height)
+	return {"id": id, "x": clampi(roundi(at.x), 0, int(w)), "y": clampi(roundi(at.y), 0, int(h))}
+
+
+## Whether ability `id` raises a wall (a line of terrain) rather than a patch.
+func _places_line(id: String) -> bool:
+	var t := loader().templates
+	for e: Dictionary in t.values_of(String(t.values_of(id)["bundle"])).get("effects", []):
+		if String(e.get("shape", "")) == "line":
+			return true
+	return false
+
+
+## The centre (m) of the nearest cell on the highest level of the field, or
+## (-1, -1) when the field is flat or the creature already stands there.
+func high_ground(key: String) -> Vector2:
+	var r := run.rules
+	if r.elev.is_empty():
+		return Vector2(-1, -1)
+	var top := 0
+	for v in r.elev:
+		top = maxi(top, v)
+	var me := _pos(key)
+	if top == 0 or Elevation.level_at(r, roundi(me.x * Fixed.ONE), roundi(me.y * Fixed.ONE)) == top:
+		return Vector2(-1, -1)
+	var best := Vector2(-1, -1)
+	var best_d := INF
+	for cy in r.height:
+		for cx in r.width:
+			if r.elev[cy * r.width + cx] != top:
+				continue
+			var p := Vector2(cx + 0.5, cy + 0.5)
+			var d := me.distance_squared_to(p)
+			if d < best_d:
+				best_d = d
+				best = p
+	return best
+
+
+## The AI's ability uses for its order entries `out` (sw-l1su.55): heal the
+## most hurt ally under AI_HEAL_BELOW_PCT; buff when a foe is near; strike,
+## burst or place terrain on the foe it would hurt most (element chart), when
+## one is in reach. Energy is spent in roster order until it runs out.
+func _ai_abilities(out: Array) -> void:
+	var budget := energy(AI)
+	for o: Dictionary in out:
+		if o.has("handler") or budget <= 0:
+			continue
+		var key := String(o["squad"])
+		var info := ability(key)
+		if info.is_empty() or not info["ready"] or int(info["cost"]) > budget:
+			continue
+		var target := ""
+		match String(info["aim"]):
+			"ally":
+				target = _most_hurt_ally(AI, key)
+				if target.is_empty() and _nearest_foe_m(AI, key) <= AI_BUFF_WITHIN_M:
+					target = key
+				if target.is_empty() or _is_heal(String(info["id"])) and target == key and _hp_pct(key) >= AI_HEAL_BELOW_PCT:
+					continue
+			"self":
+				if _nearest_foe_m(AI, key) > AI_BUFF_WITHIN_M:
+					continue
+				target = key
+			_:
+				target = _best_foe(AI, key, String(info["id"]))
+				if target.is_empty() or _pos(key).distance_to(_pos(target)) > float(info["range"]) + float(info["radius"]):
+					continue
+		budget = _with_ability(AI, o, {"target": target}, budget)
+
+
+func _is_heal(id: String) -> bool:
+	var t := loader().templates
+	for e: Dictionary in t.values_of(String(t.values_of(id)["bundle"])).get("effects", []):
+		if String(e.get("op", "")) == "heal":
+			return true
+	return false
+
+
+func _hp_pct(key: String) -> int:
+	var c := creature(key)
+	return 100 * int(c["hp"]) / maxi(int(c["hp_max"]), 1)
+
+
+## `player`'s creature on the field with the lowest HP share under
+## AI_HEAL_BELOW_PCT (a heal goes there), or "".
+func _most_hurt_ally(player: int, key: String) -> String:
+	var best := ""
+	var low := AI_HEAL_BELOW_PCT
+	for c: Dictionary in lineup(player):
+		if c["on_field"] and _hp_pct(c["key"]) < low:
+			low = _hp_pct(c["key"])
+			best = c["key"]
+	return best
+
+
+func _nearest_foe_m(player: int, key: String) -> float:
+	var foe := _nearest_foe(player, key)
+	return _pos(key).distance_to(_pos(foe)) if not foe.is_empty() else INF
+
+
+## The foe on the field the ability's element hurts most (the chart), nearer
+## first on a tie, or "".
+func _best_foe(player: int, key: String, ability_id: String) -> String:
+	var t := loader().templates
+	var el := ""
+	for e: Dictionary in t.values_of(String(t.values_of(ability_id)["bundle"])).get("effects", []):
+		el = String(e.get("element", el))
+	var me := _pos(key)
+	var best := ""
+	var best_score := -INF
+	for c: Dictionary in lineup(AI if player == HUMAN else HUMAN):
+		if not c["on_field"]:
+			continue
+		var mult := 1000
+		if not el.is_empty():
+			var foe_el := String(t.values_of(c["creature"]).get("element", ""))
+			mult = int((run.rules.arena_chart.get(el, {}) as Dictionary).get(foe_el, 1000))
+		var score := float(mult) - me.distance_to(_pos(c["key"]))
+		if score > best_score:
+			best_score = score
+			best = c["key"]
+	return best
 
 
 ## The squad's position in metres.
@@ -360,6 +676,7 @@ func _ai_commands() -> Array:
 			var o := _order(AI, c["key"], {"type": AUTO})
 			if not o.is_empty():
 				out.append(o)
+	_ai_abilities(out)
 	var sent := {}
 	for slot: int in forced_slots(AI):
 		var into := _healthiest_bench(AI, sent)

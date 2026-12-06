@@ -992,6 +992,12 @@ const KINDS: Dictionary = {
 		"abilities": {"type": "list:ref:ability"},
 		## Sight radius in metres (default 40).
 		"sight": {"type": "fixed", "min": 0},
+		## The strike formula's attack and defence (arena 02 §2.8; default 100).
+		"attack": {"type": "int", "min": 1},
+		"defence": {"type": "int", "min": 1},
+		## Its team role, shown on its card: sweeper, tank, support,
+		## artillery, controller, disruptor or skirmisher (sw-l1su.54).
+		"role": {"type": "string", "enum": ["sweeper", "tank", "support", "artillery", "controller", "disruptor", "skirmisher"]},
 		## Overrides its unit's size class: how big it is drawn and how far
 		## it keeps from others (ruleset body_m, separation_m).
 		"size_class": {"type": "string", "enum": SIZE_CLASSES},
