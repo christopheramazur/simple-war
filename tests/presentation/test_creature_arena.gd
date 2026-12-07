@@ -2,6 +2,8 @@ extends GutTest
 ## Creature Arena, the playable mode (sw-l1su.52): the recruit window (roster
 ## cards, the detail panel, the lineup strip and its limits), a battle turn
 ## played and shown, the end panel, and the main menu entry. Also the
+## temperament (sw-l1su.61): the recruit panel's archetype and SIMPL grades,
+## the battle cards' pools and intents, and the judgement overlay. Also the
 ## creature sprites (sw-l1su.51): ArtSet finds Cindermole's sheets and picks
 ## frames by facing.
 
@@ -68,6 +70,63 @@ func test_a_battle_turn_plays_and_shows() -> void:
 	assert_false(a.playing)
 	assert_signal_emitted_with_parameters(a, "turn_shown", [1])
 	assert_eq(a.arena.turn, 1)
+
+
+func test_the_recruit_panel_shows_temperament() -> void:
+	var a := _arena()
+	a.select("glintwing")
+	assert_eq((a._temperament.find_child("Archetype", true, false) as Label).text, "Gunboat")
+	var prowess := a._temperament.find_child("GradeProwess", true, false) as Label
+	assert_string_contains(prowess.text, "●●●●●", "Glintwing's Prowess is grade 5")
+	assert_string_contains(prowess.text, "fire discipline 92%")
+	assert_string_contains((a._temperament.find_child("GradeInstinct", true, false) as Label).text, "±9%", "grade 4 Instinct")
+	assert_string_contains((a._temperament.find_child("Maneuver", true, false) as Label).text, "dash into range")
+	assert_not_null(a._temperament.find_child("Evolution", true, false))
+	a.select("squallbeak")
+	assert_string_contains((a._temperament.find_child("GradeTraining", true, false) as Label).text, "may go wilful")
+
+
+func test_battle_cards_show_pools_and_intents_that_follow_the_order() -> void:
+	var a := _arena()
+	a.set_format("format_1v1")
+	a.recruit("glintwing")
+	assert_true(a.start_battle())
+	var bars := a.find_child("Simpl_p1_0", true, false) as SimplBars
+	assert_not_null(bars, "pool bars for the creature on the field")
+	assert_eq(bars.pools.size(), 5, "all five SIMPL pools")
+	assert_not_null(a.find_child("Simpl_p2_0", true, false), "the opponent's too")
+	var intent := a.find_child("Intent_p1_0", true, false) as Label
+	assert_true(a.intents.has("p1_0"))
+	assert_false(intent.text.is_empty())
+	assert_false(intent.tooltip_text.is_empty(), "the tooltip explains the reading")
+	var rd: Dictionary = a.intents["p1_0"]
+	if not String(rd["target"]).is_empty():
+		assert_string_contains(intent.text.to_lower(), "attacks")
+	a.plan["p1_0"] = {"type": ArenaMatch.HOLD}
+	a.refresh_intents()
+	assert_eq(String(a.intents["p1_0"]["order"]), ArenaMatch.HOLD, "the preview reads the order now given")
+	assert_eq(a._layer.items.size(), 2, "one battlefield tag a creature")
+
+
+func test_show_judgement_draws_the_bands() -> void:
+	var a := _arena()
+	a.set_format("format_1v1")
+	a.recruit("glintwing")
+	assert_true(a.start_battle())
+	a.set_show_judgement(true)
+	assert_true(a._layer.show_judgement)
+	assert_true(a._judge_toggle.button_pressed)
+	var mine: Dictionary = {}
+	for it: Dictionary in a._layer.items:
+		if it["mine"]:
+			mine = it
+	assert_true(mine.has("target_pos"), "a gunboat fighting freely has a target")
+	assert_eq((mine["optimal"] as Array).size(), 2, "its optimal band")
+	assert_eq((mine["judged"] as Array).size(), 2, "and the band it judges")
+	a.fight_turn()
+	assert_true(a._layer.items.is_empty(), "no tags while the turn plays")
+	a.finish_playback()
+	assert_false(a._layer.items.is_empty())
 
 
 func test_the_end_panel_shows_when_the_match_ends() -> void:

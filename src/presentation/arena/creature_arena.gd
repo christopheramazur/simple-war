@@ -76,6 +76,17 @@ var _notes: Label
 var _fight: Button
 var _end_title: Label
 var _end_line: Label
+## Temperament (sw-l1su.61): the recruit panel's archetype and SIMPL section;
+## in battle, each creature's reading (ArenaJudgement) by squad key, its
+## intent line and pool bars, and the battlefield layer.
+var _temperament: VBoxContainer
+var intents: Dictionary = {}
+var _intent_labels: Dictionary = {}
+var _bars: Dictionary = {}
+var _layer: JudgementLayer
+var _judge_toggle: CheckButton
+## Draw how the stats fuzz each intent (optimal vs judged bands) on the field.
+var show_judgement: bool = false
 
 
 func _ready() -> void:
@@ -220,6 +231,11 @@ func _build_recruit() -> Control:
 	info.add_child(_detail_line)
 	_detail_text = UiTheme.label("", "DimLabel", true)
 	info.add_child(_detail_text)
+	info.add_child(UiTheme.label("Temperament", "SubheadLabel"))
+	_temperament = VBoxContainer.new()
+	_temperament.name = "Temperament"
+	_temperament.theme_type_variation = &"TightGap"
+	info.add_child(_temperament)
 	info.add_child(UiTheme.label("Moves", "SubheadLabel"))
 	_moves = VBoxContainer.new()
 	_moves.name = "Moves"
@@ -387,7 +403,85 @@ func select(id: String) -> void:
 		_moves.add_child(aname)
 		_moves.add_child(UiTheme.label(String(av.get("text", "")), "SmallDimLabel", true))
 		_moves.add_child(UiTheme.label(" · ".join(abits.slice(1)), "SmallDimLabel", true))
+	_fill_temperament(v)
 	_refresh_recruit()
+
+
+## The recruit panel's temperament section (sw-l1su.61): the archetype and
+## its doctrine, the SIMPL grades and training as pips with what each grade
+## means in the judgement table, the maneuver and the Legend evolution.
+func _fill_temperament(v: Dictionary) -> void:
+	for c in _temperament.get_children():
+		_temperament.remove_child(c)
+		c.queue_free()
+	var arch := ArenaCreatures.archetype_of(templates, v)
+	var jt := ArenaCreatures.judgement(templates)
+	if arch.is_empty():
+		_temperament.add_child(UiTheme.label("No archetype: it fights on the standard rules.", "SmallDimLabel", true))
+		return
+	var head := UiTheme.label(String(arch.get("name", "")), "SmallAccentLabel")
+	head.name = "Archetype"
+	_temperament.add_child(head)
+	_temperament.add_child(UiTheme.label(String(arch.get("text", "")), "SmallDimLabel", true))
+	var band: Array = arch.get("band_pct", [])
+	var doctrine := PackedStringArray(["fights from %d-%d%% of its reach" % [int(band[0]), int(band[1])] if band.size() == 2 else "closes in"])
+	doctrine.append("%s gait" % String(arch.get("gait", "steady")))
+	doctrine.append("boldness %d" % int(arch.get("boldness", 50)))
+	doctrine.append({"hold": "balks by holding", "withdraw": "balks by withdrawing", "press": "presses on when afraid"}.get(String(arch.get("balk", "hold")), ""))
+	_temperament.add_child(UiTheme.label(" · ".join(doctrine), "SmallDimLabel", true))
+	var g := ArenaCreatures.grades(v)
+	var training := clampi(int(v.get("training", ArenaCreatures.MID_GRADE)), 1, 5)
+	var rows := [["Stamina", int(g["stamina"]), _grade_text("stamina", int(g["stamina"]), jt)],
+		["Instinct", int(g["instinct"]), _grade_text("instinct", int(g["instinct"]), jt)],
+		["Morale", int(g["morale"]), _grade_text("morale", int(g["morale"]), jt)],
+		["Prowess", int(g["prowess"]), _grade_text("prowess", int(g["prowess"]), jt)],
+		["Training", training, _grade_text("training", training, jt)]]
+	for r: Array in rows:
+		var line := UiTheme.label("%s %s  %s" % [r[0], "●".repeat(r[1]) + "○".repeat(5 - r[1]), r[2]], "SmallLabel", true)
+		line.name = "Grade" + String(r[0])
+		_temperament.add_child(line)
+	var legend := String(arch.get("legend", ""))
+	var man := String(arch.get("maneuver", ""))
+	if templates.has(man):
+		var mv := templates.values_of(man)
+		var use: String = {"dodge": "to slip incoming fire", "dash_in": "to dash into range", "dash_out": "to dash out of reach",
+			"charge": "to charge home", "brace": "to brace for blows"}.get(String(arch.get("maneuver_use", "")), "")
+		var ml := UiTheme.label("Maneuver: %s, %s" % [String(mv.get("name", man)), use], "SmallAccentLabel", true)
+		ml.name = "Maneuver"
+		_temperament.add_child(ml)
+		_temperament.add_child(UiTheme.label(String(mv.get("text", "")), "SmallDimLabel", true))
+	var evo := String(arch.get("evolution", ""))
+	if templates.has(evo):
+		var ev := templates.values_of(evo)
+		var how: String = {"damage": "dealing damage", "tank": "taking hits", "support": "healing allies", "scout": "spotting foes", "sapper": "working the ground"}.get(legend, "its deeds")
+		var el := UiTheme.label("Evolution: %s, when Legend surges (it grows by %s)" % [String(ev.get("name", evo)), how], "SmallAccentLabel", true)
+		el.name = "Evolution"
+		_temperament.add_child(el)
+		_temperament.add_child(UiTheme.label(String(ev.get("text", "")), "SmallDimLabel", true))
+
+
+## What grade `g` (1-5) of `stat` means in judgement table `jt`.
+func _grade_text(stat: String, g: int, jt: Dictionary) -> String:
+	if jt.is_empty():
+		return ""
+	var i := g - 1
+	match stat:
+		"stamina":
+			return "pool %d, recovers %.1f/s" % [int(jt["stamina_capacity"][i]), float(jt["stamina_recovery_tenths"][i]) / 10.0]
+		"instinct":
+			return "misreads range up to ±%d%%, ±%d%% when fraying" % [int(jt["instinct_error_pct"][i]), int(jt["fray_error_pct"][i])]
+		"morale":
+			return "settles at %d%%" % int(jt["morale_pct"][i])
+		"prowess":
+			return "fire discipline %d%%" % int(jt["discipline_pct"][i])
+		"training":
+			var t := "nerve %+d" % int(jt["training_nerve"][i])
+			if g <= ArenaJudgement.WILFUL_TRAINING:
+				t += ", may go wilful"
+			elif g >= ArenaJudgement.BEYOND_TRAINING:
+				t += ", can go above and beyond"
+			return t
+	return ""
 
 
 func _turn_big(step: int) -> void:
@@ -549,6 +643,14 @@ func _build_battle() -> Control:
 	_turn_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_turn_label)
+	_judge_toggle = CheckButton.new()
+	_judge_toggle.name = "ShowJudgement"
+	_judge_toggle.text = "Show judgement"
+	_judge_toggle.tooltip_text = ("Show how each creature's stats fuzz its intent: the green ring is the band its archetype should "
+		+ "fight from around its target, the amber rings where it will really stand from its misread distance, and the cross "
+		+ "where it believes the target is. The opponent's intents show too.")
+	_judge_toggle.toggled.connect(set_show_judgement)
+	top.add_child(_judge_toggle)
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.theme_type_variation = &"CardGap"
@@ -586,6 +688,11 @@ func _build_battle() -> Control:
 	_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_view.title = "Creature Arena"
 	body.add_child(_view)
+	_layer = JudgementLayer.new()
+	_layer.name = "Judgement"
+	_layer.view = _view
+	_view.add_child(_layer)
+	_view.draw.connect(_layer.queue_redraw)
 	var right := VBoxContainer.new()
 	right.custom_minimum_size = Vector2(230, 0)
 	body.add_child(right)
@@ -599,7 +706,8 @@ func _build_battle() -> Control:
 	return framed
 
 
-## One lineup row in battle: portrait, name, HP bar, where it is.
+## One lineup row in battle: portrait, name and archetype, HP bar, where it
+## is, its live SIMPL pools and its intent (sw-l1su.61).
 func _battle_card(c: Dictionary) -> Control:
 	var row := HBoxContainer.new()
 	var p := CreaturePortrait.new()
@@ -614,7 +722,11 @@ func _battle_card(c: Dictionary) -> Control:
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
 	var where := "fainted" if c["fainted"] else ("slot %d" % int(c["slot"]) if c["on_field"] else "bench")
-	col.add_child(UiTheme.label("%s · %s" % [_name(c["creature"]), where], "SmallLabel" if not c["fainted"] else "SmallDimLabel"))
+	var arch := ArenaCreatures.archetype_of(templates, templates.values_of(c["creature"]) if templates.has(c["creature"]) else {})
+	var head := "%s · %s" % [_name(c["creature"]), where]
+	if not arch.is_empty():
+		head += " · %s" % String(arch.get("name", ""))
+	col.add_child(UiTheme.label(head, "SmallLabel" if not c["fainted"] else "SmallDimLabel"))
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(140, 8)
@@ -633,6 +745,17 @@ func _battle_card(c: Dictionary) -> Control:
 		line.tooltip_text = String(ab["text"])
 		line.mouse_filter = Control.MOUSE_FILTER_PASS
 		col.add_child(line)
+	if c["on_field"]:
+		var bars := SimplBars.new()
+		bars.name = "Simpl_" + String(c["key"])
+		bars.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_child(bars)
+		_bars[c["key"]] = bars
+		var intent := UiTheme.label("", "CaptionLabel", true)
+		intent.name = "Intent_" + String(c["key"])
+		intent.mouse_filter = Control.MOUSE_FILTER_PASS
+		col.add_child(intent)
+		_intent_labels[c["key"]] = intent
 	return row
 
 
@@ -644,12 +767,122 @@ func _refresh_battle() -> void:
 	for box: VBoxContainer in [_mine_box, _theirs_box]:
 		for c in box.get_children():
 			c.queue_free()
+	_intent_labels = {}
+	_bars = {}
 	for c: Dictionary in arena.lineup(ArenaMatch.HUMAN):
 		_mine_box.add_child(_battle_card(c))
 	for c: Dictionary in arena.lineup(ArenaMatch.AI):
 		_theirs_box.add_child(_battle_card(c))
 	_fill_plan()
 	_fight.disabled = playing or arena.is_over()
+	refresh_intents()
+
+
+## Reads every creature on the field (sw-l1su.61) and shows the readings on
+## the cards and the battlefield layer. While planning: how each would judge
+## the order it is given now (the opponent's: fighting freely, as its handler
+## orders); while a turn plays: the readings that turn was fought on.
+func refresh_intents() -> void:
+	if arena == null:
+		return
+	intents = {}
+	var items := []
+	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
+		for c: Dictionary in arena.lineup(p):
+			if not c["on_field"]:
+				continue
+			var key: String = c["key"]
+			var rd: Dictionary
+			if playing or arena.is_over():
+				rd = arena.readings.get(key, {})
+			else:
+				var want: Dictionary = plan.get(key, {"type": ArenaMatch.AUTO}) if p == ArenaMatch.HUMAN else {"type": ArenaMatch.AUTO}
+				rd = arena.reading(key, want)
+			if rd.is_empty():
+				continue
+			intents[key] = rd
+			if _bars.has(key) and is_instance_valid(_bars[key]):
+				(_bars[key] as SimplBars).set_pools(rd.get("pools", {}))
+			if _intent_labels.has(key) and is_instance_valid(_intent_labels[key]):
+				var l: Label = _intent_labels[key]
+				l.text = intent_line(rd)
+				l.tooltip_text = "\n".join(rd.get("why", PackedStringArray()))
+				l.add_theme_color_override("font_color", JudgementLayer.OBEY_COLORS.get(String(rd.get("obey", "obeys")), Color.WHITE))
+			items.append(_layer_item(key, p == ArenaMatch.HUMAN, rd))
+	_layer.show_items([] if playing else items)
+
+
+## A creature's reading as one line: whether it obeys, what it does, the band
+## it will stand at, whether it runs, and the maneuver or evolution it uses.
+func intent_line(rd: Dictionary) -> String:
+	var act := String(rd.get("act", ""))
+	var target := String(rd.get("target", ""))
+	var verb: String
+	if not target.is_empty():
+		verb = "attacks %s" % _name(arena.creature(target)["creature"])
+	else:
+		verb = {ArenaMatch.HOLD: "holds", ArenaMatch.FALL_BACK: "falls back", ArenaMatch.ADVANCE: "advances",
+			ArenaMatch.HIGH_GROUND: "takes the high ground", ArenaMatch.GUARD: "guards", ArenaMatch.MOVE: "moves",
+			ArenaMatch.AUTO: "looks for a foe", ArenaMatch.ATTACK: "looks for its foe"}.get(act, act.replace("_", " "))
+	var head: String = {"beyond": "Above and beyond: ", "balks": "Balks: ", "wilful": "Wilful: "}.get(String(rd.get("obey", "")), "")
+	var line := head + verb
+	var jd: Dictionary = rd.get("judged", {})
+	var band: Array = jd.get("band", [])
+	if band.size() == 2:
+		line += " from %d-%d m" % [roundi(float(band[0])), roundi(float(band[1]))]
+	if bool(jd.get("run", false)):
+		line += ", running"
+	for k: String in ["maneuver", "evolution"]:
+		var id := String(rd.get(k, ""))
+		if not id.is_empty():
+			line += ", %s%s" % ["evolves: " if k == "evolution" else "", String(templates.values_of(id).get("name", id)) if templates.has(id) else id]
+	return line[0].to_upper() + line.substr(1)
+
+
+## A short tag for the battlefield, and what the layer draws for `rd`.
+func _layer_item(key: String, mine: bool, rd: Dictionary) -> Dictionary:
+	var it := {"pos": arena._pos(key), "obey": String(rd.get("obey", "obeys")), "mine": mine}
+	var bits := PackedStringArray()
+	if String(rd["obey"]) != "obeys":
+		bits.append(String(rd["obey"]))
+	var target := String(rd.get("target", ""))
+	var jd: Dictionary = rd.get("judged", {})
+	var od: Dictionary = rd.get("optimal", {})
+	var named := -1
+	if not target.is_empty():
+		named = bits.size()
+		bits.append("→ %s" % _name(arena.creature(target)["creature"]))
+		var band: Array = jd.get("band", [])
+		if band.size() == 2:
+			bits.append("%d-%d m" % [roundi(float(band[0])), roundi(float(band[1]))])
+		it["target_pos"] = arena._pos(target)
+		it["optimal"] = od.get("band", [])
+		it["judged"] = band
+		it["dist"] = float(od.get("dist", 0.0))
+		it["seen"] = float(jd.get("dist", 0.0))
+	else:
+		bits.append(String(rd.get("act", "")).replace("_", " "))
+	if bool(jd.get("run", false)):
+		bits.append("run")
+	if not String(rd.get("maneuver", "")).is_empty():
+		var m := String(rd["maneuver"])
+		bits.append(String(templates.values_of(m).get("name", m)) if templates.has(m) else m)
+	if not String(rd.get("evolution", "")).is_empty():
+		bits.append("EVOLVES")
+	it["text"] = " ".join(bits)
+	if named >= 0:
+		bits[named] = "→"
+	it["short"] = " ".join(bits)
+	return it
+
+
+## Turns the battlefield's judgement overlay on or off.
+func set_show_judgement(on: bool) -> void:
+	show_judgement = on
+	if _judge_toggle != null:
+		_judge_toggle.set_pressed_no_signal(on)
+	if _layer != null:
+		_layer.set_show_judgement(on)
 
 
 ## The planning controls (sw-l1su.56): the side's energy; one order for
@@ -754,6 +987,7 @@ func order_everyone(o: Dictionary) -> void:
 			next["ability"] = now["ability"]
 		plan[c["key"]] = next
 	_fill_plan()
+	refresh_intents()
 
 
 ## One creature's order picker.
@@ -787,7 +1021,8 @@ func _order_pick(c: Dictionary, foes: Array, field: Array) -> OptionButton:
 		var was: Dictionary = plan.get(key, {})
 		if was.has("ability"):
 			next["ability"] = was["ability"]
-		plan[key] = next)
+		plan[key] = next
+		refresh_intents())
 	return pick
 
 
@@ -861,6 +1096,7 @@ func fight_turn() -> bool:
 	_rec = arena.run.playback()
 	play_pos = float(arena.turn_start_frame(arena.turn))
 	playing = true
+	_layer.show_items([])
 	var lines := PackedStringArray(["Turn %d." % arena.turn])
 	lines.append_array(arena.notes)
 	_notes.text = "\n".join(lines)

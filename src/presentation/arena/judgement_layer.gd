@@ -1,0 +1,112 @@
+class_name JudgementLayer
+extends Control
+## Creature Arena intents on the battlefield (sw-l1su.61, arena 06 §6): drawn
+## over a ContextView, in its battlefield metres. Each creature on the field
+## gets an intent tag (what it will do with the order it was given, and
+## whether it obeys, balks, goes wilful or goes above and beyond). With
+## `show_judgement` on, each creature attacking a foe also shows how its
+## SIMPL stats fuzz that intent: the band its archetype should fight from
+## around the target (optimal, the filled ring), the band it will actually
+## stand at from its misread distance (judged, the outlined rings), and
+## where it believes the target is (the cross on the line to it).
+##
+## Presentation only: CreatureArena hands it the readings (ArenaJudgement)
+## as `items`; it never touches the match.
+
+const OBEY_COLORS := {
+	"obeys": Color("9ecbff"),
+	"beyond": Color("f2c14e"),
+	"balks": Color("e5534b"),
+	"wilful": Color("f08c3a"),
+}
+const OPTIMAL_COLOR := Color(0.45, 0.82, 0.54, 0.22)
+const JUDGED_COLOR := Color("f2c14e")
+const TAG_SIZE := 11
+## Below this many pixels a metre the tags drop the target's name.
+const COMPACT_PX_PER_M := 3.0
+
+## The view it draws over (to_view maps metres to its pixels).
+var view: ContextView
+## One per creature on the field: {"pos": Vector2 m, "text": String,
+## "short": the tag without the target's name (a small map), "obey": String, "mine": bool, "target_pos": Vector2 m (absent: no target),
+## "optimal": [min, max] m or [], "judged": [min, max] m or [],
+## "dist": m, "seen": m (what it reads the distance as)}.
+var items: Array = []
+## Draw the optimal and judged bands, and the opponent's tags too.
+var show_judgement: bool = false
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	clip_contents = true
+
+
+## Shows these readings (see `items`); [] clears the layer.
+func show_items(list: Array) -> void:
+	items = list
+	queue_redraw()
+
+
+func set_show_judgement(on: bool) -> void:
+	show_judgement = on
+	queue_redraw()
+
+
+func _draw() -> void:
+	if view == null or items.is_empty():
+		return
+	var scale := view.to_view(Vector2(1, 0)).x - view.to_view(Vector2.ZERO).x
+	if scale <= 0.0:
+		return
+	if show_judgement:
+		for it: Dictionary in items:
+			if it.has("target_pos"):
+				_draw_bands(it, scale)
+	var font := get_theme_default_font()
+	for it: Dictionary in items:
+		if not it["mine"] and not show_judgement:
+			continue
+		_draw_tag(it, font, scale < COMPACT_PX_PER_M)
+
+
+func _draw_bands(it: Dictionary, scale: float) -> void:
+	var me := view.to_view(it["pos"])
+	var tp := view.to_view(it["target_pos"])
+	var col: Color = OBEY_COLORS.get(it["obey"], Color.WHITE)
+	var alpha := 1.0 if it["mine"] else 0.55
+	draw_dashed_line(me, tp, Color(col, 0.6 * alpha), 1.5, 6.0)
+	var opt: Array = it.get("optimal", [])
+	if opt.size() == 2:
+		var mid := (float(opt[0]) + float(opt[1])) * 0.5 * scale
+		var w := maxf((float(opt[1]) - float(opt[0])) * scale, 2.0)
+		draw_arc(tp, mid, 0.0, TAU, 72, Color(OPTIMAL_COLOR, OPTIMAL_COLOR.a * alpha), w)
+	var jd: Array = it.get("judged", [])
+	if jd.size() == 2:
+		for r: float in [float(jd[0]), float(jd[1])]:
+			draw_arc(tp, r * scale, 0.0, TAU, 72, Color(JUDGED_COLOR, 0.8 * alpha), 1.5)
+	# Where it believes the target is: along the line, at the distance it reads.
+	var dist := float(it.get("dist", 0.0))
+	var seen := float(it.get("seen", dist))
+	if dist > 0.0 and absf(seen - dist) >= 0.5:
+		var p := me + (tp - me) * (seen / dist)
+		var k := 5.0
+		draw_line(p + Vector2(-k, -k), p + Vector2(k, k), Color(JUDGED_COLOR, alpha), 2.0)
+		draw_line(p + Vector2(-k, k), p + Vector2(k, -k), Color(JUDGED_COLOR, alpha), 2.0)
+
+
+func _draw_tag(it: Dictionary, font: Font, compact: bool) -> void:
+	var text := String(it.get("short" if compact else "text", ""))
+	if text.is_empty():
+		return
+	var col: Color = OBEY_COLORS.get(it["obey"], Color.WHITE)
+	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE)
+	# Below the creature: its name and HP bar sit above it.
+	var at := view.to_view(it["pos"]) + Vector2(-size.x * 0.5, 22.0 + size.y)
+	# Keep the tag inside the layer.
+	at.x = clampf(at.x, 2.0, maxf(size.x, self.size.x - size.x - 2.0))
+	at.y = clampf(at.y, size.y + 2.0, maxf(size.y, self.size.y - 2.0))
+	var box := Rect2(at + Vector2(-3, -size.y + 1), size + Vector2(6, 4))
+	draw_rect(box, Color(0.05, 0.06, 0.08, 0.78))
+	draw_rect(box, Color(col, 0.9 if it["mine"] else 0.5), false, 1.0)
+	draw_string(font, at + Vector2(0, -1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, col)

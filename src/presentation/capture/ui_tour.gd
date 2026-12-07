@@ -236,6 +236,12 @@ func _arena_tour() -> void:
 	a._fill_plan()
 	await _wait(10)
 	await _shot("creature_arena_plan")
+	# How the stats fuzz each intent: optimal vs judged bands (sw-l1su.61).
+	a.order_everyone({"type": ArenaMatch.AUTO})
+	a.set_show_judgement(true)
+	await _wait(10)
+	await _shot("creature_arena_judgement")
+	a.set_show_judgement(false)
 	a.fight_turn()
 	await _secs(1.0)
 	await _shot("creature_arena_turn_playing")

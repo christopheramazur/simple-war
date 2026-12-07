@@ -91,6 +91,15 @@ These are the defaults that beads build on; the owner can overturn any of them.
     - a low hill on each side;
     - roads, groves, tall grass (concealment 30), mud (cost 170), creeks of shallows (cost 150) with deep pools, a ruined courtyard with broken walls, and boulders.
   - **Formats:** stands are 18 m in from each edge, so the sides start 83 m apart. The turn limit is 30.
+- **Temperament and judgement (sw-l1su.58 to .61, `06-temperament-and-judgement.md`):**
+  - **Data:** every creature has an archetype (eight: skirmisher, berserker, gunboat, artillery, stalker, bruiser, bulwark, warden), SIMPL grades 1 to 5 for Stamina, Instinct, Morale and Prowess, and a training grade. Legend follows the archetype: it floats on the archetype's deeds and, when Surging, unlocks an evolution.
+  - **Judgement:** each turn `ArenaJudgement` turns the handler's order into what the creature does:
+    - Morale and training against the order's danger decide whether it obeys, balks, goes wilful or goes above and beyond;
+    - the archetype's doctrine gives the optimal band, run and maneuver timing;
+    - Instinct misreads distances, Prowess picks among the best targets, and Stamina limits running and maneuvers.
+  - **Sim:** the new order field `keep: [min, max]` holds a creature in its band.
+  - **UI:** the recruit panel shows temperament; battle cards show the pools and an intent line; "Show judgement" draws the optimal and judged bands on the field.
+  - **Open (owner):** obedience goes against GDD 02 §2.8 ("no ignored orders"), so it is arena-only for now.
 - **Workshop:** it loaded only the core and rules-fixture packages (02 G-14). Done in sw-l1su.2: `arena` is a workshop package, and `WorkshopScenario.PACKAGE_NEEDS` loads core beside it.
 
 ## Merged build order
