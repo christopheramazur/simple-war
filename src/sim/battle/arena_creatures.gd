@@ -13,9 +13,15 @@ extends RefCounted
 ## A creature without a `unit` is not compiled and cannot enter a battle.
 
 const DEFAULT_SIGHT_M: int = 40
+## A grade the creature does not give (arena 06 §3).
+const MID_GRADE: int = 3
+## A creature starts fresh: Stamina above its Neutral, which it runs down.
+const STAMINA_START_PCT: int = 90
+const STAMINA_NEUTRAL_PCT: int = 60
 
 
 static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv: Dictionary, df: Dictionary, wp: Dictionary, ab: Dictionary) -> void:
+	var jt := judgement(t) if not ids.is_empty() else {}
 	for tid in ids:
 		var v := t.values_of(tid)
 		for mid: String in v.get("moves", []):
@@ -46,12 +52,69 @@ static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv
 			"keywords": ["creature"],
 			"abilities": v.get("abilities", []),
 		}
+		var arch := archetype_of(t, v)
+		_temperament(sv, v, arch, jt)
 		var st := r.squad_ids.size()
 		BattleSquadProfiles.compile_squad(r, t, tid, sv, {tid: ui}, ab)
 		var moves := PackedStringArray(v.get("moves", []))
 		r.creature_of[st] = {"id": tid, "element": str(v.get("element", "")), "value": int(v["value"]),
 			"moves": moves, "strike": _strike(r, moves),
-			"attack": int(v.get("attack", ArenaStrike.BASE_STAT)), "defence": int(v.get("defence", ArenaStrike.BASE_STAT))}
+			"attack": int(v.get("attack", ArenaStrike.BASE_STAT)), "defence": int(v.get("defence", ArenaStrike.BASE_STAT)),
+			"archetype": str(v.get("archetype", "")), "simpl": grades(v), "training": int(v.get("training", MID_GRADE))}
+
+
+## The creature's archetype values (arena 06 §2), or {} when it names none.
+static func archetype_of(t: TemplateTable, v: Dictionary) -> Dictionary:
+	var a := str(v.get("archetype", ""))
+	return t.values_of(a) if not a.is_empty() and t.has(a) and t.kind_of(a) == "archetype" else {}
+
+
+## The package's judgement table (the first "judgement" template by ID), or {}.
+static func judgement(t: TemplateTable) -> Dictionary:
+	var ids := Array(t.ids())
+	ids.sort()
+	for id: String in ids:
+		if t.kind_of(id) == "judgement":
+			return t.values_of(id)
+	return {}
+
+
+## The creature's SIMPL grades (1-5; MID_GRADE where it gives none).
+static func grades(v: Dictionary) -> Dictionary:
+	var g: Dictionary = v.get("simpl", {})
+	var out := {}
+	for k: String in ["stamina", "instinct", "morale", "prowess"]:
+		out[k] = clampi(int(g.get(k, MID_GRADE)), 1, 5)
+	return out
+
+
+## Squad values from the creature's temperament (sw-l1su.58, arena 06 §3):
+## its archetype's maneuver and evolution join its abilities (after its own,
+## so its active ability stays first); its archetype names its Legend
+## archetype; its SIMPL grades set Stamina (capacity, recovery, a fresh
+## start above Neutral), Morale (start and Neutral) and fire discipline;
+## its archetype's behaviours are its squad's.
+static func _temperament(sv: Dictionary, v: Dictionary, arch: Dictionary, jt: Dictionary) -> void:
+	var abl: Array = (sv["abilities"] as Array).duplicate()
+	for k: String in ["maneuver", "evolution"]:
+		if arch.has(k) and not abl.has(arch[k]):
+			abl.append(arch[k])
+	sv["abilities"] = abl
+	if arch.has("legend"):
+		sv["legend_archetype"] = arch["legend"]
+	if arch.has("behaviours"):
+		sv["behaviours"] = arch["behaviours"]
+	if jt.is_empty() or not v.has("simpl"):
+		return
+	var g := grades(v)
+	var s: int = g["stamina"] - 1
+	var m: int = g["morale"] - 1
+	sv["pools"] = {
+		"stamina": {"capacity": int(jt["stamina_capacity"][s]), "start_pct": STAMINA_START_PCT,
+			"neutral_pct": STAMINA_NEUTRAL_PCT, "drift_pct_per_s": "%d.%d" % [int(jt["stamina_recovery_tenths"][s]) / 10, int(jt["stamina_recovery_tenths"][s]) % 10]},
+		"morale": {"start_pct": int(jt["morale_pct"][m]), "neutral_pct": int(jt["morale_pct"][m])},
+	}
+	sv["fire"] = {"discipline_pct": int(jt["discipline_pct"][g["prowess"] - 1])}
 
 
 ## The creature's first move that deals damage (not a support move), or "".

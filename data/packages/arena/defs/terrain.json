@@ -22,24 +22,15 @@
 		"name": "Boulder Toss", "bundle": "boulder_toss_landing",
 		"activation": {"targeting": "point", "range": 12, "radius": 0,
 			"costs": {"arena_energy": 3}, "cooldown_s": 6}}},
-	{"id": "ridgebuck", "kind": "creature", "values": {
-		"name": "Ridgebuck", "text": "A stone-horned grazer that hurls boulders into gaps and butts loose stone apart.",
-		"element": "stone", "hp": 70, "value": 4, "unit": "trooper", "demolish": 1,
-		"moves": ["burrow_strike"], "abilities": ["boulder_toss"], "role": "controller",
-		"sprite": {"anims": {"idle": "sprite_ridgebuck_idle", "move": "sprite_ridgebuck_move", "attack": "sprite_ridgebuck_attack"}, "w": 120, "h": 72, "fps": 8, "ax": 60, "ay": 68}}},
-	{"id": "pebblewarden", "kind": "creature", "values": {
-		"name": "Pebblewarden", "text": "A heavy shelled creature that grinds through rock it leans on.",
-		"element": "stone", "hp": 80, "value": 5, "unit": "trooper", "demolish": 2,
-		"moves": ["burrow_strike"], "abilities": ["stone_barrier"], "role": "tank",
-		"sprite": {"anims": {"idle": "sprite_pebblewarden_idle", "move": "sprite_pebblewarden_move", "attack": "sprite_pebblewarden_attack"}, "w": 127, "h": 82, "fps": 8, "ax": 64, "ay": 79}}},
+	{"id": "ridgebuck", "kind": "creature", "values": {"name": "Ridgebuck", "text": "A stone-horned grazer that hurls boulders into gaps and butts loose stone apart.", "element": "stone", "hp": 70, "value": 4, "unit": "body_lobber", "demolish": 1, "moves": ["burrow_strike"], "abilities": ["boulder_toss"], "role": "controller", "archetype": "arch_artillery", "simpl": {"stamina": 3, "instinct": 3, "morale": 4, "prowess": 3}, "training": 3, "sprite": {"anims": {"idle": "sprite_ridgebuck_idle", "move": "sprite_ridgebuck_move", "attack": "sprite_ridgebuck_attack"}, "w": 120, "h": 72, "fps": 8, "ax": 60, "ay": 68}}},
+	{"id": "pebblewarden", "kind": "creature", "values": {"name": "Pebblewarden", "text": "A heavy shelled creature that grinds through rock it leans on.", "element": "stone", "hp": 80, "value": 5, "unit": "body_bulwark", "demolish": 2, "moves": ["burrow_strike"], "abilities": ["stone_barrier"], "role": "tank", "archetype": "arch_bulwark", "simpl": {"stamina": 3, "instinct": 3, "morale": 5, "prowess": 3}, "training": 5, "sprite": {"anims": {"idle": "sprite_pebblewarden_idle", "move": "sprite_pebblewarden_move", "attack": "sprite_pebblewarden_attack"}, "w": 127, "h": 82, "fps": 8, "ax": 64, "ay": 79}}},
 	{"id": "arena_height", "kind": "ruleset", "parent": "standard", "values": {
 		"height": {"elevation": true, "level_height_cm": 200, "eye_standing_cm": 150, "levels_max": 3,
 			"range_m_per_level": 2, "range_cap_levels": 2, "height_accuracy_pct_per_level": 0,
 			"uphill_speed_pct_per_level": 15, "uphill_floor_pct": 60,
 			"fall_impact_per_level": 3, "fall_impact_cap": 12, "fall_damage_type": "crush",
 			"sight_m_per_level": 1, "sight_cap_levels": 2}}},
-	{"id": "arena_rules", "kind": "ruleset", "parent": "arena_height", "values": {
-		"pools": ["arena_energy", "arena_momentum"]}},
+	{"id": "arena_rules", "kind": "ruleset", "parent": "arena_height", "values": {"pools": ["arena_energy", "arena_momentum"], "morale_rate_per_s": "1.2", "pool_defaults": {"legend": {"start_pct": 20, "neutral_pct": 20, "drift_pct_per_s": "0.1"}}, "sinks": {"stamina_run_per_s": 5, "instinct_fire_moving_per_s": 3}, "floats": {"legend_damage_per_10_dealt": 8, "legend_tank_per_10_taken": 7, "legend_support_per_10_healed": 10, "legend_scout_reveal": 6}}},
 	{"id": "arena_doorway", "kind": "battle_map", "values": {
 		"name": "Wall with a doorway, 30 by 16",
 		"width": 30, "height": 16, "base": "open",

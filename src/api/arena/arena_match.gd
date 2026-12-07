@@ -70,6 +70,13 @@ var run: WorkshopRun
 var error: String = ""
 ## Lines about the last turn: refused orders and switches, the AI's switch.
 var notes: PackedStringArray = PackedStringArray()
+## Each creature's judgement of its order in the last turn played
+## (ArenaJudgement.judge readings, by squad key; sw-l1su.60).
+var readings: Dictionary = {}
+## How many turns running each creature balked at the order its handler
+## keeps giving (insistence adds nerve), and that order (ArenaJudgement).
+var insistence: Dictionary = {}
+var last_order: Dictionary = {}
 
 
 ## The arena package's loader (shared with the workshop).
@@ -261,10 +268,21 @@ func play_turn(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = 
 	var t := turn + 1
 	var entries := []
 	var budget := energy(HUMAN)
+	# Each creature's judgement reads its own last reading (its target), so
+	# readings are replaced in place and the stale ones dropped after.
+	var judged := {}
 	for c: Dictionary in lineup(HUMAN):
 		if c["on_field"]:
 			var want: Dictionary = orders.get(c["key"], {"type": AUTO})
-			var o := _order(HUMAN, c["key"], want)
+			# The creature judges its order (ArenaJudgement): obedience, its
+			# archetype's intent and how its SIMPL pools fuzz it.
+			var rd := ArenaJudgement.judge(self, HUMAN, c["key"], want)
+			readings[c["key"]] = rd
+			judged[c["key"]] = true
+			ArenaJudgement.remember(self, c["key"], want, rd)
+			if not String(rd["say"]).is_empty():
+				notes.append(String(rd["say"]))
+			var o: Dictionary = rd["entry"]
 			if o.is_empty():
 				continue
 			if want.has("ability") and want["ability"] is Dictionary:
@@ -281,6 +299,9 @@ func play_turn(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = 
 	if not switch.is_empty() and not sent.has(String(switch["in"])):
 		entries.append({"handler": HUMAN, "type": "switch", "slot": int(switch["slot"]), "in": String(switch["in"])})
 	entries.append_array(_ai_commands())
+	for k: String in readings.keys():
+		if not judged.has(k) and not k.begins_with("p%d_" % AI):
+			readings.erase(k)
 	# The run goes on from where it stands (WorkshopRun.play_next): orders in
 	# its read form, metres in fixed point.
 	var read := []
@@ -385,6 +406,8 @@ static func _read_form(e: Dictionary) -> Dictionary:
 	for k: String in ["x", "y"]:
 		if r.has(k):
 			r[k] = int(r[k]) * Fixed.ONE
+	if r.has("keep"):
+		r["keep"] = [WorkshopScenario.to_fixed(r["keep"][0]) if float(r["keep"][0]) >= 0.0 else -1, WorkshopScenario.to_fixed(r["keep"][1])]
 	for a: Dictionary in r.get("abilities", []):
 		for k: String in ["x", "y"]:
 			if a.has(k):
@@ -449,6 +472,19 @@ func ability(key: String) -> Dictionary:
 		"ready": why.is_empty() and sq_ready(row), "why": why if sq_ready(row) else "still landing"}
 
 
+## How creature `key` would judge order `want` if the turn were fought now
+## (the planning preview: the same reading play_turn will make, with no
+## notes left behind).
+func reading(key: String, want: Dictionary) -> Dictionary:
+	if run == null or not run.sids.has(key) or is_over():
+		return {}
+	var kept := notes.duplicate()
+	var p := HUMAN if key.begins_with("p1_") else AI
+	var rd := ArenaJudgement.judge(self, p, key, want)
+	notes = kept
+	return rd
+
+
 ## False while the creature is landing after a switch-in (it cannot act).
 func sq_ready(row: int) -> bool:
 	var sq := run.state.squads
@@ -479,12 +515,14 @@ func _with_ability(player: int, o: Dictionary, use: Dictionary, budget: int) -> 
 		say.call("no target in range")
 		return budget
 	var with := o.duplicate(true)
-	with["abilities"] = [entry]
+	var list: Array = (with.get("abilities", []) as Array).duplicate(true)
+	list.append(entry)
+	with["abilities"] = list
 	var err := _refusal(player, with)
 	if not err.is_empty():
 		say.call(err)
 		return budget
-	o["abilities"] = [entry]
+	o["abilities"] = list
 	var on := String(use.get("target", ""))
 	var line := "%s %s uses %s%s." % ["Your" if player == HUMAN else "The opponent's", who, info["name"],
 		"" if on.is_empty() or on == key or info["aim"] == "self" else " on %s" % _name(on)]
@@ -672,8 +710,15 @@ func _nearest_foe(player: int, key: String) -> String:
 func _ai_commands() -> Array:
 	var out := []
 	for c: Dictionary in lineup(AI):
-		if c["on_field"]:
-			var o := _order(AI, c["key"], {"type": AUTO})
+		if not c["on_field"]:
+			readings.erase(c["key"])
+		else:
+			var rd := ArenaJudgement.judge(self, AI, c["key"], {"type": AUTO})
+			readings[c["key"]] = rd
+			ArenaJudgement.remember(self, c["key"], {"type": AUTO}, rd)
+			if not String(rd["say"]).is_empty():
+				notes.append("The opponent's " + String(rd["say"]))
+			var o: Dictionary = rd["entry"]
 			if not o.is_empty():
 				out.append(o)
 	_ai_abilities(out)

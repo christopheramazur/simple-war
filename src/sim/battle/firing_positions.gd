@@ -70,8 +70,35 @@ const HYSTERESIS_S: int = BattleRules.BH_HYSTERESIS_S
 
 ## Index into the BattleRules.bh_* arrays of squad `row`'s behaviour under
 ## its current order.
+static var _NO_KEEP := PackedInt64Array()
+
+
 static func bh(state: BattleState, row: int) -> int:
 	return state.rules.bh_at(state.squads.tmpl[row], state.squads.order[row])
+
+
+## The keep_distance band of squad `row` under behaviour `i` (fixed, -1 =
+## none): its order's judged band when the order carried one
+## (BattleState.order_keep, sw-l1su.59), else its behaviour's.
+static func keep_min(state: BattleState, row: int, i: int) -> int:
+	if not state.order_keep.is_empty():
+		var k: PackedInt64Array = state.order_keep.get(state.squads.id_at(row), _NO_KEEP)
+		if k.size() == 2:
+			return k[0]
+	return state.rules.bh_keep_min[i]
+
+
+static func keep_max(state: BattleState, row: int, i: int) -> int:
+	if not state.order_keep.is_empty():
+		var k: PackedInt64Array = state.order_keep.get(state.squads.id_at(row), _NO_KEEP)
+		if k.size() == 2:
+			return k[1]
+	return state.rules.bh_keep_max[i]
+
+
+## True when squad `row`'s order carries its own band (it stands inside it).
+static func has_order_keep(state: BattleState, row: int) -> bool:
+	return not state.order_keep.is_empty() and state.order_keep.has(state.squads.id_at(row))
 
 
 ## The squad row whose units squad `row` takes firing positions against, or
@@ -101,9 +128,11 @@ static func engaging(state: BattleState, row: int, closing: bool = false) -> int
 		return -1
 	if sq.seen_by[trow] & BattleSquads.bit(sq.player[row]) == 0:
 		return -1
-	if not closing and (r.bh_keep_min[i] >= 0 or r.bh_keep_max[i] >= 0):
+	var kmin := keep_min(state, row, i)
+	var kmax := keep_max(state, row, i)
+	if not closing and (kmin >= 0 or kmax >= 0):
 		var d := Fixed.distance(sq.ax[row], sq.ay[row], sq.cx[trow], sq.cy[trow])
-		if d < r.bh_keep_min[i] or (r.bh_keep_max[i] >= 0 and d > r.bh_keep_max[i]):
+		if d < kmin or (kmax >= 0 and d > kmax):
 			return -1
 	return trow
 
@@ -131,6 +160,7 @@ static func _engaging_rows(state: BattleState) -> PackedInt64Array:
 	var erow := sq.rows_of(engaged)
 	var keep_min := r.bh_keep_min
 	var keep_max := r.bh_keep_max
+	var judged := not state.order_keep.is_empty()
 	for row in n:
 		var e := engaged[row]
 		if e < 0 or alive[row] == 0 or destroyed[row] != 0 or withdrawn[row] != 0:
@@ -149,9 +179,14 @@ static func _engaging_rows(state: BattleState) -> PackedInt64Array:
 			continue
 		if seen_by[trow] & (1 << player[row]) == 0:
 			continue
-		if keep_min[i] >= 0 or keep_max[i] >= 0:
+		var kmin := keep_min[i]
+		var kmax := keep_max[i]
+		if judged:
+			kmin = FiringPositions.keep_min(state, row, i)
+			kmax = FiringPositions.keep_max(state, row, i)
+		if kmin >= 0 or kmax >= 0:
 			var d := Fixed.distance(sq.ax[row], sq.ay[row], sq.cx[trow], sq.cy[trow])
-			if d < keep_min[i] or (keep_max[i] >= 0 and d > keep_max[i]):
+			if d < kmin or (kmax >= 0 and d > kmax):
 				continue
 		out[row] = trow
 	return out

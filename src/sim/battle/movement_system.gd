@@ -400,14 +400,18 @@ static func engaged_row(state: BattleState, row: int) -> int:
 ## True if the anchor of squad `row`, engaged with `erow`, stands this tick:
 ## its units hold firing positions (fp_stop), or its behaviour stands while a
 ## unit reloads and one does; never while the engaged squad is farther than
-## its keep_distance max_m.
+## its keep_distance max_m. A squad whose order carries its own band
+## (sw-l1su.59: a judged range) stands anywhere inside it, firing position
+## or not: it believes it is where it should be.
 static func _holds(state: BattleState, row: int, erow: int) -> bool:
 	var r := state.rules
 	var sq := state.squads
 	var i := FiringPositions.bh(state, row)
-	var mx := r.bh_keep_max[i]
+	var mx := FiringPositions.keep_max(state, row, i)
 	if mx >= 0 and Fixed.distance(sq.ax[row], sq.ay[row], sq.cx[erow], sq.cy[erow]) > mx:
 		return false
+	if FiringPositions.has_order_keep(state, row):
+		return true
 	if sq.fp_stop[row] == 1:
 		return true
 	if r.bh_stand_reloading[i] == 0:
@@ -425,7 +429,7 @@ static func _holds(state: BattleState, row: int, erow: int) -> bool:
 static func _back_off(state: BattleState, row: int, erow: int) -> PackedInt64Array:
 	var r := state.rules
 	var sq := state.squads
-	var mn := r.bh_keep_min[FiringPositions.bh(state, row)]
+	var mn := FiringPositions.keep_min(state, row, FiringPositions.bh(state, row))
 	if mn < 0:
 		return PackedInt64Array()
 	var ex := sq.cx[erow]

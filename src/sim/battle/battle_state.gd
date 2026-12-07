@@ -59,6 +59,12 @@ var ledger: Dictionary = {}
 ## only when non-empty, so a battle without registry pools hashes as before,
 ## and an older save restores it empty. Pools owns every write.
 var pool_store: Dictionary = {}
+## Judged engagement bands (sw-l1su.59): squad id -> PackedInt64Array
+## [min, max] (fixed metres, -1 = none) from the squad's current order,
+## overriding its behaviour's keep_distance. BattleOrders owns every write;
+## hashed and saved only when non-empty, so battles without them hash as
+## before.
+var order_keep: Dictionary = {}
 ## Runtime terrain overlay (sw-l1su.5, arena 05 R1.2-R1.5): cell index ->
 ## [group, feature, under, hp, expire_tick]. One record per cell. The base
 ## map (BattleRules.terrain as compiled) is never saved; the effective grid
@@ -306,6 +312,8 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		snap["battle"]["revealed_moves"] = revealed_moves.duplicate(true)
 	if not pool_store.is_empty():
 		snap["battle"]["pool_store"] = pool_store.duplicate(true)
+	if not order_keep.is_empty():
+		snap["battle"]["order_keep"] = order_keep.duplicate(true)
 	if terrain_epoch > 0:
 		snap["battle"]["terrain"] = {"epoch": terrain_epoch, "legs": legs_epoch, "overlay": terrain_overlay.duplicate(true)}
 
@@ -329,6 +337,7 @@ func _restore_extra(snap: Dictionary) -> void:
 	auto_off_rules = (b.get("auto_off_rules", {}) as Dictionary).duplicate(true)
 	reveals = (b.get("reveals", []) as Array).duplicate(true)
 	pool_store = (b.get("pool_store", {}) as Dictionary).duplicate(true)
+	order_keep = (b.get("order_keep", {}) as Dictionary).duplicate(true)
 	var old_overlay := terrain_overlay
 	var terr: Dictionary = b.get("terrain", {})
 	terrain_epoch = int(terr.get("epoch", 0))
@@ -383,6 +392,11 @@ func state_hash() -> PackedByteArray:
 		pkeys.sort()
 		for k: String in pkeys:
 			text += "PS%s=%s;" % [k, ",".join(Array(pool_store[k]).map(func(x: int) -> String: return str(x)))]
+	if not order_keep.is_empty():
+		var okeys: Array = order_keep.keys()
+		okeys.sort()
+		for k: int in okeys:
+			text += "OK%d=%d,%d;" % [k, order_keep[k][0], order_keep[k][1]]
 	if terrain_epoch > 0:
 		text += "TE%d;LE%d;" % [terrain_epoch, legs_epoch]
 		var cells: Array = terrain_overlay.keys()

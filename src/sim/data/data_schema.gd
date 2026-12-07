@@ -259,6 +259,15 @@ const OBJECTS: Dictionary = {
 		"player": {"type": "int", "required": true, "min": 1},
 		"team": {"type": "list:ref:creature", "required": true},
 	},
+	## A creature's SIMPL grades (sw-l1su.58, arena 06): 1 (poor) to 5
+	## (superb) per pool. The arena's `judgement` table turns each grade into
+	## the pool's parameters; Legend comes from the creature's archetype.
+	"creature_simpl": {
+		"stamina": {"type": "int", "required": true, "min": 1, "max": 5, "stat": false},
+		"instinct": {"type": "int", "required": true, "min": 1, "max": 5, "stat": false},
+		"morale": {"type": "int", "required": true, "min": 1, "max": 5, "stat": false},
+		"prowess": {"type": "int", "required": true, "min": 1, "max": 5, "stat": false},
+	},
 	## Animated art (drawing only, sw-l1su.51): one sheet per animation
 	## (`anims`: idle, move, attack -> package asset ID), each a column per
 	## frame and a row per facing in ArtSprite.DIRS order; frames are `w` x `h`
@@ -1001,6 +1010,59 @@ const KINDS: Dictionary = {
 		## Overrides its unit's size class: how big it is drawn and how far
 		## it keeps from others (ruleset body_m, separation_m).
 		"size_class": {"type": "string", "enum": SIZE_CLASSES},
+		## Its battlefield doctrine (sw-l1su.58, arena 06): how it fights an
+		## order, its maneuver and its Legend evolution.
+		"archetype": {"type": "ref:archetype"},
+		## SIMPL grades: how well it reads the field and keeps going.
+		"simpl": {"type": "obj:creature_simpl"},
+		## How well it follows its handler, 1 (wilful) to 5 (drilled).
+		"training": {"type": "int", "min": 1, "max": 5, "stat": false},
+	},
+	## A Creature Arena archetype (sw-l1su.58, arena 06 §2): a battlefield
+	## doctrine. `band_pct` is where it wants to fight, as [min, max] percent
+	## of its weapon's reach (empty: close until in reach); `gait` when it
+	## runs; `boldness` the danger it accepts before balking, and `balk` what
+	## it does then; `maneuver` (a self ability paid in Stamina) and its use;
+	## `evolution` (a one-charge ability it uses when its Legend surges) and
+	## `legend`, which actions float its Legend (the sim's archetypes).
+	"archetype": {
+		"name": {"type": "string", "required": true},
+		"text": {"type": "string"},
+		"legend": {"type": "string", "required": true, "enum": ["damage", "tank", "scout", "sapper", "support"]},
+		"band_pct": {"type": "list:int"},
+		"gait": {"type": "string", "required": true, "enum": ["sprint", "cruise", "steady", "reckless"]},
+		"boldness": {"type": "int", "required": true, "min": 0, "max": 100, "stat": false},
+		"balk": {"type": "string", "required": true, "enum": ["hold", "withdraw", "press"]},
+		"maneuver": {"type": "ref:ability"},
+		"maneuver_use": {"type": "string", "enum": ["dodge", "dash_in", "dash_out", "charge", "brace"]},
+		"evolution": {"type": "ref:ability"},
+		## Squad behaviours by order (GDD 02 §2.15), as a squad template's.
+		"behaviours": {"type": "map:ref:behaviour", "keys": BATTLE_ORDERS},
+	},
+	## The arena's judgement table (sw-l1su.58, arena 06 §3): five entries
+	## each, one per grade 1-5. Instinct: the range error before the first
+	## volley and the extra error at a Broken Instinct (percent of the
+	## distance). Prowess: fire discipline (target precision). Stamina:
+	## capacity and recovery (tenths of a percent of capacity a second).
+	## Morale: its start and Neutral (percent). Training: nerve added.
+	## Danger: per foe that can reach it (doubled when its element is strong
+	## against it, halved when resisted), less per ally near it, and per 10% of
+	## HP lost; `beyond_margin`:
+	## how far below its nerve the danger must be for a drilled, Primed
+	## creature to go above and beyond.
+	"judgement": {
+		"name": {"type": "string"},
+		"instinct_error_pct": {"type": "list:int", "required": true},
+		"fray_error_pct": {"type": "list:int", "required": true},
+		"discipline_pct": {"type": "list:int", "required": true},
+		"stamina_capacity": {"type": "list:int", "required": true},
+		"stamina_recovery_tenths": {"type": "list:int", "required": true},
+		"morale_pct": {"type": "list:int", "required": true},
+		"training_nerve": {"type": "list:int", "required": true},
+		"danger_per_foe": {"type": "int", "required": true, "min": 0, "stat": false},
+		"danger_cover_per_ally": {"type": "int", "min": 0, "stat": false},
+		"danger_per_10pct_hp_lost": {"type": "int", "required": true, "min": 0, "stat": false},
+		"beyond_margin": {"type": "int", "required": true, "min": 0, "stat": false},
 	},
 	## A creature move (02 §2.2 shape, without bundles): its element, class,
 	## power, accuracy and reach. Compiled by _check_move. Moves are not
@@ -1142,6 +1204,10 @@ static func validate(table: TemplateTable) -> PackedStringArray:
 			_check_element_chart(table.values_of(tid), tid, table, errors)
 		elif kind == "pool":
 			_check_pool(table.values_of(tid), tid, errors)
+		elif kind == "judgement":
+			_check_judgement(table.values_of(tid), tid, errors)
+		elif kind == "archetype":
+			_check_archetype(table.values_of(tid), tid, errors)
 	return errors
 
 
@@ -1236,6 +1302,26 @@ static func _check_creature(values: Dictionary, tid: String, table: TemplateTabl
 	var moves: Variant = values.get("moves", [])
 	if typeof(moves) == TYPE_ARRAY and ((moves as Array).size() < 1 or (moves as Array).size() > 4):
 		errors.append("%s: 'moves' needs one to four moves, has %d" % [tid, (moves as Array).size()])
+
+
+## Every judgement table has one entry per grade (five).
+static func _check_judgement(values: Dictionary, tid: String, errors: PackedStringArray) -> void:
+	for k: String in ["instinct_error_pct", "fray_error_pct", "discipline_pct", "stamina_capacity",
+			"stamina_recovery_tenths", "morale_pct", "training_nerve"]:
+		var a: Variant = values.get(k, [])
+		if typeof(a) == TYPE_ARRAY and (a as Array).size() != 5:
+			errors.append("%s: '%s' needs five entries (grades 1-5), has %d" % [tid, k, (a as Array).size()])
+
+
+## An archetype's band is empty or [min, max] percent, 0 <= min <= max; a
+## maneuver comes with its use.
+static func _check_archetype(values: Dictionary, tid: String, errors: PackedStringArray) -> void:
+	var b: Variant = values.get("band_pct", [])
+	if typeof(b) == TYPE_ARRAY and not (b as Array).is_empty():
+		if (b as Array).size() != 2 or int(b[0]) < 0 or int(b[0]) > int(b[1]):
+			errors.append("%s: 'band_pct' is [min, max] percent with min <= max" % tid)
+	if values.has("maneuver") != values.has("maneuver_use"):
+		errors.append("%s: 'maneuver' and 'maneuver_use' go together" % tid)
 
 
 ## A move's element is an element tag. A standard or signature move deals

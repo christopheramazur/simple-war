@@ -59,7 +59,10 @@ func test_an_order_on_a_benched_foe_fights_the_nearest_instead() -> void:
 	var m := _match()
 	assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ATTACK, "target": "p2_2"}}), m.error)
 	assert_eq(m.turn, 1)
-	assert_eq(m.notes.size(), 0, ", ".join(m.notes))
+	# No refusal: the order stands (a creature may still balk at it on its own
+	# judgement, sw-l1su.60, which the notes say in its own words).
+	for n: String in m.notes:
+		assert_false("not given" in n or "refused" in n, n)
 
 
 func test_creatures_close_in_and_fight() -> void:

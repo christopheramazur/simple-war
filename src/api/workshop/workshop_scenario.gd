@@ -38,7 +38,7 @@ const FIRE_CODES: Array[String] = ["out_of_range", "shot", "blocked", "min_range
 const RELS: Array[String] = [">=", "<=", ">", "<", "=="]
 ## Patch stats: per unit (hp fixed, ammo whole) or a squad pool (fixed).
 const PATCH_STATS: Array[String] = ["hp", "ammo", "stamina", "instinct", "morale", "prowess", "legend", "fire_policy", "pin"]
-const ORDER_KEYS: Array[String] = ["squad", "type", "x", "y", "target", "run", "abilities", "unchecked"]
+const ORDER_KEYS: Array[String] = ["squad", "type", "x", "y", "target", "run", "keep", "abilities", "unchecked"]
 const VARIANT_KEYS: Array[String] = ["script", "patch", "place", "doc"]
 
 var path: String = ""
@@ -442,6 +442,13 @@ func _read_order(o: Variant, f: String, keys: Dictionary) -> Variant:
 		out["target"] = o["target"]
 	if o.has("run"):
 		out["run"] = o["run"]
+	# A judged engagement band, [min, max] metres (sw-l1su.59).
+	if o.has("keep"):
+		var k: Variant = o["keep"]
+		if typeof(k) != TYPE_ARRAY or (k as Array).size() != 2 or not _is_num(k[0]) or not _is_num(k[1]):
+			_err(f + ".keep", "must be [min, max] metres")
+			return null
+		out["keep"] = [to_fixed(k[0]) if float(k[0]) >= 0.0 else -1, to_fixed(k[1])]
 	if o.has("abilities"):
 		if typeof(o["abilities"]) != TYPE_ARRAY:
 			_err(f + ".abilities", "must be a list")

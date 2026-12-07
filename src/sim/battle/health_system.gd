@@ -83,7 +83,9 @@ func _drain(state: BattleState, q: PackedInt64Array, tally: Dictionary, pairs: A
 			continue
 		var depth := q[o + Health.Q_DEPTH]
 		if raw < 0:
-			_heal(state, victim, -raw)
+			var healed := _heal(state, victim, -raw)
+			if row >= 0 and not enemy and healed > 0:
+				_legend_per_10(state, row, &"healed", healed, -1)
 			continue
 		if not full.has(victim):
 			full[victim] = u.hp[victim] >= u.hp_max[victim]
@@ -145,11 +147,14 @@ func _slots(tally: Dictionary, pairs: Array[String], by_squad: int, tid: int) ->
 	return tally[key]
 
 
-func _heal(state: BattleState, victim: int, amount: int) -> void:
+## Heals `victim` by up to `amount`; returns what it healed.
+func _heal(state: BattleState, victim: int, amount: int) -> int:
 	var u := state.units
 	var hp: PackedInt64Array = u.take_column(&"hp")
+	var before := hp[victim]
 	hp[victim] = mini(hp[victim] + amount, u.hp_max[victim])
 	u.put_column(&"hp", hp)
+	return hp[victim] - before
 
 
 func _count_loss(state: BattleState, trow: int) -> void:
@@ -166,7 +171,10 @@ func _count_loss(state: BattleState, trow: int) -> void:
 
 
 ## Legend for archetypal damage: dealers on damage dealt, sappers on explosive
-## damage dealt, tanks on damage taken; one float per 10 points (R5Q6).
+## damage dealt, tanks on damage taken, supports on healing given (counter
+## "healed", kept in dmg_dealt: a support earns nothing from damage; only a
+## ruleset that names legend_support_per_10_healed floats it, sw-l1su.58);
+## one float per 10 points (R5Q6).
 func _legend_per_10(state: BattleState, row: int, counter: StringName, amount: int, dtype: int) -> void:
 	var r := state.rules
 	var sq := state.squads
@@ -178,7 +186,10 @@ func _legend_per_10(state: BattleState, row: int, counter: StringName, amount: i
 		key = "legend_sapper_per_10_dealt"
 	elif counter == &"dmg_taken" and arche == "tank":
 		key = "legend_tank_per_10_taken"
-	if key.is_empty():
+	elif counter == &"healed" and arche == "support":
+		key = "legend_support_per_10_healed"
+		counter = &"dmg_dealt"
+	if key.is_empty() or r.flt(key) == 0:
 		return
 	var col: PackedInt64Array = sq.take_column(counter)
 	col[row] += amount

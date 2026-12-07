@@ -6,6 +6,9 @@ extends RefCounted
 ## Order dict (all positions are raw fixed ints):
 ##   {"squad": id, "type": "hold"|"move"|"attack_move"|"attack"|"fall_back"|"withdraw",
 ##    "x": fx, "y": fy, "target": squad_id, "run": bool, "cluster": int,
+##    "keep": [min, max] (fixed m; attack and attack-move: the squad's judged
+##    engagement band for this order, overriding its behaviour's keep_distance;
+##    it stands anywhere inside it, sw-l1su.59),
 ##    "facing": binary angle,
 ##    "abilities": [{"id": ability, "on": bool} | {"id": ability, "target": squad_id}]}
 ## "facing" (optional; hold, move and attack-move): the way the squad faces
@@ -221,6 +224,14 @@ static func validate(state: BattleState, player: int, o: Variant) -> String:
 			return "target not visible"
 	if o.has("cluster") and typeof(o["cluster"]) != TYPE_INT:
 		return "cluster must be an integer"
+	if o.has("keep"):
+		var k: Variant = o["keep"]
+		if typeof(k) != TYPE_ARRAY or (k as Array).size() != 2 or typeof(k[0]) != TYPE_INT or typeof(k[1]) != TYPE_INT:
+			return "keep is [min, max] (fixed metres)"
+		if not t in ["attack", "attack_move"]:
+			return "keep is for attack and attack-move orders"
+		if k[1] < 0 or k[0] > k[1]:
+			return "keep needs a max and min <= max"
 	if o.has("run") and typeof(o["run"]) != TYPE_BOOL:
 		return "run must be true or false"
 	if o.has("facing"):
@@ -292,6 +303,12 @@ static func _apply_one(state: BattleState, o: Dictionary) -> void:
 			tx = 0 if _own_edge_is_west(state, sq.player[row]) else Fixed.from_int(state.rules.width)
 			ty = sq.cy[row]
 	set_order(state, row, t, tx, ty, target, run)
+	# A judged band rides on this order only (sw-l1su.59).
+	var sid: int = o["squad"]
+	if o.has("keep"):
+		state.order_keep[sid] = PackedInt64Array([int(o["keep"][0]), int(o["keep"][1])])
+	elif state.order_keep.has(sid):
+		state.order_keep.erase(sid)
 	var ef: PackedInt64Array = sq.take_column(&"end_facing")
 	ef[row] = int(o.get("facing", -1))
 	sq.put_column(&"end_facing", ef)
