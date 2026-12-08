@@ -29,6 +29,15 @@ var switch_lock_turns: int = 1
 var switch_deploy_ticks: int = 30
 var switch_landing_ticks: int = 20
 var switch_landing_pct: int = 125
+## The landing delay from stats and training (sw-l1su.69): flight ticks per
+## 10 m from the deploy arc's centre to the landing point, and the percent the
+## recovery (landing_ticks) grows per Instinct grade and per training grade
+## below 3 (shrinks above). Mid-turn re-tasking (ArenaRetask) is on with
+## `retask`.
+var switch_deploy_per_10m: int = 0
+var switch_landing_instinct_pct: int = 0
+var switch_landing_training_pct: int = 0
+var switch_retask: bool = false
 ## The forced-switch timer (arena 01 §2.8 rule 5): the Planning cap for a side
 ## with a faint-emptied slot. The format's forced_timer_s.
 var forced_ms: int = 30000
@@ -738,6 +747,10 @@ func _compile_format(t: TemplateTable, sc: Dictionary) -> void:
 	switch_deploy_ticks = int(sw.get("deploy_ticks", 0))
 	switch_landing_ticks = int(sw.get("landing_ticks", 0))
 	switch_landing_pct = int(sw.get("landing_damage_pct", 100))
+	switch_deploy_per_10m = int(sw.get("deploy_ticks_per_10m", 0))
+	switch_landing_instinct_pct = int(sw.get("landing_instinct_pct", 0))
+	switch_landing_training_pct = int(sw.get("landing_training_pct", 0))
+	switch_retask = bool(t.values_of(fid).get("retask", false))
 	forced_ms = int(sw.get("forced_timer_s", 30)) * 1000
 	var fv := t.values_of(fid)
 	var arc: Dictionary = fv.get("deploy_arc", {})

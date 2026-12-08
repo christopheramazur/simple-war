@@ -260,6 +260,8 @@ func _arena_tour() -> void:
 	await _wait(10)
 	await _shot("creature_arena_forecast")
 	a.set_show_judgement(false)
+	# The formats run to 80+ turns: end this one at most 30 turns on.
+	a.arena.turn_limit = mini(a.arena.turn_limit, a.arena.turn + 30)
 	var guard := 0
 	while not a.arena.is_over() and guard < 35:
 		a.finish_playback()

@@ -134,6 +134,7 @@ func test_the_end_panel_shows_when_the_match_ends() -> void:
 	a.set_format("format_1v1")
 	a.recruit("shellguard")
 	assert_true(a.start_battle())
+	a.arena.turn_limit = 25
 	var guard := 0
 	while not a.arena.is_over() and guard < 25:
 		assert_true(a.fight_turn(), a._notes.text)

@@ -266,6 +266,11 @@ const OBJECTS: Dictionary = {
 		"deploy_ticks": {"type": "int", "min": 0},
 		"landing_ticks": {"type": "int", "min": 0},
 		"landing_damage_pct": {"type": "int", "min": 0},
+		## sw-l1su.69: flight time by landing distance, recovery by Instinct
+		## and training (BattleSwitch.flight_ticks, recovery_ticks).
+		"deploy_ticks_per_10m": {"type": "int", "min": 0},
+		"landing_instinct_pct": {"type": "int", "min": 0},
+		"landing_training_pct": {"type": "int", "min": 0},
 		"reaction": {"type": "bool"},
 		"forced_timer_s": {"type": "int", "min": 1},
 		"forced_default": {"type": "string", "enum": ["roster_order"]},
@@ -991,6 +996,8 @@ const KINDS: Dictionary = {
 		"active": {"type": "int", "required": true, "min": 1},
 		"preview": {"type": "obj:format_preview"},
 		"switch": {"type": "obj:format_switch"},
+		## Mid-turn re-tasking (sw-l1su.69, ArenaRetask).
+		"retask": {"type": "bool"},
 		"map": {"type": "ref:battle_map", "required": true},
 		"ticks_per_turn": {"type": "int", "required": true, "min": 1},
 		"stands": {"type": "list:obj:format_stand", "required": true},

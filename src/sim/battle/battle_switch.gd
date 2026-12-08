@@ -150,8 +150,9 @@ static func execute(state: BattleState, player: int, c: Dictionary) -> void:
 		BattleDeploy.place(state, in_id, at[0], at[1], ArenaPreview._side_facing(r, player),
 			PackedInt64Array([0, 0, Fixed.from_int(r.width), Fixed.from_int(r.height)]))
 	sq.set_value(in_id, &"slot", slot)
-	sq.set_value(in_id, &"bonus_tick", t + r.switch_deploy_ticks)
-	sq.set_value(in_id, &"act_tick", t + r.switch_deploy_ticks + r.switch_landing_ticks)
+	var flight := flight_ticks(state, player, in_row)
+	sq.set_value(in_id, &"bonus_tick", t + flight)
+	sq.set_value(in_id, &"act_tick", t + flight + recovery_ticks(state, in_row))
 	sq.set_value(in_id, &"switched_turn", turn)
 	state.events.push(&"switch", {"player": player, "slot": slot, "out": out_id, "in": in_id,
 		"turn": turn, "can_act_tick": sq.act_tick[in_row], "forced": out_row < 0}, t)
@@ -224,6 +225,37 @@ static func has_bench(state: BattleState, player: int) -> bool:
 		if sq.player[row] == player and sq.is_bench(row):
 			return true
 	return false
+
+
+## The ticks squad row `row` (placed) is in flight after a switch-in
+## (sw-l1su.69): the format's deploy_ticks, plus deploy_ticks_per_10m for each
+## 10 m from `player`'s deploy arc centre to where it lands.
+static func flight_ticks(state: BattleState, player: int, row: int) -> int:
+	var r := state.rules
+	if r.switch_deploy_per_10m <= 0 or r.deploy_arc_m <= 0:
+		return r.switch_deploy_ticks
+	var c := arc_centre(state, player)
+	var d := Fixed.distance(c[0], c[1], state.squads.cx[row], state.squads.cy[row])
+	return r.switch_deploy_ticks + d * r.switch_deploy_per_10m / (10 * Fixed.ONE)
+
+
+## The ticks squad row `row` takes to recover once it lands (sw-l1su.69):
+## the format's landing_ticks, longer for a low Instinct grade (it is slow to
+## read the field) and low training (slow to take its handler's cue),
+## shorter for high ones: landing_ticks x (100 + instinct_pct x (3 - Instinct)
+## + training_pct x (3 - training)) / 100, at least 1 when landing_ticks > 0.
+## A squad that is not a creature takes landing_ticks.
+static func recovery_ticks(state: BattleState, row: int) -> int:
+	var r := state.rules
+	var base := r.switch_landing_ticks
+	var info: Dictionary = r.creature_of.get(state.squads.tmpl[row], {})
+	if base <= 0 or info.is_empty():
+		return base
+	var inst := int((info.get("simpl", {}) as Dictionary).get("instinct", ArenaCreatures.MID_GRADE))
+	var trn := clampi(int(info.get("training", ArenaCreatures.MID_GRADE)), 1, 5)
+	var pct := 100 + r.switch_landing_instinct_pct * (ArenaCreatures.MID_GRADE - inst) \
+		+ r.switch_landing_training_pct * (ArenaCreatures.MID_GRADE - trn)
+	return maxi(1, base * maxi(pct, 0) / 100)
 
 
 ## Whether squad row `row` is landing this tick: it is on the field but cannot act.

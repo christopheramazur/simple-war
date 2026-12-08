@@ -1,7 +1,7 @@
 {
 	"id": "arena_switch_landing",
 	"component": "arena",
-	"doc": "Arena 01 \u00a77.1 A1 (switch timing), in the v1 approximation (01 \u00a72.6 build note). Turn 2's switch recalls the lead and deploys the bench creature at the start of turn 2 (global tick 30). The incoming creature lands for 50 ticks (deploy 30 + landing 20): it cannot act, and it cannot fire, until global tick 80. A probe at turn t, tick k reads the state after tick k of that turn has run, so t3:18 is global tick 79 (still landing) and t3:19 is global tick 80 (can act).",
+	"doc": "Arena 01 \u00a77.1 A1 (switch timing), in the v1 approximation (01 \u00a72.6 build note). Turn 2's switch recalls the lead and deploys the bench creature at the start of turn 2 (global tick 30). The incoming squad (not a creature: no Instinct or training) is in flight for 8 ticks (deploy 6 + 1 per 10 m from its deploy arc centre to its stand, sw-l1su.69) and recovers for 10 (landing): it cannot act, and it cannot fire, until global tick 48, inside turn 2. A probe at turn t, tick k reads the state after tick k of that turn has run, so t2:16 is global tick 47 (still landing) and t2:17 is global tick 48 (can act).",
 	"status": "gate",
 	"package": "arena",
 	"map": "arena_format_2v2",
@@ -80,16 +80,16 @@
 		},
 		{
 			"id": "landing_still_on",
-			"at": "t3:18",
+			"at": "t2:16",
 			"squad": "bench",
 			"hold": [
 				"LANDING"
 			],
-			"doc": "Global tick 79: still inside the 50-tick window."
+			"doc": "Global tick 47: still inside the 18-tick window."
 		},
 		{
 			"id": "can_act_at_window_end",
-			"at": "t3:19",
+			"at": "t2:17",
 			"squad": "bench",
 			"hold": [
 				"NONE",
@@ -105,7 +105,7 @@
 				"FALLING_BACK",
 				"UNARMED"
 			],
-			"doc": "Global tick 80: the window is over, so no unit reports LANDING."
+			"doc": "Global tick 48: the window is over, so no unit reports LANDING."
 		}
 	],
 	"compare": []

@@ -88,6 +88,7 @@ func test_attack_orders_and_hold_play() -> void:
 
 func test_the_match_ends_with_a_winner_or_at_the_turn_limit() -> void:
 	var m := _match("format_1v1")
+	m.turn_limit = 30
 	var guard := 0
 	while not m.is_over() and guard < 30:
 		assert_true(m.play_turn({}), m.error)

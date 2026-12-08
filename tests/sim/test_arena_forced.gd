@@ -115,7 +115,8 @@ func test_A8_timeout_sends_in_the_first_bench_creature_in_roster_order() -> void
 	var row := _row(s, first)
 	assert_eq(s.state.squads.slot[row], 1, "the default creature takes the slot")
 	assert_eq(s.state.squads.slot[_row(s, second)], BENCH, "the other stays on the bench")
-	assert_eq(s.state.squads.act_tick[row] - s.state.squads.bonus_tick[row], 20, "it lands for the landing window")
+	assert_eq(s.state.squads.act_tick[row] - s.state.squads.bonus_tick[row], BattleSwitch.recovery_ticks(s.state, row),
+		"it lands for its recovery window")
 	assert_false(s.is_over(), "a faint with a bench keeps the side in the battle")
 	var sw := _events(s, &"switch")
 	assert_eq(sw.size(), 1)
