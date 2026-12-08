@@ -184,12 +184,14 @@ func test_t6_boulder_through_the_ability_blocks_the_doorway() -> void:
 	var by := _squad(s, "t_tosser", 12, 14)
 	var a := {"id": "boulder_toss", "x": 20 * ONE, "y": 14 * ONE}
 	var srow := s.squads.row_of(by)
-	var energy := r.pool_ids.find("arena_energy")
-	var before := Pools.value(s, srow, energy)
+	var stamina := r.pool_ids.find("stamina")
+	var before := Pools.value(s, srow, stamina)
 	assert_true(s.rules.los(15 * ONE, 15 * ONE, 25 * ONE, 15 * ONE), "sight runs through the open doorway")
 	assert_eq(Abilities.validate_use(s, srow, a), "")
 	Abilities.apply_use(s, srow, a)
-	assert_eq(before - Pools.value(s, srow, energy), Fixed.from_int(3), "Boulder Toss costs 3 energy")
+	assert_eq(before - Pools.value(s, srow, stamina), Abilities.cost(s, srow, Abilities.index_of(s, "boulder_toss"), stamina),
+		"Boulder Toss costs its thrower Stamina (sw-l1su.70)")
+	assert_gt(before - Pools.value(s, srow, stamina), 0)
 	assert_eq(s.effective_feature(14 * W + 20), _feat(s, "boulder"))
 	assert_eq(s.effective_feature(15 * W + 21), _feat(s, "boulder"))
 	assert_false(s.rules.los(15 * ONE, 15 * ONE, 25 * ONE, 15 * ONE), "direct sight through the boulder is blocked")

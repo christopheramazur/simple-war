@@ -37,6 +37,10 @@ const MOVE := "move"
 const SAMPLE_TICKS := 3
 ## The arena handler's shared energy pool, which abilities spend.
 const ENERGY := "arena_energy"
+## A band index in DataSchema.BANDS: a creature spends its own pools freely
+## only while they stay out of Broken, and not once its Morale is Broken
+## (spends_freely).
+const FRAYING_BAND := 1
 ## The AI heals an ally below this share of its HP.
 const AI_HEAL_BELOW_PCT := 60
 ## The AI buffs itself or its side when a foe is this close (m).
@@ -358,8 +362,15 @@ func forecast(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = {
 	if not f.apply_orders(read):
 		return {}
 	var key_of := {}
+	# Each creature's units by id, taken now: a shooter or victim that faints
+	# in the turn has no unit row left to look up after.
+	var unit_key := {}
 	for k: String in run.sids:
 		key_of[run.sids[k]] = k
+		var srow := st.squads.row_of(run.sids[k])
+		if srow >= 0:
+			for urow in Centroids.units_of(st, srow):
+				unit_key[st.units.id_at(urow)] = k
 	var out := {"paths": {}, "hp": {}, "fainted": [], "shots": [], "abilities": [], "entries": entries}
 	var before := {}
 	for k: String in run.sids:
@@ -391,11 +402,9 @@ func forecast(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = {
 			(out["fainted"] as Array).append(k)
 	var ft := st.flight_trace
 	for o in range(0, ft.size(), BattleState.FLIGHT_STRIDE):
-		var vrow := st.units.row_of(ft[o + 7]) if ft[o + 7] >= 0 else -1
-		var shooter_row := st.units.row_of(ft[o + 2])
-		(out["shots"] as Array).append({"from": key_of.get(st.units.squad[shooter_row], "") if shooter_row >= 0 else "",
+		(out["shots"] as Array).append({"from": String(unit_key.get(ft[o + 2], "")),
 			"to": Vector2(ft[o + 5], ft[o + 6]) / float(Fixed.ONE),
-			"victim": key_of.get(st.units.squad[vrow], "") if vrow >= 0 else "",
+			"victim": String(unit_key.get(ft[o + 7], "")) if ft[o + 7] >= 0 else "",
 			"lobbed": ft[o + 8] == 1, "aoe": float(ft[o + 9]) / Fixed.ONE, "tick": ft[o + 1] - start})
 	for i in range(log_from, st.turn_log.size()):
 		var e: SimEvent = st.turn_log[i]
@@ -430,7 +439,6 @@ func _pos_in(st: BattleState, key: String) -> Vector2:
 ## then the AI's. Judging writes the readings, insistence and notes.
 func _entries(orders: Dictionary, switch: Dictionary, fills: Dictionary) -> Array:
 	var entries := []
-	var budget := energy(HUMAN)
 	# Each creature's judgement reads its own last reading (its target), so
 	# readings are replaced in place and the stale ones dropped after.
 	var judged := {}
@@ -448,8 +456,15 @@ func _entries(orders: Dictionary, switch: Dictionary, fills: Dictionary) -> Arra
 			var o: Dictionary = rd["entry"]
 			if o.is_empty():
 				continue
+			# The reading keeps the order alone; the ability rides on a copy.
+			o = o.duplicate(true)
+			# An ability chosen for it (or held back with "none"); a creature
+			# fighting freely makes its own call (sw-l1su.70).
 			if want.has("ability") and want["ability"] is Dictionary:
-				budget = _with_ability(HUMAN, o, want["ability"], budget)
+				if not (want["ability"] as Dictionary).get("none", false):
+					_with_ability(HUMAN, o, want["ability"])
+			elif String(want.get("type", AUTO)) == AUTO:
+				_free_ability(HUMAN, o)
 			entries.append(o)
 	var sent := {}
 	for slot: int in forced_slots(HUMAN):
@@ -578,9 +593,13 @@ func energy(player: int) -> int:
 
 ## The creature's active ability as the UI shows it, or {} when it has none:
 ## {"id", "name", "text", "aim" ("foe", "ally", "self" or "ground"),
-## "range" (m, -1 none), "radius" (m), "cost" (energy), "ready" (bool),
-## "why" (why not ready, "")}. "ground" abilities place terrain: they are
-## aimed by naming a foe (a wall goes up halfway to it, the rest land on it).
+## "range" (m, -1 none), "radius" (m), "costs" ({pool: points} from the
+## creature's own SIMPL pools, sw-l1su.70), "cost" (their sum), "cost_text"
+## ("Stamina 1 · Prowess 6"), "cost_short" ("S1 P6", the pool bars'
+## letters), "ready_s" (its wind-up), "cooldown_s", "ready"
+## (bool), "why" (why not ready, "")}. "ground" abilities place terrain: they
+## are aimed by naming a foe (a wall goes up halfway to it, the rest land on
+## it).
 func ability(key: String) -> Dictionary:
 	if run == null or not run.sids.has(key):
 		return {}
@@ -611,14 +630,42 @@ func ability(key: String) -> Dictionary:
 				aim = "ground"
 			else:
 				aim = "ally" if String(act.get("affects", "all")) == "allies" else "foe"
-	var pool := r.pool_ids.find(ENERGY)
-	var cost := Abilities.cost(run.state, row, ab, pool) / Fixed.ONE if pool >= 0 else 0
+	var costs := {}
+	var cost := 0
+	var parts := PackedStringArray()
+	var short := PackedStringArray()
+	for p in r.pool_ids.size():
+		var c := ceili(float(Abilities.cost(run.state, row, ab, p)) / Fixed.ONE)
+		if c > 0:
+			costs[String(r.pool_ids[p])] = c
+			cost += c
+			parts.append("%s %d" % [String(r.pool_ids[p]).capitalize(), c])
+			short.append("%s%d" % [String(r.pool_ids[p]).substr(0, 1).to_upper(), c])
 	var why := Abilities.can_use(run.state, aid)
-	if why.is_empty() and cost > energy(int(run.state.squads.player[row])):
-		why = "not enough energy"
 	return {"id": id, "name": String(v.get("name", id)), "text": String(v.get("text", "")), "aim": aim,
-		"range": float(act.get("range", -1)), "radius": float(act.get("radius", 0)), "cost": cost,
+		"range": float(act.get("range", -1)), "radius": float(act.get("radius", 0)), "costs": costs, "cost": cost,
+		"cost_text": " · ".join(parts), "cost_short": " ".join(short), "ready_s": float(act.get("ready_s", 0)), "cooldown_s": float(act.get("cooldown_s", 0)),
 		"ready": why.is_empty() and sq_ready(row), "why": why if sq_ready(row) else "still landing"}
+
+
+## Whether creature `key` would pay for ability `info` of its own accord
+## (sw-l1su.70): each pool it costs stays out of Broken (Fraying or above)
+## after paying, and its Morale is not Broken. Past that only its handler's order
+## spends it (and Morale pays the deficit back, draining itself).
+func spends_freely(key: String, info: Dictionary) -> bool:
+	if info.is_empty() or not run.sids.has(key):
+		return false
+	var st := run.state
+	var row := st.squads.row_of(run.sids[key])
+	if row < 0 or Pools.band(st, row, BattleSquads.MORALE) < FRAYING_BAND:
+		return false
+	var floor_pct := int(run.rules.band_floor_pct[FRAYING_BAND])
+	for pool: String in info.get("costs", {}):
+		var p := run.rules.pool_ids.find(pool)
+		var after := Pools.value(st, row, p) - int(info["costs"][pool]) * Fixed.ONE
+		if after * 100 < Pools.capacity(st, row, p) * floor_pct:
+			return false
+	return true
 
 
 ## How creature `key` would judge order `want` if the turn were fought now
@@ -641,9 +688,10 @@ func sq_ready(row: int) -> bool:
 
 
 ## Adds the creature's ability use to its order entry `o` when it can go:
-## `use` is {"target": key}; returns the energy left. A use that cannot go
-## (not ready, no energy, out of range, no target) is dropped with a note.
-func _with_ability(player: int, o: Dictionary, use: Dictionary, budget: int) -> int:
+## `use` is {"target": key}; true when added. A use that cannot go (not
+## ready, its pools cannot pay, out of range, no target) is dropped with a
+## note.
+func _with_ability(player: int, o: Dictionary, use: Dictionary) -> bool:
 	var key := String(o["squad"])
 	var info := ability(key)
 	var who := _name(key)
@@ -652,17 +700,14 @@ func _with_ability(player: int, o: Dictionary, use: Dictionary, budget: int) -> 
 			notes.append("%s: %s not used (%s)" % [who, String(info.get("name", "ability")), why])
 	if info.is_empty():
 		say.call("it has none")
-		return budget
+		return false
 	if not info["ready"]:
 		say.call(String(info["why"]))
-		return budget
-	if int(info["cost"]) > budget:
-		say.call("not enough energy left this turn")
-		return budget
+		return false
 	var entry := _ability_entry(player, key, info, String(use.get("target", "")))
 	if entry.is_empty():
 		say.call("no target in range")
-		return budget
+		return false
 	var with := o.duplicate(true)
 	var list: Array = (with.get("abilities", []) as Array).duplicate(true)
 	list.append(entry)
@@ -670,13 +715,13 @@ func _with_ability(player: int, o: Dictionary, use: Dictionary, budget: int) -> 
 	var err := _refusal(player, with)
 	if not err.is_empty():
 		say.call(err)
-		return budget
+		return false
 	o["abilities"] = list
 	var on := String(use.get("target", ""))
 	var line := "%s %s uses %s%s." % ["Your" if player == HUMAN else "The opponent's", who, info["name"],
 		"" if on.is_empty() or on == key or info["aim"] == "self" else " on %s" % _name(on)]
 	notes.append(line)
-	return budget - int(info["cost"])
+	return true
 
 
 ## The ability entry for an order: {"id"} for self, {"id", "target": key} for
@@ -745,36 +790,40 @@ func high_ground(key: String) -> Vector2:
 	return best
 
 
-## The AI's ability uses for its order entries `out` (sw-l1su.55): heal the
-## most hurt ally under AI_HEAL_BELOW_PCT; buff when a foe is near; strike,
-## burst or place terrain on the foe it would hurt most (element chart), when
-## one is in reach. Energy is spent in roster order until it runs out.
+## The AI's ability uses for its order entries `out` (sw-l1su.55): each of
+## its creatures makes its own call (_free_ability).
 func _ai_abilities(out: Array) -> void:
-	var budget := energy(AI)
 	for o: Dictionary in out:
-		if o.has("handler") or budget <= 0:
-			continue
-		var key := String(o["squad"])
-		var info := ability(key)
-		if info.is_empty() or not info["ready"] or int(info["cost"]) > budget:
-			continue
-		var target := ""
-		match String(info["aim"]):
-			"ally":
-				target = _most_hurt_ally(AI, key)
-				if target.is_empty() and _nearest_foe_m(AI, key) <= AI_BUFF_WITHIN_M:
-					target = key
-				if target.is_empty() or _is_heal(String(info["id"])) and target == key and _hp_pct(key) >= AI_HEAL_BELOW_PCT:
-					continue
-			"self":
-				if _nearest_foe_m(AI, key) > AI_BUFF_WITHIN_M:
-					continue
+		if not o.has("handler"):
+			_free_ability(AI, o)
+
+
+## A creature fighting freely uses its active ability when it sees a use and
+## its pools allow (spends_freely; sw-l1su.70): heal the most hurt ally under
+## AI_HEAL_BELOW_PCT; buff when a foe is near; strike, burst or place terrain
+## on the foe it would hurt most (element chart), when one is in reach.
+func _free_ability(player: int, o: Dictionary) -> void:
+	var key := String(o["squad"])
+	var info := ability(key)
+	if info.is_empty() or not info["ready"] or not spends_freely(key, info):
+		return
+	var target := ""
+	match String(info["aim"]):
+		"ally":
+			target = _most_hurt_ally(player, key)
+			if target.is_empty() and _nearest_foe_m(player, key) <= AI_BUFF_WITHIN_M:
 				target = key
-			_:
-				target = _best_foe(AI, key, String(info["id"]))
-				if target.is_empty() or _pos(key).distance_to(_pos(target)) > float(info["range"]) + float(info["radius"]):
-					continue
-		budget = _with_ability(AI, o, {"target": target}, budget)
+			if target.is_empty() or _is_heal(String(info["id"])) and target == key and _hp_pct(key) >= AI_HEAL_BELOW_PCT:
+				return
+		"self":
+			if _nearest_foe_m(player, key) > AI_BUFF_WITHIN_M:
+				return
+			target = key
+		_:
+			target = _best_foe(player, key, String(info["id"]))
+			if target.is_empty() or _pos(key).distance_to(_pos(target)) > float(info["range"]) + float(info["radius"]):
+				return
+	_with_ability(player, o, {"target": target})
 
 
 func _is_heal(id: String) -> bool:

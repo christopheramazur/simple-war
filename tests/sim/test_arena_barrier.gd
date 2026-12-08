@@ -262,11 +262,13 @@ func test_stone_barrier_through_the_ability_costs_energy_and_blocks_the_line() -
 	var by := _squad(s, "t_layer", 5, 15)
 	var a := {"id": "stone_barrier", "x": 15 * ONE + HALF, "y": 15 * ONE + HALF}
 	var srow := s.squads.row_of(by)
-	var energy := r.pool_ids.find("arena_energy")
-	var before := Pools.value(s, srow, energy)
+	var stamina := r.pool_ids.find("stamina")
+	var before := Pools.value(s, srow, stamina)
 	assert_eq(Abilities.validate_use(s, srow, a), "")
 	Abilities.apply_use(s, srow, a)
-	assert_eq(before - Pools.value(s, srow, energy), Fixed.from_int(2), "Stone Barrier costs 2 energy")
+	assert_eq(before - Pools.value(s, srow, stamina), Abilities.cost(s, srow, Abilities.index_of(s, "stone_barrier"), stamina),
+		"Stone Barrier costs its layer Stamina (sw-l1su.70)")
+	assert_gt(before - Pools.value(s, srow, stamina), 0)
 	assert_eq(_barrier_cells(s).size(), 12)
 	assert_ne(Abilities.validate_use(s, srow, a), "", "it is cooling down")
 

@@ -1064,11 +1064,14 @@ func _fill_plan() -> void:
 			field.append(c)
 		elif not c["fainted"]:
 			bench.append(c)
-	var energy := UiTheme.label("Energy %d · abilities spend it (cost in brackets)" % arena.energy(ArenaMatch.HUMAN), "SmallAccentLabel")
-	energy.tooltip_text = "The side's shared energy: 6 at the start, +3 each turn from turn 2, up to 10"
-	energy.mouse_filter = Control.MOUSE_FILTER_PASS
-	energy.name = "Energy"
-	_plan_box.add_child(energy)
+	var costs := UiTheme.label("Abilities cost each creature's own pools (in brackets)", "SmallAccentLabel")
+	costs.tooltip_text = ("An ability costs the creature's own Stamina, Instinct or Prowess (sw-l1su.70). Fighting freely, it uses "
+		+ "its ability when it sees a use and its pools stay out of Broken. Ordered, it spends what it has; Morale pays the "
+		+ "deficit back and drains itself, so using abilities faster than about one a turn wears a creature's Morale down. "
+		+ "Each ability winds up before it lands and then cools down.")
+	costs.mouse_filter = Control.MOUSE_FILTER_PASS
+	costs.name = "Costs"
+	_plan_box.add_child(costs)
 	# One order for everyone on the field (keeps each creature's ability choice).
 	var all := _picker()
 	all.name = "Everyone"
@@ -1213,7 +1216,10 @@ func _order_pick(c: Dictionary, foes: Array, field: Array) -> OptionButton:
 		if was.has("ability"):
 			next["ability"] = was["ability"]
 		plan[key] = next
-		refresh_intents())
+		refresh_intents()
+		# The ability picker's choices follow the order (its own call only
+		# while fighting freely).
+		_fill_plan.call_deferred())
 	return pick
 
 
@@ -1225,24 +1231,31 @@ func _ability_pick(c: Dictionary, foes: Array, field: Array) -> OptionButton:
 	var pick := _picker()
 	pick.name = "Ability_" + String(c["key"])
 	var aname := String(info["name"])
-	pick.tooltip_text = "%s (%d energy%s)\n%s" % [aname, int(info["cost"]),
-		", range %d m" % int(info["range"]) if float(info["range"]) >= 0.0 else "", info["text"]]
+	var cost := String(info["cost_short"])
+	pick.tooltip_text = "%s (%s%s; winds up %.1f s, then every %d s)\n%s" % [aname, String(info["cost_text"]),
+		", range %d m" % int(info["range"]) if float(info["range"]) >= 0.0 else "", float(info["ready_s"]),
+		int(info["cooldown_s"]), info["text"]]
+	var key: String = c["key"]
+	var free := String((plan.get(key, {"type": ArenaMatch.AUTO}) as Dictionary).get("type", ArenaMatch.AUTO)) == ArenaMatch.AUTO
+	var why := "" if info["ready"] else " (%s)" % info["why"]
 	var opts := [{}]
-	pick.add_item("  %s: not this turn%s" % [aname, "" if info["ready"] else " (%s)" % info["why"]])
+	pick.add_item(("  %s: its own call%s" if free else "  %s: not this turn%s") % [aname, why])
+	if free:
+		pick.add_item("  %s: hold it back" % aname)
+		opts.append({"none": true})
 	if info["ready"]:
 		match String(info["aim"]):
 			"self":
-				pick.add_item("  %s: use it (%d)" % [aname, int(info["cost"])])
+				pick.add_item("  %s: use it (%s)" % [aname, cost])
 				opts.append({"target": ""})
 			"ally":
 				for a: Dictionary in field:
-					pick.add_item("  %s → %s (%d)" % [aname, "itself" if a["key"] == c["key"] else _name(a["creature"]), int(info["cost"])])
+					pick.add_item("  %s → %s (%s)" % [aname, "itself" if a["key"] == c["key"] else _name(a["creature"]), cost])
 					opts.append({"target": a["key"]})
 			_:
 				for f: Dictionary in foes:
-					pick.add_item("  %s → %s (%d)" % [aname, _name(f["creature"]), int(info["cost"])])
+					pick.add_item("  %s → %s (%s)" % [aname, _name(f["creature"]), cost])
 					opts.append({"target": f["key"]})
-	var key: String = c["key"]
 	var now: Dictionary = (plan.get(key, {}) as Dictionary).get("ability", {})
 	for i in opts.size():
 		if opts[i] == now:

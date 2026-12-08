@@ -17,11 +17,11 @@
 	{"id": "stone_barrier", "kind": "ability", "values": {
 		"name": "Stone Barrier", "bundle": "stone_barrier_landing",
 		"activation": {"targeting": "point", "range": 12, "radius": 0,
-			"costs": {"arena_energy": 2}, "cooldown_s": 3}}},
+			"costs": {"stamina": 5, "prowess": 2}, "cooldown_s": 3}}},
 	{"id": "boulder_toss", "kind": "ability", "values": {
 		"name": "Boulder Toss", "bundle": "boulder_toss_landing",
 		"activation": {"targeting": "point", "range": 12, "radius": 0,
-			"costs": {"arena_energy": 3}, "cooldown_s": 6}}},
+			"costs": {"stamina": 9, "prowess": 4}, "cooldown_s": 6}}},
 	{"id": "ridgebuck", "kind": "creature", "values": {"name": "Ridgebuck", "text": "A stone-horned grazer that hurls boulders into gaps and butts loose stone apart.", "element": "stone", "hp": 70, "value": 4, "unit": "body_lobber", "demolish": 1, "moves": ["burrow_strike"], "abilities": ["boulder_toss"], "role": "controller", "archetype": "arch_artillery", "simpl": {"stamina": 3, "instinct": 3, "morale": 4, "prowess": 3}, "training": 3, "sprite": {"anims": {"idle": "sprite_ridgebuck_idle", "move": "sprite_ridgebuck_move", "attack": "sprite_ridgebuck_attack"}, "w": 120, "h": 72, "fps": 8, "ax": 60, "ay": 68}}},
 	{"id": "pebblewarden", "kind": "creature", "values": {"name": "Pebblewarden", "text": "A heavy shelled creature that grinds through rock it leans on.", "element": "stone", "hp": 80, "value": 5, "unit": "body_bulwark", "demolish": 2, "moves": ["burrow_strike"], "abilities": ["stone_barrier"], "role": "tank", "archetype": "arch_bulwark", "simpl": {"stamina": 3, "instinct": 3, "morale": 5, "prowess": 3}, "training": 5, "sprite": {"anims": {"idle": "sprite_pebblewarden_idle", "move": "sprite_pebblewarden_move", "attack": "sprite_pebblewarden_attack"}, "w": 127, "h": 82, "fps": 8, "ax": 64, "ay": 79}}},
 	{"id": "arena_height", "kind": "ruleset", "parent": "standard", "values": {
