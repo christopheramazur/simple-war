@@ -1,6 +1,6 @@
 class_name JudgementLayer
 extends Control
-## Creature Arena intents on the battlefield (sw-l1su.61, arena 06 §6): drawn
+## Creature Arena intents on the battlefield (sw-l1su.61, .66; arena 06 §6): drawn
 ## over a ContextView, in its battlefield metres. Each creature on the field
 ## gets an intent tag (what it will do with the order it was given, and
 ## whether it obeys, balks, goes wilful or goes above and beyond). With
@@ -34,6 +34,12 @@ var view: ContextView
 var items: Array = []
 ## Draw the optimal and judged bands, and the opponent's tags too.
 var show_judgement: bool = false
+## The coming turn's forecast (sw-l1su.66; ArenaMatch.forecast, exact for
+## now), as CreatureArena lays it out: {"paths": [{"pts" (metres), "mine",
+## "fainted", "dhp"}], "attacks": [{"from", "to", "mine", "text"}],
+## "lobs": [{"at", "radius", "mine"}], "abilities": [{"kind" (point /
+## target / self), "at", "to", "radius", "text", "mine", "ally"}]}.
+var forecast: Dictionary = {}
 
 
 func _init() -> void:
@@ -48,16 +54,25 @@ func show_items(list: Array) -> void:
 	queue_redraw()
 
 
+## Shows the coming turn's forecast ({} clears it).
+func show_forecast(fc: Dictionary) -> void:
+	forecast = fc
+	queue_redraw()
+
+
 func set_show_judgement(on: bool) -> void:
 	show_judgement = on
 	queue_redraw()
 
 
 func _draw() -> void:
-	if view == null or items.is_empty():
+	if view == null:
 		return
 	var scale := view.to_view(Vector2(1, 0)).x - view.to_view(Vector2.ZERO).x
 	if scale <= 0.0:
+		return
+	_draw_forecast(scale)
+	if items.is_empty():
 		return
 	if show_judgement:
 		for it: Dictionary in items:
@@ -68,6 +83,72 @@ func _draw() -> void:
 		if not it["mine"] and not show_judgement:
 			continue
 		_draw_tag(it, font, scale < COMPACT_PX_PER_M)
+
+
+## Ghosts of the coming turn: each creature's path (dashed) and where it
+## ends (a ring; a cross if it faints; its HP change), attack arrows with
+## their hits, where lobs land, and abilities: a ring for a point burst, a
+## link for a targeted one, a double ring on itself.
+func _draw_forecast(scale: float) -> void:
+	if forecast.is_empty():
+		return
+	var font := get_theme_default_font()
+	for l: Dictionary in forecast.get("lobs", []):
+		var at := view.to_view(l["at"])
+		draw_arc(at, maxf(float(l["radius"]) * scale, 3.0), 0.0, TAU, 24, Color(_side(l["mine"]), 0.45), 1.0)
+	for p: Dictionary in forecast.get("paths", []):
+		var pts: PackedVector2Array = p["pts"]
+		if pts.size() < 2:
+			continue
+		var col := Color(_side(p["mine"]), 0.85 if p["mine"] else 0.55)
+		for j in range(1, pts.size()):
+			draw_dashed_line(view.to_view(pts[j - 1]), view.to_view(pts[j]), col, 1.5, 4.0)
+		var end := view.to_view(pts[pts.size() - 1])
+		draw_arc(end, 6.0, 0.0, TAU, 20, col, 1.5)
+		if p["fainted"]:
+			draw_line(end + Vector2(-5, -5), end + Vector2(5, 5), Color("e5534b"), 2.0)
+			draw_line(end + Vector2(-5, 5), end + Vector2(5, -5), Color("e5534b"), 2.0)
+		if int(p["dhp"]) != 0:
+			var t := "%+d" % int(p["dhp"])
+			draw_string_outline(font, end + Vector2(8, -6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, 3, Color(0, 0, 0, 0.8))
+			draw_string(font, end + Vector2(8, -6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE,
+				Color("e5534b") if int(p["dhp"]) < 0 else Color("74d18a"))
+	for a: Dictionary in forecast.get("attacks", []):
+		var from := view.to_view(a["from"])
+		var to := view.to_view(a["to"])
+		var col := Color(_side(a["mine"]), 0.8 if a["mine"] else 0.5)
+		draw_line(from, to, col, 1.5)
+		var dir := (to - from).normalized()
+		if dir != Vector2.ZERO:
+			draw_line(to, to - dir * 8.0 + dir.orthogonal() * 4.0, col, 1.5)
+			draw_line(to, to - dir * 8.0 - dir.orthogonal() * 4.0, col, 1.5)
+		var mid := (from + to) * 0.5
+		draw_string_outline(font, mid + Vector2(4, -4), String(a["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE - 1, 3, Color(0, 0, 0, 0.8))
+		draw_string(font, mid + Vector2(4, -4), String(a["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE - 1, col.lightened(0.3))
+	for u: Dictionary in forecast.get("abilities", []):
+		var col := Color("74d18a") if u["ally"] else Color("fa8c4c")
+		col.a = 0.9 if u["mine"] else 0.55
+		var at := view.to_view(u["at"])
+		match String(u["kind"]):
+			"point":
+				var rad := maxf(float(u["radius"]) * scale, 6.0)
+				draw_circle(at, rad, Color(col, 0.12))
+				draw_arc(at, rad, 0.0, TAU, 40, col, 2.0)
+			"target":
+				var to := view.to_view(u["to"])
+				draw_dashed_line(at, to, col, 2.0, 3.0)
+				draw_arc(to, 9.0, 0.0, TAU, 24, col, 2.0)
+				at = (at + to) * 0.5
+			_:
+				draw_arc(at, 9.0, 0.0, TAU, 24, col, 2.0)
+				draw_arc(at, 12.0, 0.0, TAU, 24, Color(col, col.a * 0.6), 1.0)
+		draw_string_outline(font, at + Vector2(6, 14), String(u["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE - 1, 3, Color(0, 0, 0, 0.8))
+		draw_string(font, at + Vector2(6, 14), String(u["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE - 1, col)
+
+
+## Own side blue, the opponent's orange (ghosts and arrows).
+static func _side(mine: bool) -> Color:
+	return Color("6fb6ff") if mine else Color("ff9a5c")
 
 
 func _draw_bands(it: Dictionary, scale: float) -> void:

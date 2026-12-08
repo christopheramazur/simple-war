@@ -810,6 +810,76 @@ func refresh_intents() -> void:
 				l.add_theme_color_override("font_color", JudgementLayer.OBEY_COLORS.get(String(rd.get("obey", "obeys")), Color.WHITE))
 			items.append(_layer_item(key, p == ArenaMatch.HUMAN, rd))
 	_layer.show_items([] if playing else items)
+	_layer.show_forecast({} if playing or arena.is_over() else forecast_view(arena.forecast(plan, plan_switch, plan_fills)))
+
+
+## The forecast (ArenaMatch.forecast) laid out for the battlefield layer
+## (sw-l1su.66): paths with HP changes, one arrow a shooter and victim with
+## hits of shots, where lobs land, and ability uses with their names.
+func forecast_view(fc: Dictionary) -> Dictionary:
+	if fc.is_empty():
+		return {}
+	var out := {"paths": [], "attacks": [], "lobs": [], "abilities": []}
+	var ends := {}
+	for k: String in fc["paths"]:
+		var pts: PackedVector2Array = fc["paths"][k]
+		ends[k] = pts[pts.size() - 1]
+		var hp: Array = fc["hp"][k]
+		(out["paths"] as Array).append({"pts": pts, "mine": k.begins_with("p%d_" % ArenaMatch.HUMAN),
+			"fainted": k in fc["fainted"], "dhp": int(hp[1]) - int(hp[0])})
+	var pairs := {}
+	for s: Dictionary in fc["shots"]:
+		var from := String(s["from"])
+		if from.is_empty() or not ends.has(from):
+			continue
+		if s["lobbed"]:
+			(out["lobs"] as Array).append({"at": s["to"], "radius": maxf(float(s["aoe"]), 1.0), "mine": from.begins_with("p%d_" % ArenaMatch.HUMAN)})
+		var v := String(s["victim"])
+		var pk := "%s>%s" % [from, v]
+		if not pairs.has(pk):
+			pairs[pk] = {"from": from, "victim": v, "shots": 0, "hits": 0, "to": s["to"]}
+		pairs[pk]["shots"] += 1
+		if not v.is_empty():
+			pairs[pk]["hits"] += 1
+	# Misses fold into the shooter's arrow at its most-hit victim.
+	var by_shooter := {}
+	for pk: String in pairs:
+		var d: Dictionary = pairs[pk]
+		if String(d["victim"]).is_empty():
+			continue
+		var cur: Variant = by_shooter.get(d["from"])
+		if cur == null or int(d["hits"]) > int((cur as Dictionary)["hits"]):
+			by_shooter[d["from"]] = d
+	for pk: String in pairs:
+		var d: Dictionary = pairs[pk]
+		var shots: int = d["shots"]
+		var hits: int = d["hits"]
+		if String(d["victim"]).is_empty():
+			if by_shooter.has(d["from"]):
+				continue
+		var misses := 0
+		if pairs.has("%s>" % d["from"]) and by_shooter.get(d["from"]) == d:
+			misses = int(pairs["%s>" % d["from"]]["shots"])
+		var to: Vector2 = ends.get(d["victim"], d["to"])
+		(out["attacks"] as Array).append({"from": ends[d["from"]], "to": to, "mine": String(d["from"]).begins_with("p%d_" % ArenaMatch.HUMAN),
+			"text": "%d/%d hit" % [hits, shots + misses] if not String(d["victim"]).is_empty() else "%d missed" % shots})
+	for u: Dictionary in fc["abilities"]:
+		var k := String(u["key"])
+		if not ends.has(k):
+			continue
+		var aid := String(u["ability"])
+		var name := String(templates.values_of(aid).get("name", aid)) if templates.has(aid) else aid
+		var mine := k.begins_with("p%d_" % ArenaMatch.HUMAN)
+		var tgt := String(u["target"])
+		if u["point"] != null:
+			(out["abilities"] as Array).append({"kind": "point", "at": u["point"], "radius": u["radius"], "text": name, "mine": mine,
+				"ally": String(u["affects"]) == "allies"})
+		elif not tgt.is_empty() and tgt != k and ends.has(tgt):
+			(out["abilities"] as Array).append({"kind": "target", "at": ends[k], "to": ends[tgt], "text": name, "mine": mine,
+				"ally": tgt.get_slice("_", 0) == k.get_slice("_", 0)})
+		else:
+			(out["abilities"] as Array).append({"kind": "self", "at": ends[k], "text": name, "mine": mine, "ally": true})
+	return out
 
 
 ## A creature's reading as one line: whether it obeys, what it does, the band

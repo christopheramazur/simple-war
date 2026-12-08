@@ -33,6 +33,8 @@ const FALL_BACK := "fall_back"
 const HIGH_GROUND := "high_ground"
 const GUARD := "guard"
 const MOVE := "move"
+## Forecast path samples, every this many ticks (sw-l1su.66).
+const SAMPLE_TICKS := 3
 ## The arena handler's shared energy pool, which abilities spend.
 const ENERGY := "arena_energy"
 ## The AI heals an ally below this share of its HP.
@@ -266,6 +268,115 @@ func play_turn(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = 
 		error = "the match is over"
 		return false
 	var t := turn + 1
+	var entries := _entries(orders, switch, fills)
+	# The run goes on from where it stands (WorkshopRun.play_next): orders in
+	# its read form, metres in fixed point.
+	var read := []
+	for e: Dictionary in entries:
+		read.append(_read_form(e))
+	var errs := run.errors.size()
+	if not run.play_next(read):
+		error = "\n".join(run.errors.slice(errs)) if run.errors.size() > errs else "the battle is over"
+		run.errors.resize(errs)
+		return false
+	commands[str(t)] = entries
+	for r: Dictionary in run.refusals:
+		if int(r.get("turn", 0)) == t:
+			notes.append("%s switch refused: %s" % ["Your" if int(r["player"]) == HUMAN else "The opponent's", r["reason"]])
+	turn = t
+	return true
+
+
+## How the next turn will play if fought now with these orders, switch and
+## fills (sw-l1su.66): the same judged entries play_turn would give, for both
+## sides, run on a scratch copy of the battle, so it is exact. Nothing of the
+## match changes. {"paths": key -> PackedVector2Array (metres: where it
+## stands now, then every SAMPLE_TICKS), "hp": key -> [before, after],
+## "fainted": [keys], "shots": [{"from" (key), "to" (metres: where the shot
+## ended), "victim" (key or ""), "lobbed", "aoe" (m), "tick"}], "abilities":
+## [{"key", "ability", "target" (key or ""), "point" (metres or null),
+## "radius", "affects", "tick"}], "entries": the judged entries} or {}.
+func forecast(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = {}) -> Dictionary:
+	if run == null or is_over():
+		return {}
+	var kept := [readings.duplicate(true), notes.duplicate(), insistence.duplicate(), last_order.duplicate()]
+	var entries := _entries(orders, switch, fills)
+	readings = kept[0]
+	notes = kept[1]
+	insistence = kept[2]
+	last_order = kept[3]
+	var read := []
+	for e: Dictionary in entries:
+		read.append(_read_form(e))
+	var f := run.fork()
+	var st := f.state
+	st.flight_trace = PackedInt64Array()
+	st.trace_shots = true
+	if not f.apply_orders(read):
+		return {}
+	var key_of := {}
+	for k: String in run.sids:
+		key_of[run.sids[k]] = k
+	var out := {"paths": {}, "hp": {}, "fainted": [], "shots": [], "abilities": [], "entries": entries}
+	var before := {}
+	for k: String in run.sids:
+		var row := st.squads.row_of(run.sids[k])
+		if row >= 0 and st.squads.is_active(row):
+			out["paths"][k] = PackedVector2Array([_pos_in(st, k)])
+			before[k] = creature(k)["hp"]
+	var start := st.tick
+	var log_from := st.turn_log.size()
+	var sim := BattleSim.new()
+	var last := [start]
+	sim.tick_hook = func(s: BattleState) -> void:
+		# Once per tick (the hook runs again after the turn resolves).
+		if s.tick != last[0] and (s.tick - start) % SAMPLE_TICKS == 0:
+			last[0] = s.tick
+			for k: String in out["paths"]:
+				var p: PackedVector2Array = out["paths"][k]
+				p.append(_pos_in(s, k))
+				out["paths"][k] = p
+	sim.execute_turn(st)
+	for k: String in out["paths"]:
+		var row := st.squads.row_of(run.sids[k])
+		var hp := 0
+		if row >= 0:
+			for urow in Centroids.units_of(st, row):
+				hp += maxi(Fixed.to_int_round(st.units.hp[urow]), 0)
+		out["hp"][k] = [before[k], hp]
+		if hp <= 0:
+			(out["fainted"] as Array).append(k)
+	var ft := st.flight_trace
+	for o in range(0, ft.size(), BattleState.FLIGHT_STRIDE):
+		var vrow := st.units.row_of(ft[o + 7]) if ft[o + 7] >= 0 else -1
+		var shooter_row := st.units.row_of(ft[o + 2])
+		(out["shots"] as Array).append({"from": key_of.get(st.units.squad[shooter_row], "") if shooter_row >= 0 else "",
+			"to": Vector2(ft[o + 5], ft[o + 6]) / float(Fixed.ONE),
+			"victim": key_of.get(st.units.squad[vrow], "") if vrow >= 0 else "",
+			"lobbed": ft[o + 8] == 1, "aoe": float(ft[o + 9]) / Fixed.ONE, "tick": ft[o + 1] - start})
+	for i in range(log_from, st.turn_log.size()):
+		var e: SimEvent = st.turn_log[i]
+		if e.type != &"ability_used":
+			continue
+		var ai := st.rules.ab_ids.find(String(e.data["ability"]))
+		(out["abilities"] as Array).append({"key": key_of.get(int(e.data["squad"]), ""), "ability": String(e.data["ability"]),
+			"target": key_of.get(int(e.data.get("target", -1)), ""),
+			"point": Vector2(int(e.data["x"]), int(e.data["y"])) / float(Fixed.ONE) if e.data.has("x") else null,
+			"radius": float(st.rules.ab_radius[ai]) / Fixed.ONE if ai >= 0 else 0.0,
+			"affects": st.rules.ab_affects[ai] if ai >= 0 else "all", "tick": e.tick - start})
+	return out
+
+
+## A creature's centre in `st` (metres).
+func _pos_in(st: BattleState, key: String) -> Vector2:
+	var row := st.squads.row_of(run.sids[key])
+	return Vector2(float(st.squads.cx[row]), float(st.squads.cy[row])) / Fixed.ONE if row >= 0 else Vector2.ZERO
+
+
+## The turn's entries for both sides (play_turn and forecast): each human
+## creature's judged order (and its ability use), the fills and the switch,
+## then the AI's. Judging writes the readings, insistence and notes.
+func _entries(orders: Dictionary, switch: Dictionary, fills: Dictionary) -> Array:
 	var entries := []
 	var budget := energy(HUMAN)
 	# Each creature's judgement reads its own last reading (its target), so
@@ -302,22 +413,7 @@ func play_turn(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = 
 	for k: String in readings.keys():
 		if not judged.has(k) and not k.begins_with("p%d_" % AI):
 			readings.erase(k)
-	# The run goes on from where it stands (WorkshopRun.play_next): orders in
-	# its read form, metres in fixed point.
-	var read := []
-	for e: Dictionary in entries:
-		read.append(_read_form(e))
-	var errs := run.errors.size()
-	if not run.play_next(read):
-		error = "\n".join(run.errors.slice(errs)) if run.errors.size() > errs else "the battle is over"
-		run.errors.resize(errs)
-		return false
-	commands[str(t)] = entries
-	for r: Dictionary in run.refusals:
-		if int(r.get("turn", 0)) == t:
-			notes.append("%s switch refused: %s" % ["Your" if int(r["player"]) == HUMAN else "The opponent's", r["reason"]])
-	turn = t
-	return true
+	return entries
 
 
 ## The first frame of turn `t` in the latest run (its playback).

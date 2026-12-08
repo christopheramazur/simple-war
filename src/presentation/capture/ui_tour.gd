@@ -245,6 +245,14 @@ func _arena_tour() -> void:
 	a.fight_turn()
 	await _secs(1.0)
 	await _shot("creature_arena_turn_playing")
+	# Mid-match planning: the forecast ghosts, arrows and abilities (sw-l1su.66).
+	a.finish_playback()
+	a.fight_turn()
+	a.finish_playback()
+	a.set_show_judgement(true)
+	await _wait(10)
+	await _shot("creature_arena_forecast")
+	a.set_show_judgement(false)
 	var guard := 0
 	while not a.arena.is_over() and guard < 35:
 		a.finish_playback()

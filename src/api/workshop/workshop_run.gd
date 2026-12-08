@@ -257,6 +257,26 @@ func _turn_with(t: int, list: Array, label: String) -> bool:
 	return true
 
 
+## A scratch copy of this run's battle as it stands (sw-l1su.66): it shares
+## the scenario, rules and keys, and owns a clone of the state, so orders and
+## turns applied to it never touch this run. For forecasts.
+func fork() -> WorkshopRun:
+	var f := WorkshopRun.new()
+	f.scenario = scenario
+	f.variant = variant
+	f.rules = rules
+	f.state = state.clone()
+	f.sids = sids
+	f.unit_key = unit_key
+	return f
+
+
+## Applies `list` (orders and handler commands, read form) to this run's
+## state without playing it; false when an order is refused (errors).
+func apply_orders(list: Array) -> bool:
+	return _orders("forecast", list)
+
+
 ## A run that is placed and recording but has played no turn yet: a played
 ## match (ArenaMatch) adds turns one at a time with play_next, the same as
 ## one execute of every turn's commands would play them.
