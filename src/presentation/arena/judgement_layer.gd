@@ -40,6 +40,11 @@ var show_judgement: bool = false
 ## "lobs": [{"at", "radius", "mine"}], "abilities": [{"kind" (point /
 ## target / self), "at", "to", "radius", "text", "mine", "ally"}]}.
 var forecast: Dictionary = {}
+## Deploy arcs while placing (sw-l1su.68): {"centre", "radius", "field",
+## "mine", "active", "text"} in metres; and chosen landing points
+## {"at", "text"}.
+var arcs: Array = []
+var landings: Array = []
 
 
 func _init() -> void:
@@ -60,6 +65,12 @@ func show_forecast(fc: Dictionary) -> void:
 	queue_redraw()
 
 
+func show_arcs(list: Array, marks: Array) -> void:
+	arcs = list
+	landings = marks
+	queue_redraw()
+
+
 func set_show_judgement(on: bool) -> void:
 	show_judgement = on
 	queue_redraw()
@@ -71,6 +82,7 @@ func _draw() -> void:
 	var scale := view.to_view(Vector2(1, 0)).x - view.to_view(Vector2.ZERO).x
 	if scale <= 0.0:
 		return
+	_draw_arcs(scale)
 	_draw_forecast(scale)
 	if items.is_empty():
 		return
@@ -144,6 +156,44 @@ func _draw_forecast(scale: float) -> void:
 				draw_arc(at, 12.0, 0.0, TAU, 24, Color(col, col.a * 0.6), 1.0)
 		draw_string_outline(font, at + Vector2(6, 14), String(u["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE - 1, 3, Color(0, 0, 0, 0.8))
 		draw_string(font, at + Vector2(6, 14), String(u["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE - 1, col)
+
+
+## Each deploy arc: a half-disc from the middle of the side's edge, cut to
+## the field; yours brighter, and brighter still while you place. Chosen
+## landing points get a small pin.
+func _draw_arcs(scale: float) -> void:
+	var font := get_theme_default_font()
+	for a: Dictionary in arcs:
+		var c: Vector2 = a["centre"]
+		var field: Vector2 = a["field"]
+		var rad := float(a["radius"])
+		var dir := 1.0 if c.x < field.x * 0.5 else -1.0
+		var pts := PackedVector2Array()
+		for i in 33:
+			var t := -PI * 0.5 + PI * float(i) / 32.0
+			var m := c + Vector2(dir * rad * cos(t), rad * sin(t))
+			pts.append(view.to_view(Vector2(clampf(m.x, 0.0, field.x), clampf(m.y, 0.0, field.y))))
+		var col := _side(a["mine"])
+		var fill := Color(col, (0.16 if a["active"] else 0.08) if a["mine"] else 0.04)
+		var at := view.to_view(c)
+		for i in range(1, pts.size()):
+			# A fan from the edge midpoint: the cut half-disc is convex.
+			if absf((pts[i - 1] - at).cross(pts[i] - at)) > 0.5:
+				draw_colored_polygon(PackedVector2Array([at, pts[i - 1], pts[i]]), fill)
+		draw_polyline(pts, Color(col, (0.9 if a["active"] else 0.6) if a["mine"] else 0.3), 2.0 if a["active"] else 1.0)
+		var text := String(a.get("text", ""))
+		if not text.is_empty():
+			var p := view.to_view(c + Vector2(dir * minf(rad * 0.5, field.x * 0.5), 0.0)) + Vector2(-60, -8)
+			draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, 3, Color(0, 0, 0, 0.8))
+			draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, col.lightened(0.3))
+	for l: Dictionary in landings:
+		var at := view.to_view(l["at"])
+		var col := _side(true)
+		draw_line(at, at + Vector2(0, -14), col, 2.0)
+		draw_circle(at + Vector2(0, -14), 4.0, col)
+		draw_arc(at, maxf(scale, 4.0), 0.0, TAU, 20, col, 1.5)
+		draw_string_outline(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE - 1, 3, Color(0, 0, 0, 0.8))
+		draw_string(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE - 1, col.lightened(0.3))
 
 
 ## Own side blue, the opponent's orange (ghosts and arrows).

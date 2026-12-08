@@ -87,6 +87,12 @@ var _layer: JudgementLayer
 var _judge_toggle: CheckButton
 ## Draw how the stats fuzz each intent (optimal vs judged bands) on the field.
 var show_judgement: bool = false
+## Placing a creature in your deploy arc (sw-l1su.68): "" (not placing),
+## "lead:<key>" (a first creature, before turn 1), "switch" (where the
+## switch-in lands) or "fill:<slot>" (who fills a slot a faint emptied).
+## Chosen points: the lead's in ArenaMatch.deploy, the switch's as
+## plan_switch["at"], a fill's as plan_fills["at_<slot>"].
+var placing: String = ""
 
 
 func _ready() -> void:
@@ -621,10 +627,12 @@ func start_battle() -> bool:
 	plan = {}
 	plan_switch = {}
 	plan_fills = {}
+	placing = ""
 	_rec = {}
 	_view.terrain_colors = ContextView.feature_colors(templates)
 	_view.show_battle(BattleSession.observe_state(arena.state(), 0), {"terrain": arena.run.rules})
-	_notes.text = "Your lineup (west) against the AI's (east). Give orders, then Fight turn."
+	_notes.text = ("Your lineup (west) against the AI's (east). Place your first creatures inside your blue deploy arc "
+		+ "if you like, give orders, then Fight turn.")
 	_refresh_battle()
 	return true
 
@@ -693,6 +701,7 @@ func _build_battle() -> Control:
 	_layer.view = _view
 	_view.add_child(_layer)
 	_view.draw.connect(_layer.queue_redraw)
+	_view.gui_input.connect(_on_view_input)
 	var right := VBoxContainer.new()
 	right.custom_minimum_size = Vector2(230, 0)
 	body.add_child(right)
@@ -700,9 +709,16 @@ func _build_battle() -> Control:
 	_theirs_box = VBoxContainer.new()
 	_theirs_box.name = "Theirs"
 	right.add_child(_theirs_box)
+	# The turn's notes can run long (every creature's balks and wilful acts):
+	# they scroll instead of growing the body past the window.
+	var notes_scroll := ScrollContainer.new()
+	notes_scroll.name = "NotesScroll"
+	notes_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	notes_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right.add_child(notes_scroll)
 	_notes = UiTheme.label("", "SmallDimLabel", true)
 	_notes.custom_minimum_size = Vector2(220, 0)
-	right.add_child(_notes)
+	notes_scroll.add_child(_notes)
 	return framed
 
 
@@ -811,6 +827,81 @@ func refresh_intents() -> void:
 			items.append(_layer_item(key, p == ArenaMatch.HUMAN, rd))
 	_layer.show_items([] if playing else items)
 	_layer.show_forecast({} if playing or arena.is_over() else forecast_view(arena.forecast(plan, plan_switch, plan_fills)))
+	_show_arcs()
+
+
+## The deploy arcs (sw-l1su.68) while there is something to place: before
+## the first turn, with a switch or a fill planned, or while placing.
+## The opponent's arc shows faintly; chosen landing points get a pin.
+func _show_arcs() -> void:
+	var arcs := []
+	var marks := []
+	if not playing and not arena.is_over() and (arena.turn == 0 or not plan_switch.is_empty()
+			or not arena.forced_slots(ArenaMatch.HUMAN).is_empty() or not placing.is_empty()):
+		for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
+			var a := arena.deploy_arc(p)
+			if float(a["radius"]) <= 0.0:
+				continue
+			a["mine"] = p == ArenaMatch.HUMAN
+			a["active"] = a["mine"] and not placing.is_empty()
+			a["text"] = ("Deploy reach %d m · command %d" % [roundi(float(a["radius"])),
+				int((arena.handlers[p] as Dictionary).get("command", 3))]) if a["mine"] else ""
+			arcs.append(a)
+		if plan_switch.has("at"):
+			marks.append({"at": plan_switch["at"], "text": "%s lands" % _name(arena.creature(plan_switch["in"])["creature"])})
+		for slot: int in arena.forced_slots(ArenaMatch.HUMAN):
+			if plan_fills.has("at_%d" % slot) and plan_fills.has(slot):
+				marks.append({"at": plan_fills["at_%d" % slot], "text": "%s lands" % _name(arena.creature(plan_fills[slot])["creature"])})
+	_layer.show_arcs(arcs, marks)
+
+
+## Starts placing `what` (see `placing`): the next click inside your arc on
+## the battlefield sets its point; a right-click cancels.
+func start_placing(what: String) -> void:
+	placing = what
+	_notes.text = "Click inside your blue deploy arc to place it. Right-click to cancel."
+	_show_arcs()
+
+
+func cancel_placing() -> void:
+	placing = ""
+	_notes.text = ""
+	_show_arcs()
+
+
+## Places what is being placed at `m` (battlefield metres). False, and
+## placing goes on, when the point is outside your arc.
+func place_at(m: Vector2) -> bool:
+	if arena == null or placing.is_empty() or not arena.in_deploy_arc(ArenaMatch.HUMAN, m):
+		return false
+	var at := Vector2(roundi(m.x), roundi(m.y))
+	if placing.begins_with("lead:"):
+		if not arena.set_deploy(placing.substr(5), at):
+			return false
+		_view.show_battle(BattleSession.observe_state(arena.state(), 0), {"terrain": arena.run.rules})
+	elif placing == "switch":
+		if plan_switch.is_empty():
+			return false
+		plan_switch["at"] = at
+	elif placing.begins_with("fill:"):
+		plan_fills["at_%d" % int(placing.substr(5))] = at
+	placing = ""
+	_notes.text = ""
+	_refresh_battle()
+	return true
+
+
+func _on_view_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if placing.is_empty() or mb == null or not mb.pressed:
+		return
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		if not place_at(_view.to_battle(mb.position)):
+			_notes.text = "That point is outside your deploy arc. Click inside the blue half-circle, or right-click to cancel."
+		_view.accept_event()
+	elif mb.button_index == MOUSE_BUTTON_RIGHT:
+		cancel_placing()
+		_view.accept_event()
 
 
 ## The forecast (ArenaMatch.forecast) laid out for the battlefield layer
@@ -995,6 +1086,18 @@ func _fill_plan() -> void:
 		if i > 0:
 			order_everyone(all_opts[i]))
 	_plan_box.add_child(all)
+	if arena.turn == 0:
+		# Before the first turn: place each first creature in the deploy arc.
+		var leads := HFlowContainer.new()
+		leads.name = "Leads"
+		for c: Dictionary in field:
+			var key := String(c["key"])
+			var b := _small_button("Place %s" % _name(c["creature"]),
+				"Choose where %s starts: click inside your blue deploy arc" % _name(c["creature"]),
+				func() -> void: start_placing("lead:" + key))
+			b.name = "Place_" + key
+			leads.add_child(b)
+		_plan_box.add_child(leads)
 	for c: Dictionary in field:
 		_plan_box.add_child(_order_pick(c, foes, field))
 		var ab := _ability_pick(c, foes, field)
@@ -1024,7 +1127,14 @@ func _fill_plan() -> void:
 		fill.item_selected.connect(func(i: int) -> void:
 			plan_fills[s_slot] = keys[i]
 			_fill_plan())
-		_plan_box.add_child(fill)
+		fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var fill_row := HBoxContainer.new()
+		fill_row.add_child(fill)
+		var fill_place := _small_button("Place", "Choose where it lands: click inside your blue deploy arc",
+			func() -> void: start_placing("fill:%d" % s_slot))
+		fill_place.name = "PlaceFill%d" % slot
+		fill_row.add_child(fill_place)
+		_plan_box.add_child(fill_row)
 	var sw := _picker()
 	sw.name = "Switch"
 	sw.tooltip_text = "At most one switch a turn: recall a creature to its orb and send one from the bench"
@@ -1037,11 +1147,22 @@ func _fill_plan() -> void:
 			sw.add_item("Switch %s for %s" % [_name(f["creature"]), _name(b["creature"])])
 			sw_opts.append({"slot": int(f["slot"]), "in": String(b["key"])})
 	for i in sw_opts.size():
-		if sw_opts[i] == plan_switch:
+		if not plan_switch.is_empty() and sw_opts[i].get("slot") == plan_switch.get("slot") and sw_opts[i].get("in") == plan_switch.get("in"):
 			sw.select(i)
 	sw.disabled = sw_opts.size() == 1
-	sw.item_selected.connect(func(i: int) -> void: plan_switch = sw_opts[i])
-	_plan_box.add_child(sw)
+	sw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sw_row := HBoxContainer.new()
+	sw_row.add_child(sw)
+	var sw_place := _small_button("Place", "Choose where the switch-in lands: click inside your blue deploy arc",
+		func() -> void: start_placing("switch"))
+	sw_place.name = "PlaceSwitch"
+	sw_place.disabled = plan_switch.is_empty()
+	sw_row.add_child(sw_place)
+	sw.item_selected.connect(func(i: int) -> void:
+		plan_switch = (sw_opts[i] as Dictionary).duplicate()
+		sw_place.disabled = plan_switch.is_empty()
+		refresh_intents())
+	_plan_box.add_child(sw_row)
 
 
 ## Gives every creature on the field order `o`, keeping its ability choice.

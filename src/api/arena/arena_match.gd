@@ -66,6 +66,13 @@ var turn_limit: int = 20
 var turn: int = 0
 ## Commands so far, as a workshop script: "<turn>" -> [orders and handler commands].
 var commands: Dictionary = {}
+## Each handler's stats (sw-l1su.68; to be fleshed out): player ->
+## {"command": 1-5}. Command sets the deploy arc's reach.
+var handlers: Dictionary = {HUMAN: {"command": 3}, AI: {"command": 3}}
+## Where the first creatures land, chosen before turn 1 (sw-l1su.68):
+## squad key -> Vector2 metres inside the side's deploy arc. Absent: the
+## format's stand.
+var deploy: Dictionary = {}
 ## The latest run (turn 0: placed, not played).
 var run: WorkshopRun
 ## What went wrong ("" when fine).
@@ -179,10 +186,14 @@ func scenario() -> Dictionary:
 			var s := {"key": keys[p][i], "player": p, "squad": team[i], "facing": 0 if p == HUMAN else 180}
 			if i < active:
 				# On its format stand; the AI's is the stand's half-turn
-				# (ArenaPreview.stand), as a switch-in lands.
+				# (ArenaPreview.stand), as a switch-in lands. A point chosen in
+				# the deploy arc overrides it (sw-l1su.68).
 				var x := int(stands[i]["x"]) if i < stands.size() else 4
 				var y := int(stands[i]["y"]) if i < stands.size() else 2 + 4 * i
 				s["at"] = [x, y] if p == HUMAN else [w - 1 - x, h - 1 - y]
+				if deploy.has(keys[p][i]):
+					var at: Vector2 = deploy[keys[p][i]]
+					s["at"] = [roundi(at.x), roundi(at.y)]
 				s["slot"] = i + 1
 			else:
 				s["at"] = [1 if p == HUMAN else w - 2, 2 + 3 * bench_i]
@@ -190,9 +201,41 @@ func scenario() -> Dictionary:
 				bench_i += 1
 			squads.append(s)
 	var sc := commands.duplicate(true)
+	var hs := {}
+	for p: int in handlers:
+		hs[str(p)] = (handlers[p] as Dictionary).duplicate()
 	return {"id": "arena_match", "component": "arena", "doc": "A played Creature Arena match.", "status": "explore",
 		"package": PACKAGE, "map": SCENARIO_OF[format_id], "seed": seed_value, "turns": maxi(turn_limit, 1),
-		"squads": squads, "script": sc, "probes": []}
+		"squads": squads, "script": sc, "probes": [], "handlers": hs}
+
+
+## `player`'s deploy arc: {"centre": Vector2, "radius": float, "field":
+## Vector2 (the field's size)} in metres (radius 0: no arc).
+func deploy_arc(player: int) -> Dictionary:
+	if run == null:
+		return {"centre": Vector2.ZERO, "radius": 0.0, "field": Vector2.ZERO}
+	var c := BattleSwitch.arc_centre(run.state, player)
+	return {"centre": Vector2(c[0], c[1]) / float(Fixed.ONE),
+		"radius": float(BattleSwitch.arc_radius(run.state, player)) / Fixed.ONE if run.rules.deploy_arc_m > 0 else 0.0,
+		"field": Vector2(run.rules.width, run.rules.height)}
+
+
+## Whether `at` (metres) is inside `player`'s deploy arc.
+func in_deploy_arc(player: int, at: Vector2) -> bool:
+	return run != null and BattleSwitch.in_arc(run.state, player, roundi(at.x) * Fixed.ONE, roundi(at.y) * Fixed.ONE)
+
+
+## Places a first creature (on the field, before turn 1) at `at` in its
+## side's deploy arc: the match restarts from the new start. False when the
+## turn has begun, it is not a starter, or the point is outside the arc.
+func set_deploy(key: String, at: Vector2) -> bool:
+	if run == null or turn > 0 or not creature(key)["on_field"]:
+		return false
+	var p := HUMAN if key.begins_with("p%d_" % HUMAN) else AI
+	if not in_deploy_arc(p, at):
+		return false
+	deploy[key] = Vector2(roundi(at.x), roundi(at.y))
+	return start()
 
 
 func state() -> BattleState:
@@ -367,6 +410,15 @@ func forecast(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = {
 	return out
 
 
+## A switch entry `e` with its landing point `at` (Vector2 metres, inside
+## the deploy arc; null or outside: the slot's stand).
+func _landing(e: Dictionary, at: Variant) -> Dictionary:
+	if at is Vector2 and in_deploy_arc(int(e["handler"]), at):
+		e["x"] = roundi((at as Vector2).x)
+		e["y"] = roundi((at as Vector2).y)
+	return e
+
+
 ## A creature's centre in `st` (metres).
 func _pos_in(st: BattleState, key: String) -> Vector2:
 	var row := st.squads.row_of(run.sids[key])
@@ -406,9 +458,10 @@ func _entries(orders: Dictionary, switch: Dictionary, fills: Dictionary) -> Arra
 			into = _first_bench(HUMAN, sent)
 		if not into.is_empty():
 			sent[into] = true
-			entries.append({"handler": HUMAN, "type": "switch", "slot": slot, "in": into})
+			entries.append(_landing({"handler": HUMAN, "type": "switch", "slot": slot, "in": into}, fills.get("at_%d" % slot)))
 	if not switch.is_empty() and not sent.has(String(switch["in"])):
-		entries.append({"handler": HUMAN, "type": "switch", "slot": int(switch["slot"]), "in": String(switch["in"])})
+		entries.append(_landing({"handler": HUMAN, "type": "switch", "slot": int(switch["slot"]), "in": String(switch["in"])},
+			switch.get("at")))
 	entries.append_array(_ai_commands())
 	for k: String in readings.keys():
 		if not judged.has(k) and not k.begins_with("p%d_" % AI):

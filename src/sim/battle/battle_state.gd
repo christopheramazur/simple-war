@@ -72,6 +72,9 @@ var order_keep: Dictionary = {}
 ## tick (unit ID -> [x, y] fixed), for leading moving targets. All empty
 ## under the accumulator, so those battles save and hash as before.
 var shots: PackedInt64Array = PackedInt64Array()
+## Each handler's deploy arc radius (player -> fixed metres; sw-l1su.68),
+## from its command grade (BattleSwitch.set_command). Empty: the format's.
+var deploy_arc: Dictionary = {}
 var aim_n: Dictionary = {}
 var prev_pos: Dictionary = {}
 ## Runtime terrain overlay (sw-l1su.5, arena 05 R1.2-R1.5): cell index ->
@@ -329,6 +332,8 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		snap["battle"]["pool_store"] = pool_store.duplicate(true)
 	if not order_keep.is_empty():
 		snap["battle"]["order_keep"] = order_keep.duplicate(true)
+	if not deploy_arc.is_empty():
+		snap["battle"]["deploy_arc"] = deploy_arc.duplicate()
 	if not shots.is_empty() or not aim_n.is_empty() or not prev_pos.is_empty():
 		snap["battle"]["projectiles"] = {"shots": shots.duplicate(), "aim_n": aim_n.duplicate(), "prev": prev_pos.duplicate(true)}
 	if terrain_epoch > 0:
@@ -355,6 +360,7 @@ func _restore_extra(snap: Dictionary) -> void:
 	reveals = (b.get("reveals", []) as Array).duplicate(true)
 	pool_store = (b.get("pool_store", {}) as Dictionary).duplicate(true)
 	order_keep = (b.get("order_keep", {}) as Dictionary).duplicate(true)
+	deploy_arc = (b.get("deploy_arc", {}) as Dictionary).duplicate()
 	var pj: Dictionary = b.get("projectiles", {})
 	shots = (pj.get("shots", PackedInt64Array()) as PackedInt64Array).duplicate()
 	aim_n = (pj.get("aim_n", {}) as Dictionary).duplicate()
@@ -418,6 +424,11 @@ func state_hash() -> PackedByteArray:
 		okeys.sort()
 		for k: int in okeys:
 			text += "OK%d=%d,%d;" % [k, order_keep[k][0], order_keep[k][1]]
+	if not deploy_arc.is_empty():
+		var dkeys: Array = deploy_arc.keys()
+		dkeys.sort()
+		for k: int in dkeys:
+			text += "DA%d=%d;" % [k, deploy_arc[k]]
 	if not shots.is_empty() or not aim_n.is_empty() or not prev_pos.is_empty():
 		if not shots.is_empty():
 			h.update(shots.to_byte_array())

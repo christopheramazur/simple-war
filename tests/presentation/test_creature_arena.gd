@@ -190,3 +190,33 @@ func test_a_child_inherits_the_sprite_unless_its_weapon_has_no_art() -> void:
 	assert_true(art.has_sprite("kid"), "its own icon shows at mid zoom; the body near (sw-iqil)")
 	assert_false(art.has_sprite("mortar_kid"), "no art for its weapon: no rifle in its hands")
 	assert_true(art.has_sprite("scout_kid"), "its weapon has art")
+
+
+## Deploy arcs (sw-l1su.68): before the first turn both arcs show, a lead is
+## placed by clicking inside yours, and a switch-in's landing point is kept.
+func test_leads_and_switch_ins_are_placed_in_the_deploy_arc() -> void:
+	var a := _arena()
+	a.set_format("format_1v1")
+	a.recruit("glintwing")
+	a.recruit("sparkhound")
+	assert_true(a.start_battle())
+	assert_eq(a._layer.arcs.size(), 2, "both arcs before the first turn")
+	var key := String(a.arena.lineup(ArenaMatch.HUMAN)[0]["key"])
+	a.start_placing("lead:" + key)
+	assert_true(a._layer.arcs[0]["active"], "yours brightens while placing")
+	assert_false(a.place_at(Vector2(70, 34)), "outside the arc")
+	assert_eq(a.placing, "lead:" + key, "still placing")
+	assert_true(a.place_at(Vector2(9, 20)))
+	assert_eq(a.arena.deploy[key], Vector2(9, 20))
+	assert_eq(a.placing, "")
+	a.fight_turn()
+	a.finish_playback()
+	assert_true(a._layer.arcs.is_empty(), "no arcs with nothing to place")
+	var bench := String(a.arena.lineup(ArenaMatch.HUMAN)[1]["key"])
+	a.plan_switch = {"slot": 1, "in": bench}
+	a.refresh_intents()
+	assert_eq(a._layer.arcs.size(), 2, "a planned switch shows the arcs")
+	a.start_placing("switch")
+	assert_true(a.place_at(Vector2(8, 40)))
+	assert_eq(a.plan_switch["at"], Vector2(8, 40))
+	assert_eq(a._layer.landings.size(), 1, "its landing pin")

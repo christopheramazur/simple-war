@@ -23,6 +23,7 @@ extends RefCounted
 ## It recalls nothing, so it has no recall lock or landing check, and it does
 ## not count against the per-turn limit.
 
+const ERR_OUTSIDE_ARC := "the landing point is outside the deploy arc"
 const ERR_NOT_ALLOWED := "switching is not allowed in this format"
 const ERR_SECOND := "a second switch in one turn is refused"
 const ERR_BAD_TYPES := "switch needs an integer slot and an integer squad id"
@@ -43,6 +44,11 @@ static func refusal(state: BattleState, player: int, c: Dictionary, switches: in
 	var sq := state.squads
 	if r.switch_per_turn < 1:
 		return ERR_NOT_ALLOWED
+	if c.has("x") or c.has("y"):
+		if typeof(c.get("x")) != TYPE_INT or typeof(c.get("y")) != TYPE_INT:
+			return ERR_BAD_TYPES
+		if not in_arc(state, player, int(c["x"]), int(c["y"])):
+			return ERR_OUTSIDE_ARC
 	var slot: Variant = c.get("slot", null)
 	var into: Variant = c.get("in", null)
 	if typeof(slot) != TYPE_INT or typeof(into) != TYPE_INT:
@@ -76,6 +82,41 @@ static func refusal(state: BattleState, player: int, c: Dictionary, switches: in
 	return ""
 
 
+## The centre of `player`'s deploy arc (fixed [x, y]): the midpoint of its
+## own edge (the west edge for the first side, the east for the other).
+static func arc_centre(state: BattleState, player: int) -> PackedInt64Array:
+	var r := state.rules
+	var x := 0 if ArenaPreview._side_index(r, player) == 0 else Fixed.from_int(r.width)
+	return PackedInt64Array([x, Fixed.from_int(r.height) / 2])
+
+
+## `player`'s deploy arc radius (fixed metres): its own (set_command), else the
+## format's at command grade 3. 0 when the format has no arc.
+static func arc_radius(state: BattleState, player: int) -> int:
+	if state.deploy_arc.has(player):
+		return int(state.deploy_arc[player])
+	return state.rules.deploy_arc_m + 2 * state.rules.deploy_arc_per_m
+
+
+## Sets `player`'s deploy arc from its handler's command grade (1-5).
+static func set_command(state: BattleState, player: int, command: int) -> void:
+	if state.rules.deploy_arc_m <= 0:
+		return
+	state.deploy_arc[player] = state.rules.deploy_arc_m + (clampi(command, 1, 5) - 1) * state.rules.deploy_arc_per_m
+
+
+## Whether (x, y) (fixed) is inside `player`'s deploy arc (always true with
+## no arc) and on the field.
+static func in_arc(state: BattleState, player: int, x: int, y: int) -> bool:
+	var r := state.rules
+	if x < 0 or y < 0 or x >= Fixed.from_int(r.width) or y >= Fixed.from_int(r.height):
+		return false
+	if r.deploy_arc_m <= 0:
+		return true
+	var c := arc_centre(state, player)
+	return Fixed.distance(c[0], c[1], x, y) <= arc_radius(state, player)
+
+
 ## Executes an accepted switch at Reveal: the slot's creature is recalled to
 ## the bench (keeping its HP and pools, its readying lost), the benched one
 ## takes the slot and lands. Both creatures' orders are held, and the
@@ -101,6 +142,13 @@ static func execute(state: BattleState, player: int, c: Dictionary) -> void:
 		sq.set_value(out_id, &"reaction", -1)
 		sq.set_value(out_id, &"reaction_trigger", -1)
 	_hold(state, in_row)
+	# It lands at the chosen point in the deploy arc, else on its slot's stand
+	# (sw-l1su.68).
+	if not r.stands.is_empty():
+		var mirror := ArenaPreview._side_index(r, player) > 0
+		var at := PackedInt64Array([int(c["x"]), int(c["y"])]) if c.has("x") else ArenaPreview.stand(r, mini(slot, r.stands.size()), mirror)
+		BattleDeploy.place(state, in_id, at[0], at[1], ArenaPreview._side_facing(r, player),
+			PackedInt64Array([0, 0, Fixed.from_int(r.width), Fixed.from_int(r.height)]))
 	sq.set_value(in_id, &"slot", slot)
 	sq.set_value(in_id, &"bonus_tick", t + r.switch_deploy_ticks)
 	sq.set_value(in_id, &"act_tick", t + r.switch_deploy_ticks + r.switch_landing_ticks)

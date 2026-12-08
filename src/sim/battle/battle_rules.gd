@@ -42,6 +42,11 @@ var format_active: int = 0
 var preview_pick: bool = false
 var preview_ms: int = 60000
 var stands: Array[PackedInt64Array] = []
+## The deploy arc (sw-l1su.68): a side's creatures land inside a half-disc
+## from the midpoint of its own edge, radius deploy_arc_m plus
+## deploy_arc_per_m for each command grade above 1 (fixed metres; 0: no arc).
+var deploy_arc_m: int = 0
+var deploy_arc_per_m: int = 0
 ## Team sheets (01 §3.2): player -> PackedStringArray of creature IDs, in
 ## roster order. Empty for a battle without teams (no preview).
 var teams: Dictionary = {}
@@ -735,6 +740,9 @@ func _compile_format(t: TemplateTable, sc: Dictionary) -> void:
 	switch_landing_pct = int(sw.get("landing_damage_pct", 100))
 	forced_ms = int(sw.get("forced_timer_s", 30)) * 1000
 	var fv := t.values_of(fid)
+	var arc: Dictionary = fv.get("deploy_arc", {})
+	deploy_arc_m = DataSchema.to_fixed(arc.get("radius_m", 0))
+	deploy_arc_per_m = DataSchema.to_fixed(arc.get("per_command_m", 0))
 	format_brought = int(fv.get("brought", 0))
 	format_roster = int(fv.get("roster", 0))
 	format_active = int(fv.get("active", 0))

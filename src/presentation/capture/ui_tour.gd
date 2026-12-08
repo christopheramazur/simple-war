@@ -230,6 +230,13 @@ func _arena_tour() -> void:
 	await _wait(10)
 	await _shot("creature_arena_recruit")
 	a.start_battle()
+	# Placing a first creature in the deploy arc (sw-l1su.68).
+	a.start_placing("lead:p1_0")
+	a.place_at(Vector2(12, 22))
+	a.start_placing("lead:p1_1")
+	await _wait(10)
+	await _shot("creature_arena_deploy")
+	a.cancel_placing()
 	# The planning panel with an order for everyone and an ability chosen (sw-l1su.56).
 	a.order_everyone({"type": ArenaMatch.ADVANCE})
 	a.plan["p1_0"]["ability"] = {"target": "p2_0"}

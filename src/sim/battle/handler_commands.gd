@@ -5,7 +5,8 @@ extends RefCounted
 ##
 ## Command dict:
 ##   {"type": "forfeit"}
-##   {"type": "switch", "slot": field slot (1 and up), "in": bench squad id}
+##   {"type": "switch", "slot": field slot (1 and up), "in": bench squad id,
+##    "x", "y": optional landing point (fixed), inside the deploy arc}
 ##
 ## Rules checked here: `forfeit` is not counted against the switch limit and
 ## is refused twice; a forfeit needs a two-sided battle. A switch is checked by

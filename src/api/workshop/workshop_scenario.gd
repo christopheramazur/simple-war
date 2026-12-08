@@ -41,6 +41,8 @@ const PATCH_STATS: Array[String] = ["hp", "ammo", "stamina", "instinct", "morale
 const ORDER_KEYS: Array[String] = ["squad", "type", "x", "y", "target", "run", "keep", "abilities", "unchecked"]
 const VARIANT_KEYS: Array[String] = ["script", "patch", "place", "doc"]
 
+## Handlers (sw-l1su.68): player -> {"command": 1-5}.
+var handlers: Dictionary = {}
 var path: String = ""
 var id: String = ""
 var component: String = ""
@@ -196,7 +198,7 @@ func _read(d: Variant) -> void:
 		_err("(root)", "must be an object")
 		return
 	var known := ["id", "component", "doc", "status", "package", "map", "open", "seed", "turns",
-		"probe_stride", "squads", "script", "variants", "probes", "compare"]
+		"probe_stride", "squads", "script", "variants", "probes", "compare", "handlers"]
 	for k: String in d:
 		if not k in known:
 			_err(k, "unknown field (known: %s)" % ", ".join(known))
@@ -208,6 +210,17 @@ func _read(d: Variant) -> void:
 	status = _str(d, "status", "gate", false)
 	if not status in STATUSES:
 		_err("status", "'%s' is not one of %s" % [status, ", ".join(STATUSES)])
+	# Handlers (sw-l1su.68): player -> {"command": 1-5}, the deploy arc's size.
+	var hd: Variant = d.get("handlers", {})
+	if typeof(hd) != TYPE_DICTIONARY:
+		_err("handlers", "must be an object: player -> {command}")
+	else:
+		for k: Variant in hd:
+			var hv: Variant = hd[k]
+			if not str(k).is_valid_int() or typeof(hv) != TYPE_DICTIONARY or not _is_whole((hv as Dictionary).get("command", 3)):
+				_err("handlers.%s" % str(k), "must be a player number -> {\"command\": 1-5}")
+				continue
+			handlers[int(str(k))] = {"command": clampi(int((hv as Dictionary).get("command", 3)), 1, 5)}
 	package = _str(d, "package", "rules-fixture", false)
 	if not PACKAGES.has(package):
 		_err("package", "'%s' is not one of %s" % [package, ", ".join(PACKAGES.keys())])
@@ -481,8 +494,8 @@ func _read_order(o: Variant, f: String, keys: Dictionary) -> Variant:
 ## Checked and executed after the turn's orders, as the battle's Reveal does.
 func _read_handler(o: Dictionary, f: String, keys: Dictionary) -> Variant:
 	for k: String in o:
-		if not k in ["handler", "type", "slot", "in"]:
-			_err("%s.%s" % [f, k], "unknown field (handler: handler, type, slot, in)")
+		if not k in ["handler", "type", "slot", "in", "x", "y"]:
+			_err("%s.%s" % [f, k], "unknown field (handler: handler, type, slot, in, x, y)")
 			return null
 	if not _is_whole(o["handler"]) or int(o["handler"]) < 1:
 		_err(f + ".handler", "must be a player number (1, 2, ...)")
@@ -496,7 +509,14 @@ func _read_handler(o: Dictionary, f: String, keys: Dictionary) -> Variant:
 	if typeof(o.get("in")) != TYPE_STRING or not keys.has(o["in"]):
 		_err(f + ".in", "must be a squad key from squads")
 		return null
-	return {"handler": int(o["handler"]), "type": "switch", "slot": int(o["slot"]), "in": o["in"]}
+	var out := {"handler": int(o["handler"]), "type": "switch", "slot": int(o["slot"]), "in": o["in"]}
+	if o.has("x") or o.has("y"):
+		if not _is_num(o.get("x")) or not _is_num(o.get("y")):
+			_err(f + ".x", "a landing point needs x and y in metres")
+			return null
+		out["x"] = to_fixed(o["x"])
+		out["y"] = to_fixed(o["y"])
+	return out
 
 
 func _read_variants(v: Variant, keys: Dictionary) -> void:

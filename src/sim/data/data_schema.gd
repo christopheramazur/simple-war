@@ -312,6 +312,10 @@ const OBJECTS: Dictionary = {
 		"z": {"type": "int", "stat": false},
 	},
 	## One start point of one side's slot (1 = lead), on the format's map.
+	"format_deploy_arc": {
+		"radius_m": {"type": "fixed", "required": true, "min": 0},
+		"per_command_m": {"type": "fixed", "min": 0},
+	},
 	"format_stand": {
 		"slot": {"type": "int", "required": true, "min": 1},
 		"x": {"type": "int", "required": true, "min": 0},
@@ -990,6 +994,10 @@ const KINDS: Dictionary = {
 		"map": {"type": "ref:battle_map", "required": true},
 		"ticks_per_turn": {"type": "int", "required": true, "min": 1},
 		"stands": {"type": "list:obj:format_stand", "required": true},
+		## Where a side's creatures land (sw-l1su.68): a half-disc from the
+		## midpoint of its own edge, radius_m plus per_command_m for each
+		## command grade of its handler above 1.
+		"deploy_arc": {"type": "obj:format_deploy_arc"},
 		"victory": {"type": "obj:format_victory", "required": true},
 		"orders_allowed": {"type": "list:string", "enum": BATTLE_ORDERS},
 		"handler_commands": {"type": "list:string", "enum": HANDLER_COMMANDS},

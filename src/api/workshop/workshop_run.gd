@@ -148,6 +148,8 @@ func _build(squads: Array) -> bool:
 		rules.clear_los_memo()
 		rules.facing.fill(0)
 	state = BattleSetup.create(1, rules, scenario.seed_value)
+	for p: int in scenario.handlers:
+		BattleSwitch.set_command(state, p, int((scenario.handlers[p] as Dictionary).get("command", 3)))
 	for i in squads.size():
 		var d: Dictionary = squads[i]
 		var f := "squads[%d] (%s)" % [i, d["key"]]
@@ -362,6 +364,9 @@ func _handler_commands(list: Array) -> void:
 		if not by_player.has(p):
 			by_player[p] = []
 		var c := {"type": e["type"], "slot": e["slot"], "in": sids[e["in"]]}
+		if (e as Dictionary).has("x"):
+			c["x"] = int(e["x"])
+			c["y"] = int(e["y"])
 		(by_player[p] as Array).append(c)
 	var players := by_player.keys()
 	players.sort()
