@@ -99,6 +99,7 @@ const STACKING: Array[String] = ["refresh", "stack", "independent", "strongest"]
 ## (focus quality and coordination scaled by Prowess efficacy, sw-pd2l.5).
 ## TargetPolicy dispatches on the index.
 const FIRE_POLICIES: Array[String] = ["nearest", "focus", "prowess"]
+const FIRE_RESOLUTIONS: Array[String] = ["accumulator", "projectile"]
 ## What loses a readying or readied ability state (E3Q6).
 const LOSE_EVENTS: Array[String] = ["move", "attack", "damaged", "casualty"]
 
@@ -147,6 +148,15 @@ const OBJECTS: Dictionary = {
 		"indirect": {"type": "bool"},
 		"crit_every": {"type": "int", "min": 0},
 		"crit_bonus_pct": {"type": "int", "min": 0},
+		## Simulated projectiles (ruleset fire.resolution "projectile",
+		## sw-l1su.65, arena 07): flight speed in m/s (0 or absent: arrives
+		## the tick it is fired); `arc` direct (flies along the line and hits
+		## the first foe's body in its path) or lobbed (flies over and lands
+		## at its aim point; indirect modes default to lobbed); `spread_mrad`
+		## overrides the dispersion derived from accuracy.
+		"speed_mps": {"type": "fixed", "min": 0},
+		"arc": {"type": "string", "enum": ["direct", "lobbed"]},
+		"spread_mrad": {"type": "fixed", "min": 0},
 	},
 	"absorb": {
 		"flat": {"type": "fixed", "min": 0},
@@ -179,6 +189,13 @@ const OBJECTS: Dictionary = {
 	},
 	"fire": {
 		"policy": {"type": "string", "enum": FIRE_POLICIES},
+		## How a shot hits (sw-l1su.65, arena 07): "accumulator" (the
+		## default: an accuracy accumulator, the hit lands at once) or
+		## "projectile" (a simulated projectile with a spread pattern).
+		"resolution": {"type": "string", "enum": FIRE_RESOLUTIONS},
+		## Projectiles: accuracy is the chance to hit a standing body this
+		## big (m) at the weapon's full range (default 2.6, medium).
+		"reference_body_m": {"type": "fixed", "min": 0},
 		## Defaults of the squad fire stats below (58 and 90).
 		"discipline_pct": {"type": "int", "min": 0, "max": 100},
 		"coordination_pct": {"type": "int", "min": 0, "max": 100},

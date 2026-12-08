@@ -14,7 +14,9 @@ extends SimSystem
 ##   Emptying a magazine sets both at once, so the gap to the next shot is
 ##   max(reload, cooldown), not their sum.
 ## - Hits come from an accuracy accumulator: accuracy * proficiency (* Instinct
-##   efficacy when firing on the move). No dice (R2Q6).
+##   efficacy when firing on the move). No dice (R2Q6). Under the ruleset's
+##   fire.resolution "projectile" each shot is a simulated projectile instead
+##   (ProjectileSystem, sw-l1su.65): it hits what it reaches.
 ## - Every Nth hit is a crit (crit_every / crit_bonus_pct) (R5Q5).
 ## - Hits are queued; HealthSystem applies the tick's hits together (E2Q2), so
 ##   fire is simultaneous. Units spread fire: a target whose queued damage
@@ -260,6 +262,14 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 			shots_total += 1
 			if state.fx_listening.has("attack"):
 				Effects.on_event(state, "attack", sq.id_at(row), u.id_at(urow), sq.id_at(trow), u.id_at(victim), Fixed.ONE)
+			if r.fire_projectiles:
+				# Simulated projectile (sw-l1su.65): it hits or misses where it
+				# lands. The squad still counts it as covering its victim.
+				ProjectileSystem.launch(state, urow, row, trow, victim, m, w, base_dmg, is_moving)
+				if state.trace_shots:
+					state.shot_trace.append_array(PackedInt64Array([state.tick, u.id_at(urow), u.id_at(victim), 0]))
+				pending[victim] = int(pending.get(victim, 0)) + DamagePipeline.preview(state, victim, base_dmg, r.wp_type[w])
+				continue
 			var hit := _roll_hit(u, urow, acc)
 			if state.trace_shots:
 				state.shot_trace.append_array(PackedInt64Array([state.tick, u.id_at(urow), u.id_at(victim), 1 if hit else 0]))

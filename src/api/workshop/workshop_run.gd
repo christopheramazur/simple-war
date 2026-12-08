@@ -445,8 +445,32 @@ func playback() -> Dictionary:
 	for o in range(0, ht.size(), BattleState.HIT_STRIDE):
 		if at_tick.has(ht[o]):
 			hits.append([at_tick[ht[o]], ht[o + 1], ht[o + 2], ht[o + 3]])
+	# Simulated projectiles (sw-l1su.65, .67): each flight from launch to end,
+	# [launch frame, end frame, shooter, from, to (metres), victim or -1,
+	# lobbed, area radius (m)].
+	var flights := []
+	var ft := state.flight_trace
+	for o in range(0, ft.size(), BattleState.FLIGHT_STRIDE):
+		if not at_tick.has(ft[o + 1]):
+			continue
+		var end: int = at_tick[ft[o + 1]]
+		var launch: int = at_tick.get(ft[o], maxi(end - (ft[o + 1] - ft[o]), 0))
+		flights.append([launch, end, ft[o + 2], Vector2(ft[o + 3], ft[o + 4]) / float(Fixed.ONE),
+			Vector2(ft[o + 5], ft[o + 6]) / float(Fixed.ONE), ft[o + 7], ft[o + 8] == 1, float(ft[o + 9]) / Fixed.ONE])
+	# Abilities used (sw-l1su.67): [frame, user squad, ability ID, target squad
+	# or -1, point (metres) or null, radius (m), affects].
+	var used := []
+	for f in events.size():
+		for e: Dictionary in events[f]:
+			if e["type"] != &"ability_used":
+				continue
+			var d: Dictionary = e["data"]
+			var ai := rules.ab_ids.find(String(d["ability"]))
+			var pt: Variant = Vector2(int(d["x"]), int(d["y"])) / float(Fixed.ONE) if d.has("x") else null
+			used.append([f, int(d["squad"]), String(d["ability"]), int(d.get("target", -1)), pt,
+				float(rules.ab_radius[ai]) / Fixed.ONE if ai >= 0 else 0.0, rules.ab_affects[ai] if ai >= 0 else "all"])
 	return OverworldSession.playback_entry({"rules": rules, "frames": playback_frames, "shots": shots,
-		"volleys": volleys, "hits": hits}, 0)
+		"volleys": volleys, "hits": hits, "flights": flights, "abilities": used}, 0)
 
 
 ## The full battle state frame `f` shows, re-simulated on a private copy by

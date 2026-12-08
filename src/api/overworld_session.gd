@@ -1190,8 +1190,14 @@ static func playback_entry(rec: Dictionary, player: int) -> Dictionary:
 	for h: Array in rec.get("hits", []):
 		if (seen[maxi(h[0] - 1, 0)] as Dictionary).has(h[1]):
 			hits.append(h)
+	# Flights (simulated projectiles): shown when the player saw the shooter
+	# the tick before launch. Abilities used: shown as they are (sw-l1su.67).
+	var flights := []
+	for fl: Array in rec.get("flights", []):
+		if all_seeing or (seen[maxi(int(fl[0]) - 1, 0)] as Dictionary).has(fl[2]):
+			flights.append(fl)
 	return {"rules": r, "width": r.width, "height": r.height, "frames": frames, "shots": shots,
-		"volleys": volleys, "hits": hits}
+		"volleys": volleys, "hits": hits, "flights": flights, "abilities": rec.get("abilities", [])}
 
 
 ## Battles begin at the start of a turn (R2Q1): every engagement without one

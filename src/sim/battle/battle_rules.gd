@@ -75,6 +75,10 @@ var fire_policy: int = 0
 ## Ruleset defaults of the squad fire stats (fire.discipline_pct,
 ## fire.coordination_pct; sw-pd2l.5), whole percent.
 var fire_discipline_pct: int = 58
+## Simulated projectiles (fire.resolution "projectile", sw-l1su.65) and the
+## body size accuracy is calibrated against (fixed m).
+var fire_projectiles: bool = false
+var fire_reference_body: int = 0
 var fire_coordination_pct: int = 90
 
 # --- features / terrain ---
@@ -204,6 +208,11 @@ var md_aoe: PackedInt64Array = PackedInt64Array()
 var md_indirect: PackedByteArray = PackedByteArray()
 var md_crit_every: PackedInt64Array = PackedInt64Array()
 var md_crit_bonus: PackedInt64Array = PackedInt64Array()
+## Projectile modes (sw-l1su.65): flight speed (fixed m/s, 0 instant), lobbed
+## 0/1, and the spread: sigma of the landing point per metre of range (fixed).
+var md_speed: PackedInt64Array = PackedInt64Array()
+var md_lobbed: PackedByteArray = PackedByteArray()
+var md_spread: PackedInt64Array = PackedInt64Array()
 
 # --- pool registry (sw-l1su.3, arena 02 G-4, G-5) ---
 ## The registry's first five pools are the SIMPL pools (BattleSquads columns,
@@ -826,6 +835,8 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	fire_policy = maxi(0, DataSchema.FIRE_POLICIES.find(str(fire.get("policy", "nearest"))))
 	fire_discipline_pct = int(fire.get("discipline_pct", 58))
 	fire_coordination_pct = int(fire.get("coordination_pct", 90))
+	fire_projectiles = str(fire.get("resolution", "accumulator")) == "projectile"
+	fire_reference_body = DataSchema.to_fixed(fire.get("reference_body_m", BODY_DEFAULT["medium"]))
 	_pool_defaults = rs.get("pool_defaults", {})
 	_ruleset_pools = PackedStringArray(rs.get("pools", []))
 	Elevation.compile_ruleset(self, rs)

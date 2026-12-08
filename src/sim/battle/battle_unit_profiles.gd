@@ -72,7 +72,28 @@ static func compile_weapons(r: BattleRules, t: TemplateTable, ids: PackedStringA
 			r.md_indirect.append(1 if m.get("indirect", false) else 0)
 			r.md_crit_every.append(int(m.get("crit_every", 0)))
 			r.md_crit_bonus.append(int(m.get("crit_bonus_pct", 0)))
+			r.md_speed.append(DataSchema.to_fixed(m.get("speed_mps", 0)))
+			r.md_lobbed.append(1 if str(m.get("arc", "lobbed" if m.get("indirect", false) else "direct")) == "lobbed" else 0)
+			r.md_spread.append(spread_per_m(r, m, DataSchema.to_fixed(v["range"])))
 	return index
+
+
+## The spread of a projectile mode (sw-l1su.65, arena 07 §7.2): sigma of the
+## landing point per metre of range, fixed. `spread_mrad` when given; else
+## from accuracy, calibrated so a standing body of the ruleset's reference
+## size at the weapon's full range is hit with that chance: for a circular
+## normal spread P(r < R) = 1 - exp(-R^2 / 2 sigma^2), so sigma = R /
+## sqrt(-2 ln(1 - accuracy)). Floats at compile time only, rounded to fixed.
+static func spread_per_m(r: BattleRules, m: Dictionary, range_fx: int) -> int:
+	if m.has("spread_mrad"):
+		return DataSchema.to_fixed(m["spread_mrad"]) / 1000
+	var acc := float(str(m["accuracy"]))
+	if acc >= 0.999 or range_fx <= 0:
+		return 0
+	acc = maxf(acc, 0.01)
+	var rad := float(r.fire_reference_body) / Fixed.ONE * 0.5
+	var sigma := rad / sqrt(-2.0 * log(1.0 - acc))
+	return roundi(sigma / (float(range_fx) / Fixed.ONE) * Fixed.ONE)
 
 
 static func compile_units(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv: Dictionary, df: Dictionary, wp: Dictionary) -> Dictionary:

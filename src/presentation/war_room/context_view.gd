@@ -1735,6 +1735,7 @@ func _draw_fx(area: Rect2, k: float, font: Font) -> void:
 				draw_set_transform(Vector2.ZERO)
 			else:
 				draw_circle(at, 3.0, Color(BATTLE, fade))
+	_draw_areas(area, k, f)
 	for p: Dictionary in _fx.projectiles(f):
 		var col: Color = TeamPalette.color(p["player"], TEXT)
 		var head := area.position + (p["at"] as Vector2) * k
@@ -1742,6 +1743,14 @@ func _draw_fx(area: Rect2, k: float, font: Font) -> void:
 		if not area.has_point(head):  # a miss leaving the field
 			continue
 		var a: float = p["alpha"]
+		if p.get("kind", "") == "lob":
+			# A lob: its shadow on the ground, the glob up its arc.
+			var up := Vector2(0, -float(p["height"]) * k)
+			draw_circle(head, 2.0 if compact else 3.0, Color(0, 0, 0, 0.35))
+			draw_line(tail + up, head + up, Color(col.lightened(0.4), 0.6), 2.0 if compact else 3.0)
+			draw_circle(head + up, 2.0 if compact else 4.5, Color(col.lightened(0.2), 0.9))
+			draw_circle(head + up, 1.0 if compact else 2.2, Color(1.0, 0.95, 0.75, 1.0))
+			continue
 		draw_line(tail, head, Color(col.lightened(0.5), 0.55 * a), 1.0 if compact else 2.0)
 		draw_circle(head, 1.5 if compact else 3.5, Color(col.lightened(0.3), 0.35 * a))
 		draw_circle(head, 1.0 if compact else 2.0, Color(1.0, 0.97, 0.8, a))
@@ -1760,6 +1769,61 @@ func _draw_fx(area: Rect2, k: float, font: Font) -> void:
 		var col := Color(0.78, 0.8, 0.84, 0.8 * a) if miss else Color(1.0, 0.86, 0.35, a)
 		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(0, 0, 0, 0.8 * a))
 		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+
+## The areas effects touch (sw-l1su.67): where each lob will land (a ring
+## that fills as it falls), area bursts and point abilities ringing out to
+## their radius, strikes slashing across the unit hit, and targeted or self
+## abilities as a link and a ring (green on its own side, red on a foe).
+func _draw_areas(area: Rect2, k: float, f: float) -> void:
+	for l: Dictionary in _fx.landings(f):
+		var at := area.position + (l["at"] as Vector2) * k
+		var rad := float(l["radius"]) * k
+		var col: Color = TeamPalette.color(l["player"], TEXT)
+		var p: float = l["progress"]
+		draw_circle(at, rad, Color(col, 0.10))
+		draw_circle(at, rad * p, Color(col, 0.18 + 0.22 * p))
+		draw_arc(at, rad, 0.0, TAU, 32, Color(col.lightened(0.35), 0.65 + 0.35 * p), 2.0)
+		draw_line(at + Vector2(-3, 0), at + Vector2(3, 0), Color(col.lightened(0.3), 0.8), 1.0)
+		draw_line(at + Vector2(0, -3), at + Vector2(0, 3), Color(col.lightened(0.3), 0.8), 1.0)
+	for b: Dictionary in _fx.bursts(f):
+		var at := area.position + (b["at"] as Vector2) * k
+		var age: float = b["age"]
+		var col := _effect_color(String(b["affects"]), int(b["player"]))
+		var rad := float(b["radius"]) * k
+		draw_circle(at, rad * (0.4 + 0.6 * age), Color(col, 0.35 * (1.0 - age)))
+		draw_arc(at, rad, 0.0, TAU, 40, Color(col.lightened(0.3), 0.9 * (1.0 - age)), 2.0)
+	for s: Dictionary in _fx.strikes(f):
+		var to := area.position + (s["to"] as Vector2) * k
+		var from := area.position + (s["from"] as Vector2) * k
+		var dir := (to - from).normalized() if to != from else Vector2.RIGHT
+		var side := dir.orthogonal() * 6.0
+		var a := 1.0 - float(s["age"])
+		var col := Color(1.0, 0.95, 0.8, a) if s["hit"] else Color(0.7, 0.72, 0.76, 0.6 * a)
+		for j in [-1, 0, 1]:
+			var o: Vector2 = side * 0.5 * float(j) + dir * 2.0 * float(j)
+			draw_line(to - side + o, to + side + o, col, 2.0)
+	for u: Dictionary in _fx.ability_marks(f):
+		var from := area.position + (u["from"] as Vector2) * k
+		var a := 1.0 - float(u["age"])
+		var col := Color(0.45, 0.9, 0.55) if u["ally"] else Color(0.95, 0.4, 0.35)
+		if u["to"] == null:
+			draw_arc(from, 10.0 + 8.0 * float(u["age"]), 0.0, TAU, 32, Color(col, a), 2.0)
+		else:
+			var to := area.position + (u["to"] as Vector2) * k
+			draw_line(from, to, Color(col, 0.6 * a), 2.0)
+			draw_arc(to, 9.0, 0.0, TAU, 32, Color(col, a), 2.0)
+
+
+## Burst colour by whom it touches: foes red-orange, allies green, both the
+## user's team colour.
+func _effect_color(affects: String, player: int) -> Color:
+	match affects:
+		"enemies":
+			return Color(0.98, 0.55, 0.3)
+		"allies":
+			return Color(0.45, 0.9, 0.55)
+	return TeamPalette.color(player, TEXT)
 
 
 ## Zones: who holds each and how far its control has built.

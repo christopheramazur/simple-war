@@ -65,6 +65,15 @@ var pool_store: Dictionary = {}
 ## hashed and saved only when non-empty, so battles without them hash as
 ## before.
 var order_keep: Dictionary = {}
+## Simulated projectiles (ProjectileSystem, sw-l1su.65; ruleset
+## fire.resolution "projectile"): the shots in flight, SHOTS_STRIDE ints
+## each (see ProjectileSystem); each unit's next point in its spread pattern
+## (unit ID -> n); and every living unit's position at the end of the last
+## tick (unit ID -> [x, y] fixed), for leading moving targets. All empty
+## under the accumulator, so those battles save and hash as before.
+var shots: PackedInt64Array = PackedInt64Array()
+var aim_n: Dictionary = {}
+var prev_pos: Dictionary = {}
 ## Runtime terrain overlay (sw-l1su.5, arena 05 R1.2-R1.5): cell index ->
 ## [group, feature, under, hp, expire_tick]. One record per cell. The base
 ## map (BattleRules.terrain as compiled) is never saved; the effective grid
@@ -109,8 +118,13 @@ var squad_units: Dictionary = {}
 var trace_shots: bool = false
 var shot_trace: PackedInt64Array = PackedInt64Array()
 var hit_trace: PackedInt64Array = PackedInt64Array()
+## And, under simulated projectiles, every flight when it ends (FLIGHT_STRIDE:
+## launch tick, end tick, shooter unit, from x, from y, to x, to y (fixed),
+## victim unit or -1, lobbed 0/1, area radius (fixed)).
+var flight_trace: PackedInt64Array = PackedInt64Array()
 const SHOT_STRIDE: int = 4
 const HIT_STRIDE: int = 4
+const FLIGHT_STRIDE: int = 10
 
 
 func _init(context_id: int, battle_rules: BattleRules, seed_value: int = 0) -> void:
@@ -197,6 +211,7 @@ func copy_from(src: BattleState) -> void:
 	trace_shots = src.trace_shots
 	shot_trace = src.shot_trace.duplicate()
 	hit_trace = src.hit_trace.duplicate()
+	flight_trace = src.flight_trace.duplicate()
 
 
 ## A new state that is an exact copy of this one (copy_from).
@@ -314,6 +329,8 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		snap["battle"]["pool_store"] = pool_store.duplicate(true)
 	if not order_keep.is_empty():
 		snap["battle"]["order_keep"] = order_keep.duplicate(true)
+	if not shots.is_empty() or not aim_n.is_empty() or not prev_pos.is_empty():
+		snap["battle"]["projectiles"] = {"shots": shots.duplicate(), "aim_n": aim_n.duplicate(), "prev": prev_pos.duplicate(true)}
 	if terrain_epoch > 0:
 		snap["battle"]["terrain"] = {"epoch": terrain_epoch, "legs": legs_epoch, "overlay": terrain_overlay.duplicate(true)}
 
@@ -338,6 +355,10 @@ func _restore_extra(snap: Dictionary) -> void:
 	reveals = (b.get("reveals", []) as Array).duplicate(true)
 	pool_store = (b.get("pool_store", {}) as Dictionary).duplicate(true)
 	order_keep = (b.get("order_keep", {}) as Dictionary).duplicate(true)
+	var pj: Dictionary = b.get("projectiles", {})
+	shots = (pj.get("shots", PackedInt64Array()) as PackedInt64Array).duplicate()
+	aim_n = (pj.get("aim_n", {}) as Dictionary).duplicate()
+	prev_pos = (pj.get("prev", {}) as Dictionary).duplicate(true)
 	var old_overlay := terrain_overlay
 	var terr: Dictionary = b.get("terrain", {})
 	terrain_epoch = int(terr.get("epoch", 0))
@@ -397,6 +418,17 @@ func state_hash() -> PackedByteArray:
 		okeys.sort()
 		for k: int in okeys:
 			text += "OK%d=%d,%d;" % [k, order_keep[k][0], order_keep[k][1]]
+	if not shots.is_empty() or not aim_n.is_empty() or not prev_pos.is_empty():
+		if not shots.is_empty():
+			h.update(shots.to_byte_array())
+		var akeys: Array = aim_n.keys()
+		akeys.sort()
+		for k: int in akeys:
+			text += "AN%d=%d;" % [k, aim_n[k]]
+		var pkeys: Array = prev_pos.keys()
+		pkeys.sort()
+		for k: int in pkeys:
+			text += "PP%d=%d,%d;" % [k, prev_pos[k][0], prev_pos[k][1]]
 	if terrain_epoch > 0:
 		text += "TE%d;LE%d;" % [terrain_epoch, legs_epoch]
 		var cells: Array = terrain_overlay.keys()
