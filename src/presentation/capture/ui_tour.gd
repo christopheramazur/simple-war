@@ -262,6 +262,29 @@ func _arena_tour() -> void:
 	await _wait(10)
 	await _shot("creature_arena_forecast")
 	a.set_show_judgement(false)
+	# Battlefield commands (sw-l1su.87): a click opens the creature's radial;
+	# a held right press on a foe opens the radial for that foe.
+	if a.arena.creature("p1_0")["on_field"]:
+		a.left_click(a._view.to_view(a.arena._pos("p1_0")))
+		await _wait(10)
+		await _shot("creature_arena_radial")
+		a.cancel_command()
+		var foe := ""
+		for c: Dictionary in a.arena.lineup(ArenaMatch.AI):
+			if c["on_field"] and foe.is_empty():
+				foe = String(c["key"])
+		if not foe.is_empty():
+			a.pick("p1_0")
+			a._right_down = true
+			a._right_at = a._view.to_view(a.arena._pos(foe))
+			a._on_hold()
+			a._right_down = false
+			if a._radial.is_open():
+				a._radial.hover_at(a._radial.centre - a._radial.offset + a._radial.direction(0) * 50.0)
+			await _wait(10)
+			await _shot("creature_arena_hold")
+			a.cancel_command()
+			a.cancel_command()
 	# The formats run to 80+ turns: end this one at most 30 turns on.
 	a.arena.turn_limit = mini(a.arena.turn_limit, a.arena.turn + 30)
 	var guard := 0
@@ -272,6 +295,23 @@ func _arena_tour() -> void:
 	a.finish_playback()
 	await _wait(10)
 	await _shot("creature_arena_end")
+	# What lasts (sw-l1su.88): a weather field round its caster and rime laid
+	# on the ground, each with its time left, and a buff ring.
+	a.hide_end()
+	a.show_recruit()
+	a.set_format("format_2v2")
+	while not a.lineup.is_empty():
+		a.dismiss(0)
+	for id: String in ["drizzlecrest", "chillmire", "puddlefin"]:
+		a.recruit(id)
+	a.start_battle()
+	var spot := a.arena._pos("p1_1") + Vector2(10, 0)
+	a.plan["p1_0"] = {"type": ArenaMatch.HOLD, "ability": {"id": "downpour", "target": ""}}
+	a.plan["p1_1"] = {"type": ArenaMatch.HOLD, "ability": {"id": "frost_field", "x": roundi(spot.x), "y": roundi(spot.y)}}
+	a.fight_turn()
+	a.finish_playback()
+	await _wait(10)
+	await _shot("creature_arena_ongoing")
 
 
 func _story_tour() -> void:

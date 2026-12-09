@@ -25,8 +25,19 @@ func test_the_roster_has_a_card_per_creature_and_shows_the_first() -> void:
 	assert_eq(a.selected, a.roster[0])
 	a.select("cindermole")
 	assert_eq(a._detail_name.text, "Cindermole")
-	assert_eq(a._moves.get_child_count(), 10, "two moves, a name and a line each; its two active abilities, a name and two lines each")
+	assert_eq(a._moves.get_child_count(), 9, "the basic attack (a name and a line), the preview names; its two active abilities, a name and two lines each")
 	assert_not_null(a._moves.find_child("Ability_flare_burst", true, false), "the active ability is shown")
+	var attack := (a._moves.find_child("BasicAttackText", true, false) as Label).text
+	assert_string_contains(attack, "kinetic damage", "the real weapon's damage is shown, not the move's unused power")
+	assert_string_contains((a._moves.find_child("PreviewMoves", true, false) as Label).text, "Cinder Puff")
+
+
+func test_every_creature_has_a_basic_attack_line() -> void:
+	var a := _arena()
+	for id in a.roster:
+		var line := CreatureArena.basic_attack(a.templates, id)
+		assert_false(line.is_empty(), id)
+		assert_true(line.contains("accuracy") or line.begins_with("None"), id + ": " + line)
 
 
 func test_recruit_fills_the_lineup_up_to_the_format() -> void:

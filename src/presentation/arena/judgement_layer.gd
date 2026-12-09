@@ -46,6 +46,19 @@ var forecast: Dictionary = {}
 ## {"at", "text"}.
 var arcs: Array = []
 var landings: Array = []
+## What lasts (sw-l1su.88), as CreatureArena lays it out: effects [{"at"
+## (m, the holder), "name", "kind" (field / buff / debuff), "radius" (m),
+## "affects", "color", "left_s" (-1 lasting), "share" (0..1 of its time
+## left), "mine"}] and ground [{"rects" (Rect2 m), "name", "color",
+## "left_s"}].
+var ongoing: Array = []
+var ground: Array = []
+## Battlefield commands (sw-l1su.87): {"picked": Vector2 m, "targets":
+## [Vector2 m] (an aim's valid targets), "aim": kind}; {} none.
+var command: Dictionary = {}
+const BUFF_COLOR := Color("6ee59a")
+const DEBUFF_COLOR := Color("e86ad8")
+const PICK_COLOR := Color("f2c14e")
 
 
 func _init() -> void:
@@ -72,6 +85,25 @@ func show_arcs(list: Array, marks: Array) -> void:
 	queue_redraw()
 
 
+## Shows what lasts (see `ongoing`, `ground`); fields pulse, so the layer
+## redraws every frame while any is shown.
+func show_ongoing(effects: Array, cells: Array) -> void:
+	ongoing = effects
+	ground = cells
+	set_process(not effects.is_empty() or not command.is_empty())
+	queue_redraw()
+
+
+func show_command(cmd: Dictionary) -> void:
+	command = cmd
+	set_process(not ongoing.is_empty() or not cmd.is_empty())
+	queue_redraw()
+
+
+func _process(_delta: float) -> void:
+	queue_redraw()
+
+
 func set_show_judgement(on: bool) -> void:
 	show_judgement = on
 	queue_redraw()
@@ -83,6 +115,10 @@ func _draw() -> void:
 	var scale := view.to_view(Vector2(1, 0)).x - view.to_view(Vector2.ZERO).x
 	if scale <= 0.0:
 		return
+	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) / 1000.0 * TAU * 0.6)
+	_draw_ground(scale)
+	_draw_ongoing(scale, pulse)
+	_draw_command(scale, pulse)
 	_draw_arcs(scale)
 	_draw_forecast(scale)
 	if items.is_empty():
@@ -195,6 +231,104 @@ func _draw_arcs(scale: float) -> void:
 		draw_arc(at, maxf(scale, 4.0), 0.0, TAU, 20, col, 1.5)
 		draw_string_outline(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE - 1, 3, Color(0, 0, 0, 0.8))
 		draw_string(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE - 1, col.lightened(0.3))
+
+
+## Runtime terrain (walls, boulders, rime, brambles): each cell filled and
+## outlined in its feature's colour, the group named with its time left.
+func _draw_ground(scale: float) -> void:
+	var font := get_theme_default_font()
+	for g: Dictionary in ground:
+		var col: Color = g["color"]
+		var first := Vector2.INF
+		for r: Rect2 in g["rects"]:
+			var a := view.to_view(r.position)
+			var b := view.to_view(r.end)
+			var box := Rect2(a, b - a)
+			draw_rect(box, Color(col, 0.42))
+			draw_rect(box, Color(col.lightened(0.35), 0.9), false, 1.0)
+			if a.y < first.y or (is_equal_approx(a.y, first.y) and a.x < first.x):
+				first = a
+		if first != Vector2.INF and scale >= COMPACT_PX_PER_M:
+			_label(font, first + Vector2(0, -3), _timed(String(g["name"]), float(g["left_s"])), col.lightened(0.45), TAG_SIZE - 1)
+
+
+## Fields as a pulsing disc and dashed ring at their reach around the
+## holder (labelled with the time left); buffs and debuffs as rings round
+## the creature, each an arc as long as the share of its time left (a
+## buff's ring green with ▲, a debuff's magenta with ▼), named underneath.
+func _draw_ongoing(scale: float, pulse: float) -> void:
+	var font := get_theme_default_font()
+	var rings := {}
+	var names := {}
+	for e: Dictionary in ongoing:
+		var at := view.to_view(e["at"])
+		var kind := String(e["kind"])
+		var key := "%d,%d" % [roundi(at.x), roundi(at.y)]
+		if kind == "field":
+			var col: Color = e["color"]
+			var rad := float(e["radius"]) * scale
+			if rad > 2.0:
+				draw_circle(at, rad, Color(col, 0.05 + 0.05 * pulse))
+				_dashed_ring(at, rad, Color(col, 0.75), 2.0)
+				draw_arc(at, rad * (0.15 + 0.85 * fmod(float(Time.get_ticks_msec()) / 2000.0, 1.0)), 0.0, TAU, 40, Color(col, 0.25), 1.5)
+				_label(font, at + Vector2(-30, -rad - 4.0), _timed(String(e["name"]), float(e["left_s"])), col.lightened(0.4), TAG_SIZE)
+			else:
+				draw_arc(at, 20.0, 0.0, TAU, 32, Color(col, 0.6 + 0.3 * pulse), 2.5)
+			continue
+		var n := int(rings.get(key, 0))
+		rings[key] = n + 1
+		var buff := kind == "buff"
+		var col := BUFF_COLOR if buff else DEBUFF_COLOR
+		var r := 13.0 + 4.0 * n
+		var share := float(e["share"])
+		draw_arc(at, r, -PI / 2.0, -PI / 2.0 + TAU * maxf(share, 0.04), 32, Color(col, 0.55 + 0.35 * pulse), 2.0)
+		if share < 1.0:
+			draw_arc(at, r, -PI / 2.0 + TAU * share, PI * 1.5, 24, Color(col, 0.18), 1.0)
+		var line: PackedStringArray = names.get(key, PackedStringArray())
+		line.append("%s%s" % ["▲" if buff else "▼", _timed(String(e["name"]), float(e["left_s"]))])
+		names[key] = line
+	if scale < COMPACT_PX_PER_M:
+		return
+	for key: String in names:
+		var xy := key.split(",")
+		var at := Vector2(float(xy[0]), float(xy[1]))
+		var lines: PackedStringArray = names[key]
+		for i in lines.size():
+			var t := lines[i]
+			var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE - 1).x
+			_label(font, at + Vector2(-w * 0.5, 34.0 + 12.0 * i), t, BUFF_COLOR if t.begins_with("▲") else DEBUFF_COLOR, TAG_SIZE - 1)
+
+
+## The selected creature's ring and, while an order waits for its target,
+## a ring on each valid one.
+func _draw_command(_scale: float, pulse: float) -> void:
+	if command.is_empty():
+		return
+	var at := view.to_view(command["picked"])
+	draw_arc(at, 17.0 + 2.0 * pulse, 0.0, TAU, 36, Color(PICK_COLOR, 0.95), 2.5)
+	draw_arc(at, 22.0 + 2.0 * pulse, 0.0, TAU, 36, Color(PICK_COLOR, 0.4), 1.5)
+	for t: Vector2 in command.get("targets", []):
+		var p := view.to_view(t)
+		_dashed_ring(p, 18.0 + 3.0 * pulse, Color(PICK_COLOR, 0.9), 2.0)
+		draw_line(p + Vector2(-5, 0), p + Vector2(5, 0), PICK_COLOR, 1.5)
+		draw_line(p + Vector2(0, -5), p + Vector2(0, 5), PICK_COLOR, 1.5)
+
+
+func _dashed_ring(at: Vector2, r: float, col: Color, w: float) -> void:
+	var n := clampi(int(r / 4.0), 12, 64)
+	for i in n:
+		if i % 2 == 0:
+			draw_arc(at, r, TAU * i / n, TAU * (i + 1) / n, 4, col, w)
+
+
+func _label(font: Font, at: Vector2, text: String, col: Color, fs: int) -> void:
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(0, 0, 0, 0.85))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+
+## "Name · 6 s" (or "Name" when it lasts the battle).
+static func _timed(name: String, left_s: float) -> String:
+	return name if left_s < 0.0 else "%s · %d s" % [name, ceili(left_s)]
 
 
 ## Own side blue, the opponent's orange (ghosts and arrows).

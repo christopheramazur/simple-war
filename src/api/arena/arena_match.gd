@@ -704,7 +704,8 @@ func _ability_info(row: int, aid: int) -> Dictionary:
 		"range": float(act.get("range", -1)), "radius": float(act.get("radius", 0)), "costs": costs, "cost": cost,
 		"cost_text": " · ".join(parts), "cost_short": " ".join(short), "ready_s": float(act.get("ready_s", 0)), "cooldown_s": float(act.get("cooldown_s", 0)),
 		"ready": why.is_empty() and sq_ready(row), "why": why if sq_ready(row) else "still landing",
-		"tags": tags, "field": "field" in bv.get("tags", []), "held": held}
+		"tags": tags, "field": "field" in bv.get("tags", []), "held": held,
+		"point": String(act.get("targeting", "self")) == "point"}
 
 
 ## Whether creature `key` would pay for ability `info` of its own accord

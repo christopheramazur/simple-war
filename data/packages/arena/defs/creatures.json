@@ -6,22 +6,22 @@
 	{"id": "shellguard", "kind": "creature", "values": {"name": "Shellguard", "text": "A stone-backed creature that holds its ground and strikes from below.", "element": "stone", "hp": 98, "value": 6, "unit": "body_bulwark", "sight": 22, "size_class": "large", "moves": ["burrow_strike", "mend_pulse"], "abilities": ["shell_up", "interpose"], "role": "tank", "pace": "slow", "archetype": "arch_bulwark", "simpl": {"stamina": 4, "instinct": 2, "morale": 3, "prowess": 3}, "training": 3, "prefers": ["threat", "nearest"], "sprite": {"anims": {"idle": "sprite_shellguard_idle", "move": "sprite_shellguard_move", "attack": "sprite_shellguard_attack"}, "w": 127, "h": 82, "fps": 8, "ax": 64, "ay": 79}}},
 
 	{"id": "cinder_puff", "kind": "move", "values": {
-		"name": "Cinder Puff", "text": "A hot cloud thrown at range.",
+		"name": "Cinder Puff", "text": "A hot cloud of cinders thrown at range (Ember). Team preview names its attack after this move; in battle it fights with its body's weapon (see Basic attack).",
 		"element": "ember", "class": "standard", "power": 40, "accuracy_pm": 950,
 		"contact": false, "range_m": 12, "points": 15, "cooldown_turns": 0,
 		"costs": {"arena_energy": 1}}},
 	{"id": "burrow_strike", "kind": "move", "values": {
-		"name": "Burrow Strike", "text": "A rush up out of the ground into a close hit.",
+		"name": "Burrow Strike", "text": "A rush up out of the ground into a close hit (Stone). Team preview names its attack after this move; in battle it fights with its body's weapon (see Basic attack).",
 		"element": "stone", "class": "standard", "power": 55, "accuracy_pm": 850,
 		"contact": true, "range_m": 2, "points": 5, "cooldown_turns": 0,
 		"costs": {"arena_energy": 2}}},
 	{"id": "tide_lash", "kind": "move", "values": {
-		"name": "Tide Lash", "text": "A whip of water across a short gap.",
+		"name": "Tide Lash", "text": "A whip of water across a short gap (Tide). Team preview names its attack after this move; in battle it fights with its body's weapon (see Basic attack).",
 		"element": "tide", "class": "standard", "power": 45, "accuracy_pm": 900,
 		"contact": false, "range_m": 8, "points": 10, "cooldown_turns": 0,
 		"costs": {"arena_energy": 1}}},
 	{"id": "mend_pulse", "kind": "move", "values": {
-		"name": "Mend Pulse", "text": "A soft pulse that a creature gives itself or a nearby ally.",
+		"name": "Mend Pulse", "text": "A soft pulse a creature gives itself or a nearby ally (Bloom). Listed at team preview only: it does not run in battle yet, so heals come from the creature's active abilities.",
 		"element": "bloom", "class": "support", "power": 0, "accuracy_pm": 1000,
 		"contact": false, "range_m": 0, "points": 3, "cooldown_turns": 1,
 		"costs": {"arena_energy": 1}}}

@@ -60,6 +60,10 @@ var _debug_routes: BattleRoute
 ## a BattleCursor record (BattleCursor.capture, keyframed, with its mid-turn
 ## order batches, and sealed).
 var playback_frames: Array[PackedInt64Array] = []
+## Per playback frame, what lasts (sw-l1su.88): BattleOngoing.sample_effects
+## and sample_ground of the state the frame shows.
+var ongoing_frames: Array[PackedInt64Array] = []
+var ground_frames: Array[PackedInt64Array] = []
 var cursor_records: Dictionary = {}
 var _cursors: Dictionary = {}
 var _start: Dictionary = {}
@@ -415,6 +419,8 @@ func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
 		debug_frames[f] = WorkshopDebug.capture(st, _debug_routes)
 	if record_playback:
 		playback_frames.append(OverworldSession.playback_frame(st))
+		ongoing_frames.append(BattleOngoing.sample_effects(st))
+		ground_frames.append(BattleOngoing.sample_ground(st))
 	frame_turn.append(turn)
 	frame_tick.append(tick)
 	frame_abs.append(abs_tick)
@@ -495,7 +501,8 @@ func playback() -> Dictionary:
 			used.append([f, int(d["squad"]), String(d["ability"]), int(d.get("target", -1)), pt,
 				float(rules.ab_radius[ai]) / Fixed.ONE if ai >= 0 else 0.0, rules.ab_affects[ai] if ai >= 0 else "all"])
 	return OverworldSession.playback_entry({"rules": rules, "frames": playback_frames, "shots": shots,
-		"volleys": volleys, "hits": hits, "flights": flights, "abilities": used}, 0)
+		"volleys": volleys, "hits": hits, "flights": flights, "abilities": used,
+		"ongoing": ongoing_frames, "ground": ground_frames}, 0)
 
 
 ## The full battle state frame `f` shows, re-simulated on a private copy by

@@ -1197,7 +1197,8 @@ static func playback_entry(rec: Dictionary, player: int) -> Dictionary:
 		if all_seeing or (seen[maxi(int(fl[0]) - 1, 0)] as Dictionary).has(fl[2]):
 			flights.append(fl)
 	return {"rules": r, "width": r.width, "height": r.height, "frames": frames, "shots": shots,
-		"volleys": volleys, "hits": hits, "flights": flights, "abilities": rec.get("abilities", [])}
+		"volleys": volleys, "hits": hits, "flights": flights, "abilities": rec.get("abilities", []),
+		"ongoing": rec.get("ongoing", []), "ground": rec.get("ground", [])}
 
 
 ## Battles begin at the start of a turn (R2Q1): every engagement without one
