@@ -16,6 +16,7 @@
 		"defs/roster.json",
 		"defs/archetypes.json",
 		"defs/creatures.json",
+		"defs/lineup.json",
 		"defs/formats.json",
 		"defs/maps.json",
 		"defs/scenarios.json"

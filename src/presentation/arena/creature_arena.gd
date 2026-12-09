@@ -41,7 +41,8 @@ var lineup: PackedStringArray = PackedStringArray()
 var format_id: String = "format_2v2"
 var seed_value: int = 1
 var arena: ArenaMatch
-## Planning: squad key -> {"type", "target", "ability": {"target"} or absent};
+## Planning: squad key -> {"type", "target", "ability": {"id", "target"} or
+## {"none": true} or absent};
 ## the switch {"slot", "in"} or {}.
 var plan: Dictionary = {}
 var plan_switch: Dictionary = {}
@@ -755,10 +756,17 @@ func _battle_card(c: Dictionary) -> Control:
 	bar.add_theme_stylebox_override("fill", fill)
 	col.add_child(bar)
 	col.add_child(UiTheme.label("HP %d/%d" % [int(c["hp"]), int(c["hp_max"])], "CaptionDimLabel"))
-	var ab := arena.ability(c["key"]) if c["on_field"] else {}
-	if not ab.is_empty():
-		var line := UiTheme.label("%s: %s" % [ab["name"], "ready" if ab["ready"] else String(ab["why"])], "CaptionDimLabel")
-		line.tooltip_text = String(ab["text"])
+	var abl := arena.abilities(c["key"]) if c["on_field"] else []
+	if not abl.is_empty():
+		# Each active ability and whether it is ready (sw-l1su.71).
+		var bits := PackedStringArray()
+		var tips := PackedStringArray()
+		for ab: Dictionary in abl:
+			bits.append("%s: %s" % [ab["name"], "ready" if ab["ready"] else ("cooling" if String(ab["why"]).contains("cooling") else String(ab["why"]))])
+			tips.append("%s: %s" % [ab["name"], ab["text"]])
+		var line := UiTheme.label(" · ".join(bits), "CaptionDimLabel", true)
+		line.tooltip_text = "
+".join(tips)
 		line.mouse_filter = Control.MOUSE_FILTER_PASS
 		col.add_child(line)
 	if c["on_field"]:
@@ -1223,42 +1231,54 @@ func _order_pick(c: Dictionary, foes: Array, field: Array) -> OptionButton:
 	return pick
 
 
-## One creature's ability picker, or null when it has no active ability.
+## One creature's ability picker, or null when it has no active ability:
+## its own call (or not this turn, under an order), hold them back, then each
+## of its abilities (sw-l1su.71) with its targets and costs.
 func _ability_pick(c: Dictionary, foes: Array, field: Array) -> OptionButton:
-	var info := arena.ability(c["key"])
-	if info.is_empty():
+	var list := arena.abilities(c["key"])
+	if list.is_empty():
 		return null
 	var pick := _picker()
 	pick.name = "Ability_" + String(c["key"])
-	var aname := String(info["name"])
-	var cost := String(info["cost_short"])
-	pick.tooltip_text = "%s (%s%s; winds up %.1f s, then every %d s)\n%s" % [aname, String(info["cost_text"]),
-		", range %d m" % int(info["range"]) if float(info["range"]) >= 0.0 else "", float(info["ready_s"]),
-		int(info["cooldown_s"]), info["text"]]
+	var tips := PackedStringArray()
+	for info: Dictionary in list:
+		tips.append("%s (%s%s; winds up %.1f s, then every %d s)%s
+%s" % [String(info["name"]), String(info["cost_text"]),
+			", range %d m" % int(info["range"]) if float(info["range"]) >= 0.0 else "", float(info["ready_s"]),
+			int(info["cooldown_s"]), "" if info["ready"] else " - %s" % String(info["why"]), info["text"]])
+	pick.tooltip_text = "
+
+".join(tips)
 	var key: String = c["key"]
+	var who := _name(c["creature"]) if list.size() > 1 else String(list[0]["name"])
 	var free := String((plan.get(key, {"type": ArenaMatch.AUTO}) as Dictionary).get("type", ArenaMatch.AUTO)) == ArenaMatch.AUTO
-	var why := "" if info["ready"] else " (%s)" % info["why"]
 	var opts := [{}]
-	pick.add_item(("  %s: its own call%s" if free else "  %s: not this turn%s") % [aname, why])
+	pick.add_item(("  %s: its own call" if free else "  %s: no ability this turn") % who)
 	if free:
-		pick.add_item("  %s: hold it back" % aname)
+		pick.add_item("  %s: hold %s back" % [who, "them" if list.size() > 1 else "it"])
 		opts.append({"none": true})
-	if info["ready"]:
+	for info: Dictionary in list:
+		var aname := String(info["name"])
+		var cost := String(info["cost_short"])
+		var id := String(info["id"])
+		if not info["ready"]:
+			continue
 		match String(info["aim"]):
 			"self":
 				pick.add_item("  %s: use it (%s)" % [aname, cost])
-				opts.append({"target": ""})
+				opts.append({"id": id, "target": ""})
 			"ally":
 				for a: Dictionary in field:
 					pick.add_item("  %s → %s (%s)" % [aname, "itself" if a["key"] == c["key"] else _name(a["creature"]), cost])
-					opts.append({"target": a["key"]})
+					opts.append({"id": id, "target": a["key"]})
 			_:
 				for f: Dictionary in foes:
 					pick.add_item("  %s → %s (%s)" % [aname, _name(f["creature"]), cost])
-					opts.append({"target": f["key"]})
+					opts.append({"id": id, "target": f["key"]})
 	var now: Dictionary = (plan.get(key, {}) as Dictionary).get("ability", {})
 	for i in opts.size():
-		if opts[i] == now:
+		var o: Dictionary = opts[i]
+		if o == now or (not now.has("id") and o.has("id") and String(o["id"]) == String(list[0]["id"]) and o.get("target") == now.get("target")):
 			pick.select(i)
 	pick.disabled = opts.size() == 1
 	pick.item_selected.connect(func(i: int) -> void:

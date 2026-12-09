@@ -41,6 +41,7 @@ fx.place_terrain,Places a {size} by {size} {feature}
 fx.place_terrain_line,Lays a {length} cell wall of {feature}
 fx.pool_flow,{sign}{amount} {pool}
 fx.apply_bundle,Applies {bundle}
+fx.dispel,Ends every {tags} effect on it
 fx.order.hold,Halts
 fx.order.fall_back,Falls back
 fx.order.attack,Attacks {who}

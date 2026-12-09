@@ -1,0 +1,26 @@
+{
+	"about": "Creature Arena team sheets (sw-l1su.71) for the workshop's team-against-team play: the six archetypes of docs/design/arena/research/competitive-teams.md §6.2 and a sheet of the counter picks. Creatures are in data/packages/arena/defs/lineup.json; docs/design/arena/08-lineup.md gives each one's role and abilities. Lineup order is roster order: the first creatures lead.",
+	"teams": [
+		{"id": "A", "name": "Inversion", "archetype": "A",
+			"plan": "Lurebloom draws fire while Gloamshell sets Undertime behind it; inside the ring the slow hitters (Cragbulk, Slagbellow, Rubblejaw) act fast and fast foes crawl. Snapshade opens with Startle and Dread Howl and slips out to bring the next one in.",
+			"creatures": ["gloamshell", "lurebloom", "cragbulk", "slagbellow", "snapshade", "rubblejaw"]},
+		{"id": "B", "name": "Gale", "archetype": "B",
+			"plan": "Breezeling calls Slipstream on turn one; Stormquill's showers and Blazerunner's lance trade at speed while Flickerfrost and Nightrender pick off the wounded. Win inside the four turns of wind; Eddyfin pivots out a creature that is losing its trade.",
+			"creatures": ["breezeling", "stormquill", "flickerfrost", "blazerunner", "eddyfin", "nightrender"]},
+		{"id": "C", "name": "Dual-mode hybrid", "archetype": "C",
+			"plan": "Read the foe at preview: against fast teams lead Twilmantle's Short Hours with Bouldergrudge and Slagbellow; against slow ones lead Breezeling's Slipstream with Flarewing. Thistleward covers either mode, and Twilmantle's Fade Step switches plans mid-match.",
+			"creatures": ["twilmantle", "flarewing", "bouldergrudge", "thistleward", "breezeling", "slagbellow"]},
+		{"id": "D", "name": "Balance", "archetype": "D",
+			"plan": "Two aces, Duskvolley at range and Granitusk up close, behind Lurebloom's lure and Bloomwarden's sap and thorns. Gustjinx startles and mutes casters; Hushclaw breaks any field the foe sets. Win the trades, not the speed race.",
+			"creatures": ["duskvolley", "granitusk", "gustjinx", "bloomwarden", "lurebloom", "hushclaw"]},
+		{"id": "E", "name": "Weather", "archetype": "E",
+			"plan": "Drizzlecrest brings the rain for Torrentail and Eddyfin, or Solarhorn burns the sky clear for itself and Blazerunner. Clearwing sweeps traps off the landing ground and blows away the foe's own fields.",
+			"creatures": ["drizzlecrest", "torrentail", "solarhorn", "eddyfin", "clearwing", "blazerunner"]},
+		{"id": "F", "name": "Bastion", "archetype": "F",
+			"plan": "Screeback litters the foe's landing ground and walls the lanes, Chillmire numbs whatever comes close, Bloomwarden and Clearwing keep everyone topped up and Thistleward soaks the hits. Blusterhorn blows attackers back to their bench. Slow attrition: beats a rushing team, loses to a patient one.",
+			"creatures": ["screeback", "clearwing", "chillmire", "bloomwarden", "thistleward", "blusterhorn"]},
+		{"id": "counters", "name": "Counter picks", "archetype": "",
+			"plan": "The counters the pool must hold: Hushclaw and Clearwing end fields, Gustjinx and Snapshade stop setters and openers, Blusterhorn forces swaps, Flickerfrost strikes first regardless of the field.",
+			"creatures": ["hushclaw", "blusterhorn", "gustjinx", "clearwing", "snapshade", "flickerfrost"]}
+	]
+}

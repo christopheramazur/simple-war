@@ -358,8 +358,9 @@ static func _wounds(m: ArenaMatch, key: String, jt: Dictionary) -> int:
 
 
 ## Prowess: the target it goes for. An ATTACK on a foe on the field keeps
-## the handler's choice. Otherwise the foes are ranked by matchup per HP
-## left, nearer first, and it picks among the first K (the sim's focus rule:
+## the handler's choice. Otherwise the foes are ranked by the creature's
+## targeting preferences (sw-l1su.71, ArenaMatch.rank_foes), or with none by
+## matchup per HP left, nearer first, and it picks among the first K (the sim's focus rule:
 ## q = fire discipline x Prowess efficacy; K = 1 + (1 - q)(n - 1)).
 static func _pick(m: ArenaMatch, player: int, key: String, row: int, want: Dictionary, foes: Array, me: Vector2,
 		g: Dictionary, jt: Dictionary, rd: Dictionary) -> Dictionary:
@@ -372,12 +373,18 @@ static func _pick(m: ArenaMatch, player: int, key: String, row: int, want: Dicti
 				return f
 	var my_el := String(m.run.rules.creature_of.get(m.run.state.squads.tmpl[row], {}).get("element", ""))
 	var ranked := foes.duplicate()
-	var scores := {}
-	for f: Dictionary in ranked:
-		var mult := ArenaFormula.type_multiplier(m.run.rules.arena_chart, my_el, String(f["el"]))
-		scores[f["key"]] = float(mult) / maxf(float(f["hp"]), 1.0) / (1.0 + me.distance_to(f["pos"]) / 30.0)
-	ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return scores[a["key"]] > scores[b["key"]] or (scores[a["key"]] == scores[b["key"]] and String(a["key"]) < String(b["key"])))
+	if not m.prefers(key).is_empty():
+		# Its own targeting preferences (sw-l1su.71) rank the foes.
+		var order := m.rank_foes(player, key)
+		ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return order.find(String(a["key"])) < order.find(String(b["key"])))
+	else:
+		var scores := {}
+		for f: Dictionary in ranked:
+			var mult := ArenaFormula.type_multiplier(m.run.rules.arena_chart, my_el, String(f["el"]))
+			scores[f["key"]] = float(mult) / maxf(float(f["hp"]), 1.0) / (1.0 + me.distance_to(f["pos"]) / 30.0)
+		ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return scores[a["key"]] > scores[b["key"]] or (scores[a["key"]] == scores[b["key"]] and String(a["key"]) < String(b["key"])))
 	var st := m.run.state
 	var disc := int(jt["discipline_pct"][int(g.get("prowess", 3)) - 1]) * 10 if not jt.is_empty() else 1000
 	var eff := Pools.efficacy(st, row, BattleSquads.PROWESS, 0, Pools.headroom(st, row, BattleSquads.PROWESS))

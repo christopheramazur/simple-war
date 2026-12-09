@@ -77,7 +77,7 @@ static func remove(state: BattleState, eid: int, expired: bool) -> void:
 
 
 ## Runs one instant effect of instance `eid` (damage, heal, pool_flow,
-## apply_bundle, order). `other_*` is the other party of a hook event.
+## apply_bundle, order, dispel). `other_*` is the other party of a hook event.
 static func run_effect(state: BattleState, eid: int, e: Dictionary, other_squad: int = -1, other_unit: int = -1) -> void:
 	var fx := state.effects
 	var row := fx.row_of(eid)
@@ -94,6 +94,10 @@ static func run_effect(state: BattleState, eid: int, e: Dictionary, other_squad:
 	var by: int = fx.source[row] if fx.source[row] >= 0 else fx.holder_squad[row]
 	if e["op"] == "order":
 		_order(state, srow, e, targets(state, row, e["target"], other_squad, other_unit))
+		return
+	if e["op"] == "dispel":
+		for tgt in targets(state, row, e["target"], other_squad, other_unit):
+			dispel(state, tgt[0], e["tags"], eid)
 		return
 	# place_terrain acts once at a point ability's aim (Abilities._burst), not
 	# per holder.
@@ -182,6 +186,25 @@ static func count(state: BattleState, eid: int, step: int) -> void:
 			run_effect(state, eid, e)
 
 
+## Ends every instance held by squad `squad_id` whose bundle carries one of
+## `tags` (the dispel op, sw-l1su.71: a field-breaker ends a setter's field,
+## a cleric clears debuffs), except instance `keep`. In instance ID order;
+## not run to its course, so no "expire" effects fire.
+static func dispel(state: BattleState, squad_id: int, tags: PackedStringArray, keep: int = -1) -> void:
+	var fx := state.effects
+	var ids := PackedInt64Array()
+	for row in fx.count():
+		if fx.holder_squad[row] != squad_id or fx.id_at(row) == keep:
+			continue
+		for tag in state.rules.fx.bundles[fx.bundle[row]]["tags"]:
+			if tags.has(tag):
+				ids.append(fx.id_at(row))
+				break
+	ids.sort()
+	for eid in ids:
+		remove(state, eid, false)
+
+
 ## [squad_id, unit_id] pairs an effect acts on, in canonical order (distance
 ## from the holder, then ID; E2Q4). Empty selector = the holder itself.
 static func targets(state: BattleState, row: int, sel: Dictionary, other_squad: int = -1, other_unit: int = -1) -> Array:
@@ -207,7 +230,8 @@ static func targets(state: BattleState, row: int, sel: Dictionary, other_squad: 
 static func select_squads(state: BattleState, srow: int, sel: Dictionary) -> PackedInt64Array:
 	var sq := state.squads
 	var found := []
-	if srow < 0:
+	# A holder on the bench (arena) carries no aura onto the field.
+	if srow < 0 or sq.slot[srow] == BattleSquads.BENCH:
 		return PackedInt64Array()
 	var kind: String = sel.get("select", "squads")
 	var within: int = sel.get("within", -1)
@@ -296,6 +320,8 @@ static func condition_holds(state: BattleState, srow: int, c: Dictionary, unit_i
 ## "order" effects (reactions, E3Q7): the holder squad takes the order.
 static func _order(state: BattleState, srow: int, e: Dictionary, tgts: Array) -> void:
 	var sq := state.squads
+	if sq.slot[srow] == BattleSquads.BENCH:
+		return  # a creature on the bench takes no orders from effects
 	match DataSchema.ORDERS[e["order"]]:
 		"hold":
 			BattleOrders.set_order(state, srow, BattleSquads.Order.HOLD, sq.cx[srow], sq.cy[srow], -1, 0)

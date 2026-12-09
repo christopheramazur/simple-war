@@ -32,7 +32,9 @@ const POOL_SCOPES: Array[String] = ["squad", "handler"]
 const BANDS: Array[String] = ["broken", "fraying", "neutral", "primed", "surging"]
 
 ## Effect language vocabulary (GDD 02 §2.13). Closed: engine-provided.
-const EFFECT_OPS: Array[String] = ["modify", "damage", "heal", "pool_flow", "apply_bundle", "order", "strike", "place_terrain"]
+## dispel (sw-l1su.71): ends the target's effect instances whose bundles
+## carry one of the effect's `tags`.
+const EFFECT_OPS: Array[String] = ["modify", "damage", "heal", "pool_flow", "apply_bundle", "order", "strike", "place_terrain", "dispel"]
 ## Orders an "order" effect gives its holder (reactions, E3Q7). "attack"
 ## attacks the first squad the effect's target selector picks.
 const ORDERS: Array[String] = ["hold", "fall_back", "attack"]
@@ -110,6 +112,11 @@ const LOSE_EVENTS: Array[String] = ["move", "attack", "damaged", "casualty"]
 const HANDLER_COMMANDS: Array[String] = ["switch", "forfeit"]
 const ARENA_CLASSES: Array[String] = ["standard", "support", "signature"]
 const CHART_VALUES: Array[int] = [0, 50, 100, 200]
+## A creature's targeting preferences (sw-l1su.71, ArenaMatch.rank_foes):
+## wounded (lowest HP share), element_edge (its element hits hardest),
+## nearest, threat (hits it hardest: attack x element), casters (support,
+## controller and disruptor roles, and foes holding a field).
+const PREFERENCES: Array[String] = ["wounded", "element_edge", "nearest", "threat", "casters"]
 ## Contact moves reach at most this far (02 §3.8), in metres.
 const CONTACT_RANGE_MAX_M := "2.5"
 
@@ -1049,6 +1056,14 @@ const KINDS: Dictionary = {
 		"simpl": {"type": "obj:creature_simpl"},
 		## How well it follows its handler, 1 (wilful) to 5 (drilled).
 		"training": {"type": "int", "min": 1, "max": 5, "stat": false},
+		## Its pace class (sw-l1su.71): the squad keyword pace_<pace>, which
+		## effect selectors read (an inversion field slows the fast and speeds
+		## the slow). Absent: from its body's run speed (ArenaCreatures.pace_of).
+		"pace": {"type": "string", "enum": ["fast", "medium", "slow"]},
+		## How it picks a foe when it makes its own call (sw-l1su.71), most
+		## important first: fighting freely and aiming its abilities. Ties go
+		## to the next preference, then the squad key. Empty: the older rules.
+		"prefers": {"type": "list:string", "enum": PREFERENCES},
 	},
 	## A Creature Arena archetype (sw-l1su.58, arena 06 §2): a battlefield
 	## doctrine. `band_pct` is where it wants to fight, as [min, max] percent

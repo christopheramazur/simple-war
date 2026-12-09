@@ -18,6 +18,9 @@ const MID_GRADE: int = 3
 ## A creature starts fresh: Stamina above its Neutral, which it runs down.
 const STAMINA_START_PCT: int = 90
 const STAMINA_NEUTRAL_PCT: int = 60
+## Pace classes by body run speed (m/s), when a creature gives none.
+const FAST_RUN_MPS := 8.0
+const SLOW_RUN_MPS := 4.0
 
 
 static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv: Dictionary, df: Dictionary, wp: Dictionary, ab: Dictionary) -> void:
@@ -49,7 +52,7 @@ static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv
 			"sight": v.get("sight", DEFAULT_SIGHT_M),
 			"formation": {"shape": "blob", "spacing": 2},
 			"members": [{"unit": tid, "count": 1}],
-			"keywords": ["creature"],
+			"keywords": ["creature", "pace_" + pace_of(t, v), "el_" + str(v.get("element", ""))],
 			"abilities": v.get("abilities", []),
 		}
 		var arch := archetype_of(t, v)
@@ -61,6 +64,21 @@ static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv
 			"moves": moves, "strike": _strike(r, moves),
 			"attack": int(v.get("attack", ArenaStrike.BASE_STAT)), "defence": int(v.get("defence", ArenaStrike.BASE_STAT)),
 			"archetype": str(v.get("archetype", "")), "simpl": grades(v), "training": int(v.get("training", MID_GRADE))}
+
+
+## A creature's pace class (sw-l1su.71): its own `pace`, else from its
+## body's run speed: FAST_RUN_MPS or more is fast, SLOW_RUN_MPS or less slow.
+## Its squad carries the keyword pace_<class>, and el_<element>, for effect
+## selectors (fields that favour the slow, or one element).
+static func pace_of(t: TemplateTable, v: Dictionary) -> String:
+	if v.has("pace"):
+		return str(v["pace"])
+	var body := str(v.get("unit", ""))
+	if not t.has(body):
+		return "medium"
+	var mv := str(t.values_of(body).get("movement", ""))
+	var run := float(t.values_of(mv).get("run", 6)) if t.has(mv) else 6.0
+	return "fast" if run >= FAST_RUN_MPS else ("slow" if run <= SLOW_RUN_MPS else "medium")
 
 
 ## The creature's archetype values (arena 06 §2), or {} when it names none.

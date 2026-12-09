@@ -53,6 +53,11 @@ static func effect(fx: EffectRules, bd: Dictionary, e: Dictionary, registry: Sta
 			text = _f("fx.pool_flow", {"sign": "+" if amount >= 0 else "-", "amount": _num(absi(amount)), "pool": _pool(fx.pool_ids[e["pool"]])})
 		"apply_bundle":
 			text = _f("fx.apply_bundle", {"bundle": fx.bundles[e["bundle"]]["name"]})
+		"dispel":
+			var names := PackedStringArray()
+			for tag: String in e["tags"]:
+				names.append(_t("tag." + tag, tag))
+			text = _f("fx.dispel", {"tags": _w("ab.or").join(names)})
 		"order":
 			var order: String = DataSchema.ORDERS[e["order"]]
 			text = _f("fx.order." + order, {"who": _w("fx.order.who." + str((e["target"] as Dictionary).get("select", "other")))})

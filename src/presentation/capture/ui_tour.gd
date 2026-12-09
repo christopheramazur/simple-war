@@ -224,9 +224,11 @@ func _arena_tour() -> void:
 		return
 	a.seed_value = 5
 	a.set_format("format_2v2")
-	for id: String in ["cindermole", "sparkhound", "puddlefin"]:
+	# Cragbulk (sw-l1su.71) knows three active abilities: the recruit panel
+	# lists them and the plan picker offers each.
+	for id: String in ["cragbulk", "sparkhound", "puddlefin"]:
 		a.recruit(id)
-	a.select("sparkhound")
+	a.select("cragbulk")
 	await _wait(10)
 	await _shot("creature_arena_recruit")
 	a.start_battle()
@@ -239,7 +241,7 @@ func _arena_tour() -> void:
 	a.cancel_placing()
 	# The planning panel with an order for everyone and an ability chosen (sw-l1su.56).
 	a.order_everyone({"type": ArenaMatch.ADVANCE})
-	a.plan["p1_0"]["ability"] = {"target": "p2_0"}
+	a.plan["p1_0"]["ability"] = {"id": "bedrock_brace", "target": ""}
 	a._fill_plan()
 	await _wait(10)
 	await _shot("creature_arena_plan")

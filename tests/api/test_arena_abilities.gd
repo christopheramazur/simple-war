@@ -12,15 +12,21 @@ func _match(mine: Array, theirs: Array, fmt: String = "format_1v1", seed_number:
 	return m
 
 
-func test_the_roster_has_26_creatures_each_with_one_active_ability() -> void:
+## The first 26 know one active ability each; the 28 of the competitive
+## lineup (sw-l1su.71, test_arena_lineup.gd) two or three.
+func test_the_roster_has_54_creatures_each_with_active_abilities() -> void:
 	var r := ArenaMatch.roster()
-	assert_eq(r.size(), 26)
+	assert_eq(r.size(), 54)
 	var t := ArenaMatch.loader().templates
 	var elements := {}
 	var roles := {}
 	for id: String in r:
 		var v := t.values_of(id)
-		assert_eq((v.get("abilities", []) as Array).size(), 1, "%s has one active ability" % id)
+		var n := (v.get("abilities", []) as Array).size()
+		if v.has("prefers"):
+			assert_true(n >= 2 and n <= 3, "%s (lineup) has two or three active abilities" % id)
+		else:
+			assert_eq(n, 1, "%s has one active ability" % id)
 		elements[v["element"]] = int(elements.get(v["element"], 0)) + 1
 		roles[String(v.get("role", ""))] = true
 	for el: String in ["ember", "tide", "bloom", "volt", "stone", "gale", "frost", "shade"]:

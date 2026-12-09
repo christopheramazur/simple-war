@@ -15,7 +15,8 @@ extends RefCounted
 ##   amount (fixed), dtype, pool, bundle (ints, -1 if none), target / per /
 ##   cond (Dictionaries, {} if none), every, cooldown (ticks, 0 if none),
 ##   restores (bool), source (String: "<bundle id>#<index>"), order (index
-##   into DataSchema.ORDERS, -1 if none). A condition's on_feature list is
+##   into DataSchema.ORDERS, -1 if none), tags (dispel: PackedStringArray).
+##   A condition's on_feature list is
 ##   compiled to "features" (PackedInt64Array of BattleRules feature indices).
 
 const OP_DEFAULT_WHEN: Dictionary = {"modify": "while"}
@@ -120,7 +121,7 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 	for tag: String in v.get("tags", []):
 		if not tags.has(tag):
 			errors.append("%s: unknown tag '%s'" % [src, tag])
-	var need_amount := op not in ["apply_bundle", "order", "strike", "place_terrain"]
+	var need_amount := op not in ["apply_bundle", "order", "strike", "place_terrain", "dispel"]
 	if need_amount and not v.has("amount"):
 		errors.append("%s: '%s' needs an amount" % [src, op])
 	match op:
@@ -178,6 +179,11 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 			e["bundle"] = _index.get(v.get("bundle", ""), -1)
 			if e["bundle"] < 0:
 				errors.append("%s: apply_bundle needs a bundle" % src)
+		"dispel":
+			# sw-l1su.71: ends the target's instances whose bundles carry a tag.
+			e["tags"] = PackedStringArray(v.get("tags", []))
+			if (e["tags"] as PackedStringArray).is_empty():
+				errors.append("%s: dispel needs tags" % src)
 		"order":
 			e["order"] = DataSchema.ORDERS.find(str(v.get("order", "")))
 			if e["order"] < 0:

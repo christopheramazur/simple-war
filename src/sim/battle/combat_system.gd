@@ -26,6 +26,12 @@ extends SimSystem
 ##   Legend for archetypal actions (R5Q6). Sinks: Instinct for firing on the
 ##   move (R4Q6), per squad per second (instinct_fire_moving_per_s, sw-txnj.8).
 ##   Stamina for HP lost and damage Legend: see HealthSystem.
+## - A shot's cooldown is the mode's cooldown_ticks through the stat
+##   weapon.modes.*.cooldown_ticks (sw-l1su.71), so effects can change the
+##   rate of fire (speed fields, sleep). With no modifier it is the base, so
+##   battles without such effects are unchanged.
+
+const COOLDOWN_STAT: StringName = &"weapon.modes.*.cooldown_ticks"
 
 
 func system_name() -> StringName:
@@ -365,6 +371,8 @@ func _after_fire(state: BattleState, u: BattleUnits, urow: int, row: int, m: int
 	var r := state.rules
 	var cd: PackedInt64Array = u.take_column(&"cooldown")
 	cd[urow] = r.md_cooldown[m]
+	if Stats.unit_has_mods(state, urow, COOLDOWN_STAT):
+		cd[urow] = maxi(Fixed.to_int_round(Stats.unit(state, urow, COOLDOWN_STAT, Fixed.from_int(r.md_cooldown[m]))), 1)
 	u.put_column(&"cooldown", cd)
 	if r.wp_magazine[w] > 0:
 		var ammo: PackedInt64Array = u.take_column(&"ammo")

@@ -22,9 +22,11 @@ const AI := 2
 ## out); FALL_BACK retreats from the nearest foe it sees; HIGH_GROUND climbs
 ## to the nearest cell of the highest level; GUARD ("target": an ally) goes
 ## to stand by an ally and fights what comes; MOVE walks to "x", "y" (m).
-## Any order may carry "ability": {} (do not use it) or {"target": key}
-## (use the creature's active ability on that creature, or at it for a point
-## ability; "" for one that needs no target).
+## Any order may carry "ability": {"none": true} (do not use one) or
+## {"target": key} (use the creature's first active ability on that creature,
+## or at it for a point ability; "" for one that needs no target); with "id"
+## it names which of its abilities (sw-l1su.71), and a point ability may take
+## "x", "y" (m) instead of a target.
 const AUTO := "auto"
 const ATTACK := "attack"
 const HOLD := "hold"
@@ -49,6 +51,15 @@ const AI_BUFF_WITHIN_M := 18.0
 const AI_SWITCH_BELOW_PCT := 35
 ## ... for a bench creature with at least this share.
 const AI_SWITCH_INTO_PCT := 60
+## A creature's own call (sw-l1su.71): an ability tagged low_hp waits until
+## it is under this share of its HP; a field or a buff centred on itself goes
+## up when a foe is this close (m).
+const LOW_HP_PCT := 40
+const FIELD_WITHIN_M := 45.0
+## Features a breaker's sweep clears (traps), and the roles the "casters"
+## preference picks out.
+const TRAP_FEATURES: Array[String] = ["scree", "rime", "bramble"]
+const CASTER_ROLES: Array[String] = ["support", "controller", "disruptor"]
 
 ## format id -> the arena scenario template that plays it.
 const SCENARIO_OF: Dictionary = {
@@ -529,7 +540,8 @@ func _order(player: int, key: String, o: Dictionary) -> Dictionary:
 			return _checked(player, {"squad": key, "type": "attack_move", "x": roundi(to.x), "y": roundi(to.y)})
 	var target := String(o.get("target", ""))
 	if kind == AUTO or not creature(target).get("on_field", false):
-		target = _nearest_foe(player, key)
+		# Its own call: its preferred foe (sw-l1su.71), else the nearest.
+		target = preferred_foe(key) if not prefers(key).is_empty() else _nearest_foe(player, key)
 	if target.is_empty():
 		return _checked(player, {"squad": key, "type": HOLD})
 	var e := _checked(player, {"squad": key, "type": ATTACK, "target": target}, false)
@@ -591,33 +603,55 @@ func energy(player: int) -> int:
 	return Pools.handler_value(run.state, player, pool) / Fixed.ONE
 
 
-## The creature's active ability as the UI shows it, or {} when it has none:
-## {"id", "name", "text", "aim" ("foe", "ally", "self" or "ground"),
-## "range" (m, -1 none), "radius" (m), "costs" ({pool: points} from the
-## creature's own SIMPL pools, sw-l1su.70), "cost" (their sum), "cost_text"
+## The creature's active abilities as the UI shows them, in its template's
+## order, which is also the priority of its own call (sw-l1su.71); [] when it
+## has none. Each: {"id", "name", "text", "aim" ("foe", "ally", "self" or
+## "ground"), "range" (m, -1 none), "radius" (m), "costs" ({pool: points} from
+## the creature's own SIMPL pools, sw-l1su.70), "cost" (their sum), "cost_text"
 ## ("Stamina 1 · Prowess 6"), "cost_short" ("S1 P6", the pool bars'
-## letters), "ready_s" (its wind-up), "cooldown_s", "ready"
-## (bool), "why" (why not ready, "")}. "ground" abilities place terrain: they
-## are aimed by naming a foe (a wall goes up halfway to it, the rest land on
-## it).
-func ability(key: String) -> Dictionary:
+## letters), "ready_s" (its wind-up), "cooldown_s", "ready" (bool), "why" (why
+## not ready, ""), "tags" (the ability's tags), "field" (its bundle is a
+## field), "held" (the creature holds an instance of its bundle now)}.
+## "ground" abilities place terrain: they are aimed by naming a foe (a wall
+## goes up halfway to it, the rest land on it, a trap on the foe's landing
+## ground). An ability tagged aim_self is centred on the creature itself and
+## shows as "self".
+func abilities(key: String) -> Array:
 	if run == null or not run.sids.has(key):
-		return {}
+		return []
 	var sid: int = run.sids[key]
 	var row := run.state.squads.row_of(sid)
 	if row < 0:
-		return {}
-	var ids := Abilities.of_squad(run.state, sid)
-	if ids.is_empty():
-		return {}
-	var aid := ids[0]
+		return []
+	var out := []
+	var t := loader().templates
+	for id: String in t.values_of(String(creature(key)["creature"])).get("abilities", []):
+		var ab := Abilities.index_of(run.state, id)
+		var aid := Abilities.find(run.state, sid, ab) if ab >= 0 else -1
+		if aid >= 0:
+			out.append(_ability_info(row, aid))
+	return out
+
+
+## One of the creature's active abilities (abilities()): the one named `id`,
+## or with no id its first; {} when it has none.
+func ability(key: String, id: String = "") -> Dictionary:
+	for a: Dictionary in abilities(key):
+		if id.is_empty() or a["id"] == id:
+			return a
+	return {}
+
+
+func _ability_info(row: int, aid: int) -> Dictionary:
 	var r := run.rules
-	var ab := run.state.abilities.ability[run.state.abilities.row_of(aid)]
+	var st := run.state
+	var ab := st.abilities.ability[st.abilities.row_of(aid)]
 	var id := String(r.ab_ids[ab])
 	var t := loader().templates
 	var v := t.values_of(id)
 	var bv := t.values_of(String(v["bundle"]))
 	var act: Dictionary = v.get("activation", {})
+	var tags := PackedStringArray(v.get("tags", []))
 	var ops := []
 	for e: Dictionary in bv.get("effects", []):
 		ops.append(String(e.get("op", "")))
@@ -626,7 +660,9 @@ func ability(key: String) -> Dictionary:
 		"squad":
 			aim = "foe" if "strike" in ops or "debuff" in bv.get("tags", []) else "ally"
 		"point":
-			if "place_terrain" in ops:
+			if tags.has("aim_self"):
+				aim = "self"
+			elif "place_terrain" in ops and not "dispel" in ops:
 				aim = "ground"
 			else:
 				aim = "ally" if String(act.get("affects", "all")) == "allies" else "foe"
@@ -635,17 +671,23 @@ func ability(key: String) -> Dictionary:
 	var parts := PackedStringArray()
 	var short := PackedStringArray()
 	for p in r.pool_ids.size():
-		var c := ceili(float(Abilities.cost(run.state, row, ab, p)) / Fixed.ONE)
+		var c := ceili(float(Abilities.cost(st, row, ab, p)) / Fixed.ONE)
 		if c > 0:
 			costs[String(r.pool_ids[p])] = c
 			cost += c
 			parts.append("%s %d" % [String(r.pool_ids[p]).capitalize(), c])
 			short.append("%s%d" % [String(r.pool_ids[p]).substr(0, 1).to_upper(), c])
-	var why := Abilities.can_use(run.state, aid)
+	var why := Abilities.can_use(st, aid)
+	var held := false
+	var sid := st.squads.id_at(row)
+	for f in st.effects.count():
+		if st.effects.holder_squad[f] == sid and st.effects.bundle[f] == r.ab_bundle[ab]:
+			held = true
 	return {"id": id, "name": String(v.get("name", id)), "text": String(v.get("text", "")), "aim": aim,
 		"range": float(act.get("range", -1)), "radius": float(act.get("radius", 0)), "costs": costs, "cost": cost,
 		"cost_text": " · ".join(parts), "cost_short": " ".join(short), "ready_s": float(act.get("ready_s", 0)), "cooldown_s": float(act.get("cooldown_s", 0)),
-		"ready": why.is_empty() and sq_ready(row), "why": why if sq_ready(row) else "still landing"}
+		"ready": why.is_empty() and sq_ready(row), "why": why if sq_ready(row) else "still landing",
+		"tags": tags, "field": "field" in bv.get("tags", []), "held": held}
 
 
 ## Whether creature `key` would pay for ability `info` of its own accord
@@ -688,23 +730,25 @@ func sq_ready(row: int) -> bool:
 
 
 ## Adds the creature's ability use to its order entry `o` when it can go:
-## `use` is {"target": key}; true when added. A use that cannot go (not
-## ready, its pools cannot pay, out of range, no target) is dropped with a
-## note.
-func _with_ability(player: int, o: Dictionary, use: Dictionary) -> bool:
+## `use` is {"target": key}, with "id" naming one of its abilities (none: its
+## first, the older single-ability form) and, for a point ability, "x", "y"
+## (m) to aim at a spot rather than a creature; true when added. A use that
+## cannot go (not ready, its pools cannot pay, out of range, no target) is
+## dropped, with a note unless `quiet`.
+func _with_ability(player: int, o: Dictionary, use: Dictionary, quiet: bool = false) -> bool:
 	var key := String(o["squad"])
-	var info := ability(key)
+	var info := ability(key, String(use.get("id", "")))
 	var who := _name(key)
 	var say := func(why: String) -> void:
-		if player == HUMAN:
-			notes.append("%s: %s not used (%s)" % [who, String(info.get("name", "ability")), why])
+		if player == HUMAN and not quiet:
+			notes.append("%s: %s not used (%s)" % [who, String(info.get("name", use.get("id", "ability"))), why])
 	if info.is_empty():
 		say.call("it has none")
 		return false
 	if not info["ready"]:
 		say.call(String(info["why"]))
 		return false
-	var entry := _ability_entry(player, key, info, String(use.get("target", "")))
+	var entry := _ability_entry(player, key, info, String(use.get("target", "")), use)
 	if entry.is_empty():
 		say.call("no target in range")
 		return false
@@ -726,33 +770,65 @@ func _with_ability(player: int, o: Dictionary, use: Dictionary) -> bool:
 
 ## The ability entry for an order: {"id"} for self, {"id", "target": key} for
 ## a squad ability, {"id", "x", "y"} (m) for a point one; {} when it has no
-## sensible target. A point aim beyond reach is pulled back along the line
-## from the user; a burst on a foe out of reach is no use and is dropped.
-func _ability_entry(player: int, key: String, info: Dictionary, target: String) -> Dictionary:
+## sensible target. A point ability tagged aim_self is centred on the user; one
+## tagged aim_landing lands on the foe side's landing ground nearest the user
+## (landing_point); `use` may carry "x", "y" (m) to aim a point ability at a
+## spot. A point aim beyond reach is pulled back along the line from the user;
+## a burst on a foe out of reach is no use and is dropped.
+func _ability_entry(player: int, key: String, info: Dictionary, target: String, use: Dictionary = {}) -> Dictionary:
 	var id := String(info["id"])
 	var targeting := String((loader().templates.values_of(id).get("activation", {}) as Dictionary).get("targeting", "self"))
 	if targeting == "self":
 		return {"id": id}
-	var c := creature(target)
-	var ok_target: bool = c.get("on_field", false) and (c["player"] != player if info["aim"] in ["foe", "ground"] else c["player"] == player)
-	if not ok_target:
-		target = _nearest_foe(player, key) if info["aim"] in ["foe", "ground"] else key
-	if target.is_empty():
-		return {}
-	if targeting == "squad":
-		return {"id": id, "target": target}
 	var me := _pos(key)
-	var at := _pos(target)
+	var tags: PackedStringArray = info.get("tags", PackedStringArray())
+	var w := float(run.rules.width)
+	var h := float(run.rules.height)
+	if targeting == "point" and tags.has("aim_self"):
+		return {"id": id, "x": clampi(roundi(me.x), 0, int(w)), "y": clampi(roundi(me.y), 0, int(h))}
+	var at := Vector2(-1, -1)
+	if targeting == "point" and use.has("x") and use.has("y"):
+		at = Vector2(float(use["x"]), float(use["y"]))
+	elif targeting == "point" and tags.has("aim_landing"):
+		at = landing_point(player, key)
+	if at.x < 0.0:
+		var c := creature(target)
+		var ok_target: bool = c.get("on_field", false) and (c["player"] != player if info["aim"] in ["foe", "ground"] else c["player"] == player)
+		if not ok_target:
+			target = _nearest_foe(player, key) if info["aim"] in ["foe", "ground"] else key
+		if target.is_empty():
+			return {}
+		if targeting == "squad":
+			return {"id": id, "target": target}
+		at = _pos(target)
+		if info["aim"] == "ground" and float(info["radius"]) <= 0.0 and _places_line(id):
+			at = me.lerp(at, 0.5)
+	elif targeting == "squad":
+		return {}
 	var reach := float(info["range"])
-	if info["aim"] == "ground" and float(info["radius"]) <= 0.0 and _places_line(id):
-		at = me.lerp(at, 0.5)
 	if reach >= 0.0 and me.distance_to(at) > reach - 1.0:
 		if info["aim"] == "foe" and me.distance_to(at) > reach + float(info["radius"]):
 			return {}
 		at = me + (at - me).normalized() * maxf(reach - 1.0, 0.0)
-	var w := float(run.rules.width)
-	var h := float(run.rules.height)
 	return {"id": id, "x": clampi(roundi(at.x), 0, int(w)), "y": clampi(roundi(at.y), 0, int(h))}
+
+
+## Where `player`'s foes land from the bench, nearest `key` (m): the foe
+## side's format stands (the first side's as written, the other's the
+## half-turn), which is where the AI's switch-ins land. (-1, -1) when the
+## format has none.
+func landing_point(player: int, key: String) -> Vector2:
+	var t := loader().templates
+	var stands: Array = t.values_of(format_id).get("stands", []) if t.has(format_id) else []
+	var me := _pos(key)
+	var best := Vector2(-1, -1)
+	for s: Dictionary in stands:
+		var p := Vector2(float(s["x"]), float(s["y"]))
+		if player == HUMAN:
+			p = Vector2(float(run.rules.width), float(run.rules.height)) - p
+		if best.x < 0.0 or me.distance_squared_to(p) < me.distance_squared_to(best):
+			best = p
+	return best
 
 
 ## Whether ability `id` raises a wall (a line of terrain) rather than a patch.
@@ -798,32 +874,214 @@ func _ai_abilities(out: Array) -> void:
 			_free_ability(AI, o)
 
 
-## A creature fighting freely uses its active ability when it sees a use and
-## its pools allow (spends_freely; sw-l1su.70): heal the most hurt ally under
-## AI_HEAL_BELOW_PCT; buff when a foe is near; strike, burst or place terrain
-## on the foe it would hurt most (element chart), when one is in reach.
+## A creature fighting freely uses one of its active abilities when it sees
+## a use and its pools allow (spends_freely; sw-l1su.70). Its abilities are
+## tried in its template's order, its priority (sw-l1su.71), and the first
+## with a use goes (_free_use). One tagged low_hp waits until it is under
+## LOW_HP_PCT of its HP; a field it already holds is not cast again.
 func _free_ability(player: int, o: Dictionary) -> void:
 	var key := String(o["squad"])
-	var info := ability(key)
-	if info.is_empty() or not info["ready"] or not spends_freely(key, info):
-		return
-	var target := ""
+	for info: Dictionary in abilities(key):
+		if not info["ready"] or not spends_freely(key, info):
+			continue
+		if (info["tags"] as PackedStringArray).has("low_hp") and _hp_pct(key) >= LOW_HP_PCT:
+			continue
+		if info["field"] and info["held"]:
+			continue
+		var use := _free_use(player, key, info)
+		if use.is_empty():
+			continue
+		use["id"] = info["id"]
+		if _with_ability(player, o, use, true):
+			return
+
+
+## What a creature's own call does with ability `info` now ({} no use, else a
+## _with_ability use): heal the most hurt ally under AI_HEAL_BELOW_PCT; buff
+## when a foe is near (a field or a buff centred on itself when one is within
+## FIELD_WITHIN_M; a taunt or howl centred on itself when one is within its
+## radius); a trap on the foes' landing ground when they have a creature on
+## the bench and it is in reach; a breaker on the foe holding a field (then a
+## buff) in reach, or a trap near it; else strike, burst or place terrain on
+## its preferred foe in reach (rank_foes), or with no preferences the foe it
+## would hurt most (the element chart).
+func _free_use(player: int, key: String, info: Dictionary) -> Dictionary:
+	var tags: PackedStringArray = info["tags"]
+	var targeting := String((loader().templates.values_of(String(info["id"])).get("activation", {}) as Dictionary).get("targeting", "self"))
+	var reach := float(info["range"]) + float(info["radius"])
 	match String(info["aim"]):
 		"ally":
-			target = _most_hurt_ally(player, key)
+			var target := _most_hurt_ally(player, key)
 			if target.is_empty() and _nearest_foe_m(player, key) <= AI_BUFF_WITHIN_M:
 				target = key
 			if target.is_empty() or _is_heal(String(info["id"])) and target == key and _hp_pct(key) >= AI_HEAL_BELOW_PCT:
-				return
+				return {}
+			return {"target": target}
 		"self":
-			if _nearest_foe_m(player, key) > AI_BUFF_WITHIN_M:
-				return
-			target = key
-		_:
-			target = _best_foe(player, key, String(info["id"]))
-			if target.is_empty() or _pos(key).distance_to(_pos(target)) > float(info["range"]) + float(info["radius"]):
-				return
-	_with_ability(player, o, {"target": target})
+			var near := _nearest_foe_m(player, key)
+			if targeting == "point":
+				var affects := String((loader().templates.values_of(String(info["id"])).get("activation", {}) as Dictionary).get("affects", "all"))
+				if near > (float(info["radius"]) if affects == "enemies" else FIELD_WITHIN_M):
+					return {}
+			elif info["field"]:
+				if near > FIELD_WITHIN_M:
+					return {}
+			elif not tags.has("low_hp") and near > maxf(AI_BUFF_WITHIN_M, _reach_m(key) + 4.0):
+				return {}
+			return {"target": key}
+	if tags.has("aim_landing"):
+		var p := landing_point(player, key)
+		if p.x < 0.0 or _first_bench(AI if player == HUMAN else HUMAN).is_empty() or _pos(key).distance_to(p) > float(info["range"]):
+			return {}
+		return {"x": roundi(p.x), "y": roundi(p.y)}
+	if tags.has("breaker"):
+		var holder := _field_holder(player, key, reach)
+		if not holder.is_empty():
+			return {"target": holder}
+		if targeting == "point":
+			var trap := _trap_near(key, float(info["range"]))
+			return {} if trap.x < 0.0 else {"x": roundi(trap.x), "y": roundi(trap.y)}
+	var target := ""
+	if not prefers(key).is_empty():
+		var ranked := rank_foes(player, key, _ability_element(String(info["id"])), reach)
+		target = ranked[0] if not ranked.is_empty() else ""
+	else:
+		target = _best_foe(player, key, String(info["id"]))
+		if not target.is_empty() and _pos(key).distance_to(_pos(target)) > reach:
+			target = ""
+	return {} if target.is_empty() else {"target": target}
+
+
+## The creature's weapon reach (m).
+func _reach_m(key: String) -> float:
+	var row := run.state.squads.row_of(run.sids[key])
+	return float(run.state.squads.reach[row]) / Fixed.ONE if row >= 0 else 0.0
+
+
+## The element of ability `id`'s strikes ("" none).
+func _ability_element(id: String) -> String:
+	var t := loader().templates
+	var el := ""
+	for e: Dictionary in t.values_of(String(t.values_of(id)["bundle"])).get("effects", []):
+		el = String(e.get("element", el))
+	return el
+
+
+## The foe on the field within `within` m of `key` holding a field (else a
+## buff), nearest first, then by key; "" none.
+func _field_holder(player: int, key: String, within: float) -> String:
+	var best := ""
+	var best_score := 0
+	var best_d := INF
+	for c: Dictionary in lineup(AI if player == HUMAN else HUMAN):
+		if not c["on_field"]:
+			continue
+		var d := _pos(key).distance_to(_pos(c["key"]))
+		if d > within:
+			continue
+		var score := _holds(String(c["key"]), "field") * 2 + _holds(String(c["key"]), "buff")
+		if score > best_score or (score == best_score and score > 0 and d < best_d):
+			best = c["key"]
+			best_score = score
+			best_d = d
+	return best
+
+
+## 1 when creature `key` holds an effect whose bundle carries `tag`, else 0.
+func _holds(key: String, tag: String) -> int:
+	var st := run.state
+	var sid: int = run.sids[key]
+	for f in st.effects.count():
+		if st.effects.holder_squad[f] == sid and (st.rules.fx.bundles[st.effects.bundle[f]]["tags"] as PackedStringArray).has(tag):
+			return 1
+	return 0
+
+
+## The centre (m) of the trap cell (TRAP_FEATURES) nearest `key` within
+## `within` m, lowest cell on a tie; (-1, -1) none.
+func _trap_near(key: String, within: float) -> Vector2:
+	var r := run.rules
+	var me := _pos(key)
+	var best := Vector2(-1, -1)
+	var best_d := INF
+	var cells := run.state.terrain_overlay.keys()
+	cells.sort()
+	for cell: int in cells:
+		var f: int = (run.state.terrain_overlay[cell] as Array)[1]
+		if not String(r.feature_ids[f]) in TRAP_FEATURES:
+			continue
+		var p := Vector2(cell % r.width + 0.5, cell / r.width + 0.5)
+		var d := me.distance_to(p)
+		if d <= within and d < best_d:
+			best = p
+			best_d = d
+	return best
+
+
+# --- targeting preferences (sw-l1su.71) --------------------------------------------
+
+## Creature `key`'s targeting preferences, most important first ([] none).
+func prefers(key: String) -> Array:
+	var t := loader().templates
+	return t.values_of(String(creature(key)["creature"])).get("prefers", [])
+
+
+## The foes on the field (within `within` m of `key`; -1 any distance) ranked
+## by `key`'s preferences, best first (DataSchema.PREFERENCES); ties go to the
+## next preference, then to the squad key, so the order is deterministic.
+## `element` is the element it hits with (an ability's; "" its own).
+func rank_foes(player: int, key: String, element: String = "", within: float = -1.0) -> PackedStringArray:
+	var t := loader().templates
+	var mine := t.values_of(String(creature(key)["creature"]))
+	var my_el := String(mine.get("element", ""))
+	var hit_el := element if not element.is_empty() else my_el
+	var chart := run.rules.arena_chart
+	var me := _pos(key)
+	var rows := []
+	for c: Dictionary in lineup(AI if player == HUMAN else HUMAN):
+		if not c["on_field"]:
+			continue
+		var d := me.distance_to(_pos(c["key"]))
+		if within >= 0.0 and d > within:
+			continue
+		var fv := t.values_of(String(c["creature"]))
+		var foe_el := String(fv.get("element", ""))
+		var s := []
+		for p: String in mine.get("prefers", []):
+			match p:
+				"wounded":
+					s.append(-1000 * int(c["hp"]) / maxi(int(c["hp_max"]), 1))
+				"element_edge":
+					s.append(ArenaFormula.type_multiplier(chart, hit_el, foe_el))
+				"nearest":
+					s.append(-roundi(d * 10.0))
+				"threat":
+					s.append(int(fv.get("attack", ArenaStrike.BASE_STAT)) * ArenaFormula.type_multiplier(chart, foe_el, my_el) / 1000)
+				"casters":
+					s.append(_holds(String(c["key"]), "field") * 2 + (1 if String(fv.get("role", "")) in CASTER_ROLES else 0))
+				_:
+					s.append(0)
+		rows.append([s, String(c["key"])])
+	rows.sort_custom(func(a: Array, b: Array) -> bool:
+		for i in (a[0] as Array).size():
+			if a[0][i] != b[0][i]:
+				return a[0][i] > b[0][i]
+		return a[1] < b[1])
+	var out := PackedStringArray()
+	for row: Array in rows:
+		out.append(row[1])
+	return out
+
+
+## The foe creature `key` would pick by its preferences (rank_foes), aiming
+## ability `ability_id` (its element) or fighting ("" ), within `within` m
+## (-1 any); "" none, or no preferences.
+func preferred_foe(key: String, ability_id: String = "", within: float = -1.0) -> String:
+	if prefers(key).is_empty():
+		return ""
+	var p := HUMAN if key.begins_with("p1_") else AI
+	var ranked := rank_foes(p, key, _ability_element(ability_id) if not ability_id.is_empty() else "", within)
+	return ranked[0] if not ranked.is_empty() else ""
 
 
 func _is_heal(id: String) -> bool:
