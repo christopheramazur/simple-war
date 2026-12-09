@@ -208,8 +208,9 @@ func test_arena_ids_do_not_clash_with_core() -> void:
 	assert_true(l.is_valid(), "\n".join(l.errors))
 	var core := PackageLoader.load_dirs(PackedStringArray([CORE]))
 	# The competitive lineup (sw-l1su.71, defs/lineup.json): the field tag, 3 features, 4 weapons, 4 bodies,
-	# 45 abilities and 47 bundles, 28 creatures = 132.
-	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 318, "every arena template is new (none redefines core)")
+	# 45 abilities and 47 bundles, 28 creatures = 132. The first 26 at the lineup's depth (sw-l1su.73):
+	# 4 weapons, 4 bodies, 27 abilities and 29 bundles = 64.
+	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 382, "every arena template is new (none redefines core)")
 
 
 # --- elevation on the arena map (owner note; 05 §3.2) ----------------------------

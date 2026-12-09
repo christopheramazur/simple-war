@@ -2,7 +2,9 @@ extends GutTest
 ## Simulated projectiles (sw-l1su.65, arena 07: option C, spread pattern S1):
 ## accuracy calibrated as the hit chance at full range, the fixed spread
 ## pattern, leads on moving targets, direct shots that fly and hit, lobbed
-## shots that land late and splash, and a snapshot taken mid-flight.
+## shots that land late and splash, and a snapshot taken mid-flight. The
+## spine barrage is Hoarmite's and the lobbed glob Pyrestag's (sw-l1su.73 gave
+## Glintwing and Coilback weapons of their own).
 
 
 func _match(mine: String, theirs: String, seed_value: int = 5) -> ArenaMatch:
@@ -26,12 +28,12 @@ func _flights(m: ArenaMatch) -> Array:
 
 
 func test_the_arena_fires_projectiles() -> void:
-	var m := _match("glintwing", "shellguard")
+	var m := _match("hoarmite", "shellguard")
 	assert_true(m.run.rules.fire_projectiles, "arena_rules: fire.resolution projectile")
 
 
 func test_accuracy_is_the_hit_chance_on_a_reference_body_at_full_range() -> void:
-	var r := _match("glintwing", "shellguard").run.rules
+	var r := _match("hoarmite", "shellguard").run.rules
 	# Reference body 2.6 m (radius 1.3): sigma = 1.3 / sqrt(-2 ln 0.1) = 0.606 m at 24 m.
 	var per_m := BattleUnitProfiles.spread_per_m(r, {"accuracy": "0.9"}, 24 * Fixed.ONE)
 	assert_almost_eq(float(per_m) / Fixed.ONE, 0.606 / 24.0, 0.0003)
@@ -62,7 +64,7 @@ func test_the_spread_pattern_is_a_standard_normal() -> void:
 
 
 func test_a_unit_walks_its_pattern_one_point_a_shot() -> void:
-	var st := _match("glintwing", "shellguard").run.state
+	var st := _match("hoarmite", "shellguard").run.state
 	var a := ProjectileSystem.pattern_point(st, 7)
 	var b := ProjectileSystem.pattern_point(st, 7)
 	assert_ne(a, b, "the next shot takes the next point")
@@ -72,7 +74,7 @@ func test_a_unit_walks_its_pattern_one_point_a_shot() -> void:
 
 
 func test_the_lead_aims_where_a_moving_target_will_be() -> void:
-	var m := _match("glintwing", "shellguard")
+	var m := _match("hoarmite", "shellguard")
 	var st := m.run.state
 	var u := st.units
 	var victim: int = Centroids.units_of(st, st.squads.row_of(m.run.sids["p2_0"]))[0]
@@ -89,7 +91,7 @@ func test_the_lead_aims_where_a_moving_target_will_be() -> void:
 
 
 func test_direct_shots_fly_hit_and_miss() -> void:
-	var m := _match("glintwing", "shellguard")
+	var m := _match("hoarmite", "shellguard")
 	_turns(m, {"squad": "p1_0", "type": "attack_move", "x": roundi(m._pos("p2_0").x), "y": roundi(m._pos("p2_0").y),
 		"keep": [14, 20]}, 10)
 	var fl := _flights(m)
@@ -110,7 +112,7 @@ func test_direct_shots_fly_hit_and_miss() -> void:
 
 
 func test_lobbed_shots_land_late_and_burst() -> void:
-	var m := _match("coilback", "shellguard")
+	var m := _match("pyrestag", "shellguard")
 	_turns(m, {"squad": "p1_0", "type": "attack_move", "x": roundi(m._pos("p2_0").x), "y": roundi(m._pos("p2_0").y),
 		"keep": [26, 34]}, 10)
 	var lobbed := 0
@@ -126,7 +128,7 @@ func test_lobbed_shots_land_late_and_burst() -> void:
 
 
 func test_a_snapshot_mid_flight_plays_on_the_same() -> void:
-	var m := _match("coilback", "shellguard")
+	var m := _match("pyrestag", "shellguard")
 	_turns(m, {"squad": "p1_0", "type": "attack_move", "x": roundi(m._pos("p2_0").x), "y": roundi(m._pos("p2_0").y),
 		"keep": [26, 34]}, 4)
 	var st := m.run.state

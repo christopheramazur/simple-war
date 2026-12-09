@@ -1,9 +1,9 @@
 extends GutTest
 ## Creature Arena roster, active abilities and general commands (sw-l1su.54,
-## sw-l1su.55, sw-l1su.56): every creature compiles and knows one active
-## ability, the player can order it used, its own SIMPL pools and cooldowns
-## gate it (sw-l1su.70), a creature fighting freely uses it of its own
-## accord, the AI uses its own, and the new orders play.
+## sw-l1su.55, sw-l1su.56, sw-l1su.73): every creature compiles and knows
+## two or three active abilities, the player can order one used, its own
+## SIMPL pools and cooldowns gate it (sw-l1su.70), a creature fighting freely
+## uses it of its own accord, the AI uses its own, and the new orders play.
 
 
 func _match(mine: Array, theirs: Array, fmt: String = "format_1v1", seed_number: int = 3) -> ArenaMatch:
@@ -12,8 +12,9 @@ func _match(mine: Array, theirs: Array, fmt: String = "format_1v1", seed_number:
 	return m
 
 
-## The first 26 know one active ability each; the 28 of the competitive
-## lineup (sw-l1su.71, test_arena_lineup.gd) two or three.
+## Every creature knows two or three active abilities and has targeting
+## preferences: the 28 of the competitive lineup (sw-l1su.71,
+## test_arena_lineup.gd) and, since sw-l1su.73, the first 26 too.
 func test_the_roster_has_54_creatures_each_with_active_abilities() -> void:
 	var r := ArenaMatch.roster()
 	assert_eq(r.size(), 54)
@@ -23,10 +24,8 @@ func test_the_roster_has_54_creatures_each_with_active_abilities() -> void:
 	for id: String in r:
 		var v := t.values_of(id)
 		var n := (v.get("abilities", []) as Array).size()
-		if v.has("prefers"):
-			assert_true(n >= 2 and n <= 3, "%s (lineup) has two or three active abilities" % id)
-		else:
-			assert_eq(n, 1, "%s has one active ability" % id)
+		assert_true(n >= 2 and n <= 3, "%s has two or three active abilities" % id)
+		assert_false((v.get("prefers", []) as Array).is_empty(), "%s has targeting preferences" % id)
 		elements[v["element"]] = int(elements.get(v["element"], 0)) + 1
 		roles[String(v.get("role", ""))] = true
 	for el: String in ["ember", "tide", "bloom", "volt", "stone", "gale", "frost", "shade"]:

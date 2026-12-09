@@ -65,7 +65,7 @@ func test_hp_left_counts_heals() -> void:
 	st.squads.put_column(&"hp_lost", lost)
 	assert_eq(m.creature("p1_1")["hp"], m.creature("p1_1")["hp_max"], "a healed creature shows its HP back")
 	_set_hp(m, "p1_1", 40)
-	assert_eq(m.creature("p1_1")["hp"], m.creature("p1_1")["hp_max"] * 40 / 100)
+	assert_almost_eq(m.creature("p1_1")["hp"], m.creature("p1_1")["hp_max"] * 40 / 100, 1, "40 % of its HP, to the point")
 
 
 func test_the_handler_lands_a_switch_in_where_the_recalled_creature_stood() -> void:

@@ -63,8 +63,8 @@ func test_grades_compile_into_pools_discipline_and_abilities() -> void:
 	var names := []
 	for aid in ids:
 		names.append(String(r.ab_ids[st.abilities.ability[st.abilities.row_of(aid)]]))
-	assert_eq(names, ["ice_rampart", "brace", "evolve_living_wall"], "its own ability first, then maneuver and evolution")
-	assert_eq(m.ability("p1_0")["id"], "ice_rampart", "the active ability the UI shows is still its own")
+	assert_eq(names, ["glacial_slam", "ice_rampart", "brace", "evolve_living_wall"], "its own abilities first, then maneuver and evolution")
+	assert_eq(m.ability("p1_0")["id"], "glacial_slam", "the active ability the UI shows first is its own")
 	assert_eq(BattleRules.ARCHETYPES[r.sq_archetype[st.squads.tmpl[g]]], "tank", "a Bulwark floats Legend as a tank")
 
 

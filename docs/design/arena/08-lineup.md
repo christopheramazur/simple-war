@@ -179,6 +179,15 @@ The numbers in the tables above are the tuned ones; `09-tournament-workshop.md` 
 - **Creatures:** Solarhorn attack 112 and HP 60 (were 125 and 66); Gloamshell attack 108 (115); Torrentail attack 105 (115); Drizzlecrest HP 60 (68); Eddyfin HP 56 (62). More HP for the weakest: Thistleward 100 and attack 100, Flickerfrost 56, Flarewing 68 and attack 125, Nightrender 52, Chillmire 88, Screeback 100, Bouldergrudge 98, Slagbellow 80, Breezeling 52, Rubblejaw 84, Snapshade 66.
 - **Team C** leads its slow mode (Twilmantle and Bouldergrudge): led with Flarewing, Short Hours slowed its own fast partner.
 
+## 8.6a Retuned in the 54-creature pool (sw-l1su.73)
+
+When the first 26 were brought to this depth (`10-roster-upgrade.md`), all 54 were tuned together in pool tournaments. The lineup's own outliers moved too (HP and attack only; no ability changed):
+
+- **Down:** Duskvolley HP 52 and attack 104 (were 62 and 125), Stormquill HP 45 and attack 102 (48, 120), Clearwing HP 54 (80), Blazerunner attack 108 (130), Blusterhorn HP 56 (66), Solarhorn HP 52 and attack 90 (60, 112), Gloamshell HP 78 and attack 90 (85, 108), Bloomwarden HP 70 (85), Torrentail attack 100 (105).
+- **Up:** Hushclaw HP 76 (48), Thistleward HP 128 (100), Flickerfrost HP 72 and attack 130 (56, 125), Screeback HP 128 (100), Nightrender HP 64 (52), Chillmire HP 110 (88), Lurebloom HP 114 (90), Gustjinx HP 64 (58).
+
+The before and after team matrices are in `10-roster-upgrade.md` §10.5.
+
 ## 8.7 Not done
 
 - **Sprites:** every lineup creature borrows another creature's sprite block. Painting them is a follow-up bead.

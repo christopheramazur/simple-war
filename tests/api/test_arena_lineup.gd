@@ -1,8 +1,10 @@
 extends GutTest
 ## The competitive lineup (sw-l1su.71, docs/design/arena/08-lineup.md): 28
 ## original creatures in defs/lineup.json built from the team archetypes of
-## research/competitive-teams.md. Every one compiles and enters a battle with
-## its two or three active abilities, each of which validates and can be used;
+## research/competitive-teams.md, and the first 26 brought to the same depth
+## (sw-l1su.73, 10-roster-upgrade.md). Every one of the 54 compiles and enters
+## a battle with its two or three active abilities, each of which validates
+## and can be used;
 ## a plan's ability choice names which one; targeting preferences change the
 ## foe a creature picks; fields end when a breaker reaches the setter; and the
 ## workshop's team sheets name real creatures.
@@ -62,8 +64,38 @@ func test_the_lineup_is_28_creatures_in_the_package() -> void:
 				assert_true(pool in ["stamina", "instinct", "prowess"], "%s costs the creature's own %s" % [aid, pool])
 
 
-func test_every_lineup_creature_enters_a_battle_with_all_its_abilities() -> void:
-	var ids := _lineup_ids()
+## The first 26 (sw-l1su.73) carry what a lineup creature carries: a pace,
+## preferences, and two or three abilities that say all they do and wind up
+## 0.3 to 1.0 s (Stone Barrier and Boulder Toss stay instant for the 05
+## terrain timings).
+func test_the_first_26_have_the_lineup_depth() -> void:
+	var lineup := _lineup_ids()
+	var t := ArenaMatch.loader().templates
+	var n := 0
+	for id: String in ArenaMatch.roster():
+		if lineup.has(id):
+			continue
+		n += 1
+		var v := t.values_of(id)
+		assert_true(String(v.get("pace", "")) in ["fast", "medium", "slow"], "%s has a pace" % id)
+		assert_false((v.get("prefers", []) as Array).is_empty(), "%s has targeting preferences" % id)
+		var abl: Array = v.get("abilities", [])
+		assert_true(abl.size() >= 2 and abl.size() <= 3, "%s has two or three active abilities" % id)
+		for aid: String in abl:
+			var av := t.values_of(aid)
+			assert_true((av.get("tags", []) as Array).has("creature_active"), aid)
+			assert_gt(String(av.get("text", "")).length(), 50, "%s says what it does" % aid)
+			var act: Dictionary = av["activation"]
+			var ready := float(act.get("ready_s", 0))
+			if not aid in ["stone_barrier", "boulder_toss"]:
+				assert_true(ready >= 0.3 and ready <= 1.0, "%s winds up 0.3 to 1.0 s" % aid)
+			for pool: String in act.get("costs", {}):
+				assert_true(pool in ["stamina", "instinct", "prowess"], "%s costs the creature's own %s" % [aid, pool])
+	assert_eq(n, 26)
+
+
+func test_every_creature_enters_a_battle_with_all_its_abilities() -> void:
+	var ids := ArenaMatch.roster()
 	var t := ArenaMatch.loader().templates
 	for i in range(0, ids.size(), 3):
 		var mine := [ids[i], ids[mini(i + 1, ids.size() - 1)], ids[mini(i + 2, ids.size() - 1)]]
@@ -82,11 +114,11 @@ func test_every_lineup_creature_enters_a_battle_with_all_its_abilities() -> void
 			assert_eq(m.ability(c["key"])["id"], want[0], "ability() is the first")
 
 
-## Each ability of each lineup creature, ordered once in a 1v1 against a
+## Each ability of each of the 54 creatures, ordered once in a 1v1 against a
 ## sturdy foe: the creature closes in until it is in reach, then uses it.
-func test_each_lineup_ability_can_be_used() -> void:
+func test_each_ability_can_be_used() -> void:
 	var t := ArenaMatch.loader().templates
-	for id: String in _lineup_ids():
+	for id: String in ArenaMatch.roster():
 		var m := _match([id, id, id], ["shellguard", "shellguard", "shellguard"], "format_1v1", 7)
 		for aid: String in t.values_of(id)["abilities"]:
 			var name := String(t.values_of(aid)["name"])
@@ -162,9 +194,6 @@ func test_preferences_change_the_chosen_target() -> void:
 	# (Glacierback) and resisted by Tide (Tidewisp), whatever their wounds.
 	var frost := "p2_1" if m.creature("p2_1")["creature"] == "glacierback" else "p2_0"
 	assert_eq(m.preferred_foe("p1_1"), frost)
-	# A creature with no preferences keeps the older rule.
-	var plain := _match(["sparkhound"], ["glacierback"])
-	assert_eq(plain.preferred_foe("p1_0"), "", "no preferences")
 	# Ranking is the same every time it is asked.
 	assert_eq(m.rank_foes(ArenaMatch.HUMAN, "p1_0"), m.rank_foes(ArenaMatch.HUMAN, "p1_0"))
 
@@ -261,3 +290,64 @@ func test_fire_rate_follows_the_cooldown_stat() -> void:
 		counts.append(n)
 	assert_gt(int(counts[0]), 0, "it shoots")
 	assert_gt(int(counts[1]), int(counts[0]), "faster under Slipstream: %s" % [counts])
+
+
+## The first 26's new mechanics (sw-l1su.73), built from existing ops: a
+## thorny hide hurts whatever bites it (a "damaged" hook on the other party),
+## a coil field sparks the nearest foe every second, a draining strike heals
+## its user and a reckless one hurts it.
+func test_retaliation_sparks_drain_and_recoil() -> void:
+	var m := _match(["thornback", "thornback"], ["sparkhound", "sparkhound"], "format_1v1", 3)
+	var guard := 0
+	while m._pos("p1_0").distance_to(m._pos("p2_0")) > 12.0 and guard < 20:
+		assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ADVANCE, "ability": {"none": true}}}), m.error)
+		guard += 1
+	assert_true(m.creature("p1_0")["on_field"] and m.creature("p2_0")["on_field"], "both still up")
+	var orders := [{"squad": "p1_0", "type": "hold"}, {"squad": "p2_0", "type": "attack", "target": "p1_0"}]
+	var biter := []
+	var sparked := []
+	for on: bool in [false, true]:
+		var f := m.run.fork()
+		if on:
+			Effects.apply(f.state, f.state.rules.fx.index_of("barbed_hide_fx"), f.sids["p1_0"])
+		assert_true(f.apply_orders(orders))
+		BattleSim.new().execute_turn(f.state)
+		biter.append(_hp(f, "p2_0"))
+		var g := m.run.fork()
+		if on:
+			Effects.apply(g.state, g.state.rules.fx.index_of("storm_sentinel_fx"), g.sids["p1_0"])
+		assert_true(g.apply_orders([{"squad": "p1_0", "type": "hold"}, {"squad": "p2_0", "type": "hold"}]))
+		BattleSim.new().execute_turn(g.state)
+		sparked.append(_hp(g, "p2_0"))
+	assert_lt(biter[1], biter[0], "biting the barbed hide hurt the biter")
+	assert_lt(sparked[1], sparked[0], "the coil field sparked the nearest foe")
+	# Sap Draw heals its user; Reckless Rake hurts its user: against the same
+	# two ticks played without them.
+	var left := {}
+	for bundle: String in ["", "sap_draw_fx", "reckless_rake_fx"]:
+		var f := m.run.fork()
+		var st := f.state
+		var me: int = f.sids["p1_0"]
+		var hp: PackedInt64Array = st.units.take_column(&"hp")
+		for urow in Centroids.units_of(st, st.squads.row_of(me)):
+			hp[urow] = st.units.hp_max[urow] - Fixed.from_int(20)
+		st.units.put_column(&"hp", hp)
+		assert_true(f.apply_orders([{"squad": "p1_0", "type": "hold"}, {"squad": "p2_0", "type": "hold"}]))
+		var sim := BattleSim.new()
+		st.begin_turn()
+		if not bundle.is_empty():
+			Effects.apply(st, st.rules.fx.index_of(bundle), f.sids["p2_0"], -1, me)
+		sim.runner.step(st)
+		sim.runner.step(st)
+		left[bundle] = _hp(f, "p1_0")
+	assert_gt(left["sap_draw_fx"], left[""], "Sap Draw healed its user")
+	assert_lt(left["reckless_rake_fx"], left[""], "Reckless Rake hurt its user")
+
+
+## The HP left of creature `key` in run `f` (its units' own HP).
+func _hp(f: WorkshopRun, key: String) -> int:
+	var st := f.state
+	var n := 0
+	for urow in Centroids.units_of(st, st.squads.row_of(f.sids[key])):
+		n += st.units.hp[urow]
+	return n
