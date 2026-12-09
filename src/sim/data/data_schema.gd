@@ -328,6 +328,12 @@ const OBJECTS: Dictionary = {
 		"radius_m": {"type": "fixed", "required": true, "min": 0},
 		"per_command_m": {"type": "fixed", "min": 0},
 	},
+	## The clock (sw-l1su.72): from turn from_turn on, every creature's nerve
+	## (ArenaJudgement) rises by nerve_per_turn a turn, so a standoff ends.
+	"format_clock": {
+		"from_turn": {"type": "int", "required": true, "min": 1},
+		"nerve_per_turn": {"type": "int", "required": true, "min": 0},
+	},
 	"format_stand": {
 		"slot": {"type": "int", "required": true, "min": 1},
 		"x": {"type": "int", "required": true, "min": 0},
@@ -1012,6 +1018,7 @@ const KINDS: Dictionary = {
 		## midpoint of its own edge, radius_m plus per_command_m for each
 		## command grade of its handler above 1.
 		"deploy_arc": {"type": "obj:format_deploy_arc"},
+		"clock": {"type": "obj:format_clock"},
 		"victory": {"type": "obj:format_victory", "required": true},
 		"orders_allowed": {"type": "list:string", "enum": BATTLE_ORDERS},
 		"handler_commands": {"type": "list:string", "enum": HANDLER_COMMANDS},

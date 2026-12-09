@@ -101,6 +101,14 @@ var readings: Dictionary = {}
 ## keeps giving (insistence adds nerve), and that order (ArenaJudgement).
 var insistence: Dictionary = {}
 var last_order: Dictionary = {}
+## The human side plays itself (sw-l1su.72): its creatures fight freely and
+## its switches and fills follow the same handler rules as the AI's
+## (_handler_commands), so both sides of a tournament match play alike.
+## Orders, switches and fills given to play_turn are then ignored.
+var autoplay: bool = false
+## Whether the run records playback frames (the arena screen's replay);
+## a tournament leaves it off to save time.
+var playback: bool = true
 
 
 ## The arena package's loader (shared with the workshop).
@@ -178,7 +186,7 @@ func start() -> bool:
 	if not sc.is_valid():
 		error = "\n".join(sc.errors)
 		return false
-	run = WorkshopRun.begin(sc)
+	run = WorkshopRun.begin(sc, playback)
 	if not run.is_ok():
 		error = "\n".join(run.errors)
 		return false
@@ -295,8 +303,13 @@ func creature(key: String) -> Dictionary:
 		return d
 	d["slot"] = maxi(int(sq.slot[row]), 0)
 	d["hp_max"] = maxi(int(sq.hp_max[row]) / Fixed.ONE, 1)
-	d["hp"] = maxi(ceili(float(int(sq.hp_max[row]) - int(sq.hp_lost[row])) / Fixed.ONE), 0)
+	# HP left from its units' own HP: the squad's hp_lost only counts damage,
+	# so it would never show a heal (sw-l1su.72).
+	var left := 0
+	for urow in Centroids.units_of(run.state, row):
+		left += maxi(int(run.state.units.hp[urow]), 0)
 	d["fainted"] = sq.destroyed[row] == 1 or sq.alive[row] <= 0
+	d["hp"] = 0 if d["fainted"] else mini(ceili(float(left) / Fixed.ONE), d["hp_max"])
 	d["on_field"] = sq.is_active(row)
 	return d
 
@@ -453,6 +466,10 @@ func _entries(orders: Dictionary, switch: Dictionary, fills: Dictionary) -> Arra
 	# Each creature's judgement reads its own last reading (its target), so
 	# readings are replaced in place and the stale ones dropped after.
 	var judged := {}
+	if autoplay:
+		entries.append_array(_handler_commands(HUMAN))
+		entries.append_array(_handler_commands(AI))
+		return entries
 	for c: Dictionary in lineup(HUMAN):
 		if c["on_field"]:
 			var want: Dictionary = orders.get(c["key"], {"type": AUTO})
@@ -488,7 +505,7 @@ func _entries(orders: Dictionary, switch: Dictionary, fills: Dictionary) -> Arra
 	if not switch.is_empty() and not sent.has(String(switch["in"])):
 		entries.append(_landing({"handler": HUMAN, "type": "switch", "slot": int(switch["slot"]), "in": String(switch["in"])},
 			switch.get("at")))
-	entries.append_array(_ai_commands())
+	entries.append_array(_handler_commands(AI))
 	for k: String in readings.keys():
 		if not judged.has(k) and not k.begins_with("p%d_" % AI):
 			readings.erase(k)
@@ -813,15 +830,24 @@ func _ability_entry(player: int, key: String, info: Dictionary, target: String, 
 	return {"id": id, "x": clampi(roundi(at.x), 0, int(w)), "y": clampi(roundi(at.y), 0, int(h))}
 
 
-## Where `player`'s foes land from the bench, nearest `key` (m): the foe
+## Where `player`'s foes land from the bench, nearest `key` (m): where the
+## foe handler's own landing rule puts a switch-in (landing_spot: in the
+## place of a creature it recalls, pulled into its deploy arc), else the foe
 ## side's format stands (the first side's as written, the other's the
-## half-turn), which is where the AI's switch-ins land. (-1, -1) when the
-## format has none.
+## half-turn). (-1, -1) when the format has none.
 func landing_point(player: int, key: String) -> Vector2:
-	var t := loader().templates
-	var stands: Array = t.values_of(format_id).get("stands", []) if t.has(format_id) else []
+	var foe := AI if player == HUMAN else HUMAN
 	var me := _pos(key)
 	var best := Vector2(-1, -1)
+	for c: Dictionary in lineup(foe):
+		if c["on_field"]:
+			var p: Variant = landing_spot(foe, String(c["key"]))
+			if p is Vector2 and (best.x < 0.0 or me.distance_squared_to(p) < me.distance_squared_to(best)):
+				best = p
+	if best.x >= 0.0:
+		return best
+	var t := loader().templates
+	var stands: Array = t.values_of(format_id).get("stands", []) if t.has(format_id) else []
 	for s: Dictionary in stands:
 		var p := Vector2(float(s["x"]), float(s["y"]))
 		if player == HUMAN:
@@ -866,12 +892,12 @@ func high_ground(key: String) -> Vector2:
 	return best
 
 
-## The AI's ability uses for its order entries `out` (sw-l1su.55): each of
-## its creatures makes its own call (_free_ability).
-func _ai_abilities(out: Array) -> void:
+## The ability uses of `player`'s handler for its order entries `out`
+## (sw-l1su.55): each of its creatures makes its own call (_free_ability).
+func _auto_abilities(player: int, out: Array) -> void:
 	for o: Dictionary in out:
 		if not o.has("handler"):
-			_free_ability(AI, o)
+			_free_ability(player, o)
 
 
 ## A creature fighting freely uses one of its active abilities when it sees
@@ -1159,37 +1185,41 @@ func _nearest_foe(player: int, key: String) -> String:
 	return best
 
 
-## The AI handler's commands for the next turn: each creature on the field
-## attacks its nearest foe; and it switches out its most hurt field creature
-## below AI_SWITCH_BELOW_PCT for its healthiest bench creature at or above
-## AI_SWITCH_INTO_PCT (one switch a turn).
-func _ai_commands() -> Array:
+## The AI handler's commands for `player` next turn (the AI's side, or the
+## human's under autoplay): each creature on the field fights freely (its
+## judged AUTO order and its own ability call); forced slots take the
+## healthiest bench creature; and it switches out its most hurt field
+## creature below AI_SWITCH_BELOW_PCT for its healthiest bench creature at
+## or above AI_SWITCH_INTO_PCT (one switch a turn).
+func _handler_commands(player: int) -> Array:
 	var out := []
-	for c: Dictionary in lineup(AI):
+	var whose := "The opponent's " if player == AI else "Your "
+	for c: Dictionary in lineup(player):
 		if not c["on_field"]:
 			readings.erase(c["key"])
 		else:
-			var rd := ArenaJudgement.judge(self, AI, c["key"], {"type": AUTO})
+			var rd := ArenaJudgement.judge(self, player, c["key"], {"type": AUTO})
 			readings[c["key"]] = rd
 			ArenaJudgement.remember(self, c["key"], {"type": AUTO}, rd)
 			if not String(rd["say"]).is_empty():
-				notes.append("The opponent's " + String(rd["say"]))
+				notes.append(whose + String(rd["say"]))
 			var o: Dictionary = rd["entry"]
 			if not o.is_empty():
 				out.append(o)
-	_ai_abilities(out)
+	_auto_abilities(player, out)
+	var who := "The opponent" if player == AI else "You"
 	var sent := {}
-	for slot: int in forced_slots(AI):
-		var into := _healthiest_bench(AI, sent)
+	for slot: int in forced_slots(player):
+		var into := _healthiest_bench(player, sent)
 		if not into.is_empty():
 			sent[into] = true
-			out.append({"handler": AI, "type": "switch", "slot": slot, "in": into})
-			notes.append("The opponent sends in %s." % _name(into))
+			out.append(_landing({"handler": player, "type": "switch", "slot": slot, "in": into}, landing_spot(player)))
+			notes.append("%s send%s in %s." % [who, "s" if player == AI else "", _name(into)])
 	if not sent.is_empty():
 		return out
 	var worst := {}
 	var best := {}
-	for c: Dictionary in lineup(AI):
+	for c: Dictionary in lineup(player):
 		if c["fainted"]:
 			continue
 		var pct := 100 * int(c["hp"]) / int(c["hp_max"])
@@ -1199,9 +1229,40 @@ func _ai_commands() -> Array:
 			best = {"pct": pct, "key": c["key"]}
 	if worst.is_empty() or best.is_empty() or int(worst["slot"]) < 1:
 		return out
-	notes.append("The opponent recalls %s for %s." % [_name(worst["key"]), _name(best["key"])])
-	out.append({"handler": AI, "type": "switch", "slot": int(worst["slot"]), "in": String(best["key"])})
+	notes.append("%s recall%s %s for %s." % [who, "s" if player == AI else "", _name(worst["key"]), _name(best["key"])])
+	out.append(_landing({"handler": player, "type": "switch", "slot": int(worst["slot"]), "in": String(best["key"])},
+		landing_spot(player, String(worst["key"]))))
 	return out
+
+
+## Where `player`'s handler lands a switch-in (sw-l1su.72): in the place of
+## the creature it recalls (`out`), or for a fill beside its creatures still
+## on the field, pulled into its deploy arc; null (the slot's stand) when it
+## has none on the field. The newcomer takes up the fight where it is, as a
+## switch-in takes its slot's place in a turn-based battle.
+func landing_spot(player: int, out: String = "") -> Variant:
+	var at := Vector2(-1, -1)
+	if not out.is_empty() and creature(out)["on_field"]:
+		at = _pos(out)
+	else:
+		var n := 0
+		var sum := Vector2.ZERO
+		for c: Dictionary in lineup(player):
+			if c["on_field"]:
+				sum += _pos(c["key"])
+				n += 1
+		if n == 0:
+			return null
+		at = sum / n
+	var arc := deploy_arc(player)
+	var r: float = arc["radius"]
+	if r <= 0.0:
+		return null
+	var c: Vector2 = arc["centre"]
+	if at.distance_to(c) > r - 1.0:
+		at = c + (at - c).normalized() * (r - 1.0)
+	at = Vector2(clampf(roundf(at.x), 0.0, float(run.rules.width - 1)), clampf(roundf(at.y), 0.0, float(run.rules.height - 1)))
+	return at if in_deploy_arc(player, at) else null
 
 
 ## `player`'s field slots that a faint emptied and the bench can fill.

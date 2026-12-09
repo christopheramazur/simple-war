@@ -1,6 +1,6 @@
 # 08 The competitive lineup
 
-Status: **built** (sw-l1su.71). It is tuned by the workshop (sw-l1su.72), and its sprites are borrowed until they are painted (see the end).
+Status: **built** (sw-l1su.71), **tuned** by the tournament workshop (sw-l1su.72, `09-tournament-workshop.md`: §8.6 lists what changed). Its sprites are borrowed until they are painted (see the end).
 
 The lineup adds 28 original creatures in `data/packages/arena/defs/lineup.json` (generated, then kept by hand). They fill the six team archetypes and the counter picks of `research/competitive-teams.md` §6.2 and §6.3.
 
@@ -57,7 +57,7 @@ The team sheets are in `data/sim/arena_teams.json`: six creatures, an archetype 
 
 ### C Dual-mode hybrid
 
-Also on this team: Breezeling and Slagbellow.
+Also on this team: Breezeling and Slagbellow. The sheet leads the slow mode, Twilmantle and Bouldergrudge (sw-l1su.72).
 
 | Creature | Element, role, pace | Abilities | Prefers |
 |---|---|---|---|
@@ -83,9 +83,9 @@ Also on this team: Eddyfin, Clearwing and Blazerunner.
 
 | Creature | Element, role, pace | Abilities | Prefers |
 |---|---|---|---|
-| Drizzlecrest | Tide controller, medium | Downpour (P8 I5): rain; Ebb Strike (S5 I2) | element edge, nearest |
+| Drizzlecrest | Tide controller, medium | Downpour (P8 I5): rain for 5 turns; Ebb Strike (S5 I2) | element edge, nearest |
 | Torrentail | Tide skirmisher, medium | Riptide Spray (P6 S1); Current Rider (S5) | element edge, wounded |
-| Solarhorn | Ember artillery, medium | Blazing Sky (P8 I5): sun; Searing Lance (P9 S4); Ember Rain (P9 S4) | element edge, threat |
+| Solarhorn | Ember artillery, medium | Blazing Sky (P8 I5): sun for 5 turns; Searing Lance (P9 S4); Ember Rain (P9 S4) | element edge, threat |
 
 ### F Bastion: traps, walls and sustain
 
@@ -94,7 +94,7 @@ Also on this team: Bloomwarden and Thistleward.
 | Creature | Element, role, pace | Abilities | Prefers |
 |---|---|---|---|
 | Screeback | Stone tank, slow | Scree Scatter (S5 P2): a trap on the landing ground; Scree Wall (S5 P2); Shell Up (S5) | nearest |
-| Clearwing | Gale support, medium | Mending Breeze (P6 I1); Clearing Squall (P8 I5): ends fields and sweeps traps | casters, nearest |
+| Clearwing | Gale support, medium | Mending Breeze (P6 I1): heals 16, 6 s; Clearing Squall (P8 I5): ends fields and sweeps traps | casters, nearest |
 | Chillmire | Frost controller, medium | Numbing Chill (P5 I2): a slow field; Frost Field (P5 I2) | nearest, wounded |
 
 ### Counters
@@ -113,14 +113,14 @@ Most of the mechanics use existing ops. The few sim additions are deterministic,
 - **Fields** (inversion, speed, weather, slow): a self ability whose bundle (tag `field`) the caster holds for N turns.
   - The bundle's `while` modify effects target `squads within R` with keyword tags, such as `pace_fast`, `pace_slow` or `el_tide`. They are re-evaluated every tick around the holder.
   - Inversion: fast creatures move and shoot slower, slow creatures faster. Speed is `movement.*`. The fire rate is `weapon.modes.*.cooldown_ticks`, new in `CombatSystem`: a creature's shot cooldown reads the stat when it has a modifier.
-  - A field's cooldown equals its duration, so it cannot be refreshed. The AI does not cast a field it already holds.
+  - A field's cooldown is longer than its duration (sw-l1su.72), so there is a gap before it can go up again; it cannot be refreshed while held. The AI does not cast a field it already holds.
 - **Weather:** rain or sun changes `defense.resist_pct.<element>` for the boosted and the weakened element, for everyone in the ring. It also speeds up and strengthens creatures of the boosted element.
 - **Field removal:** the new `dispel` op (`Effects.dispel`) ends every instance on the target whose bundle carries one of its tags, in instance-ID order. Its rules text is `fx.dispel`. Unweave (one foe) and Clearing Squall (every foe within 10 m of its aim) both dispel `field` and `buff`.
 - **Taunts** (Lure Scent, Thorn Challenge): an `order` attack on the source, on apply and again every second while held.
 - **Sleep and stun** (Drowse Dart, Startle): a `hold` order plus a large `weapon.modes.*.cooldown_ticks` modify while held.
 - **Intimidate** (Dread Howl): a burst centred on the user that lowers foes' weapon damage.
 - **Traps:**
-  - Scree Scatter: `place_terrain` of `scree` (cost_pct 260, 5 turns) on the foe side's landing ground nearest the user. That ground is where the AI lands its switch-ins (`ArenaMatch.landing_point`).
+  - Scree Scatter: `place_terrain` of `scree` (cost_pct 260, 5 turns) on the foe side's landing ground nearest the user. That ground is where the foe's handler lands its switch-ins by the AI's rule (`ArenaMatch.landing_point`, sw-l1su.72): in the place of a creature it recalls, pulled into its deploy arc (`landing_spot`); with no foe on the field, the format stands.
   - Frost Field and Bramble Snare reuse rime and bramble.
 - **Trap removal:** Clearing Squall, aimed at a trap cell, places 1-turn `swept_ground`, which overwrites the trap overlay.
 - **Barriers:** Scree Wall and Shadow Rampart are `place_terrain` lines. Shadow Rampart's `gloom_wall` also blocks sight.
@@ -167,11 +167,21 @@ Most of the mechanics use existing ops. The few sim additions are deterministic,
 - **Traps slow creatures that land on them;** they do not damage them. Placing a trap crushes for 3, as for any placed terrain.
 - **The priority striker** (Frost Flicker) is fast and winds up in 0.3 s. It does not literally ignore fields.
 - **An arcing burst over a line** becomes a burst in a circle.
-- **The AI aims traps at its idea of the foe's landing ground,** the format stands. A human who places switch-ins elsewhere in the deploy arc dodges them.
+- **The AI aims traps at its idea of the foe's landing ground:** where the AI's own landing rule would put a switch-in. A human who places switch-ins elsewhere in the deploy arc dodges them.
 
-## 8.6 Not done
+## 8.6 Tuned by the tournament workshop (sw-l1su.72)
+
+The numbers in the tables above are the tuned ones; `09-tournament-workshop.md` has the rounds and their results.
+
+- **Fields:** rain and sun last 5 turns (were 8), with a 24 s cooldown, so they are down for 3 turns between casts. Inside the rain, Tide creatures move 20 % faster (was 60 %) and shoot 10 % sooner (was 20 %); rain and sun make the boosted element hit 15 % harder (was 25 %). Undertime's cooldown is 21 s (5 turns up, 2 down), Short Hours 15 s, Slipstream 18 s, Numbing Chill 12 s.
+- **Weapons (shared with the roster's bodies):** every creature weapon hits about 1.6 times as hard: fangs 8, rending bite 13, flung spines 5, lobbed glob 11, spine barrage 3, fan of slag 3, arcing shower 5, glare beam 14, spray jet 5.
+- **Abilities:** Mending Breeze heals 16 (was 22) on a 6 s cooldown (was 3 s); Riptide Spray has power 18 (was 24).
+- **Creatures:** Solarhorn attack 112 and HP 60 (were 125 and 66); Gloamshell attack 108 (115); Torrentail attack 105 (115); Drizzlecrest HP 60 (68); Eddyfin HP 56 (62). More HP for the weakest: Thistleward 100 and attack 100, Flickerfrost 56, Flarewing 68 and attack 125, Nightrender 52, Chillmire 88, Screeback 100, Bouldergrudge 98, Slagbellow 80, Breezeling 52, Rubblejaw 84, Snapshade 66.
+- **Team C** leads its slow mode (Twilmantle and Bouldergrudge): led with Flarewing, Short Hours slowed its own fast partner.
+
+## 8.7 Not done
 
 - **Sprites:** every lineup creature borrows another creature's sprite block. Painting them is a follow-up bead.
-- **Workshop:** the team sheets are not yet wired into a workshop scenario set. Team-against-team tuning is sw-l1su.72.
+- **Workshop:** team-against-team play is `hx arena tourney` (sw-l1su.72, `09-tournament-workshop.md`); the team sheets are not a workshop scenario set.
 
 Tests: `tests/api/test_arena_lineup.gd` and `tests/api/test_arena_abilities.gd`.

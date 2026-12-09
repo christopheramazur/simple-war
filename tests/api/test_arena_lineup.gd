@@ -92,7 +92,10 @@ func test_each_lineup_ability_can_be_used() -> void:
 			var name := String(t.values_of(aid)["name"])
 			var used := false
 			var guard := 0
-			while not used and not m.is_over() and guard < 14:
+			# 30 turns (was 14): since sw-l1su.72 Blusterhorn (a Warden, band
+			# 13.5-18 m) holds outside Crosswind Nip's 10 m reach for about 15
+			# turns before Shellguard closes, after Rout Gale has had its turns.
+			while not used and not m.is_over() and guard < 30:
 				guard += 1
 				var me := _on_field(m, ArenaMatch.HUMAN)
 				var foe := _on_field(m, ArenaMatch.AI)
@@ -140,10 +143,12 @@ func test_preferences_change_the_chosen_target() -> void:
 	# Wound the farther foe of Nightrender to a fifth of its HP.
 	var near := m._nearest_foe(ArenaMatch.HUMAN, "p1_0")
 	var far := "p2_1" if near == "p2_0" else "p2_0"
+	# HP left is the unit's own HP (sw-l1su.72: hp_lost never shows a heal).
 	var row := st.squads.row_of(m.run.sids[far])
-	var lost: PackedInt64Array = st.squads.take_column(&"hp_lost")
-	lost[row] = st.squads.hp_max[row] * 4 / 5
-	st.squads.put_column(&"hp_lost", lost)
+	var hp: PackedInt64Array = st.units.take_column(&"hp")
+	for urow in Centroids.units_of(st, row):
+		hp[urow] = st.units.hp_max[urow] / 5
+	st.units.put_column(&"hp", hp)
 	assert_eq(m.prefers("p1_0"), ["wounded", "nearest"])
 	assert_eq(m.rank_foes(ArenaMatch.HUMAN, "p1_0")[0], far, "the wounded foe first, though farther")
 	assert_eq(m.preferred_foe("p1_0"), far)

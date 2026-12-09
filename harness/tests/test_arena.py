@@ -1,0 +1,42 @@
+"""hx arena: the tournament report (sw-l1su.72)."""
+
+from hx import arena
+
+
+def _rec(a, b, winner, turns=20, first=2, cap=False, swaps=(), seed=1):
+    return {"a": a, "b": b, "seed": seed, "winner": winner, "turns": turns, "first_damage": first,
+            "last_damage": turns, "cap": cap, "swaps": list(swaps),
+            "creatures": [{"id": f"{a}1", "side": 1, "fielded": True, "fainted": winner != 1},
+                          {"id": f"{b}1", "side": 2, "fielded": True, "fainted": winner != 2},
+                          {"id": f"{a}9", "side": 1, "fielded": False, "fainted": False}]}
+
+
+def test_both_sides_pool_into_the_matrix_and_the_field():
+    recs = [_rec("A", "B", 1), _rec("B", "A", 1), _rec("A", "B", 1, seed=2), _rec("B", "A", 0, seed=2)]
+    s = arena.summarize(recs)
+    # A: won 1, lost 1 (as side 2), won 1, drew 1 -> 2.5 / 4.
+    assert s["matrix"]["A"]["B"] == 0.625
+    assert s["matrix"]["B"]["A"] == 0.375
+    assert s["vs_field"]["A"] == 0.625
+    assert s["side1_win"] == 0.875
+
+
+def test_creatures_count_only_the_matches_they_took_the_field_in():
+    s = arena.summarize([_rec("A", "B", 1), _rec("A", "B", 2, seed=2)])
+    by = {c["creature"]: c for c in s["creatures"]}
+    assert by["A1"]["win"] == 0.5 and by["A1"]["usage"] == 1.0
+    assert by["A9"]["win"] is None and by["A9"]["usage"] == 0.0
+
+
+def test_landing_window_and_game_length():
+    swaps = [{"forced": False, "act_tick": 100, "faint_tick": 90},   # before it could act
+             {"forced": False, "act_tick": 100, "faint_tick": 125},  # within a turn of it
+             {"forced": False, "act_tick": 100, "faint_tick": 200},  # later
+             {"forced": True, "act_tick": 100, "faint_tick": -1}]
+    s = arena.summarize([_rec("A", "B", 1, turns=12, first=3, swaps=swaps), _rec("A", "B", 2, turns=90, cap=True)])
+    assert s["landing"]["voluntary"] == {"swaps": 3, "before_act": 0.333, "window": 0.667}
+    assert s["landing"]["all"]["window"] == 0.5
+    assert s["contact_turns"]["p10"] == 10
+    assert s["cap_share"] == 0.5
+    names = {t["target"]: t for t in s["targets"]}
+    assert names["stalemates (turn limit)"]["verdict"] == "missed"

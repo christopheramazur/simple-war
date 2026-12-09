@@ -993,7 +993,7 @@ func intent_line(rd: Dictionary) -> String:
 		verb = {ArenaMatch.HOLD: "holds", ArenaMatch.FALL_BACK: "falls back", ArenaMatch.ADVANCE: "advances",
 			ArenaMatch.HIGH_GROUND: "takes the high ground", ArenaMatch.GUARD: "guards", ArenaMatch.MOVE: "moves",
 			ArenaMatch.AUTO: "looks for a foe", ArenaMatch.ATTACK: "looks for its foe"}.get(act, act.replace("_", " "))
-	var head: String = {"beyond": "Above and beyond: ", "balks": "Balks: ", "wilful": "Wilful: "}.get(String(rd.get("obey", "")), "")
+	var head: String = {"beyond": "Above and beyond: ", "balks": "Balks: ", "wilful": "Wilful: ", "cornered": "Cornered: "}.get(String(rd.get("obey", "")), "")
 	var line := head + verb
 	var jd: Dictionary = rd.get("judged", {})
 	var band: Array = jd.get("band", [])

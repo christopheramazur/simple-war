@@ -10,7 +10,8 @@ extends RefCounted
 ##    it, doubled when that foe's element is strong against it, halved when
 ##    resisted, less half the danger where it stands now and the cover of
 ##    allies near it; plus its wounds. That is set against its
-##    nerve: archetype boldness + training + (Morale % - 52) / 2. Over its nerve
+##    nerve: archetype boldness + training + (Morale % - 52) / 2, plus the
+##    format's clock late in a match (clock_nerve). Over its nerve
 ##    it balks, by archetype: holds, withdraws, or (press) goes on anyway. A
 ##    wilful creature (training 2 or less, a bold archetype) drops a passive
 ##    order to go for a foe near its reach. A drilled one (training 4+) with
@@ -49,6 +50,9 @@ const BEYOND_TRAINING := 4
 const BEYOND_MORALE_PCT := 60
 ## Nerve added each time the handler repeats an order the creature balked at.
 const INSIST_NERVE := 15
+## A withdrawing creature whose fall back would gain less than this (m) is
+## cornered and fights instead (sw-l1su.72).
+const CORNERED_M := 8.0
 ## Order kinds that send a creature at a foe.
 const ATTACKING: Array[String] = [ArenaMatch.AUTO, ArenaMatch.ATTACK, ArenaMatch.ADVANCE]
 ## The arena's handlers order these kinds (ArenaMatch constants).
@@ -62,7 +66,7 @@ static var _table_cache: Dictionary = {}
 
 ## The creature's reading of order `want` this turn. Keys:
 ## "entry": the script entry to give the battle ({} for none);
-## "obey": "obeys", "balks", "wilful" or "beyond"; "act": the order kind it
+## "obey": "obeys", "balks", "wilful", "beyond" or "cornered"; "act": the order kind it
 ## carries out; "target": the foe it goes for ("" none);
 ## "danger", "nerve": the obedience check; "optimal", "judged": {"band": [min,
 ## max] m or [], "dist": m to its target, "run": bool, "maneuver": bool};
@@ -127,9 +131,13 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 	var dest := _destination(m, player, key, kind, want, foes, me, _stand_m(arch, reach))
 	var allies := _allies(m, player, key)
 	var danger := maxi(_danger(dest, foes, jt) - _danger(me, foes, jt) / 2 - _cover(dest, allies, jt), 0) + _wounds(m, key, jt)
+	var clock := clock_nerve(m)
+	nerve += clock
 	rd["danger"] = danger
 	rd["nerve"] = nerve
 	rd["insist"] = insist
+	if clock > 0:
+		why.append("The clock: +%d nerve (turn %d)." % [clock, m.turn + 1])
 	if insist > 0:
 		why.append("Insisted on %d time%s: +%d nerve." % [insist, "" if insist == 1 else "s", INSIST_NERVE * insist])
 	var act := kind
@@ -142,6 +150,10 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 		want = {"type": ArenaMatch.ATTACK, "target": near["key"]}
 		rd["say"] = "%s ignores the order and goes for %s." % [m._name(key), m._name(near["key"])]
 		why.append("Wilful: training %d, and %s is within reach." % [training, m._name(near["key"])])
+	elif kind != ArenaMatch.FALL_BACK and danger > nerve and balk == "withdraw" and _cornered(st, row, me):
+		# Cornered (sw-l1su.72): its back is to the edge, so it turns and fights.
+		rd["obey"] = "cornered"
+		why.append("Cornered: danger %d is over its nerve %d, but there is nowhere left to fall back to." % [danger, nerve])
 	elif kind != ArenaMatch.FALL_BACK and danger > nerve and balk != "press":
 		rd["obey"] = "balks"
 		act = ArenaMatch.FALL_BACK if balk == "withdraw" else ArenaMatch.HOLD
@@ -227,6 +239,25 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 				rd["say"] = line if String(rd["say"]).is_empty() else "%s %s" % [rd["say"], line]
 	rd["entry"] = entry
 	return rd
+
+
+## Whether a fall back from where it stands (`me`, m) would gain less than
+## CORNERED_M: the field's edge is behind it (sw-l1su.72).
+static func _cornered(st: BattleState, row: int, me: Vector2) -> bool:
+	var p := BattleOrders.fall_back_point(st, row)
+	return me.distance_to(Vector2(p[0], p[1]) / float(Fixed.ONE)) < CORNERED_M
+
+
+## The nerve the format's clock adds this turn (sw-l1su.72): nerve_per_turn
+## for every turn from from_turn on (0 before it, or with no clock).
+static func clock_nerve(m: ArenaMatch) -> int:
+	var t := ArenaMatch.loader().templates
+	if not t.has(m.format_id):
+		return 0
+	var c: Dictionary = t.values_of(m.format_id).get("clock", {})
+	if c.is_empty():
+		return 0
+	return maxi(m.turn + 1 - int(c["from_turn"]) + 1, 0) * int(c.get("nerve_per_turn", 0))
 
 
 ## The order as insistence compares it: its kind and target ("" none).

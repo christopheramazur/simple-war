@@ -18,6 +18,7 @@ const OBEY_COLORS := {
 	"beyond": Color("f2c14e"),
 	"balks": Color("e5534b"),
 	"wilful": Color("f08c3a"),
+	"cornered": Color("c678dd"),
 }
 const OPTIMAL_COLOR := Color(0.45, 0.82, 0.54, 0.22)
 const JUDGED_COLOR := Color("f2c14e")

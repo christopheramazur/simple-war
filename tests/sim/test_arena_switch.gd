@@ -85,7 +85,7 @@ func test_the_format_switch_block_is_compiled_into_the_rules() -> void:
 	assert_eq(r.switch_lock_turns, 1)
 	assert_eq(r.switch_deploy_ticks, 6)
 	assert_eq(r.switch_landing_ticks, 10)
-	assert_eq(r.switch_landing_pct, 125)
+	assert_eq(r.switch_landing_pct, 175, "raised from 125 by the tournament workshop (sw-l1su.72)")
 	assert_eq(r.switch_deploy_per_10m, 1)
 	assert_eq(r.switch_landing_instinct_pct, 12)
 	assert_eq(r.switch_landing_training_pct, 8)
@@ -178,9 +178,10 @@ func test_landing_window_blocks_action_and_adds_damage_in_its_last_ticks() -> vo
 	s.state.tick = lands - 1
 	assert_eq(BattleSwitch.landed_damage(s.state, row, 1000), 1000, "no bonus in flight")
 	s.state.tick = lands
-	assert_eq(BattleSwitch.landed_damage(s.state, row, 1000), 1250, "125 percent from the landing tick")
+	# 175 percent since the tournament workshop (sw-l1su.72; it was 125).
+	assert_eq(BattleSwitch.landed_damage(s.state, row, 1000), 1750, "175 percent from the landing tick")
 	s.state.tick = acts - 1
-	assert_eq(BattleSwitch.landed_damage(s.state, row, 1000), 1250, "125 percent through the last recovery tick")
+	assert_eq(BattleSwitch.landed_damage(s.state, row, 1000), 1750, "175 percent through the last recovery tick")
 	s.state.tick = acts
 	assert_eq(BattleSwitch.landed_damage(s.state, row, 1000), 1000, "no bonus once it can act")
 
