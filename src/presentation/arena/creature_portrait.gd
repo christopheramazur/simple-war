@@ -14,6 +14,8 @@ const ELEMENT_COLORS: Dictionary = {
 	"ember": Color("e0663a"), "tide": Color("3f8fd8"), "bloom": Color("5cb85c"),
 	"volt": Color("e8c547"), "stone": Color("9a8f80"),
 	"gale": Color("9fd3c7"), "frost": Color("a8d8f0"), "shade": Color("7a5ea8"),
+	"alloy": Color("8fa3b5"), "blight": Color("b04a8c"), "dream": Color("d58fd6"),
+	"brawn": Color("a0462e"), "dawn": Color("f2dc8a"),
 }
 const CYCLE: Array[String] = [ArtSprite.IDLE, ArtSprite.MOVE, ArtSprite.ATTACK]
 ## Seconds each animation plays when cycling.

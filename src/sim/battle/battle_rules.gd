@@ -362,6 +362,9 @@ var ut_bundles: Array[PackedInt64Array] = []
 var sq_keywords: Array[PackedStringArray] = []
 ## Ability indices per squad template, in template order.
 var sq_abilities: Array[PackedInt64Array] = []
+## Squad template -> ability indices it knows but spawns only when a loadout
+## names them (a creature's `learnable`, sw-l1su.99); absent for most.
+var sq_learn_only: Dictionary = {}
 ## Bases for the concealment and detection stats (R7Q4), fixed.
 var sq_concealment: PackedInt64Array = PackedInt64Array()
 var sq_detection: PackedInt64Array = PackedInt64Array()

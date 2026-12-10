@@ -117,6 +117,10 @@ const CHART_VALUES: Array[int] = [0, 50, 100, 200]
 ## nearest, threat (hits it hardest: attack x element), casters (support,
 ## controller and disruptor roles, and foes holding a field).
 const PREFERENCES: Array[String] = ["wounded", "element_edge", "nearest", "threat", "casters"]
+## A creature learns up to this many abilities beyond its own and takes up to
+## LOADOUT_MAX of them all into a battle (arena 02 R-M1, sw-l1su.19, sw-l1su.99).
+const LEARNABLE_MAX := 12
+const LOADOUT_MAX := 4
 ## Contact moves reach at most this far (02 §3.8), in metres.
 const CONTACT_RANGE_MAX_M := "2.5"
 
@@ -1045,6 +1049,11 @@ const KINDS: Dictionary = {
 		## Abilities the creature's squad knows (sw-l1su.25: terrain moves such
 		## as Boulder Toss run as point abilities until moves run in the sim).
 		"abilities": {"type": "list:ref:ability"},
+		## Abilities it can learn (sw-l1su.99, arena 02 R-M1): up to
+		## LEARNABLE_MAX, none of them in `abilities`. `abilities` stays its
+		## default loadout; a battle's loadout (a workshop squad's `loadout`,
+		## ArenaMatch.set_loadout) picks up to LOADOUT_MAX from both lists.
+		"learnable": {"type": "list:ref:ability"},
 		## Sight radius in metres (default 40).
 		"sight": {"type": "fixed", "min": 0},
 		## The strike formula's attack and defence (arena 02 §2.8; default 100).
@@ -1356,6 +1365,18 @@ static func _check_creature(values: Dictionary, tid: String, table: TemplateTabl
 	var moves: Variant = values.get("moves", [])
 	if typeof(moves) == TYPE_ARRAY and ((moves as Array).size() < 1 or (moves as Array).size() > 4):
 		errors.append("%s: 'moves' needs one to four moves, has %d" % [tid, (moves as Array).size()])
+	var learn: Variant = values.get("learnable", [])
+	var own: Variant = values.get("abilities", [])
+	if typeof(learn) == TYPE_ARRAY:
+		if (learn as Array).size() > LEARNABLE_MAX:
+			errors.append("%s: 'learnable' holds at most %d abilities, has %d" % [tid, LEARNABLE_MAX, (learn as Array).size()])
+		var seen := {}
+		for a: Variant in learn:
+			if seen.has(a):
+				errors.append("%s: 'learnable' names '%s' twice" % [tid, a])
+			elif typeof(own) == TYPE_ARRAY and (own as Array).has(a):
+				errors.append("%s: '%s' is in both 'abilities' and 'learnable'" % [tid, a])
+			seen[a] = true
 
 
 ## Every judgement table has one entry per grade (five).

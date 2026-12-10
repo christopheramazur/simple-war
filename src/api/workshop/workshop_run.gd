@@ -160,7 +160,14 @@ func _build(squads: Array) -> bool:
 		if not state.players.has(d["player"]):
 			_err("%s.player: %d is not a side of '%s' (%s)" % [f, d["player"], scenario.map, state.players])
 			return false
-		var sid := ScenarioBuilder.place(state, d["player"], d["squad"], d["x"], d["y"], d["facing"])
+		var lo: PackedStringArray = d.get("loadout", PackedStringArray())
+		var st := rules.squad_index(d["squad"])
+		if st >= 0 and not lo.is_empty():
+			var why := Abilities.loadout_error(rules, st, lo)
+			if not why.is_empty():
+				_err("%s.loadout: %s" % [f, why])
+				return false
+		var sid := ScenarioBuilder.place(state, d["player"], d["squad"], d["x"], d["y"], d["facing"], lo)
 		if sid < 0:
 			_err("%s.squad: no squad template '%s' in package '%s'" % [f, d["squad"], scenario.package])
 			return false

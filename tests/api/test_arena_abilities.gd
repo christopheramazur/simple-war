@@ -15,9 +15,9 @@ func _match(mine: Array, theirs: Array, fmt: String = "format_1v1", seed_number:
 ## Every creature knows two or three active abilities and has targeting
 ## preferences: the 28 of the competitive lineup (sw-l1su.71,
 ## test_arena_lineup.gd) and, since sw-l1su.73, the first 26 too.
-func test_the_roster_has_54_creatures_each_with_active_abilities() -> void:
+func test_the_roster_has_64_creatures_each_with_active_abilities() -> void:
 	var r := ArenaMatch.roster()
-	assert_eq(r.size(), 54)
+	assert_eq(r.size(), 64, "54, and two for each of the five new elements (sw-l1su.99)")
 	var t := ArenaMatch.loader().templates
 	var elements := {}
 	var roles := {}
@@ -30,6 +30,8 @@ func test_the_roster_has_54_creatures_each_with_active_abilities() -> void:
 		roles[String(v.get("role", ""))] = true
 	for el: String in ["ember", "tide", "bloom", "volt", "stone", "gale", "frost", "shade"]:
 		assert_gte(int(elements.get(el, 0)), 3, "%s has at least three creatures" % el)
+	for el: String in ["alloy", "blight", "dream", "brawn", "dawn"]:
+		assert_gte(int(elements.get(el, 0)), 2, "%s has at least two creatures" % el)
 	for role: String in ["sweeper", "tank", "support", "artillery", "controller", "disruptor"]:
 		assert_true(roles.has(role), "some creature is a %s" % role)
 

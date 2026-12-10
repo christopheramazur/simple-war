@@ -91,7 +91,8 @@ func test_arena_changes_the_combined_hash_only() -> void:
 
 func test_element_tags_are_damage_types_and_elements() -> void:
 	var l := _arena()
-	assert_eq(DataSchema.element_tags(l.templates), PackedStringArray(["bloom", "ember", "frost", "gale", "shade", "stone", "tide", "volt"]))
+	assert_eq(DataSchema.element_tags(l.templates), PackedStringArray(["alloy", "blight", "bloom", "brawn", "dawn", "dream", "ember", "frost", "gale", "shade", "stone", "tide", "volt"]),
+		"the eight, and Alloy, Blight, Brawn, Dawn and Dream (sw-l1su.99)")
 	assert_true(l.templates.values_of("ember")["damage_type"], "an element is a damage type")
 	assert_true(DataSchema.damage_types(l.templates).has("ember"))
 	assert_eq(DataSchema.damage_types(PackageLoader.load_dirs(PackedStringArray([CORE])).templates).size(), 4, "core alone keeps four")
@@ -111,7 +112,7 @@ func _chart() -> Dictionary:
 
 func test_chart_keeps_the_pentagon() -> void:
 	var by := _chart()
-	assert_eq(by.size(), 8, "one row per element")
+	assert_eq(by.size(), 13, "one row per element (13 since sw-l1su.99)")
 	for a: String in PENTAGON:
 		var strong := 0
 		var resisted := 0
@@ -209,8 +210,10 @@ func test_arena_ids_do_not_clash_with_core() -> void:
 	var core := PackageLoader.load_dirs(PackedStringArray([CORE]))
 	# The competitive lineup (sw-l1su.71, defs/lineup.json): the field tag, 3 features, 4 weapons, 4 bodies,
 	# 45 abilities and 47 bundles, 28 creatures = 132. The first 26 at the lineup's depth (sw-l1su.73):
-	# 4 weapons, 4 bodies, 27 abilities and 29 bundles = 64.
-	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 382, "every arena template is new (none redefines core)")
+	# 4 weapons, 4 bodies, 27 abilities and 29 bundles = 64. The move library (sw-l1su.99): 13 elements x
+	# (58 abilities, 58 bundles and 3 side bundles) = 1547, 11 features, 5 element tags, 10 creatures and
+	# their 10 preview moves = 1583.
+	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 1965, "every arena template is new (none redefines core)")
 
 
 # --- elevation on the arena map (owner note; 05 §3.2) ----------------------------
@@ -330,6 +333,7 @@ func test_chart_attacker_needs_two_strong_entries() -> void:
 	var rows := _pentagon_rows()
 	rows[0]["against"]["bloom"] = 100
 	rows[0]["against"]["frost"] = 100
+	rows[0]["against"]["alloy"] = 100
 	var l := _load_with([{"id": "bad_chart", "kind": "element_chart", "values": {"rows": rows}}])
 	assert_true(_has(l.errors, "attacker 'ember' has 1 strong entries; needs at least 2"), "\n".join(l.errors))
 

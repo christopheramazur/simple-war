@@ -57,8 +57,23 @@ static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv
 		}
 		var arch := archetype_of(t, v)
 		_temperament(sv, v, arch, jt)
+		# Learnable abilities (sw-l1su.99) come last, so the default list keeps
+		# its order and indices; they spawn only when a loadout names them.
+		var learn := PackedStringArray()
+		var abl: Array = (sv["abilities"] as Array).duplicate()
+		for a: String in v.get("learnable", []):
+			if not abl.has(a):
+				abl.append(a)
+				learn.append(a)
+		sv["abilities"] = abl
 		var st := r.squad_ids.size()
 		BattleSquadProfiles.compile_squad(r, t, tid, sv, {tid: ui}, ab)
+		if not learn.is_empty():
+			var only := PackedInt64Array()
+			for a in learn:
+				if ab.has(a):
+					only.append(int(ab[a]))
+			r.sq_learn_only[st] = only
 		var moves := PackedStringArray(v.get("moves", []))
 		r.creature_of[st] = {"id": tid, "element": str(v.get("element", "")), "value": int(v["value"]),
 			"moves": moves, "strike": _strike(r, moves),

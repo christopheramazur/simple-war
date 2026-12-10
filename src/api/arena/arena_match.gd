@@ -69,7 +69,8 @@ const LOW_HP_PCT := 40
 const FIELD_WITHIN_M := 45.0
 ## Features a breaker's sweep clears (traps), and the roles the "casters"
 ## preference picks out.
-const TRAP_FEATURES: Array[String] = ["scree", "rime", "bramble"]
+const TRAP_FEATURES: Array[String] = ["scree", "rime", "bramble", "cinder_bed", "static_ground", "dust_drift",
+	"murk", "caltrops", "rot_mire", "mirage", "glass_field"]
 const CASTER_ROLES: Array[String] = ["support", "controller", "disruptor"]
 
 ## format id -> the arena scenario template that plays it.
@@ -95,6 +96,11 @@ var commands: Dictionary = {}
 ## Each handler's stats (sw-l1su.68; to be fleshed out): player ->
 ## {"command": 1-5}. Command sets the deploy arc's reach.
 var handlers: Dictionary = {HUMAN: {"command": 3}, AI: {"command": 3}}
+## The abilities each creature brings, chosen before turn 1 (sw-l1su.99):
+## squad key -> PackedStringArray of up to DataSchema.LOADOUT_MAX IDs from
+## its learnable() list, in priority order. Absent: its template's own
+## `abilities` (the default loadout). set_loadout checks and sets one.
+var loadouts: Dictionary = {}
 ## Where the first creatures land, chosen before turn 1 (sw-l1su.68):
 ## squad key -> Vector2 metres inside the side's deploy arc. Absent: the
 ## format's stand.
@@ -134,6 +140,20 @@ static func roster() -> PackedStringArray:
 	for id in t.ids():
 		if t.kind_of(id) == "creature" and not t.is_abstract(id) and t.values_of(id).has("unit"):
 			out.append(id)
+	return out
+
+
+## Every ability creature template `id` can bring into a battle (sw-l1su.99):
+## its own `abilities` (the default loadout), then its `learnable` list.
+static func learnable(id: String) -> PackedStringArray:
+	var t := loader().templates
+	if not t.has(id):
+		return PackedStringArray()
+	var v := t.values_of(id)
+	var out := PackedStringArray(v.get("abilities", []))
+	for a: String in v.get("learnable", []):
+		if not out.has(a):
+			out.append(a)
 	return out
 
 
@@ -233,6 +253,8 @@ func scenario() -> Dictionary:
 				s["at"] = [1 if p == HUMAN else w - 2, 2 + 3 * bench_i]
 				s["bench"] = true
 				bench_i += 1
+			if loadouts.has(keys[p][i]):
+				s["loadout"] = _spawn_list(team[i], loadouts[keys[p][i]])
 			squads.append(s)
 	var sc := commands.duplicate(true)
 	var hs := {}
@@ -241,6 +263,17 @@ func scenario() -> Dictionary:
 	return {"id": "arena_match", "component": "arena", "doc": "A played Creature Arena match.", "status": "explore",
 		"package": PACKAGE, "map": SCENARIO_OF[format_id], "seed": seed_value, "turns": maxi(turn_limit, 1),
 		"squads": squads, "script": sc, "probes": [], "handlers": hs}
+
+
+## The abilities a creature spawns with for loadout `ids`: those, then its
+## archetype's maneuver and evolution, which every creature keeps.
+func _spawn_list(id: String, ids: PackedStringArray) -> Array:
+	var out := Array(ids)
+	var arch := ArenaCreatures.archetype_of(loader().templates, loader().templates.values_of(id))
+	for k: String in ["maneuver", "evolution"]:
+		if arch.has(k) and not out.has(arch[k]):
+			out.append(arch[k])
+	return out
 
 
 ## `player`'s deploy arc: {"centre": Vector2, "radius": float, "field":
@@ -270,6 +303,49 @@ func set_deploy(key: String, at: Vector2) -> bool:
 		return false
 	deploy[key] = Vector2(roundi(at.x), roundi(at.y))
 	return start()
+
+
+## The active abilities creature `key` brings, in priority order: its chosen
+## loadout, else its template's `abilities`.
+func loadout(key: String) -> PackedStringArray:
+	if loadouts.has(key):
+		return loadouts[key]
+	var p := HUMAN if key.begins_with("p%d_" % HUMAN) else AI
+	var i := int(key.get_slice("_", 1))
+	if not teams.has(p) or i >= (teams[p] as PackedStringArray).size():
+		return PackedStringArray()
+	return PackedStringArray(loader().templates.values_of(teams[p][i]).get("abilities", []))
+
+
+## Chooses the abilities creature `key` brings (sw-l1su.99, arena 02 R-M1):
+## one to DataSchema.LOADOUT_MAX IDs from its learnable() list, each once, in
+## priority order (fighting freely tries them in this order). An empty list
+## goes back to its default. Only before turn 1; a placed match restarts.
+## Returns "" when set, else why not.
+func set_loadout(key: String, ids: PackedStringArray) -> String:
+	if turn > 0:
+		return "the loadout is chosen before the first turn"
+	var p := HUMAN if key.begins_with("p%d_" % HUMAN) else AI
+	var i := int(key.get_slice("_", 1))
+	if not keys.has(p) or not (keys[p] as PackedStringArray).has(key):
+		return "no creature '%s'" % key
+	if ids.is_empty():
+		loadouts.erase(key)
+	else:
+		if ids.size() > DataSchema.LOADOUT_MAX:
+			return "a creature brings at most %d abilities" % DataSchema.LOADOUT_MAX
+		var known := learnable(teams[p][i])
+		var seen := PackedStringArray()
+		for id in ids:
+			if not known.has(id):
+				return "%s cannot learn '%s'" % [teams[p][i], id]
+			if seen.has(id):
+				return "'%s' is in the loadout twice" % id
+			seen.append(id)
+		loadouts[key] = ids.duplicate()
+	if run != null and not start():
+		return error
+	return ""
 
 
 func state() -> BattleState:
@@ -665,8 +741,7 @@ func abilities(key: String) -> Array:
 	if row < 0:
 		return []
 	var out := []
-	var t := loader().templates
-	for id: String in t.values_of(String(creature(key)["creature"])).get("abilities", []):
+	for id: String in loadout(key):
 		var ab := Abilities.index_of(run.state, id)
 		var aid := Abilities.find(run.state, sid, ab) if ab >= 0 else -1
 		if aid >= 0:

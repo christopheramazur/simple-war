@@ -87,6 +87,9 @@ src/hx/cli.py   verb dispatcher; add a verb = add hx/commands/<verb>.py + list i
 src/hx/output.py Result/Check contract: compact text by default, JSON with --json
 tests/          pytest (run: uv run --project harness pytest)
 data/           ledger + raw transcripts (git-ignored)
+tools/arena_moves/gen_arena_moves.py  Creature Arena move library generator: writes data/packages/arena/defs/moves_*.json,
+                roster_new_types.json, every creature's learnable list and the tables in
+                docs/design/arena/13-move-library.md (python harness/tools/arena_moves/gen_arena_moves.py)
 ```
 
 ## Adding a verb

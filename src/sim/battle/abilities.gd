@@ -31,10 +31,15 @@ const RANGE_STAT: StringName = &"ability.activation.range"
 ## `loadout` (sw-l1su.19, arena 02 §3.7) names the abilities to spawn; empty
 ## keeps the template's whole list, as Simple War has always done. Rows are
 ## made per battle, so charges (move points) reset at every battle start.
+## A creature's learnable abilities (BattleRules.sq_learn_only, sw-l1su.99)
+## are not in its default list: they spawn only when a loadout names them.
 static func spawn_for(state: BattleState, squad_id: int, st: int, loadout: PackedStringArray = PackedStringArray()) -> void:
 	var r := state.rules
+	var learn_only: PackedInt64Array = r.sq_learn_only.get(st, PackedInt64Array())
 	for ab in r.sq_abilities[st]:
 		if not loadout.is_empty() and not loadout.has(r.ab_ids[ab]):
+			continue
+		if loadout.is_empty() and learn_only.has(ab):
 			continue
 		var aid := state.abilities.spawn({"squad": squad_id, "ability": ab, "charges": r.ab_charges[ab]})
 		if r.ab_default_on[ab] == 1:

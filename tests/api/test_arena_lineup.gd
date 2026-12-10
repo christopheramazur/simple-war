@@ -43,7 +43,7 @@ func test_the_lineup_is_28_creatures_in_the_package() -> void:
 	var ids := _lineup_ids()
 	assert_eq(ids.size(), 28)
 	var roster := ArenaMatch.roster()
-	assert_eq(roster.size(), 54, "26 earlier creatures and the 28 of the lineup")
+	assert_eq(roster.size(), 64, "26 earlier creatures, the 28 of the lineup and 10 of the new elements")
 	assert_eq(ArenaMatch.loader().errors, PackedStringArray(), "the package loads cleanly")
 	var t := ArenaMatch.loader().templates
 	for id: String in ids:
@@ -73,7 +73,7 @@ func test_the_first_26_have_the_lineup_depth() -> void:
 	var t := ArenaMatch.loader().templates
 	var n := 0
 	for id: String in ArenaMatch.roster():
-		if lineup.has(id):
+		if lineup.has(id) or String(t.values_of(id).get("element", "")) in ["alloy", "blight", "dream", "brawn", "dawn"]:
 			continue
 		n += 1
 		var v := t.values_of(id)

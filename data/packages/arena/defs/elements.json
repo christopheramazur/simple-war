@@ -2,7 +2,7 @@
 "templates": [
 	{"id": "ember", "kind": "tag", "values": {
 		"name": "Ember", "damage_type": true, "element": true,
-		"description": "Fire. Strong against Bloom and Tide."}},
+		"description": "Fire. Strong against Bloom, Tide and Alloy."}},
 	{"id": "tide", "kind": "tag", "values": {
 		"name": "Tide", "damage_type": true, "element": true,
 		"description": "Water. Strong against Volt and Stone."}},
@@ -14,27 +14,47 @@
 		"description": "Lightning. Strong against Stone and Ember."}},
 	{"id": "stone", "kind": "tag", "values": {
 		"name": "Stone", "damage_type": true, "element": true,
-		"description": "Earth. Strong against Ember and Bloom."}},
+		"description": "Earth. Strong against Ember, Bloom and Blight."}},
 	{"id": "gale", "kind": "tag", "values": {
 		"name": "Gale", "damage_type": true, "element": true,
-		"description": "Wind. Strong against Bloom and Shade."}},
+		"description": "Wind. Strong against Bloom, Shade and Brawn."}},
 	{"id": "frost", "kind": "tag", "values": {
 		"name": "Frost", "damage_type": true, "element": true,
 		"description": "Ice. Strong against Gale and Bloom."}},
 	{"id": "shade", "kind": "tag", "values": {
 		"name": "Shade", "damage_type": true, "element": true,
-		"description": "Dark. Strong against Volt and Frost."}},
+		"description": "Dark. Strong against Volt, Frost, Dream and Dawn."}},
+	{"id": "alloy", "kind": "tag", "values": {
+		"name": "Alloy", "damage_type": true, "element": true,
+		"description": "Metal. Strong against Frost and Stone; shrugs off Blight."}},
+	{"id": "blight", "kind": "tag", "values": {
+		"name": "Blight", "damage_type": true, "element": true,
+		"description": "Venom and rot. Strong against Bloom and Tide."}},
+	{"id": "dream", "kind": "tag", "values": {
+		"name": "Dream", "damage_type": true, "element": true,
+		"description": "Mind and illusion. Strong against Brawn and Blight."}},
+	{"id": "brawn", "kind": "tag", "values": {
+		"name": "Brawn", "damage_type": true, "element": true,
+		"description": "Martial force. Strong against Stone, Alloy and Shade."}},
+	{"id": "dawn", "kind": "tag", "values": {
+		"name": "Dawn", "damage_type": true, "element": true,
+		"description": "Radiant light. Strong against Shade and Blight."}},
 
 	{"id": "arena_chart", "kind": "element_chart", "values": {
 		"rows": [
-			{"attack": "ember", "against": {"bloom": 200, "tide": 200, "frost": 200, "volt": 50, "stone": 50}},
-			{"attack": "bloom", "against": {"tide": 200, "volt": 200, "stone": 50, "ember": 50, "gale": 50}},
+			{"attack": "ember", "against": {"bloom": 200, "tide": 200, "frost": 200, "alloy": 200, "volt": 50, "stone": 50}},
+			{"attack": "bloom", "against": {"tide": 200, "volt": 200, "stone": 50, "ember": 50, "gale": 50, "blight": 50, "alloy": 50}},
 			{"attack": "tide", "against": {"volt": 200, "stone": 200, "ember": 50, "bloom": 50, "frost": 50}},
 			{"attack": "volt", "against": {"stone": 200, "ember": 200, "gale": 200, "bloom": 50, "tide": 50}},
-			{"attack": "stone", "against": {"ember": 200, "bloom": 200, "frost": 200, "tide": 50, "volt": 50, "gale": 50}},
-			{"attack": "gale", "against": {"bloom": 200, "shade": 200, "volt": 50, "stone": 50}},
-			{"attack": "frost", "against": {"gale": 200, "bloom": 200, "ember": 50, "frost": 50}},
-			{"attack": "shade", "against": {"volt": 200, "frost": 200, "gale": 50, "shade": 50}}
+			{"attack": "stone", "against": {"ember": 200, "bloom": 200, "frost": 200, "blight": 200, "tide": 50, "volt": 50, "gale": 50, "brawn": 50}},
+			{"attack": "gale", "against": {"bloom": 200, "shade": 200, "brawn": 200, "volt": 50, "stone": 50, "alloy": 50}},
+			{"attack": "frost", "against": {"gale": 200, "bloom": 200, "ember": 50, "frost": 50, "alloy": 50}},
+			{"attack": "shade", "against": {"volt": 200, "frost": 200, "dream": 200, "dawn": 200, "gale": 50, "shade": 50}},
+			{"attack": "alloy", "against": {"frost": 200, "stone": 200, "ember": 50, "tide": 50, "alloy": 50}},
+			{"attack": "blight", "against": {"bloom": 200, "tide": 200, "stone": 50, "blight": 50, "alloy": 0}},
+			{"attack": "dream", "against": {"brawn": 200, "blight": 200, "alloy": 50, "dream": 50}},
+			{"attack": "brawn", "against": {"stone": 200, "alloy": 200, "shade": 200, "gale": 50, "dream": 50, "blight": 50}},
+			{"attack": "dawn", "against": {"shade": 200, "blight": 200, "ember": 50, "dawn": 50}}
 		]}}
 ]
 }

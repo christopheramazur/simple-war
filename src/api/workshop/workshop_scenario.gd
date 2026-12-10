@@ -275,7 +275,7 @@ func _read_squads(v: Variant) -> void:
 			_err(f, "must be an object")
 			continue
 		for k: String in s:
-			if not k in ["key", "player", "squad", "at", "facing", "dummy", "patch", "bench", "slot"]:
+			if not k in ["key", "player", "squad", "at", "facing", "dummy", "patch", "bench", "slot", "loadout"]:
 				_err("%s.%s" % [f, k], "unknown field")
 		var key: Variant = s.get("key")
 		if typeof(key) != TYPE_STRING or (key as String).is_empty():
@@ -286,7 +286,8 @@ func _read_squads(v: Variant) -> void:
 			continue
 		seen[key] = true
 		var out := {"key": key, "player": 1, "squad": "", "x": 0, "y": 0, "facing": 0,
-			"dummy": {"armed": true, "hp": -1, "stationary": false}, "patch": {}, "bench": false, "slot": 0}
+			"dummy": {"armed": true, "hp": -1, "stationary": false}, "patch": {}, "bench": false, "slot": 0,
+			"loadout": PackedStringArray()}
 		if not s.has("player") or not _is_whole(s["player"]) or int(s["player"]) < 1:
 			_err(f + ".player", "must be a player number (1, 2, ...)")
 		else:
@@ -320,6 +321,14 @@ func _read_squads(v: Variant) -> void:
 				_err(f + ".slot", "must be a field slot (1 and up)")
 			else:
 				out["slot"] = int(s["slot"])
+		# The abilities it brings (sw-l1su.99): names from its template's list,
+		# a creature's learnable ones included; absent or empty, its default.
+		if s.has("loadout"):
+			var lo: Variant = s["loadout"]
+			if typeof(lo) != TYPE_ARRAY or (lo as Array).any(func(x: Variant) -> bool: return typeof(x) != TYPE_STRING):
+				_err(f + ".loadout", "must be a list of ability IDs")
+			else:
+				out["loadout"] = PackedStringArray(lo)
 		squads.append(out)
 
 
