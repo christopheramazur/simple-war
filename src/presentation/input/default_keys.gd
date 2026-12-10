@@ -36,6 +36,27 @@ static func war_room() -> GuideKeys:
 	return card_keys(g)
 
 
+## The Creature Arena's battle screen (sw-l1su.91): the war room's keys for
+## the same jobs (Space ends the turn, Backspace deselects, brackets walk the
+## own creatures, PageUp/PageDown zoom, arrows pan, F10 arranges the
+## panels), plus Ctrl+A to select every own creature on the field.
+static func arena() -> GuideKeys:
+	var g := GuideKeys.new("Creature Arena")
+	g.bind(&"end_turn", "Fight the turn / skip playback", [GuideKeys.key(KEY_SPACE, false, false, true), GuideKeys.pad(JOY_BUTTON_START)])
+	g.bind(&"deselect_all", "Deselect everything", [GuideKeys.key(KEY_BACKSPACE, false, false, true), GuideKeys.pad(JOY_BUTTON_MISC1)])
+	g.bind(&"select_all", "Select every own creature on the field", [GuideKeys.key(KEY_A, true)])
+	g.bind(&"next_squad", "Select the next own creature", [GuideKeys.key(KEY_BRACKETRIGHT, false, false, true)])
+	g.bind(&"previous_squad", "Select the previous own creature", [GuideKeys.key(KEY_BRACKETLEFT, false, false, true)])
+	g.bind(&"pan_left", "Pan left", [GuideKeys.key(KEY_LEFT, false, false, true), GuideKeys.stick(JOY_AXIS_LEFT_X, false)], GuideKeys.PULSE)
+	g.bind(&"pan_right", "Pan right", [GuideKeys.key(KEY_RIGHT, false, false, true), GuideKeys.stick(JOY_AXIS_LEFT_X, true)], GuideKeys.PULSE)
+	g.bind(&"pan_up", "Pan up", [GuideKeys.key(KEY_UP, false, false, true), GuideKeys.stick(JOY_AXIS_LEFT_Y, false)], GuideKeys.PULSE)
+	g.bind(&"pan_down", "Pan down", [GuideKeys.key(KEY_DOWN, false, false, true), GuideKeys.stick(JOY_AXIS_LEFT_Y, true)], GuideKeys.PULSE)
+	g.bind(&"zoom_in", "Zoom in", [GuideKeys.key(KEY_PAGEUP, false, false, true), GuideKeys.stick(JOY_AXIS_RIGHT_Y, false)], GuideKeys.PULSE)
+	g.bind(&"zoom_out", "Zoom out", [GuideKeys.key(KEY_PAGEDOWN, false, false, true), GuideKeys.stick(JOY_AXIS_RIGHT_Y, true)], GuideKeys.PULSE)
+	g.bind(&"arrange_panels", "Arrange the panels", [GuideKeys.key(KEY_F10, false, false, true)])
+	return g
+
+
 ## The hover card's keys (sw-vwye.4, PinCard.hold_action): hold to keep the
 ## card where it is. Both bumpers already cycle battles, so the pad default is
 ## a paddle; controller players reach cards by focus, which keeps them anyway.

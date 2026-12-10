@@ -294,7 +294,7 @@ func set_battle_camera(z: float, centre: Vector2) -> void:
 	if focus == OVERWORLD:
 		return
 	zoom = clampf(z, ZOOM_DEFAULT, BATTLE_ZOOM_MAX)
-	battle_centre = centre if zoom > ZOOM_DEFAULT else NO_CENTRE
+	battle_centre = centre  # a fitted field may be panned too (sw-l1su.93)
 	camera_changed.emit()
 
 

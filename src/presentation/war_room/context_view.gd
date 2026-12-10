@@ -64,6 +64,11 @@ var layout_at: Dictionary = {}
 ## `color` (GDD 03 §3.5; `feature_colors`). A feature not listed gets a
 ## colour made from its ID, so mod terrain always draws.
 var terrain_colors: Dictionary = {}
+## Feature id -> display name (TerrainText.names_of), for the legend and its
+## tooltips (sw-l1su.92); a feature not listed shows its id.
+var terrain_labels: Dictionary = {}
+## The legend's items as drawn: [{rect (view space), feature index}].
+var _legend_items: Array = []
 ## Package art (sw-kys.3): hex tiles and icons, commander and squad icons,
 ## battle ground textures. Null, or a template without art, draws colours.
 var art: ArtSet
@@ -82,6 +87,10 @@ var _width: int = 0
 var _height: int = 0
 var _camera: int = -1
 var _zoom: float = 1.0
+## The overworld's pan from its camera hex, in pixels at zoom 1 (sw-l1su.93):
+## middle-drag and the arrow keys look around; a new camera hex (following a
+## commander, focusing a battle) starts from it again.
+var _ow_pan: Vector2 = Vector2.ZERO
 var _selected: int = -1
 ## The selected own detachment (sw-kys.8), -1 = none.
 var _selected_det: int = -1
@@ -278,6 +287,8 @@ func show_overworld(obs: Dictionary, names: PackedStringArray, ctx: ViewContexts
 	_extra = extra
 	_width = obs.get("width", 0)
 	_height = obs.get("height", 0)
+	if ctx.camera_plot != _camera:
+		_ow_pan = Vector2.ZERO
 	_camera = ctx.camera_plot
 	_zoom = ctx.zoom
 	_selected = ctx.selected
@@ -373,7 +384,22 @@ func _centre(p: int) -> Vector2:
 
 func _origin() -> Vector2:
 	var cam := _centre(_camera) if _camera >= 0 else Vector2.ZERO
-	return size / 2.0 - cam
+	return size / 2.0 - cam - _ow_pan * _zoom
+
+
+## The overworld pan kept so the view's centre stays over the map.
+func _clamp_ow_pan(p: Vector2) -> Vector2:
+	if _width <= 0:
+		return Vector2.ZERO
+	var rows := maxi(_height, 1)
+	var extent := Vector2(sqrt(3.0) * HEX_SIZE * (_width + 0.5), 1.5 * HEX_SIZE * rows)
+	var cam := _centre(_camera) / _zoom if _camera >= 0 else Vector2.ZERO
+	return p.clamp(-cam, extent - cam)
+
+
+## How far the overworld is panned from its camera hex (pixels at zoom 1).
+func overworld_pan() -> Vector2:
+	return _ow_pan
 
 
 func _draw_overworld() -> void:
@@ -2112,12 +2138,31 @@ func _draw_pennant(at: Vector2, sz: float, lvl: int, font: Font) -> void:
 
 
 func _draw_legend(font: Font, area: Rect2) -> void:
-	var x := maxf(area.position.x, 0.0) + 6.0
-	var y := minf(area.end.y, size.y) - 8.0
+	# Centred on the visible field, so corner panels do not hide it (sw-l1su.89).
+	var total := 0.0
 	for f in _terrain_names:
+		total += 22.0 + font.get_string_size(String(terrain_labels.get(f, f)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	var seen := area.intersection(Rect2(Vector2.ZERO, size))
+	var x := maxf(seen.position.x + 6.0, seen.get_center().x - total * 0.5)
+	var y := minf(area.end.y, size.y) - 8.0
+	_legend_items = []
+	for f in _terrain_names:
+		var label := String(terrain_labels.get(f, f))
+		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		draw_rect(Rect2(x, y - 9, 10, 10), _terrain_color(f).lightened(0.15))
-		draw_string(font, Vector2(x + 13, y), f, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT)
-		x += 22.0 + font.get_string_size(f, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		draw_string(font, Vector2(x + 13, y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT)
+		if _terrain_rules != null:
+			_legend_items.append({"rect": Rect2(x - 2, y - 12, w + 17, 16), "feature": _terrain_rules.feature_ids.find(f), "label": label})
+		x += 22.0 + w
+
+
+## The legend item under view point `p`, as a tooltip mark ({} if none):
+## what the feature does, from the rules (TerrainText; sw-l1su.92).
+func legend_at(p: Vector2) -> Dictionary:
+	for it: Dictionary in _legend_items:
+		if (it["rect"] as Rect2).has_point(p):
+			return {"rect": it["rect"], "tip": TerrainText.describe(_terrain_rules, int(it["feature"]), String(it["label"]))}
+	return {}
 
 
 ## Sets the battle camera (ViewContexts.zoom and battle_centre); compact
@@ -2146,13 +2191,18 @@ func _fit_k(w: float, h: float) -> float:
 	return maxf(minf((size.x - pad * 2) / w, (size.y - pad * 2) / h), 0.001)
 
 
-## A camera centre (metres) kept so the field never leaves a gap it could
-## fill: an axis the field fits on stays centred.
+## A camera centre (metres). A compact view keeps the field filling it (an
+## axis the field fits on stays centred). The full view may be panned until
+## any point of the field, its edges included, sits at the view's centre, so
+## what lies under a floating panel or at the edge can always be brought
+## into the open (sw-l1su.93).
 func _clamp_centre(c: Vector2, k: float) -> Vector2:
 	var field := Vector2(float(_obs.get("width", 0)), float(_obs.get("height", 0)))
 	if c.x < 0.0 and c.y < 0.0:
 		c = field / 2.0
-	var pad := 6.0 if compact else 16.0
+	if not compact:
+		return c.clamp(Vector2.ZERO, field)
+	var pad := 6.0
 	var half := (size / 2.0 - Vector2(pad, pad)) / k
 	var out := c
 	for i in 2:
@@ -2170,16 +2220,21 @@ func zoom_camera(factor: float, at: Vector2) -> void:
 	var z := clampf(_cam_zoom * factor, 1.0, ViewContexts.BATTLE_ZOOM_MAX)
 	var m := to_battle(at)
 	var k := _fit_k(w, h) * z
-	var c := _clamp_centre(m - (at - size / 2.0) / k, k)
+	# Zoomed all the way out, the whole field shows centred again.
+	var c := _clamp_centre(m - (at - size / 2.0) / k, k) if z > 1.0 else ViewContexts.NO_CENTRE
 	set_camera(z, c)
-	battle_camera.emit(z, c if z > 1.0 else ViewContexts.NO_CENTRE)
+	battle_camera.emit(z, c)
 
 
 ## Asks to move the battle camera by `delta` view pixels: the view looks
 ## that way, so the field slides the other way (a drag passes -motion).
 func pan_camera(delta: Vector2) -> void:
+	if mode == "overworld" and not compact:
+		_ow_pan = _clamp_ow_pan(_ow_pan + delta / maxf(_zoom, 0.01))
+		queue_redraw()
+		return
 	var area := battle_area()
-	if area.size == Vector2.ZERO or compact or _cam_zoom <= 1.0:
+	if area.size == Vector2.ZERO or compact:
 		return
 	var k := area.size.x / float(_obs["width"])
 	var c := _clamp_centre((size / 2.0 - area.position + delta) / k, k)
@@ -2278,7 +2333,7 @@ func _show_mark_tip(m: Dictionary) -> void:
 		_mark_tip = GlossaryTooltip.new()
 		_mark_tip.top_level = true
 		add_child(_mark_tip)
-	_mark_tip.show_tip(StatusMarks.mark_tip(m))
+	_mark_tip.show_tip(m["tip"] if m.has("tip") else StatusMarks.mark_tip(m))
 	# Beside the mark, never over it (sw-o0oz).
 	var mr: Rect2 = m.get("rect", Rect2())
 	var box := _mark_tip.get_combined_minimum_size().max(_mark_tip.size)
@@ -2388,13 +2443,14 @@ func _gui_input(event: InputEvent) -> void:
 				_hover_squad = sq
 				squad_hovered.emit(sq)
 				queue_redraw()
-			_show_mark_tip(StatusMarks.mark_at(_marks, mm.position))
+			var mark := StatusMarks.mark_at(_marks, mm.position)
+			_show_mark_tip(mark if not mark.is_empty() else legend_at(mm.position))
 			_refresh_relation_tip()
 		return
 	var mb := event as InputEventMouseButton
 	if mb == null:
 		return
-	if mode == "battle" and not compact and mb.button_index == MOUSE_BUTTON_MIDDLE:
+	if (mode == "battle" or mode == "overworld") and not compact and mb.button_index == MOUSE_BUTTON_MIDDLE:
 		_dragging_cam = mb.pressed
 		accept_event()
 		return

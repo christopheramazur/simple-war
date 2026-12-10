@@ -285,6 +285,7 @@ func _build_ui() -> void:
 	_terrain_colors = ContextView.feature_colors(client.templates)
 	_main = ContextView.new()
 	_main.terrain_colors = _terrain_colors
+	_main.terrain_labels = TerrainText.names_of(client.templates)
 	_main.feature_info = ContextView.hex_feature_info(client.templates)
 	_main.layout_at = client.rules.layout_at
 	_main.art = ArtSet.core()
@@ -2329,7 +2330,10 @@ func _focus_first_control() -> void:
 
 
 func _on_pan(dir: Vector2) -> void:
-	if contexts == null or not _keys_free() or contexts.focus == ViewContexts.OVERWORLD:
+	if contexts == null or not _keys_free():
+		return
+	if contexts.focus == ViewContexts.OVERWORLD:
+		_main.pan_camera(dir * PAN_STEP)  # the overworld pans too (sw-l1su.93)
 		return
 	# Deploying with squads selected: the arrows and the left stick nudge
 	# them instead (pad placement until sw-wut).

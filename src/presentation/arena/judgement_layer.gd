@@ -56,6 +56,9 @@ var ground: Array = []
 ## Battlefield commands (sw-l1su.87): {"picked": Vector2 m, "targets":
 ## [Vector2 m] (an aim's valid targets), "aim": kind}; {} none.
 var command: Dictionary = {}
+## The ground under each creature (sw-l1su.92): [{pos (m), text}], shown
+## beside it while planning.
+var grounds: Array = []
 const BUFF_COLOR := Color("6ee59a")
 const DEBUFF_COLOR := Color("e86ad8")
 const PICK_COLOR := Color("f2c14e")
@@ -94,6 +97,11 @@ func show_ongoing(effects: Array, cells: Array) -> void:
 	queue_redraw()
 
 
+func show_grounds(list: Array) -> void:
+	grounds = list
+	queue_redraw()
+
+
 func show_command(cmd: Dictionary) -> void:
 	command = cmd
 	set_process(not ongoing.is_empty() or not cmd.is_empty())
@@ -121,6 +129,7 @@ func _draw() -> void:
 	_draw_command(scale, pulse)
 	_draw_arcs(scale)
 	_draw_forecast(scale)
+	_draw_grounds(scale)
 	if items.is_empty():
 		return
 	if show_judgement:
@@ -319,6 +328,16 @@ func _dashed_ring(at: Vector2, r: float, col: Color, w: float) -> void:
 	for i in n:
 		if i % 2 == 0:
 			draw_arc(at, r, TAU * i / n, TAU * (i + 1) / n, 4, col, w)
+
+
+## The ground tag to the right of each creature: "Mud · L2".
+func _draw_grounds(scale: float) -> void:
+	if grounds.is_empty() or scale < COMPACT_PX_PER_M:
+		return
+	var font := get_theme_default_font()
+	for g: Dictionary in grounds:
+		var at := view.to_view(g["pos"]) + Vector2(maxf(12.0, scale * 0.9), 4.0)
+		_label(font, at, String(g["text"]), Color(0.86, 0.88, 0.8, 0.95), 10)
 
 
 func _label(font: Font, at: Vector2, text: String, col: Color, fs: int) -> void:

@@ -113,6 +113,18 @@ var _left_at: Vector2 = Vector2.ZERO
 ## a right press started on ("" none: the press was elsewhere).
 var controls: ArenaControls
 var _right_from: String = ""
+## The arrangement of the battle screen's frames (sw-l1su.89).
+var _layout: UiLayout
+var _detail_badge: ElementBadge
+## The selected creature's card: the war room's BattlePanel (sw-l1su.89).
+var _squad_panel: BattlePanel
+## Own creatures selected on the battlefield (sw-l1su.90), keys; `picked`
+## is the one the radial and the card are about (the last clicked).
+var selection: PackedStringArray = PackedStringArray()
+## The screen's keys (DefaultKeys.arena, GUIDE; sw-l1su.91).
+var keys: GuideKeys
+## Arrow keys pan this many pixels a pulse.
+const PAN_STEP: float = 48.0
 
 
 func _ready() -> void:
@@ -145,6 +157,68 @@ func _ready() -> void:
 	show_recruit()
 	if not roster.is_empty():
 		select(roster[0])
+	keys = DefaultKeys.arena()
+	keys.on(&"end_turn", _on_end_turn_key)
+	keys.on(&"deselect_all", func() -> void: _battle_key(func() -> void: select_keys([])))
+	keys.on(&"select_all", func() -> void: _battle_key(select_all))
+	keys.on(&"next_squad", func() -> void: _battle_key(cycle_selection.bind(1)))
+	keys.on(&"previous_squad", func() -> void: _battle_key(cycle_selection.bind(-1)))
+	keys.on(&"pan_left", func() -> void: _battle_key(func() -> void: _view.pan_camera(Vector2(-PAN_STEP, 0))))
+	keys.on(&"pan_right", func() -> void: _battle_key(func() -> void: _view.pan_camera(Vector2(PAN_STEP, 0))))
+	keys.on(&"pan_up", func() -> void: _battle_key(func() -> void: _view.pan_camera(Vector2(0, -PAN_STEP))))
+	keys.on(&"pan_down", func() -> void: _battle_key(func() -> void: _view.pan_camera(Vector2(0, PAN_STEP))))
+	keys.on(&"zoom_in", func() -> void: _battle_key(func() -> void: _view.zoom_camera(1.25, _view.size * 0.5)))
+	keys.on(&"zoom_out", func() -> void: _battle_key(func() -> void: _view.zoom_camera(0.8, _view.size * 0.5)))
+	keys.on(&"arrange_panels", func() -> void: _battle_key(func() -> void:
+		if _layout != null and _layout.frames != null:
+			_layout.frames.toggle_arranging()))
+	keys.enable(self)
+	_fight.tooltip_text = "Play the turn with these orders (%s)" % keys.text_of(&"end_turn")
+
+
+func _exit_tree() -> void:
+	if keys != null:
+		keys.disable(self)
+
+
+## Runs a battle key's `fn` while the battle screen shows and the keyboard
+## is not on a button (Space there presses the button; sw-l1su.91).
+func _battle_key(fn: Callable) -> void:
+	if _battle == null or not _battle.visible or (_end != null and _end.visible):
+		return
+	if get_viewport() != null and get_viewport().gui_get_focus_owner() is BaseButton:
+		return
+	fn.call()
+
+
+## Space: fight the turn, or skip the rest of the one playing.
+func _on_end_turn_key() -> void:
+	_battle_key(func() -> void:
+		if playing:
+			finish_playback()
+		elif can_command():
+			fight_turn())
+
+
+## Every own creature on the field.
+func select_all() -> void:
+	var keys_on := []
+	for c: Dictionary in arena.lineup(ArenaMatch.HUMAN):
+		if c["on_field"]:
+			keys_on.append(String(c["key"]))
+	select_keys(keys_on)
+
+
+## Selects the next (or previous) own creature on the field.
+func cycle_selection(step: int) -> void:
+	var on := []
+	for c: Dictionary in arena.lineup(ArenaMatch.HUMAN):
+		if c["on_field"]:
+			on.append(String(c["key"]))
+	if on.is_empty():
+		return
+	var i := on.find(picked)
+	pick(on[posmod(i + step, on.size())] if i >= 0 else on[0])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -265,8 +339,13 @@ func _build_recruit() -> Control:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	info_scroll.add_child(info)
+	var name_row := HBoxContainer.new()
+	name_row.name = "NameRow"
+	info.add_child(name_row)
+	_detail_badge = ElementBadge.make("", templates, 24.0)
+	name_row.add_child(_detail_badge)
 	_detail_name = UiTheme.label("", "TitleLabel")
-	info.add_child(_detail_name)
+	name_row.add_child(_detail_name)
 	_detail_line = UiTheme.label("", "AccentLabel")
 	info.add_child(_detail_line)
 	_detail_text = UiTheme.label("", "DimLabel", true)
@@ -365,8 +444,7 @@ func _roster_card(id: String) -> Control:
 	col.add_child(p)
 	var v := templates.values_of(id)
 	var n := UiTheme.label(_name(id), "CardHeadLabel")
-	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(n)
+	col.add_child(_with_badge(n, String(v.get("element", "")), true))
 	var line := UiTheme.label("%s · HP %d" % [_element_name(String(v.get("element", ""))), int(v.get("hp", 0))], "SmallDimLabel")
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(line)
@@ -376,6 +454,28 @@ func _roster_card(id: String) -> Control:
 	for c: Control in [n, line, role]:
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
+
+
+## `label` after element `e`'s badge in a row (sw-l1su.92).
+func _with_badge(label: Label, e: String, centre: bool = false) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if centre:
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+	if not e.is_empty():
+		row.add_child(ElementBadge.make(e, templates, 14.0))
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL if not centre else Control.SIZE_SHRINK_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(label)
+	return row
+
+
+func _set_badge(b: ElementBadge, e: String) -> void:
+	b.values = templates.values_of(e) if templates.has(e) else {}
+	b.element = e
+	var nm := String(b.values.get("name", e.capitalize()))
+	b.tooltip_text = nm if not b.values.has("description") else "%s: %s" % [nm, b.values["description"]]
 
 
 func _element_name(e: String) -> String:
@@ -394,6 +494,7 @@ func select(id: String) -> void:
 	_turn_big(0)
 	_detail_name.text = _name(id)
 	var e := String(v.get("element", ""))
+	_set_badge(_detail_badge, e)
 	_detail_line.text = "%s   ·   %s   ·   HP %d   ·   Value %d" % [_element_name(e), String(v.get("role", "")).capitalize(),
 		int(v.get("hp", 0)), int(v.get("value", 0))]
 	_detail_line.add_theme_color_override("font_color", CreaturePortrait.element_color(e).lightened(0.25))
@@ -665,9 +766,16 @@ func _lineup_slot(i: int, active: int) -> Control:
 		box.add_child(UiTheme.label("empty", "SmallDimLabel"))
 		return box
 	p.show_creature(lineup[i], art, templates)
+	# Clicking the portrait brings its card back up on the right (sw-l1su.92).
+	var id: String = lineup[i]
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	p.tooltip_text = "%s: show it on the right" % _name(id)
+	p.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			select(id))
 	var n := UiTheme.label(_name(lineup[i]), "SmallLabel")
-	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(n)
+	box.add_child(_with_badge(n, String(templates.values_of(id).get("element", "")) if templates.has(id) else "", true))
 	var acts := HBoxContainer.new()
 	acts.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(acts)
@@ -708,8 +816,13 @@ func start_battle() -> bool:
 	plan_fills = {}
 	placing = ""
 	_rec = {}
+	selection = PackedStringArray()
+	picked = ""
+	inspected = ""
+	aiming = {}
 	_view.terrain_colors = ContextView.feature_colors(templates)
-	_view.show_battle(BattleSession.observe_state(arena.state(), 0), {"terrain": arena.run.rules})
+	_view.terrain_labels = TerrainText.names_of(templates)
+	_show_view()
 	_notes.text = ("Your lineup (west) against the AI's (east). Place your first creatures inside your blue deploy arc "
 		+ "if you like, give orders, then Fight turn.")
 	_refresh_battle()
@@ -717,12 +830,15 @@ func start_battle() -> bool:
 
 
 func _build_battle() -> Control:
-	var col := VBoxContainer.new()
-	col.name = "Battle"
-	var framed := ToolUi.margin(col)
-	framed.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# The war room's arrangement (sw-l1su.89): the battlefield fills the
+	# screen and every panel is a frame the player may move, resize, fold
+	# and group (F10 or the Arrange button), from data/ui/layouts/creature_arena.json.
+	var root := Control.new()
+	root.name = "Battle"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var top := HBoxContainer.new()
-	col.add_child(top)
+	top.name = "TopBar"
 	var leave := _small_button("Leave", "Forfeit and go back to the recruit window", forfeit)
 	leave.name = "Leave"
 	top.add_child(leave)
@@ -730,6 +846,11 @@ func _build_battle() -> Control:
 	_turn_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_turn_label)
+	var arrange := _small_button("Arrange panels", "Move, resize, fold and group the panels (F10); again to finish", func() -> void:
+		if _layout != null and _layout.frames != null:
+			_layout.frames.toggle_arranging())
+	arrange.name = "Arrange"
+	top.add_child(arrange)
 	_judge_toggle = CheckButton.new()
 	_judge_toggle.name = "ShowJudgement"
 	_judge_toggle.text = "Show judgement"
@@ -738,72 +859,51 @@ func _build_battle() -> Control:
 		+ "where it believes the target is. The opponent's intents show too.")
 	_judge_toggle.toggled.connect(set_show_judgement)
 	top.add_child(_judge_toggle)
-	var body := HBoxContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.theme_type_variation = &"CardGap"
-	col.add_child(body)
-	# The lineup and the orders scroll; Fight turn stays below them, always
-	# in reach (the orders grew with abilities and the Everyone order).
-	var side := VBoxContainer.new()
-	side.custom_minimum_size = Vector2(340, 0)
-	body.add_child(side)
-	var scroll := ScrollContainer.new()
-	scroll.name = "PlanScroll"
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	side.add_child(scroll)
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(left)
-	left.add_child(UiTheme.label("Your lineup", "CardHeadLabel"))
-	_mine_box = VBoxContainer.new()
-	_mine_box.name = "Mine"
-	left.add_child(_mine_box)
-	left.add_child(UiTheme.label("Orders for the next turn", "CardHeadLabel"))
-	_plan_box = VBoxContainer.new()
-	_plan_box.name = "Plan"
-	left.add_child(_plan_box)
 	_fight = Button.new()
 	_fight.name = "Fight"
 	_fight.text = "Fight turn"
+	_fight.tooltip_text = "Play the turn with these orders (Space)"
 	_fight.pressed.connect(fight_turn)
-	side.add_child(_fight)
+	top.add_child(_fight)
 	_view = ContextView.new()
 	_view.name = "View"
 	_view.art = BehaviourWorkshop.art_for(ArenaMatch.PACKAGE)
-	_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_view.title = "Creature Arena"
-	body.add_child(_view)
+	_view.title = ""
 	_layer = JudgementLayer.new()
 	_layer.name = "Judgement"
 	_layer.view = _view
 	_view.add_child(_layer)
 	_view.draw.connect(_layer.queue_redraw)
 	_view.gui_input.connect(_on_view_input)
+	_view.battle_pressed.connect(_on_battle_pressed)
+	_view.battle_box.connect(_on_battle_box)
 	_hold_timer = Timer.new()
 	_hold_timer.one_shot = true
 	_hold_timer.wait_time = HOLD_S
 	_hold_timer.timeout.connect(_on_hold)
-	col.add_child(_hold_timer)
-	var right := VBoxContainer.new()
-	right.custom_minimum_size = Vector2(230, 0)
-	body.add_child(right)
-	right.add_child(UiTheme.label("Opponent", "CardHeadLabel"))
+	root.add_child(_hold_timer)
+	var lineup_box := VBoxContainer.new()
+	lineup_box.name = "LineupPanel"
+	_mine_box = VBoxContainer.new()
+	_mine_box.name = "Mine"
+	lineup_box.add_child(_mine_box)
+	var orders := VBoxContainer.new()
+	orders.name = "OrdersPanel"
+	_plan_box = VBoxContainer.new()
+	_plan_box.name = "Plan"
+	orders.add_child(_plan_box)
 	_theirs_box = VBoxContainer.new()
 	_theirs_box.name = "Theirs"
-	right.add_child(_theirs_box)
-	# The turn's notes can run long (every creature's balks and wilful acts):
-	# they scroll instead of growing the body past the window.
-	var notes_scroll := ScrollContainer.new()
-	notes_scroll.name = "NotesScroll"
-	notes_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	notes_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right.add_child(notes_scroll)
 	_notes = UiTheme.label("", "SmallDimLabel", true)
+	_notes.name = "Notes"
 	_notes.custom_minimum_size = Vector2(220, 0)
-	notes_scroll.add_child(_notes)
-	return framed
+	_squad_panel = BattlePanel.new()
+	_squad_panel.name = "SquadPanel"
+	var panels := {"map": _view, "top_bar": top, "lineup": lineup_box, "orders": orders, "opponent": _theirs_box,
+		"notes": _notes, "squad": _squad_panel}
+	_layout = UiLayout.build(UiLayout.spec("creature_arena", panels.keys()), panels, root, false)
+	_layout.set_view("battle")
+	return root
 
 
 ## One lineup row in battle: portrait, name and archetype, HP bar, where it
@@ -822,11 +922,15 @@ func _battle_card(c: Dictionary) -> Control:
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
 	var where := "fainted" if c["fainted"] else ("slot %d" % int(c["slot"]) if c["on_field"] else "bench")
+	var on := ground_tag(String(c["key"])) if c["on_field"] and _sees(String(c["key"])) else ""
+	if not on.is_empty():
+		where += " · on %s" % on
 	var arch := ArenaCreatures.archetype_of(templates, templates.values_of(c["creature"]) if templates.has(c["creature"]) else {})
-	var head := "%s · %s" % [_name(c["creature"]), where]
+	var head := "%s · %s" % [display_name(c["key"]), where]
 	if not arch.is_empty():
 		head += " · %s" % String(arch.get("name", ""))
-	col.add_child(UiTheme.label(head, "SmallLabel" if not c["fainted"] else "SmallDimLabel"))
+	var el := String(templates.values_of(c["creature"]).get("element", "")) if templates.has(c["creature"]) else ""
+	col.add_child(_with_badge(UiTheme.label(head, "SmallLabel" if not c["fainted"] else "SmallDimLabel", true), el))
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(140, 8)
@@ -883,6 +987,15 @@ func _refresh_battle() -> void:
 	_fill_plan()
 	_fight.disabled = playing or arena.is_over()
 	refresh_intents()
+	_refit_frames()
+
+
+## A hidden frame hears nothing when its panel fills, so each is asked
+## again whether it has something to show.
+func _refit_frames() -> void:
+	if _layout != null and _layout.frames != null:
+		for f: UiFrame in _layout.frames.frames:
+			f.queue_refit()
 
 
 ## Reads every creature on the field (sw-l1su.61) and shows the readings on
@@ -921,6 +1034,8 @@ func refresh_intents() -> void:
 	_show_arcs()
 	_show_command()
 	_show_ongoing()
+	_show_grounds()
+	_refresh_card()
 
 
 ## The deploy arcs (sw-l1su.68) while there is something to place: before
@@ -971,7 +1086,7 @@ func place_at(m: Vector2) -> bool:
 	if placing.begins_with("lead:"):
 		if not arena.set_deploy(placing.substr(5), at):
 			return false
-		_view.show_battle(BattleSession.observe_state(arena.state(), 0), {"terrain": arena.run.rules})
+		_show_view()
 	elif placing == "switch":
 		if plan_switch.is_empty():
 			return false
@@ -1025,6 +1140,10 @@ func _command_input(event: InputEvent) -> void:
 	if mb == null:
 		return
 	if mb.button_index == MOUSE_BUTTON_LEFT:
+		# Clicks and drag boxes go to the view (battle_pressed, battle_box:
+		# sw-l1su.90), unless the radial is open.
+		if not _radial.is_open():
+			return
 		if mb.pressed:
 			_left_at = mb.position
 		elif mb.position.distance_to(_left_at) <= 8.0:
@@ -1505,11 +1624,15 @@ func _process(delta: float) -> void:
 		return
 	var last := float(arena.run.frame_turn.size() - 1)
 	play_pos = minf(play_pos + delta * PLAY_TPS, last)
-	_view.show_playback(_rec, play_pos / maxf(last, 1.0), BattleSession.observe_state(arena.state(), 0))
+	var sids := []
+	for k: String in selection:
+		if arena.run.sids.has(k):
+			sids.append(int(arena.run.sids[k]))
+	_view.show_playback(_rec, play_pos / maxf(last, 1.0), observed(), -1, sids)
 	_show_ongoing(roundi(play_pos))
 	if play_pos >= last:
 		playing = false
-		_view.show_battle(BattleSession.observe_state(arena.state(), 0), {"terrain": arena.run.rules})
+		_show_view()
 		_refresh_battle()
 		turn_shown.emit(arena.turn)
 		if arena.is_over():
@@ -1612,12 +1735,10 @@ func _is_mine(key: String) -> bool:
 func pick(key: String) -> void:
 	if not key.is_empty() and not _is_mine(key):
 		return
-	picked = key
-	aiming = {}
+	select_keys([key] if not key.is_empty() else [])
 	if not key.is_empty():
 		_notes.text = ("%s selected. Right-click a foe to attack it or the ground to move there (or right-drag from any creature); "
-			+ "right-click it, or hold right-click, for its ring. Q W E abilities, D maneuver.") % _name(arena.creature(key)["creature"])
-	_show_command()
+			+ "right-click it, or hold right-click, for its ring. Q W E abilities, D maneuver. Drag a box to select several.") % display_name(key)
 
 
 ## What creature `key` may be told about `target` (a creature key; itself
@@ -1813,6 +1934,9 @@ func left_click(screen: Vector2) -> void:
 		open_radial(hit, hit, null, screen, "click")
 	elif not hit.is_empty() and not picked.is_empty():
 		open_radial(picked, hit, null, screen, "click")
+	elif not hit.is_empty():
+		inspected = hit
+		_after_selection()
 	else:
 		pick("")
 
@@ -1832,10 +1956,13 @@ func right_click(screen: Vector2) -> void:
 	if picked.is_empty():
 		return
 	var m := _view.to_battle(screen)
-	if hit.is_empty():
-		command(picked, {"order": {"type": ArenaMatch.MOVE, "x": roundi(m.x), "y": roundi(m.y)}})
-	else:
-		command(picked, {"order": {"type": ArenaMatch.ATTACK, "target": hit}})
+	# The whole selection (sw-l1su.90): each attacks the foe or moves there.
+	var who: Array = Array(selection) if not selection.is_empty() else [picked]
+	for k: String in who:
+		if hit.is_empty():
+			command(k, {"order": {"type": ArenaMatch.MOVE, "x": roundi(m.x), "y": roundi(m.y)}})
+		else:
+			command(k, {"order": {"type": ArenaMatch.ATTACK, "target": hit}})
 
 
 ## A right-drag from own creature `from` released at `screen` (sw-l1su.102):
@@ -1992,3 +2119,206 @@ func _show_ongoing(frame: int = -1) -> void:
 		return
 	var v := ongoing_view(frame if playing else -1)
 	_layer.show_ongoing(v["effects"], v["ground"])
+
+
+# --- selection, the view and the card (sw-l1su.89, .90) ----------------------
+
+var _glossary: Glossary
+## The creature the card shows when no own creature is picked (a foe clicked).
+var inspected: String = ""
+
+
+## The battlefield as the player sees it (sw-l1su.90): the HUMAN side's
+## observation (fog as in any battle), the selected creatures ringed with
+## their weapon range and sight and the fire cues, as the war room draws them.
+func _show_view() -> void:
+	if arena == null or _view == null:
+		return
+	var sids := []
+	for k: String in selection:
+		if arena.run.sids.has(k):
+			sids.append(int(arena.run.sids[k]))
+	var overlay := {"terrain": arena.state().rules, "selected": sids,
+		"inspected": int(arena.run.sids[inspected]) if arena.run.sids.has(inspected) else -1}
+	_view.show_battle(observed(), overlay)
+
+
+## The HUMAN side's observation of the match now, squads named so two of the
+## same creature are told apart (sw-l1su.92).
+func observed() -> Dictionary:
+	var obs := BattleSession.observe_state(arena.state(), ArenaMatch.HUMAN)
+	var key_of := {}
+	for k: String in arena.run.sids:
+		key_of[int(arena.run.sids[k])] = k
+	for sq: Dictionary in obs.get("squads", []):
+		if key_of.has(int(sq["id"])):
+			sq["name"] = display_name(String(key_of[int(sq["id"])]))
+	return obs
+
+
+## A creature's name for the screen (sw-l1su.92): its kind's name, with a
+## mark when the same kind is fielded more than once: "(foe)" on the
+## opponent's when both sides have it, and a number for copies on one side.
+func display_name(key: String) -> String:
+	if arena == null:
+		return key
+	var c := arena.creature(key)
+	var id := String(c["creature"])
+	var base := _name(id)
+	var mine := int(c["player"]) == ArenaMatch.HUMAN
+	var same_side := []
+	var other_side := false
+	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
+		for o: Dictionary in arena.lineup(p):
+			if String(o["creature"]) != id:
+				continue
+			if int(o["player"]) == int(c["player"]):
+				same_side.append(String(o["key"]))
+			else:
+				other_side = true
+	var out := base
+	if same_side.size() > 1:
+		out += " %d" % (same_side.find(key) + 1)
+	if other_side and not mine:
+		out += " (foe)"
+	return out
+
+
+## Selects own creatures `keys` (sw-l1su.90): `add` keeps the selection,
+## `toggle` flips each. The last becomes the picked one.
+func select_keys(keys: Array, add: bool = false, toggle: bool = false) -> void:
+	var next := PackedStringArray() if not (add or toggle) else selection.duplicate()
+	for k: String in keys:
+		if not _is_mine(k) or not arena.creature(k)["on_field"]:
+			continue
+		if toggle and next.has(k):
+			next.remove_at(next.find(k))
+		elif not next.has(k):
+			next.append(k)
+	selection = next
+	picked = selection[selection.size() - 1] if not selection.is_empty() else ""
+	if not picked.is_empty():
+		inspected = ""
+	aiming = {}
+	_after_selection()
+
+
+func _after_selection() -> void:
+	_show_view()
+	_show_command()
+	_refresh_card()
+
+
+## A left click the view passed on (no drag): select or inspect what is under it.
+func _on_battle_pressed(at: Vector2, button: int, shift: bool, ctrl: bool, _alt: bool, _double: bool) -> void:
+	if button != MOUSE_BUTTON_LEFT or not can_command() or not placing.is_empty():
+		return
+	var screen := _view.to_view(at)
+	if shift or ctrl:
+		var hit := creature_at(screen)
+		if _is_mine(hit):
+			select_keys([hit], shift, ctrl)
+		return
+	left_click(screen)
+
+
+## A drag box on the battlefield (metres): selects the own creatures in it.
+func _on_battle_box(rect: Rect2, add: bool) -> void:
+	if not can_command() or not placing.is_empty():
+		return
+	var keys := []
+	for c: Dictionary in arena.lineup(ArenaMatch.HUMAN):
+		if c["on_field"] and rect.has_point(arena._pos(String(c["key"]))):
+			keys.append(String(c["key"]))
+	if keys.is_empty() and not add:
+		select_keys([])
+		return
+	select_keys(keys, add)
+	if selection.size() > 1:
+		_notes.text = ("%d creatures selected. Right-click a foe to have them all attack it, or the ground to move them; "
+			+ "click one to give it its own orders.") % selection.size()
+
+
+## The card of the picked creature, else of the inspected foe (the war
+## room's BattlePanel: strength, pools, order, weapons, effects).
+func _refresh_card() -> void:
+	if _squad_panel == null or arena == null or not _battle.visible:
+		return
+	var key := picked if not picked.is_empty() else inspected
+	# Its frame shows only while a creature is picked or inspected.
+	_squad_panel.visible = not key.is_empty()
+	if key.is_empty():
+		_refit_frames()
+		return
+	var st := arena.state()
+	var obs := observed()
+	obs.erase("scores")  # the arena keeps no influence or value score
+	obs.erase("zones")
+	var squad := {}
+	var insp := {}
+	if arena.run.sids.has(key):
+		var sid := int(arena.run.sids[key])
+		for sq: Dictionary in obs.get("squads", []):
+			if int(sq["id"]) == sid:
+				squad = sq
+		if not squad.is_empty():
+			insp = Inspection.squad(st, sid, ArenaMatch.HUMAN)
+	if _glossary == null:
+		_glossary = Glossary.from_templates(templates)
+	var names := {}
+	for wid: String in st.rules.weapon_index:
+		names[wid] = String(templates.values_of(wid).get("name", wid)) if templates.has(wid) else wid
+	_squad_panel.show_battle(display_name(key) if not key.is_empty() else "Creature Arena", obs, squad, insp,
+		ArenaMatch.HUMAN, st.rules.tps, false, {"rules": st.rules, "weapon_names": names, "glossary": _glossary})
+	_refit_frames()
+
+
+# --- ground under the creatures (sw-l1su.92) -----------------------------------
+
+var _feature_names: Dictionary = {}
+
+
+## The ground under creature `key`: its feature (placed terrain included)
+## and, on raised ground, its level: "Mud", "Open ground · L2".
+func ground_tag(key: String) -> String:
+	if arena == null or not arena.creature(key)["on_field"]:
+		return ""
+	if _feature_names.is_empty():
+		_feature_names = TerrainText.names_of(templates)
+	var st := arena.state()
+	var m := arena._pos(key)
+	var cx := clampi(int(floor(m.x)), 0, st.rules.width - 1)
+	var cy := clampi(int(floor(m.y)), 0, st.rules.height - 1)
+	var cell := cy * st.rules.width + cx
+	return TerrainText.cell_tag(st.rules, st.effective_feature(cell), cell, _feature_names)
+
+
+## Whether the player sees creature `key` now (own, or a foe in sight).
+func _sees(key: String) -> bool:
+	if _is_mine(key):
+		return true
+	var st := arena.state()
+	if _seen_at != [st, st.tick]:
+		_seen_at = [st, st.tick]
+		_seen = {}
+		for sq: Dictionary in BattleSession.observe_state(st, ArenaMatch.HUMAN).get("squads", []):
+			_seen[int(sq["id"])] = true
+	return _seen.has(int(arena.run.sids.get(key, -1)))
+
+
+var _seen_at: Array = []
+var _seen: Dictionary = {}
+
+
+## The ground tags beside every creature the player sees, while planning.
+func _show_grounds() -> void:
+	if _layer == null:
+		return
+	var list := []
+	if not playing and arena != null and not arena.is_over():
+		for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
+			for c: Dictionary in arena.lineup(p):
+				var key := String(c["key"])
+				if c["on_field"] and _sees(key):
+					list.append({"pos": arena._pos(key), "text": ground_tag(key)})
+	_layer.show_grounds(list)
