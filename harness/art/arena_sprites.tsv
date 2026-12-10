@@ -24,3 +24,42 @@ puddlefin	biped_beast	round smooth light blue skin with darker blue spots, small
 thornback	quadruped_beast	dark green leathery hide with rows of brown thorns along the back, leafy green tail tip, brown legs, no armor, no straps
 pollenpod	insect_beast	leaf-green shell with yellow pollen pods on the back, pale green legs, orange eyes, no armor, no straps
 quarrymaw	biped_beast	rough brown and grey stony hide, a heavy rock-crusted jaw, grey stone plates on the shoulders, no armor, no straps
+# sw-l1su.105: the ten new-element creatures, then sw-l1su.75: the 28 lineup creatures (arena_sprites_own.py paints and pastes these)
+rivetusk	quadruped_beast	steel-grey hide covered in riveted blue-grey metal plates, short pale ivory tusks, dark iron hooves, small amber eyes, no armor, no straps
+gildwing	biped_beast	feathers of burnished gold edged with steel-grey, slim steel-blue legs, sharp bright yellow eyes, pale grey belly, no armor, no straps
+mirefang	quadruped_beast	oily near-black olive hide with magenta-purple venom streaks along the flanks, long pale yellow fangs, glowing magenta eyes, no armor, no straps
+bilemaw	biped_beast	bloated warty olive-green skin with magenta-pink boils, a wide pale belly, thick short legs, yellow slit eyes, no armor, no straps
+lullmoth	insect_beast	soft fuzzy pale lilac body, big dusty pink-violet wings with swirl patterns, feathery antennae, closed sleepy eyes, no armor, no straps
+reverine	quadruped_beast	pale lilac-white coat, slender legs, antlers of glowing pink-violet light, soft pink mane, calm closed eyes, no armor, no straps
+knucklehorn	biped_beast	rust-red brown hide, huge scarred stone-grey knuckles, two short thick cream horns, heavy shoulders, no armor, no straps
+palmstrider	biped_beast	lean long-limbed russet-red fur, pale tan palms and soles, dark brown face, narrow orange eyes, no armor, no straps
+haloquill	biped_beast	cream and soft gold feathers, a crest of long quills and a thin glowing pale yellow ring above the head, orange beak-like snout, no armor, no straps
+dawnmane	quadruped_beast	warm cream coat with a huge flowing golden mane that glows pale yellow, strong golden hooves, kind amber eyes, no armor, no straps
+gloamshell	insect_beast	deep violet-black domed shell dotted with tiny pale stars, dark purple jointed legs, dim lilac eyes, no armor, no straps
+lurebloom	insect_beast	squat round green bulb body with a ring of large pink and orange petals, pale green stubby legs, no armor, no straps
+cragbulk	biped_beast	hunched body of grey-tan rock slabs with cracks, small dark eyes, heavy hanging arms, no armor, no straps
+slagbellow	quadruped_beast	dark iron-grey hide, a wide bellows-like chest with glowing orange vents, black hooves, no armor, no straps
+snapshade	quadruped_beast	charcoal-violet short fur, pale bone-white snapping jaws, glowing violet eyes, thin lean legs, no armor, no straps
+rubblejaw	biped_beast	sandy yellow-brown stony hide, a very broad grinding jaw with flat blunt teeth, dusty grey shoulder rocks, no armor, no straps
+breezeling	biped_beast	tiny mint-white body with long trailing ribbon-like wisps, pale green wing frills, round bright eyes, no armor, no straps
+stormquill	biped_beast	golden-yellow feathers with long dark navy quills along the back tipped with bright electric yellow sparks, thin legs, no armor, no straps
+flickerfrost	quadruped_beast	long slim weasel body in white fur with ice-blue tipped ears and tail, tiny frost crystals on the back, pink-white paws, no armor, no straps
+blazerunner	quadruped_beast	long-legged slender body in red-orange fur, a mane of yellow flame-like hair, dark charcoal hooves, no armor, no straps
+eddyfin	biped_beast	slick teal-blue skin, white wave-curled fins on arms and head, webbed hands and feet, pale belly, no armor, no straps
+nightrender	quadruped_beast	gaunt black-violet cat body, visible ribs, long pale ivory claws, narrow bright violet eyes, no armor, no straps
+twilmantle	insect_beast	layered indigo and plum shell plates like a draped cloak scattered with tiny stars, pale lavender legs, glowing white eyes, no armor, no straps
+flarewing	insect_beast	bright orange and yellow shell, wide flame-patterned wing cases glowing at the edges, thin dark red legs, no armor, no straps
+bouldergrudge	insect_beast	brown-grey boulder-like shell with a scowling ridge, thick short stone legs, small angry orange eyes, no armor, no straps
+thistleward	quadruped_beast	deep green hide with a back of purple thistle spikes and pink thistle flowers, brown legs, no armor, no straps
+duskvolley	biped_beast	long-necked deep blue-purple body, pale mauve belly, thin dark legs, a narrow spitting snout, glowing violet eyes, no armor, no straps
+granitusk	quadruped_beast	speckled pink-grey granite hide, two long ivory tusks, thick dark grey legs, small dark eyes, no armor, no straps
+gustjinx	biped_beast	small pale green-teal imp body with white swirling wind marks, big pointed ears, mischievous yellow eyes, no armor, no straps
+bloomwarden	quadruped_beast	deep green body with broad leaves along the back, pink flower buds, drops of golden sap on the shoulders, brown thick legs, no armor, no straps
+drizzlecrest	biped_beast	pale blue body, a tall crest shaped like raindrops, silver water droplets on the skin, soft white belly, no armor, no straps
+torrentail	biped_beast	slim deep sea-blue body, a long tail ending in white foam-like fins, pale silver belly, bright eyes, no armor, no straps
+solarhorn	quadruped_beast	gold and bright orange hide, two huge sunburst-shaped horns glowing yellow, cream belly, dark red hooves, no armor, no straps
+screeback	insect_beast	grey-brown shell made of loose stacked slabs of scree and pebbles, thick dull legs, no armor, no straps
+clearwing	insect_beast	white body with very broad translucent pale mint wings with fine veins, sturdy pale grey legs, large calm eyes, no armor, no straps
+chillmire	quadruped_beast	murky grey-blue hide crusted with ice and green bog slime, low heavy body, pale icy eyes, no armor, no straps
+hushclaw	biped_beast	thin dark violet body with soft grey patches, very long pale bone-white claws, narrow silent eyes, no armor, no straps
+blusterhorn	quadruped_beast	thick white-grey fleece, two big curled pale teal horns, strong dark hooves, stern yellow eyes, no armor, no straps
