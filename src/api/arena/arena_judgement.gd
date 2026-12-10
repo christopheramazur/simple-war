@@ -417,6 +417,15 @@ static func _pick(m: ArenaMatch, player: int, key: String, row: int, want: Dicti
 		for f: Dictionary in foes:
 			if f["key"] == named:
 				return f
+	# A foe still landing from the bench within reach is fought first
+	# (sw-l1su.79, the handler doctrine's targeting.landing_within_m): it
+	# cannot answer yet and takes the landing bonus.
+	var lander := ArenaAI.landing_target(m, player, key)
+	if not lander.is_empty():
+		for f: Dictionary in foes:
+			if f["key"] == lander:
+				(rd["why"] as PackedStringArray).append("Goes for %s while it is still landing." % m._name(lander))
+				return f
 	var my_el := String(m.run.rules.creature_of.get(m.run.state.squads.tmpl[row], {}).get("element", ""))
 	var ranked := foes.duplicate()
 	if not m.prefers(key).is_empty():

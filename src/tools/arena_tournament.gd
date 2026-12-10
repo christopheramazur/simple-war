@@ -20,12 +20,19 @@ extends SceneTree
 ##   --shard i/n      play only the work items with index % n == i
 ##   --out PATH       the JSON lines file (default: print)
 ##   --limit N        override the format's turn limit (0: keep)
+##   --loadouts L     default (each creature's own abilities), ai (the AI
+##                    handler picks against the foe sheet, ArenaAI) or random
+##                    (drawn from its learnable list by the seed) (sw-l1su.104)
+##   --leads L        sheet (roster order leads), ai (each AI handler picks
+##                    its leads against the foe sheet at preview, sw-l1su.78)
+##                    or p1 (only side 1 picks; side 2 keeps roster order)
 
 const TEAMS_PATH := "res://data/sim/arena_teams.json"
 const LINEUP_PATH := "res://data/packages/arena/defs/lineup.json"
 
 var _opts := {"format": "format_2v2", "mode": "teams", "teams": "A,B,C,D,E,F", "seeds": "10",
-	"matches": "20", "pool": "lineup", "shard": "0/1", "out": "", "limit": "0", "sheets": TEAMS_PATH}
+	"matches": "20", "pool": "lineup", "shard": "0/1", "out": "", "limit": "0", "sheets": TEAMS_PATH,
+	"loadouts": "default", "leads": "sheet"}
 
 
 func _initialize() -> void:
@@ -135,7 +142,14 @@ func play(w: Dictionary) -> Dictionary:
 	m.playback = false
 	if int(_opts["limit"]) > 0:
 		m.turn_limit = int(_opts["limit"])
-	var rec := {"a": w["a"], "b": w["b"], "seed": w["seed"], "format": _opts["format"], "p1": w["p1"], "p2": w["p2"]}
+	var rec := {"a": w["a"], "b": w["b"], "seed": w["seed"], "format": _opts["format"], "p1": w["p1"], "p2": w["p2"],
+		"loadouts": _opts["loadouts"], "leads": _opts["leads"]}
+	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
+		var picks := String(_opts["leads"]) == "ai" or (String(_opts["leads"]) == "p1" and p == ArenaMatch.HUMAN)
+		var why := m.prepare_ai(p, String(_opts["loadouts"]), picks)
+		if not why.is_empty():
+			rec["error"] = why
+			return rec
 	if not m.start():
 		rec["error"] = m.error
 		return rec
@@ -150,6 +164,7 @@ func play(w: Dictionary) -> Dictionary:
 	var first_damage := -1
 	var last_damage := 0
 	var damage_by := {1: 0, 2: 0}
+	var uses := {}  # key -> {ability id: times used}
 	for c: Dictionary in m.lineup(ArenaMatch.HUMAN) + m.lineup(ArenaMatch.AI):
 		if c["on_field"]:
 			fielded[c["key"]] = 1
@@ -159,7 +174,12 @@ func play(w: Dictionary) -> Dictionary:
 			rec["error"] = m.error
 			break
 		for e: SimEvent in m.run.state.turn_log:
-			if e.type == &"switch":
+			if e.type == &"ability_used":
+				var uk := String(key_of.get(int(e.data["squad"]), ""))
+				var by: Dictionary = uses.get(uk, {})
+				by[String(e.data["ability"])] = int(by.get(String(e.data["ability"]), 0)) + 1
+				uses[uk] = by
+			elif e.type == &"switch":
 				var k := String(key_of.get(int(e.data["in"]), ""))
 				fielded[k] = 1
 				open[k] = swaps.size()
@@ -185,7 +205,8 @@ func play(w: Dictionary) -> Dictionary:
 	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
 		for c: Dictionary in m.lineup(p):
 			creatures.append({"id": c["creature"], "side": p, "fielded": fielded.has(c["key"]), "fainted": bool(c["fainted"]),
-				"hp_pct": 100 * int(c["hp"]) / maxi(int(c["hp_max"]), 1)})
+				"hp_pct": 100 * int(c["hp"]) / maxi(int(c["hp_max"]), 1), "loadout": Array(m.loadout(c["key"])),
+				"uses": uses.get(c["key"], {}), "lead": int(String(c["key"]).get_slice("_", 1)) < m.active})
 	rec["winner"] = m.winner()
 	rec["turns"] = m.turn
 	rec["reason"] = m.result_reason()

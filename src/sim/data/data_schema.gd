@@ -1145,6 +1145,21 @@ const KINDS: Dictionary = {
 		"danger_per_10pct_hp_lost": {"type": "int", "required": true, "min": 0, "stat": false},
 		"beyond_margin": {"type": "int", "required": true, "min": 0, "stat": false},
 	},
+	## The arena AI handler's doctrine (sw-l1su.104, .78, .79, .35; read by
+	## ArenaAI in src/api/arena): how an AI handler picks loadouts and leads
+	## at preview, when it switches and what its creatures fight first. Plain
+	## data, so a controller profile can carry or point at it later. `switch`,
+	## `leads`, `loadout` and `targeting` are open dictionaries documented in
+	## ArenaAI; `formats` maps a format ID to overrides of the same blocks.
+	"handler_ai": {
+		"name": {"type": "string"},
+		"text": {"type": "string"},
+		"switch": {"type": "dict"},
+		"leads": {"type": "dict"},
+		"loadout": {"type": "dict"},
+		"targeting": {"type": "dict"},
+		"formats": {"type": "dict"},
+	},
 	## A creature move (02 §2.2 shape, without bundles): its element, class,
 	## power, accuracy and reach. Compiled by _check_move. Moves are not
 	## abilities: an ability has no move block.

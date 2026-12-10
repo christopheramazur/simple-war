@@ -943,6 +943,9 @@ func start_battle() -> bool:
 			if not err.is_empty():
 				_strip_note.text = "Could not start: %s" % err
 				return false
+	# The AI handler reads this lineup's public sheet for its leads and
+	# loadouts (ArenaAI, sw-l1su.78, .104).
+	arena.prepare_ai(ArenaMatch.AI)
 	if not arena.start():
 		_strip_note.text = "Could not start: %s" % arena.error
 		return false

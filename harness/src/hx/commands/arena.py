@@ -2,7 +2,8 @@
 
   hx arena tourney [--format 2v2] [--mode teams|pool] [--seeds 10] [--jobs 8]
                    [--teams A,B,C,D,E,F] [--matches 20] [--pool lineup|all]
-                   [--limit N] [--label NAME]
+                   [--limit N] [--loadouts default|ai|random] [--leads sheet|ai|p1]
+                   [--label NAME]
       play lineups against each other with both sides on autoplay
       (src/tools/arena_tournament.gd), in --jobs parallel Godot processes;
       teams: every ordered pairing of the team sheets in
@@ -10,7 +11,13 @@
       pool: random lineups of six from the lineup creatures. Shards and
       summary.json go to <data>/arena/<stamp>-<label>/; prints the matrix,
       game length, stalemates, landing-window kills, creature win rates and
-      the competitive-teams.md §7 targets.
+      the competitive-teams.md §7 targets. --loadouts picks what every
+      creature brings (its own abilities, the AI handler's pick against the
+      foe sheet, or a random draw from its learnable moves: per-move and
+      per-kind win rates for the move library); --leads ai lets each side's
+      handler choose its leads at preview, --leads p1 only side 1's, so the
+      side-1 win rate is the lead picker against roster-order leads
+      (sw-l1su.104, .78).
   hx arena report [DIR]
       re-read a run's shards (default: the latest) and print its summary.
 """
@@ -44,6 +51,10 @@ def add_args(p) -> None:
     sp.add_argument("--matches", type=int, default=20, help="pool mode: matches per seed")
     sp.add_argument("--pool", default="lineup", choices=["lineup", "all"], help="pool mode: lineup creatures, or all")
     sp.add_argument("--limit", type=int, default=0, help="override the format's turn limit")
+    sp.add_argument("--loadouts", default="default", choices=["default", "ai", "random"],
+                    help="what each creature brings: its own abilities, the AI's pick, or a random draw")
+    sp.add_argument("--leads", default="sheet", choices=["sheet", "ai", "p1"],
+                    help="leads: roster order, the AI's pick, or p1 (side 1 picks, side 2 keeps roster order)")
     sp.add_argument("--label", default="", help="a name for the run's folder")
     sp.add_argument("--timeout", type=float, default=3600, help="seconds per shard")
     sp = sub.add_parser("report")
@@ -78,6 +89,7 @@ def run(args) -> Result:
         cmd = [str(exe), "--headless", "--path", str(root), "--script", SCRIPT, "--",
                "--format", fmt, "--mode", args.mode, "--teams", args.teams, "--seeds", args.seeds,
                "--matches", str(args.matches), "--sheets", args.sheets, "--pool", args.pool, "--limit", str(args.limit),
+               "--loadouts", args.loadouts, "--leads", args.leads,
                "--shard", f"{i}/{jobs}", "--out", str(f)]
         try:
             p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=args.timeout)

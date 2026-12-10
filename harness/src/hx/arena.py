@@ -13,7 +13,12 @@ Definitions (docs/design/arena/09-tournament-workshop.md):
   measure (09 §2);
 - a stalemate: a match that reached the turn limit;
 - a landing-window kill: a switch-in that fainted before it could act, or
-  within one turn (30 ticks) of it.
+  within one turn (30 ticks) of it;
+- a move's win rate (sw-l1su.104): its side's result over the fielded
+  creatures that brought it; uses: times used per fielded creature that
+  brought it. A library move's kind is its ID's last part
+  (mv_<element>_<kind>); a creature's own (non-library) ability is kind
+  "own".
 """
 
 from __future__ import annotations
@@ -99,6 +104,7 @@ def summarize(recs: list[dict]) -> dict:
         creatures.append({"creature": cid, "win": round(d["pts"] / d["fielded"], 3) if d["fielded"] else None,
                           "fielded": d["fielded"], "usage": round(d["fielded"] / n, 3),
                           "fielded_of_lineups": round(d["fielded"] / d["lineups"], 3)})
+    moves, kinds = _moves(recs)
     # Swaps.
     swaps = [s for r in recs for s in r.get("swaps", [])]
     vol = [s for s in swaps if not s.get("forced")]
@@ -126,10 +132,42 @@ def summarize(recs: list[dict]) -> dict:
         "landing": {"all": kills(swaps), "voluntary": kills(vol)},
         "swaps_per_match": round(len(swaps) / n, 2),
         "creatures": creatures,
+        "moves": moves,
+        "kinds": kinds,
         "ms_per_match": round(statistics.mean([r.get("ms", 0) for r in recs])) if recs else 0,
     }
     out["targets"] = targets(out)
     return out
+
+
+def move_kind(aid: str) -> str:
+    parts = aid.split("_")
+    return parts[-1] if aid.startswith("mv_") and len(parts) >= 3 else "own"
+
+
+def _moves(recs: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Per move and per kind: fielded creatures that brought it, its side's
+    win rate over them, and uses per fielded creature."""
+    by: dict[str, dict] = {}
+    kd: dict[str, dict] = {}
+    for r in recs:
+        for c in r["creatures"]:
+            if not c.get("fielded") or not c.get("loadout"):
+                continue
+            sc = _score(r, c["side"])
+            uses = c.get("uses", {})
+            for aid in c["loadout"]:
+                for key, table in ((aid, by), (move_kind(aid), kd)):
+                    d = table.setdefault(key, {"n": 0, "pts": 0.0, "uses": 0})
+                    d["n"] += 1
+                    d["pts"] += sc
+                    d["uses"] += int(uses.get(aid, 0))
+
+    def rows(table: dict, name: str) -> list[dict]:
+        return [{name: k, "n": d["n"], "win": round(d["pts"] / d["n"], 3), "uses": round(d["uses"] / d["n"], 2)}
+                for k, d in sorted(table.items())]
+
+    return rows(by, "move"), rows(kd, "kind")
 
 
 def targets(s: dict) -> list[dict]:
@@ -174,6 +212,18 @@ def text(s: dict) -> str:
     cs = sorted([c for c in s["creatures"] if c["win"] is not None], key=lambda c: c["win"])
     if cs:
         lines.append("creatures (win, usage): " + ", ".join(f"{c['creature']} {c['win']:.2f}/{c['usage']:.2f}" for c in cs))
+    ks = sorted([k for k in s.get("kinds", []) if k["n"] >= 20], key=lambda k: k["win"])
+    if len(ks) > 1:
+        lines.append("move kinds (win, uses/creature, n): " + ", ".join(
+            f"{k['kind']} {k['win']:.2f}/{k['uses']:.1f}/{k['n']}" for k in ks))
+    ms = sorted([x for x in s.get("moves", []) if x["n"] >= 30], key=lambda x: x["win"])
+    if len(ms) > 10:
+        fmt = lambda x: f"{x['move']} {x['win']:.2f}/{x['uses']:.1f}/{x['n']}"
+        lines.append(f"moves with n>=30: {len(ms)}; lowest: " + ", ".join(fmt(x) for x in ms[:6])
+                     + "; highest: " + ", ".join(fmt(x) for x in ms[-6:]))
+        never = [x["move"] for x in s.get("moves", []) if x["n"] >= 10 and x["uses"] == 0]
+        if never:
+            lines.append(f"never used ({len(never)}): " + ", ".join(never[:20]))
     for r in s["targets"]:
         lines.append(f"  [{r['verdict']}] {r['target']}: {r['value']} (want {r['want']})")
     return "\n".join(lines)

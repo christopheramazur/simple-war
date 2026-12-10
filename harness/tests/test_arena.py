@@ -40,3 +40,20 @@ def test_landing_window_and_game_length():
     assert s["cap_share"] == 0.5
     names = {t["target"]: t for t in s["targets"]}
     assert names["stalemates (turn limit)"]["verdict"] == "missed"
+
+
+def test_moves_and_kinds_count_the_fielded_creatures_that_brought_them():
+    r1 = _rec("A", "B", 1)
+    r2 = _rec("A", "B", 2, seed=2)
+    for r in (r1, r2):
+        for c in r["creatures"]:
+            c["loadout"] = ["mv_ember_jab", "cinder_nip"] if c["side"] == 1 else ["mv_tide_jab"]
+            c["uses"] = {"mv_ember_jab": 2} if c["side"] == 1 else {}
+    s = arena.summarize([r1, r2])
+    moves = {m["move"]: m for m in s["moves"]}
+    kinds = {k["kind"]: k for k in s["kinds"]}
+    assert moves["mv_ember_jab"]["win"] == 0.5 and moves["mv_ember_jab"]["uses"] == 2.0
+    assert moves["mv_tide_jab"]["win"] == 0.5
+    assert kinds["jab"]["n"] == moves["mv_ember_jab"]["n"] + moves["mv_tide_jab"]["n"]
+    assert kinds["own"]["n"] == moves["cinder_nip"]["n"]
+    assert arena.move_kind("mv_dawn_season") == "season" and arena.move_kind("downpour") == "own"

@@ -1,0 +1,53 @@
+{
+	"templates": [
+		{"id": "handler_ai_standard", "kind": "handler_ai", "values": {
+			"name": "Standard AI handler",
+			"text": "How the arena's AI handler plays (ArenaAI, sw-l1su.104, .78, .79, .35): it reads the foe's public team sheet at preview to choose its leads and each creature's loadout, switches out a creature that is badly hurt or losing its matchup, and sends its creatures at a foe still landing from the bench.",
+			"switch": {
+				"below_pct": 35,
+				"into_pct": 60,
+				"matchup_below_pm": -1500,
+				"matchup_gain_pm": 1500,
+				"matchup_min_hp_pct": 50
+			},
+			"leads": {
+				"matchup": 1000,
+				"field_fit": 1200,
+				"role": {"controller": 300, "support": 200, "disruptor": 150}
+			},
+			"loadout": {
+				"own_pm": 1300,
+				"repeat_pm": 600,
+				"area_per_extra_foe_pm": 250,
+				"charge_pm": 800,
+				"once_pm": 600,
+				"reach_mismatch_pm": 600,
+				"classes": {
+					"damage": ["jab", "dart", "strike", "bolt", "burst", "nova", "barrage", "flurry", "hunt", "finale", "siphon", "linger", "sunder", "mark", "stagger", "hobble", "dread", "fatigue", "crusher", "lance", "cataclysm", "reckless", "cannon", "rush", "requiem", "cleave", "needle", "domain", "meteor"],
+					"buff": ["wrath", "guard", "stride", "sidestep", "focus", "ward", "gathering", "frenzy", "bastion", "counter", "renewal", "cloak", "tempo"],
+					"support": ["mend", "sanctuary", "cleanse", "aegis", "rally", "refresh"],
+					"control": ["challenge", "roar", "drag", "haze", "bind", "curse", "hex"],
+					"breaker": ["unmaking"],
+					"field": ["season"],
+					"ground": ["ground"]
+				},
+				"roles": {
+					"sweeper": {"damage": 1000, "buff": 700, "support": 200, "control": 300, "breaker": 200, "field": 400, "ground": 200},
+					"skirmisher": {"damage": 900, "buff": 700, "support": 200, "control": 400, "breaker": 300, "field": 300, "ground": 300},
+					"artillery": {"damage": 1000, "buff": 500, "support": 200, "control": 400, "breaker": 300, "field": 400, "ground": 400},
+					"tank": {"damage": 600, "buff": 800, "support": 500, "control": 700, "breaker": 300, "field": 300, "ground": 600},
+					"support": {"damage": 400, "buff": 400, "support": 1000, "control": 500, "breaker": 500, "field": 500, "ground": 400},
+					"controller": {"damage": 500, "buff": 300, "support": 400, "control": 1000, "breaker": 600, "field": 700, "ground": 700},
+					"disruptor": {"damage": 600, "buff": 300, "support": 300, "control": 900, "breaker": 800, "field": 400, "ground": 600}
+				},
+				"cast_order": ["field", "support", "control", "breaker", "ground", "buff", "damage"]
+			},
+			"targeting": {
+				"landing_within_m": 6
+			},
+			"formats": {
+				"format_1v1": {"switch": {"below_pct": 25, "matchup_below_pm": -2500}}
+			}
+		}}
+	]
+}

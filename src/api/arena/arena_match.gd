@@ -1417,7 +1417,10 @@ func _free_use(player: int, key: String, info: Dictionary) -> Dictionary:
 		if targeting == "point":
 			var trap := _trap_near(key, float(info["range"]))
 			return {} if trap.x < 0.0 else {"x": roundi(trap.x), "y": roundi(trap.y)}
-	var target := ""
+	var target := ArenaAI.landing_target(self, player, key)
+	if not target.is_empty() and _pos(key).distance_to(_pos(target)) <= reach:
+		return {"target": target}
+	target = ""
 	if not prefers(key).is_empty():
 		var ranked := rank_foes(player, key, _ability_element(String(info["id"])), reach)
 		target = ranked[0] if not ranked.is_empty() else ""
@@ -1638,9 +1641,8 @@ func _nearest_foe(player: int, key: String) -> String:
 ## The AI handler's commands for `player` next turn (the AI's side, or the
 ## human's under autoplay): each creature on the field fights freely (its
 ## judged AUTO order and its own ability call); forced slots take the
-## healthiest bench creature; and it switches out its most hurt field
-## creature below AI_SWITCH_BELOW_PCT for its healthiest bench creature at
-## or above AI_SWITCH_INTO_PCT (one switch a turn).
+## healthiest bench creature; and it makes at most one voluntary switch by
+## its doctrine (ArenaAI.plan_switch: badly hurt, or losing its matchup).
 func _handler_commands(player: int) -> Array:
 	var out := []
 	var whose := "The opponent's " if player == AI else "Your "
@@ -1667,23 +1669,44 @@ func _handler_commands(player: int) -> Array:
 			notes.append("%s send%s in %s." % [who, "s" if player == AI else "", _name(into)])
 	if not sent.is_empty():
 		return out
-	var worst := {}
-	var best := {}
-	var tune := tuning(player)
-	for c: Dictionary in lineup(player):
-		if c["fainted"]:
-			continue
-		var pct := 100 * int(c["hp"]) / int(c["hp_max"])
-		if c["on_field"] and pct < int(tune["switch_below_pct"]) and (worst.is_empty() or pct < worst["pct"]):
-			worst = {"slot": c["slot"], "pct": pct, "key": c["key"]}
-		elif not c["on_field"] and pct >= int(tune["switch_into_pct"]) and (best.is_empty() or pct > best["pct"]):
-			best = {"pct": pct, "key": c["key"]}
-	if worst.is_empty() or best.is_empty() or int(worst["slot"]) < 1:
+	# A voluntary switch by the handler's doctrine (ArenaAI.plan_switch,
+	# sw-l1su.35): a badly hurt creature, or one losing its matchup.
+	var sw := ArenaAI.plan_switch(self, player)
+	if sw.is_empty():
 		return out
-	notes.append("%s recall%s %s for %s." % [who, "s" if player == AI else "", _name(worst["key"]), _name(best["key"])])
-	out.append(_landing({"handler": player, "type": "switch", "slot": int(worst["slot"]), "in": String(best["key"])},
-		landing_spot(player, String(worst["key"]))))
+	var leaving := String(sw["out"])
+	notes.append("%s recall%s %s for %s." % [who, "s" if player == AI else "", _name(leaving), _name(sw["in"])])
+	out.append(_landing({"handler": player, "type": "switch", "slot": int(creature(leaving)["slot"]), "in": String(sw["in"])},
+		landing_spot(player, leaving)))
 	return out
+
+
+## Readies `player`'s side as an AI handler would at preview (sw-l1su.78,
+## .104), before the first turn: its leads chosen against the foe's public
+## sheet (ArenaAI.pick_leads; `leads` false keeps roster order) and each
+## creature's loadout by `loadout_mode` (ArenaAI.DEFAULT: its own abilities;
+## PICK: ArenaAI.pick_loadout against the foe sheet; RANDOM: drawn by the
+## seed). Restarts a placed match. Returns "" or why not.
+func prepare_ai(player: int, loadout_mode: String = ArenaAI.PICK, leads: bool = true) -> String:
+	if turn > 0:
+		return "the AI prepares before the first turn"
+	var foe_sheet: PackedStringArray = (teams[AI if player == HUMAN else HUMAN] as PackedStringArray).duplicate()
+	foe_sheet.sort()
+	if leads:
+		teams[player] = ArenaAI.pick_leads(teams[player], foe_sheet, active, format_id)
+	for i in (teams[player] as PackedStringArray).size():
+		var k: String = keys[player][i]
+		deploy.erase(k)
+		match loadout_mode:
+			ArenaAI.PICK:
+				loadouts[k] = ArenaAI.pick_loadout(teams[player][i], foe_sheet, active, format_id)
+			ArenaAI.RANDOM:
+				loadouts[k] = ArenaAI.random_loadout(teams[player][i], seed_value, k)
+			_:
+				loadouts.erase(k)
+	if run != null and not start():
+		return error
+	return ""
 
 
 ## Where `player`'s handler lands a switch-in (sw-l1su.72): in the place of
