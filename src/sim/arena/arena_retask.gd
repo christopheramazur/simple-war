@@ -12,7 +12,8 @@ extends SimSystem
 ## ties lowest row; if the side sees it, an attack order on it, else an
 ## attack-move to where it stands (as ArenaMatch gives a fight-freely order).
 ## No foe left: hold. A judged band (`order_keep`) belonged to the old order
-## and is dropped. Each change is a `retask` event {squad, reason, target}.
+## and is dropped. Each change is a `retask` event {squad, reason
+## (target_down, target_recalled, landed), target}.
 ## Runs first in the move phase; with `retask` off it changes nothing.
 
 
@@ -32,7 +33,9 @@ func run(ctx: SimContext) -> void:
 		var reason := ""
 		if o == BattleSquads.Order.ATTACK:
 			var trow := sq.row_of(sq.target[row])
-			if trow < 0 or not sq.is_active(trow) or sq.alive[trow] <= 0:
+			if trow >= 0 and sq.slot[trow] == BattleSquads.BENCH and sq.alive[trow] > 0:
+				reason = "target_recalled"
+			elif trow < 0 or not sq.is_active(trow) or sq.alive[trow] <= 0:
 				reason = "target_down"
 		elif o == BattleSquads.Order.HOLD and sq.act_tick[row] == state.tick and sq.switched_turn[row] == state.turn + 1:
 			reason = "landed"

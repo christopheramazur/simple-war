@@ -5,13 +5,15 @@ extends RefCounted
 ## with the reason the caller gets back) and executed at Reveal, after the
 ## turn's orders (execute).
 ##
-## Version 1 approximation (01 §2.6, build note): the recall and the deploy
-## both happen at the start of the turn, not at tick 0 and tick 30. The
-## incoming creature is placed with a landing window that stops its actions
-## for deploy_ticks + landing_ticks ticks, and takes landing_pct percent of
-## damage over the last landing_ticks of that window. Tick-exact entry is
-## step 8 (gap G6). Recall, landing and the bonus are per squad columns
-## (BattleSquads.act_tick, bonus_tick, switched_turn), hashed only once set.
+## Tick-exact entry (sw-l1su.13, step 8, gap G6; flight from sw-l1su.69):
+## the recall is at Reveal (the turn's tick 0): the outgoing creature leaves
+## the field and every attack on it is lost (target_lost). The incoming one is
+## placed at its landing point but stays on the bench, arriving, for its
+## flight (flight_ticks); ArenaEntry puts it in its slot at entry_tick. From
+## then it can be targeted, takes landing_pct percent of damage and cannot act
+## until act_tick (its recovery, recovery_ticks). Recall, entry, landing and
+## the bonus are per squad columns (BattleSquads.entry_tick, entry_slot,
+## act_tick, bonus_tick, switched_turn), hashed only once set.
 ##
 ## Refusal reasons are the 01 §2.7 codes, returned as the command's error
 ## text: "fainted", "already on field", "not in roster", "no bench",
@@ -34,6 +36,7 @@ const ERR_NOT_ROSTER := "not in roster"
 const ERR_LOCKED := "locked: switched in last turn"
 const ERR_LANDING := "landing"
 const ERR_SENT := "already sent in this turn"
+const ERR_ARRIVING := "arriving"
 
 
 ## The reason the switch `c` is refused now, or "" if it is accepted.
@@ -63,6 +66,8 @@ static func refusal(state: BattleState, player: int, c: Dictionary, switches: in
 		return ERR_NOT_ROSTER
 	if sq.destroyed[in_row] != 0:
 		return ERR_FAINTED
+	if sq.is_arriving(in_row):
+		return ERR_ARRIVING
 	if sq.slot[in_row] == BattleSquads.BENCH:
 		if not sq.is_bench(in_row):
 			return ERR_NOT_ROSTER
@@ -136,6 +141,8 @@ static func execute(state: BattleState, player: int, c: Dictionary) -> void:
 		out_id = sq.id_at(out_row)
 		if sq.order[out_row] != BattleSquads.Order.HOLD:
 			state.events.push(&"orders_void", {"squad": out_id, "reason": "switching"}, t)
+		_targets_lost(state, out_id)
+		_left_field(state, out_id)
 		_hold(state, out_row)
 		sq.set_value(out_id, &"slot", BattleSquads.BENCH)
 		sq.set_value(out_id, &"engaged", -1)
@@ -152,13 +159,61 @@ static func execute(state: BattleState, player: int, c: Dictionary) -> void:
 		var at := PackedInt64Array([int(c["x"]), int(c["y"])]) if c.has("x") else ArenaPreview.stand(r, mini(slot, r.stands.size()), mirror)
 		BattleDeploy.place(state, in_id, at[0], at[1], ArenaPreview._side_facing(r, player),
 			PackedInt64Array([0, 0, Fixed.from_int(r.width), Fixed.from_int(r.height)]))
-	sq.set_value(in_id, &"slot", slot)
 	var flight := flight_ticks(state, player, in_row)
+	sq.set_value(in_id, &"entry_slot", slot)
+	sq.set_value(in_id, &"entry_tick", t + flight)
 	sq.set_value(in_id, &"bonus_tick", t + flight)
 	sq.set_value(in_id, &"act_tick", t + flight + recovery_ticks(state, in_row))
 	sq.set_value(in_id, &"switched_turn", turn)
 	state.events.push(&"switch", {"player": player, "slot": slot, "out": out_id, "in": in_id,
-		"turn": turn, "can_act_tick": sq.act_tick[in_row], "forced": out_row < 0}, t)
+		"turn": turn, "entry_tick": t + flight, "can_act_tick": sq.act_tick[in_row], "forced": out_row < 0}, t)
+
+
+## Puts arriving squad `sid` into its slot (ArenaEntry, at its entry tick):
+## it is on the field from now on, where it was placed at Reveal.
+static func enter(state: BattleState, sid: int) -> void:
+	var sq := state.squads
+	var row := sq.row_of(sid)
+	var slot := sq.entry_slot[row]
+	sq.set_value(sid, &"entry_tick", -1)
+	sq.set_value(sid, &"entry_slot", -1)
+	sq.set_value(sid, &"slot", slot)
+	state.events.push(&"entry", {"player": sq.player[row], "squad": sid, "slot": slot,
+		"act_tick": sq.act_tick[row]}, state.tick)
+
+
+## Every squad with an attack order on `sid` (just recalled) loses it this
+## turn (arena 01 §2.10 rule 1): logged as target_lost; CombatSystem's
+## pick_target finds no target, and ArenaRetask retasks where the format has it.
+static func _targets_lost(state: BattleState, sid: int) -> void:
+	var sq := state.squads
+	for row in sq.count():
+		if sq.order[row] == BattleSquads.Order.ATTACK and sq.target[row] == sid and sq.is_active(row):
+			state.events.push(&"target_lost", {"squad": sq.id_at(row), "target": sid, "reason": "recalled"}, state.tick)
+
+
+## Squad `sid` was recalled (arena 01 §2.10 rules 4 and 5, G9): an ability
+## it is readying is lost, held states that list lose_on "recalled" end, and
+## effects lasting until_left_field end (Effects.left_field).
+static func _left_field(state: BattleState, sid: int) -> void:
+	var t := state.abilities
+	var ids := PackedInt64Array()
+	for row in t.count():
+		if t.squad[row] == sid and t.on[row] == 1 and t.ready_at[row] >= 0:
+			ids.append(t.id_at(row))
+	for aid in ids:
+		Abilities.lose(state, aid, -1)
+	Abilities.on_event(state, "recalled", sid, -1)
+	Effects.left_field(state, sid)
+
+
+## Whether `player` has a creature arriving into `slot` (sw-l1su.13).
+static func arriving_in(state: BattleState, player: int, slot: int) -> bool:
+	var sq := state.squads
+	for row in sq.count():
+		if sq.player[row] == player and sq.entry_slot[row] == slot and sq.is_arriving(row):
+			return true
+	return false
 
 
 ## Whether the switch command `c` of `player` is a forced one (its slot is empty
@@ -173,7 +228,8 @@ static func is_forced_command(state: BattleState, player: int, c: Dictionary) ->
 static func is_forced_slot(state: BattleState, player: int, slot: int) -> bool:
 	var r := state.rules
 	return r.switch_per_turn >= 1 and slot >= 1 and slot <= r.format_active \
-		and fielded_row(state, player, slot) < 0 and has_bench(state, player)
+		and fielded_row(state, player, slot) < 0 and has_bench(state, player) \
+		and not arriving_in(state, player, slot)
 
 
 ## The forced slots of `player` in slot order: the prompt at the next Planning
@@ -204,7 +260,7 @@ static func forced_defaults(state: BattleState, player: int, held: Array) -> Arr
 			continue
 		for row in sq.count():
 			var sid := sq.id_at(row)
-			if sq.player[row] == player and sq.is_bench(row) and not used.has(sid):
+			if sq.player[row] == player and sq.is_sendable(row) and not used.has(sid):
 				used[sid] = true
 				out.append({"type": "switch", "slot": slot, "in": sid, "default": true})
 				break
@@ -221,11 +277,12 @@ static func fielded_row(state: BattleState, player: int, slot: int) -> int:
 	return out
 
 
-## Whether `player` has a living creature on the bench.
+## Whether `player` has a living creature on the bench it can send in (not
+## one already arriving).
 static func has_bench(state: BattleState, player: int) -> bool:
 	var sq := state.squads
 	for row in sq.count():
-		if sq.player[row] == player and sq.is_bench(row):
+		if sq.player[row] == player and sq.is_sendable(row):
 			return true
 	return false
 

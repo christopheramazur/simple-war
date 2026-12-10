@@ -62,6 +62,7 @@ ab.lose.move,moving
 ab.lose.attack,attacking
 ab.lose.damaged,taking damage
 ab.lose.casualty,a casualty
+ab.lose.recalled,being recalled
 ab.range,Range {range} m.
 ab.radius,Area: radius {radius} m around the target point.
 ab.or, or 
@@ -97,6 +98,10 @@ fx.cond.on_feature,{text} in {features}
 fx.cooldown,{text} (at most once every {seconds} s)
 fx.duration.seconds,Lasts {seconds} s.
 fx.duration.turns,Lasts {turns} turns.
+fx.duration.until_left,Ends when it leaves the field.
+fx.ward_block,"A ward {radius} m round it stops foes' shots, absorbing {hp} weight"
+fx.ward_reflect,"A ward {radius} m round it sends foes' shots back, absorbing {hp} weight"
+fx.pierce,"Shrugs off shots lighter than {weight}: they deal {cut}% less"
 fx.stacks,Stacks up to {n} times.
 fx.event.second,seconds
 fx.event.attack,shots

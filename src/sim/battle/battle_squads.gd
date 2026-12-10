@@ -94,6 +94,17 @@ var slot := PackedInt64Array()
 var act_tick := PackedInt64Array()
 var bonus_tick := PackedInt64Array()
 var switched_turn := PackedInt64Array()
+## Tick-exact entry (sw-l1su.13, arena 01 §2.6, gap G6): a creature switched
+## in waits on the bench, already placed at its landing point, until
+## `entry_tick` (-1 none); ArenaEntry then puts it in `entry_slot`. Hashed
+## only once set.
+var entry_tick := PackedInt64Array()
+var entry_slot := PackedInt64Array()
+## The sidestep (sw-l1su.81): `dodge` 1 while its order allows it to step out
+## of a shot's line (order "dodge"), `dodge_tick` the tick it last stepped
+## (-1 never). Hashed only once set.
+var dodge := PackedInt64Array()
+var dodge_tick := PackedInt64Array()
 ## The facing the squad's order ends on (binary angle, -1 none; BattleOrders
 ## "facing"). Hashed only once set.
 var end_facing := PackedInt64Array()
@@ -134,12 +145,13 @@ func _init() -> void:
 	# The facing an order ends on (sw-iqil follow-up): a binary angle, -1 for
 	# none. A standing squad turns to it; its units wheel into the turned
 	# formation at their own turn rate.
-	for c: StringName in [&"act_tick", &"bonus_tick", &"switched_turn", &"end_facing"]:
+	for c: StringName in [&"act_tick", &"bonus_tick", &"switched_turn", &"end_facing", &"entry_tick", &"entry_slot", &"dodge_tick"]:
 		declare_sparse(c, -1)
 	for c: StringName in [&"stg_atk", &"stg_def", &"stg_spd", &"stg_acc", &"stg_eva", &"stg_set", &"shield_run", &"confuse_n"]:
 		declare_sparse(c, 0)
 	for c: StringName in [&"landed_turn", &"shield_turn"]:
 		declare_sparse(c, -1)
+	declare_sparse(&"dodge", 0)
 
 
 func is_active(row: int) -> bool:
@@ -149,6 +161,17 @@ func is_active(row: int) -> bool:
 ## On the bench: alive and not destroyed or withdrawn, but not on the field.
 func is_bench(row: int) -> bool:
 	return slot[row] == BENCH and destroyed[row] == 0 and withdrawn[row] == 0 and alive[row] > 0
+
+
+## Switched in and still in flight (sw-l1su.13): on the bench (it counts as a
+## reserve) but on its way to `entry_slot`, so it cannot be sent in again.
+func is_arriving(row: int) -> bool:
+	return entry_tick[row] >= 0
+
+
+## On the bench and free to be sent in: not already arriving.
+func is_sendable(row: int) -> bool:
+	return is_bench(row) and entry_tick[row] < 0
 
 
 ## Player bit for seen_by masks.

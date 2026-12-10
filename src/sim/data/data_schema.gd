@@ -41,7 +41,7 @@ const BANDS: Array[String] = ["broken", "fraying", "neutral", "primed", "surging
 ## each repeat in a row. set_weather (sw-l1su.23): the battle's weather from
 ## the next turn.
 const EFFECT_OPS: Array[String] = ["modify", "damage", "heal", "pool_flow", "apply_bundle", "order", "strike", "place_terrain", "dispel",
-	"stage", "lock", "shield", "set_weather"]
+	"stage", "lock", "shield", "set_weather", "ward", "pierce"]
 const STAGE_STATS: Array[String] = ["attack", "defence", "speed", "accuracy", "evasion"]
 const LOCKS: Array[String] = ["fire", "act", "confuse"]
 ## Orders an "order" effect gives its holder (reactions, E3Q7). "attack"
@@ -115,7 +115,8 @@ const STACKING: Array[String] = ["refresh", "stack", "independent", "strongest"]
 const FIRE_POLICIES: Array[String] = ["nearest", "focus", "prowess"]
 const FIRE_RESOLUTIONS: Array[String] = ["accumulator", "projectile"]
 ## What loses a readying or readied ability state (E3Q6).
-const LOSE_EVENTS: Array[String] = ["move", "attack", "damaged", "casualty"]
+## "recalled" (arena 01 §2.10 rule 4, G9): the holder was switched out.
+const LOSE_EVENTS: Array[String] = ["move", "attack", "damaged", "casualty", "recalled"]
 
 ## Creature Arena (docs/design/arena, sw-l1su.2). Handler commands a format
 ## may accept (01 §3.1); the arena's move classes; and the only
@@ -180,6 +181,11 @@ const OBJECTS: Dictionary = {
 		"speed_mps": {"type": "fixed", "min": 0},
 		"arc": {"type": "string", "enum": ["direct", "lobbed"]},
 		"spread_mrad": {"type": "fixed", "min": 0},
+		## Shots that meet (sw-l1su.80, ruleset fire.shots_meet): the heavier
+		## survives, losing the lighter's weight (default: damage x speed_mps /
+		## 10, at least 1); meets false keeps this mode out of it.
+		"weight": {"type": "int", "min": 1},
+		"meets": {"type": "bool"},
 	},
 	"absorb": {
 		"flat": {"type": "fixed", "min": 0},
@@ -210,12 +216,31 @@ const OBJECTS: Dictionary = {
 		"sight_cap_levels": {"type": "int", "min": 0},
 		"fall_damage_type": {"type": "string"},
 	},
+	## A squad allowed to dodge (order "dodge": true) steps across the line of
+	## a foe's shot it has watched for its reaction time: react_ticks, longer
+	## for low Instinct and training (instinct_pct, training_pct per grade
+	## under 3), paid in Stamina, at most once every cooldown_ticks. The step
+	## is its body size plus margin_m (sw-l1su.81, arena 11 1d).
+	"sidestep": {
+		"react_ticks": {"type": "int", "min": 0},
+		"instinct_pct": {"type": "int", "min": 0},
+		"training_pct": {"type": "int", "min": 0},
+		"stamina": {"type": "fixed", "min": 0},
+		"cooldown_ticks": {"type": "int", "min": 0},
+		"margin_m": {"type": "fixed", "min": 0},
+	},
 	"fire": {
 		"policy": {"type": "string", "enum": FIRE_POLICIES},
 		## How a shot hits (sw-l1su.65, arena 07): "accumulator" (the
 		## default: an accuracy accumulator, the hit lands at once) or
 		## "projectile" (a simulated projectile with a spread pattern).
 		"resolution": {"type": "string", "enum": FIRE_RESOLUTIONS},
+		## Shots in flight of different sides meet (sw-l1su.80): the
+		## lighter is destroyed, the heavier loses its weight; lobbed shots
+		## never meet direct ones. Off by default (core).
+		"shots_meet": {"type": "bool"},
+		## Reading an incoming shot and stepping out of its line (sw-l1su.81).
+		"sidestep": {"type": "obj:sidestep"},
 		## Projectiles: accuracy is the chance to hit a standing body this
 		## big (m) at the weapon's full range (default 2.6, medium).
 		"reference_body_m": {"type": "fixed", "min": 0},
@@ -416,7 +441,9 @@ const OBJECTS: Dictionary = {
 	},
 	"victory": {
 		"turn_limit": {"type": "int", "min": 1},
-		"primary": {"type": "string", "enum": ["influence", "value"]},
+		## count_then_hp (arena 01 §2.9, G10): at the turn limit, creatures
+		## standing, then the share of HP left, then a draw.
+		"primary": {"type": "string", "enum": ["influence", "value", "count_then_hp"]},
 		"score_target": {"type": "int", "min": 0},
 		"annihilation": {"type": "bool"},
 		"withdrawal": {"type": "bool"},
@@ -546,6 +573,22 @@ const OBJECTS: Dictionary = {
 		## wall `length` cells long across the aim, centred on it.
 		"shape": {"type": "string", "enum": ["square", "line"]},
 		"length": {"type": "int", "min": 0, "max": 16},
+		## ward (sw-l1su.80, arena 11 1c): while held, an arc (arc_deg about
+		## the holder's facing; 360 or 0 a ring) of radius_m around the holder
+		## stops foes' shots that cross it (mode block) or sends them back
+		## (reflect). It absorbs `hp` weight, then breaks; a shot tagged in
+		## breaks_on (lobbed, area, or an element) breaks it at once and goes
+		## on. The holder's own shots leave it freely.
+		"mode": {"type": "string", "enum": ["block", "reflect"]},
+		"radius_m": {"type": "fixed", "min": 0},
+		"arc_deg": {"type": "int", "min": 0, "max": 360},
+		"hp": {"type": "int", "min": 1},
+		"breaks_on": {"type": "list:string"},
+		## pierce (sw-l1su.80, 1e): while held, a shot lighter than `weight`
+		## that hits the holder is shrugged off: a weapon shot deals cut_pct
+		## percent less, a delivered ability does nothing.
+		"weight": {"type": "int", "min": 1},
+		"cut_pct": {"type": "int", "min": 0, "max": 100},
 		"pool": {"type": "string", "enum": DYN_POOLS},
 		"bundle": {"type": "ref:bundle"},
 		"order": {"type": "string", "enum": ORDERS},
@@ -577,6 +620,9 @@ const OBJECTS: Dictionary = {
 		"turns": {"type": "int", "min": 1},
 		"hexes": {"type": "int", "min": 1},
 		"bank": {"type": "string"},
+		## Ends when the holder leaves the field (it is recalled), however long
+		## is left (arena 01 §2.10 rule 5, G9). Alone it lasts until then.
+		"until_left_field": {"type": "bool"},
 	},
 	"stacking": {
 		"policy": {"type": "string", "enum": STACKING},
@@ -601,6 +647,18 @@ const OBJECTS: Dictionary = {
 	## Vacuum per second while readying); the bundle, the readied state,
 	## applies when readying ends. lose_on events cancel readying and end the
 	## readied state.
+	## How an ability's hit travels (sw-l1su.81, arena 11 1a): with a speed
+	## it flies as a shot record (ProjectileSystem) and its bundle applies on
+	## impact, so a foe can read and sidestep it; arc and spread_mrad as for
+	## weapon modes; weight decides which of two shots that meet survives
+	## (sw-l1su.80; default 50). No delivery, or speed 0: instant, as before.
+	"delivery": {
+		"speed_mps": {"type": "fixed", "min": 0},
+		"arc": {"type": "string", "enum": ["direct", "lobbed"]},
+		"spread_mrad": {"type": "fixed", "min": 0},
+		"weight": {"type": "int", "min": 1},
+		"meets": {"type": "bool"},
+	},
 	"activation": {
 		"timing": {"type": "string", "enum": ["order", "reaction"]},
 		"costs": {"type": "map:fixed", "keys": DYN_POOLS, "min": 0},
@@ -768,6 +826,7 @@ const KINDS: Dictionary = {
 		"tags": {"type": "list:string"},
 		"bundle": {"type": "ref:bundle", "required": true},
 		"activation": {"type": "obj:activation"},
+		"delivery": {"type": "obj:delivery"},
 	},
 	"unit": {
 		## Drawing only (sw-kys.3): a package asset ID ("pkg:id", or a bare id).

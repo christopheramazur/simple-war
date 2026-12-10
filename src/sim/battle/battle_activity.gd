@@ -80,6 +80,8 @@ static func hold(state: BattleState, urow: int) -> int:
 	if _fired_last_tick(u.fired_tick[urow], state.tick):
 		return Hold.NONE
 	var row := sq.row_of(u.squad[urow])
+	if row >= 0 and sq.is_arriving(row):  # in flight to its slot (sw-l1su.13)
+		return Hold.LANDING
 	if row < 0 or not sq.is_active(row):
 		return Hold.NONE
 	if BattleSwitch.landing(state, row):  # a switched-in creature cannot act (sw-l1su.10)

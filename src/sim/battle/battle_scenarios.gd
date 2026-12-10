@@ -40,6 +40,7 @@ static func compile(r: BattleRules, t: TemplateTable, sc: Dictionary) -> void:
 	var vic: Dictionary = sc["victory"]
 	r.turn_limit = int(vic.get("turn_limit", 10))
 	r.primary_influence = vic.get("primary", "influence") == "influence"
+	r.primary_count_hp = r.primary_count_hp or vic.get("primary", "influence") == "count_then_hp"
 	r.score_target = int(vic.get("score_target", 0))
 	r.annihilation = vic.get("annihilation", true)
 	r.withdrawal = vic.get("withdrawal", true)

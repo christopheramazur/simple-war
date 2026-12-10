@@ -126,7 +126,7 @@ static func check_victory(state: BattleState) -> void:
 				_finish(state, p, "score_target")
 				return
 	if state.turn >= r.turn_limit:
-		_finish(state, _leader(state), "turn_limit")
+		_finish(state, count_hp_leader(state) if r.primary_count_hp else _leader(state), "turn_limit")
 
 
 static func _primary(state: BattleState, p: int) -> int:
@@ -163,6 +163,59 @@ static func _compare(state: BattleState, a: int, b: int) -> int:
 	var sb := _secondary(state, b)
 	if sa != sb:
 		return 1 if sa > sb else -1
+	return 0
+
+
+## [creatures standing, HP left, HP in all] of `player` (fixed HP): every
+## squad of the side but withdrawn ones (picked out at preview, or gone from
+## the field), bench included. HP left is the units' own HP, so heals count.
+static func standing(state: BattleState, player: int) -> PackedInt64Array:
+	var sq := state.squads
+	var u := state.units
+	var out := PackedInt64Array([0, 0, 0])
+	for row in sq.count():
+		if sq.player[row] != player or sq.withdrawn[row] != 0:
+			continue
+		out[2] += sq.hp_max[row]
+		if sq.destroyed[row] != 0 or sq.alive[row] <= 0:
+			continue
+		out[0] += 1
+		var sid := sq.id_at(row)
+		for urow in u.count():
+			if u.squad[urow] == sid and u.hp[urow] > 0:
+				out[1] += u.hp[urow]
+	return out
+
+
+## The turn-limit winner under count_then_hp (arena 01 §2.9, G10): the side
+## with more creatures standing; then the larger share of its HP left
+## (compared without division); else 0, a draw. More than two sides: the one
+## that beats every other, else a draw.
+static func count_hp_leader(state: BattleState) -> int:
+	var best := 0
+	var tie := false
+	for p in state.players:
+		if best == 0:
+			best = p
+			continue
+		var cmp := _compare_count_hp(state, p, best)
+		if cmp > 0:
+			best = p
+			tie = false
+		elif cmp == 0:
+			tie = true
+	return 0 if tie else best
+
+
+static func _compare_count_hp(state: BattleState, a: int, b: int) -> int:
+	var sa := standing(state, a)
+	var sb := standing(state, b)
+	if sa[0] != sb[0]:
+		return 1 if sa[0] > sb[0] else -1
+	var lhs: int = sa[1] * maxi(sb[2], 1)
+	var rhs: int = sb[1] * maxi(sa[2], 1)
+	if lhs != rhs:
+		return 1 if lhs > rhs else -1
 	return 0
 
 

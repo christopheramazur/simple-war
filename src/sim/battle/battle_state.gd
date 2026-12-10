@@ -72,6 +72,10 @@ var order_keep: Dictionary = {}
 ## BattleOrders and Abilities own every write; hashed and saved only when
 ## non-empty, so battles without them hash as before.
 var pending_casts: Dictionary = {}
+## Wards (sw-l1su.80, the ward effect op): instance ID -> the weight it can
+## still absorb, set the first time a shot strikes it. ProjectileSystem owns
+## every write; hashed and saved only when non-empty.
+var ward_hp: Dictionary = {}
 ## Simulated projectiles (ProjectileSystem, sw-l1su.65; ruleset
 ## fire.resolution "projectile"): the shots in flight, SHOTS_STRIDE ints
 ## each (see ProjectileSystem); each unit's next point in its spread pattern
@@ -351,6 +355,8 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		snap["battle"]["order_keep"] = order_keep.duplicate(true)
 	if not pending_casts.is_empty():
 		snap["battle"]["pending_casts"] = pending_casts.duplicate(true)
+	if not ward_hp.is_empty():
+		snap["battle"]["ward_hp"] = ward_hp.duplicate()
 	if not deploy_arc.is_empty():
 		snap["battle"]["deploy_arc"] = deploy_arc.duplicate()
 	if not field.is_empty():
@@ -382,6 +388,7 @@ func _restore_extra(snap: Dictionary) -> void:
 	pool_store = (b.get("pool_store", {}) as Dictionary).duplicate(true)
 	order_keep = (b.get("order_keep", {}) as Dictionary).duplicate(true)
 	pending_casts = (b.get("pending_casts", {}) as Dictionary).duplicate(true)
+	ward_hp = (b.get("ward_hp", {}) as Dictionary).duplicate()
 	deploy_arc = (b.get("deploy_arc", {}) as Dictionary).duplicate()
 	field = (b.get("field", {}) as Dictionary).duplicate(true)
 	var pj: Dictionary = b.get("projectiles", {})
@@ -452,6 +459,11 @@ func state_hash() -> PackedByteArray:
 		ckeys.sort()
 		for k: int in ckeys:
 			text += "PC%d=%s;" % [k, ",".join(Array(pending_casts[k]).map(func(x: int) -> String: return str(x)))]
+	if not ward_hp.is_empty():
+		var wkeys: Array = ward_hp.keys()
+		wkeys.sort()
+		for k: int in wkeys:
+			text += "WH%d=%d;" % [k, ward_hp[k]]
 	if not deploy_arc.is_empty():
 		var dkeys: Array = deploy_arc.keys()
 		dkeys.sort()

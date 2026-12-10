@@ -243,6 +243,8 @@ static func validate(state: BattleState, player: int, o: Variant) -> String:
 			return "keep needs a max and min <= max"
 	if o.has("run") and typeof(o["run"]) != TYPE_BOOL:
 		return "run must be true or false"
+	if o.has("dodge") and typeof(o["dodge"]) != TYPE_BOOL:
+		return "dodge must be true or false"
 	if o.has("facing"):
 		if typeof(o["facing"]) != TYPE_INT or o["facing"] < 0 or o["facing"] >= Fixed.ANGLE_FULL:
 			return "facing must be an angle (0 to %d)" % (Fixed.ANGLE_FULL - 1)
@@ -314,6 +316,9 @@ static func _apply_one(state: BattleState, o: Dictionary) -> void:
 	set_order(state, row, t, tx, ty, target, run)
 	# A judged band rides on this order only (sw-l1su.59).
 	var sid: int = o["squad"]
+	# So does leave to sidestep shots (sw-l1su.81).
+	if o.get("dodge", false) or sq.dodge[row] != 0:
+		sq.set_value(sid, &"dodge", 1 if o.get("dodge", false) else 0)
 	if o.has("keep"):
 		state.order_keep[sid] = PackedInt64Array([int(o["keep"][0]), int(o["keep"][1])])
 	elif state.order_keep.has(sid):
@@ -330,8 +335,9 @@ static func _apply_one(state: BattleState, o: Dictionary) -> void:
 	for a: Dictionary in o.get("abilities", []):
 		# Re-checked: an earlier entry may have spent the cost or charge.
 		if Abilities.validate_use(state, row, a).is_empty():
-			if a.get("approach", false) and Abilities.out_of_range(state, row, a):
+			if BattleSwitch.landing(state, row) or (a.get("approach", false) and Abilities.out_of_range(state, row, a)):
 				# Approach-then-cast (sw-l1su.100): it goes off once in range.
+				# A landing creature cannot act (sw-l1su.46): its use waits too.
 				Abilities.set_pending(state, row, a)
 			else:
 				Abilities.apply_use(state, row, a)

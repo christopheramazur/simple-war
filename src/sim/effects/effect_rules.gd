@@ -68,7 +68,7 @@ func _compile_bundle(tid: String, v: Dictionary, registry: StatRegistry, tps: in
 	var b := {
 		"id": tid, "name": str(v.get("name", tid)), "tags": PackedStringArray(v.get("tags", [])),
 		"effects": [], "seconds_ticks": -1, "turns": 0, "policy": "refresh", "per_source": false,
-		"max_stacks": 1, "acc": {}, "disguise": -1, "listens": PackedStringArray(),
+		"max_stacks": 1, "acc": {}, "disguise": -1, "listens": PackedStringArray(), "until_left": false,
 	}
 	for tag: String in b["tags"]:
 		if not tags.has(tag):
@@ -78,6 +78,8 @@ func _compile_bundle(tid: String, v: Dictionary, registry: StatRegistry, tps: in
 		b["seconds_ticks"] = maxi(Fixed.to_int_round(DataSchema.to_fixed(dur["seconds"]) * tps), 1)
 	if dur.has("turns"):
 		b["turns"] = int(dur["turns"])
+	# Ends when its holder leaves the field (recalled; arena 01 §2.10 rule 5, G9).
+	b["until_left"] = bool(dur.get("until_left_field", false))
 	var st: Dictionary = v.get("stacking", {})
 	b["policy"] = str(st.get("policy", "refresh"))
 	b["per_source"] = st.get("per", "target") == "source"
@@ -113,9 +115,16 @@ func _compile_bundle(tid: String, v: Dictionary, registry: StatRegistry, tps: in
 		b["effects"].append(e)
 		if e["when"] in DataSchema.HOOK_EVENTS and not b["listens"].has(e["when"]):
 			b["listens"].append(e["when"])
-	var instant: bool = b["seconds_ticks"] < 0 and b["turns"] == 0 and (b["acc"] as Dictionary).is_empty()
+	var instant: bool = b["seconds_ticks"] < 0 and b["turns"] == 0 and (b["acc"] as Dictionary).is_empty() \
+		and not b["until_left"]
+	b["ward"] = {}
+	b["pierce"] = {}
 	for e: Dictionary in b["effects"]:
-		instant = instant and e["when"] == "apply"
+		instant = instant and e["when"] == "apply" and not e["op"] in ["ward", "pierce"]
+		if e["op"] == "ward":
+			b["ward"] = e
+		elif e["op"] == "pierce":
+			b["pierce"] = e
 	b["instant"] = instant
 	return b
 
@@ -132,7 +141,7 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 	for tag: String in v.get("tags", []):
 		if not tags.has(tag):
 			errors.append("%s: unknown tag '%s'" % [src, tag])
-	var need_amount := op not in ["apply_bundle", "order", "strike", "place_terrain", "dispel", "lock", "set_weather"]
+	var need_amount := op not in ["apply_bundle", "order", "strike", "place_terrain", "dispel", "lock", "set_weather", "ward", "pierce"]
 	if need_amount and not v.has("amount"):
 		errors.append("%s: '%s' needs an amount" % [src, op])
 	e["unavoidable"] = bool(v.get("unavoidable", false))
@@ -216,6 +225,21 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 			e["bundle"] = _index.get(v.get("bundle", ""), -1)
 			if e["bundle"] < 0:
 				errors.append("%s: apply_bundle needs a bundle" % src)
+		"ward":
+			# sw-l1su.80: read by ProjectileSystem while the bundle is held.
+			e["mode"] = str(v.get("mode", "block"))
+			e["radius"] = DataSchema.to_fixed(v.get("radius_m", 2))
+			e["arc"] = int(v.get("arc_deg", 360))
+			e["hp"] = int(v.get("hp", 100))
+			e["breaks_on"] = PackedStringArray(v.get("breaks_on", []))
+			if e["when"] != "apply":
+				errors.append("%s: a ward acts while its bundle is held (when apply)" % src)
+		"pierce":
+			# sw-l1su.80: read by ProjectileSystem while the bundle is held.
+			e["weight"] = int(v.get("weight", 1))
+			e["cut"] = int(v.get("cut_pct", 0))
+			if e["when"] != "apply":
+				errors.append("%s: pierce acts while its bundle is held (when apply)" % src)
 		"dispel":
 			# sw-l1su.71: ends the target's instances whose bundles carry a tag.
 			e["tags"] = PackedStringArray(v.get("tags", []))

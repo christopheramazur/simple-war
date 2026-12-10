@@ -183,18 +183,24 @@ static func out_of_range(state: BattleState, srow: int, a: Dictionary) -> bool:
 	return _validate_use(state, srow, a) == OUT_OF_RANGE
 
 
-## Keeps use `a` (an "approach" use out of range) as squad row `srow`'s
-## pending cast, replacing any earlier one.
+## Keeps use `a` (an "approach" use out of range, or any use given while the
+## squad is landing, sw-l1su.46) as squad row `srow`'s pending cast,
+## replacing any earlier one: [ability, target (a toggle: 1 on, 0 off), x, y,
+## approach (1 or 0)].
 static func set_pending(state: BattleState, srow: int, a: Dictionary) -> void:
-	state.pending_casts[state.squads.id_at(srow)] = PackedInt64Array([index_of(state, a["id"]),
-		int(a.get("target", -1)), int(a.get("x", 0)), int(a.get("y", 0))])
+	var ab := index_of(state, a["id"])
+	var tgt := (1 if a.get("on", false) else 0) if state.rules.ab_toggle[ab] == 1 else int(a.get("target", -1))
+	state.pending_casts[state.squads.id_at(srow)] = PackedInt64Array([ab, tgt, int(a.get("x", 0)), int(a.get("y", 0)),
+		1 if a.get("approach", false) else 0])
 
 
 ## Per tick, before readying (AbilitySystem; sw-l1su.100): each pending cast
 ## goes off the first tick its squad is in range (paying then), waits while
-## it is still out of range, and is dropped once it could not go (its squad
-## or target gone, not enough to pay, no charges, cooling down). Squads in
-## id order, so the result is deterministic.
+## it is still out of range (an approach use) or its squad is landing
+## (sw-l1su.46: a switched-in creature cannot act until its act tick), and is
+## dropped once it could not go (its squad or target gone, not enough to pay,
+## no charges, cooling down, out of range without approach). Squads in id
+## order, so the result is deterministic.
 static func tick_pending(state: BattleState) -> void:
 	if state.pending_casts.is_empty():
 		return
@@ -206,15 +212,20 @@ static func tick_pending(state: BattleState) -> void:
 		if srow < 0 or not state.squads.is_active(srow) or p[0] < 0:
 			state.pending_casts.erase(sid)
 			continue
+		if BattleSwitch.landing(state, srow):
+			continue
 		var a := {"id": String(state.rules.ab_ids[p[0]])}
-		match BattleRules.TARGETING[state.rules.ab_targeting[p[0]]]:
-			"squad":
-				a["target"] = p[1]
-			"point":
-				a["x"] = p[2]
-				a["y"] = p[3]
+		if state.rules.ab_toggle[p[0]] == 1:
+			a["on"] = p[1] == 1
+		else:
+			match BattleRules.TARGETING[state.rules.ab_targeting[p[0]]]:
+				"squad":
+					a["target"] = p[1]
+				"point":
+					a["x"] = p[2]
+					a["y"] = p[3]
 		var err := _validate_use(state, srow, a)
-		if err == OUT_OF_RANGE:
+		if err == OUT_OF_RANGE and (p.size() < 5 or p[4] == 1):
 			continue
 		state.pending_casts.erase(sid)
 		if err.is_empty():

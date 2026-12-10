@@ -113,6 +113,8 @@ static func pick_target(state: BattleState, row: int) -> int:
 			if trow >= 0 and sq.is_active(trow) and sq.seen_by[trow] & BattleSquads.bit(me) != 0 \
 					and in_reach(state, row, trow):
 				chosen = sq.target[row]
+			elif trow >= 0 and sq.slot[trow] == BattleSquads.BENCH:
+				return -1  # its target was recalled: lost, no retarget (arena 01 §2.10 rule 1)
 		# Sticky targeting: keep the current target while it stays valid.
 		if chosen < 0 and prev >= 0:
 			var prow := sq.row_of(prev)

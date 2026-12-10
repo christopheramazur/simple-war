@@ -23,7 +23,8 @@ func run(ctx: SimContext) -> void:
 	var sq := state.squads
 	for row in sq.count():
 		var re := sq.reaction[row]
-		if re < 0 or not sq.is_active(row):
+		# A landing creature cannot respond (arena 01 §2.10 rule 3, sw-l1su.46).
+		if re < 0 or not sq.is_active(row) or BattleSwitch.landing(state, row):
 			continue
 		var trow := sq.row_of(sq.reaction_trigger[row])
 		if trow < 0 or not sq.is_active(trow):

@@ -118,7 +118,8 @@ static func run_effect(state: BattleState, eid: int, e: Dictionary, other_squad:
 		return
 	# place_terrain acts once at a point ability's aim (Abilities._burst), not
 	# per holder.
-	if e["op"] == "place_terrain" or e["op"] == "lock":
+	if e["op"] == "place_terrain" or e["op"] == "lock" or e["op"] == "ward" or e["op"] == "pierce":
+		# ward and pierce act while held (ProjectileSystem, sw-l1su.80)
 		return
 	if e["op"] == "set_weather":
 		ArenaField.set_weather(state, e["weather"], e["turns"])
@@ -272,6 +273,20 @@ static func dispel(state: BattleState, squad_id: int, tags: PackedStringArray, k
 			if tags.has(tag):
 				ids.append(fx.id_at(row))
 				break
+	ids.sort()
+	for eid in ids:
+		remove(state, eid, false)
+
+
+## Squad `squad_id` left the field (recalled, sw-l1su.14): every instance it
+## holds whose bundle lasts until_left_field ends, in instance ID order, not
+## run to its course.
+static func left_field(state: BattleState, squad_id: int) -> void:
+	var fx := state.effects
+	var ids := PackedInt64Array()
+	for row in fx.count():
+		if fx.holder_squad[row] == squad_id and state.rules.fx.bundles[fx.bundle[row]]["until_left"]:
+			ids.append(fx.id_at(row))
 	ids.sort()
 	for eid in ids:
 		remove(state, eid, false)

@@ -1,7 +1,7 @@
 {
 	"id": "arena_switch_landing",
 	"component": "arena",
-	"doc": "Arena 01 \u00a77.1 A1 (switch timing), in the v1 approximation (01 \u00a72.6 build note). Turn 2's switch recalls the lead and deploys the bench creature at the start of turn 2 (global tick 30). The incoming squad (not a creature: no Instinct or training) is in flight for 8 ticks (deploy 6 + 1 per 10 m from its deploy arc centre to its stand, sw-l1su.69) and recovers for 10 (landing): it cannot act, and it cannot fire, until global tick 48, inside turn 2. A probe at turn t, tick k reads the state after tick k of that turn has run, so t2:16 is global tick 47 (still landing) and t2:17 is global tick 48 (can act).",
+	"doc": "Arena 01 \u00a77.1 A1 (switch timing), with tick-exact entry (sw-l1su.13). Turn 2's switch recalls the lead at the start of turn 2 (global tick 30); the bench creature is placed but stays off the field during its flight and enters at global tick 38. The incoming squad (not a creature: no Instinct or training) is in flight for 8 ticks (deploy 6 + 1 per 10 m from its deploy arc centre to its stand, sw-l1su.69) and recovers for 10 (landing): it cannot act, and it cannot fire, until global tick 48, inside turn 2. A probe at turn t, tick k reads the state after tick k of that turn has run, so t2:16 is global tick 47 (still landing) and t2:17 is global tick 48 (can act).",
 	"status": "gate",
 	"package": "arena",
 	"map": "arena_format_2v2",
@@ -71,12 +71,12 @@
 	"probes": [
 		{
 			"id": "landing_starts",
-			"at": "t2:0",
+			"at": "t2:8",
 			"squad": "bench",
 			"hold": [
 				"LANDING"
 			],
-			"doc": "Every unit of the incoming creature is landing at the start of turn 2."
+			"doc": "In flight it is off the field (tick-exact entry, sw-l1su.13); it enters at global tick 38 (t2:8) and every unit of it is landing."
 		},
 		{
 			"id": "landing_still_on",

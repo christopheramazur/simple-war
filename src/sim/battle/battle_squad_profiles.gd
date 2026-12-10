@@ -56,7 +56,7 @@ static func compile_abilities(r: BattleRules, t: TemplateTable, ids: PackedStrin
 				r.errors.append("%s: unknown pool '%s'" % [tid, pid])
 		var lose := PackedStringArray(act.get("lose_on", []))
 		r.ab_lose_on.append(lose)
-		r.ab_lost_on_hits = r.ab_lost_on_hits or lose.has("damaged") or lose.has("casualty")
+		r.ab_lost_on_hits = r.ab_lost_on_hits or lose.has("damaged") or lose.has("casualty") or lose.has("recalled")
 		r.ab_range.append(DataSchema.to_fixed(act["range"]) if act.has("range") else -1)
 		var targeting := BattleRules.TARGETING.find(act.get("targeting", "none"))
 		r.ab_targeting.append(targeting)
@@ -70,6 +70,14 @@ static func compile_abilities(r: BattleRules, t: TemplateTable, ids: PackedStrin
 		r.ab_inner.append(DataSchema.to_fixed(act.get("inner", 0)))
 		if shape == 1 and DataSchema.to_fixed(act.get("length", 0)) <= 0:
 			r.errors.append("%s: a line burst needs a length" % tid)
+		var dl: Dictionary = v.get("delivery", {})
+		r.ab_speed.append(DataSchema.to_fixed(dl.get("speed_mps", 0)))
+		r.ab_lobbed.append(1 if str(dl.get("arc", "direct")) == "lobbed" else 0)
+		r.ab_spread.append(DataSchema.to_fixed(dl.get("spread_mrad", 0)) / 1000)
+		r.ab_weight.append(int(dl.get("weight", 50)))
+		r.ab_meets.append(1 if dl.get("meets", true) else 0)
+		if r.ab_speed[-1] > 0 and (toggle or reaction or not BattleRules.TARGETING[targeting] in ["squad", "point"]):
+			r.errors.append("%s: a delivered ability targets a squad or a point and is not a toggle or reaction" % tid)
 		# A point ability that places terrain (sw-l1su.25) acts at its aim and
 		# may have no burst radius.
 		var places := false

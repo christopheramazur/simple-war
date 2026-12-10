@@ -15,6 +15,8 @@ static func bundle_lines(fx: EffectRules, b: int, registry: StatRegistry, tps: i
 		out.append(_f("fx.duration.seconds", {"seconds": _num(Fixed.from_ratio(bd["seconds_ticks"], tps))}))
 	elif bd["turns"] > 0:
 		out.append(_f("fx.duration.turns", {"turns": bd["turns"]}))
+	if bd.get("until_left", false):
+		out.append(_w("fx.duration.until_left"))
 	if bd["policy"] == "stack":
 		out.append(_f("fx.stacks", {"n": bd["max_stacks"]}))
 	return out
@@ -53,6 +55,10 @@ static func effect(fx: EffectRules, bd: Dictionary, e: Dictionary, registry: Sta
 			text = _f("fx.pool_flow", {"sign": "+" if amount >= 0 else "-", "amount": _num(absi(amount)), "pool": _pool(fx.pool_ids[e["pool"]])})
 		"apply_bundle":
 			text = _f("fx.apply_bundle", {"bundle": fx.bundles[e["bundle"]]["name"]})
+		"ward":
+			text = _f("fx.ward_" + str(e["mode"]), {"radius": _num(e["radius"]), "hp": str(e["hp"])})
+		"pierce":
+			text = _f("fx.pierce", {"weight": str(e["weight"]), "cut": str(e["cut"])})
 		"dispel":
 			var names := PackedStringArray()
 			for tag: String in e["tags"]:

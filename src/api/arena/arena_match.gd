@@ -603,6 +603,10 @@ func creature(key: String) -> Dictionary:
 	d["fainted"] = sq.destroyed[row] == 1 or sq.alive[row] <= 0
 	d["hp"] = 0 if d["fainted"] else mini(ceili(float(left) / Fixed.ONE), d["hp_max"])
 	d["on_field"] = sq.is_active(row)
+	# Switched in and still in flight (sw-l1su.13): on the bench until it enters.
+	if sq.is_arriving(row):
+		d["arriving"] = true
+		d["arriving_slot"] = int(sq.entry_slot[row])
 	return d
 
 
@@ -1768,7 +1772,7 @@ func _healthiest_bench(player: int, taken: Dictionary = {}) -> String:
 	var best := ""
 	var best_hp := -1
 	for c: Dictionary in lineup(player):
-		if not c["on_field"] and not c["fainted"] and not taken.has(c["key"]) and int(c["hp"]) > best_hp:
+		if not c["on_field"] and not c["fainted"] and not c.get("arriving", false) and not taken.has(c["key"]) and int(c["hp"]) > best_hp:
 			best_hp = int(c["hp"])
 			best = c["key"]
 	return best
@@ -1789,19 +1793,11 @@ func standing(player: int) -> Array:
 
 ## The format's turn-limit rule, count_then_hp (arena 01 §4): more creatures
 ## standing wins; then the larger share of HP left; else a draw. Used when
-## the battle itself has not decided at the cap (its own arena win conditions
-## are sw-l1su.14).
+## the battle itself has not decided at the cap: the sim's own rule
+## (TurnResolution.count_hp_leader, sw-l1su.14), which a format's
+## victory.score selects in the battle too.
 func _score_at_cap() -> int:
-	var a := standing(HUMAN)
-	var b := standing(AI)
-	if a[0] != b[0]:
-		return HUMAN if a[0] > b[0] else AI
-	# Compare HP shares without division: a.hp / a.total vs b.hp / b.total.
-	var lhs: int = a[1] * maxi(b[2], 1)
-	var rhs: int = b[1] * maxi(a[2], 1)
-	if lhs != rhs:
-		return HUMAN if lhs > rhs else AI
-	return 0
+	return TurnResolution.count_hp_leader(run.state)
 
 
 func _name(key: String) -> String:

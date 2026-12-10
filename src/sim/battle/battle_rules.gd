@@ -124,6 +124,15 @@ var fire_discipline_pct: int = 58
 var fire_projectiles: bool = false
 var fire_reference_body: int = 0
 var fire_coordination_pct: int = 90
+## Shots meet (sw-l1su.80) and the sidestep (sw-l1su.81; react ticks < 0: no
+## sidestep in this battle).
+var shots_meet: bool = false
+var step_react_ticks: int = -1
+var step_instinct_pct: int = 0
+var step_training_pct: int = 0
+var step_stamina: int = 0
+var step_cooldown_ticks: int = 0
+var step_margin: int = 0
 
 # --- features / terrain ---
 var feature_ids: PackedStringArray = PackedStringArray()
@@ -257,6 +266,9 @@ var md_crit_bonus: PackedInt64Array = PackedInt64Array()
 var md_speed: PackedInt64Array = PackedInt64Array()
 var md_lobbed: PackedByteArray = PackedByteArray()
 var md_spread: PackedInt64Array = PackedInt64Array()
+## Shots that meet (sw-l1su.80): a mode's weight and whether it meets at all.
+var md_weight: PackedInt64Array = PackedInt64Array()
+var md_meets: PackedByteArray = PackedByteArray()
 
 # --- pool registry (sw-l1su.3, arena 02 G-4, G-5) ---
 ## The registry's first five pools are the SIMPL pools (BattleSquads columns,
@@ -320,6 +332,13 @@ var ab_length: PackedInt64Array = PackedInt64Array()
 var ab_width: PackedInt64Array = PackedInt64Array()
 var ab_cos2: PackedInt64Array = PackedInt64Array()
 var ab_inner: PackedInt64Array = PackedInt64Array()
+## Delivery (sw-l1su.81): flight speed (fixed m per s, 0 instant), lobbed 0/1,
+## spread sigma per metre (fixed), weight and meets (sw-l1su.80).
+var ab_speed: PackedInt64Array = PackedInt64Array()
+var ab_lobbed: PackedByteArray = PackedByteArray()
+var ab_spread: PackedInt64Array = PackedInt64Array()
+var ab_weight: PackedInt64Array = PackedInt64Array()
+var ab_meets: PackedByteArray = PackedByteArray()
 ## True when some ability is lost on damage or casualties (HealthSystem
 ## only reports to Abilities then).
 var ab_lost_on_hits: bool = false
@@ -444,6 +463,9 @@ var triggers: TriggerRules
 var sides: Array[Dictionary] = []
 var turn_limit: int = 10
 var primary_influence: bool = true
+## The turn limit is scored count_then_hp (sw-l1su.14, arena 01 §2.9): set by
+## a scenario's victory.primary or its format's victory.score.
+var primary_count_hp: bool = false
 var score_target: int = 0
 var annihilation: bool = true
 var withdrawal: bool = true
@@ -796,6 +818,8 @@ func _compile_format(t: TemplateTable, sc: Dictionary) -> void:
 		errors.append("scenario format '%s' is not a battle format" % fid)
 		return
 	format_id = fid
+	if str((t.values_of(fid).get("victory", {}) as Dictionary).get("score", "")) == "count_then_hp":
+		primary_count_hp = true
 	var sw: Dictionary = t.values_of(fid).get("switch", {})
 	# A format with no switch block allows no switching.
 	switch_per_turn = int(sw.get("per_turn", 0))
@@ -916,6 +940,14 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	fire_discipline_pct = int(fire.get("discipline_pct", 58))
 	fire_coordination_pct = int(fire.get("coordination_pct", 90))
 	fire_projectiles = str(fire.get("resolution", "accumulator")) == "projectile"
+	shots_meet = bool(fire.get("shots_meet", false))
+	var ss: Dictionary = fire.get("sidestep", {})
+	step_react_ticks = int(ss.get("react_ticks", -1)) if not ss.is_empty() else -1
+	step_instinct_pct = int(ss.get("instinct_pct", 0))
+	step_training_pct = int(ss.get("training_pct", 0))
+	step_stamina = DataSchema.to_fixed(ss.get("stamina", 0))
+	step_cooldown_ticks = int(ss.get("cooldown_ticks", 0))
+	step_margin = DataSchema.to_fixed(ss.get("margin_m", "0.5"))
 	fire_reference_body = DataSchema.to_fixed(fire.get("reference_body_m", BODY_DEFAULT["medium"]))
 	_pool_defaults = rs.get("pool_defaults", {})
 	_ruleset_pools = PackedStringArray(rs.get("pools", []))

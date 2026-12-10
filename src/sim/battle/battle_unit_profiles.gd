@@ -75,6 +75,9 @@ static func compile_weapons(r: BattleRules, t: TemplateTable, ids: PackedStringA
 			r.md_speed.append(DataSchema.to_fixed(m.get("speed_mps", 0)))
 			r.md_lobbed.append(1 if str(m.get("arc", "lobbed" if m.get("indirect", false) else "direct")) == "lobbed" else 0)
 			r.md_spread.append(spread_per_m(r, m, DataSchema.to_fixed(v["range"])))
+			var heavy := Fixed.to_int_round(DataSchema.to_fixed(m["damage"])) * Fixed.to_int_round(DataSchema.to_fixed(m.get("speed_mps", 0))) / 10
+			r.md_weight.append(int(m["weight"]) if m.has("weight") else maxi(heavy, 1))
+			r.md_meets.append(1 if m.get("meets", true) else 0)
 	return index
 
 
