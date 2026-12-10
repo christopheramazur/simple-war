@@ -39,6 +39,13 @@ var events: Array[Array] = []
 var sids: Dictionary = {}
 ## Handler commands the workshop refused (sw-l1su.10): {turn, player, reason}.
 var refusals: Array = []
+## Forced-switch defaults the Planning timeout filled (sw-l1su.48): {turn,
+## player, slot, in (squad key)}.
+var forced_defaults: Array = []
+## frame -> BattleState.pool_store as it stood there (registry pools only,
+## sw-l1su.42): "p<player>" handler pools and "s<squad id>" squad pools, each
+## the values (fixed) then the capacities, indexed by BattleRules pool index.
+var pool_frames: Dictionary = {}
 var unit_key: Dictionary = {}
 ## squad key -> per frame armed living units and how many fired that tick.
 var duty_armed: Dictionary = {}
@@ -246,7 +253,7 @@ func _begin() -> void:
 	recorder.rules = rules
 	recorder.players = state.players.duplicate()
 	_frame(state, 0, -1, -1)
-	snapshots[0] = BattleProbe.snapshot(state, 0)
+	_snapshot(0, state)
 	if _sim == null:
 		_sim = BattleSim.new()
 	_sim.tick_hook = _on_tick
@@ -255,7 +262,7 @@ func _begin() -> void:
 ## Applies turn `t`'s orders and handler commands (WorkshopScenario's read
 ## form) and runs the turn. False when an order is refused (errors).
 func _turn_with(t: int, list: Array, label: String) -> bool:
-	if not _orders(label, list):
+	if not _orders(label, list, {}, true):
 		return false
 	_turn = t
 	_k = 0
@@ -321,7 +328,7 @@ func play_next(list: Array) -> bool:
 ## without the sight check, and this is how the workshop reproduces them.
 ## `batch` (optional) receives what was applied (BattleCursor.order_batch),
 ## for a cursor to replay the mid-turn orders.
-func _orders(label: String, list: Array, batch: Dictionary = {}) -> bool:
+func _orders(label: String, list: Array, batch: Dictionary = {}, fill_forced: bool = false) -> bool:
 	var by_player := {}
 	var grants := []
 	for i in list.size():
@@ -357,7 +364,7 @@ func _orders(label: String, list: Array, batch: Dictionary = {}) -> bool:
 		if by_player.has(p):
 			BattleOrders.apply(state, p, by_player[p])
 	batch.merge(BattleCursor.order_batch(grants, by_player), true)
-	_handler_commands(list)
+	_handler_commands(list, fill_forced)
 	return true
 
 
@@ -366,7 +373,7 @@ func _orders(label: String, list: Array, batch: Dictionary = {}) -> bool:
 ## then the accepted switches run after the orders (BattleSwitch.execute). A
 ## refusal goes to `refusals` (turn, player, reason): a result to check, not a
 ## run error.
-func _handler_commands(list: Array) -> void:
+func _handler_commands(list: Array, fill_forced: bool = false) -> void:
 	var by_player := {}
 	for e: Variant in list:
 		if not (e as Dictionary).has("handler"):
@@ -379,17 +386,40 @@ func _handler_commands(list: Array) -> void:
 			c["x"] = int(e["x"])
 			c["y"] = int(e["y"])
 		(by_player[p] as Array).append(c)
-	var players := by_player.keys()
+	var players: Array = state.players.duplicate() if fill_forced else by_player.keys()
 	players.sort()
 	var kept := {}
 	for p: int in players:
-		var checked := HandlerCommands.check(state, p, by_player[p])
+		var checked := HandlerCommands.check(state, p, by_player.get(p, []))
 		for err: String in checked["errors"]:
 			refusals.append({"turn": state.turn + 1, "player": p, "reason": err})
 		kept[p] = checked["kept"]
+		# A turn's start is the end of Planning: a forced slot the handler's kept
+		# commands leave empty gets the roster-order default
+		# (BattleSession._fill_forced_defaults, A8).
+		if fill_forced:
+			for c: Dictionary in BattleSwitch.forced_defaults(state, p, kept[p]):
+				forced_defaults.append({"turn": state.turn + 1, "player": p, "slot": int(c["slot"]),
+					"in": _key_of_sid(int(c["in"]))})
+				(kept[p] as Array).append(c)
 	for p: int in players:
 		for c: Dictionary in kept[p]:
 			BattleSwitch.execute(state, p, c)
+
+
+## The viewer-0 probe snapshot of frame `f`, and, when the ruleset keeps
+## registry pools, a copy of their store (pool_frames, read by the `pool` probe).
+func _snapshot(f: int, st: BattleState) -> void:
+	snapshots[f] = BattleProbe.snapshot(st, 0)
+	if not st.pool_store.is_empty():
+		pool_frames[f] = st.pool_store.duplicate(true)
+
+
+func _key_of_sid(sid: int) -> String:
+	for k: String in sids:
+		if sids[k] == sid:
+			return k
+	return ""
 
 
 ## Marks `target` as seen by `player` for the order check (cross-check only).
@@ -402,7 +432,7 @@ func _on_tick(st: BattleState) -> void:
 	if st.tick != _last_tick:
 		var f := _frame(st, _turn, _k, st.tick - 1)
 		if _k % scenario.probe_stride == 0 or _want.has("%d:%d" % [_turn, _k]):
-			snapshots[f] = BattleProbe.snapshot(st, 0)
+			_snapshot(f, st)
 		_k += 1
 		BattleCursor.keyframe(_start, st, _k)
 		# Mid-turn orders: given once _k ticks of this turn have run.
@@ -413,7 +443,7 @@ func _on_tick(st: BattleState) -> void:
 			BattleCursor.add_orders(_start, _k, batch)
 	else:
 		var f := _frame(st, _turn, -1, -1)
-		snapshots[f] = BattleProbe.snapshot(st, 0)
+		_snapshot(f, st)
 
 
 func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:

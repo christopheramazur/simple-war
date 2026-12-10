@@ -1,0 +1,41 @@
+{
+	"id": "arena_switch_refusals",
+	"component": "arena",
+	"doc": "Arena 01 §7.1 A4 (recall lock) and A5 (refused switches), 2v2 with two benched creatures on player 2's side. Turn 2: slot 1 switches to the first bench creature (accepted). Turn 3: switching the lead straight back is refused 'locked: switched in last turn', and sending the creature that already holds slot 2 is refused 'already on field'; nothing is switched. Turn 4: the lock is over, so the switch back is accepted, and the second switch command of that turn is refused 'a second switch in one turn'. The turns still run. 'fainted' (and 'no bench', see arena_switch_no_bench) stay in tests/sim/test_arena_switch.gd: a faint needs a creature that dies, which the workshop cannot place on the bench.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_format_2v2",
+	"seed": 1,
+	"turns": 4,
+	"probe_stride": 10,
+	"squads": [
+		{"key": "lead", "player": 2, "squad": "rifle_squad", "at": [3, 6], "facing": 0, "slot": 1},
+		{"key": "second", "player": 2, "squad": "rifle_squad", "at": [3, 10], "facing": 0, "slot": 2},
+		{"key": "bench1", "player": 2, "squad": "rifle_squad", "at": [3, 14], "facing": 0, "bench": true},
+		{"key": "bench2", "player": 2, "squad": "rifle_squad", "at": [3, 18], "facing": 0, "bench": true},
+		{"key": "dummy", "player": 1, "squad": "rifle_squad", "at": [20, 8], "facing": 180,
+			"dummy": {"armed": false, "hp": 1000, "stationary": true}}
+	],
+	"script": {
+		"2": [{"handler": 2, "type": "switch", "slot": 1, "in": "bench1"}],
+		"3": [
+			{"handler": 2, "type": "switch", "slot": 1, "in": "lead"},
+			{"handler": 2, "type": "switch", "slot": 1, "in": "second"}
+		],
+		"4": [
+			{"handler": 2, "type": "switch", "slot": 1, "in": "lead"},
+			{"handler": 2, "type": "switch", "slot": 2, "in": "bench2"}
+		]
+	},
+	"probes": [
+		{"id": "turn2_accepted", "over": "t2", "refusals": 0, "doc": "Turn 2's switch is legal: no refusal."},
+		{"id": "turn2_switch", "over": "t2", "events": 1, "event": "switch", "match": {"in": "bench1", "forced": false}, "doc": "The switch event of turn 2 brings bench1 in."},
+		{"id": "a4_locked", "over": "t3", "refusals": 1, "reason": "locked: switched in last turn", "player": 2, "doc": "A4: switching the creature in the turn after it switched in is refused with the lock reason."},
+		{"id": "a5_on_field", "over": "t3", "refusals": 1, "reason": "already on field", "player": 2, "doc": "A5: sending a creature that already holds a slot is refused."},
+		{"id": "turn3_no_switch", "over": "t3", "events": 0, "event": "switch", "doc": "Both turn-3 commands were refused: nothing switched, the turn ran."},
+		{"id": "a4_lock_lifts", "over": "t4", "events": 1, "event": "switch", "match": {"in": "lead"}, "doc": "A4: turn 4's switch back is accepted."},
+		{"id": "a5_second_switch", "over": "t4", "refusals": 1, "reason": "second switch", "player": 2, "doc": "A5: the second switch command of one turn is refused."},
+		{"id": "refusal_total", "over": "all", "refusals": 3, "doc": "Three refusals in the whole run."}
+	],
+	"compare": []
+}

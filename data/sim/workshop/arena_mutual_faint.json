@@ -1,0 +1,28 @@
+{
+	"id": "arena_mutual_faint",
+	"component": "arena",
+	"doc": "Arena 01 §7.1 A9 (mutual faint) in the workshop. A 1v1 where both leads have 1 HP per unit and attack each other in turn 1 and both fall inside it; both sides have a creature on the bench. The battle is not over (G4: the bench counts for both). At the start of turn 2 each side's slot is forced and, with no command given, the Planning timeout sends in each side's bench creature (A8's default); both land from tick 0.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_format_1v1",
+	"seed": 1,
+	"turns": 3,
+	"probe_stride": 5,
+	"squads": [
+		{"key": "a_lead", "player": 1, "squad": "rifle_squad", "at": [56, 40], "facing": 0, "slot": 1, "patch": {"hp": 1}},
+		{"key": "a_bench", "player": 1, "squad": "rifle_squad", "at": [10, 40], "facing": 0, "bench": true},
+		{"key": "b_lead", "player": 2, "squad": "rifle_squad", "at": [64, 40], "facing": 180, "slot": 1, "patch": {"hp": 1}},
+		{"key": "b_bench", "player": 2, "squad": "rifle_squad", "at": [110, 40], "facing": 180, "bench": true}
+	],
+	"script": {"1": [{"squad": "a_lead", "type": "attack", "target": "b_lead", "unchecked": true}, {"squad": "b_lead", "type": "attack", "target": "a_lead", "unchecked": true}]},
+	"probes": [
+		{"id": "both_fall", "over": "t1", "events": 2, "event": "squad_destroyed", "doc": "Both leads faint in turn 1."},
+		{"id": "battle_goes_on", "over": "all", "events": 0, "event": "battle_ended", "doc": "A9: neither side is out: the battle is not over."},
+		{"id": "both_forced", "over": "t2", "events": 2, "event": "switch", "match": {"forced": true}, "doc": "Turn 2: each side has a forced switch, filled by the timeout default."},
+		{"id": "a_bench_in", "over": "t2", "events": 1, "event": "switch", "match": {"forced": true, "in": "a_bench"}, "doc": "Player 1's bench creature comes in."},
+		{"id": "b_bench_in", "over": "t2", "events": 1, "event": "switch", "match": {"forced": true, "in": "b_bench"}, "doc": "Player 2's bench creature comes in."},
+		{"id": "a_lands", "at": "t2:0", "squad": "a_bench", "hold": ["LANDING"], "doc": "It lands from tick 0 of turn 2."},
+		{"id": "b_lands", "at": "t2:0", "squad": "b_bench", "hold": ["LANDING"], "doc": "So does the other."}
+	],
+	"compare": []
+}

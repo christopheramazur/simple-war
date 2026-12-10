@@ -101,6 +101,16 @@ An `abilities` entry that aims at a point gives `x` and `y` in metres too (`{"id
 | `wipe` | over | battle tick of the squad's last kill of `target`, when no unit of `target` is alive at the window's last tick; else `null` | number |
 | `waste` | over | share of the squad's raw queued damage on `target` that did not reduce HP: (raw − dealt) ÷ raw, mitigation included (0..1) | number |
 
+Run-wide and arena probe kinds (sw-l1su.42 to .48; they name no squad unless noted):
+
+| kind | at / over | what it reads | expectation |
+|---|---|---|---|
+| `events` | over | how many events of type `event` the window's turns logged (e.g. `switch`, `orders_void`, `squad_destroyed`, `battle_ended`); `match` {data field: value} keeps only events whose data equals every entry (a string naming a squad key reads as that squad's ID) | number (a count) |
+| `refusals` | over | how many handler commands the run refused in the window's turns; `reason` (substring) and `player` filter | number (a count) |
+| `pool` | at | a registry pool's value (e.g. `arena_energy`): `pool_id` names it; `player` reads the handler's pool, `squad` a squad's own | number |
+
+At the start of each turn the workshop run also applies the Planning timeout: every forced slot (a faint left it empty, with a bench to send in) that the turn's handler commands do not fill gets the roster-order default (`BattleSwitch.forced_defaults`), recorded in the run's `forced_defaults`; a refused command leaves its slot to the default, as in a played battle.
+
 A number expectation is either a number (equal after quantizing) or `{"min": a, "max": b}` (either end optional, inclusive).
 
 ### Compare

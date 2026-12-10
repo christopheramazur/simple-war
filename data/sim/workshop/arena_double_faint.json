@@ -1,0 +1,46 @@
+{
+	"id": "arena_double_faint",
+	"component": "arena",
+	"doc": "Arena 01 §7.1 A12 (two faints in one turn) and A8's timeout default, 2v2. Both of player 2's field creatures have 1 HP per unit and fall to player 1's two rifle squads in turn 1; player 2 has two creatures on the bench. Turn 2 starts with both slots forced. The base run gives no choice: the defaults fill slot 1 with the first bench creature and slot 2 with the second, in roster order, each a different creature. The variant 'same_twice' scripts both slots to the first bench creature: the second command is refused ('already sent in this turn') and the default then fills slot 2 with the other creature.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_format_2v2",
+	"seed": 1,
+	"turns": 2,
+	"probe_stride": 5,
+	"squads": [
+		{"key": "shooter1", "player": 1, "squad": "rifle_squad", "at": [36, 30], "facing": 0, "slot": 1},
+		{"key": "shooter2", "player": 1, "squad": "rifle_squad", "at": [36, 50], "facing": 0, "slot": 2},
+		{"key": "lead1", "player": 2, "squad": "rifle_squad", "at": [50, 30], "facing": 180, "slot": 1, "patch": {"hp": 1}},
+		{"key": "lead2", "player": 2, "squad": "rifle_squad", "at": [50, 50], "facing": 180, "slot": 2, "patch": {"hp": 1}},
+		{"key": "bench1", "player": 2, "squad": "rifle_squad", "at": [100, 30], "facing": 180, "bench": true},
+		{"key": "bench2", "player": 2, "squad": "rifle_squad", "at": [100, 50], "facing": 180, "bench": true}
+	],
+	"script": {
+		"1": [
+			{"squad": "shooter1", "type": "attack", "target": "lead1", "unchecked": true},
+			{"squad": "shooter2", "type": "attack", "target": "lead2", "unchecked": true}
+		]
+	},
+	"variants": {
+		"same_twice": {
+			"doc": "Turn 2: the handler sends bench1 into both slots; the second command is refused and the default sends bench2 into slot 2.",
+			"script": {
+				"2": [
+					{"handler": 2, "type": "switch", "slot": 1, "in": "bench1"},
+					{"handler": 2, "type": "switch", "slot": 2, "in": "bench1"}
+				]
+			}
+		}
+	},
+	"probes": [
+		{"id": "both_fall", "over": "t1", "events": 2, "event": "squad_destroyed", "variants": "all", "doc": "Both leads faint in turn 1."},
+		{"id": "battle_goes_on", "over": "all", "events": 0, "event": "battle_ended", "variants": "all", "doc": "Two faints do not end the battle: the bench counts."},
+		{"id": "two_forced", "over": "t2", "events": 2, "event": "switch", "match": {"forced": true}, "variants": "all", "doc": "Both slots get a forced switch in turn 2."},
+		{"id": "slot1_bench1", "over": "t2", "events": 1, "event": "switch", "match": {"forced": true, "slot": 1, "in": "bench1"}, "variants": "all", "doc": "Slot 1 takes the first bench creature."},
+		{"id": "slot2_bench2", "over": "t2", "events": 1, "event": "switch", "match": {"forced": true, "slot": 2, "in": "bench2"}, "variants": "all", "doc": "Slot 2 takes the second: never the same creature twice."},
+		{"id": "no_refusals", "over": "all", "refusals": 0, "doc": "Base: the defaults are legal."},
+		{"id": "second_refused", "over": "t2", "refusals": 1, "reason": "already sent in this turn", "variants": ["same_twice"], "doc": "A12: the same bench creature for two slots: the second is refused."}
+	],
+	"compare": []
+}

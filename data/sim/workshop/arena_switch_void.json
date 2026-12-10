@@ -1,0 +1,31 @@
+{
+	"id": "arena_switch_void",
+	"component": "arena",
+	"doc": "Arena 01 §7.1 A6 (void orders). 2v2: player 2's slot 1 creature is ordered to attack the enemy squad and, in the same turn 2, is switched for a bench creature. The attack order is void (event orders_void, reason 'switching'), the outgoing creature fires no shot in that turn, and the incoming creature fires none inside its landing window (it cannot act until global tick 48, turn 2 tick 17, see arena_switch_landing).",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_format_2v2",
+	"seed": 1,
+	"turns": 2,
+	"probe_stride": 5,
+	"squads": [
+		{"key": "lead", "player": 2, "squad": "rifle_squad", "at": [3, 6], "facing": 0, "slot": 1},
+		{"key": "second", "player": 2, "squad": "rifle_squad", "at": [3, 10], "facing": 0, "slot": 2},
+		{"key": "bench", "player": 2, "squad": "rifle_squad", "at": [3, 14], "facing": 0, "bench": true},
+		{"key": "foe", "player": 1, "squad": "rifle_squad", "at": [22, 6], "facing": 180, "dummy": {"armed": false, "hp": 1000, "stationary": true}}
+	],
+	"script": {
+		"2": [
+			{"squad": "lead", "type": "attack", "target": "foe", "unchecked": true},
+			{"handler": 2, "type": "switch", "slot": 1, "in": "bench"}
+		]
+	},
+	"probes": [
+		{"id": "order_void", "over": "t2", "events": 1, "event": "orders_void", "match": {"squad": "lead", "reason": "switching"}, "doc": "A6: the outgoing creature's order is logged void: switching."},
+		{"id": "no_other_void", "over": "all", "events": 1, "event": "orders_void", "doc": "Only that one order was voided."},
+		{"id": "outgoing_silent", "over": "t2", "squad": "lead", "shots": 0, "doc": "The recalled creature fires nothing."},
+		{"id": "incoming_silent", "over": "t2:0-16", "squad": "bench", "shots": 0, "doc": "The incoming creature fires nothing inside its landing window (ticks 0 to 16 of turn 2)."},
+		{"id": "no_refusals", "over": "all", "refusals": 0, "doc": "The switch itself is legal."}
+	],
+	"compare": []
+}

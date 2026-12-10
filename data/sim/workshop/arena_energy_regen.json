@@ -1,0 +1,24 @@
+{
+	"id": "arena_energy_regen",
+	"component": "arena",
+	"doc": "Arena 02 §2.10 (R-EN1, R-MO1), the part of W-E1 and W-M1 the sim runs today: no move spends energy yet (arena moves do not run as abilities, sw-l1su.19), so this reads the pools' own flow with the new `pool` probe. The handler's Energy starts at 6, gains 3 at the start of each turn from turn 2, and stops at the cap of 10; a creature's Momentum starts at 0 and, with no landed hit and no idle loss yet (sw-l1su.41), stays there. Both sides keep the same pools.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_format_1v1",
+	"seed": 1,
+	"turns": 4,
+	"probe_stride": 10,
+	"squads": [
+		{"key": "a", "player": 1, "squad": "rifle_squad", "at": [10, 40], "facing": 0, "slot": 1, "dummy": {"armed": false, "hp": 1000, "stationary": true}},
+		{"key": "b", "player": 2, "squad": "rifle_squad", "at": [100, 40], "facing": 180, "slot": 1, "dummy": {"armed": false, "hp": 1000, "stationary": true}}
+	],
+	"script": {},
+	"probes": [
+		{"id": "energy_t1", "at": "t1:0", "pool": 6, "pool_id": "arena_energy", "player": 1, "doc": "Turn 1: the start value, 6."},
+		{"id": "energy_t2", "at": "t2:0", "pool": 9, "pool_id": "arena_energy", "player": 1, "doc": "Turn 2: +3 at the turn start (R-EN1)."},
+		{"id": "energy_t3", "at": "t3:0", "pool": 10, "pool_id": "arena_energy", "player": 1, "doc": "Turn 3: +3 would be 12, held at the cap 10."},
+		{"id": "energy_t4", "at": "t4:0", "pool": 10, "pool_id": "arena_energy", "player": 2, "doc": "The other side keeps its own pool, also at the cap."},
+		{"id": "momentum_t4", "at": "t4:0", "pool": 0, "pool_id": "arena_momentum", "squad": "a", "doc": "A creature's Momentum has not moved off 0."}
+	],
+	"compare": []
+}

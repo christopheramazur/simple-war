@@ -28,9 +28,16 @@ const PACKAGE_NEEDS: Dictionary = {
 const BASE := "base"
 ## Probe kinds read from one snapshot (`at`) and over a window (`over`);
 ## spacing works both ways.
-const AT_KINDS: Array[String] = ["activity", "hold", "fire", "distance", "within", "spacing"]
+const AT_KINDS: Array[String] = ["activity", "hold", "fire", "distance", "within", "spacing", "pool"]
 const OVER_KINDS: Array[String] = ["damage", "dps", "dps_engaged", "first_shot", "shooters", "first_shot_ticks",
-		"shots", "duty", "victims", "kills", "spacing", "moved", "first_kill", "mean_kill", "wipe", "waste"]
+		"shots", "duty", "victims", "kills", "spacing", "moved", "first_kill", "mean_kill", "wipe", "waste",
+		"events", "refusals"]
+## Run-wide counts (sw-l1su.45): they name no squad. `events` counts the
+## events of type `event` in the window whose data equals every `match` entry
+## (a string naming a squad key reads as that squad's ID); `refusals` counts
+## the handler commands the run refused, filtered by `reason` (a substring)
+## and `player`.
+const RUN_KINDS: Array[String] = ["events", "refusals"]
 const NEEDS_TARGET: Array[String] = ["fire", "distance", "within", "first_kill", "mean_kill", "wipe", "waste"]
 const VICTIM_KEYS: Array[String] = ["distinct", "max_per_victim", "overkill"]
 ## LineOfFire.check codes by name.
@@ -650,7 +657,7 @@ func _read_probes(v: Variant, keys: Dictionary) -> void:
 				if kind != "":
 					_err(f, "has two kinds ('%s' and '%s'); one per probe" % [kind, k])
 				kind = k
-			elif not k in ["id", "at", "over", "squad", "target", "pending", "variants", "doc"]:
+			elif not k in ["id", "at", "over", "squad", "target", "pending", "variants", "doc", "event", "match", "reason", "player", "pool_id"]:
 				_err("%s.%s" % [f, k], "unknown field (kinds: %s)" % ", ".join(kinds))
 		if kind == "":
 			_err(f, "needs one kind: %s" % ", ".join(kinds))
@@ -687,12 +694,40 @@ func _read_probes(v: Variant, keys: Dictionary) -> void:
 					_err("%s.%s" % [f, k], "must be a squad key from squads")
 				else:
 					out[k] = p[k]
-		if out["squad"] == "":
+		if kind in RUN_KINDS:
+			_read_run_probe(p, kind, out, f, keys)
+		elif kind == "pool":
+			# A registry pool's value (sw-l1su.42): `pool_id` names it; a handler
+			# pool is read with `player`, a squad pool with `squad`.
+			if typeof(p.get("pool_id")) != TYPE_STRING or (p["pool_id"] as String).is_empty():
+				_err(f + ".pool_id", "'pool' needs the registry pool's ID, e.g. \"arena_energy\"")
+			out["pool_id"] = String(p.get("pool_id", ""))
+			out["player"] = int(p["player"]) if _is_whole(p.get("player")) else -1
+			if out["player"] < 0 and out["squad"] == "":
+				_err(f, "'pool' needs a player (handler pool) or a squad (squad pool)")
+		elif out["squad"] == "":
 			_err(f + ".squad", "missing")
 		if kind in NEEDS_TARGET and out["target"] == "":
 			_err(f + ".target", "'%s' needs a target squad key" % kind)
 		out["expect"] = _read_expect(kind, p[kind], "%s.%s" % [f, kind])
 		probes.append(out)
+
+
+func _read_run_probe(p: Dictionary, kind: String, out: Dictionary, f: String, keys: Dictionary) -> void:
+	if kind == "events":
+		if typeof(p.get("event")) != TYPE_STRING or (p["event"] as String).is_empty():
+			_err(f + ".event", "'events' needs the event type, e.g. \"switch\"")
+		out["event"] = String(p.get("event", ""))
+		var m: Variant = p.get("match", {})
+		if typeof(m) != TYPE_DICTIONARY:
+			_err(f + ".match", "must be an object {data field: value}")
+			m = {}
+		out["match"] = (m as Dictionary).duplicate()
+	else:
+		out["reason"] = String(p.get("reason", ""))
+		if p.has("player") and not _is_whole(p["player"]):
+			_err(f + ".player", "must be a player number")
+		out["player"] = int(p["player"]) if _is_whole(p.get("player")) else -1
 
 
 ## Expectations: null = report only; for numbers a number (equal after

@@ -1,0 +1,25 @@
+{
+	"id": "arena_bench_annihilation",
+	"component": "arena",
+	"doc": "Arena 01 §7.1 A3 (annihilation counts the bench, regression for G4) with A8's timeout default as the follow-up. A 1v1: player 2's lead has 1 HP per unit and faints to player 1's rifles in turn 1 (the shooter fires on sight; the workshop cannot hold fire until turn 3 as 01 words it, so the faint comes earlier and the check runs longer); player 2 has a creature on the bench. The battle must not end when the lead is gone (no battle_ended event through turn 3). At the start of turn 2 the empty slot is forced: no command is given, so the Planning timeout fills it with the bench creature in roster order (a forced switch, recorded as a default), and it lands from tick 0.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_format_1v1",
+	"seed": 1,
+	"turns": 3,
+	"probe_stride": 5,
+	"squads": [
+		{"key": "shooter", "player": 1, "squad": "rifle_squad", "at": [36, 40], "facing": 0, "slot": 1},
+		{"key": "lead", "player": 2, "squad": "rifle_squad", "at": [50, 40], "facing": 180, "slot": 1, "patch": {"hp": 1}},
+		{"key": "bench", "player": 2, "squad": "rifle_squad", "at": [100, 40], "facing": 180, "bench": true}
+	],
+	"script": {},
+	"probes": [
+		{"id": "lead_faints", "over": "t1", "squad": "shooter", "target": "lead", "wipe": {"min": 0}, "doc": "The lead is wiped in turn 1 (a tick number; null would fail)."},
+		{"id": "battle_goes_on", "over": "t1-t3", "events": 0, "event": "battle_ended", "doc": "A3: the battle is not over at the end of turn 3; the bench counts."},
+		{"id": "forced_switch_in", "over": "t2", "events": 1, "event": "switch", "match": {"forced": true, "in": "bench"}, "doc": "Turn 2: the empty slot is filled by the Planning-timeout default, a forced switch of the bench creature."},
+		{"id": "no_refusals", "over": "all", "refusals": 0, "doc": "The default is a legal command: nothing is refused."},
+		{"id": "bench_lands", "at": "t2:0", "squad": "bench", "hold": ["LANDING"], "doc": "The forced creature lands from tick 0 of turn 2."}
+	],
+	"compare": []
+}
