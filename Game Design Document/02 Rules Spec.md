@@ -619,6 +619,19 @@ Every order is a promise about movement. Damage output follows from it; no order
 
 - **Reactions keep the modifier:** a Retarget reaction keeps the squad's run flag (U1Q2). Halt is a hold, where running means nothing, and fall back always runs.
 
+### Intent orders (built, sw-l1su.95.1)
+Orders that say what a squad should do rather than where. Any battle takes them (the Game API, AI controllers, workshop scripts, the Creature Arena). Each one becomes one of the orders above against the state the turn starts from, when it is checked and again when it is applied at Reveal. The input log keeps the intent. `BattleIntents`.
+
+| Intent | Becomes |
+|---|---|
+| **Engage** (optional foe) | Attack on the named foe, or on the nearest foe with none. Attack-move on a foe that isn't seen yet, so the squad closes in. Hold with no foe. |
+| **Advance** | Attack-move on the nearest foe; the field's centre when there is none. |
+| **High ground** | Move to the centre of the nearest cell on the field's highest level. Hold on a flat field, or when the squad already stands there. |
+| **Guard** (an ally) | Attack-move to where the ally stands; to its own spot with no ally. |
+
+- **What an intent may aim at:** only foes the side sees, unless the battle's format sets `handlers_see_field`. The Creature Arena's formats set it, because the handlers watch the whole field.
+- **Other fields carry over:** run, abilities and cluster always. Keep carries over only onto an attack or attack-move, and facing only onto a hold, move or attack-move.
+
 ### Closing to fire (U1Q11, U1Q29)
 The default for Attack-move and Attack. A squad with an engaged enemy and time left in the turn keeps advancing until each of its armed units can use its firepower. This is the marine arc of U1Q11.
 - **Firing positions** (U1Q29): each armed unit seeks its own **firing position**: the nearest point it can reach, within the squad's coherency radius (§2.14) of the anchor, from which it has a shot at a unit of the engaged squad. A shot is the per-unit shot gate: range, minimum range, and a line of fire or an indirect mode. The unit walks there and opens fire on arrival (Volley phase, below). A unit that has a shot from where it stands stays.

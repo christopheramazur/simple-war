@@ -33,6 +33,7 @@
 		"defs/moves_dawn.json",
 		"defs/roster_new_types.json",
 		"defs/formats.json",
+		"defs/profiles.json",
 		"defs/maps.json",
 		"defs/scenarios.json"
 	],

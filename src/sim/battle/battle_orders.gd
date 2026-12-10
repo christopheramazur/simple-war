@@ -14,6 +14,9 @@ extends RefCounted
 ## An ability use may carry "approach": true: out of range now, it waits as
 ## the squad's pending cast and goes off the first tick it is in range
 ## (BattleState.pending_casts, sw-l1su.100).
+## "type" may also be an intent kind (BattleIntents: "engage", "advance",
+## "high_ground", "guard"), resolved into one of the kinds above against the
+## state when it is validated and applied (sw-l1su.95.1).
 ## "facing" (optional; hold, move and attack-move): the way the squad faces
 ## once it stands. A hold with a facing turns the squad where it stands. An
 ## order without one clears the last.
@@ -46,7 +49,8 @@ static func apply(state: BattleState, player: int, orders: Array) -> PackedStrin
 	var moved := PackedInt64Array()
 	var clusters := {}
 	for i in orders.size():
-		var o: Variant = orders[i]
+		# An intent order (BattleIntents) becomes its basic order here.
+		var o: Variant = BattleIntents.resolve(state, player, orders[i])
 		var err := validate(state, player, o)
 		if not err.is_empty():
 			errors.append("order %d: %s" % [i, err])
@@ -205,6 +209,8 @@ static func validate(state: BattleState, player: int, o: Variant) -> String:
 		return "not your squad"
 	if not state.squads.is_active(row):
 		return "squad is out of action"
+	# An intent order is checked as the basic order it resolves to now.
+	o = BattleIntents.resolve(state, player, o)
 	var t: Variant = o.get("type", "hold")
 	if typeof(t) != TYPE_STRING or not TYPES.has(t):
 		return "unknown order type"

@@ -149,6 +149,16 @@ These are the defaults that beads build on; the owner can overturn any of them.
   - **UI:** the recruit panel shows temperament; battle cards show the pools and an intent line; "Show judgement" draws the optimal and judged bands on the field.
   - **Open (owner):** obedience goes against GDD 02 §2.8 ("no ignored orders"), so it is arena-only for now.
 - **Workshop:** it loaded only the core and rules-fixture packages (02 G-14). Done in sw-l1su.2: `arena` is a workshop package, and `WorkshopScenario.PACKAGE_NEEDS` loads core beside it.
+- **Skirmish parity (sw-l1su.95):** the owner's goal is that the arena runs the same game as Simple War, so anything the arena does is something a player can set up in the editor as a skirmish. The steps are child beads .95.1 to .95.5.
+  - **Order kinds (.95.1):** fight freely, advance, high ground and guard are now the battle's own intent orders: `engage`, `advance`, `high_ground` and `guard` (`BattleIntents`, GDD 02 §2.15). Any battle's `BattleOrders` takes them and turns each into a basic order at Reveal. `ArenaMatch._order` and `high_ground` call the same code.
+    - **Seeing the field:** a format's `handlers_see_field` (on in the arena formats) lets an intent aim at a foe its side doesn't see. A core battle aims only at foes its side sees.
+    - **Still arena-only:** the use order (approach, then cast). Its cast half is already shared (`approach` and pending casts). The walk-in is still in `ArenaMatch`.
+  - **AI handler (.95.2):** the handler is a `controller_profile` whose battle process is `arena_handler` (`defs/profiles.json`: standard, careful, brawler). Its params replace the old constants: switch thresholds, the heal and buff ranges, the low-HP gate and `repeat_max` for the lineup draw. `ArenaMatch.profiles` holds the profile for each side; `arena_handler` is the default and plays as before.
+  - **Team sheets from outside the scenario (sw-l1su.47):** `BattleRules.compile` and `BattleSession.create` take team sheets: `[{"player", "team": [creature IDs], "loadouts"?: [[ability IDs] per roster place]}]`. This is how a player brings a saved team.
+    - **What a sheet replaces:** its side's squads, and any team the scenario names for that side. The other sides keep the scenario's teams.
+    - **Checks:** each loadout is checked as the workshop checks one (`Abilities.loadout_error`), and a creature spawns with its loadout.
+    - **Saves:** the session keeps the sheets in its save, and `load_save` and `rebuild` compile from them.
+    - **Not done:** a workshop scenario's own `teams` block (the preview in the workshop). That is a follow-up bead.
 
 ## Merged build order
 

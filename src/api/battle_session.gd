@@ -32,6 +32,8 @@ var bus: PulseBus
 ## Seeded deployment jitter in cells (0 = the standard deployment); harness runs only.
 var deploy_jitter: int = 0
 var input_log: Array = []
+## The team sheets the battle was created with (sw-l1su.47; [] none).
+var team_sheets: Array = []
 var initial_snapshot: Dictionary = {}
 
 var _orders: Dictionary = {}
@@ -60,12 +62,16 @@ var _preview_ready: Dictionary = {}
 
 
 ## Creates a session at turn 1, Planning. Returns null if the data is invalid.
-static func create(templates: TemplateTable, hash_hex: String, scenario: String, seed_in: int, clock_config: ClockConfig = null, jitter: int = 0) -> BattleSession:
-	var r := BattleRules.compile(templates, scenario, hash_hex)
+## `sheets`: team sheets from outside the scenario (sw-l1su.47;
+## BattleRules.compile), as players bring saved teams; kept in the save.
+static func create(templates: TemplateTable, hash_hex: String, scenario: String, seed_in: int, clock_config: ClockConfig = null, jitter: int = 0,
+		sheets: Array = []) -> BattleSession:
+	var r := BattleRules.compile(templates, scenario, hash_hex, sheets)
 	if not r.is_valid():
 		push_error("BattleSession: %s" % "; ".join(r.errors))
 		return null
 	var s := BattleSession.new()
+	s.team_sheets = sheets.duplicate(true)
 	s._setup(r, scenario, seed_in, hash_hex, clock_config, jitter)
 	if not s.state.previewing:  # a preview starts Turn 1 when it ends
 		s.clock.start()
@@ -686,7 +692,7 @@ func save() -> PackedByteArray:
 		"version": SAVE_VERSION, "scenario": scenario_id, "seed": seed_value, "jitter": deploy_jitter, "data_hash": data_hash,
 		"clock_config": _config_dict(clock.config), "initial": initial_snapshot, "inputs": input_log.duplicate(true),
 		"state": state.snapshot(), "clock": clock.snapshot(), "orders": _orders.duplicate(true), "deploys": _deploys.duplicate(true),
-		"handler": _handler.duplicate(true),
+		"handler": _handler.duplicate(true), "team_sheets": team_sheets.duplicate(true),
 		"preview": {"picks": _picks.duplicate(true), "elapsed": _preview_elapsed, "ready": _preview_ready.duplicate()},
 		"opportunities": _opportunities.duplicate(true), "telegraphs": _telegraphs.duplicate(true), "hash": state.state_hash().hex_encode(),
 	}
@@ -703,8 +709,10 @@ static func load_save(bytes: PackedByteArray, templates: TemplateTable, hash_hex
 	if data["data_hash"] != hash_hex:
 		last_error = "content differs from the save's (different mods or version)"
 		return null
-	var r := BattleRules.compile(templates, data["scenario"], hash_hex)
+	var sheets: Array = data.get("team_sheets", [])
+	var r := BattleRules.compile(templates, data["scenario"], hash_hex, sheets)
 	var s := BattleSession.new()
+	s.team_sheets = sheets.duplicate(true)
 	s._setup(r, data["scenario"], data["seed"], hash_hex, _config_from(data["clock_config"]), int(data.get("jitter", 0)))
 	s.initial_snapshot = data["initial"]
 	s.state.restore(data["state"])
@@ -732,7 +740,11 @@ static func rebuild(bytes: PackedByteArray, templates: TemplateTable, hash_hex: 
 	if typeof(data) != TYPE_DICTIONARY or data.get("data_hash") != hash_hex:
 		last_error = "unreadable save or different content"
 		return null
-	var s := create(templates, hash_hex, data["scenario"], data["seed"], _config_from(data["clock_config"]), int(data.get("jitter", 0)))
+	var s := create(templates, hash_hex, data["scenario"], data["seed"], _config_from(data["clock_config"]), int(data.get("jitter", 0)),
+		data.get("team_sheets", []))
+	if s == null:
+		last_error = "the saved battle no longer compiles"
+		return null
 	s.replay_inputs(data["inputs"])
 	if s.state.state_hash().hex_encode() != data["hash"]:
 		last_error = "inputs did not reproduce the saved state"

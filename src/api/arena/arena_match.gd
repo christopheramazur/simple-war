@@ -54,6 +54,8 @@ const ENERGY := "arena_energy"
 ## only while they stay out of Broken, and not once its Morale is Broken
 ## (spends_freely).
 const FRAYING_BAND := 1
+## The handler's defaults; a side's AI controller profile (`profiles`,
+## sw-l1su.95.2) overrides them from its battle params (tuning()).
 ## The AI heals an ally below this share of its HP.
 const AI_HEAL_BELOW_PCT := 60
 ## The AI buffs itself or its side when a foe is this close (m).
@@ -72,6 +74,13 @@ const FIELD_WITHIN_M := 45.0
 const TRAP_FEATURES: Array[String] = ["scree", "rime", "bramble", "cinder_bed", "static_ground", "dust_drift",
 	"murk", "caltrops", "rot_mire", "mirage", "glass_field"]
 const CASTER_ROLES: Array[String] = ["support", "controller", "disruptor"]
+## The arena package's default AI handler (a controller_profile template
+## whose battle process is "arena_handler").
+const DEFAULT_PROFILE := "arena_handler"
+## The handler params a profile may set, with their defaults (tuning()).
+const TUNING: Dictionary = {"heal_below_pct": AI_HEAL_BELOW_PCT, "buff_within_m": AI_BUFF_WITHIN_M,
+	"switch_below_pct": AI_SWITCH_BELOW_PCT, "switch_into_pct": AI_SWITCH_INTO_PCT, "low_hp_pct": LOW_HP_PCT,
+	"field_within_m": FIELD_WITHIN_M, "repeat_max": 2}
 
 ## format id -> the arena scenario template that plays it.
 const SCENARIO_OF: Dictionary = {
@@ -123,6 +132,12 @@ var last_order: Dictionary = {}
 ## (_handler_commands), so both sides of a tournament match play alike.
 ## Orders, switches and fills given to play_turn are then ignored.
 var autoplay: bool = false
+## Each side's AI controller profile (sw-l1su.95.2): player -> a
+## controller_profile template ID in the arena package. It tunes the
+## handler's switches and its creatures' own ability calls (tuning()); the
+## human side's applies when it fights freely or plays itself.
+var profiles: Dictionary = {HUMAN: DEFAULT_PROFILE, AI: DEFAULT_PROFILE}
+var _tuning: Dictionary = {}
 ## Whether the run records playback frames (the arena screen's replay);
 ## a tournament leaves it off to save time.
 var playback: bool = true
@@ -168,9 +183,54 @@ static func formats() -> Array:
 	return out
 
 
+## The AI handler profiles in the arena package (controller_profile
+## templates whose battle process is "arena_handler"), in file order.
+static func handler_profiles() -> PackedStringArray:
+	var out := PackedStringArray()
+	var t := loader().templates
+	for id in t.ids():
+		if t.kind_of(id) == "controller_profile" and String((t.values_of(id).get("battle", {}) as Dictionary).get("process", "")) == "arena_handler":
+			out.append(id)
+	return out
+
+
+## Profile `id`'s handler params over the defaults (TUNING); the defaults
+## for an unknown profile.
+static func profile_tuning(id: String) -> Dictionary:
+	var out := TUNING.duplicate()
+	var t := loader().templates
+	if t.has(id) and t.kind_of(id) == "controller_profile":
+		var params: Dictionary = (t.values_of(id).get("battle", {}) as Dictionary).get("params", {})
+		for k: String in params:
+			if out.has(k):
+				out[k] = float(params[k]) if out[k] is float else int(params[k])
+	return out
+
+
+## Side `player`'s handler params (profile_tuning of its profile).
+func tuning(player: int) -> Dictionary:
+	var id := String(profiles.get(player, DEFAULT_PROFILE))
+	if not _tuning.has(player) or _tuning[player][0] != id:
+		_tuning[player] = [id, profile_tuning(id)]
+	return _tuning[player][1]
+
+
+func _tune(key: String, param: String) -> Variant:
+	return tuning(HUMAN if key.begins_with("p%d_" % HUMAN) else AI)[param]
+
+
 ## The AI's lineup: `size` creatures drawn from `pool` by `seed_value`
-## (deterministic), each species at most twice while the pool allows it.
+## (deterministic), each species at most twice while the pool allows it
+## (a profile's repeat_max: profile_lineup).
 static func ai_team(pool: PackedStringArray, size: int, seed_value: int) -> PackedStringArray:
+	return profile_lineup(DEFAULT_PROFILE, pool, size, seed_value)
+
+
+## Profile `profile`'s lineup: `size` creatures drawn from `pool` by
+## `seed_value` (deterministic), each species at most its repeat_max times
+## while the pool allows it.
+static func profile_lineup(profile: String, pool: PackedStringArray, size: int, seed_value: int) -> PackedStringArray:
+	var repeat := maxi(int(profile_tuning(profile)["repeat_max"]), 1)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(["arena_ai_team", seed_value])
 	var out := PackedStringArray()
@@ -179,7 +239,7 @@ static func ai_team(pool: PackedStringArray, size: int, seed_value: int) -> Pack
 	while out.size() < size and not pool.is_empty() and guard < 200:
 		guard += 1
 		var id := pool[rng.randi_range(0, pool.size() - 1)]
-		if int(used.get(id, 0)) >= 2 and guard < 100:
+		if int(used.get(id, 0)) >= repeat and guard < 100:
 			continue
 		used[id] = int(used.get(id, 0)) + 1
 		out.append(id)
@@ -627,21 +687,10 @@ func _order(player: int, key: String, o: Dictionary) -> Dictionary:
 			if o.has("x") and o.has("y"):
 				return _checked(player, {"squad": key, "type": "move", "x": roundi(float(o["x"])), "y": roundi(float(o["y"]))})
 			return _checked(player, {"squad": key, "type": HOLD})
-		HIGH_GROUND:
-			var top := high_ground(key)
-			if top.x < 0.0:
-				return _checked(player, {"squad": key, "type": HOLD})
-			return _checked(player, {"squad": key, "type": "move", "x": roundi(top.x), "y": roundi(top.y)})
-		GUARD:
-			var ward := String(o.get("target", ""))
-			if not creature(ward).get("on_field", false) or creature(ward)["player"] != player:
-				ward = key
-			var at := _pos(ward)
-			return _checked(player, {"squad": key, "type": "attack_move", "x": roundi(at.x), "y": roundi(at.y)})
-		ADVANCE:
-			var foe := _nearest_foe(player, key)
-			var to := _pos(foe) if not foe.is_empty() else Vector2(run.rules.width, run.rules.height) / 2.0
-			return _checked(player, {"squad": key, "type": "attack_move", "x": roundi(to.x), "y": roundi(to.y)})
+		HIGH_GROUND, GUARD, ADVANCE:
+			# The battle's own intent orders (BattleIntents), as any battle
+			# resolves them.
+			return _checked(player, _intent(player, key, kind, String(o.get("target", ""))))
 		USE:
 			# Close in when out of range (attack-moving at a foe, walking
 			# otherwise); in range, fight the foe it is aimed at, or hold.
@@ -661,11 +710,35 @@ func _order(player: int, key: String, o: Dictionary) -> Dictionary:
 		target = preferred_foe(key) if not prefers(key).is_empty() else _nearest_foe(player, key)
 	if target.is_empty():
 		return _checked(player, {"squad": key, "type": HOLD})
-	var e := _checked(player, {"squad": key, "type": ATTACK, "target": target}, false)
-	if not e.is_empty():
-		return e
-	var at := _pos(target)
-	return _checked(player, {"squad": key, "type": "attack_move", "x": roundi(at.x), "y": roundi(at.y)})
+	# Engage (BattleIntents): an attack, or an attack-move on a foe not seen yet.
+	return _checked(player, _intent(player, key, BattleIntents.ENGAGE, target))
+
+
+## Intent `kind` (BattleIntents) for creature `key`, aimed at creature
+## `target` ("" none), as the script entry the battle resolves it to now
+## (metres rounded to whole metres, squads as keys).
+func _intent(player: int, key: String, kind: String, target: String) -> Dictionary:
+	var o := {"squad": run.sids[key], "type": kind}
+	if run.sids.has(target):
+		o["target"] = run.sids[target]
+	var basic: Dictionary = BattleIntents.resolve(run.state, player, o)
+	if BattleIntents.is_intent(basic):
+		return {"squad": key, "type": HOLD}
+	var e := {"squad": key, "type": String(basic["type"])}
+	if basic.has("x"):
+		e["x"] = roundi(float(basic["x"]) / Fixed.ONE)
+		e["y"] = roundi(float(basic["y"]) / Fixed.ONE)
+	if basic.has("target"):
+		e["target"] = _key_of(int(basic["target"]))
+	return e
+
+
+## The squad key of squad ID `sid` ("" none).
+func _key_of(sid: int) -> String:
+	for k: String in run.sids:
+		if run.sids[k] == sid:
+			return k
+	return ""
 
 
 ## `e` when the battle would accept it (BattleOrders.validate on the state the
@@ -1073,27 +1146,8 @@ func _places_line(id: String) -> bool:
 ## The centre (m) of the nearest cell on the highest level of the field, or
 ## (-1, -1) when the field is flat or the creature already stands there.
 func high_ground(key: String) -> Vector2:
-	var r := run.rules
-	if r.elev.is_empty():
-		return Vector2(-1, -1)
-	var top := 0
-	for v in r.elev:
-		top = maxi(top, v)
-	var me := _pos(key)
-	if top == 0 or Elevation.level_at(r, roundi(me.x * Fixed.ONE), roundi(me.y * Fixed.ONE)) == top:
-		return Vector2(-1, -1)
-	var best := Vector2(-1, -1)
-	var best_d := INF
-	for cy in r.height:
-		for cx in r.width:
-			if r.elev[cy * r.width + cx] != top:
-				continue
-			var p := Vector2(cx + 0.5, cy + 0.5)
-			var d := me.distance_squared_to(p)
-			if d < best_d:
-				best_d = d
-				best = p
-	return best
+	var top := BattleIntents.high_ground(run.state, run.state.squads.row_of(run.sids[key]))
+	return Vector2(-1, -1) if top.is_empty() else Vector2(top[0], top[1]) / float(Fixed.ONE)
 
 
 ## The ability uses of `player`'s handler for its order entries `out`
@@ -1114,7 +1168,7 @@ func _free_ability(player: int, o: Dictionary) -> void:
 	for info: Dictionary in abilities(key):
 		if not info["ready"] or not spends_freely(key, info):
 			continue
-		if (info["tags"] as PackedStringArray).has("low_hp") and _hp_pct(key) >= LOW_HP_PCT:
+		if (info["tags"] as PackedStringArray).has("low_hp") and _hp_pct(key) >= int(_tune(key, "low_hp_pct")):
 			continue
 		if info["field"] and info["held"]:
 			continue
@@ -1142,21 +1196,21 @@ func _free_use(player: int, key: String, info: Dictionary) -> Dictionary:
 	match String(info["aim"]):
 		"ally":
 			var target := _most_hurt_ally(player, key)
-			if target.is_empty() and _nearest_foe_m(player, key) <= AI_BUFF_WITHIN_M:
+			if target.is_empty() and _nearest_foe_m(player, key) <= float(_tune(key, "buff_within_m")):
 				target = key
-			if target.is_empty() or _is_heal(String(info["id"])) and target == key and _hp_pct(key) >= AI_HEAL_BELOW_PCT:
+			if target.is_empty() or _is_heal(String(info["id"])) and target == key and _hp_pct(key) >= int(_tune(key, "heal_below_pct")):
 				return {}
 			return {"target": target}
 		"self":
 			var near := _nearest_foe_m(player, key)
 			if targeting == "point":
 				var affects := String((loader().templates.values_of(String(info["id"])).get("activation", {}) as Dictionary).get("affects", "all"))
-				if near > (float(info["radius"]) if affects == "enemies" else FIELD_WITHIN_M):
+				if near > (float(info["radius"]) if affects == "enemies" else float(_tune(key, "field_within_m"))):
 					return {}
 			elif info["field"]:
-				if near > FIELD_WITHIN_M:
+				if near > float(_tune(key, "field_within_m")):
 					return {}
-			elif not tags.has("low_hp") and near > maxf(AI_BUFF_WITHIN_M, _reach_m(key) + 4.0):
+			elif not tags.has("low_hp") and near > maxf(float(_tune(key, "buff_within_m")), _reach_m(key) + 4.0):
 				return {}
 			return {"target": key}
 	if tags.has("aim_landing"):
@@ -1331,7 +1385,7 @@ func _hp_pct(key: String) -> int:
 ## AI_HEAL_BELOW_PCT (a heal goes there), or "".
 func _most_hurt_ally(player: int, key: String) -> String:
 	var best := ""
-	var low := AI_HEAL_BELOW_PCT
+	var low := int(tuning(player)["heal_below_pct"])
 	for c: Dictionary in lineup(player):
 		if c["on_field"] and _hp_pct(c["key"]) < low:
 			low = _hp_pct(c["key"])
@@ -1423,13 +1477,14 @@ func _handler_commands(player: int) -> Array:
 		return out
 	var worst := {}
 	var best := {}
+	var tune := tuning(player)
 	for c: Dictionary in lineup(player):
 		if c["fainted"]:
 			continue
 		var pct := 100 * int(c["hp"]) / int(c["hp_max"])
-		if c["on_field"] and pct < AI_SWITCH_BELOW_PCT and (worst.is_empty() or pct < worst["pct"]):
+		if c["on_field"] and pct < int(tune["switch_below_pct"]) and (worst.is_empty() or pct < worst["pct"]):
 			worst = {"slot": c["slot"], "pct": pct, "key": c["key"]}
-		elif not c["on_field"] and pct >= AI_SWITCH_INTO_PCT and (best.is_empty() or pct > best["pct"]):
+		elif not c["on_field"] and pct >= int(tune["switch_into_pct"]) and (best.is_empty() or pct > best["pct"]):
 			best = {"pct": pct, "key": c["key"]}
 	if worst.is_empty() or best.is_empty() or int(worst["slot"]) < 1:
 		return out

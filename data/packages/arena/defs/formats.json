@@ -11,8 +11,8 @@
 		"deploy_arc": {"radius_m": 26, "per_command_m": 6},
 		"stands": [{"slot": 1, "x": 18, "y": 40, "facing": 1}],
 		"victory": {"turn_limit": 120, "score": "count_then_hp", "tie": "draw", "annihilation": true, "forfeit": true},
-		"orders_allowed": ["hold", "move", "attack_move", "attack", "fall_back"],
-		"handler_commands": ["switch", "forfeit"], "retask": true}},
+		"orders_allowed": ["hold", "move", "attack_move", "attack", "fall_back", "engage", "advance", "high_ground", "guard"],
+		"handler_commands": ["switch", "forfeit"], "retask": true, "handlers_see_field": true}},
 	{"id": "format_2v2", "kind": "battle_format", "values": {
 		"name": "Double", "brought": 6, "roster": 6, "active": 2,
 		"preview": {"timer_s": 60, "show_opponent": "roster", "moves_reveal": "on_use", "pick": false},
@@ -24,8 +24,8 @@
 		"deploy_arc": {"radius_m": 26, "per_command_m": 6},
 		"stands": [{"slot": 1, "x": 18, "y": 30, "facing": 1}, {"slot": 2, "x": 18, "y": 50, "facing": 1}],
 		"victory": {"turn_limit": 90, "score": "count_then_hp", "tie": "draw", "annihilation": true, "forfeit": true},
-		"orders_allowed": ["hold", "move", "attack_move", "attack", "fall_back"],
-		"handler_commands": ["switch", "forfeit"], "retask": true}},
+		"orders_allowed": ["hold", "move", "attack_move", "attack", "fall_back", "engage", "advance", "high_ground", "guard"],
+		"handler_commands": ["switch", "forfeit"], "retask": true, "handlers_see_field": true}},
 	{"id": "format_3v3", "kind": "battle_format", "values": {
 		"name": "Triple", "brought": 6, "roster": 6, "active": 3,
 		"preview": {"timer_s": 60, "show_opponent": "roster", "moves_reveal": "on_use", "pick": false},
@@ -37,8 +37,8 @@
 		"deploy_arc": {"radius_m": 26, "per_command_m": 6},
 		"stands": [{"slot": 1, "x": 18, "y": 24, "facing": 1}, {"slot": 2, "x": 18, "y": 40, "facing": 1}, {"slot": 3, "x": 18, "y": 56, "facing": 1}],
 		"victory": {"turn_limit": 80, "score": "count_then_hp", "tie": "draw", "annihilation": true, "forfeit": true},
-		"orders_allowed": ["hold", "move", "attack_move", "attack", "fall_back"],
-		"handler_commands": ["switch", "forfeit"], "retask": true}},
+		"orders_allowed": ["hold", "move", "attack_move", "attack", "fall_back", "engage", "advance", "high_ground", "guard"],
+		"handler_commands": ["switch", "forfeit"], "retask": true, "handlers_see_field": true}},
 	{"id": "format_6v6", "kind": "battle_format", "values": {
 		"name": "Full team", "brought": 6, "roster": 6, "active": 6,
 		"preview": {"timer_s": 60, "show_opponent": "roster", "moves_reveal": "on_use", "pick": false},
@@ -50,7 +50,7 @@
 		"deploy_arc": {"radius_m": 26, "per_command_m": 6},
 		"stands": [{"slot": 1, "x": 18, "y": 10, "facing": 1}, {"slot": 2, "x": 18, "y": 22, "facing": 1}, {"slot": 3, "x": 18, "y": 34, "facing": 1}, {"slot": 4, "x": 18, "y": 46, "facing": 1}, {"slot": 5, "x": 18, "y": 58, "facing": 1}, {"slot": 6, "x": 18, "y": 70, "facing": 1}],
 		"victory": {"turn_limit": 80, "score": "count_then_hp", "tie": "draw", "annihilation": true, "forfeit": true},
-		"orders_allowed": ["hold", "move", "attack_move", "attack", "fall_back"],
-		"handler_commands": ["switch", "forfeit"], "retask": true}}
+		"orders_allowed": ["hold", "move", "attack_move", "attack", "fall_back", "engage", "advance", "high_ground", "guard"],
+		"handler_commands": ["switch", "forfeit"], "retask": true, "handlers_see_field": true}}
 ]
 }

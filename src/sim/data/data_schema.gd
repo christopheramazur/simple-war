@@ -43,6 +43,9 @@ const ORDERS: Array[String] = ["hold", "fall_back", "attack"]
 ## Unit size classes (03 §3.2); separation radius per class (ruleset separation_m).
 const SIZE_CLASSES: Array[String] = ["small", "medium", "large", "huge"]
 const BATTLE_ORDERS: Array[String] = ["hold", "move", "attack_move", "attack", "fall_back", "withdraw"]
+## Intent orders (BattleIntents, sw-l1su.95.1): resolved into one of
+## BATTLE_ORDERS at the start of the turn, so they carry no behaviour of their own.
+const INTENT_ORDERS: Array[String] = ["engage", "advance", "high_ground", "guard"]
 ## The closed behaviour vocabulary (GDD 02 §2.15, U1Q12, U1Q29, sw-txnj.9):
 ## component name -> its parameters, in vocabulary (evaluation) order. A
 ## behaviour template lists components as {"c": name, <params>}; mods compose
@@ -144,7 +147,7 @@ const OBJECTS: Dictionary = {
 	## One layer of a controller profile: its decision process and params.
 	"profile_process": {
 		"process": {"type": "string", "required": true,
-			"enum": ["utility", "expand", "zone", "evacuation", "scripted", "idle"]},
+			"enum": ["utility", "expand", "zone", "evacuation", "scripted", "idle", "arena_handler"]},
 		"params": {"type": "dict"},
 	},
 	"fire_mode": {
@@ -1015,6 +1018,9 @@ const KINDS: Dictionary = {
 		"switch": {"type": "obj:format_switch"},
 		## Mid-turn re-tasking (sw-l1su.69, ArenaRetask).
 		"retask": {"type": "bool"},
+		## Handlers watch the whole field (sw-l1su.95.1): intent orders
+		## (BattleIntents) aim at any foe on it, seen or not.
+		"handlers_see_field": {"type": "bool"},
 		"map": {"type": "ref:battle_map", "required": true},
 		"ticks_per_turn": {"type": "int", "required": true, "min": 1},
 		"stands": {"type": "list:obj:format_stand", "required": true},
@@ -1024,7 +1030,7 @@ const KINDS: Dictionary = {
 		"deploy_arc": {"type": "obj:format_deploy_arc"},
 		"clock": {"type": "obj:format_clock"},
 		"victory": {"type": "obj:format_victory", "required": true},
-		"orders_allowed": {"type": "list:string", "enum": BATTLE_ORDERS},
+		"orders_allowed": {"type": "list:string", "enum": BATTLE_ORDERS + INTENT_ORDERS},
 		"handler_commands": {"type": "list:string", "enum": HANDLER_COMMANDS},
 	},
 	## A creature template (01 §3.3, 02 §3.4): one unit, with an element, a

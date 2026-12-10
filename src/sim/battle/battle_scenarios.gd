@@ -97,6 +97,27 @@ static func compile_placed(r: BattleRules, list: Array) -> void:
 		})
 
 
+## Scenario `sc` with team sheets from outside it (sw-l1su.47): each sheet
+## ({"player", "team", "loadouts"?}) replaces its side's squads and the
+## scenario's own team for that player; the other teams stay. A copy.
+static func with_team_sheets(sc: Dictionary, sheets: Array) -> Dictionary:
+	var out := sc.duplicate(true)
+	var players := {}
+	for sheet: Variant in sheets:
+		if sheet is Dictionary and (sheet as Dictionary).has("player"):
+			players[int(sheet["player"])] = true
+	for side: Dictionary in out.get("sides", []):
+		if players.has(int(side["player"])):
+			side["squads"] = []
+	var teams := []
+	for entry: Dictionary in out.get("teams", []):
+		if not players.has(int(entry["player"])):
+			teams.append(entry)
+	teams.append_array(sheets.duplicate(true))
+	out["teams"] = teams
+	return out
+
+
 ## Scenario `teams` (sw-l1su.11; arena 01 §3.2, §3.5, gap G1): each team sheet
 ## fills its side's squads with its creatures, in roster order. The battle
 ## then opens with the format's preview (ArenaPreview). Refused: teams without
@@ -126,7 +147,26 @@ static func compile_teams(r: BattleRules, list: Array) -> void:
 		if not err.is_empty():
 			r.errors.append("%s: %s" % [what, err])
 			continue
+		var loadouts: Array = []
+		var bad := ""
+		var raw: Variant = entry.get("loadouts", [])
+		if typeof(raw) != TYPE_ARRAY or (raw as Array).size() > team.size():
+			bad = "loadouts: one list per creature at most"
+		else:
+			for i in (raw as Array).size():
+				var lo := PackedStringArray(raw[i]) if typeof(raw[i]) in [TYPE_ARRAY, TYPE_PACKED_STRING_ARRAY] else PackedStringArray()
+				var why := Abilities.loadout_error(r, r.squad_index(team[i]), lo) if not lo.is_empty() else ""
+				if not why.is_empty():
+					bad = "loadouts[%d]: %s" % [i, why]
+					break
+				loadouts.append(lo)
+		if not bad.is_empty():
+			r.errors.append("%s: %s" % [what, bad])
+			continue
 		r.teams[pl] = team
+		if not loadouts.is_empty():
+			r.team_loadouts[pl] = loadouts
+			side["loadouts"] = loadouts
 		var squads := PackedInt64Array()
 		for cid in team:
 			squads.append(r.squad_index(cid))

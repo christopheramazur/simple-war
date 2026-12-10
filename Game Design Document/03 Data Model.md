@@ -149,7 +149,8 @@ A profile is data: a decision process + parameters + a fuzz seed.
 - **Decision processes:** scripted order list, activity-preference weights (utility), rule-based, and later search.
 - **Composition:** profiles can be layered, for example a scripted opening handing over to utility weights.
 - **In play (sw-884.3):** the `controller_profile` kind (`data/packages/core/defs/profiles.json`), played by `ProfileController`.
-  - **Layers:** `overworld` and `battle` sections, each a `process` (utility, expand, zone, evacuation, scripted, idle) with `params`. A missing section gets its default, so every profile plays both layers (A2Q5).
+  - **Layers:** `overworld` and `battle` sections, each a `process` (utility, expand, zone, evacuation, scripted, idle, arena_handler) with `params`. A missing section gets its default, so every profile plays both layers (A2Q5).
+  - **Arena handlers (sw-l1su.95.2):** a battle process of `arena_handler` makes the profile a Creature Arena handler (`data/packages/arena/defs/profiles.json`, played by `ArenaMatch`). Its params are `switch_below_pct`, `switch_into_pct`, `heal_below_pct`, `buff_within_m`, `field_within_m`, `low_hp_pct` and `repeat_max` (the most copies of one species in its drawn lineup). `arena_handler` is the default.
   - **Opening:** a scripted section's `then` names the section that takes over after its last step.
   - **Mask:** criterion → {`base`, `gates`}, the fitness spec's shaping format. Without one, the profile sees the default fitness shaping.
   - **Other fields:** `hold_turns`; `fuzz`, a percent of the best candidate's score; `fuzz_seed`; `think_ms`, the per-decision limit, default 2000.

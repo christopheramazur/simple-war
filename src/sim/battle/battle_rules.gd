@@ -56,9 +56,18 @@ var stands: Array[PackedInt64Array] = []
 ## deploy_arc_per_m for each command grade above 1 (fixed metres; 0: no arc).
 var deploy_arc_m: int = 0
 var deploy_arc_per_m: int = 0
+## Whether handlers watch the whole field (the format's handlers_see_field,
+## sw-l1su.95.1): intent orders (BattleIntents) then aim at any foe on the
+## field, not only the ones their side sees.
+var handlers_see_field: bool = false
 ## Team sheets (01 §3.2): player -> PackedStringArray of creature IDs, in
 ## roster order. Empty for a battle without teams (no preview).
 var teams: Dictionary = {}
+## Loadouts from the team sheets (sw-l1su.47): player -> Array of
+## PackedStringArray per roster place (empty: the creature's default).
+var team_loadouts: Dictionary = {}
+## The team sheets compile() was given (from outside the scenario).
+var _team_sheets: Array = []
 ## Creature squads (ArenaCreatures): squad template index -> {"id", "element",
 ## "value", "moves" (PackedStringArray), "strike" (the move its borrowed
 ## weapon stands for, "" none)}; and move ID -> {"name", "element", "class"}.
@@ -408,10 +417,16 @@ var withdrawal: bool = true
 var loser_hook: String = "scatter"
 
 
-static func compile(t: TemplateTable, scenario: String, hash_hex: String = "") -> BattleRules:
+## `team_sheets` (sw-l1su.47; arena 01 §3.2): team sheets from outside the
+## scenario, [{"player", "team": [creature IDs], "loadouts"?: [[ability IDs]
+## per roster place, [] for its default]}], as a player's saved teams. Each
+## replaces its side's squads and any team the scenario names for that side;
+## the scenario's own teams stand for the other sides.
+static func compile(t: TemplateTable, scenario: String, hash_hex: String = "", team_sheets: Array = []) -> BattleRules:
 	var r := BattleRules.new()
 	r.scenario_id = scenario
 	r.data_hash = hash_hex
+	r._team_sheets = team_sheets
 	r._compile(t, scenario)
 	return r
 
@@ -690,6 +705,8 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 		errors.append("unknown scenario '%s'" % scenario)
 		return
 	var sc := t.values_of(scenario)
+	if not _team_sheets.is_empty():
+		sc = BattleScenarios.with_team_sheets(sc, _team_sheets)
 	_compile_ruleset(t.values_of(sc["ruleset"]))
 	_compile_format(t, sc)
 	var by_kind := {}
@@ -754,6 +771,7 @@ func _compile_format(t: TemplateTable, sc: Dictionary) -> void:
 	switch_landing_instinct_pct = int(sw.get("landing_instinct_pct", 0))
 	switch_landing_training_pct = int(sw.get("landing_training_pct", 0))
 	switch_retask = bool(t.values_of(fid).get("retask", false))
+	handlers_see_field = bool(t.values_of(fid).get("handlers_see_field", false))
 	forced_ms = int(sw.get("forced_timer_s", 30)) * 1000
 	var fv := t.values_of(fid)
 	var arc: Dictionary = fv.get("deploy_arc", {})

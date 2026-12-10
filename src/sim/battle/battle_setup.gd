@@ -22,7 +22,7 @@ static func create(context_id: int, rules: BattleRules, seed_value: int, jitter:
 ## Deploys a side's squads; returns their IDs in order. A side may carry
 ## "alive" (units per squad, e.g. overworld losses; default full strength),
 ## "gear" (per squad, as spawn_squad takes it) and "placed" (the scenario's
-## entries, sw-tdz). A placed squad stands at its point (the nearest enterable
+## entries, sw-tdz) and "loadouts" (per squad, team sheets: sw-l1su.47). A placed squad stands at its point (the nearest enterable
 ## cell of the area); the others deal evenly over the rest of the area.
 ## Locked placed squads go in state.pinned.
 static func deploy_side(state: BattleState, side: Dictionary, jitter: int = 0, jitter_seed: int = 0) -> PackedInt64Array:
@@ -30,6 +30,8 @@ static func deploy_side(state: BattleState, side: Dictionary, jitter: int = 0, j
 	var list: PackedInt64Array = side["squads"]
 	var alive: PackedInt64Array = side.get("alive", PackedInt64Array())
 	var gear: Array = side.get("gear", [])
+	# Team sheet loadouts (sw-l1su.47), per squad in the list.
+	var loadouts: Array = side.get("loadouts", [])
 	var n := list.size()
 	var placed := {}
 	for p: Dictionary in side.get("placed", []):
@@ -68,7 +70,7 @@ static func deploy_side(state: BattleState, side: Dictionary, jitter: int = 0, j
 				ax = clampi(ax + rng.next_range(-jx, jx), d[0], d[0] + d[2])
 				ay = clampi(ay + rng.next_range(-jy, jy), d[1], d[1] + d[3])
 		var sid := spawn_squad(state, side["player"], list[i], ax, ay, facing, alive[i] if i < alive.size() else -1,
-			gear[i] if i < gear.size() else [])
+			gear[i] if i < gear.size() else [], loadouts[i] if i < loadouts.size() else PackedStringArray())
 		if not fixed_at.is_empty() and fixed_at["locked"]:
 			state.pinned[sid] = true
 		ids.append(sid)
