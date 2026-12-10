@@ -158,7 +158,12 @@ These are the defaults that beads build on; the owner can overturn any of them.
     - **What a sheet replaces:** its side's squads, and any team the scenario names for that side. The other sides keep the scenario's teams.
     - **Checks:** each loadout is checked as the workshop checks one (`Abilities.loadout_error`), and a creature spawns with its loadout.
     - **Saves:** the session keeps the sheets in its save, and `load_save` and `rebuild` compile from them.
-    - **Not done:** a workshop scenario's own `teams` block (the preview in the workshop). That is a follow-up bead.
+    - **Not done:** a workshop scenario's own `teams` block (the preview in the workshop). That is sw-l1su.109.
+  - **Battle-only skirmish (.95.3):** the main menu's Skirmish setup has a Kind: a campaign map, or battle only.
+    - **What it sets:** a format; your team and the opponent's team, each a saved team sheet (the new `team_sheet` kind, `defs/teams.json`) or a random draw; and the opponent's AI handler profile. You can also recruit your team in the arena instead.
+    - **Where it plays:** the Creature Arena screen (`CreatureArena.skirmish`, `MainMenu.battle_skirmish_screen`).
+    - **Editing:** formats, team sheets and handlers are package templates, so the War Data editor edits them like any other.
+    - **Next:** .95.4 runs the arena match on a `BattleSession` built from the format scenario plus team sheets, the same stack a war-room battle uses.
 
 ## Merged build order
 

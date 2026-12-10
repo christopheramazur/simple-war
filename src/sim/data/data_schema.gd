@@ -1033,6 +1033,18 @@ const KINDS: Dictionary = {
 		"orders_allowed": {"type": "list:string", "enum": BATTLE_ORDERS + INTENT_ORDERS},
 		"handler_commands": {"type": "list:string", "enum": HANDLER_COMMANDS},
 	},
+	## A saved team (sw-l1su.95.3; arena 01 §3.2): the creatures a handler
+	## brings, in roster order, for a battle-only skirmish to start from (the
+	## skirmish setup offers it for either side). `format` (optional) is the
+	## format it is built for; `handler` (optional) the AI controller profile
+	## that plays it best.
+	"team_sheet": {
+		"name": {"type": "string", "required": true},
+		"text": {"type": "string"},
+		"team": {"type": "list:ref:creature", "required": true},
+		"format": {"type": "ref:battle_format"},
+		"handler": {"type": "ref:controller_profile"},
+	},
 	## A creature template (01 §3.3, 02 §3.4): one unit, with an element, a
 	## value for the score and one to four moves. Compiled by _check_creature.
 	"creature": {

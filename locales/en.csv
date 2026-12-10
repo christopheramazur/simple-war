@@ -182,6 +182,16 @@ menu.advanced,Advanced
 menu.seed.tip,"The same seed, map and opponent give the same match."
 menu.random,Random
 menu.random.tip,Pick a random seed
+menu.skirmish.kind,Kind
+menu.skirmish.kind.tip,"A campaign on a world map, or one battle: two teams on one field, as in the Creature Arena."
+menu.skirmish.campaign,Campaign map
+menu.skirmish.battle,Battle only
+menu.format,Format
+menu.your_team,Your team
+menu.their_team,Their team
+menu.team.recruit,Recruit in the arena
+menu.team.random,Random draw
+menu.team.drawn,Drawn by its handler
 menu.start,Start skirmish
 menu.start.none,Nothing to play: no opponent or no skirmish map loaded.
 menu.load_game,Load game

@@ -128,6 +128,13 @@ func _menu_tour() -> void:
 		await _wait()
 		await _shot("skirmish_setup_advanced")
 		advanced.button_pressed = false  # the setup remembers it for the session
+	# A battle-only skirmish (sw-l1su.95.3).
+	var setup := (current_scene as MainMenu).ui.find(&"skirmish") as SkirmishSetup
+	if setup != null:
+		setup.pick_battle("", "team_starter")
+		await _wait()
+		await _shot("skirmish_setup_battle_only")
+		setup.show_kind(SkirmishSetup.CAMPAIGN)
 	_key(KEY_ESCAPE)
 	await _wait()
 

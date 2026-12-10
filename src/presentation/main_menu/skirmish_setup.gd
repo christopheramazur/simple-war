@@ -6,8 +6,20 @@ extends UiWindow
 ## map; the seed under an "Advanced" disclosure, closed by default and
 ## remembered for the session. Start and Back are pinned (GDD 08 §8.2).
 ## Presentation only: it emits the choice and the menu starts the match.
+##
+## Kind (sw-l1su.95.3): a campaign on a world map (the war room), or a
+## battle-only skirmish: two teams on one field, set up from the arena
+## package's data (format, each side's team: a saved team sheet, a random
+## draw or, for the player, recruiting in the arena; the opponent's AI
+## handler profile). It plays in the Creature Arena screen.
 
 signal start_requested(profile: String, map: String, seed_value: int)
+## A battle-only skirmish: {"format", "mine", "theirs" (creature IDs; []:
+## recruit / drawn by the handler), "profile", "seed"}.
+signal battle_requested(setup: Dictionary)
+
+const CAMPAIGN := 0
+const BATTLE := 1
 
 ## Whether Advanced was open last time (GDD 08 §8.3: collapsible sections
 ## remember the player's last state).
@@ -24,6 +36,20 @@ var _map_pick: OptionButton
 var _advanced: Button
 var _advanced_box: Control
 var _seed: SpinBox
+var _kind: OptionButton
+var _campaign_rows: Array[Control] = []
+var _battle_box: VBoxContainer
+var _format_pick: OptionButton
+var _mine_pick: OptionButton
+var _handler_pick: OptionButton
+var _theirs_pick: OptionButton
+## Battle-only choices, as IDs per picker item: formats, team choices
+## (ArenaMatch.skirmish_lineup: "" recruit or drawn, RANDOM_TEAM, a team
+## sheet ID), handler profiles.
+var formats: PackedStringArray = PackedStringArray()
+var mine_choices: PackedStringArray = PackedStringArray()
+var their_choices: PackedStringArray = PackedStringArray()
+var handlers: PackedStringArray = PackedStringArray()
 
 
 ## Opens the setup over `over`'s screen: `profiles` and `maps` are template
@@ -50,7 +76,16 @@ func _build() -> void:
 	var col := dialog(520)
 	col.theme_type_variation = &"FormGap"
 	col.add_child(UiTheme.label(tr("menu.skirmish"), "HeadingLabel"))
-	col.add_child(UiTheme.label(tr("menu.opponent"), "DimLabel"))
+	col.add_child(UiTheme.label(tr("menu.skirmish.kind"), "DimLabel"))
+	_kind = OptionButton.new()
+	_kind.name = "Kind"
+	_kind.add_item(tr("menu.skirmish.campaign"))
+	_kind.add_item(tr("menu.skirmish.battle"))
+	_kind.tooltip_text = tr("menu.skirmish.kind.tip")
+	_kind.item_selected.connect(func(i: int) -> void: show_kind(i))
+	col.add_child(_kind)
+	var opp_label := UiTheme.label(tr("menu.opponent"), "DimLabel")
+	col.add_child(opp_label)
 	_profile_pick = OptionButton.new()
 	_profile_pick.name = "Opponent"
 	for id in profiles:
@@ -61,13 +96,17 @@ func _build() -> void:
 	_profile_line.name = "OpponentLine"
 	_profile_line.mouse_filter = Control.MOUSE_FILTER_PASS
 	col.add_child(_profile_line)
-	col.add_child(UiTheme.label(tr("menu.map"), "DimLabel"))
+	var map_label := UiTheme.label(tr("menu.map"), "DimLabel")
+	col.add_child(map_label)
 	_map_pick = OptionButton.new()
 	_map_pick.name = "Map"
 	for id in maps:
 		_map_pick.add_item(_name(id))
 	_map_pick.item_selected.connect(func(_i: int) -> void: _describe_map())
 	col.add_child(_map_pick)
+	_campaign_rows = [opp_label, _profile_pick, _profile_line, map_label, _map_pick]
+	_battle_box = _build_battle()
+	col.add_child(_battle_box)
 	_advanced = Button.new()
 	_advanced.name = "Advanced"
 	_advanced.flat = true
@@ -108,6 +147,63 @@ func _build() -> void:
 	_show_advanced(advanced_open)
 	_describe()
 	_describe_map()
+	show_kind(CAMPAIGN)
+
+
+## The battle-only rows: format, your team, the opponent's handler and team.
+func _build_battle() -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.name = "BattleOnly"
+	box.theme_type_variation = &"FormGap"
+	for f: Dictionary in ArenaMatch.formats():
+		formats.append(String(f["id"]))
+	handlers = ArenaMatch.handler_profiles()
+	var sheets := ArenaMatch.team_sheets()
+	mine_choices = PackedStringArray(["", ArenaMatch.RANDOM_TEAM])
+	their_choices = PackedStringArray(["", ArenaMatch.RANDOM_TEAM])
+	for sh: Dictionary in sheets:
+		mine_choices.append(String(sh["id"]))
+		their_choices.append(String(sh["id"]))
+	var t := ArenaMatch.loader().templates
+	var name_of := func(id: String) -> String: return String(t.values_of(id).get("name", id)) if t.has(id) else id
+	_format_pick = _picker(box, "Format", tr("menu.format"))
+	for id in formats:
+		_format_pick.add_item(name_of.call(id))
+	_mine_pick = _picker(box, "YourTeam", tr("menu.your_team"))
+	_handler_pick = _picker(box, "Handler", tr("menu.opponent"))
+	for id in handlers:
+		_handler_pick.add_item(name_of.call(id))
+		_handler_pick.set_item_tooltip(_handler_pick.item_count - 1, String(t.values_of(id).get("text", "")))
+	_theirs_pick = _picker(box, "TheirTeam", tr("menu.their_team"))
+	for pick: OptionButton in [_mine_pick, _theirs_pick]:
+		pick.add_item(tr("menu.team.recruit") if pick == _mine_pick else tr("menu.team.drawn"))
+		pick.add_item(tr("menu.team.random"))
+		for sh: Dictionary in sheets:
+			pick.add_item(String(sh["name"]))
+			pick.set_item_tooltip(pick.item_count - 1, "%s\n%s" % [sh["text"], ", ".join(Array(sh["team"]).map(name_of))])
+	var i := formats.find("format_2v2")
+	if i >= 0:
+		_format_pick.select(i)
+	return box
+
+
+func _picker(box: VBoxContainer, node_name: String, text: String) -> OptionButton:
+	box.add_child(UiTheme.label(text, "DimLabel"))
+	var pick := OptionButton.new()
+	pick.name = node_name
+	box.add_child(pick)
+	return pick
+
+
+## Shows the campaign rows (CAMPAIGN) or the battle-only rows (BATTLE).
+func show_kind(kind: int) -> void:
+	_kind.select(kind)
+	for c in _campaign_rows:
+		c.visible = kind == CAMPAIGN
+	_battle_box.visible = kind == BATTLE
+	var ok := (not formats.is_empty() and not handlers.is_empty()) if kind == BATTLE else not (profiles.is_empty() or maps.is_empty())
+	start_button.disabled = not ok
+	start_button.tooltip_text = "" if ok else tr("menu.start.none")
 
 
 func _show_advanced(on: bool) -> void:
@@ -143,6 +239,28 @@ func choice() -> Dictionary:
 	return {"profile": _selected(profiles, _profile_pick), "map": _selected(maps, _map_pick), "seed": int(_seed.value)}
 
 
+## The battle-only setup as chosen (battle_requested's): each side's team
+## resolved now (ArenaMatch.skirmish_lineup), so the same choices and seed
+## give the same battle.
+func battle_choice() -> Dictionary:
+	var fmt := _selected(formats, _format_pick)
+	var handler := _selected(handlers, _handler_pick)
+	var seed_number := int(_seed.value)
+	return {"format": fmt, "profile": handler, "seed": seed_number,
+		"mine": ArenaMatch.skirmish_lineup(_selected(mine_choices, _mine_pick), fmt, ArenaMatch.DEFAULT_PROFILE, seed_number * 31 + 7),
+		"theirs": ArenaMatch.skirmish_lineup(_selected(their_choices, _theirs_pick), fmt, handler, seed_number)}
+
+
+## Picks battle-only choices by ID (for the tour and tests); an empty
+## argument leaves that picker as it is.
+func pick_battle(fmt: String = "", mine: String = "", theirs: String = "", handler: String = "") -> void:
+	show_kind(BATTLE)
+	for pair: Array in [[formats, _format_pick, fmt], [mine_choices, _mine_pick, mine], [their_choices, _theirs_pick, theirs], [handlers, _handler_pick, handler]]:
+		var i := (pair[0] as PackedStringArray).find(pair[2])
+		if not String(pair[2]).is_empty() and i >= 0:
+			(pair[1] as OptionButton).select(i)
+
+
 ## Picks an opponent by id (for the tour and tests).
 func pick_profile(profile_id: String) -> void:
 	var i := profiles.find(profile_id)
@@ -153,6 +271,9 @@ func pick_profile(profile_id: String) -> void:
 
 func start() -> void:
 	if start_button.disabled:
+		return
+	if _kind.selected == BATTLE:
+		battle_requested.emit(battle_choice())
 		return
 	var c := choice()
 	start_requested.emit(String(c["profile"]), String(c["map"]), int(c["seed"]))

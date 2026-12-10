@@ -194,6 +194,45 @@ static func handler_profiles() -> PackedStringArray:
 	return out
 
 
+## The saved teams in the arena package (team_sheet templates, sw-l1su.95.3),
+## in file order: [{"id", "name", "text", "team" (creature IDs), "format"
+## ("" any), "handler" ("" none)}]. Creatures not in the roster are left out.
+static func team_sheets() -> Array:
+	var out := []
+	var t := loader().templates
+	var known := roster()
+	for id in t.ids():
+		if t.kind_of(id) != "team_sheet":
+			continue
+		var v := t.values_of(id)
+		var team := PackedStringArray()
+		for c: String in v.get("team", []):
+			if known.has(c):
+				team.append(c)
+		out.append({"id": id, "name": String(v.get("name", id)), "text": String(v.get("text", "")), "team": team,
+			"format": String(v.get("format", "")), "handler": String(v.get("handler", ""))})
+	return out
+
+
+## A battle-only skirmish side's lineup drawn at random (skirmish_lineup).
+const RANDOM_TEAM := "random"
+
+
+## The lineup a battle-only skirmish side starts with (sw-l1su.95.3):
+## `choice` is a team_sheet ID (its creatures, cut to the format's `brought`),
+## RANDOM_TEAM (drawn by `profile` from the roster, seeded) or anything else
+## for none ([]: the player recruits in the arena screen).
+static func skirmish_lineup(choice: String, fmt: String, profile: String, seed_number: int) -> PackedStringArray:
+	var t := loader().templates
+	var brought := int(t.values_of(fmt).get("brought", 6)) if t.has(fmt) else 6
+	if choice == RANDOM_TEAM:
+		return profile_lineup(profile, roster(), brought, seed_number)
+	for s: Dictionary in team_sheets():
+		if s["id"] == choice:
+			return (s["team"] as PackedStringArray).slice(0, brought)
+	return PackedStringArray()
+
+
 ## Profile `id`'s handler params over the defaults (TUNING); the defaults
 ## for an unknown profile.
 static func profile_tuning(id: String) -> Dictionary:

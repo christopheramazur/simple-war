@@ -214,6 +214,7 @@ func open_skirmish() -> SkirmishSetup:
 		return found as SkirmishSetup
 	var w := SkirmishSetup.open_over(self, _templates, profiles, maps, FACTORY_MAP)
 	w.start_requested.connect(start_skirmish)
+	w.battle_requested.connect(start_battle_skirmish)
 	return w
 
 
@@ -597,6 +598,19 @@ static func creature_arena_screen() -> Control:
 
 func start_creature_arena() -> void:
 	_swap_to.call_deferred(creature_arena_screen())
+
+
+## A battle-only skirmish (sw-l1su.95.3; SkirmishSetup.battle_choice): the
+## Creature Arena screen on that setup, straight into the battle when the
+## player's team is chosen, else its recruit screen on that format.
+static func battle_skirmish_screen(setup: Dictionary) -> Control:
+	var a := creature_arena_screen() as CreatureArena
+	a.skirmish = setup.duplicate(true)
+	return a
+
+
+func start_battle_skirmish(setup: Dictionary) -> void:
+	_swap_to.call_deferred(battle_skirmish_screen(setup))
 
 
 ## The Creature Arena test bench (sw-l1su): the behaviour workshop listing

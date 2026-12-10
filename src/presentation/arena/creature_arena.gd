@@ -40,6 +40,14 @@ var selected: String = ""
 var lineup: PackedStringArray = PackedStringArray()
 var format_id: String = "format_2v2"
 var seed_value: int = 1
+## The opponent's AI handler (an arena controller profile, sw-l1su.95.2) and
+## its lineup ([]: the profile draws one the size of the player's).
+var opponent_profile: String = ArenaMatch.DEFAULT_PROFILE
+var their_lineup: PackedStringArray = PackedStringArray()
+## A battle-only skirmish set up in the main menu (sw-l1su.95.3), applied
+## when the screen opens: {"format", "mine" (creature IDs; [] recruits
+## first), "theirs" ([] the handler draws), "profile", "seed"}.
+var skirmish: Dictionary = {}
 var arena: ArenaMatch
 ## Planning: squad key -> {"type", "target", "ability": {"id", "target"} or
 ## {"none": true} or absent};
@@ -173,6 +181,8 @@ func _ready() -> void:
 		if _layout != null and _layout.frames != null:
 			_layout.frames.toggle_arranging()))
 	keys.enable(self)
+	if not skirmish.is_empty():
+		apply_skirmish(skirmish)
 	_fight.tooltip_text = "Play the turn with these orders (%s)" % keys.text_of(&"end_turn")
 
 
@@ -799,12 +809,29 @@ func show_recruit() -> void:
 
 # --- battle --------------------------------------------------------------------
 
-## Starts a match: this lineup against an AI lineup of the same size.
+## Applies a battle-only skirmish's setup (`skirmish`): its format, seed,
+## opponent and lineups; with the player's lineup given, the battle starts
+## at once, else the recruit screen opens on that format.
+func apply_skirmish(setup: Dictionary) -> void:
+	format_id = String(setup.get("format", format_id))
+	seed_value = int(setup.get("seed", seed_value))
+	opponent_profile = String(setup.get("profile", opponent_profile))
+	their_lineup = PackedStringArray(setup.get("theirs", []))
+	lineup = PackedStringArray(setup.get("mine", [])).slice(0, _brought())
+	if lineup.size() >= _active():
+		start_battle()
+	else:
+		show_recruit()
+
+
+## Starts a match: this lineup against the opponent's (their_lineup, else
+## one its handler profile draws of the same size).
 func start_battle() -> bool:
 	if lineup.size() < _active():
 		return false
-	var theirs := ArenaMatch.ai_team(roster, lineup.size(), seed_value)
+	var theirs := their_lineup if their_lineup.size() >= _active() else ArenaMatch.profile_lineup(opponent_profile, roster, lineup.size(), seed_value)
 	arena = ArenaMatch.create(format_id, lineup, theirs, seed_value)
+	arena.profiles[ArenaMatch.AI] = opponent_profile
 	if not arena.start():
 		_strip_note.text = "Could not start: %s" % arena.error
 		return false

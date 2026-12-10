@@ -132,6 +132,44 @@ func test_skirmish_seed_is_under_advanced_and_start_is_pinned_and_focused() -> v
 	assert_true((again.find_child("SeedRow", true, false) as Control).visible, "opens as it was left")
 
 
+## A battle-only skirmish (sw-l1su.95.3): format, both teams and the
+## opponent's handler from the arena package's data; Start asks for the
+## battle with each team resolved, the same choices giving the same teams.
+func test_a_battle_only_skirmish_is_set_up_from_data() -> void:
+	var holder := Control.new()
+	add_child_autofree(holder)
+	var m := _menu()
+	var w := SkirmishSetup.open_over(holder, m._templates, m.profiles, m.maps, MainMenu.FACTORY_MAP)
+	assert_false((w.find_child("BattleOnly", true, false) as Control).visible, "a campaign by default")
+	w.pick_battle("format_1v1", "team_starter", ArenaMatch.RANDOM_TEAM, "arena_handler_careful")
+	assert_true((w.find_child("BattleOnly", true, false) as Control).visible)
+	assert_false((w.find_child("Map", true, false) as Control).visible, "no world map for one battle")
+	assert_false(w.start_button.disabled)
+	var c := w.battle_choice()
+	assert_eq([c["format"], c["profile"]], ["format_1v1", "arena_handler_careful"])
+	assert_eq(c["mine"], PackedStringArray(["cindermole", "tidewisp", "mossbound", "shellguard", "glintwing", "cragbulk"]), "the saved team")
+	assert_eq((c["theirs"] as PackedStringArray).size(), 6, "a random draw of the format's size")
+	assert_eq(w.battle_choice(), c, "the same choices and seed give the same teams")
+	watch_signals(w)
+	w.start_button.pressed.emit()
+	assert_signal_emitted_with_parameters(w, "battle_requested", [c])
+	assert_signal_not_emitted(w, "start_requested")
+
+
+func test_a_battle_only_skirmish_opens_the_arena_on_its_setup() -> void:
+	var a := MainMenu.battle_skirmish_screen({"format": "format_1v1", "seed": 4, "profile": "arena_handler_brawler",
+		"mine": PackedStringArray(["cindermole", "tidewisp"]), "theirs": PackedStringArray(["shellguard", "mossbound"])}) as CreatureArena
+	add_child_autofree(a)
+	assert_not_null(a.arena, "with the player's team chosen, the battle starts at once")
+	assert_eq(a.arena.format_id, "format_1v1")
+	assert_eq(a.arena.teams[ArenaMatch.AI], PackedStringArray(["shellguard", "mossbound"]))
+	assert_eq(a.arena.profiles[ArenaMatch.AI], "arena_handler_brawler")
+	var r := MainMenu.battle_skirmish_screen({"format": "format_2v2", "seed": 4, "profile": ArenaMatch.DEFAULT_PROFILE, "mine": [], "theirs": []}) as CreatureArena
+	add_child_autofree(r)
+	assert_null(r.arena, "no team chosen: the player recruits first")
+	assert_eq(r.format_id, "format_2v2")
+
+
 func test_skirmish_without_content_disables_start_and_says_why() -> void:
 	var holder := Control.new()
 	add_child_autofree(holder)
