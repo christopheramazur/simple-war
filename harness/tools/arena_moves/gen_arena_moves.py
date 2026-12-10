@@ -818,6 +818,20 @@ def sprite_of(donor):
     sys.exit(f"no sprite donor {donor}")
 
 
+def keep_sprite(cid, donor):
+    """The creature's sprite: its own block in roster_new_types.json if it has
+    one (painted art, sw-l1su.105), else its donor's (sw-l1su.106)."""
+    donor_sprite = sprite_of(donor)
+    path = DEFS / CREATURE_FILES[-1]
+    if path.exists():
+        for t in json.loads(path.read_text(encoding="utf-8"))["templates"]:
+            if t["id"] == cid:
+                own = t.get("values", {}).get("sprite")
+                if own and own != donor_sprite:
+                    return own
+    return donor_sprite
+
+
 def learnable_for(cid, el, role, defaults):
     kinds = ROLE_KINDS[role]
     head = [k for k in kinds[:8]]
@@ -850,7 +864,7 @@ def new_creature_templates():
             "moves": [m[0] for m in PREVIEW_MOVES[el]], "abilities": abilities,
             "learnable": learnable_for(cid, el, role, abilities), "archetype": arch,
             "simpl": {"stamina": simpl[0], "instinct": simpl[1], "morale": simpl[2], "prowess": simpl[3]},
-            "training": training, "prefers": prefers, "sprite": sprite_of(donor)}})
+            "training": training, "prefers": prefers, "sprite": keep_sprite(cid, donor)}})
     return out
 
 
