@@ -46,11 +46,32 @@ Arrows or the left stick: nudge the selected squads · %s / %s: next / previous 
 \"Reset to automatic\" puts every squad back. Squads you leave keep their automatic places; turn-1 orders work as in Planning" % [k.text_of(&"next_squad"), k.text_of(&"previous_squad")]],
 		["Controller", _controller_text(k)],
 		["Reaction window", "Marked squads can react to an enemy: click one, or use the Reactions list on the right. Moves are locked until the turn has played"],
+		["Creature Arena", arena_text()],
 		["Playback", "While a turn plays out: %s or %s skips to its end
 Left click a squad (yours or a visible enemy): its card shows for the moment being shown
 Right click a squad: the relation menu compares it with the selected squad (no orders: the turn has already resolved). %s also opens it
 Clicks issue no orders — the turn has already resolved" % [end, cancel, compare]],
 	]
+
+
+## The Creature Arena's battlefield controls (sw-l1su.101, .102), with the
+## keys read from DefaultKeys.arena_commands.
+static func arena_text() -> String:
+	var a := DefaultKeys.arena_commands()
+	var keys: PackedStringArray = ["%s %s %s abilities" % [a.text_of(&"arena_ability_1"), a.text_of(&"arena_ability_2"), a.text_of(&"arena_ability_3")]]
+	for pair: Array in [[&"arena_maneuver", "maneuver"], [&"arena_attack", "attack"], [&"arena_move", "move"], [&"arena_guard", "guard"],
+			[&"arena_hold", "hold"], [&"arena_free", "fight freely"], [&"arena_fall_back", "fall back"],
+			[&"arena_advance", "advance"], [&"arena_high_ground", "high ground"], [&"arena_ring", "command ring"]]:
+		keys.append("%s %s" % [a.text_of(pair[0]), pair[1]])
+	return ("Right-drag from your creature to a foe, the ground or an ally: attack, move or guard (one stroke, no selection needed); "
+		+ "pause on the target to open its ring, release on a wedge to pick\n"
+		+ "Right click with a creature selected: the same at what is clicked. Right click your creature: its ring (never an order)\n"
+		+ "Hold right click: the ring where you press; flick and release to pick, release in the middle to cancel\n"
+		+ "%s (with the pointer on a target it acts at once, else click one)\n"
+		+ "%s / %s: next / previous creature · %s, %s, %s: select creature 1-3\n"
+		+ "Abilities say whether they reach: in range, closes in first, or out of reach (greyed)") % [
+			" · ".join(keys), a.text_of(&"arena_next"), a.text_of(&"arena_previous"),
+			a.text_of(&"arena_select_1"), a.text_of(&"arena_select_2"), a.text_of(&"arena_select_3")]
 
 
 ## The gamepad bindings of the same actions, by device-neutral names. Squads

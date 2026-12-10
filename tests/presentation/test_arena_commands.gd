@@ -59,9 +59,16 @@ func test_a_left_click_selects_a_creature_and_opens_its_radial() -> void:
 	assert_eq(a.picked, "p1_0")
 	assert_true(a._radial.is_open())
 	assert_eq(a._radial.mode, "click")
-	for t in ["Fight freely", "Attack…", "Move…", "Advance", "Fall back", "Hold", "Thunderhead", "Storm Sentinel"]:
+	for t in ["Fight freely", "Advance", "Fall back", "Hold", "Thunderhead", "Storm Sentinel"]:
 		assert_gt(_item(a, t), -1, "its own menu offers " + t)
 	assert_eq(_item(a, "Guard…"), -1, "no ally on the field to guard")
+	# Fixed compass slots (sw-l1su.102): the same command, the same direction.
+	assert_eq(a._radial.items.size(), ArenaControls.SLOTS)
+	assert_eq(_item(a, "Fight freely"), ArenaControls.SLOT_MAIN)
+	assert_eq(_item(a, "Hold"), ArenaControls.SLOT_SOUTH)
+	assert_eq(_item(a, "Fall back"), ArenaControls.SLOT_BACK)
+	assert_eq(_item(a, "Advance"), ArenaControls.SLOT_ADVANCE)
+	assert_string_contains(String(a._radial.items[ArenaControls.SLOT_SOUTH]["text"]), "[H]", "the key is in the label")
 	assert_false(a._layer.command.is_empty(), "the selection ring is drawn")
 	# A click on a wedge picks it.
 	a.left_click(_wedge(a, _item(a, "Hold")))
@@ -77,8 +84,17 @@ func test_a_quick_right_click_orders_the_selected_creature() -> void:
 	a.right_click(_screen(a, foe))
 	assert_eq(String(a.plan["p1_0"]["type"]), ArenaMatch.ATTACK)
 	assert_eq(String(a.plan["p1_0"]["target"]), foe)
+	# A right click on an own creature never orders (sw-l1su.97): another
+	# one is selected, the selected one opens its ring.
 	a.right_click(_screen(a, "p1_1"))
-	assert_eq(String(a.plan["p1_0"]["type"]), ArenaMatch.GUARD, "an ally is guarded")
+	assert_eq(a.picked, "p1_1", "another own creature is selected")
+	assert_eq(String(a.plan["p1_0"]["type"]), ArenaMatch.ATTACK, "and nobody's order changed")
+	assert_false(a.plan.has("p1_1"))
+	a.right_click(_screen(a, "p1_1"))
+	assert_true(a._radial.is_open(), "the selected one's ring opens")
+	assert_false(a.plan.has("p1_1"), "no silent hold")
+	a.cancel_command()
+	a.right_click(_screen(a, "p1_0"))
 	var ground := a._view.to_view(a.arena._pos("p1_0") + Vector2(0, 12))
 	a.right_click(ground)
 	var o: Dictionary = a.plan["p1_0"]
@@ -104,12 +120,20 @@ func test_holding_the_right_button_opens_the_radial_and_the_release_picks() -> v
 	assert_gt(_item(a, "Everyone: focus"), -1)
 	var bolt := _item(a, "Thunderhead")
 	assert_gt(bolt, -1, "a foe-aimed ability on the foe under the press")
+	assert_eq(bolt, ArenaControls.SLOT_ABILITY[0], "the first ability's slot")
+	# Whether it reaches is the API's call (sw-l1su.100), and the wedge says so.
+	var chk := a.arena.use_check("p1_0", {"id": "thunderhead", "target": foe})
+	assert_eq(bool(a._radial.items[bolt]["enabled"]), bool(chk["ok"]))
+	assert_string_contains(String(a._radial.items[bolt]["text"]), String(chk["text"]))
 	var motion := InputEventMouseMotion.new()
 	motion.position = _wedge(a, bolt)
 	a._on_view_input(motion)
 	assert_eq(a._radial.hot, bolt, "the wedge under the pointer lights")
 	a._on_view_input(_mouse(MOUSE_BUTTON_RIGHT, false, _wedge(a, bolt)))
 	assert_false(a._radial.is_open())
+	if not chk["ok"]:
+		assert_false(a.plan.has("p1_0"), "an aim it cannot reach is not given")
+		return
 	var use: Dictionary = a.plan["p1_0"]["ability"]
 	assert_eq(String(use["id"]), "thunderhead")
 	assert_eq(String(use["target"]), foe)
@@ -129,9 +153,10 @@ func test_a_release_in_the_middle_cancels() -> void:
 func test_an_order_from_its_own_radial_waits_for_its_target() -> void:
 	var a := await _battle("format_1v1", ["coilback"])
 	var foe := _foe(a)
-	a.left_click(_screen(a, "p1_0"))
-	a.left_click(_wedge(a, _item(a, "Attack…")))
-	assert_eq(String(a.aiming.get("kind", "")), "attack")
+	a.pick("p1_0")
+	a.controls.hover = null
+	a.controls.key_command(&"attack", 0)
+	assert_eq(String(a.aiming.get("kind", "")), "attack", "the key arms the next click")
 	assert_eq((a._layer.command["targets"] as Array).size(), 1, "the foe is ringed as a target")
 	a.left_click(a._view.to_view(a.arena._pos("p1_0") + Vector2(0, 15)))
 	assert_false(a.aiming.is_empty(), "the ground is no target for an attack: it still waits")
@@ -153,7 +178,7 @@ func test_a_point_ability_can_be_aimed_at_the_ground() -> void:
 	var names := []
 	for it: Dictionary in list:
 		names.append(it["text"])
-	assert_eq(String(names[0]), "Move here")
+	assert_true(String(names[0]).begins_with("Move here"))
 	var frost := -1
 	for i in list.size():
 		if String(list[i]["text"]).begins_with("Frost Field here"):
@@ -221,3 +246,122 @@ func test_bundles_are_described_by_what_they_do() -> void:
 	assert_eq(String(kinds["tailwind_fx"]["kind"]), "buff")
 	if kinds.has("frostbite_fx"):
 		assert_eq(String(kinds["frostbite_fx"]["kind"]), "debuff")
+
+
+# --- controls research (docs/design/arena/12, sw-l1su.97 to .102) -------------
+
+func test_a_right_drag_from_a_creature_orders_it_in_one_stroke() -> void:
+	var a := await _battle("format_2v2", ["coilback", "tidewisp"])
+	var foe := _foe(a)
+	assert_eq(a.picked, "", "nothing selected first")
+	var motion := InputEventMouseMotion.new()
+	a._on_view_input(_mouse(MOUSE_BUTTON_RIGHT, true, _screen(a, "p1_1")))
+	motion.position = _screen(a, foe)
+	a._on_view_input(motion)
+	assert_false(a._radial.is_open(), "dragging opens nothing")
+	a._on_view_input(_mouse(MOUSE_BUTTON_RIGHT, false, _screen(a, foe)))
+	assert_eq(String(a.plan["p1_1"]["type"]), ArenaMatch.ATTACK, "released on a foe: attack it")
+	assert_eq(String(a.plan["p1_1"]["target"]), foe)
+	assert_eq(a.picked, "p1_1", "and it is selected")
+	# Onto the ground: move there; onto an ally: guard it.
+	var ground := a._view.to_view(a.arena._pos("p1_0") + Vector2(0, 14))
+	a._on_view_input(_mouse(MOUSE_BUTTON_RIGHT, true, _screen(a, "p1_0")))
+	motion.position = ground
+	a._on_view_input(motion)
+	a._on_view_input(_mouse(MOUSE_BUTTON_RIGHT, false, ground))
+	assert_eq(String(a.plan["p1_0"]["type"]), ArenaMatch.MOVE)
+	a._on_view_input(_mouse(MOUSE_BUTTON_RIGHT, true, _screen(a, "p1_0")))
+	motion.position = _screen(a, "p1_1")
+	a._on_view_input(motion)
+	a._on_view_input(_mouse(MOUSE_BUTTON_RIGHT, false, _screen(a, "p1_1")))
+	assert_eq(String(a.plan["p1_0"]["type"]), ArenaMatch.GUARD)
+
+
+func test_a_pause_on_the_drag_target_opens_its_ring_for_the_dragged_creature() -> void:
+	var a := await _battle("format_1v1", ["coilback"])
+	var foe := _foe(a)
+	a._on_view_input(_mouse(MOUSE_BUTTON_RIGHT, true, _screen(a, "p1_0")))
+	var motion := InputEventMouseMotion.new()
+	motion.position = _screen(a, foe)
+	a._on_view_input(motion)
+	a._on_hold()
+	assert_true(a._radial.is_open())
+	assert_eq(a._radial.mode, "hold")
+	assert_eq(String(a._radial_for["key"]), "p1_0")
+	var hit := _item(a, "Attack")
+	assert_eq(hit, ArenaControls.SLOT_MAIN)
+	a._on_view_input(_mouse(MOUSE_BUTTON_RIGHT, false, _wedge(a, hit)))
+	assert_eq(String(a.plan["p1_0"]["type"]), ArenaMatch.ATTACK)
+
+
+func test_keys_command_the_selected_creature() -> void:
+	var a := await _battle("format_2v2", ["coilback", "tidewisp"])
+	var c := a.controls
+	c.hover = null
+	c.key_command(&"hold", 0)
+	assert_eq(a.picked, "p1_0", "with none selected, the first on the field")
+	assert_eq(String(a.plan["p1_0"]["type"]), ArenaMatch.HOLD)
+	c.key_command(&"select", 1)
+	assert_eq(a.picked, "p1_1")
+	c.key_command(&"next", 0)
+	assert_eq(a.picked, "p1_0", "Tab wraps round")
+	c.key_command(&"previous", 0)
+	assert_eq(a.picked, "p1_1")
+	# Quick cast: the foe under the pointer is attacked at once.
+	var foe := _foe(a)
+	c.hover = _screen(a, foe)
+	c.key_command(&"attack", 0)
+	assert_eq(String(a.plan["p1_1"]["type"]), ArenaMatch.ATTACK)
+	assert_eq(String(a.plan["p1_1"]["target"]), foe)
+	# The maneuver: a dodge or brace goes on at once, a dash or charge aims.
+	var man := a.arena.maneuver("p1_1")
+	c.hover = null
+	c.key_command(&"maneuver", 0)
+	if man.is_empty():
+		pass
+	elif man["moves"]:
+		assert_eq(String(a.aiming.get("kind", "")), "maneuver")
+		a.aim_at("", a.arena._pos("p1_1") + Vector2(0, 10))
+		assert_eq(String(a.plan["p1_1"]["type"]), ArenaMatch.MOVE)
+		assert_true(a.plan["p1_1"]["maneuver"])
+	else:
+		assert_true(a.plan["p1_1"]["maneuver"], "ordered now")
+	# Ability 1 with the pointer on a foe: used, approached, or refused, as
+	# the API judges it.
+	a.cancel_command()
+	c.key_command(&"select", 0)
+	c.hover = _screen(a, foe)
+	var chk := a.arena.use_check("p1_0", {"id": "thunderhead", "target": foe, "approach": true})
+	c.key_command(&"ability", 0)
+	var o: Dictionary = a.plan["p1_0"]
+	if not chk["ok"]:
+		assert_false(o.has("ability"), "an aim it cannot reach is refused")
+		assert_string_contains(a._notes.text, "out of reach")
+	elif chk["status"] == OrderReach.APPROACH:
+		assert_eq(String(o["type"]), ArenaMatch.USE, "closes in first")
+	else:
+		assert_eq(String(o["ability"]["id"]), "thunderhead")
+
+
+func test_the_arena_keys_are_remappable_and_in_the_controls_help() -> void:
+	var g := DefaultKeys.arena_commands()
+	var want := {&"arena_ability_1": KEY_Q, &"arena_ability_2": KEY_W, &"arena_ability_3": KEY_E, &"arena_maneuver": KEY_D,
+		&"arena_attack": KEY_A, &"arena_hold": KEY_H, &"arena_next": KEY_TAB}
+	for name: StringName in want:
+		assert_eq(((g.keys[name] as Array)[0] as GUIDEInputKey).key, want[name], String(name))
+		assert_true((g.actions[name] as GUIDEAction).is_remappable)
+	var text := ""
+	for part: Array in ControlsHelp.help():
+		text += part[1]
+	assert_string_contains(text, "Q W E abilities")
+	assert_string_contains(text, "D maneuver")
+	assert_string_contains(text, "Right-drag")
+
+
+func test_the_intent_line_says_whether_the_ability_reaches() -> void:
+	var a := await _battle("format_1v1", ["cindermole"])
+	var foe := _foe(a)
+	a.plan["p1_0"] = {"type": ArenaMatch.USE, "ability": {"id": "flare_burst", "target": foe, "approach": true}}
+	a.refresh_intents()
+	var chk := a.arena.use_check("p1_0", a.plan["p1_0"]["ability"])
+	assert_string_contains(a.intent_line(a.intents["p1_0"]), "Flare Burst: " + String(chk["text"]))

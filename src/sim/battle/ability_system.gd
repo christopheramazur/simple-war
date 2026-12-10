@@ -11,4 +11,6 @@ func system_name() -> StringName:
 func run(ctx: SimContext) -> void:
 	var state := ctx as BattleState
 	if state.abilities.count() > 0:
+		# Pending casts coming in range (approach-then-cast, sw-l1su.100).
+		Abilities.tick_pending(state)
 		Abilities.tick(state)

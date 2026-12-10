@@ -27,6 +27,14 @@ const AI := 2
 ## or at it for a point ability; "" for one that needs no target); with "id"
 ## it names which of its abilities (sw-l1su.71), and a point ability may take
 ## "x", "y" (m) instead of a target.
+## USE (sw-l1su.100) is the ability order: "ability" names the use; out of
+## its range, the creature closes in first when it can this turn (use_check)
+## and the use waits as a pending cast that goes off once in range. Any use
+## may carry "approach": true (the planning UI always sets it): out of range,
+## it waits for the creature to come in range rather than being dropped.
+## Any order may carry "maneuver" (sw-l1su.98): true uses the creature's
+## archetype maneuver (dodge, dash, charge or brace: maneuver()) this turn,
+## false holds it back; without it the creature judges the moment itself.
 const AUTO := "auto"
 const ATTACK := "attack"
 const HOLD := "hold"
@@ -35,6 +43,9 @@ const FALL_BACK := "fall_back"
 const HIGH_GROUND := "high_ground"
 const GUARD := "guard"
 const MOVE := "move"
+const USE := "use"
+## An approaching creature stops this far inside its ability's range (m).
+const APPROACH_MARGIN_M := 1.5
 ## Forecast path samples, every this many ticks (sw-l1su.66).
 const SAMPLE_TICKS := 3
 ## The arena handler's shared energy pool, which abilities spend.
@@ -555,6 +566,19 @@ func _order(player: int, key: String, o: Dictionary) -> Dictionary:
 			var foe := _nearest_foe(player, key)
 			var to := _pos(foe) if not foe.is_empty() else Vector2(run.rules.width, run.rules.height) / 2.0
 			return _checked(player, {"squad": key, "type": "attack_move", "x": roundi(to.x), "y": roundi(to.y)})
+		USE:
+			# Close in when out of range (attack-moving at a foe, walking
+			# otherwise); in range, fight the foe it is aimed at, or hold.
+			var use: Dictionary = o.get("ability", {}) if o.get("ability") is Dictionary else {}
+			var chk := use_check(key, use)
+			var foe_aim := String(chk.get("aim", "")) in ["foe", "ground"]
+			if String(chk["status"]) == OrderReach.APPROACH:
+				var stand: Vector2 = chk["stand"]
+				return _checked(player, {"squad": key, "type": "attack_move" if foe_aim else "move", "x": roundi(stand.x), "y": roundi(stand.y)})
+			var on := String(chk.get("target", ""))
+			if foe_aim and not on.is_empty() and creature(on).get("on_field", false):
+				return _order(player, key, {"type": ATTACK, "target": on})
+			return _checked(player, {"squad": key, "type": HOLD})
 	var target := String(o.get("target", ""))
 	if kind == AUTO or not creature(target).get("on_field", false):
 		# Its own call: its preferred foe (sw-l1su.71), else the nearest.
@@ -659,6 +683,100 @@ func ability(key: String, id: String = "") -> Dictionary:
 	return {}
 
 
+## Whether creature `key` can make ability use `use` ({"id", "target" or
+## "x", "y" m}, as an order's "ability") where it is aimed (sw-l1su.100):
+## OrderReach on what its handler may know now (positions, range, its own
+## speed, pools and cooldowns; never the opponent's plan). Keys: "status"
+## (OrderReach: ready, approach, far, not_ready, unseen, no_target), "ok"
+## (it can be ordered), "text" (short, for labels: "in range", "closes 6 m
+## first", "out of reach (40 m)", or why not ready), "id", "name", "aim",
+## "target" (key or ""), "at" (where it lands, m, or null for self), "stand"
+## (where an approach stops, m), "dist_m", "range_m", "gap_m", "move_m",
+## "why".
+func use_check(key: String, use: Dictionary) -> Dictionary:
+	var out := {"status": OrderReach.NO_TARGET, "ok": false, "text": "no target", "id": String(use.get("id", "")), "name": "",
+		"aim": "", "target": "", "at": null, "stand": Vector2.ZERO, "dist_m": 0.0, "range_m": -1.0, "gap_m": 0.0, "move_m": 0.0, "why": ""}
+	if run == null or not run.sids.has(key) or not creature(key).get("on_field", false):
+		return out
+	var info := ability(key, String(use.get("id", "")))
+	if info.is_empty():
+		out["text"] = "no such ability"
+		return out
+	out["id"] = info["id"]
+	out["name"] = info["name"]
+	out["aim"] = info["aim"]
+	var player := int(creature(key)["player"])
+	var st := run.state
+	var row := st.squads.row_of(run.sids[key])
+	var ab := Abilities.index_of(st, String(info["id"]))
+	var me := _pos(key)
+	out["stand"] = me
+	var with := use.duplicate()
+	with["approach"] = true
+	var e := _ability_entry(player, key, info, String(use.get("target", "")), with)
+	var r: Dictionary
+	if not bool(info["ready"]):
+		r = OrderReach.check(st, row, ab)
+	elif e.is_empty():
+		r = {"status": OrderReach.NO_TARGET, "ok": false}
+	elif e.has("target"):
+		out["target"] = String(e["target"])
+		out["at"] = _pos(out["target"])
+		r = OrderReach.check(st, row, ab, st.squads.row_of(run.sids[out["target"]]))
+	elif e.has("x"):
+		out["at"] = Vector2(float(e["x"]), float(e["y"]))
+		var c := creature(String(use.get("target", "")))
+		if c.get("on_field", false):
+			out["target"] = String(c["key"])
+		r = OrderReach.check(st, row, ab, -1, Vector2i(int(e["x"]) * Fixed.ONE, int(e["y"]) * Fixed.ONE))
+	else:
+		r = OrderReach.check(st, row, ab)
+	for k: String in r:
+		out[k] = r[k]
+	if out["status"] == OrderReach.APPROACH and out["at"] is Vector2:
+		var at: Vector2 = out["at"]
+		var keep := maxf(float(out["range_m"]) - APPROACH_MARGIN_M, 0.5)
+		out["stand"] = at + (me - at).normalized() * keep if me.distance_to(at) > keep else me
+	match String(out["status"]):
+		OrderReach.READY:
+			out["text"] = "in range" if out["at"] != null and out["target"] != key else "ready"
+		OrderReach.APPROACH:
+			out["text"] = "closes %d m first" % ceili(float(out["gap_m"]))
+		OrderReach.FAR:
+			out["text"] = "out of reach (%d m, moves %d)" % [roundi(float(out["dist_m"])), roundi(float(out["move_m"]))]
+		OrderReach.NOT_READY:
+			out["text"] = String(info["why"])
+		OrderReach.UNSEEN:
+			out["text"] = "target not seen"
+	return out
+
+
+## The creature's archetype maneuver (sw-l1su.98; dodge, dash, charge or
+## brace) as abilities() shows an ability, plus "maneuver": true and
+## "moves" (it speeds the creature: dash and charge); {} when it has none.
+func maneuver(key: String) -> Dictionary:
+	if run == null or not run.sids.has(key):
+		return {}
+	var st := run.state
+	var row := st.squads.row_of(run.sids[key])
+	if row < 0:
+		return {}
+	var t := loader().templates
+	var arch := ArenaCreatures.archetype_of(t, {"archetype": run.rules.creature_of.get(st.squads.tmpl[row], {}).get("archetype", "")})
+	var id := String(arch.get("maneuver", ""))
+	var ab := Abilities.index_of(st, id) if not id.is_empty() else -1
+	var aid := Abilities.find(st, run.sids[key], ab) if ab >= 0 else -1
+	if aid < 0:
+		return {}
+	var info := _ability_info(row, aid)
+	info["maneuver"] = true
+	var moves := false
+	for e: Dictionary in t.values_of(String(t.values_of(id)["bundle"])).get("effects", []):
+		moves = moves or String(e.get("stat", "")).begins_with("movement.")
+	info["moves"] = moves
+	return info
+
+
 func _ability_info(row: int, aid: int) -> Dictionary:
 	var r := run.rules
 	var st := run.state
@@ -738,6 +856,11 @@ func reading(key: String, want: Dictionary) -> Dictionary:
 	var p := HUMAN if key.begins_with("p1_") else AI
 	var rd := ArenaJudgement.judge(self, p, key, want)
 	notes = kept
+	# Whether the ability it is told to use can go where it is aimed
+	# (sw-l1su.100): use_check, for the intent line.
+	var use: Variant = want.get("ability")
+	if use is Dictionary and (use as Dictionary).has("id"):
+		rd["ability_check"] = use_check(key, use)
 	return rd
 
 
@@ -798,6 +921,7 @@ func _ability_entry(player: int, key: String, info: Dictionary, target: String, 
 	var targeting := String((loader().templates.values_of(id).get("activation", {}) as Dictionary).get("targeting", "self"))
 	if targeting == "self":
 		return {"id": id}
+	var approach: bool = use.get("approach", false) == true
 	var me := _pos(key)
 	var tags: PackedStringArray = info.get("tags", PackedStringArray())
 	var w := float(run.rules.width)
@@ -817,13 +941,17 @@ func _ability_entry(player: int, key: String, info: Dictionary, target: String, 
 		if target.is_empty():
 			return {}
 		if targeting == "squad":
-			return {"id": id, "target": target}
+			return {"id": id, "target": target, "approach": true} if approach else {"id": id, "target": target}
 		at = _pos(target)
 		if info["aim"] == "ground" and float(info["radius"]) <= 0.0 and _places_line(id):
 			at = me.lerp(at, 0.5)
 	elif targeting == "squad":
 		return {}
 	var reach := float(info["range"])
+	if approach and reach >= 0.0 and me.distance_to(at) > reach:
+		# Approach-then-cast (sw-l1su.100): aimed where asked, it waits to
+		# come in range.
+		return {"id": id, "x": clampi(roundi(at.x), 0, int(w)), "y": clampi(roundi(at.y), 0, int(h)), "approach": true}
 	if reach >= 0.0 and me.distance_to(at) > reach - 1.0:
 		if info["aim"] == "foe" and me.distance_to(at) > reach + float(info["radius"]):
 			return {}

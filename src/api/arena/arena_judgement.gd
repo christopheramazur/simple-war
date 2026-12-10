@@ -82,6 +82,9 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 	var r := run.rules
 	var row := sq.row_of(run.sids[key])
 	var kind := String(want.get("type", ArenaMatch.AUTO))
+	# The handler's call on its maneuver (sw-l1su.98): true now, false never,
+	# null its own judgement.
+	var told: Variant = want.get("maneuver") if want.get("maneuver") is bool else null
 	var rd := {"key": key, "order": kind, "entry": {}, "obey": "obeys", "act": kind, "target": "",
 		"danger": 0, "nerve": 0, "optimal": {}, "judged": {}, "error_pct": 0, "error_cap_pct": 0,
 		"precision_pm": 1000, "picked_rank": 0, "candidates": 0, "maneuver": "", "evolution": "",
@@ -225,7 +228,15 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 	# ---- Maneuver (Stamina) and evolution (Legend).
 	if not entry.is_empty():
 		var man := String(arch.get("maneuver", ""))
-		if maneuver_due[1] and _usable(st, run.sids[key], man):
+		if told != null and not man.is_empty():
+			if not told:
+				why.append("Holds back its %s: ordered." % _ability_name(t, man))
+			elif _usable(st, run.sids[key], man) and _add_ability(m, player, entry, man):
+				rd["maneuver"] = man
+				why.append("Uses %s now: ordered." % _ability_name(t, man))
+			else:
+				why.append("Cannot use %s now." % _ability_name(t, man))
+		elif maneuver_due[1] and _usable(st, run.sids[key], man):
 			if _add_ability(m, player, entry, man):
 				rd["maneuver"] = man
 				why.append("Uses %s now." % _ability_name(t, man))
@@ -340,6 +351,10 @@ static func _destination(m: ArenaMatch, player: int, key: String, kind: String, 
 		ArenaMatch.GUARD:
 			var ward := String(want.get("target", ""))
 			return m._pos(ward) if m.creature(ward).get("on_field", false) else me
+		ArenaMatch.USE:
+			# Where it closes in to (its stand point), else where it is.
+			var use: Dictionary = want.get("ability", {}) if want.get("ability") is Dictionary else {}
+			return m.use_check(key, use)["stand"]
 	var target := String(want.get("target", ""))
 	var at := me
 	if kind == ArenaMatch.ATTACK and m.creature(target).get("on_field", false):

@@ -11,6 +11,9 @@ extends RefCounted
 ##    it stands anywhere inside it, sw-l1su.59),
 ##    "facing": binary angle,
 ##    "abilities": [{"id": ability, "on": bool} | {"id": ability, "target": squad_id}]}
+## An ability use may carry "approach": true: out of range now, it waits as
+## the squad's pending cast and goes off the first tick it is in range
+## (BattleState.pending_casts, sw-l1su.100).
 ## "facing" (optional; hold, move and attack-move): the way the squad faces
 ## once it stands. A hold with a facing turns the squad where it stands. An
 ## order without one clears the last.
@@ -316,10 +319,16 @@ static func _apply_one(state: BattleState, o: Dictionary) -> void:
 	var cl: PackedInt64Array = sq.take_column(&"cluster")
 	cl[row] = -1
 	sq.put_column(&"cluster", cl)
+	# A new order replaces any cast still waiting to come in range.
+	state.pending_casts.erase(sid)
 	for a: Dictionary in o.get("abilities", []):
 		# Re-checked: an earlier entry may have spent the cost or charge.
 		if Abilities.validate_use(state, row, a).is_empty():
-			Abilities.apply_use(state, row, a)
+			if a.get("approach", false) and Abilities.out_of_range(state, row, a):
+				# Approach-then-cast (sw-l1su.100): it goes off once in range.
+				Abilities.set_pending(state, row, a)
+			else:
+				Abilities.apply_use(state, row, a)
 
 
 static func set_order(state: BattleState, row: int, t: int, tx: int, ty: int, target: int, run: int) -> void:

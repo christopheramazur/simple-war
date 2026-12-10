@@ -65,6 +65,13 @@ var pool_store: Dictionary = {}
 ## hashed and saved only when non-empty, so battles without them hash as
 ## before.
 var order_keep: Dictionary = {}
+## Pending casts (approach-then-cast, sw-l1su.100): squad id ->
+## PackedInt64Array [ability index, target squad id (-1 none), x, y (fixed)]
+## for an ordered ability use flagged "approach" that was out of range when
+## given; Abilities.tick_pending fires it the first tick it is in range.
+## BattleOrders and Abilities own every write; hashed and saved only when
+## non-empty, so battles without them hash as before.
+var pending_casts: Dictionary = {}
 ## Simulated projectiles (ProjectileSystem, sw-l1su.65; ruleset
 ## fire.resolution "projectile"): the shots in flight, SHOTS_STRIDE ints
 ## each (see ProjectileSystem); each unit's next point in its spread pattern
@@ -332,6 +339,8 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		snap["battle"]["pool_store"] = pool_store.duplicate(true)
 	if not order_keep.is_empty():
 		snap["battle"]["order_keep"] = order_keep.duplicate(true)
+	if not pending_casts.is_empty():
+		snap["battle"]["pending_casts"] = pending_casts.duplicate(true)
 	if not deploy_arc.is_empty():
 		snap["battle"]["deploy_arc"] = deploy_arc.duplicate()
 	if not shots.is_empty() or not aim_n.is_empty() or not prev_pos.is_empty():
@@ -360,6 +369,7 @@ func _restore_extra(snap: Dictionary) -> void:
 	reveals = (b.get("reveals", []) as Array).duplicate(true)
 	pool_store = (b.get("pool_store", {}) as Dictionary).duplicate(true)
 	order_keep = (b.get("order_keep", {}) as Dictionary).duplicate(true)
+	pending_casts = (b.get("pending_casts", {}) as Dictionary).duplicate(true)
 	deploy_arc = (b.get("deploy_arc", {}) as Dictionary).duplicate()
 	var pj: Dictionary = b.get("projectiles", {})
 	shots = (pj.get("shots", PackedInt64Array()) as PackedInt64Array).duplicate()
@@ -424,6 +434,11 @@ func state_hash() -> PackedByteArray:
 		okeys.sort()
 		for k: int in okeys:
 			text += "OK%d=%d,%d;" % [k, order_keep[k][0], order_keep[k][1]]
+	if not pending_casts.is_empty():
+		var ckeys: Array = pending_casts.keys()
+		ckeys.sort()
+		for k: int in ckeys:
+			text += "PC%d=%s;" % [k, ",".join(Array(pending_casts[k]).map(func(x: int) -> String: return str(x)))]
 	if not deploy_arc.is_empty():
 		var dkeys: Array = deploy_arc.keys()
 		dkeys.sort()

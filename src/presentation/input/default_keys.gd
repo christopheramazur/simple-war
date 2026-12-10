@@ -47,6 +47,33 @@ static func card_keys(g: GuideKeys) -> GuideKeys:
 	return g
 
 
+## Creature Arena commands (sw-l1su.101, docs/design/arena/12): for the
+## selected creature (the first on the field when none is), each acting at
+## once on what is under the pointer when that is a valid target (quick
+## cast), else arming the next click. Q W E are the abilities in the order its
+## command ring shows them, D its archetype maneuver; 1-3 and Tab select.
+static func arena_commands() -> GuideKeys:
+	var g := GuideKeys.new("Creature Arena")
+	g.bind(&"arena_ability_1", "Ability 1", [GuideKeys.key(KEY_Q), GuideKeys.pad(JOY_BUTTON_X)])
+	g.bind(&"arena_ability_2", "Ability 2", [GuideKeys.key(KEY_W), GuideKeys.pad(JOY_BUTTON_Y)])
+	g.bind(&"arena_ability_3", "Ability 3", [GuideKeys.key(KEY_E), GuideKeys.pad(JOY_BUTTON_B)])
+	g.bind(&"arena_maneuver", "Maneuver (dodge, dash, charge or brace)", [GuideKeys.key(KEY_D), GuideKeys.pad(JOY_BUTTON_RIGHT_SHOULDER)])
+	g.bind(&"arena_attack", "Attack (the foe under the pointer, or click one)", [GuideKeys.key(KEY_A), GuideKeys.stick(JOY_AXIS_TRIGGER_RIGHT, true)])
+	g.bind(&"arena_move", "Move (to the pointer, or click)", [GuideKeys.key(KEY_M)])
+	g.bind(&"arena_guard", "Guard (the ally under the pointer, or click one)", [GuideKeys.key(KEY_G)])
+	g.bind(&"arena_hold", "Hold", [GuideKeys.key(KEY_H), GuideKeys.pad(JOY_BUTTON_DPAD_UP)])
+	g.bind(&"arena_free", "Fight freely", [GuideKeys.key(KEY_F), GuideKeys.pad(JOY_BUTTON_LEFT_STICK)])
+	g.bind(&"arena_fall_back", "Fall back", [GuideKeys.key(KEY_B), GuideKeys.pad(JOY_BUTTON_DPAD_DOWN)])
+	g.bind(&"arena_advance", "Advance", [GuideKeys.key(KEY_V)])
+	g.bind(&"arena_high_ground", "Take the high ground", [GuideKeys.key(KEY_T)])
+	g.bind(&"arena_ring", "Open the selected creature's command ring", [GuideKeys.key(KEY_R), GuideKeys.pad(JOY_BUTTON_A)])
+	g.bind(&"arena_next", "Select the next creature", [GuideKeys.key(KEY_TAB), GuideKeys.pad(JOY_BUTTON_DPAD_RIGHT)])
+	g.bind(&"arena_previous", "Select the previous creature", [GuideKeys.key(KEY_TAB, false, true), GuideKeys.pad(JOY_BUTTON_DPAD_LEFT)])
+	for n in 3:
+		g.bind(StringName("arena_select_%d" % (n + 1)), "Select creature %d" % (n + 1), [GuideKeys.key([KEY_1, KEY_2, KEY_3][n])])
+	return g
+
+
 static func replay() -> GuideKeys:
 	return _transport(GuideKeys.new("Replay viewer"))
 

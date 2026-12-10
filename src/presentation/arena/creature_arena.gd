@@ -109,6 +109,10 @@ var _hold_timer: Timer
 var _right_down: bool = false
 var _right_at: Vector2 = Vector2.ZERO
 var _left_at: Vector2 = Vector2.ZERO
+## The command rings, keys and right-drag (ArenaControls); the own creature
+## a right press started on ("" none: the press was elsewhere).
+var controls: ArenaControls
+var _right_from: String = ""
 
 
 func _ready() -> void:
@@ -133,6 +137,11 @@ func _ready() -> void:
 	_radial.name = "Radial"
 	add_child(_radial)
 	_radial.chosen.connect(_on_radial_chosen)
+	# Rings, keys and the right-drag (sw-l1su.97 to .102).
+	controls = ArenaControls.new()
+	controls.name = "Controls"
+	controls.screen = self
+	add_child(controls)
 	show_recruit()
 	if not roster.is_empty():
 		select(roster[0])
@@ -1001,8 +1010,13 @@ func _command_input(event: InputEvent) -> void:
 		return
 	var mm := event as InputEventMouseMotion
 	if mm != null:
+		controls.hover = mm.position
 		if _radial.is_open():
 			_radial.hover_at(mm.position)
+		elif _right_down and not _right_from.is_empty():
+			# A right-drag from an own creature (sw-l1su.102): a pause on
+			# the target opens its ring; the release otherwise orders.
+			_hold_timer.start()
 		elif _right_down and mm.position.distance_to(_right_at) > 10.0:
 			_hold_timer.stop()
 			_on_hold()
@@ -1023,12 +1037,18 @@ func _command_input(event: InputEvent) -> void:
 			else:
 				_right_down = true
 				_right_at = mb.position
+				var on := creature_at(mb.position)
+				_right_from = on if _is_mine(on) else ""
 				_hold_timer.start()
 		elif _right_down:
 			_right_down = false
 			_hold_timer.stop()
+			var from := _right_from
+			_right_from = ""
 			if _radial.is_open() and _radial.mode == "hold":
 				_radial.release_at(mb.position)
+			elif not from.is_empty() and mb.position.distance_to(_right_at) > 10.0:
+				drag_release(from, mb.position)
 			else:
 				right_click(mb.position)
 		_view.accept_event()
@@ -1127,6 +1147,10 @@ func intent_line(rd: Dictionary) -> String:
 		var id := String(rd.get(k, ""))
 		if not id.is_empty():
 			line += ", %s%s" % ["evolves: " if k == "evolution" else "", String(templates.values_of(id).get("name", id)) if templates.has(id) else id]
+	# Whether its ordered ability reaches (sw-l1su.100, ArenaMatch.use_check).
+	var chk: Dictionary = rd.get("ability_check", {})
+	if not chk.is_empty():
+		line += "; %s: %s" % [String(chk["name"]), String(chk["text"])]
 	return line[0].to_upper() + line.substr(1)
 
 
@@ -1335,7 +1359,12 @@ func _order_pick(c: Dictionary, foes: Array, field: Array) -> OptionButton:
 	pick.add_item("%s: hold" % who)
 	opts.append({"type": ArenaMatch.HOLD})
 	var now: Dictionary = plan.get(c["key"], {"type": ArenaMatch.AUTO}).duplicate()
+	if String(now.get("type", "")) == ArenaMatch.USE:
+		# An ability order (sw-l1su.100): shown so the picker keeps it.
+		pick.add_item("%s: %s" % [who, _order_words(now, String(c["key"]))])
+		opts.append({"type": ArenaMatch.USE})
 	now.erase("ability")
+	now.erase("maneuver")
 	if String(now.get("type", "")) == ArenaMatch.MOVE:
 		# Given on the battlefield (sw-l1su.87): shown so the picker keeps it.
 		pick.add_item("%s: move to %d, %d m" % [who, int(now["x"]), int(now["y"])])
@@ -1347,8 +1376,9 @@ func _order_pick(c: Dictionary, foes: Array, field: Array) -> OptionButton:
 	pick.item_selected.connect(func(i: int) -> void:
 		var next: Dictionary = opts[i].duplicate()
 		var was: Dictionary = plan.get(key, {})
-		if was.has("ability"):
-			next["ability"] = was["ability"]
+		for k: String in ["ability", "maneuver"]:
+			if was.has(k):
+				next[k] = was[k]
 		plan[key] = next
 		refresh_intents()
 		# The ability picker's choices follow the order (its own call only
@@ -1447,6 +1477,10 @@ func fight_turn() -> bool:
 			plan.erase(k)
 		else:
 			(plan[k] as Dictionary).erase("ability")
+			(plan[k] as Dictionary).erase("maneuver")
+			if String((plan[k] as Dictionary).get("type", "")) == ArenaMatch.USE:
+				# The ability order was for that turn: it fights freely next.
+				plan[k] = {"type": ArenaMatch.AUTO}
 	_rec = arena.run.playback()
 	play_pos = float(arena.turn_start_frame(arena.turn))
 	playing = true
@@ -1581,82 +1615,16 @@ func pick(key: String) -> void:
 	picked = key
 	aiming = {}
 	if not key.is_empty():
-		_notes.text = ("%s selected. Right-click a foe to attack it, an ally to guard it or the ground to move there; "
-			+ "hold right-click (or click it again) for every order and ability.") % _name(arena.creature(key)["creature"])
+		_notes.text = ("%s selected. Right-click a foe to attack it or the ground to move there (or right-drag from any creature); "
+			+ "right-click it, or hold right-click, for its ring. Q W E abilities, D maneuver.") % _name(arena.creature(key)["creature"])
 	_show_command()
 
 
 ## What creature `key` may be told about `target` (a creature key; itself
-## for its own menu) or about battlefield point `point` (target ""):
-## [{"text", "glyph", "tip", "enabled", "act"}] for ArenaRadial. An act is
-## {"order": {...}}, {"ability": {...}}, {"everyone": {...}} or {"aim":
-## {"kind", "id", "aim", "point"}} (still needs a target: see aim_at).
+## for its own ring) or about battlefield point `point` (target ""): the
+## fixed 8-slot ring of ArenaControls.ring (sw-l1su.102).
 func radial_options(key: String, target: String, point: Variant = null) -> Array:
-	var out := []
-	var abilities := arena.abilities(key)
-	if target.is_empty():
-		if point == null:
-			return out
-		var at: Vector2 = point
-		out.append({"text": "Move here", "glyph": "➜", "tip": "Walk to this point and stand there",
-			"act": {"order": {"type": ArenaMatch.MOVE, "x": roundi(at.x), "y": roundi(at.y)}}})
-		for info: Dictionary in abilities:
-			if bool(info.get("point", false)) and String(info["aim"]) != "self":
-				out.append(_ability_item(info, "%s here" % info["name"], {"id": info["id"], "x": roundi(at.x), "y": roundi(at.y)}))
-		return out
-	var who := _name(arena.creature(target)["creature"])
-	if target == key:
-		out.append({"text": "Fight freely", "glyph": "✦", "tip": "Its own judgement: it picks its foe and uses its abilities when it sees a use",
-			"act": {"order": {"type": ArenaMatch.AUTO}}})
-		out.append({"text": "Attack…", "glyph": "⚔", "tip": "Then click the foe to attack", "act": {"aim": {"kind": "attack"}}})
-		var allies := 0
-		for c: Dictionary in arena.lineup(ArenaMatch.HUMAN):
-			if c["on_field"] and c["key"] != key:
-				allies += 1
-		if allies > 0:
-			out.append({"text": "Guard…", "glyph": "⛨", "tip": "Then click the ally to stand by", "act": {"aim": {"kind": "guard"}}})
-		out.append({"text": "Move…", "glyph": "➜", "tip": "Then click where to go", "act": {"aim": {"kind": "move"}}})
-		for o: Array in [[ArenaMatch.ADVANCE, "Advance", "▲", "Attack-move on the nearest foe"],
-				[ArenaMatch.FALL_BACK, "Fall back", "▼", "Retreat from the nearest foe it sees"],
-				[ArenaMatch.HIGH_GROUND, "High ground", "⛰", "Climb to the nearest highest ground"],
-				[ArenaMatch.HOLD, "Hold", "■", "Stand where it is and fight what comes in reach"]]:
-			out.append({"text": o[1], "glyph": o[2], "tip": o[3], "act": {"order": {"type": o[0]}}})
-		for info: Dictionary in abilities:
-			if String(info["aim"]) == "self":
-				out.append(_ability_item(info, String(info["name"]), {"id": info["id"], "target": ""}))
-			else:
-				var item := _ability_item(info, "%s…" % info["name"], {})
-				item["act"] = {"aim": {"kind": "ability", "id": info["id"], "aim": info["aim"], "point": info.get("point", false)}}
-				out.append(item)
-		if not abilities.is_empty():
-			out.append({"text": "No abilities", "glyph": "∅", "tip": "Keep its pools: it uses no ability this turn",
-				"act": {"ability": {"none": true}}})
-		return out
-	if not _is_mine(target):
-		out.append({"text": "Attack %s" % who, "glyph": "⚔", "tip": "Go for %s and fight it" % who,
-			"act": {"order": {"type": ArenaMatch.ATTACK, "target": target}}})
-		for info: Dictionary in abilities:
-			if String(info["aim"]) == "foe":
-				out.append(_ability_item(info, "%s → %s" % [info["name"], who], {"id": info["id"], "target": target}))
-		out.append({"text": "Everyone: focus %s" % who, "glyph": "⌖", "tip": "Every creature on the field attacks %s" % who,
-			"act": {"everyone": {"type": ArenaMatch.ATTACK, "target": target}}})
-		return out
-	out.append({"text": "Guard %s" % who, "glyph": "⛨", "tip": "Stand by %s and fight what comes" % who,
-		"act": {"order": {"type": ArenaMatch.GUARD, "target": target}}})
-	for info: Dictionary in abilities:
-		if String(info["aim"]) == "ally":
-			out.append(_ability_item(info, "%s → %s" % [info["name"], who], {"id": info["id"], "target": target}))
-	return out
-
-
-## A radial item for ability `info` with ability order `use`: its cost in
-## the label, its text as the tip, disabled (with why) when not ready.
-func _ability_item(info: Dictionary, text: String, use: Dictionary) -> Dictionary:
-	var ready := bool(info["ready"])
-	var cost := String(info["cost_short"])
-	return {"text": "%s (%s)" % [text, cost] if not cost.is_empty() else text, "glyph": "✺",
-		"tip": String(info["text"]) if ready else "Not now: %s" % String(info["why"]),
-		"enabled": ready, "act": {"ability": use}}
+	return controls.ring(key, target, point)
 
 
 ## Opens the radial for creature `key` about `target` or `point` at
@@ -1700,10 +1668,19 @@ func command(key: String, act: Dictionary) -> void:
 	var now: Dictionary = (plan.get(key, {"type": ArenaMatch.AUTO}) as Dictionary).duplicate()
 	if act.has("order"):
 		var next: Dictionary = (act["order"] as Dictionary).duplicate()
-		if now.has("ability"):
-			next["ability"] = now["ability"]
+		for k: String in ["ability", "maneuver"]:
+			if now.has(k) and not next.has(k):
+				next[k] = now[k]
 		plan[key] = next
-		_notes.text = "%s: %s" % [who, _order_words(next)]
+		_notes.text = "%s: %s" % [who, _order_words(next, key)]
+	if act.has("maneuver"):
+		# Its archetype maneuver this turn (sw-l1su.98): true now, false never.
+		now = (plan.get(key, now) as Dictionary).duplicate()
+		now["maneuver"] = bool(act["maneuver"])
+		plan[key] = now
+		var man := arena.maneuver(key)
+		_notes.text = "%s: %s%s" % [who, _order_words(now, key) + ", " if act.has("order") else "",
+			("%s now" if act["maneuver"] else "no %s") % String(man.get("name", "maneuver")).to_lower()]
 	if act.has("ability"):
 		now = (plan.get(key, now) as Dictionary).duplicate()
 		now["ability"] = (act["ability"] as Dictionary).duplicate()
@@ -1715,7 +1692,7 @@ func command(key: String, act: Dictionary) -> void:
 	refresh_intents()
 
 
-func _order_words(o: Dictionary) -> String:
+func _order_words(o: Dictionary, key: String = "") -> String:
 	var t := String(o.get("type", ArenaMatch.AUTO))
 	match t:
 		ArenaMatch.ATTACK:
@@ -1724,6 +1701,9 @@ func _order_words(o: Dictionary) -> String:
 			return "guard %s" % _name(arena.creature(String(o["target"]))["creature"])
 		ArenaMatch.MOVE:
 			return "move to %d, %d m" % [int(o["x"]), int(o["y"])]
+		ArenaMatch.USE:
+			var chk := arena.use_check(who_key() if key.is_empty() else key, o.get("ability", {}))
+			return "use %s (%s)" % [String(chk.get("name", "its ability")), String(chk.get("text", ""))]
 	return {ArenaMatch.AUTO: "fight freely", ArenaMatch.ADVANCE: "advance", ArenaMatch.FALL_BACK: "fall back",
 		ArenaMatch.HIGH_GROUND: "take the high ground", ArenaMatch.HOLD: "hold"}.get(t, t)
 
@@ -1737,6 +1717,8 @@ func _aim_prompt(who: String) -> String:
 			what = "Click the ally %s should guard" % who
 		"move":
 			what = "Click where %s should go" % who
+		"maneuver":
+			what = "Click the ground, a foe or an ally: %s %s there" % [who, String(arena.maneuver(who_key()).get("name", "maneuver")).to_lower()]
 		"ability":
 			var name := String(arena.ability(who_key(), String(aiming["id"])).get("name", "the ability"))
 			match String(aiming.get("aim", "foe")):
@@ -1774,22 +1756,24 @@ func aim_at(hit: String, m: Vector2) -> bool:
 			act = {"order": {"type": ArenaMatch.GUARD, "target": hit}}
 		"move":
 			act = {"order": {"type": ArenaMatch.MOVE, "x": x, "y": y}}
+		"maneuver":
+			# A dash or charge into a move, an attack or a guard (sw-l1su.98).
+			if hit == key:
+				return false
+			act = ArenaControls.maneuver_act(_is_mine(hit), hit, m)
 		"ability":
-			var id := String(aiming["id"])
-			match String(aiming.get("aim", "foe")):
-				"ally":
-					if hit.is_empty() or not _is_mine(hit):
-						return false
-					act = {"ability": {"id": id, "target": hit}}
-				"ground":
-					act = {"ability": {"id": id, "x": x, "y": y}}
-				_:
-					if not hit.is_empty() and not _is_mine(hit):
-						act = {"ability": {"id": id, "target": hit}}
-					elif hit.is_empty() and aiming.get("point", false):
-						act = {"ability": {"id": id, "x": x, "y": y}}
-					else:
-						return false
+			# Aimed where it may not reach yet: it closes in first when it can
+			# this turn, and an aim it clearly cannot reach is refused
+			# (ArenaMatch.use_check, sw-l1su.100).
+			var use := controls.aimed_use(key, String(aiming["id"]), hit, m)
+			if use.is_empty():
+				return false
+			act = controls.ability_act(key, use)
+			if act.has("refused"):
+				_notes.text = "%s: %s. %s" % [String(arena.ability(key, String(aiming["id"])).get("name", "ability")), act["refused"],
+					_aim_prompt(_name(arena.creature(key)["creature"]))]
+				return false
+			act.erase("check")
 	aiming = {}
 	command(key, act)
 	return true
@@ -1833,30 +1817,53 @@ func left_click(screen: Vector2) -> void:
 		pick("")
 
 
-## A quick right click at `screen`: with a creature selected, attack the
-## foe, guard the ally, hold (on itself) or move to the ground clicked;
-## with none, selects an own creature under it.
+## A quick right click at `screen` (sw-l1su.97): with a creature selected,
+## attack the foe or move to the ground clicked. A right click on an own
+## creature never orders: on the selected one it opens its ring, on another
+## it selects that one.
 func right_click(screen: Vector2) -> void:
 	var hit := creature_at(screen)
-	if picked.is_empty():
-		if _is_mine(hit):
+	if _is_mine(hit):
+		if hit == picked:
+			open_radial(hit, hit, null, screen, "click")
+		else:
 			pick(hit)
+		return
+	if picked.is_empty():
 		return
 	var m := _view.to_battle(screen)
 	if hit.is_empty():
 		command(picked, {"order": {"type": ArenaMatch.MOVE, "x": roundi(m.x), "y": roundi(m.y)}})
-	elif hit == picked:
-		command(picked, {"order": {"type": ArenaMatch.HOLD}})
-	elif _is_mine(hit):
-		command(picked, {"order": {"type": ArenaMatch.GUARD, "target": hit}})
 	else:
 		command(picked, {"order": {"type": ArenaMatch.ATTACK, "target": hit}})
 
 
+## A right-drag from own creature `from` released at `screen` (sw-l1su.102):
+## attack the foe, guard the ally or move to the ground there (ArenaControls
+## .drag_act); released back on itself, its ring opens.
+func drag_release(from: String, screen: Vector2) -> void:
+	var hit := creature_at(screen)
+	var act := controls.drag_act(from, hit, _view.to_battle(screen))
+	if act.is_empty():
+		open_radial(from, from, null, screen, "click")
+		return
+	if picked != from:
+		pick(from)
+	command(from, act)
+
+
 ## The right button held past HOLD_S (or dragged): the radial for what is
-## under the press, picked on release.
+## under the press, picked on release. On a right-drag from an own creature
+## the pause opens the ring of what is under the pointer now, for it.
 func _on_hold() -> void:
 	if not _right_down or _radial.is_open() or not can_command():
+		return
+	if not _right_from.is_empty() and controls.hover is Vector2:
+		var at: Vector2 = controls.hover
+		var over := creature_at(at)
+		if picked != _right_from:
+			pick(_right_from)
+		open_radial(_right_from, over, _view.to_battle(at) if over.is_empty() else null, at, "hold")
 		return
 	var hit := creature_at(_right_at)
 	var who := picked
@@ -1892,7 +1899,8 @@ func _show_command() -> void:
 						continue
 					var mine := p == ArenaMatch.HUMAN
 					var ok: bool = (kind == "attack" and not mine) or (kind == "guard" and mine and c["key"] != picked) \
-						or (kind == "ability" and ((aim == "foe" and not mine) or (aim == "ally" and mine)))
+						or (kind == "ability" and ((aim == "foe" and not mine) or (aim == "ally" and mine))) \
+						or (kind == "maneuver" and c["key"] != picked)
 					if ok:
 						targets.append(arena._pos(String(c["key"])))
 			cmd["aim"] = String(aiming.get("kind", ""))

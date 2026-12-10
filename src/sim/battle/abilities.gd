@@ -107,10 +107,25 @@ static func can_use(state: BattleState, aid: int) -> String:
 ## Validates one entry of an order's "abilities" list for squad row `srow`:
 ## {"id": ability, "on": bool} for toggles, {"id": ability, "target": squad}
 ## for others ("target" only when the ability targets a squad; "x", "y" in
-## fixed point when it targets a point).
+## fixed point when it targets a point). "approach": true (sw-l1su.100)
+## accepts a target or point out of range: BattleOrders then keeps the use
+## as a pending cast that fires once the squad is in range (tick_pending).
 static func validate_use(state: BattleState, srow: int, a: Variant) -> String:
 	if typeof(a) != TYPE_DICTIONARY or typeof((a as Dictionary).get("id")) != TYPE_STRING:
 		return "ability entry needs an id"
+	if (a as Dictionary).has("approach") and typeof(a["approach"]) != TYPE_BOOL:
+		return "approach must be true or false"
+	var err := _validate_use(state, srow, a)
+	if err == OUT_OF_RANGE and (a as Dictionary).get("approach", false):
+		return ""
+	return err
+
+
+## validate_use's error for an out-of-range target or point.
+const OUT_OF_RANGE := "target out of range"
+
+
+static func _validate_use(state: BattleState, srow: int, a: Dictionary) -> String:
 	var r := state.rules
 	var sq := state.squads
 	var ab := index_of(state, a["id"])
@@ -141,7 +156,7 @@ static func validate_use(state: BattleState, srow: int, a: Variant) -> String:
 				return "target not visible"
 			var reach := Stats.squad(state, srow, RANGE_STAT, r.ab_range[ab]) if r.ab_range[ab] >= 0 else -1
 			if reach >= 0 and Fixed.distance(sq.cx[srow], sq.cy[srow], sq.cx[trow], sq.cy[trow]) > reach:
-				return "target out of range"
+				return OUT_OF_RANGE
 		"point":
 			var px: Variant = a.get("x")
 			var py: Variant = a.get("y")
@@ -151,8 +166,52 @@ static func validate_use(state: BattleState, srow: int, a: Variant) -> String:
 				return "target point off the map"
 			var preach := Stats.squad(state, srow, RANGE_STAT, r.ab_range[ab]) if r.ab_range[ab] >= 0 else -1
 			if preach >= 0 and Fixed.distance(sq.cx[srow], sq.cy[srow], px, py) > preach:
-				return "target out of range"
+				return OUT_OF_RANGE
 	return ""
+
+
+## Whether use `a` (validated) is out of range now, so an "approach" use
+## waits as a pending cast instead of going off.
+static func out_of_range(state: BattleState, srow: int, a: Dictionary) -> bool:
+	return _validate_use(state, srow, a) == OUT_OF_RANGE
+
+
+## Keeps use `a` (an "approach" use out of range) as squad row `srow`'s
+## pending cast, replacing any earlier one.
+static func set_pending(state: BattleState, srow: int, a: Dictionary) -> void:
+	state.pending_casts[state.squads.id_at(srow)] = PackedInt64Array([index_of(state, a["id"]),
+		int(a.get("target", -1)), int(a.get("x", 0)), int(a.get("y", 0))])
+
+
+## Per tick, before readying (AbilitySystem; sw-l1su.100): each pending cast
+## goes off the first tick its squad is in range (paying then), waits while
+## it is still out of range, and is dropped once it could not go (its squad
+## or target gone, not enough to pay, no charges, cooling down). Squads in
+## id order, so the result is deterministic.
+static func tick_pending(state: BattleState) -> void:
+	if state.pending_casts.is_empty():
+		return
+	var ids: Array = state.pending_casts.keys()
+	ids.sort()
+	for sid: int in ids:
+		var p: PackedInt64Array = state.pending_casts[sid]
+		var srow := state.squads.row_of(sid)
+		if srow < 0 or not state.squads.is_active(srow) or p[0] < 0:
+			state.pending_casts.erase(sid)
+			continue
+		var a := {"id": String(state.rules.ab_ids[p[0]])}
+		match BattleRules.TARGETING[state.rules.ab_targeting[p[0]]]:
+			"squad":
+				a["target"] = p[1]
+			"point":
+				a["x"] = p[2]
+				a["y"] = p[3]
+		var err := _validate_use(state, srow, a)
+		if err == OUT_OF_RANGE:
+			continue
+		state.pending_casts.erase(sid)
+		if err.is_empty():
+			apply_use(state, srow, a)
 
 
 ## Applies a validated order entry.
