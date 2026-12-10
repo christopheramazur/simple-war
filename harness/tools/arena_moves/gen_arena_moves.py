@@ -767,7 +767,7 @@ def build_element(el, ei, chart, taken):
 # id, name, element, role, pace, hp, attack, defence, body, sight, size, archetype,
 # simpl (S, I, M, P), training, prefers, library abilities (default loadout), sprite donor, text
 NEW_CREATURES = [
-    ("rivetusk", "Rivetusk", "alloy", "tank", "slow", 120, 100, 140, "body_bulwark", 24, "large", "arch_bulwark", (4, 2, 4, 3), 4,
+    ("rivetusk", "Rivetusk", "alloy", "tank", "slow", 128, 112, 140, "body_bulwark", 24, "large", "arch_bulwark", (4, 2, 4, 3), 4,
      ["threat", "nearest"], ["ground", "counter", "crusher"], "pebblewarden",
      "A riveted, plate-backed boar that bolts walls into place and dares anything to hit it."),
     ("gildwing", "Gildwing", "alloy", "skirmisher", "fast", 62, 120, 95, "body_lancer", 34, "small", "arch_skirmisher", (4, 4, 3, 3), 3,
@@ -794,7 +794,7 @@ NEW_CREATURES = [
     ("haloquill", "Haloquill", "dawn", "artillery", "medium", 56, 105, 90, "body_skylobber", 40, "medium", "arch_artillery", (3, 4, 3, 4), 4,
      ["element_edge", "wounded"], ["lance", "burst"], "zephyrkit",
      "A crested sky-bird ringed in light that lances foes from far back and rains glare on them."),
-    ("dawnmane", "Dawnmane", "dawn", "tank", "slow", 110, 95, 125, "body_bulwark", 26, "large", "arch_bulwark", (4, 3, 5, 3), 5,
+    ("dawnmane", "Dawnmane", "dawn", "tank", "slow", 116, 105, 125, "body_bulwark", 26, "large", "arch_bulwark", (4, 3, 5, 3), 5,
      ["threat", "nearest"], ["aegis", "ground", "challenge"], "ridgebuck",
      "A heavy golden-maned beast that raises walls of light and calls every foe to face it."),
 ]

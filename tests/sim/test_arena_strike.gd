@@ -242,7 +242,7 @@ func test_chart_is_permille_and_covers_every_pair() -> void:
 	assert_eq(chart["ember"]["bloom"], 2000)
 	assert_eq(chart["ember"]["volt"], 500)
 	assert_eq(chart["volt"]["ember"], 2000)
-	assert_eq(chart.size(), 8, "eight attacking rows (the pentagon, Gale, Frost, Shade)")
+	assert_eq(chart.size(), 13, "thirteen attacking rows (the pentagon, Gale, Frost, Shade and the five of sw-l1su.99)")
 
 
 func test_strike_compiles_from_a_bundle() -> void:
