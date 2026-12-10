@@ -631,6 +631,10 @@ static func observe_state(state: BattleState, player: int, allies: PackedInt64Ar
 		"deploying": state.deploying, "areas": deploy_areas(state), "area": deploy_area_of(state, player),
 		# Creature Arena team cards (ArenaPreview.cards; [] without teams).
 		"previewing": state.previewing, "teams": ArenaPreview.cards(state, player) if not rules.teams.is_empty() else [],
+		# What lasts (sw-l1su.94; BattleOngoing samples): effects on the squads
+		# the player sees, and the runtime terrain (public).
+		"ongoing": BattleOngoing.filter_effects(BattleOngoing.sample_effects(state), visible),
+		"ground": BattleOngoing.sample_ground(state),
 	}
 
 

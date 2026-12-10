@@ -78,6 +78,7 @@ var _start: Button
 var _view: ContextView
 var _rec: Dictionary = {}
 var _turn_label: Label
+var _banner: Label
 var _mine_box: VBoxContainer
 var _theirs_box: VBoxContainer
 var _plan_box: VBoxContainer
@@ -370,6 +371,13 @@ func _build_recruit() -> Control:
 	_moves.name = "Moves"
 	_moves.theme_type_variation = &"TightGap"
 	info.add_child(_moves)
+	_loadout_box = VBoxContainer.new()
+	_loadout_box.name = "Loadout"
+	_loadout_box.theme_type_variation = &"TightGap"
+	info.add_child(_loadout_box)
+	_loadout_note = UiTheme.label("", "SmallDimLabel", true)
+	_loadout_note.name = "LoadoutNote"
+	info.add_child(_loadout_note)
 	_recruit_button = Button.new()
 	_recruit_button.name = "RecruitButton"
 	_recruit_button.text = "Recruit"
@@ -542,21 +550,111 @@ func select(id: String) -> void:
 		if not templates.has(aid):
 			continue
 		var av := templates.values_of(aid)
-		var act: Dictionary = av.get("activation", {})
-		var abits := PackedStringArray(["active ability"])
-		for pool: String in (act.get("costs", {}) as Dictionary):
-			abits.append("%s %s" % [act["costs"][pool], String(templates.values_of(pool).get("name", pool)) if templates.has(pool) else pool])
-		if act.has("range"):
-			abits.append("range %d m" % int(act["range"]))
-		if float(act.get("cooldown_s", 0)) > 0.0:
-			abits.append("ready again in %s s" % str(act["cooldown_s"]))
 		var aname := UiTheme.label("Active ability: %s" % String(av.get("name", aid)), "SmallAccentLabel")
 		aname.name = "Ability_" + aid
 		_moves.add_child(aname)
 		_moves.add_child(UiTheme.label(String(av.get("text", "")), "SmallDimLabel", true))
-		_moves.add_child(UiTheme.label(" · ".join(abits.slice(1)), "SmallDimLabel", true))
+		_moves.add_child(UiTheme.label(ability_terms(aid), "SmallDimLabel", true))
+	_fill_loadout(id)
 	_fill_temperament(v)
 	_refresh_recruit()
+
+
+## Ability `aid`'s terms in one line: its costs, range and cooldown.
+func ability_terms(aid: String) -> String:
+	var act: Dictionary = templates.values_of(aid).get("activation", {}) if templates.has(aid) else {}
+	var abits := PackedStringArray()
+	for pool: String in (act.get("costs", {}) as Dictionary):
+		abits.append("%s %s" % [act["costs"][pool], String(templates.values_of(pool).get("name", pool)) if templates.has(pool) else pool])
+	if act.has("range"):
+		abits.append("range %d m" % int(act["range"]))
+	if float(act.get("cooldown_s", 0)) > 0.0:
+		abits.append("ready again in %s s" % str(act["cooldown_s"]))
+	return " · ".join(abits)
+
+
+# --- battle loadout (sw-l1su.103) --------------------------------------------
+
+## Creature template ID -> the abilities it brings to battle, in priority
+## order (ArenaMatch.set_loadout); absent: its default `abilities`. Kept per
+## kind, so two of one kind bring the same moves.
+var loadouts: Dictionary = {}
+var _loadout_box: VBoxContainer
+var _loadout_note: Label
+
+
+## The abilities creature kind `id` brings: its chosen loadout, else its default.
+func loadout_of(id: String) -> PackedStringArray:
+	if loadouts.has(id):
+		return loadouts[id]
+	return PackedStringArray(templates.values_of(id).get("abilities", [])) if templates.has(id) else PackedStringArray()
+
+
+## Chooses the loadout of creature kind `id` (1 to DataSchema.LOADOUT_MAX of
+## ArenaMatch.learnable(id)). Checked by the match's own rule, so the reason
+## a pick is refused is the API's. "" when taken, else why not.
+func choose_loadout(id: String, ids: PackedStringArray) -> String:
+	if ids.is_empty():
+		return _refuse_loadout("a creature brings at least one ability")
+	var probe := ArenaMatch.create(format_id, PackedStringArray([id]), PackedStringArray([id]), seed_value)
+	var err := probe.set_loadout("p1_0", ids)
+	if not err.is_empty():
+		return _refuse_loadout(err)
+	if ids == PackedStringArray(templates.values_of(id).get("abilities", [])):
+		loadouts.erase(id)
+	else:
+		loadouts[id] = ids.duplicate()
+	if _loadout_note != null:
+		_loadout_note.text = ""
+	if selected == id and _loadout_box != null:
+		_fill_loadout.call_deferred(id)
+	return ""
+
+
+## Adds `aid` to or drops it from the loadout of `id`.
+func toggle_loadout(id: String, aid: String) -> String:
+	var ids := loadout_of(id).duplicate()
+	if ids.has(aid):
+		ids.remove_at(ids.find(aid))
+	else:
+		ids.append(aid)
+	return choose_loadout(id, ids)
+
+
+func _refuse_loadout(why: String) -> String:
+	if _loadout_note != null:
+		_loadout_note.text = "Not taken: %s." % why
+	if selected != "" and _loadout_box != null:
+		_fill_loadout.call_deferred(selected)
+	return why
+
+
+## The detail panel's loadout section: every move `id` can learn, a box
+## each (ticked: it brings it), its terms on the line and its text in the
+## tooltip; the count against the cap and why a pick was refused.
+func _fill_loadout(id: String) -> void:
+	if _loadout_box == null:
+		return
+	for c in _loadout_box.get_children():
+		_loadout_box.remove_child(c)
+		c.queue_free()
+	var chosen := loadout_of(id)
+	var head := UiTheme.label("Battle loadout: %d of %d (tick up to %d; fighting freely tries them in this order)" % [
+		chosen.size(), DataSchema.LOADOUT_MAX, DataSchema.LOADOUT_MAX], "SmallAccentLabel", true)
+	head.name = "LoadoutHead"
+	_loadout_box.add_child(head)
+	for aid: String in ArenaMatch.learnable(id):
+		if not templates.has(aid):
+			continue
+		var av := templates.values_of(aid)
+		var box := CheckBox.new()
+		box.name = "Learn_" + aid
+		var at := chosen.find(aid)
+		box.text = "%s%s  ·  %s" % ["%d. " % (at + 1) if at >= 0 else "", String(av.get("name", aid)), ability_terms(aid)]
+		box.tooltip_text = String(av.get("text", ""))
+		box.button_pressed = at >= 0
+		box.toggled.connect(func(_on: bool) -> void: toggle_loadout(id, aid))
+		_loadout_box.add_child(box)
 
 
 ## Creature `id`'s basic attack in words (sw-l1su.86), from the weapon its
@@ -832,6 +930,13 @@ func start_battle() -> bool:
 	var theirs := their_lineup if their_lineup.size() >= _active() else ArenaMatch.profile_lineup(opponent_profile, roster, lineup.size(), seed_value)
 	arena = ArenaMatch.create(format_id, lineup, theirs, seed_value)
 	arena.profiles[ArenaMatch.AI] = opponent_profile
+	# Each creature brings its kind's chosen loadout (sw-l1su.103).
+	for i in lineup.size():
+		if loadouts.has(lineup[i]):
+			var err := arena.set_loadout("p%d_%d" % [ArenaMatch.HUMAN, i], loadouts[lineup[i]])
+			if not err.is_empty():
+				_strip_note.text = "Could not start: %s" % err
+				return false
 	if not arena.start():
 		_strip_note.text = "Could not start: %s" % arena.error
 		return false
@@ -849,6 +954,12 @@ func start_battle() -> bool:
 	aiming = {}
 	_view.terrain_colors = ContextView.feature_colors(templates)
 	_view.terrain_labels = TerrainText.names_of(templates)
+	# Fields that touch everyone take their creature's element colour (sw-l1su.94).
+	var colors := {}
+	for k: String in arena.run.sids:
+		colors[int(arena.run.sids[k])] = CreaturePortrait.element_color(
+			String(templates.values_of(String(arena.creature(k)["creature"])).get("element", "")))
+	_view.squad_colors = colors
 	_show_view()
 	_notes.text = ("Your lineup (west) against the AI's (east). Place your first creatures inside your blue deploy arc "
 		+ "if you like, give orders, then Fight turn.")
@@ -873,6 +984,11 @@ func _build_battle() -> Control:
 	_turn_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_turn_label)
+	# The forced-switch banner (sw-l1su.38): a faint emptied a slot.
+	_banner = UiTheme.label("", "SmallAccentLabel")
+	_banner.name = "ForcedBanner"
+	_banner.visible = false
+	top.add_child(_banner)
 	var arrange := _small_button("Arrange panels", "Move, resize, fold and group the panels (F10); again to finish", func() -> void:
 		if _layout != null and _layout.frames != null:
 			_layout.frames.toggle_arranging())
@@ -970,7 +1086,14 @@ func _battle_card(c: Dictionary) -> Control:
 	bar.add_theme_stylebox_override("fill", fill)
 	col.add_child(bar)
 	col.add_child(UiTheme.label("HP %d/%d" % [int(c["hp"]), int(c["hp_max"])], "CaptionDimLabel"))
-	var abl := arena.abilities(c["key"]) if c["on_field"] else []
+	var chips := matchup_chips(String(c["key"]))
+	if not chips.is_empty():
+		var ml := UiTheme.label(chips, "CaptionDimLabel", true)
+		ml.name = "Matchup_" + String(c["key"])
+		ml.tooltip_text = "Element matchups against your creatures on the field: how hard each of yours hits it, and how hard it hits each of yours (×2 double, ×½ half, ×0 none)."
+		ml.mouse_filter = Control.MOUSE_FILTER_PASS
+		col.add_child(ml)
+	var abl :=arena.abilities(c["key"]) if c["on_field"] else []
 	if not abl.is_empty():
 		# Each active ability and whether it is ready (sw-l1su.71).
 		var bits := PackedStringArray()
@@ -997,11 +1120,63 @@ func _battle_card(c: Dictionary) -> Control:
 	return row
 
 
+## Matchup chips for opponent creature `key` on the field (sw-l1su.39):
+## each of your creatures on the field, how hard it hits this one and how
+## hard this one hits it, as text ("Glintwing ×2 / ×½"), so the chart reads
+## without colour. "" for your own creatures or one off the field.
+func matchup_chips(key: String) -> String:
+	if arena == null or _is_mine(key) or not arena.creature(key).get("on_field", false):
+		return ""
+	var parts := PackedStringArray()
+	for m: Dictionary in arena.lineup(ArenaMatch.HUMAN):
+		if not m["on_field"]:
+			continue
+		var mk := String(m["key"])
+		var deal := arena.matchup(mk, key)
+		var take := arena.matchup(key, mk)
+		if deal == 1000 and take == 1000:
+			continue
+		parts.append("%s %s / %s" % [display_name(mk), _times(deal), _times(take)])
+	return ("Yours hit / it hits: " + " · ".join(parts)) if not parts.is_empty() else ""
+
+
+static func _times(pm: int) -> String:
+	match pm:
+		0:
+			return "×0"
+		500:
+			return "×½"
+		1000:
+			return "×1"
+		2000:
+			return "×2"
+	return "×%s" % str(snappedf(pm / 1000.0, 0.01))
+
+
+## The forced-switch banner's text (sw-l1su.38): "" unless a faint emptied
+## one of your field slots and the bench can fill it; it says which slot,
+## that the fill is free and when the default goes in.
+func forced_banner() -> String:
+	if arena == null or playing or arena.is_over():
+		return ""
+	var slots := arena.forced_slots(ArenaMatch.HUMAN)
+	if slots.is_empty():
+		return ""
+	var names := PackedStringArray()
+	for s: int in slots:
+		names.append(str(s))
+	var fmt := templates.values_of(format_id) if templates.has(format_id) else {}
+	var secs := int((fmt.get("switch", {}) as Dictionary).get("forced_timer_s", 30)) if fmt.get("switch") is Dictionary else 30
+	return "Slot %s is empty: choose who goes in (free) · %d s, then the first on the bench" % [", ".join(names), secs]
+
+
 func _refresh_battle() -> void:
 	if arena == null:
 		return
 	_turn_label.text = "Turn %d of %d · %s" % [arena.turn + 1 if not arena.is_over() else arena.turn, arena.turn_limit,
 		String(templates.values_of(format_id).get("name", format_id))]
+	_banner.text = forced_banner()
+	_banner.visible = not _banner.text.is_empty()
 	for box: VBoxContainer in [_mine_box, _theirs_box]:
 		for c in box.get_children():
 			c.queue_free()
@@ -1057,10 +1232,10 @@ func refresh_intents() -> void:
 				l.add_theme_color_override("font_color", JudgementLayer.OBEY_COLORS.get(String(rd.get("obey", "obeys")), Color.WHITE))
 			items.append(_layer_item(key, p == ArenaMatch.HUMAN, rd))
 	_layer.show_items([] if playing else items)
-	_layer.show_forecast({} if playing or arena.is_over() else forecast_view(arena.forecast(plan, plan_switch, plan_fills)))
+	# The battle view draws the forecast and the arcs (sw-l1su.96).
+	forecast_marks = {} if playing or arena.is_over() else forecast_view(arena.forecast(plan, plan_switch, plan_fills))
 	_show_arcs()
 	_show_command()
-	_show_ongoing()
 	_show_grounds()
 	_refresh_card()
 
@@ -1077,17 +1252,18 @@ func _show_arcs() -> void:
 			var a := arena.deploy_arc(p)
 			if float(a["radius"]) <= 0.0:
 				continue
-			a["mine"] = p == ArenaMatch.HUMAN
-			a["active"] = a["mine"] and not placing.is_empty()
-			a["text"] = ("Deploy reach %d m · command %d" % [roundi(float(a["radius"])),
-				int((arena.handlers[p] as Dictionary).get("command", 3))]) if a["mine"] else ""
-			arcs.append(a)
+			var mine := p == ArenaMatch.HUMAN
+			arcs.append({"player": p, "arc": a, "mine": mine, "active": mine and not placing.is_empty(),
+				"text": ("Deploy reach %d m · command %d" % [roundi(float(a["radius"])),
+					int((arena.handlers[p] as Dictionary).get("command", 3))]) if mine else ""})
 		if plan_switch.has("at"):
 			marks.append({"at": plan_switch["at"], "text": "%s lands" % _name(arena.creature(plan_switch["in"])["creature"])})
 		for slot: int in arena.forced_slots(ArenaMatch.HUMAN):
 			if plan_fills.has("at_%d" % slot) and plan_fills.has(slot):
 				marks.append({"at": plan_fills["at_%d" % slot], "text": "%s lands" % _name(arena.creature(plan_fills[slot])["creature"])})
-	_layer.show_arcs(arcs, marks)
+	deploy_marks = {} if arcs.is_empty() and marks.is_empty() else {"player": ArenaMatch.HUMAN, "own": [], "areas": arcs, "landings": marks}
+	if not playing:
+		_show_view()
 
 
 ## Starts placing `what` (see `placing`): the next click inside your arc on
@@ -1208,19 +1384,22 @@ func forecast_view(fc: Dictionary) -> Dictionary:
 		return {}
 	var out := {"paths": [], "attacks": [], "lobs": [], "abilities": []}
 	var ends := {}
+	# The opponent's plan is a guess (sw-l1su.82): its marks say so.
+	var guess: Array = fc.get("predicted", [])
+	var sids: Dictionary = arena.run.sids
 	for k: String in fc["paths"]:
 		var pts: PackedVector2Array = fc["paths"][k]
 		ends[k] = pts[pts.size() - 1]
 		var hp: Array = fc["hp"][k]
-		(out["paths"] as Array).append({"pts": pts, "mine": k.begins_with("p%d_" % ArenaMatch.HUMAN),
-			"fainted": k in fc["fainted"], "dhp": int(hp[1]) - int(hp[0])})
+		(out["paths"] as Array).append({"squad": int(sids.get(k, -1)), "pts": pts, "mine": k.begins_with("p%d_" % ArenaMatch.HUMAN),
+			"predicted": guess.has(k), "fainted": k in fc["fainted"], "dhp": int(hp[1]) - int(hp[0])})
 	var pairs := {}
 	for s: Dictionary in fc["shots"]:
 		var from := String(s["from"])
 		if from.is_empty() or not ends.has(from):
 			continue
 		if s["lobbed"]:
-			(out["lobs"] as Array).append({"at": s["to"], "radius": maxf(float(s["aoe"]), 1.0), "mine": from.begins_with("p%d_" % ArenaMatch.HUMAN)})
+			(out["lobs"] as Array).append({"squad": int(sids.get(from, -1)), "at": s["to"], "radius": maxf(float(s["aoe"]), 1.0), "mine": from.begins_with("p%d_" % ArenaMatch.HUMAN)})
 		var v := String(s["victim"])
 		var pk := "%s>%s" % [from, v]
 		if not pairs.has(pk):
@@ -1248,7 +1427,7 @@ func forecast_view(fc: Dictionary) -> Dictionary:
 		if pairs.has("%s>" % d["from"]) and by_shooter.get(d["from"]) == d:
 			misses = int(pairs["%s>" % d["from"]]["shots"])
 		var to: Vector2 = ends.get(d["victim"], d["to"])
-		(out["attacks"] as Array).append({"from": ends[d["from"]], "to": to, "mine": String(d["from"]).begins_with("p%d_" % ArenaMatch.HUMAN),
+		(out["attacks"] as Array).append({"squad": int(sids.get(d["from"], -1)), "predicted": guess.has(d["from"]), "from": ends[d["from"]], "to": to, "mine": String(d["from"]).begins_with("p%d_" % ArenaMatch.HUMAN),
 			"text": "%d/%d hit" % [hits, shots + misses] if not String(d["victim"]).is_empty() else "%d missed" % shots})
 	for u: Dictionary in fc["abilities"]:
 		var k := String(u["key"])
@@ -1259,13 +1438,13 @@ func forecast_view(fc: Dictionary) -> Dictionary:
 		var mine := k.begins_with("p%d_" % ArenaMatch.HUMAN)
 		var tgt := String(u["target"])
 		if u["point"] != null:
-			(out["abilities"] as Array).append({"kind": "point", "at": u["point"], "radius": u["radius"], "text": name, "mine": mine,
+			(out["abilities"] as Array).append({"squad": int(sids.get(k, -1)), "kind": "point", "at": u["point"], "radius": u["radius"], "text": name, "mine": mine,
 				"ally": String(u["affects"]) == "allies"})
 		elif not tgt.is_empty() and tgt != k and ends.has(tgt):
-			(out["abilities"] as Array).append({"kind": "target", "at": ends[k], "to": ends[tgt], "text": name, "mine": mine,
+			(out["abilities"] as Array).append({"squad": int(sids.get(k, -1)), "kind": "target", "at": ends[k], "to": ends[tgt], "text": name, "mine": mine,
 				"ally": tgt.get_slice("_", 0) == k.get_slice("_", 0)})
 		else:
-			(out["abilities"] as Array).append({"kind": "self", "at": ends[k], "text": name, "mine": mine, "ally": true})
+			(out["abilities"] as Array).append({"squad": int(sids.get(k, -1)), "kind": "self", "at": ends[k], "text": name, "mine": mine, "ally": true})
 	return out
 
 
@@ -1656,7 +1835,6 @@ func _process(delta: float) -> void:
 		if arena.run.sids.has(k):
 			sids.append(int(arena.run.sids[k]))
 	_view.show_playback(_rec, play_pos / maxf(last, 1.0), observed(), -1, sids)
-	_show_ongoing(roundi(play_pos))
 	if play_pos >= last:
 		playing = false
 		_show_view()
@@ -2058,94 +2236,54 @@ func _show_command() -> void:
 					if ok:
 						targets.append(arena._pos(String(c["key"])))
 			cmd["aim"] = String(aiming.get("kind", ""))
+			if kind == "ability":
+				cmd.merge(targeting(picked, String(aiming.get("id", ""))))
 		cmd["targets"] = targets
 	_layer.show_command(cmd)
 
 
+## What an ability aim shows before it is committed (sw-l1su.37): {"range"
+## (m, -1 none: its reach from the creature), "radius" (m, its area round
+## the aim point), "line_m" (m, a wall's length; 0 none), "affects" ("foes",
+## "allies", "all"), "units": [{"at" m, "mine"}] every creature on the field
+## (the layer marks those inside the area under the pointer)}.
+func targeting(key: String, id: String) -> Dictionary:
+	var info := arena.ability(key, id) if arena != null else {}
+	if info.is_empty():
+		return {}
+	var line := 0.0
+	if templates.has(id):
+		var bundle := String(templates.values_of(id).get("bundle", ""))
+		for e: Dictionary in (templates.values_of(bundle).get("effects", []) if templates.has(bundle) else []):
+			if String(e.get("shape", "")) == "line":
+				line = float(e.get("length", 0))
+	var aim := String(info["aim"])
+	var units := []
+	# Only creatures the player sees (fog).
+	var seen := {}
+	for sq: Dictionary in observed().get("squads", []):
+		seen[int(sq["id"])] = true
+	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
+		for c: Dictionary in arena.lineup(p):
+			if c["on_field"] and seen.has(int(arena.run.sids.get(c["key"], -1))):
+				units.append({"at": arena._pos(String(c["key"])), "mine": p == ArenaMatch.HUMAN})
+	return {"range": float(info["range"]), "radius": float(info["radius"]), "line_m": line, "units": units,
+		"affects": "allies" if aim == "ally" else ("foes" if aim == "foe" else "all")}
+
+
 # --- what lasts (sw-l1su.88) --------------------------------------------------
 
-## Runtime terrain colours by feature ID (walls, rocks, frost, growth).
-const GROUND_COLORS: Dictionary = {
-	"boulder": Color("a08a6a"), "barrier": Color("9a8f80"), "rubble": Color("7d746a"), "ice_wall": Color("9fd8f0"),
-	"rime": Color("c8ecff"), "bramble": Color("6fae5a"), "scree": Color("b3a48c"), "gloom_wall": Color("6a5a8c"),
-	"mud": Color("7a5c3a"), "shallows": Color("5aa0d0"), "tall_grass": Color("8fbf5a"), "swept_ground": Color("d8d0b0"),
-}
-
-
-## What lasts on the battlefield, laid out for the layer (JudgementLayer
-## show_ongoing): {"effects": [...], "ground": [...]}. `frame` -1 reads the
-## match now (planning); otherwise that frame of the turn being played back.
+## What lasts on the battlefield now (sw-l1su.88, .94): the battle view
+## draws it for every battle (ContextView.ongoing_items, OngoingMarks); this
+## reads it back: {"effects": [...], "ground": [...]}. `frame` (>= 0) shows
+## that frame of the turn being played back first.
 func ongoing_view(frame: int = -1) -> Dictionary:
-	var out := {"effects": [], "ground": []}
-	if arena == null or arena.run == null:
+	if frame >= 0 and not _rec.is_empty():
+		_view.show_playback_frame(_rec, frame, observed())
+		var out := _view.ongoing_items()
+		_show_view()
 		return out
-	var rules: BattleRules
-	var eff := PackedInt64Array()
-	var gr := PackedInt64Array()
-	var pos := {}
-	var key_of := {}
-	for k: String in arena.run.sids:
-		key_of[int(arena.run.sids[k])] = k
-	if frame < 0 or _rec.is_empty():
-		var st := arena.state()
-		rules = st.rules
-		eff = BattleOngoing.sample_effects(st)
-		gr = BattleOngoing.sample_ground(st)
-		for sid: int in key_of:
-			var c := arena.creature(String(key_of[sid]))
-			if c["on_field"]:
-				pos[sid] = arena._pos(String(key_of[sid]))
-	else:
-		rules = _rec["rules"]
-		var frames: Array = _rec.get("frames", [])
-		var ongoing: Array = _rec.get("ongoing", [])
-		var grounds: Array = _rec.get("ground", [])
-		var f := clampi(frame, 0, frames.size() - 1)
-		if f < 0:
-			return out
-		eff = ongoing[f] if f < ongoing.size() else PackedInt64Array()
-		gr = grounds[f] if f < grounds.size() else PackedInt64Array()
-		var fr: Dictionary = frames[f]
-		for sid: int in fr:
-			var pts: Array = fr[sid]["units"]
-			if pts.is_empty():
-				continue
-			var c := Vector2.ZERO
-			for p: Vector2 in pts:
-				c += p
-			pos[sid] = c / pts.size()
-	for e: Dictionary in BattleOngoing.effects(rules, eff):
-		var sid: int = e["squad"]
-		if not pos.has(sid) or not key_of.has(sid):
-			continue
-		var key := String(key_of[sid])
-		var el := String(e["element"])
-		if el.is_empty():
-			el = String(templates.values_of(String(arena.creature(key)["creature"])).get("element", ""))
-		var col := CreaturePortrait.element_color(el) if String(e["affects"]) == "all" else (
-			Color("ff8a5c") if String(e["affects"]) == "enemies" else Color("6ee59a"))
-		var it := e.duplicate()
-		it["at"] = pos[sid]
-		it["color"] = col
-		it["mine"] = key.begins_with("p1_")
-		it["key"] = key
-		(out["effects"] as Array).append(it)
-	for g: Dictionary in BattleOngoing.ground(rules, gr):
-		var fid := String(g["feature"])
-		var rects := []
-		for cell: int in g["cells"]:
-			rects.append(Rect2(Vector2(cell % rules.width, cell / rules.width), Vector2.ONE))
-		(out["ground"] as Array).append({"rects": rects, "feature": fid, "left_s": g["left_s"],
-			"name": String(templates.values_of(fid).get("name", fid.capitalize())) if templates.has(fid) else fid.capitalize(),
-			"color": GROUND_COLORS.get(fid, Color("b0b0b0"))})
-	return out
-
-
-func _show_ongoing(frame: int = -1) -> void:
-	if _layer == null:
-		return
-	var v := ongoing_view(frame if playing else -1)
-	_layer.show_ongoing(v["effects"], v["ground"])
+	return _view.ongoing_items()
 
 
 # --- selection, the view and the card (sw-l1su.89, .90) ----------------------
@@ -2153,6 +2291,11 @@ func _show_ongoing(frame: int = -1) -> void:
 var _glossary: Glossary
 ## The creature the card shows when no own creature is picked (a foe clicked).
 var inspected: String = ""
+## The coming turn's forecast and the deploy arcs, as the battle view draws
+## them (ForecastMarks format; ContextView "deploy" with arc areas and
+## landing pins; sw-l1su.96). {} none.
+var forecast_marks: Dictionary = {}
+var deploy_marks: Dictionary = {}
 
 
 ## The battlefield as the player sees it (sw-l1su.90): the HUMAN side's
@@ -2166,7 +2309,8 @@ func _show_view() -> void:
 		if arena.run.sids.has(k):
 			sids.append(int(arena.run.sids[k]))
 	var overlay := {"terrain": arena.state().rules, "selected": sids,
-		"inspected": int(arena.run.sids[inspected]) if arena.run.sids.has(inspected) else -1}
+		"inspected": int(arena.run.sids[inspected]) if arena.run.sids.has(inspected) else -1,
+		"forecast": forecast_marks, "deploy": deploy_marks}
 	_view.show_battle(observed(), overlay)
 
 

@@ -25,6 +25,18 @@ static func sample_effects(st: BattleState) -> PackedInt64Array:
 	return out
 
 
+## `sample` (sample_effects) cut to the instances whose holder squad is in
+## `holders` (squad ID -> anything): what a player may see (sw-l1su.94).
+static func filter_effects(sample: PackedInt64Array, holders: Dictionary) -> PackedInt64Array:
+	if sample.is_empty():
+		return sample
+	var out := PackedInt64Array([sample[0]])
+	for o in range(1, sample.size(), EFFECT_STRIDE):
+		if holders.has(int(sample[o + 1])):
+			out.append_array(sample.slice(o, o + EFFECT_STRIDE))
+	return out
+
+
 static func sample_ground(st: BattleState) -> PackedInt64Array:
 	var out := PackedInt64Array([st.tick])
 	var cells := st.terrain_overlay.keys()

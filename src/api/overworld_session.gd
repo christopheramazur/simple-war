@@ -996,6 +996,9 @@ func _record_turn(eid: int, b: OverworldBattle) -> void:
 ## recorder (sw-tho3.9), for battles outside an overworld.
 static func record_turn(sim: BattleSim, state: BattleState) -> Dictionary:
 	var frames: Array[PackedInt64Array] = []
+	# What lasts, per frame (sw-l1su.94): BattleOngoing samples.
+	var ongoing: Array[PackedInt64Array] = []
+	var ground: Array[PackedInt64Array] = []
 	var first_tick := state.tick
 	var ticks := state.rules.ticks_per_turn
 	var was := sim.tick_hook
@@ -1007,8 +1010,12 @@ static func record_turn(sim: BattleSim, state: BattleState) -> Dictionary:
 			was.call(st)
 		if frames.size() <= ticks:
 			frames.append(_frame(st))
+			ongoing.append(BattleOngoing.sample_effects(st))
+			ground.append(BattleOngoing.sample_ground(st))
 			BattleCursor.keyframe(start, st, frames.size() - 1)
 	frames.append(_frame(state))
+	ongoing.append(BattleOngoing.sample_effects(state))
+	ground.append(BattleOngoing.sample_ground(state))
 	sim.tick_hook = capture
 	state.trace_shots = true
 	state.shot_trace = PackedInt64Array()
@@ -1035,7 +1042,7 @@ static func record_turn(sim: BattleSim, state: BattleState) -> Dictionary:
 	state.shot_trace = PackedInt64Array()
 	state.hit_trace = PackedInt64Array()
 	return {"rules": state.rules, "players": state.players.duplicate(), "frames": frames,
-		"shots": shots, "volleys": volleys, "hits": hits, "start": start}
+		"shots": shots, "volleys": volleys, "hits": hits, "start": start, "ongoing": ongoing, "ground": ground}
 
 
 ## A BattleCursor over the last recorded turn of battle `eid` (needs
@@ -1196,9 +1203,15 @@ static func playback_entry(rec: Dictionary, player: int) -> Dictionary:
 	for fl: Array in rec.get("flights", []):
 		if all_seeing or (seen[maxi(int(fl[0]) - 1, 0)] as Dictionary).has(fl[2]):
 			flights.append(fl)
+	# What lasts (sw-l1su.94): effects only on squads the player saw that
+	# frame; runtime terrain is public.
+	var ongoing := []
+	var raw_ongoing: Array = rec.get("ongoing", [])
+	for i in raw_ongoing.size():
+		ongoing.append(raw_ongoing[i] if all_seeing or i >= frames.size() else BattleOngoing.filter_effects(raw_ongoing[i], frames[i]))
 	return {"rules": r, "width": r.width, "height": r.height, "frames": frames, "shots": shots,
 		"volleys": volleys, "hits": hits, "flights": flights, "abilities": rec.get("abilities", []),
-		"ongoing": rec.get("ongoing", []), "ground": rec.get("ground", [])}
+		"ongoing": ongoing, "ground": rec.get("ground", [])}
 
 
 ## Battles begin at the start of a turn (R2Q1): every engagement without one

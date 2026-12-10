@@ -212,10 +212,10 @@ func test_leads_and_switch_ins_are_placed_in_the_deploy_arc() -> void:
 	a.recruit("glintwing")
 	a.recruit("sparkhound")
 	assert_true(a.start_battle())
-	assert_eq(a._layer.arcs.size(), 2, "both arcs before the first turn")
+	assert_eq((a.deploy_marks.get("areas", []) as Array).size(), 2, "both arcs before the first turn")
 	var key := String(a.arena.lineup(ArenaMatch.HUMAN)[0]["key"])
 	a.start_placing("lead:" + key)
-	assert_true(a._layer.arcs[0]["active"], "yours brightens while placing")
+	assert_true(a.deploy_marks["areas"][0]["active"], "yours brightens while placing")
 	assert_false(a.place_at(Vector2(70, 34)), "outside the arc")
 	assert_eq(a.placing, "lead:" + key, "still placing")
 	assert_true(a.place_at(Vector2(9, 20)))
@@ -223,12 +223,78 @@ func test_leads_and_switch_ins_are_placed_in_the_deploy_arc() -> void:
 	assert_eq(a.placing, "")
 	a.fight_turn()
 	a.finish_playback()
-	assert_true(a._layer.arcs.is_empty(), "no arcs with nothing to place")
+	assert_true(a.deploy_marks.is_empty(), "no arcs with nothing to place")
 	var bench := String(a.arena.lineup(ArenaMatch.HUMAN)[1]["key"])
 	a.plan_switch = {"slot": 1, "in": bench}
 	a.refresh_intents()
-	assert_eq(a._layer.arcs.size(), 2, "a planned switch shows the arcs")
+	assert_eq((a.deploy_marks.get("areas", []) as Array).size(), 2, "a planned switch shows the arcs")
 	a.start_placing("switch")
 	assert_true(a.place_at(Vector2(8, 40)))
 	assert_eq(a.plan_switch["at"], Vector2(8, 40))
-	assert_eq(a._layer.landings.size(), 1, "its landing pin")
+	assert_eq((a.deploy_marks["landings"] as Array).size(), 1, "its landing pin")
+
+
+## Battle loadout (sw-l1su.103): the detail panel lists every move a kind
+## can learn with a box each; ticking chooses what it brings (refused past
+## the cap with the API's reason), and the match starts with that loadout.
+func test_the_recruit_window_picks_a_battle_loadout() -> void:
+	var a := _arena()
+	a.set_format("format_1v1")
+	a.select("cindermole")
+	var learn := ArenaMatch.learnable("cindermole")
+	assert_gt(learn.size(), DataSchema.LOADOUT_MAX)
+	await wait_process_frames(1)
+	for aid: String in learn:
+		assert_not_null(a._loadout_box.find_child("Learn_" + aid, true, false), "a box for %s" % aid)
+	var pick := PackedStringArray([learn[learn.size() - 1], learn[0]])
+	assert_eq(a.choose_loadout("cindermole", pick), "")
+	assert_eq(a.loadout_of("cindermole"), pick)
+	assert_ne(a.choose_loadout("cindermole", learn.slice(0, DataSchema.LOADOUT_MAX + 1)), "", "past the cap is refused")
+	assert_string_contains(a._loadout_note.text, "at most", "with the reason")
+	assert_eq(a.loadout_of("cindermole"), pick, "the last good pick stands")
+	assert_ne(a.choose_loadout("cindermole", PackedStringArray()), "", "it brings at least one")
+	a.toggle_loadout("cindermole", learn[1])
+	assert_eq(a.loadout_of("cindermole").size(), 3, "a box ticks one on")
+	a.recruit("cindermole")
+	assert_true(a.start_battle())
+	var brought := PackedStringArray()
+	for ab: Dictionary in a.arena.abilities("p1_0"):
+		brought.append(String(ab["id"]))
+	for aid: String in a.loadout_of("cindermole"):
+		assert_true(brought.has(aid), "the battle has %s: %s" % [aid, brought])
+
+
+## The forced-switch banner (sw-l1su.38): shown while a faint has emptied one
+## of your slots, naming it; nothing otherwise.
+func test_a_fainted_slot_raises_the_forced_switch_banner() -> void:
+	var a := _arena()
+	a.set_format("format_1v1")
+	a.recruit("glintwing")
+	a.recruit("sparkhound")
+	assert_true(a.start_battle())
+	assert_eq(a.forced_banner(), "", "no banner with every slot filled")
+	a.arena.playback = false
+	for t in 120:
+		if not a.arena.forced_slots(ArenaMatch.HUMAN).is_empty() or a.arena.is_over():
+			break
+		a.arena.play_turn({})
+	if a.arena.forced_slots(ArenaMatch.HUMAN).is_empty():
+		pass_test("no own faint with a bench left in this seed")
+		return
+	a._refresh_battle()
+	assert_string_contains(a.forced_banner(), "Slot 1 is empty")
+	assert_true(a._banner.visible)
+
+
+## Matchup chips (sw-l1su.39): an opponent card says, in text, how hard each
+## of your creatures on the field hits it and it hits them.
+func test_foe_cards_carry_matchup_chips() -> void:
+	var a := _arena()
+	a.set_format("format_1v1")
+	a.recruit("cindermole")
+	assert_true(a.start_battle())
+	a.arena = ArenaMatch.create("format_1v1", PackedStringArray(["cindermole"]), PackedStringArray(["mossbound"]), 4)
+	assert_true(a.arena.start())
+	assert_eq(a.matchup_chips("p1_0"), "", "none on your own")
+	var chips := a.matchup_chips("p2_0")
+	assert_string_contains(chips, "×2 / ×½", "yours doubles on it, it is halved on yours")

@@ -658,12 +658,27 @@ func play_turn(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = 
 ## "fainted": [keys], "shots": [{"from" (key), "to" (metres: where the shot
 ## ended), "victim" (key or ""), "lobbed", "aoe" (m), "tick"}], "abilities":
 ## [{"key", "ability", "target" (key or ""), "point" (metres or null),
-## "radius", "affects", "tick"}], "entries": the judged entries} or {}.
-func forecast(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = {}) -> Dictionary:
+## "radius", "affects", "tick"}], "entries": the judged entries, "predicted":
+## the opponent's keys whose orders were guessed} or {}.
+##
+## Fog of intent (sw-l1su.82): unless `exact`, the opponent's real plan
+## (its judged orders, ability calls and switches) is not used: each of its
+## creatures on the field is predicted to fight freely, unjudged, with no
+## ability and no switch (`predicted_orders`), from what the player can see.
+## Own creatures stay exact against that guess. `exact` (tools, tests) runs
+## the turn as it will play. Under autoplay both sides are the AI's, exact.
+func forecast(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = {}, exact: bool = false) -> Dictionary:
 	if run == null or is_over():
 		return {}
 	var kept := [readings.duplicate(true), notes.duplicate(), insistence.duplicate(), last_order.duplicate()]
 	var entries := _entries(orders, switch, fills)
+	var guessed := PackedStringArray()
+	if not exact and not autoplay:
+		entries = entries.filter(func(e: Dictionary) -> bool: return not _is_side(e, AI))
+		var guess := predicted_orders(AI)
+		for e: Dictionary in guess:
+			guessed.append(String(e["squad"]))
+		entries.append_array(guess)
 	readings = kept[0]
 	notes = kept[1]
 	insistence = kept[2]
@@ -687,7 +702,7 @@ func forecast(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = {
 		if srow >= 0:
 			for urow in Centroids.units_of(st, srow):
 				unit_key[st.units.id_at(urow)] = k
-	var out := {"paths": {}, "hp": {}, "fainted": [], "shots": [], "abilities": [], "entries": entries}
+	var out := {"paths": {}, "hp": {}, "fainted": [], "shots": [], "abilities": [], "entries": entries, "predicted": Array(guessed)}
 	var before := {}
 	for k: String in run.sids:
 		var row := st.squads.row_of(run.sids[k])
@@ -733,6 +748,38 @@ func forecast(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = {
 			"radius": float(st.rules.ab_radius[ai]) / Fixed.ONE if ai >= 0 else 0.0,
 			"affects": st.rules.ab_affects[ai] if ai >= 0 else "all", "tick": e.tick - start})
 	return out
+
+
+## The guess at `player`'s next orders that a forecast shows its opponent
+## (sw-l1su.82): each of its creatures on the field fights freely (its
+## preferred or nearest foe), unjudged, with no ability call; no switch or
+## fill. Built only from what is on the field, never from its handler's plan.
+func predicted_orders(player: int) -> Array:
+	var out := []
+	for c: Dictionary in lineup(player):
+		if not c["on_field"]:
+			continue
+		var o := _order(player, String(c["key"]), {"type": AUTO})
+		if not o.is_empty():
+			out.append(o)
+	return out
+
+
+## How hard creature `by`'s element hits creature `on`'s (sw-l1su.39): the
+## element chart's permille (1000 neutral, 2000 a double, 500 a half, 0
+## immune). Elements are public, so this reveals nothing.
+func matchup(by: String, on: String) -> int:
+	var t := loader().templates
+	var a := String(t.values_of(String(creature(by).get("creature", ""))).get("element", "")) if not by.is_empty() else ""
+	var d := String(t.values_of(String(creature(on).get("creature", ""))).get("element", "")) if not on.is_empty() else ""
+	return ArenaFormula.type_multiplier(run.rules.arena_chart, a, d) if run != null else ArenaFormula.NEUTRAL
+
+
+## Whether script entry `e` is `player`'s: a creature's order or a handler command.
+func _is_side(e: Dictionary, player: int) -> bool:
+	if e.has("handler"):
+		return int(e["handler"]) == player
+	return String(e.get("squad", "")).begins_with("p%d_" % player)
 
 
 ## A switch entry `e` with its landing point `at` (Vector2 metres, inside

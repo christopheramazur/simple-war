@@ -206,7 +206,7 @@ func test_fields_and_runtime_terrain_are_recorded_and_laid_out() -> void:
 	assert_false(rime.is_empty(), "the rime it laid is drawn: %s" % [v["ground"]])
 	assert_gt(float(rime["left_s"]), 0.0, "with the time it has left")
 	assert_gt((rime["rects"] as Array).size(), 0)
-	assert_false(a._layer.ground.is_empty(), "the layer has it")
+	assert_false((a._view.ongoing_items()["ground"] as Array).is_empty(), "the battle view draws it")
 
 
 func test_a_field_shows_its_reach_and_a_buff_its_time() -> void:
@@ -365,3 +365,24 @@ func test_the_intent_line_says_whether_the_ability_reaches() -> void:
 	a.refresh_intents()
 	var chk := a.arena.use_check("p1_0", a.plan["p1_0"]["ability"])
 	assert_string_contains(a.intent_line(a.intents["p1_0"]), "Flare Burst: " + String(chk["text"]))
+
+
+## Targeting indicators (sw-l1su.37): an ability being aimed shows its reach,
+## its area at the pointer and who the area would catch, before it is committed.
+func test_an_aimed_ability_shows_its_reach_area_and_who_it_catches() -> void:
+	var a := await _battle("format_1v1", ["coilback"])
+	a.pick("p1_0")
+	var info := {}
+	for ab: Dictionary in a.arena.abilities("p1_0"):
+		if float(ab["range"]) > 0.0:
+			info = ab
+	assert_false(info.is_empty(), "coilback has a ranged ability")
+	a.aiming = {"kind": "ability", "id": info["id"], "aim": info["aim"], "key": "p1_0"}
+	a._show_command()
+	assert_almost_eq(float(a._layer.command["range"]), float(info["range"]), 0.01, "its reach")
+	assert_true(a._layer.command.has("radius"))
+	assert_false((a._layer.command["units"] as Array).is_empty(), "the creatures it could catch")
+	assert_true(a._layer.aim_point().distance_to(a.arena._pos("p1_0")) <= float(info["range"]) + 0.01, "the aim stays in its reach")
+	a._layer.command = {"picked": Vector2.ZERO, "range": 20.0, "radius": 5.0, "affects": "foes", "units": [
+		{"at": Vector2(0, 0), "mine": false}, {"at": Vector2(1, 0), "mine": true}, {"at": Vector2(9, 0), "mine": false}]}
+	assert_eq(a._layer.caught_at(Vector2.ZERO).size(), 1, "only the foe inside the area")

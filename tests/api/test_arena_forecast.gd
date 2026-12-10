@@ -17,7 +17,7 @@ func test_the_forecast_is_the_turn_that_plays() -> void:
 	for t in 4:
 		var plan := {"p1_1": {"type": ArenaMatch.ADVANCE}}
 		var hash_before := m.run.state.state_hash_hex()
-		var fc := m.forecast(plan)
+		var fc := m.forecast(plan, {}, {}, true)
 		assert_false(fc.is_empty())
 		assert_eq(m.run.state.state_hash_hex(), hash_before, "the match is untouched")
 		assert_true(m.play_turn(plan), m.error)
@@ -47,3 +47,51 @@ func test_the_forecast_carries_shots_and_leaves_no_notes() -> void:
 		if m.is_over():
 			break
 	assert_gt(shots, 0, "shots forecast")
+
+
+## Fog of intent (sw-l1su.82): by default the opponent's ghosts are a guess
+## built from the field (each fights freely, no ability, no switch), never
+## its handler's real plan; own creatures keep their exact judged orders.
+func test_the_opponents_plan_is_a_prediction_not_its_real_orders() -> void:
+	var m := _match()
+	var plan := {"p1_0": {"type": ArenaMatch.ADVANCE}}
+	var fog := m.forecast(plan)
+	var real := m.forecast(plan, {}, {}, true)
+	assert_eq((fog["predicted"] as Array).size(), 2, "both opponent creatures on the field are guessed")
+	assert_true((real["predicted"] as Array).is_empty(), "an exact forecast guesses nothing")
+	var guess := m.predicted_orders(ArenaMatch.AI)
+	var theirs := []
+	var mine_fog := []
+	var mine_real := []
+	for e: Dictionary in fog["entries"]:
+		if e.has("handler"):
+			assert_ne(int(e["handler"]), ArenaMatch.AI, "no opponent switch is forecast")
+		elif String(e["squad"]).begins_with("p2_"):
+			theirs.append(e)
+			assert_false(e.has("abilities") or e.has("ability"), "no opponent ability call is forecast")
+		else:
+			mine_fog.append(e)
+	for e: Dictionary in real["entries"]:
+		if not e.has("handler") and String(e["squad"]).begins_with("p1_"):
+			mine_real.append(e)
+	assert_eq(theirs, guess, "the opponent's entries are the prediction")
+	assert_eq(mine_fog, mine_real, "own orders are as exact as ever")
+
+
+## Matchup chips read the element chart (sw-l1su.39): Ember doubles on Bloom,
+## Bloom is halved on Ember.
+func test_matchup_reads_the_element_chart() -> void:
+	var m := ArenaMatch.create("format_1v1", PackedStringArray(["cindermole"]), PackedStringArray(["mossbound"]), 4)
+	assert_true(m.start(), m.error)
+	assert_eq(m.matchup("p1_0", "p2_0"), 2000, "Ember on Bloom")
+	assert_eq(m.matchup("p2_0", "p1_0"), 500, "Bloom on Ember")
+
+
+func test_the_prediction_reads_nothing_of_the_opponents_handler() -> void:
+	var m := _match()
+	var before := m.predicted_orders(ArenaMatch.AI)
+	# The opponent's handler state (its judgement readings and insistence)
+	# changes nothing in the guess.
+	m.readings["p2_0"] = {"entry": {"squad": "p2_0", "type": "hold"}}
+	m.insistence["p2_0"] = 5
+	assert_eq(m.predicted_orders(ArenaMatch.AI), before)

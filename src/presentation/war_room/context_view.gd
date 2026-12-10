@@ -67,6 +67,10 @@ var terrain_colors: Dictionary = {}
 ## Feature id -> display name (TerrainText.names_of), for the legend and its
 ## tooltips (sw-l1su.92); a feature not listed shows its id.
 var terrain_labels: Dictionary = {}
+## Squad ID -> the colour its fields take when they touch everyone (the
+## arena's element colours, sw-l1su.94); a squad not listed uses the field's
+## element.
+var squad_colors: Dictionary = {}
 ## The legend's items as drawn: [{rect (view space), feature index}].
 var _legend_items: Array = []
 ## Package art (sw-kys.3): hex tiles and icons, commander and squad icons,
@@ -1074,25 +1078,27 @@ func _draw_battle() -> void:
 			"Raised ground: L1 to L%d, %d cm a level. A unit is lifted by its cell's level." % [hr.el_max, hr.el_level_cm],
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT)
 	var playing := not _play.is_empty()
+	_shown = _battle_squads()
+	# What lasts (sw-l1su.94): runtime terrain and fields under the squads,
+	# buffs and debuffs over them.
+	var lasting := ongoing_items(_shown)
+	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) / 1000.0 * TAU * 0.6)
+	OngoingMarks.draw_ground(self, font, area.position, k, lasting["ground"], compact)
 	if not playing:
 		_draw_zones(font, area, k)
 		_draw_deploy_areas(font, area, k)
-	_shown = _battle_squads()
+	if not (lasting["effects"] as Array).is_empty():
+		_animating = true
+		OngoingMarks.draw_fields(self, font, area.position, k, lasting["effects"], pulse,
+			fmod(float(Time.get_ticks_msec()) / 2000.0, 1.0), compact)
 	var pos := {}
 	for d: Dictionary in _shown:
 		pos[d["id"]] = area.position + (d["c"] as Vector2) * k
-	# Intent ghosts: the forecast path and end of each own squad.
+	# The coming turn's forecast (sw-l1su.96, ForecastMarks): the war room's
+	# intent ghosts and the arena's forecast, one drawing path.
 	var ghosts: Dictionary = _overlay.get("ghosts", {})
-	for id: int in ghosts:
-		if not pos.has(id):
-			continue
-		var pts: PackedInt64Array = ghosts[id]
-		var prev: Vector2 = pos[id]
-		for j in range(0, pts.size(), 2):
-			var g := area.position + Vector2(pts[j] / ONE, pts[j + 1] / ONE) * k
-			draw_dashed_line(prev, g, GHOST, 1.5, 4.0)
-			prev = g
-		draw_arc(prev, 5.0, 0, TAU, 16, GHOST, 1.5)
+	if not playing:
+		ForecastMarks.draw(self, font, area.position, k, forecast_marks(), pos, compact)
 	var drafts: Dictionary = _overlay.get("drafts", {})
 	var pending: bool = _overlay.get("pending", false)
 	for id: int in drafts:
@@ -1135,6 +1141,7 @@ func _draw_battle() -> void:
 			draw_arc(c, r + 7.0, 0, TAU, 20, SELECT, 1.5)
 			draw_string(font, c + Vector2(r + 6, -r - 4), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, SELECT)
 			_marks.append({"kind": StatusMarks.REACTION, "rect": Rect2(c + Vector2(r + 5, -r - 18), Vector2(16, 20)), "own": true})
+	OngoingMarks.draw_rings(self, font, area.position, k, lasting["effects"], pulse, compact)
 	_draw_labels(font)
 	if playing and _fx != null:
 		_draw_fx(area, k, font)
@@ -1153,6 +1160,7 @@ func _draw_battle() -> void:
 	_draw_telegraphs(font, pos)
 	if not playing:
 		_draw_deploy(font, area, k, pos, radii, selected)
+		_draw_landings(font, area, k)
 	for ct: Dictionary in _overlay.get("contacts", []):
 		var id: int = ct["squad"]
 		if ghosts.has(id) and pos.has(id) and not compact:
@@ -1171,6 +1179,50 @@ func _draw_battle() -> void:
 		var w_text := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var x := pad if compact else size.x - pad - w_text
 		draw_string(font, Vector2(x, pad + fs), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT)
+
+
+## The forecast drawn now (ForecastMarks format, sw-l1su.96): the overlay's
+## "forecast" plus the war room's "ghosts" as paths from where each drawn
+## squad stands.
+func forecast_marks() -> Dictionary:
+	var fc: Dictionary = (_overlay.get("forecast", {}) as Dictionary).duplicate()
+	var ghosts: Dictionary = _overlay.get("ghosts", {})
+	if not ghosts.is_empty():
+		var starts := {}
+		for d: Dictionary in (_shown if not _shown.is_empty() else _battle_squads()):
+			starts[int(d["id"])] = d["c"]
+		var paths := ForecastMarks.from_ghosts(ghosts, starts)
+		paths.append_array(fc.get("paths", []))
+		fc["paths"] = paths
+	return fc
+
+
+## What lasts on the battlefield now (sw-l1su.94; OngoingMarks.layout): the
+## playback frame's samples while a turn plays, else the observation's
+## ("ongoing", "ground"). `squads` are the drawn squads (_battle_squads);
+## empty: worked out again.
+func ongoing_items(squads: Array = []) -> Dictionary:
+	if mode != "battle":
+		return {"effects": [], "ground": []}
+	var rules: Variant = _overlay.get("terrain")
+	var eff := PackedInt64Array()
+	var gr := PackedInt64Array()
+	if not _play.is_empty():
+		rules = _play.get("rules", rules)
+		var on: Array = _play.get("ongoing", [])
+		var gd: Array = _play.get("ground", [])
+		var f := roundi(_frame_f())
+		if not on.is_empty():
+			eff = on[clampi(f, 0, on.size() - 1)]
+		if not gd.is_empty():
+			gr = gd[clampi(f, 0, gd.size() - 1)]
+	else:
+		eff = _obs.get("ongoing", PackedInt64Array())
+		gr = _obs.get("ground", PackedInt64Array())
+	if not rules is BattleRules or (eff.size() <= 1 and gr.size() <= 1):
+		return {"effects": [], "ground": []}
+	return OngoingMarks.layout(rules, eff, gr, squads if not squads.is_empty() else _battle_squads(), squad_colors,
+		terrain_labels, _terrain_color)
 
 
 ## Enemy attack telegraphs (sw-7o7): a solid arrow from the attacker to the
@@ -1862,6 +1914,9 @@ func _draw_deploy_areas(font: Font, area: Rect2, k: float) -> void:
 		return
 	var me := int(dep.get("player", 0))
 	for a: Dictionary in dep.get("areas", []):
+		if a.has("arc"):
+			_draw_deploy_arc(font, area, k, a, int(a["player"]) == me)
+			continue
 		var rr: Rect2 = a["rect"]
 		var r := Rect2(area.position + rr.position * k, rr.size * k)
 		var p := int(a["player"])
@@ -1877,6 +1932,55 @@ func _draw_deploy_areas(font: Font, area: Rect2, k: float) -> void:
 		draw_rect(r, Color(col, 0.6), false, 1.0)
 		if not compact:
 			_queue_area_label(font, r, [["Player %d deploys here" % p, 12], ["hidden until Reveal", 11]], col.lightened(0.4))
+
+
+## A deploy arc (the arena's, sw-l1su.68, .96): a half-disc from the middle
+## of the side's edge, cut to the field ("arc": {"centre", "radius" m}); its
+## own side's brighter, brighter still while "active" (placing), with its
+## "text". Chosen landing points (deploy "landings": [{"at" m, "text"}]) get
+## a pin.
+func _draw_deploy_arc(font: Font, area: Rect2, k: float, a: Dictionary, mine: bool) -> void:
+	var arc: Dictionary = a["arc"]
+	var c: Vector2 = arc["centre"]
+	var field := Vector2(float(_obs.get("width", 0)), float(_obs.get("height", 0)))
+	var rad := float(arc["radius"])
+	var dir := 1.0 if c.x < field.x * 0.5 else -1.0
+	var active: bool = a.get("active", false)
+	var pts := PackedVector2Array()
+	for i in 33:
+		var t := -PI * 0.5 + PI * float(i) / 32.0
+		var m := c + Vector2(dir * rad * cos(t), rad * sin(t))
+		pts.append(area.position + Vector2(clampf(m.x, 0.0, field.x), clampf(m.y, 0.0, field.y)) * k)
+	var col := ForecastMarks.side(mine)
+	var fill := Color(col, (0.16 if active else 0.08) if mine else 0.04)
+	var at := area.position + c * k
+	for i in range(1, pts.size()):
+		# A fan from the edge midpoint: the cut half-disc is convex.
+		if absf((pts[i - 1] - at).cross(pts[i] - at)) > 0.5:
+			draw_colored_polygon(PackedVector2Array([at, pts[i - 1], pts[i]]), fill)
+	if not mine:
+		# Hatched as well as fainter, so the difference is not colour alone.
+		draw_polyline(pts, Color(col, 0.3), 1.0)
+	else:
+		draw_polyline(pts, Color(col, 0.9 if active else 0.6), 2.0 if active else 1.0)
+	var text := String(a.get("text", ""))
+	if not text.is_empty() and not compact:
+		var p := area.position + (c + Vector2(dir * minf(rad * 0.5, field.x * 0.5), 0.0)) * k + Vector2(-60, -8)
+		draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8))
+		draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col.lightened(0.3))
+
+
+func _draw_landings(font: Font, area: Rect2, k: float) -> void:
+	var dep: Dictionary = _overlay.get("deploy", {})
+	for l: Dictionary in dep.get("landings", []):
+		var at := area.position + (l["at"] as Vector2) * k
+		var col := ForecastMarks.side(true)
+		draw_line(at, at + Vector2(0, -14), col, 2.0)
+		draw_circle(at + Vector2(0, -14), 4.0, col)
+		draw_arc(at, maxf(k, 4.0), 0.0, TAU, 20, col, 1.5)
+		if not compact:
+			draw_string_outline(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0, 0, 0, 0.8))
+			draw_string(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col.lightened(0.3))
 
 
 ## Queues floating text for this battle draw: {"text", "rects" (candidate
