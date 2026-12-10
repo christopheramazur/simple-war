@@ -1,14 +1,17 @@
 class_name ElementBadge
 extends Control
 ## A creature's element as a small drawn symbol on its colour (sw-l1su.92):
-## a flame, a wave, a leaf, a bolt, a rock, a swirl, a snowflake, a crescent.
+## a flame, a wave, a leaf, a bolt, a rock, a swirl, a snowflake, a crescent;
+## for the move library's elements (sw-l1su.99) a nut, a drop, an eye, a
+## burst and a sun.
 ## Drawn, not a font glyph, so it reads the same on every platform and the
 ## shape, not only the colour, tells the elements apart. An element's
 ## template may name its shape with "icon"; an unknown one shows its
 ## initial. The tooltip gives the element's name and what it is strong
 ## against (its template's description).
 
-const SHAPES: Array[String] = ["ember", "tide", "bloom", "volt", "stone", "gale", "frost", "shade"]
+const SHAPES: Array[String] = ["ember", "tide", "bloom", "volt", "stone", "gale", "frost", "shade",
+	"alloy", "blight", "dream", "brawn", "dawn"]
 
 var element: String = "":
 	set(v):
@@ -77,6 +80,40 @@ static func draw_icon(ci: CanvasItem, e: String, icon: String, c: Vector2, r: fl
 		"shade":  # a crescent
 			ci.draw_circle(c, s * 0.9, ink)
 			ci.draw_circle(c + Vector2(s * 0.45, -s * 0.3), s * 0.75, col)
+		"alloy":  # a nut: a hexagon with a hole
+			var hex := PackedVector2Array()
+			for i in 6:
+				var a := TAU * float(i) / 6.0
+				hex.append(c + Vector2(cos(a), sin(a)) * s)
+			ci.draw_colored_polygon(hex, ink)
+			ci.draw_circle(c, s * 0.38, col)
+		"blight":  # a falling drop and two bubbles
+			var drop := _teardrop(c + Vector2(-s * 0.2, s * 0.1), s * 0.8)
+			ci.draw_colored_polygon(drop, ink)
+			ci.draw_circle(c + Vector2(s * 0.6, -s * 0.55), s * 0.2, ink)
+			ci.draw_circle(c + Vector2(s * 0.7, s * 0.25), s * 0.13, ink)
+		"dream":  # an eye: an almond with its pupil
+			var eye := PackedVector2Array()
+			for i in 9:
+				var t := float(i) / 8.0
+				eye.append(c + Vector2(lerpf(-s, s, t), -sin(t * PI) * s * 0.55))
+			for i in range(7, 0, -1):
+				var t := float(i) / 8.0
+				eye.append(c + Vector2(lerpf(-s, s, t), sin(t * PI) * s * 0.55))
+			ci.draw_colored_polygon(eye, ink)
+			ci.draw_circle(c, s * 0.3, col)
+		"brawn":  # an impact: an eight-pointed burst
+			var star := PackedVector2Array()
+			for i in 16:
+				var a := TAU * float(i) / 16.0 - PI * 0.5
+				star.append(c + Vector2(cos(a), sin(a)) * s * (1.0 if i % 2 == 0 else 0.5))
+			ci.draw_colored_polygon(star, ink)
+		"dawn":  # a sun: a disc and eight rays
+			ci.draw_circle(c, s * 0.45, ink)
+			for i in 8:
+				var a := TAU * float(i) / 8.0
+				var d := Vector2(cos(a), sin(a))
+				ci.draw_line(c + d * s * 0.65, c + d * s * 1.05, ink, w, true)
 		_:
 			var f := ThemeDB.fallback_font
 			var t := (icon if not icon.is_empty() else e).substr(0, 1).to_upper()

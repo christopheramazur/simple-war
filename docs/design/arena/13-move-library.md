@@ -14,7 +14,7 @@ Everything here is package data in `data/packages/arena/` (AGENTS.md §5). A pla
 | The ten new creatures, and their team-preview move names | `data/packages/arena/defs/roster_new_types.json` |
 | The new elements, their texts and chart rows | `data/packages/arena/defs/elements.json` (hand edited) |
 | Each creature's `learnable` list | patched into `creatures.json`, `terrain.json`, `roster.json`, `lineup.json` by the generator |
-| Colours | `CreaturePortrait.ELEMENT_COLORS` (`src/presentation/arena/creature_portrait.gd`) |
+| Colours and badges | `CreaturePortrait.ELEMENT_COLORS` (`creature_portrait.gd`); `ElementBadge.draw_icon` draws Alloy as a nut, Blight a drop, Dream an eye, Brawn a burst, Dawn a sun (`element_badge.gd`) |
 
 Hand edits to the generated files are lost on the next run; change the tables in the generator. The generated tables in §13.6 are rewritten by the generator between its markers.
 
@@ -303,8 +303,16 @@ Two original creatures per new element, ten in all, with sprites borrowed from c
 | Haloquill | Dawn | artillery | lance, burst | A crested sky-bird that lances foes from far back |
 | Dawnmane | Dawn | tank | aegis, ground (Rampart), challenge | A golden-maned beast that raises walls of light |
 
-<!-- balance:begin -->
-<!-- balance:end -->
+**Balance check** (`hx arena tourney --mode pool --pool all --seeds 10 --matches 60`, 2v2, default loadouts, 600 matches over all 64 creatures; run `harness/data/arena/20261210-222035-move-library-final`):
+
+| | This run | Before (the last pool run, `r7-final-pool` of 2026-12-09: 54 creatures, 900 matches) |
+|---|---|---|
+| Side-1 win, draws | 0.498, 0.007 | 0.501, 0.006 |
+| Turns median (p10-p90) | 31 (21-47) | 32 (22-51) |
+| Stalemates (turn limit) | 0.017 | 0.021 |
+| Creature win rates | 0.33-0.63, median 0.48 | 0.37-0.64, median 0.47 |
+
+The new creatures: Dawnmane 0.37, Rivetusk 0.40, Mirefang 0.40, Knucklehorn 0.45, Lullmoth 0.46, Palmstrider 0.52, Haloquill 0.57, Reverine 0.58, Bilemaw 0.59, Gildwing 0.59. All sit inside the old roster's own spread; none is an outlier. A first run had Rivetusk at 0.34 and Dawnmane at 0.38, so both tanks were given more HP and attack (Rivetusk 120/100 to 128/112, Dawnmane 110/95 to 116/105). Each creature played about 110 matches, so a creature's rate is good to about ±0.05. The library's learnable moves are not in these numbers: no side picks a loadout yet (sw-l1su.104).
 
 ## 13.8 Follow-ups
 
