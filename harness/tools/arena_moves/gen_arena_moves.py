@@ -296,7 +296,17 @@ def k_siphon(c):
                 text=f"Draws the strength out of one foe within 12 m: {c.N} damage (power 24), and it heals itself 8 HP.")
 
 
+# Elements whose lasting harm is a shared status bundle (data/packages/arena/defs/field.json,
+# sw-l1su.21/.22): the move applies it, so its immunity, exclusivity and cures hold.
+STATUS_LINGER = {"ember": "status_burn"}
+STATUS_BIND = {"dream": "status_sleep"}
+
+
 def k_linger(c):
+    if c.el in STATUS_LINGER:
+        return dict(t="squad", costs=P5I2, cd=6, ready="0.5", range=16,
+                    fx=[strike(c.el, 16), {"op": "apply_bundle", "bundle": STATUS_LINGER[c.el], "when": "apply"}], btags=["debuff"],
+                    text=f"Strikes one foe within 16 m with clinging {c.stuff}: {c.N} damage (power 16), and it burns for 6 s: 2 {c.N} damage every second that always lands (12 in all), and its bites and shots hit 10% softer. {c.N} creatures cannot burn; wet ground and rain put it out.")
     rider_fx, rider_text, n = RIDERS[c.el]
     return dict(t="squad", costs=P5I2, cd=6, ready="0.5", range=16, fx=[strike(c.el, 16), dps(c.el, n)] + rider_fx,
                 dur=turns(2), btags=["debuff"],
@@ -530,6 +540,10 @@ def k_haze(c):
 
 
 def k_bind(c):
+    if c.el in STATUS_BIND:
+        return dict(t="squad", costs=P6I1, cd=9, ready="0.5", range=16,
+                    fx=[{"op": "apply_bundle", "bundle": STATUS_BIND[c.el], "when": "apply"}], btags=["debuff"],
+                    text=f"Lulls one foe within 16 m to sleep with {c.stuff} for 3 s (1 turn): it cannot move, fire or use abilities; a hit wakes it the next tick. {c.N} creatures cannot be put to sleep.")
     return dict(t="squad", costs=P6I1, cd=9, ready="0.5", range=16,
                 fx=[{"op": "order", "order": "hold", "when": "apply"}, {"op": "order", "order": "hold", "when": "every", "every_s": 1},
                     mod("weapon.modes.*.cooldown_ticks", 150)] + speed(-60) + [mod("defense.evasion_pct", -15, "flat")],
