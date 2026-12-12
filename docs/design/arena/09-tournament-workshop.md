@@ -155,6 +155,31 @@ The 2v2 baseline was 53.5 turns (30-90), with 30.6 % at the turn limit and 54 % 
   - **Status:** `ArenaMatch` has read the units' own HP since round 1. The sim fix changes hashes, so it has its own bead.
 - **Not measured:** lineup usage in chosen lineups (targets 2 and 3), the speed-control exchange (15), speed ties (17), and 6v6 (no `ArenaMatch` scenario for it).
 
+## 9.7 The AI handler's doctrine and the move library (sw-l1su.104, .78, .76)
+
+2v2 teams, 10 seeds, 360 matches each, unless marked. `--leads ai --loadouts ai` is how the arena screen's AI side plays (`ArenaMatch.prepare_ai`); the default columns keep every side on its sheet's own kits and lead order.
+
+| Run | Field A B C D E F | Turns median (P10-P90) | Side 1 | Landing kills voluntary / all |
+|---|---|---|---|---|
+| baseline (sheet leads and kits, `20261210-232910-ai-baseline-2v2`) | .39 .52 .28 .45 .86 .51 | 31 (22-50) | .528 | .024 / .071 |
+| matchup switch and landing target (`20261211-040650`) | .32 .60 .29 .50 .77 .53 | 32 | .535 | .021 / .071 |
+| side 1 only picks its leads (`--leads p1`, `20261212-122428`) | .39 .55 .31 .37 .83 | 31.5 (22-49) | .522 | .030 / .083 |
+| AI leads and loadouts, damage before buffs (`20261212-123207`) | .23 .63 .43 .28 .75 .68 | 34 (22-51) | .543 | .021 / .081 |
+| rain halved, Sap Bloom 9 s (`20261212-131141`) | .32 .65 .31 .45 .79 .49 | 32 (21-50) | .557 | .024 / .072 |
+| after the battle-effect rules (b56fabcf), sheet kits (`20261212-165845`) | .38 .61 .36 .34 .80 .52 | 33 (21-51) | .552 | .018 / .072 |
+| the same, AI leads and loadouts (`20261212-170550`) | .49 .85 .45 .20 .65 .36 | 26 (16-45) | .487 | .036 / .100 |
+| AI loadouts keep own abilities first (`20261212-173700`) | .47 .69 .30 .36 .67 .51 | 28.5 (18-49) | .507 | .027 / .083 |
+| creature round, sheet kits (`20261212-174234`) | .32 .64 .36 .34 .82 .52 | 34 (22-51) | .537 | .021 / .070 |
+
+What changed, and what it showed:
+
+- **Leads (.78).** The AI's own lead choice lifts C, the team built on it, from 0.28 to 0.30-0.45. Picking leads on one side only does not move the side's win rate (0.522 against 0.528), so leads are not a free edge.
+- **Matchup switch and landing target (.35, .79).** Voluntary landing kills stay at 2-4 %: a switch-in recovers inside its own turn, and only the next turn's first ticks are a window. With AI loadouts (more burst) all switch-ins are killed 8-10 % of the time, inside the target; voluntary ones are not.
+- **Loadouts (.104).** The first picker put self-buffs before strikes, and fighting freely uses the first move in order that has a use, so library strikes were never cast (0.0 a creature). It then put library moves before a creature's own, and Hushclaw stopped casting Unweave. Both fixed (13-move-library §13.5). With AI loadouts the sheets stop being what they were tuned as: after the battle-effect rules, B rose to 0.85 and D fell to 0.20; with own abilities first, 0.69 and 0.36.
+- **Team E (.76).** E 0.86 to 0.67-0.82 depending on kits. An ablation (`20261212-124853`, 5 seeds) put E without Drizzlecrest at 0.49, but halving rain's team-wide effect (Tide speed 20 % to 10 % and no quicker shots for allies, Ember resist 35 % to 25 %, Tide damage taken 15 % to 10 %) moved E only to 0.74-0.79, and a second ablation (`20261212-132611`, 4 seeds: lead order, Eddyfin, Clearwing) kept every variant at 0.56-0.77. The edge is the sheet: three Tide creatures of medium or fast pace against sheets whose plans (slowing fields, Stone strikes) do not reach them. What is left is a sheet decision (§9.5).
+- **The library in play.** Random loadouts over all 64 creatures (`20261212-123920`, 600 matches): creatures 0.38-0.66, kinds 0.39-0.64; the outer kinds moved one step (13-move-library §13.7).
+- **Creatures after the battle-effect rules.** The pool (`20261212-171035`, 600 matches, default kits) widened to 0.28-0.68: artillery (Coilback, Solarhorn, Duskvolley, Stormquill, Gloamshell) high, Shoalclaw, Flickerfrost, Thornback and Pebblewarden low. Two rounds of HP and attack (08-lineup §8.6b and the generator) followed; the last pool run is below.
+
 ## 9.6 Tests
 
 - **New:** `tests/api/test_arena_tournament.gd` checks that:

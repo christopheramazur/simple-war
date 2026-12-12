@@ -192,8 +192,9 @@ The before and after team matrices are in `10-roster-upgrade.md` §10.5.
 
 Team E (Weather) still beat the field about 0.83. Swapping Drizzlecrest out dropped it to 0.49, but halving rain's reach on the team (below) moved E only to 0.74-0.79, and swapping out Eddyfin, Clearwing or the lead order kept E at 0.56-0.77, so the edge is the sheet as a whole (`09-tournament-workshop.md` §9.7).
 
-- **Downpour:** Tide damage taken +10 % (was 15 %), Ember damage taken -25 % (35 %); Tide creatures in the rain move 10 % faster (20 %) and no longer shoot sooner; Drizzlecrest itself keeps +20 % speed and 10 % quicker shots. Drizzlecrest HP 64 (60), as its pool rate was at 0.41.
+- **Downpour:** Tide damage taken +10 % (was 15 %), Ember damage taken -25 % (35 %); Tide creatures in the rain move 10 % faster (20 %) and no longer shoot sooner; Drizzlecrest itself keeps +20 % speed and 10 % quicker shots. Drizzlecrest HP 64 (60), as its pool rate was at 0.41 (68 after the next round).
 - **Sap Bloom** cooldown 9 s (was 6 s): Bloomwarden was 0.67 in the pool, now 0.63.
+- **After the battle-effect rules (b56fabcf)** the 64-creature pool widened to 0.28-0.68, artillery high. Two rounds: Coilback attack 96 and HP 48 (102, 54), Solarhorn attack 85 and HP 47 (90, 52), Duskvolley attack 98 and HP 47 (104, 52), Stormquill attack 96 (102), Gloamshell attack 84 and HP 72 (90, 78), Reverine HP 66 (72), Bilemaw HP 90 (96); up: Shoalclaw HP 120 and attack 114 (98, 100), Flickerfrost HP 86 (72), Thornback HP 110 (94), Nightrender HP 70 (64), Pebblewarden HP 128 and attack 118 (120, 112), Mirefang HP 72 (66), Drizzlecrest HP 68.
 
 ## 8.7 Not done
 
