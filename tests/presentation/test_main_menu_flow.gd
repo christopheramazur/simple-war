@@ -162,7 +162,9 @@ func test_a_battle_only_skirmish_opens_the_arena_on_its_setup() -> void:
 	add_child_autofree(a)
 	assert_not_null(a.arena, "with the player's team chosen, the battle starts at once")
 	assert_eq(a.arena.format_id, "format_1v1")
-	assert_eq(a.arena.teams[ArenaMatch.AI], PackedStringArray(["shellguard", "mossbound"]))
+	var theirs := Array(a.arena.teams[ArenaMatch.AI])
+	theirs.sort()
+	assert_eq(theirs, ["mossbound", "shellguard"], "the chosen team; the AI handler orders its own leads (prepare_ai)")
 	assert_eq(a.arena.profiles[ArenaMatch.AI], "arena_handler_brawler")
 	var r := MainMenu.battle_skirmish_screen({"format": "format_2v2", "seed": 4, "profile": ArenaMatch.DEFAULT_PROFILE, "mine": [], "theirs": []}) as CreatureArena
 	add_child_autofree(r)
