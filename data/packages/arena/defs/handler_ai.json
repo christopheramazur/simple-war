@@ -4,8 +4,6 @@
 			"name": "Standard AI handler",
 			"text": "How the arena's AI handler plays (ArenaAI, sw-l1su.104, .78, .79, .35): it reads the foe's public team sheet at preview to choose its leads and each creature's loadout, switches out a creature that is badly hurt or losing its matchup, and sends its creatures at a foe still landing from the bench.",
 			"switch": {
-				"below_pct": 35,
-				"into_pct": 60,
 				"matchup_below_pm": -1500,
 				"matchup_gain_pm": 1500,
 				"matchup_min_hp_pct": 50
@@ -16,12 +14,12 @@
 				"role": {"controller": 300, "support": 200, "disruptor": 150}
 			},
 			"loadout": {
-				"own_pm": 1300,
+				"own_pm": 1500,
 				"repeat_pm": 600,
 				"area_per_extra_foe_pm": 250,
 				"charge_pm": 800,
 				"once_pm": 600,
-				"reach_mismatch_pm": 600,
+				"reach_mismatch_pm": 200,
 				"classes": {
 					"damage": ["jab", "dart", "strike", "bolt", "burst", "nova", "barrage", "flurry", "hunt", "finale", "siphon", "linger", "sunder", "mark", "stagger", "hobble", "dread", "fatigue", "crusher", "lance", "cataclysm", "reckless", "cannon", "rush", "requiem", "cleave", "needle", "domain", "meteor"],
 					"buff": ["wrath", "guard", "stride", "sidestep", "focus", "ward", "gathering", "frenzy", "bastion", "counter", "renewal", "cloak", "tempo"],
@@ -46,10 +44,10 @@
 				"landing_within_m": 6
 			},
 			"temperament": {
-				"guard_max_training": 3
+				"guard_max_training": 0
 			},
 			"formats": {
-				"format_1v1": {"switch": {"below_pct": 25, "matchup_below_pm": -2500}}
+				"format_1v1": {"switch": {"matchup_below_pm": -2500}}
 			}
 		}}
 	]

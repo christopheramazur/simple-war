@@ -213,7 +213,8 @@ func test_arena_ids_do_not_clash_with_core() -> void:
 	# 4 weapons, 4 bodies, 27 abilities and 29 bundles = 64. The move library (sw-l1su.99): 13 elements x
 	# (58 abilities, 58 bundles and 3 side bundles) = 1547, 11 features, 5 element tags, 10 creatures and
 	# their 10 preview moves = 1583. The AI handler profiles (sw-l1su.95.2) = 3. Saved teams (sw-l1su.95.3) = 4.
-	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 1972, "every arena template is new (none redefines core)")
+	# The AI handler doctrine (sw-l1su.104, defs/handler_ai.json) = 1.
+	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 1973, "every arena template is new (none redefines core)")
 
 
 # --- elevation on the arena map (owner note; 05 §3.2) ----------------------------

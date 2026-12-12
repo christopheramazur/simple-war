@@ -13,8 +13,9 @@ extends RefCounted
 ## order, and the one random mode (random_loadout) hashes seed and key.
 ##
 ## Doctrine blocks (all optional; the defaults below apply):
-## - switch: below_pct (switch out under this HP share), into_pct (only for a
-##   bench creature at or over this share), matchup_below_pm (also switch out a
+## - switch: the HP thresholds are the side's controller profile's
+##   (ArenaMatch.tuning: switch_below_pct, switch_into_pct); below_pct_delta
+##   moves the first for a format (1v1 switches later), matchup_below_pm (also switch out a
 ##   creature whose matchup against the foes on the field is under this, in
 ##   log2 steps in permille: -1000 is one resisted side), matchup_gain_pm (only for one at least
 ##   this much better), matchup_min_hp_pct (the bench creature's HP share for
@@ -22,8 +23,9 @@ extends RefCounted
 ## - leads: matchup, field_fit (permille weights), role {role: bonus permille}.
 ## - loadout: own_pm (a creature's own abilities), repeat_pm (each further
 ##   pick of one class), area_per_extra_foe_pm, charge_pm (lost if hit),
-##   once_pm (one charge), reach_mismatch_pm (an artillery creature's melee
-##   move), classes {class: [library kinds]}, roles {role: {class: weight}},
+##   once_pm (one charge), reach_mismatch_pm (a foe-aimed move that falls
+##   short of where the creature fights from, fight_distance),
+##   classes {class: [library kinds]}, roles {role: {class: weight}},
 ##   cast_order [classes]: the loadout's priority order (fighting freely tries
 ##   it in this order, so the conditional calls come first).
 ## - targeting: landing_within_m (a foe still landing from the bench within
@@ -32,7 +34,7 @@ extends RefCounted
 ## - formats: format ID -> overrides of the blocks above.
 
 const DEFAULTS := {
-	"switch": {"below_pct": 35, "into_pct": 60, "matchup_below_pm": -99000, "matchup_gain_pm": 99000,
+	"switch": {"below_pct_delta": 0, "matchup_below_pm": -99000, "matchup_gain_pm": 99000,
 		"matchup_min_hp_pct": 50},
 	"leads": {"matchup": 1000, "field_fit": 1000, "role": {}},
 	"loadout": {"own_pm": 1000, "repeat_pm": 1000, "area_per_extra_foe_pm": 0, "charge_pm": 1000, "once_pm": 1000,
@@ -194,13 +196,36 @@ static func ability_value(id: String, cid: String, foes: PackedStringArray, acti
 			val *= float(lo["charge_pm"]) / 1000.0
 		if int(act.get("charges", 0)) > 0:
 			val *= float(lo["once_pm"]) / 1000.0
-		if role == "artillery" and float(act.get("range", 0)) <= 6.0 and String(act.get("targeting", "")) == "squad":
-			val *= float(lo["reach_mismatch_pm"]) / 1000.0
 	elif cls == "field":
 		val = 0.6 + 0.4 * _field_fit(id, PackedStringArray([cid]), foes, 1)
+	# A move aimed at a foe that reaches less far than the creature fights
+	# from is seldom cast fighting freely (it does not close in for it).
+	if cls in ["damage", "control", "breaker"] and _move_reach(act) < fight_distance(cid) - 1.0:
+		val *= float(lo["reach_mismatch_pm"]) / 1000.0
 	if (cv.get("abilities", []) as Array).has(id):
 		val *= float(lo["own_pm"]) / 1000.0
 	return maxf(val * w, 0.0)
+
+
+## How far from a foe an aimed ability lands (m): its range plus its burst
+## radius, or for one centred on itself its radius.
+static func _move_reach(act: Dictionary) -> float:
+	var targeting := String(act.get("targeting", "self"))
+	if targeting == "self":
+		return float(act.get("radius", 0)) if float(act.get("radius", 0)) > 0.0 else 999.0
+	return float(act.get("range", 0)) + float(act.get("radius", 0))
+
+
+## How far creature kind `cid` stands from the foe it fights (m): the near
+## edge of its archetype's band of its weapon's reach, else its reach.
+static func fight_distance(cid: String) -> float:
+	var t := ArenaMatch.loader().templates
+	var cv := t.values_of(cid)
+	var unit := String(cv.get("unit", ""))
+	var weapon := String(t.values_of(unit).get("weapon", "")) if t.has(unit) else ""
+	var reach := float(t.values_of(weapon).get("range", 4)) if t.has(weapon) else 4.0
+	var band: Array = ArenaCreatures.archetype_of(t, cv).get("band_pct", [])
+	return reach * float(band[0]) / 100.0 if band.size() == 2 else reach
 
 
 ## The AI's loadout for creature kind `cid` against the foe kinds `foes`:
@@ -467,12 +492,16 @@ static func field_matchup(m: ArenaMatch, player: int, key: String, ch: Dictionar
 
 ## The handler's voluntary switch for `player` this turn: {"out": key,
 ## "in": key, "why": "hurt" or "matchup"} or {}. Hurt: its most hurt field
-## creature under switch.below_pct for its healthiest bench creature at or
-## over into_pct. Matchup: else a field creature whose field_matchup is under
+## creature under its profile's switch_below_pct (plus the doctrine's
+## below_pct_delta) for its healthiest bench creature at or over
+## switch_into_pct. Matchup: else a field creature whose field_matchup is under
 ## matchup_below_pm for the bench creature (at or over matchup_min_hp_pct) with
 ## the best matchup, at least matchup_gain_pm better.
 static func plan_switch(m: ArenaMatch, player: int) -> Dictionary:
 	var sw: Dictionary = doctrine(m.format_id)["switch"]
+	var tune := m.tuning(player)
+	var below := int(tune["switch_below_pct"]) + int(sw["below_pct_delta"])
+	var into_pct := int(tune["switch_into_pct"])
 	var worst := {}
 	var best := {}
 	var bench := []
@@ -481,11 +510,11 @@ static func plan_switch(m: ArenaMatch, player: int) -> Dictionary:
 			continue
 		var pct := 100 * int(c["hp"]) / maxi(int(c["hp_max"]), 1)
 		if c["on_field"]:
-			if int(c["slot"]) >= 1 and pct < int(sw["below_pct"]) and (worst.is_empty() or pct < worst["pct"]):
+			if int(c["slot"]) >= 1 and pct < below and (worst.is_empty() or pct < worst["pct"]):
 				worst = {"pct": pct, "key": c["key"]}
 		else:
 			bench.append({"pct": pct, "key": c["key"]})
-			if pct >= int(sw["into_pct"]) and (best.is_empty() or pct > best["pct"]):
+			if pct >= into_pct and (best.is_empty() or pct > best["pct"]):
 				best = {"pct": pct, "key": c["key"]}
 	if not worst.is_empty() and not best.is_empty():
 		return {"out": worst["key"], "in": best["key"], "why": "hurt"}

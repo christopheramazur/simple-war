@@ -20,8 +20,8 @@ func _row(m: ArenaMatch, key: String) -> int:
 
 func test_the_doctrine_is_data_with_format_overrides() -> void:
 	var d := ArenaAI.doctrine("format_2v2")
-	assert_eq(int(d["switch"]["below_pct"]), 35)
-	assert_eq(int(ArenaAI.doctrine("format_1v1")["switch"]["below_pct"]), 25, "1v1 switches later (sw-l1su.79)")
+	assert_eq(int(d["switch"]["below_pct_delta"]), 0)
+	assert_eq(int(ArenaAI.doctrine("format_1v1")["switch"]["matchup_below_pm"]), -2500, "1v1 swaps for matchup only when badly behind (sw-l1su.79)")
 	assert_true((d["loadout"]["classes"] as Dictionary).has("damage"))
 
 
