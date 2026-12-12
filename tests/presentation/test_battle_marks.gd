@@ -89,3 +89,26 @@ func test_the_arena_forecast_goes_to_the_battle_view() -> void:
 			guessed += 1
 			assert_false(p["mine"], "only the opponent's plan is a guess")
 	assert_gt(guessed, 0, "the opponent's ghost is marked as a guess (sw-l1su.82)")
+
+
+## Landings and recalls (sw-l1su.38): a squad that comes onto the field and one
+## that leaves alive are marked, but only where it cannot be fog.
+func test_landings_and_recalls_are_marked_where_fog_cannot_explain_them() -> void:
+	var sq := func(p: int, uid: int, at: Vector2, own: bool) -> Dictionary:
+		var d := {"player": p, "ids": [uid], "units": [at], "tmpls": [""], "facing": 0}
+		if own:
+			d["holds"] = [0]
+		return d
+	var frames := [
+		{1: sq.call(1, 10, Vector2(5, 5), true), 2: sq.call(2, 20, Vector2(30, 5), false)},
+		{1: sq.call(1, 10, Vector2(5, 5), true), 3: sq.call(1, 30, Vector2(8, 9), true), 4: sq.call(2, 40, Vector2(40, 5), false)},
+		{3: sq.call(1, 30, Vector2(8, 9), true), 4: sq.call(2, 40, Vector2(40, 5), false)}]
+	var fx := BattleFx.from_playback({"frames": frames})
+	assert_eq(fx.arrivals.size(), 1, "only the own squad landing; the foe may have walked into sight")
+	assert_eq(int(fx.arrivals[0]["squad"]), 3)
+	assert_eq(fx.departures.size(), 1, "the own squad recalled alive; the foe may have walked out of sight")
+	assert_eq(int(fx.departures[0]["squad"]), 1)
+	assert_eq(String(fx.comings(1.5)[0]["kind"]), "lands")
+	var seen := BattleFx.from_playback({"frames": frames, "all_seeing": true})
+	assert_eq(seen.arrivals.size(), 2, "an all-seeing record shows every landing")
+	assert_eq(seen.departures.size(), 2)

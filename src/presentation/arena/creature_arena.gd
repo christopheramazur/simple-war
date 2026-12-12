@@ -650,11 +650,17 @@ func _fill_loadout(id: String) -> void:
 		var box := CheckBox.new()
 		box.name = "Learn_" + aid
 		var at := chosen.find(aid)
-		box.text = "%s%s  ·  %s" % ["%d. " % (at + 1) if at >= 0 else "", String(av.get("name", aid)), ability_terms(aid)]
+		box.text = "%s%s" % ["%d. " % (at + 1) if at >= 0 else "", String(av.get("name", aid))]
 		box.tooltip_text = String(av.get("text", ""))
 		box.button_pressed = at >= 0
 		box.toggled.connect(func(_on: bool) -> void: toggle_loadout(id, aid))
 		_loadout_box.add_child(box)
+		# The terms wrap on their own line, so a long one never widens the panel.
+		var terms := UiTheme.label(ability_terms(aid), "CaptionDimLabel", true)
+		terms.name = "Terms_" + aid
+		terms.tooltip_text = box.tooltip_text
+		terms.mouse_filter = Control.MOUSE_FILTER_PASS
+		_loadout_box.add_child(terms)
 
 
 ## Creature `id`'s basic attack in words (sw-l1su.86), from the weapon its

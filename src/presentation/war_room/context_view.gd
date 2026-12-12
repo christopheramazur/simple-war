@@ -1814,6 +1814,7 @@ func _draw_fx(area: Rect2, k: float, font: Font) -> void:
 			else:
 				draw_circle(at, 3.0, Color(BATTLE, fade))
 	_draw_areas(area, k, f)
+	_draw_comings(area, k, f, font)
 	for p: Dictionary in _fx.projectiles(f):
 		var col: Color = TeamPalette.color(p["player"], TEXT)
 		var head := area.position + (p["at"] as Vector2) * k
@@ -1891,6 +1892,24 @@ func _draw_areas(area: Rect2, k: float, f: float) -> void:
 			var to := area.position + (u["to"] as Vector2) * k
 			draw_line(from, to, Color(col, 0.6 * a), 2.0)
 			draw_arc(to, 9.0, 0.0, TAU, 32, Color(col, a), 2.0)
+
+
+## Landings and recalls (sw-l1su.38, BattleFx.comings): a landing rings out
+## from where the squad comes down, a recall rings in to where it left,
+## each with its word, so the shape and the text tell them apart.
+func _draw_comings(area: Rect2, k: float, f: float, font: Font) -> void:
+	for c: Dictionary in _fx.comings(f):
+		var at := area.position + (c["pos"] as Vector2) * k
+		var age: float = c["age"]
+		var col: Color = TeamPalette.color(c["player"], TEXT)
+		var lands := String(c["kind"]) == "lands"
+		var r := (6.0 + 22.0 * age) if lands else (28.0 - 22.0 * age)
+		draw_arc(at, r, 0.0, TAU, 32, Color(col.lightened(0.4), 1.0 - age), 2.5)
+		draw_arc(at, r * 0.6, 0.0, TAU, 24, Color(col.lightened(0.2), 0.6 * (1.0 - age)), 1.5)
+		if not compact:
+			var text := "lands" if lands else "recalled"
+			draw_string_outline(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8 * (1.0 - age)))
+			draw_string(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(col.lightened(0.5), 1.0 - age))
 
 
 ## Burst colour by whom it touches: foes red-orange, allies green, both the

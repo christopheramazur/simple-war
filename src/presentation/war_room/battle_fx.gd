@@ -52,6 +52,11 @@ var deaths: Array = []
 var uses: Array = []
 ## Per frame: squad ID -> [centre (metres), player].
 var _squads: Array = []
+## Squads landing on and recalled from the field (sw-l1su.38): [{"at"
+## (frame), "squad", "pos" (m), "player"}].
+var arrivals: Array = []
+var departures: Array = []
+const COMING_TICKS: float = 12.0
 
 
 static func from_playback(rec: Dictionary) -> BattleFx:
@@ -81,7 +86,49 @@ static func from_playback(rec: Dictionary) -> BattleFx:
 	for u: Array in rec.get("abilities", []):
 		fx.uses.append({"at": float(u[0]), "squad": u[1], "ability": u[2], "target": u[3], "point": u[4],
 			"radius": u[5], "affects": u[6]})
+	fx._build_comings(rec.get("frames", []), bool(rec.get("all_seeing", false)))
 	return fx
+
+
+## Squads that come onto the field and leave it alive in the turn
+## (sw-l1su.38): a switch-in landing, a recall. Only where it cannot be fog
+## (a squad walking into or out of sight): the viewer's own squads (their
+## frames carry "holds") or an all-seeing record. A squad whose units a hit
+## killed is a death, not a recall.
+func _build_comings(frames: Array, all_seeing: bool) -> void:
+	var killed := {}
+	for d: Dictionary in deaths:
+		killed[d["unit"]] = true
+	for i in range(1, frames.size()):
+		var a: Dictionary = frames[i - 1]
+		var b: Dictionary = frames[i]
+		for sid: int in b:
+			if not a.has(sid) and (all_seeing or (b[sid] as Dictionary).has("holds")):
+				var p: Variant = squad_point(sid, i)
+				if p != null:
+					arrivals.append({"at": float(i), "squad": sid, "pos": p, "player": int(b[sid]["player"])})
+		for sid: int in a:
+			if b.has(sid) or not (all_seeing or (a[sid] as Dictionary).has("holds")):
+				continue
+			var died := false
+			for uid: Variant in a[sid]["ids"]:
+				died = died or killed.has(uid)
+			var p: Variant = squad_point(sid, i - 1)
+			if not died and p != null:
+				departures.append({"at": float(i), "squad": sid, "pos": p, "player": int(a[sid]["player"])})
+
+
+## Landings and recalls around frame `f`: [{"pos" (m), "player", "age"
+## (0..1), "kind" ("lands" or "recalled")}].
+func comings(f: float) -> Array:
+	var out := []
+	for list: Array in [arrivals, departures]:
+		for c: Dictionary in list:
+			var age := f - float(c["at"])
+			if age >= 0.0 and age < COMING_TICKS:
+				out.append({"pos": c["pos"], "player": c["player"], "age": age / COMING_TICKS,
+					"kind": "lands" if list == arrivals else "recalled"})
+	return out
 
 
 ## Flights as they were simulated: they fly from where they were launched

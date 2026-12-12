@@ -1211,7 +1211,7 @@ static func playback_entry(rec: Dictionary, player: int) -> Dictionary:
 		ongoing.append(raw_ongoing[i] if all_seeing or i >= frames.size() else BattleOngoing.filter_effects(raw_ongoing[i], frames[i]))
 	return {"rules": r, "width": r.width, "height": r.height, "frames": frames, "shots": shots,
 		"volleys": volleys, "hits": hits, "flights": flights, "abilities": rec.get("abilities", []),
-		"ongoing": ongoing, "ground": rec.get("ground", [])}
+		"ongoing": ongoing, "ground": rec.get("ground", []), "all_seeing": all_seeing}
 
 
 ## Battles begin at the start of a turn (R2Q1): every engagement without one
