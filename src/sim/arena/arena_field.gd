@@ -17,13 +17,16 @@ extends RefCounted
 ##   order, run when a depth-0 hit of their element lands on a creature
 ##   (react): placed terrain changes (ember on grass burns, tide on burning
 ##   steams) and conduction through wet ground (a derived hit at depth 1,
-##   which does not react again).
+##   which does not react again). The derived hit is held in the field record
+##   (K_PENDING) and queued at the start of the next tick (04 R2.9.5), never
+##   drained in the tick of the hit that caused it.
 
 ## Battle field record keys.
 const K_WEATHER := "weather"   # index in rules.weather_ids, -1 none
 const K_UNTIL := "until"       # the last turn it lasts
 const K_STEP := "step"         # schedule position
 const K_NEXT := "next"         # queued [index, turns] from set_weather
+const K_PENDING := "pending"   # derived hits [due tick, by, unit, squad, amount, dtype] (conduction)
 
 
 ## Compiles weather templates, the scenario's weather plan, feature bundles
@@ -98,6 +101,8 @@ static func tick(state: BattleState) -> void:
 	if r.weather_start >= 0 and not state.field.has(K_WEATHER):
 		state.field = {K_WEATHER: r.weather_start, K_UNTIL: r.weather_start_turns, K_STEP: -1}
 		_announce(state)
+	if state.field.has(K_PENDING):
+		_flush_pending(state)
 	if not state.field.is_empty():
 		_hold_weather(state)
 	if r.f_bundles_any:
@@ -138,7 +143,7 @@ static func turn_end(state: BattleState) -> void:
 		f.erase(K_NEXT)
 		f[K_WEATHER] = int(nx[0])
 		f[K_UNTIL] = state.turn + int(nx[1])
-	elif int(f[K_WEATHER]) >= 0 and planning > int(f[K_UNTIL]):
+	elif int(f.get(K_WEATHER, -1)) >= 0 and planning > int(f[K_UNTIL]):
 		if r.weather_schedule.is_empty():
 			f[K_WEATHER] = -1
 		else:
@@ -238,8 +243,37 @@ static func react(state: BattleState, victim: int, trow: int, by_squad: int, dty
 						continue
 					if Fixed.distance(vx, vy, u.x[urow], u.y[urow]) > rx["within"] or not on.has(r.feature_at(u.x[urow], u.y[urow])):
 						continue
-					Health.queue(state, -1, by_squad, u.id_at(urow), u.squad[urow], part, dtype, 1, Health.F_UNAVOIDABLE)
+					_hold_hit(state, [state.tick + 1, by_squad, u.id_at(urow), u.squad[urow], part, dtype])
 					state.events.push(&"element_reaction", {"rule": rx["id"], "unit": u.id_at(urow)}, state.tick)
+
+
+## Holds a derived hit for its due tick (04 R2.9.5) in the field record, so
+## it is saved and hashed with the battle.
+static func _hold_hit(state: BattleState, hit: Array) -> void:
+	var f := state.field.duplicate()
+	var pending: Array = (f.get(K_PENDING, []) as Array).duplicate()
+	pending.append(hit)
+	f[K_PENDING] = pending
+	state.field = f
+
+
+## Queues every held hit that is due (in the order held) at depth 1 and
+## unavoidable; a unit gone by then takes nothing.
+static func _flush_pending(state: BattleState) -> void:
+	var f := state.field.duplicate()
+	var keep := []
+	for hit: Array in f[K_PENDING]:
+		if int(hit[0]) > state.tick:
+			keep.append(hit)
+			continue
+		var urow := state.units.row_of(int(hit[2]))
+		if urow >= 0 and state.units.hp[urow] > 0:
+			Health.queue(state, -1, int(hit[1]), int(hit[2]), int(hit[3]), int(hit[4]), int(hit[5]), 1, Health.F_UNAVOIDABLE)
+	if keep.is_empty():
+		f.erase(K_PENDING)
+	else:
+		f[K_PENDING] = keep
+	state.field = f
 
 
 ## Cell indices whose centre is within `within` (fixed) of (x, y): the cell

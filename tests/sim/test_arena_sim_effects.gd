@@ -293,7 +293,18 @@ func test_ember_hit_kindles_grass_and_volt_conducts_through_water() -> void:
 	var before := _hp(s, cu)
 	Health.queue(s, -1, t["a"], _unit(s, b), b, 10 * ONE, _dt(s, "volt"), 0, Health.F_UNAVOIDABLE)
 	HealthSystem.new().run(s)
-	assert_lt(_hp(s, cu), before, "the second creature in the water takes a conducted hit")
+	assert_eq(_hp(s, cu), before, "not in the tick of the hit (04 R2.9.5)")
+	assert_true(s.field.has(ArenaField.K_PENDING), "the derived hit is held in the saved field record")
+	s.end_tick()
+	EffectSystem.new().run(s)
+	HealthSystem.new().run(s)
+	assert_lt(_hp(s, cu), before, "the second creature in the water takes it the next tick")
+	assert_false(s.field.has(ArenaField.K_PENDING), "and it is gone once queued")
+	var after := _hp(s, cu)
+	s.end_tick()
+	EffectSystem.new().run(s)
+	HealthSystem.new().run(s)
+	assert_eq(_hp(s, cu), after, "once: the conducted hit does not conduct again")
 
 
 # ---- sw-l1su.27: shields -------------------------------------------------------------
