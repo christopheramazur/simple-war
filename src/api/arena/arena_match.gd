@@ -1406,6 +1406,8 @@ func _free_use(player: int, key: String, info: Dictionary) -> Dictionary:
 			elif info["field"]:
 				if near > float(_tune(key, "field_within_m")):
 					return {}
+				if not ArenaAI.field_worth(self, player, key, String(info["id"])):
+					return {}
 			elif not tags.has("low_hp") and near > maxf(float(_tune(key, "buff_within_m")), _reach_m(key) + 4.0):
 				return {}
 			return {"target": key}

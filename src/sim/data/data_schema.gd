@@ -1392,6 +1392,7 @@ const KINDS: Dictionary = {
 		"loadout": {"type": "dict"},
 		"targeting": {"type": "dict"},
 		"temperament": {"type": "dict"},
+		"fields": {"type": "dict"},
 		"formats": {"type": "dict"},
 	},
 	## A creature move (02 §2.2 shape, without bundles): its element, class,

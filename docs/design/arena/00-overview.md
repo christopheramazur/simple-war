@@ -228,6 +228,7 @@ These are the defaults that beads build on; the owner can overturn any of them.
   - **`ArenaMatch.prepare_ai(player, mode, leads)`** applies both before turn 1; the arena screen calls it for the AI side.
   - **Switching (.35):** `plan_switch`: the hurt switch as before (profile thresholds), else a matchup switch: a creature whose matchup against the foes on the field is under `matchup_below_pm` (-1.5 steps; 1v1 -2.5) for the bench creature at least `matchup_gain_pm` better with 50 %+ HP.
   - **Landing window (.79):** `landing_target`: a foe still landing, or that landed in the turn just played, within reach plus 6 m is fought first (judgement `_pick` and free strikes). A switch-in lands and recovers inside its own turn, so the next turn's first ticks are the only window the foe's handler can answer in.
+  - **Fields (.115):** `field_worth`: a creature fighting freely casts a field only when its fit for the creatures on the field (its side's helped minus the foes helped) is at least `fields.min_fit_pm` (0).
   - **Temperament (.64):** `order_for`: a creature that balked last turn with training up to `guard_max_training` guards its nearest ally instead of being re-sent; drilled ones are held to their order (insistence). Shipped off (0): with it on, the forecast and the played turn differ by a point of HP (bead filed).
   - **Tournament:** `hx arena tourney --loadouts default|ai|random --leads sheet|ai|p1`, per-move and per-kind win rates and uses. Numbers: `09-tournament-workshop.md` §9.7.
 

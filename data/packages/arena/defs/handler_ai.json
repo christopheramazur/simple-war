@@ -46,6 +46,9 @@
 			"temperament": {
 				"guard_max_training": 0
 			},
+			"fields": {
+				"min_fit_pm": 0
+			},
 			"formats": {
 				"format_1v1": {"switch": {"matchup_below_pm": -2500}}
 			}

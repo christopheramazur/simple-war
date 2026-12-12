@@ -155,3 +155,13 @@ func test_a_creature_losing_its_matchup_is_switched_for_one_that_wins_it() -> vo
 	assert_eq(String(sw.get("why", "")), "matchup", "tide against ember is a losing matchup (the arena chart)")
 	assert_eq(String(sw.get("in", "")), "p2_2", "the volt creature wins it")
 	assert_true(ArenaAI.plan_switch(m, ArenaMatch.HUMAN).is_empty(), "the winning side keeps its creatures")
+
+
+func test_a_time_field_is_held_when_it_would_help_the_foe() -> void:
+	# Short Hours speeds slow creatures and slows fast ones, of either side
+	# (sw-l1su.115): Twilmantle beside a fast partner holds it against two
+	# slow foes, and casts it against two fast ones.
+	var slow := _match(["twilmantle", "flarewing"], ["cragbulk", "thistleward"])
+	assert_false(ArenaAI.field_worth(slow, ArenaMatch.HUMAN, "p1_0", "short_hours"), "held against slow foes")
+	var fast := _match(["twilmantle", "bouldergrudge"], ["flarewing", "sparkhound"])
+	assert_true(ArenaAI.field_worth(fast, ArenaMatch.HUMAN, "p1_0", "short_hours"), "cast against fast foes")

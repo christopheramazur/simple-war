@@ -41,6 +41,7 @@ const DEFAULTS := {
 		"reach_mismatch_pm": 1000, "classes": {}, "roles": {}, "cast_order": []},
 	"targeting": {"landing_within_m": -1.0},
 	"temperament": {"guard_max_training": 0},
+	"fields": {"min_fit_pm": -99000},
 }
 ## Loadout modes (the tournament's --loadouts).
 const DEFAULT := "default"
@@ -489,6 +490,28 @@ static func landing_target(m: ArenaMatch, player: int, key: String) -> String:
 			best_d = d
 			best = c["key"]
 	return best
+
+
+## Whether creature `key` (of `player`) should cast its field `id` now
+## (sw-l1su.115): the field's fit (_field_fit) for its side's creatures on the
+## field against the foes on the field, x1000, at least the doctrine's
+## fields.min_fit_pm. A time-bending field that would speed the foe's slow
+## creatures and slow its own fast partner is held.
+static func field_worth(m: ArenaMatch, player: int, key: String, id: String) -> bool:
+	var floor_pm := int(doctrine(m.format_id)["fields"]["min_fit_pm"])
+	if floor_pm <= -99000:
+		return true
+	var mine := PackedStringArray()
+	for c: Dictionary in m.lineup(player):
+		if c["on_field"]:
+			mine.append(String(c["creature"]))
+	var foes := PackedStringArray()
+	for c: Dictionary in m.lineup(ArenaMatch.AI if player == ArenaMatch.HUMAN else ArenaMatch.HUMAN):
+		if c["on_field"]:
+			foes.append(String(c["creature"]))
+	if mine.is_empty():
+		mine.append(String(m.creature(key)["creature"]))
+	return _field_fit(id, mine, foes, foes.size()) * 1000.0 >= float(floor_pm)
 
 
 ## How creature `key` fares against the foes on the field now (matchup()
