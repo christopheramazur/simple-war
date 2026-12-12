@@ -13,6 +13,7 @@
 		"defs/pools.json",
 		"defs/elements.json",
 		"defs/terrain.json",
+		"defs/field.json",
 		"defs/roster.json",
 		"defs/archetypes.json",
 		"defs/handler_ai.json",

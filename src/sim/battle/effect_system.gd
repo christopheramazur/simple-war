@@ -23,7 +23,11 @@ func system_name() -> StringName:
 func run(ctx: SimContext) -> void:
 	var state := ctx as BattleState
 	var fx := state.effects
-	if fx.count() == 0 and not state.fx_had_mods:
+	# The field (weather, standing bundles; sw-l1su.23, .24) first: what it
+	# applies takes effect this tick.
+	if state.rules.weather_start >= 0 or not state.field.is_empty() or state.rules.f_bundles_any:
+		ArenaField.tick(state)
+	if fx.count() == 0 and not state.fx_had_mods and not ArenaStages.drives_any(state):
 		return
 	_end_and_expire(state)
 	_time(state)
@@ -87,6 +91,7 @@ func _rebuild(state: BattleState) -> void:
 	state.mod_restores = {}
 	state.mod_stats = {}
 	state.fx_listening = {}
+	state.locks = {}
 	for row in fx.count():
 		var bd: Dictionary = bundles[fx.bundle[row]]
 		for ev: String in bd["listens"]:
@@ -95,10 +100,26 @@ func _rebuild(state: BattleState) -> void:
 		for e: Dictionary in bd["effects"]:
 			if e["when"] != "while" or not Effects.condition_holds(state, srow, e["cond"], fx.holder_unit[row]):
 				continue
+			if e["op"] == "lock":
+				# sw-l1su.22: a lock is a flag, not a modifier. "act" also stops
+				# movement, as an override of the speeds to 0.
+				for tgt: Array in Effects.targets(state, row, e["target"]):
+					state.locks[tgt[0]] = int(state.locks.get(tgt[0], 0)) | (1 << int(e["what"]))
+					if DataSchema.LOCKS[e["what"]] == "act":
+						for st: String in ["movement.walk", "movement.run"]:
+							_add(state, tgt[0], -1, StatModifier.make(st, StatModifier.Kind.OVERRIDE, 0, e["source"]), false)
+				continue
 			var amount: int = e["amount"] * Effects.stacks_for(state, row, e)
 			var m := StatModifier.make(String(e["stat"]), e["mod"], amount, e["source"])
 			for tgt: Array in Effects.targets(state, row, e["target"]):
 				_add(state, tgt[0], tgt[1], m, e["restores"])
+	# Stat stages drive the sim's own stats as "more" modifiers (sw-l1su.18).
+	if ArenaStages.drives_any(state):
+		var sq := state.squads
+		for srow in sq.count():
+			if sq.is_active(srow):
+				for m: StatModifier in ArenaStages.modifiers(state, srow):
+					_add(state, sq.id_at(srow), -1, m, false)
 
 
 func _add(state: BattleState, squad_id: int, unit_id: int, m: StatModifier, restores: bool) -> void:

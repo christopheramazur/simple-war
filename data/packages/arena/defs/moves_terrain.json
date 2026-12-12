@@ -1,11 +1,11 @@
 {
 "templates": [
-	{"id": "cinder_bed", "kind": "feature", "values": {"name": "Cinder bed", "color": "7a3b22", "cost_pct": 200}},
-	{"id": "static_ground", "kind": "feature", "values": {"name": "Static ground", "color": "c9b84a", "cost_pct": 180}},
+	{"id": "cinder_bed", "kind": "feature", "values": {"name": "Cinder bed", "color": "7a3b22", "cost_pct": 200, "bundle": "cinder_bed_fx"}},
+	{"id": "static_ground", "kind": "feature", "values": {"name": "Static ground", "color": "c9b84a", "cost_pct": 180, "bundle": "static_ground_fx"}},
 	{"id": "dust_drift", "kind": "feature", "values": {"name": "Dust drift", "color": "cfc6a8", "cost_pct": 130, "concealment_pct": 30}},
 	{"id": "murk", "kind": "feature", "values": {"name": "Murk", "color": "2e2a3a", "cost_pct": 120, "concealment_pct": 45}},
-	{"id": "caltrops", "kind": "feature", "values": {"name": "Caltrops", "color": "6b7680", "cost_pct": 280}},
-	{"id": "rot_mire", "kind": "feature", "values": {"name": "Rot mire", "color": "5d6b2a", "cost_pct": 230}},
+	{"id": "caltrops", "kind": "feature", "values": {"name": "Caltrops", "color": "6b7680", "cost_pct": 280, "bundle": "caltrops_fx"}},
+	{"id": "rot_mire", "kind": "feature", "values": {"name": "Rot mire", "color": "5d6b2a", "cost_pct": 230, "bundle": "rot_mire_fx"}},
 	{"id": "mirage", "kind": "feature", "values": {"name": "Mirage", "color": "d9c2e8", "concealment_pct": 45}},
 	{"id": "glass_field", "kind": "feature", "values": {"name": "Glassed ground", "color": "e8e2c4", "cost_pct": 180}},
 	{"id": "iron_wall", "kind": "feature", "values": {"name": "Iron wall", "color": "707a84", "blocks_los": true, "opaque": true, "impassable": true, "hp": 30, "breaks_to": "rubble"}},

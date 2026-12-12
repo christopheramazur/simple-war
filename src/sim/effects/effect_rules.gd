@@ -19,7 +19,7 @@ extends RefCounted
 ##   A condition's on_feature list is
 ##   compiled to "features" (PackedInt64Array of BattleRules feature indices).
 
-const OP_DEFAULT_WHEN: Dictionary = {"modify": "while"}
+const OP_DEFAULT_WHEN: Dictionary = {"modify": "while", "lock": "while"}
 
 var bundles: Array[Dictionary] = []
 var errors: PackedStringArray = PackedStringArray()
@@ -84,6 +84,17 @@ func _compile_bundle(tid: String, v: Dictionary, registry: StatRegistry, tps: in
 	b["max_stacks"] = int(st.get("max_stacks", 1 if b["policy"] != "stack" else 99))
 	if v.has("disguise"):
 		b["disguise"] = _index.get(v["disguise"], -1)
+	# Statuses (sw-l1su.21, .22): an exclusive group, what ends it early, and
+	# the elements immune to it (damage type indices).
+	b["exclusive"] = str(v.get("exclusive", ""))
+	b["ends_on"] = PackedStringArray(v.get("ends_on", []))
+	b["ends_on_types"] = PackedInt64Array()
+	for dt: String in v.get("ends_on_types", []):
+		b["ends_on_types"].append(damage_types.find(dt))
+	b["immune"] = PackedStringArray(v.get("immune", []))
+	for ev: String in b["ends_on"]:
+		if not b["listens"].has(ev):
+			b["listens"].append(ev)
 	if v.has("accumulator"):
 		var a: Dictionary = v["accumulator"]
 		b["acc"] = {
@@ -121,10 +132,36 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 	for tag: String in v.get("tags", []):
 		if not tags.has(tag):
 			errors.append("%s: unknown tag '%s'" % [src, tag])
-	var need_amount := op not in ["apply_bundle", "order", "strike", "place_terrain", "dispel"]
+	var need_amount := op not in ["apply_bundle", "order", "strike", "place_terrain", "dispel", "lock", "set_weather"]
 	if need_amount and not v.has("amount"):
 		errors.append("%s: '%s' needs an amount" % [src, op])
+	e["unavoidable"] = bool(v.get("unavoidable", false))
 	match op:
+		"stage":
+			# sw-l1su.18: `amount` whole steps of one stat stage.
+			e["stage"] = DataSchema.STAGE_STATS.find(str(v.get("stat", "")))
+			e["steps"] = Fixed.to_int_round(e["amount"])
+			if e["stage"] < 0:
+				errors.append("%s: stage needs a stat (%s)" % [src, ", ".join(DataSchema.STAGE_STATS)])
+			if e["when"] == "while":
+				errors.append("%s: a stage changes once; it does not act 'while'" % src)
+		"lock":
+			# sw-l1su.22: held while the bundle is (a 'while' effect).
+			e["what"] = DataSchema.LOCKS.find(str(v.get("what", "")))
+			if e["what"] < 0:
+				errors.append("%s: lock needs what (%s)" % [src, ", ".join(DataSchema.LOCKS)])
+			if e["when"] != "while":
+				errors.append("%s: a lock acts 'while' the bundle is active" % src)
+		"shield":
+			# sw-l1su.27: temporary HP, repeat_pct of the last for each repeat
+			# in a row within repeat_turns.
+			e["repeat_pct"] = int(v.get("repeat_pct", 50))
+			e["repeat_turns"] = int(v.get("repeat_turns", 1))
+		"set_weather":
+			e["weather"] = str(v.get("weather", ""))
+			e["turns"] = int(v.get("turns", 0))
+			if e["weather"].is_empty():
+				errors.append("%s: set_weather needs a weather" % src)
 		"modify":
 			var def: StatDef = registry.find(str(v.get("stat", "")))
 			if def == null:
@@ -190,7 +227,7 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 				errors.append("%s: order needs an order" % src)
 			elif DataSchema.ORDERS[e["order"]] == "attack" and (e["target"] as Dictionary).get("select", "self") == "self":
 				errors.append("%s: an attack order needs a target selector" % src)
-	if op != "modify" and e["when"] == "while":
+	if op not in ["modify", "lock"] and e["when"] == "while":
 		errors.append("%s: only modify effects act 'while'" % src)
 	if e["when"] == "every":
 		e["every"] = Fixed.to_int_round(DataSchema.to_fixed(v.get("every_s", 0)) * tps)

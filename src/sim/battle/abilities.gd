@@ -101,6 +101,8 @@ static func can_use(state: BattleState, aid: int) -> String:
 		return "'%s' is cooling down" % name
 	if t.charges[row] == 0:
 		return "'%s' has no charges left" % name
+	if Effects.locked(state, t.squad[row], Effects.LOCK_ACT):
+		return "cannot act: '%s' waits" % name  # asleep or frozen (sw-l1su.22)
 	var srow := state.squads.row_of(t.squad[row])
 	for p in state.rules.pool_ids.size():
 		var c := cost(state, srow, ab, p)
@@ -511,7 +513,7 @@ static func _burst(state: BattleState, aid: int) -> void:
 		var same := mrow >= 0 and sq.player[s] == sq.player[mrow]
 		if (r.ab_affects[ab] == "allies" and not same) or (r.ab_affects[ab] == "enemies" and same):
 			continue
-		if Fixed.distance(sq.cx[s], sq.cy[s], t.tx[row], t.ty[row]) <= r.ab_radius[ab]:
+		if _in_burst(state, ab, mrow, t.tx[row], t.ty[row], sq.cx[s], sq.cy[s]):
 			hit.append(sq.id_at(s))
 	hit.sort()
 	for sid: int in hit:
@@ -519,6 +521,28 @@ static func _burst(state: BattleState, aid: int) -> void:
 	state.events.push(&"ability_used", {"squad": me, "ability": r.ab_ids[ab], "target": -1, "x": t.tx[row], "y": t.ty[row], "hit": hit.size()}, state.tick)
 	_put(t, aid, &"effect", -1)
 	_put(t, aid, &"on", 0)
+
+
+## Whether a squad centred at (px, py) is in ability `ab`'s burst aimed at
+## (ax, ay) by the squad at row `mrow` (sw-l1su.50, ArenaShapes): circle
+## around the aim (the sim's burst, unchanged), line and cone from the user
+## towards the aim, ring around the aim.
+static func _in_burst(state: BattleState, ab: int, mrow: int, ax: int, ay: int, px: int, py: int) -> bool:
+	var r := state.rules
+	var shape: int = r.ab_shape[ab] if ab < r.ab_shape.size() else 0
+	if shape == 0 or mrow < 0:
+		return Fixed.distance(px, py, ax, ay) <= r.ab_radius[ab]
+	var sq := state.squads
+	var ux := sq.cx[mrow]
+	var uy := sq.cy[mrow]
+	match shape:
+		1:
+			return ArenaShapes.line_hit(ux, uy, ax - ux, ay - uy, r.ab_length[ab], r.ab_width[ab], px, py)
+		2:
+			return ArenaShapes.cone_hit(ux, uy, ax - ux, ay - uy, r.ab_radius[ab], r.ab_cos2[ab], px, py)
+		3:
+			return ArenaShapes.ring_hit(ax, ay, r.ab_inner[ab], r.ab_radius[ab], px, py)
+	return false
 
 
 ## Keeps the bundle instance as the ability's held state, unless it is

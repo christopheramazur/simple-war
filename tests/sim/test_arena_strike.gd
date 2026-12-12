@@ -11,6 +11,7 @@ const SAME := ArenaFormula.SAME_ELEMENT
 const CRIT := ArenaFormula.CRIT
 
 static var _loader: PackageLoader
+static var _dtypes: Array[String] = []  ## the compiled damage types (set by _battle)
 
 
 func _l() -> PackageLoader:
@@ -24,6 +25,7 @@ func _l() -> PackageLoader:
 func _battle() -> Dictionary:
 	var r := BattleRules.compile(_l().templates, "arena_team_2v2", _l().data_hash)
 	assert_eq(r.errors, PackedStringArray(), "the arena scenario compiles")
+	_dtypes = r.damage_types
 	var s := BattleState.new(1, r, 1)
 	var a := BattleSetup.spawn_squad(s, 1, r.squad_index("cindermole"), 20 * ONE, 50 * ONE, 0)
 	var d := BattleSetup.spawn_squad(s, 2, r.squad_index("tidewisp"), 60 * ONE, 50 * ONE, 2)
@@ -46,7 +48,7 @@ func _unit(s: BattleState, squad: int) -> int:
 ## A strike effect as EffectRules compiles it (power, element, accuracy). An
 ## empty element is a neutral move (no type, no same-element bonus).
 func _e(power: int, element: String, accuracy_pm: int = 1000) -> Dictionary:
-	var dt := ["ember", "tide", "bloom", "volt", "stone"].find(element)
+	var dt := _dtypes.find(element)
 	return {"op": "strike", "when": "apply", "power": power, "element": element,
 		"accuracy_pm": accuracy_pm, "dtype": maxi(dt, 0)}
 
@@ -210,7 +212,10 @@ func test_w_f8_no_spread_four_basic_hits_each_do_35() -> void:
 func test_w_f9_immune_element_does_zero_and_queues_nothing() -> void:
 	var t := _battle()
 	var st: BattleState = t["s"]
-	st.rules.arena_chart["ember"]["tide"] = 0
+	# The chart is compiled into each creature's matchup row (sw-l1su.17).
+	var row: PackedInt64Array = st.rules.ut_matchup[st.units.tmpl[st.units.row_of(t["du"])]]
+	row[_dtypes.find("ember")] = 0
+	st.rules.ut_matchup[st.units.tmpl[st.units.row_of(t["du"])]] = row
 	assert_eq(ArenaStrike.strike(st, t["a"], _sq(st, t["du"]), t["du"], _e(55, "ember")), 0)
 	assert_eq(st.damage_queue.size(), 0, "no queue entry for an immune hit")
 

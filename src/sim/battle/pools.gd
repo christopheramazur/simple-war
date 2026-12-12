@@ -91,6 +91,13 @@ static func _fresh(r: BattleRules, kept: PackedInt64Array) -> PackedInt64Array:
 static func turn_start(state: BattleState) -> void:
 	var r := state.rules
 	var planning := state.turn + 1
+	# Momentum's idle loss (R-MO2): a squad that landed no hit in the turn just
+	# ended (state.turn) loses it. Squads in row order, active only.
+	for pool in r.pools_squad:
+		if r.pool_idle_loss[pool] > 0:
+			for row in state.squads.count():
+				if state.squads.is_active(row) and state.squads.landed_turn[row] != state.turn:
+					flow(state, row, pool, -r.pool_idle_loss[pool], &"idle")
 	for pool in r.pools_handler:
 		if r.pool_regen[pool] > 0 and planning >= r.pool_from_turn[pool]:
 			for p in state.players:
@@ -100,6 +107,24 @@ static func turn_start(state: BattleState) -> void:
 			for row in state.squads.count():
 				if state.squads.is_active(row):
 					flow(state, row, pool, r.pool_regen[pool], &"regen")
+
+
+## A squad landed a hit that dealt damage on an enemy (HealthSystem; R-MO1: an
+## evaded, zero or immune hit deals none, so it gains nothing): every kept
+## squad pool with gain_on.hit_landed gains it, and the squad's landed_turn
+## records the turn being executed.
+static func hit_landed(state: BattleState, row: int) -> void:
+	var r := state.rules
+	var any := false
+	for pool in r.pools_squad:
+		if r.pool_gain_hit[pool] > 0 or r.pool_idle_loss[pool] > 0:
+			any = true
+			if r.pool_gain_hit[pool] > 0:
+				flow(state, row, pool, r.pool_gain_hit[pool], &"hit_landed")
+	if any and state.squads.landed_turn[row] != state.turn + 1:
+		var col: PackedInt64Array = state.squads.take_column(&"landed_turn")
+		col[row] = state.turn + 1
+		state.squads.put_column(&"landed_turn", col)
 
 
 ## Clamped add into a pool_store entry; returns what applied (0 if the owner

@@ -47,6 +47,7 @@ static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv
 		if v.has("size_class"):
 			uv["size_class"] = v["size_class"]
 		var ui := BattleUnitProfiles.compile_unit(r, tid, uv, mv, df, wp)
+		r.ut_matchup[ui] = matchups(r, types_of(v))
 		var sv := {
 			"name": v.get("name", tid), "value": int(v["value"]),
 			"sight": v.get("sight", DEFAULT_SIGHT_M),
@@ -75,10 +76,35 @@ static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv
 					only.append(int(ab[a]))
 			r.sq_learn_only[st] = only
 		var moves := PackedStringArray(v.get("moves", []))
-		r.creature_of[st] = {"id": tid, "element": str(v.get("element", "")), "value": int(v["value"]),
+		r.creature_of[st] = {"id": tid, "element": str(v.get("element", "")), "types": types_of(v), "value": int(v["value"]),
 			"moves": moves, "strike": _strike(r, moves),
 			"attack": int(v.get("attack", ArenaStrike.BASE_STAT)), "defence": int(v.get("defence", ArenaStrike.BASE_STAT)),
 			"archetype": str(v.get("archetype", "")), "simpl": grades(v), "training": int(v.get("training", MID_GRADE))}
+
+
+## The creature's types (arena 04 §2.3): its element, then its element2 if any.
+static func types_of(v: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	for k: String in ["element", "element2"]:
+		var el := str(v.get(k, ""))
+		if not el.is_empty() and not out.has(el):
+			out.append(el)
+	return out
+
+
+## Base matchup percent per damage type against a creature of `types`
+## (sw-l1su.17, arena 04 R2.3.1): the product of the chart's single matchups,
+## divided by 100 each time. Chart values are 0, 50, 100 or 200, so every
+## product is whole and an immunity in either slot makes the whole thing 0.
+static func matchups(r: BattleRules, types: PackedStringArray) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	for dt in r.damage_types:
+		var p := 100
+		var row: Dictionary = r.arena_chart.get(dt, {})
+		for t in types:
+			p = p * int(row.get(t, ArenaFormula.NEUTRAL)) / ArenaFormula.NEUTRAL
+		out.append(p)
+	return out
 
 
 ## A creature's pace class (sw-l1su.71): its own `pace`, else from its

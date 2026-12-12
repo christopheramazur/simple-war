@@ -51,12 +51,12 @@ NEW = ["alloy", "blight", "dream", "brawn", "dawn"]
 
 # Features the library places (the new ones are written to moves_terrain.json).
 FEATURES = {
-    "cinder_bed": {"name": "Cinder bed", "color": "7a3b22", "cost_pct": 200},
-    "static_ground": {"name": "Static ground", "color": "c9b84a", "cost_pct": 180},
+    "cinder_bed": {"name": "Cinder bed", "color": "7a3b22", "cost_pct": 200, "bundle": "cinder_bed_fx"},
+    "static_ground": {"name": "Static ground", "color": "c9b84a", "cost_pct": 180, "bundle": "static_ground_fx"},
     "dust_drift": {"name": "Dust drift", "color": "cfc6a8", "cost_pct": 130, "concealment_pct": 30},
     "murk": {"name": "Murk", "color": "2e2a3a", "cost_pct": 120, "concealment_pct": 45},
-    "caltrops": {"name": "Caltrops", "color": "6b7680", "cost_pct": 280},
-    "rot_mire": {"name": "Rot mire", "color": "5d6b2a", "cost_pct": 230},
+    "caltrops": {"name": "Caltrops", "color": "6b7680", "cost_pct": 280, "bundle": "caltrops_fx"},
+    "rot_mire": {"name": "Rot mire", "color": "5d6b2a", "cost_pct": 230, "bundle": "rot_mire_fx"},
     "mirage": {"name": "Mirage", "color": "d9c2e8", "concealment_pct": 45},
     "glass_field": {"name": "Glassed ground", "color": "e8e2c4", "cost_pct": 180},
     "iron_wall": {"name": "Iron wall", "color": "707a84", "blocks_los": True, "opaque": True, "impassable": True, "hp": 30, "breaks_to": "rubble"},

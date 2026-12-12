@@ -82,6 +82,11 @@ var shots: PackedInt64Array = PackedInt64Array()
 ## Each handler's deploy arc radius (player -> fixed metres; sw-l1su.68),
 ## from its command grade (BattleSwitch.set_command). Empty: the format's.
 var deploy_arc: Dictionary = {}
+## The battle field record (ArenaField, sw-l1su.23): weather index, its last
+## turn, schedule step and a queued change. ArenaField owns every write
+## (replacing the dictionary, never writing in place); hashed and saved only
+## when non-empty, so battles without weather hash as before.
+var field: Dictionary = {}
 var aim_n: Dictionary = {}
 var prev_pos: Dictionary = {}
 ## Runtime terrain overlay (sw-l1su.5, arena 05 R1.2-R1.5): cell index ->
@@ -115,6 +120,10 @@ var mod_restores: Dictionary = {}
 ## that writes those lists by hand must write this too.
 var mod_stats: Dictionary = {}
 var fx_listening: Dictionary = {}
+## Locks held this tick (sw-l1su.22): squad ID -> bits (1 << DataSchema.LOCKS
+## index), from the "lock" effects of active instances. Derived like the
+## modifier lists (EffectSystem._rebuild), never hashed or saved.
+var locks: Dictionary = {}
 ## Whether last tick had modifiers (maxima must return to base when they end).
 var fx_had_mods: bool = false
 ## Derived cache, rebuilt every tick by Centroids: squad row -> unit rows.
@@ -216,6 +225,7 @@ func copy_from(src: BattleState) -> void:
 	mod_restores = src.mod_restores.duplicate(true)
 	mod_stats = src.mod_stats.duplicate()
 	fx_listening = src.fx_listening.duplicate(true)
+	locks = src.locks.duplicate()
 	fx_had_mods = src.fx_had_mods
 	squad_units = src.squad_units.duplicate(true)
 	trace_shots = src.trace_shots
@@ -343,6 +353,8 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		snap["battle"]["pending_casts"] = pending_casts.duplicate(true)
 	if not deploy_arc.is_empty():
 		snap["battle"]["deploy_arc"] = deploy_arc.duplicate()
+	if not field.is_empty():
+		snap["battle"]["field"] = field.duplicate(true)
 	if not shots.is_empty() or not aim_n.is_empty() or not prev_pos.is_empty():
 		snap["battle"]["projectiles"] = {"shots": shots.duplicate(), "aim_n": aim_n.duplicate(), "prev": prev_pos.duplicate(true)}
 	if terrain_epoch > 0:
@@ -371,6 +383,7 @@ func _restore_extra(snap: Dictionary) -> void:
 	order_keep = (b.get("order_keep", {}) as Dictionary).duplicate(true)
 	pending_casts = (b.get("pending_casts", {}) as Dictionary).duplicate(true)
 	deploy_arc = (b.get("deploy_arc", {}) as Dictionary).duplicate()
+	field = (b.get("field", {}) as Dictionary).duplicate(true)
 	var pj: Dictionary = b.get("projectiles", {})
 	shots = (pj.get("shots", PackedInt64Array()) as PackedInt64Array).duplicate()
 	aim_n = (pj.get("aim_n", {}) as Dictionary).duplicate()
@@ -444,6 +457,8 @@ func state_hash() -> PackedByteArray:
 		dkeys.sort()
 		for k: int in dkeys:
 			text += "DA%d=%d;" % [k, deploy_arc[k]]
+	if not field.is_empty():
+		text += "FD" + JSON.stringify(field, "", true)
 	if not shots.is_empty() or not aim_n.is_empty() or not prev_pos.is_empty():
 		if not shots.is_empty():
 			h.update(shots.to_byte_array())

@@ -4,7 +4,7 @@ extends SoaTable
 ## Squads stay in the table after destruction (destroyed = 1) so IDs held by
 ## events, orders and scores stay meaningful for the whole battle.
 ## Files that write its columns (linted by tests/sim/test_column_writers.gd):
-## Writers: arena_preview.gd, battle_deploy.gd, battle_orders.gd, battle_switch.gd, centroids.gd, combat_system.gd, firing_positions.gd, health_system.gd, intent_forecast.gd, movement_system.gd, pools.gd, reactions.gd, turn_resolution.gd, vision_system.gd
+## Writers: arena_preview.gd, arena_shield.gd, arena_stages.gd, battle_deploy.gd, battle_orders.gd, battle_switch.gd, centroids.gd, combat_system.gd, firing_positions.gd, health_system.gd, intent_forecast.gd, movement_system.gd, pools.gd, reactions.gd, turn_resolution.gd, vision_system.gd
 
 enum Order { HOLD, MOVE, ATTACK_MOVE, ATTACK, FALL_BACK, WITHDRAW }
 ## Squad slot value for a bench creature (see `slot`).
@@ -46,6 +46,7 @@ var form_size := PackedInt64Array()     ## units the squad spawned with (formati
 var hp_max := PackedInt64Array()        ## total starting HP, fixed
 ## Longest weapon range among its units at spawn (fixed): engagement reach.
 var reach := PackedInt64Array()
+## HP the squad is down now (fixed): damage adds, heals pay back (sw-l1su.77).
 var hp_lost := PackedInt64Array()
 var destroyed := PackedByteArray()
 var withdrawn := PackedByteArray()
@@ -96,6 +97,27 @@ var switched_turn := PackedInt64Array()
 ## The facing the squad's order ends on (binary angle, -1 none; BattleOrders
 ## "facing"). Hashed only once set.
 var end_facing := PackedInt64Array()
+## Stat stages (sw-l1su.18, arena 02 §2.7; ArenaStages owns every write):
+## attack, defence, speed, accuracy and evasion, each -6..+6, and the bits
+## (1 << ArenaStages stat) of the stages changed this turn, which skip the
+## turn-end decay. Hashed only once set.
+var stg_atk := PackedInt64Array()
+var stg_def := PackedInt64Array()
+var stg_spd := PackedInt64Array()
+var stg_acc := PackedInt64Array()
+var stg_eva := PackedInt64Array()
+var stg_set := PackedInt64Array()
+## The last turn the squad landed a hit (sw-l1su.41, arena 02 R-MO1, R-MO2):
+## pools with idle_loss_per_turn lose it at the end of a turn without one.
+## -1 never. Hashed only once set.
+var landed_turn := PackedInt64Array()
+## Diminishing shields (sw-l1su.27): the turn the squad last raised a shield
+## and how many it raised in a row. Hashed only once set.
+var shield_turn := PackedInt64Array()
+var shield_run := PackedInt64Array()
+## Confusion (sw-l1su.22): volleys the squad began while confused; every
+## third goes to a friend in reach. Hashed only once set.
+var confuse_n := PackedInt64Array()
 
 
 func _init() -> void:
@@ -113,6 +135,10 @@ func _init() -> void:
 	# none. A standing squad turns to it; its units wheel into the turned
 	# formation at their own turn rate.
 	for c: StringName in [&"act_tick", &"bonus_tick", &"switched_turn", &"end_facing"]:
+		declare_sparse(c, -1)
+	for c: StringName in [&"stg_atk", &"stg_def", &"stg_spd", &"stg_acc", &"stg_eva", &"stg_set", &"shield_run", &"confuse_n"]:
+		declare_sparse(c, 0)
+	for c: StringName in [&"landed_turn", &"shield_turn"]:
 		declare_sparse(c, -1)
 
 

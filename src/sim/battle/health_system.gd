@@ -84,6 +84,12 @@ func _drain(state: BattleState, q: PackedInt64Array, tally: Dictionary, pairs: A
 		var depth := q[o + Health.Q_DEPTH]
 		if raw < 0:
 			var healed := _heal(state, victim, -raw)
+			if healed > 0:
+				# hp_lost is the squad's current deficit, so a heal pays it back
+				# (sw-l1su.77: hp_below_pct and the AI read it after a heal).
+				var lost_h: PackedInt64Array = sq.take_column(&"hp_lost")
+				lost_h[trow] = maxi(lost_h[trow] - healed, 0)
+				sq.put_column(&"hp_lost", lost_h)
 			if row >= 0 and not enemy and healed > 0:
 				_legend_per_10(state, row, &"healed", healed, -1)
 			continue
@@ -91,7 +97,7 @@ func _drain(state: BattleState, q: PackedInt64Array, tally: Dictionary, pairs: A
 			full[victim] = u.hp[victim] >= u.hp_max[victim]
 		var dtype := q[o + Health.Q_TYPE]
 		var cover := r.f_cover_evasion[r.feature_at(u.x[victim], u.y[victim])]
-		var res := DamagePipeline.apply(state, victim, raw, dtype, cover)
+		var res := DamagePipeline.apply(state, victim, raw, dtype, cover, q[o + Health.Q_FLAGS])
 		var dealt: int = res["to_hp"] + res["to_temp"]
 		var killed: bool = res["killed"]
 		# Post-defence damage past what a killing hit needed (U1 D1 overkill).
@@ -119,10 +125,14 @@ func _drain(state: BattleState, q: PackedInt64Array, tally: Dictionary, pairs: A
 			state.events.push(&"unit_killed", {"unit": vid, "squad": tid, "by": by_squad, "one_volley": bool(full[victim])}, state.tick)
 			_count_loss(state, trow)
 		if dealt > 0:
-			Effects.on_event(state, "damaged", tid, vid, by_squad, by_unit, dealt, depth)
+			Effects.on_event(state, "damaged", tid, vid, by_squad, by_unit, dealt, depth, dtype)
 			Abilities.on_event(state, "damaged", tid, by_squad)
 			if row >= 0:
 				Effects.on_event(state, "hit", by_squad, by_unit, tid, vid, Fixed.ONE, depth)
+				if enemy:
+					Pools.hit_landed(state, row)  # momentum (sw-l1su.41, R-MO1)
+			if depth == 0:
+				ArenaField.react(state, victim, trow, by_squad, dtype, dealt)  # sw-l1su.24
 		if killed:
 			Effects.on_event(state, "casualty", tid, vid, by_squad, by_unit, Fixed.ONE, depth)
 			Abilities.on_event(state, "casualty", tid, by_squad)

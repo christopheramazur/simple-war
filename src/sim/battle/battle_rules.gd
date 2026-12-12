@@ -75,6 +75,27 @@ var creature_of: Dictionary = {}
 var move_info: Dictionary = {}
 ## The element chart (ArenaFormula.compile_chart): attacker -> defender -> permille.
 var arena_chart: Dictionary = {}
+## The matchup step (sw-l1su.17, arena 04 §2.5 step 6): stat id of each
+## type's element matchup (defense.element_pct.<type>), parallel to
+## damage_types; and each creature's unit template index -> PackedInt64Array
+## of its base matchup percent per damage type (the chart product over its
+## types, 100 for a type the chart does not name). Only creatures are listed,
+## so no core hit takes the step.
+var element_stats: Array[StringName] = []
+var ut_matchup: Dictionary = {}
+## The battle field (ArenaField; sw-l1su.23, .24, .29): weather templates
+## (their bundle index and default turns), the scenario's weather plan (start
+## index or -1, its turns, schedule of [index (-1 clear), turns]), each
+## feature's standing bundle (-1 none) and the element reactions in ID order.
+var weather_ids: PackedStringArray = PackedStringArray()
+var weather_bundle: PackedInt64Array = PackedInt64Array()
+var weather_turns: PackedInt64Array = PackedInt64Array()
+var weather_start: int = -1
+var weather_start_turns: int = 1
+var weather_schedule: Array = []
+var f_bundle: PackedInt64Array = PackedInt64Array()
+var f_bundles_any: bool = false
+var reactions: Array = []
 
 static var _registries: Dictionary = {}  # damage types joined -> StatRegistry
 var scenario_id: String
@@ -255,6 +276,10 @@ var pool_cap: PackedInt64Array = PackedInt64Array()
 var pool_start: PackedInt64Array = PackedInt64Array()
 var pool_regen: PackedInt64Array = PackedInt64Array()
 var pool_from_turn: PackedInt64Array = PackedInt64Array()
+## Momentum (sw-l1su.41, 02 R-MO1, R-MO2): fixed points a squad pool gains
+## per landed hit, and loses at the end of a turn without one.
+var pool_gain_hit: PackedInt64Array = PackedInt64Array()
+var pool_idle_loss: PackedInt64Array = PackedInt64Array()
 ## Stat ids an ability's cost and upkeep in each pool are read through.
 var pool_cost_stat: Array[StringName] = []
 var pool_upkeep_stat: Array[StringName] = []
@@ -287,6 +312,14 @@ var ab_range: PackedInt64Array = PackedInt64Array()        ## fixed, -1 = unlimi
 var ab_targeting: PackedInt64Array = PackedInt64Array()    ## TARGETING index
 var ab_radius: PackedInt64Array = PackedInt64Array()       ## point burst radius, fixed
 var ab_affects: PackedStringArray = PackedStringArray()    ## point burst sides: all / allies / enemies
+## Burst shapes (sw-l1su.50): index in BURST_SHAPES; line length and width,
+## cone arc_cos2 (thousandths) and ring inner radius (fixed).
+const BURST_SHAPES: Array[String] = ["circle", "line", "cone", "ring"]
+var ab_shape: PackedByteArray = PackedByteArray()
+var ab_length: PackedInt64Array = PackedInt64Array()
+var ab_width: PackedInt64Array = PackedInt64Array()
+var ab_cos2: PackedInt64Array = PackedInt64Array()
+var ab_inner: PackedInt64Array = PackedInt64Array()
 ## True when some ability is lost on damage or casualties (HealthSystem
 ## only reports to Abilities then).
 var ab_lost_on_hits: bool = false
@@ -721,8 +754,10 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 		by_kind[k] = t.compile_order(by_kind[k])
 	damage_types = DataSchema.damage_types(t)
 	resist_stats.clear()
+	element_stats.clear()
 	for dt in damage_types:
 		resist_stats.append(StringName("defense.resist_pct." + dt))
+		element_stats.append(StringName("defense.element_pct." + dt))
 	var reg_key := ",".join(damage_types)
 	if not _registries.has(reg_key):
 		_registries[reg_key] = StatRegistry.from_schema(damage_types)
@@ -745,6 +780,7 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 	arena_chart = ArenaFormula.compile_chart(t)
 	ArenaCreatures.compile(self, t, by_kind.get("creature", PackedStringArray()), mv_index, df_index, wp_index, ab_index)
 	BattleUnitProfiles.compile_route_classes(self)
+	ArenaField.compile(self, t, sc)
 	BattleScenarios.compile(self, t, sc)
 	triggers = TriggerRules.compile(t, PackedStringArray(sc.get("triggers", [])), "battle", zone_ids)
 	errors.append_array(triggers.errors)
@@ -808,6 +844,8 @@ func compile_pools(t: TemplateTable) -> void:
 		pool_start.append(Fixed.from_int(int(v.get("start", 0))))
 		pool_regen.append(Fixed.from_int(int(v.get("regen_per_turn", 0))))
 		pool_from_turn.append(int(v.get("from_turn", 2)))
+		pool_gain_hit.append(Fixed.from_int(int((v.get("gain_on", {}) as Dictionary).get("hit_landed", 0))))
+		pool_idle_loss.append(Fixed.from_int(int(v.get("idle_loss_per_turn", 0))))
 		pool_cost_stat.append(StringName("ability.activation.costs." + pid))
 		pool_upkeep_stat.append(StringName("ability.activation.upkeep_per_s." + pid))
 	for pid: String in _ruleset_pools:

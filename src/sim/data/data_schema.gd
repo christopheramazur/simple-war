@@ -34,7 +34,16 @@ const BANDS: Array[String] = ["broken", "fraying", "neutral", "primed", "surging
 ## Effect language vocabulary (GDD 02 §2.13). Closed: engine-provided.
 ## dispel (sw-l1su.71): ends the target's effect instances whose bundles
 ## carry one of the effect's `tags`.
-const EFFECT_OPS: Array[String] = ["modify", "damage", "heal", "pool_flow", "apply_bundle", "order", "strike", "place_terrain", "dispel"]
+## stage (sw-l1su.18): moves a stat stage (STAGE_STATS) by `amount` steps.
+## lock (sw-l1su.22): while held, the holder cannot fire (`what` "fire"), or
+## cannot fire, move or use abilities ("act"); "confuse" turns every third
+## volley on a friend in reach. shield (sw-l1su.27): temporary HP, less for
+## each repeat in a row. set_weather (sw-l1su.23): the battle's weather from
+## the next turn.
+const EFFECT_OPS: Array[String] = ["modify", "damage", "heal", "pool_flow", "apply_bundle", "order", "strike", "place_terrain", "dispel",
+	"stage", "lock", "shield", "set_weather"]
+const STAGE_STATS: Array[String] = ["attack", "defence", "speed", "accuracy", "evasion"]
+const LOCKS: Array[String] = ["fire", "act", "confuse"]
 ## Orders an "order" effect gives its holder (reactions, E3Q7). "attack"
 ## attacks the first squad the effect's target selector picks.
 const ORDERS: Array[String] = ["hold", "fall_back", "attack"]
@@ -236,6 +245,21 @@ const OBJECTS: Dictionary = {
 		## Coherency radius in metres (sw-txnj.4, U1Q29): how far a unit may be
 		## from its squad's anchor. Default: half-width + 4 m.
 		"coherency": {"type": "fixed", "min": 0},
+	},
+	## A registry pool's gains (sw-l1su.41).
+	"pool_gain": {
+		"hit_landed": {"type": "int", "min": 0},
+	},
+	## A scenario's weather (sw-l1su.23): the weather of turn 1 and a
+	## schedule that repeats after it (each step a weather for some turns).
+	"weather_plan": {
+		"start": {"type": "ref:weather"},
+		"start_turns": {"type": "int", "min": 1},
+		"schedule": {"type": "list:obj:weather_step"},
+	},
+	"weather_step": {
+		"weather": {"type": "string", "required": true},
+		"turns": {"type": "int", "required": true, "min": 1},
 	},
 	"rect": {
 		"x": {"type": "fixed", "required": true},
@@ -492,6 +516,9 @@ const OBJECTS: Dictionary = {
 		"firing": {"type": "bool"},
 		"hp_below_pct": {"type": "int", "min": 0, "max": 100},
 		"has_keyword": {"type": "string"},
+		## Holds while the squad lacks the keyword (a hazard that spares
+		## gliders, sw-l1su.29).
+		"lacks_keyword": {"type": "string"},
 		## Feature IDs; holds while the squad's centroid stands on one of them.
 		"on_feature": {"type": "list:string"},
 	},
@@ -529,6 +556,19 @@ const OBJECTS: Dictionary = {
 		"cooldown_s": {"type": "fixed", "min": 0},
 		"restores": {"type": "bool"},
 		"tags": {"type": "list:string"},
+		## damage: always lands, skipping evasion and block (status damage,
+		## arena 04 R2.6.3, sw-l1su.21).
+		"unavoidable": {"type": "bool"},
+		## lock (sw-l1su.22): what the holder cannot do.
+		"what": {"type": "string", "enum": LOCKS},
+		## shield (sw-l1su.27): each raise in a row within `repeat_turns` of the
+		## last gives repeat_pct percent of the one before.
+		"repeat_pct": {"type": "int", "min": 0, "max": 100},
+		"repeat_turns": {"type": "int", "min": 0},
+		## set_weather (sw-l1su.23): a weather template, and how many turns it
+		## lasts (default its own).
+		"weather": {"type": "ref:weather"},
+		"turns": {"type": "int", "min": 1},
 	},
 	## Durations (E2Q7, E3Q9, E3Q10). Hexes and banks belong to the overworld
 	## and campaigns; inside a battle they last the whole battle.
@@ -581,6 +621,17 @@ const OBJECTS: Dictionary = {
 		## which side (relative to the user), default all.
 		"radius": {"type": "fixed", "min": 0},
 		"affects": {"type": "string", "enum": ["all", "allies", "enemies"]},
+		## The burst's shape (arena 02 §2.3, sw-l1su.50; ArenaShapes): circle
+		## (default: within radius of the aim), line (from the user towards the
+		## aim, `length` long and `width` wide), cone (within radius of the
+		## user, inside the arc whose cos^2 in thousandths is arc_cos2: 500 is
+		## 90 degrees, 750 60, 883 40) or ring (around the aim, beyond `inner`,
+		## within radius).
+		"shape": {"type": "string", "enum": ["circle", "line", "cone", "ring"]},
+		"length": {"type": "fixed", "min": 0},
+		"width": {"type": "fixed", "min": 0},
+		"arc_cos2": {"type": "int", "min": 0, "max": 1000},
+		"inner": {"type": "fixed", "min": 0},
 		"toggle": {"type": "bool"},
 	},
 }
@@ -626,6 +677,17 @@ const KINDS: Dictionary = {
 		"accumulator": {"type": "obj:accumulator"},
 		## What deception-tagged bundles show to inspection (E2Q12).
 		"disguise": {"type": "ref:bundle"},
+		## A holder keeps one instance of a group (arena 04 R2.6.1, G4;
+		## sw-l1su.22): applying a bundle of group "major" ends any other
+		## "major" instance on that holder first.
+		"exclusive": {"type": "string"},
+		## Hook events that end it on the next tick (R2.6.4: sleep ends on
+		## "damaged"); with ends_on_types only a hit of one of those damage
+		## types ends it (freeze: the first ember hit).
+		"ends_on": {"type": "list:string", "enum": HOOK_EVENTS},
+		"ends_on_types": {"type": "list:string", "enum": DYN_DAMAGE_TYPES},
+		## Creatures of these elements cannot take it (arena 04 R2.6.5).
+		"immune": {"type": "list:string", "enum": DYN_DAMAGE_TYPES},
 	},
 	"feature": {
 		## Drawing only (sw-kys.3): a package asset ID ("pkg:id", or a bare id).
@@ -658,6 +720,11 @@ const KINDS: Dictionary = {
 		"hp_shared": {"type": "bool"},
 		"breaks_to": {"type": "ref:feature"},
 		"lifetime_turns": {"type": "int", "min": 0},
+		## A bundle a squad holds while its centre stands on the feature (arena
+		## 04 G11, 05 hazards; sw-l1su.24, .29): applied when it steps on (its
+		## "apply" effects run then: a hazard's damage) and refreshed each tick
+		## it stays; it runs out on its own duration once the squad leaves.
+		"bundle": {"type": "ref:bundle"},
 	},
 	"weapon": {
 		"name": {"type": "string"},
@@ -677,6 +744,10 @@ const KINDS: Dictionary = {
 		"block_chance_pct": {"type": "int", "min": 0, "max": 100},
 		"block_amount_pct": {"type": "int", "min": 0, "max": 100},
 		"resist_pct": {"type": "map:int", "keys": DYN_DAMAGE_TYPES},
+		## The element matchup step (arena 04 §2.5 step 6, sw-l1su.17): a
+		## creature's base is the chart product against its types (percent,
+		## 100 neutral); fields and statuses modify it. Not read for others.
+		"element_pct": {"type": "map:int", "keys": DYN_DAMAGE_TYPES},
 		"flat": {"type": "fixed", "min": 0},
 		"percent": {"type": "int", "min": 0, "max": 100},
 		"floor": {"type": "map:fixed", "keys": DYN_DAMAGE_TYPES, "min": 0},
@@ -738,6 +809,10 @@ const KINDS: Dictionary = {
 		## concealed squads within its radius.
 		"concealment_pct": {"type": "int", "min": 0, "max": 100},
 		"detection_radius": {"type": "fixed", "min": 0},
+		## Attack-side power per element (arena 04 §2.5 step 2, G3;
+		## sw-l1su.23): percent, 100 by default; weather and fields add to it.
+		## The strike op reads it.
+		"power_pct": {"type": "map:int", "keys": DYN_DAMAGE_TYPES},
 		"fire": {"type": "obj:squad_fire"},
 		"keywords": {"type": "list:string"},
 		"bundles": {"type": "list:ref:bundle"},
@@ -1002,9 +1077,46 @@ const KINDS: Dictionary = {
 		"start": {"type": "int", "min": 0},
 		"regen_per_turn": {"type": "int", "min": 0},
 		"from_turn": {"type": "int", "min": 1},
+		## Momentum (02 R-MO1, R-MO2; sw-l1su.41): points a squad-scoped pool
+		## gains when its squad lands a hit that deals damage (`hit_landed`),
+		## and loses at the end of a turn in which it landed none.
+		"gain_on": {"type": "obj:pool_gain"},
+		"idle_loss_per_turn": {"type": "int", "min": 0},
 		## Display only: how a meter draws it.
 		"shown_as": {"type": "string", "enum": ["pips", "meter"]},
 		"marks": {"type": "list:int"},
+	},
+	## Weather (arena 04 §2.7, G10; sw-l1su.23): a battle field record, not a
+	## status. While it lasts every squad on the field holds its bundle (its
+	## "while" modifiers such as squad.power_pct.<element>, squad.sight and
+	## squad.concealment_pct, and its "every" effects such as dust damage).
+	## A scenario's `weather` sets the start and the schedule; the set_weather
+	## op changes it from the next turn.
+	"weather": {
+		"name": {"type": "string", "required": true},
+		"text": {"type": "string"},
+		"turns": {"type": "int", "min": 1},
+		"bundle": {"type": "ref:bundle"},
+		## Drawing only.
+		"color": {"type": "string"},
+	},
+	## Element reactions (arena 04 §2.9, G13; 11 §3a; sw-l1su.24): when a hit
+	## of `element` lands on a creature standing on (or within `within_m` of)
+	## a cell of one of `on` (effective features: placed terrain counts), do
+	## one thing: "replace" those cells with `becomes` for lifetime_turns
+	## (0 = until removed), "clear" them back to their base feature, or
+	## "conduct" pct percent of the hit to every other creature standing on
+	## `on` within within_m (a derived hit: depth 1, does not chain). Rules
+	## run in ID order; only hits of depth 0 react.
+	"element_reaction": {
+		"element": {"type": "string", "required": true, "enum": DYN_DAMAGE_TYPES},
+		"on": {"type": "list:ref:feature", "required": true},
+		"do": {"type": "string", "required": true, "enum": ["replace", "clear", "conduct"]},
+		"becomes": {"type": "ref:feature"},
+		"lifetime_turns": {"type": "int", "min": 0},
+		"within_m": {"type": "fixed", "min": 0},
+		"pct": {"type": "int", "min": 0, "max": 100},
+		"text": {"type": "string"},
 	},
 	## Creature Arena (docs/design/arena, sw-l1su.2). A format record: the
 	## sides' bench sizes, the field, the start stands and the victory rule.
@@ -1054,6 +1166,9 @@ const KINDS: Dictionary = {
 		"name": {"type": "string", "required": true},
 		"text": {"type": "string"},
 		"element": {"type": "string", "required": true},
+		## A second type (arena 04 §2.3, sw-l1su.17): the matchup is the
+		## product of the chart against both.
+		"element2": {"type": "string"},
 		"hp": {"type": "int", "required": true, "min": 1},
 		"value": {"type": "int", "required": true, "min": 0},
 		"moves": {"type": "list:ref:move", "required": true},
@@ -1210,6 +1325,9 @@ const KINDS: Dictionary = {
 		"victory": {"type": "obj:victory", "required": true},
 		"end_hooks": {"type": "obj:end_hooks"},
 		"triggers": {"type": "list:ref:trigger"},
+		## Weather (arena 04 §2.7, sw-l1su.23): the start and a repeating
+		## schedule. Optional; no weather by default.
+		"weather": {"type": "obj:weather_plan"},
 	},
 }
 

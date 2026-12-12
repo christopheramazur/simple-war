@@ -8,6 +8,9 @@ extends RefCounted
 static func resolve(state: BattleState) -> void:
 	state.turn += 1
 	Pools.turn_start(state)
+	ArenaStages.turn_end(state)
+	ArenaShield.turn_end(state)
+	ArenaField.turn_end(state)
 	resolve_zones(state)
 	check_victory(state)
 

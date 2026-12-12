@@ -141,6 +141,9 @@ static func execute(state: BattleState, player: int, c: Dictionary) -> void:
 		sq.set_value(out_id, &"engaged", -1)
 		sq.set_value(out_id, &"reaction", -1)
 		sq.set_value(out_id, &"reaction_trigger", -1)
+		# A recalled creature keeps no stat stage (arena 02 §2.7, sw-l1su.18).
+		if ArenaStages.any(state):
+			ArenaStages.clear(state, out_row)
 	_hold(state, in_row)
 	# It lands at the chosen point in the deploy arc, else on its slot's stand
 	# (sw-l1su.68).

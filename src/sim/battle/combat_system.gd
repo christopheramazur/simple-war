@@ -41,6 +41,7 @@ func system_name() -> StringName:
 func run(ctx: SimContext) -> void:
 	var state := ctx as BattleState
 	var sq := state.squads
+	var locks := not state.locks.is_empty()
 	for row in sq.count():
 		if not BattleSwitch.landing(state, row):
 			_engage(state, row)
@@ -52,7 +53,49 @@ func run(ctx: SimContext) -> void:
 		var trow := sq.row_of(target)
 		if trow < 0 or not sq.is_active(trow):
 			continue
+		if locks:
+			# Sleep, freeze, stagger hold its fire (sw-l1su.22).
+			if Effects.locked(state, sq.id_at(row), Effects.LOCK_FIRE):
+				continue
+			if Effects.locked(state, sq.id_at(row), Effects.LOCK_CONFUSE):
+				trow = _confused_target(state, row, trow)
 		_fire_squad(state, row, trow)
+
+
+## Confusion (arena 04 R2.6.10, sw-l1su.22): a confused squad counts the
+## volleys it begins (a tick with a unit ready to fire); every third goes to
+## the nearest friendly squad in its reach instead (ties: lowest ID), if any.
+func _confused_target(state: BattleState, row: int, trow: int) -> int:
+	var sq := state.squads
+	var u := state.units
+	var ready := false
+	for urow in Centroids.units_of(state, row):
+		if u.hp[urow] > 0 and u.weapon[urow] >= 0 and u.reload[urow] == 0 and u.cooldown[urow] == 0:
+			ready = true
+			break
+	if not ready:
+		return trow
+	var n: PackedInt64Array = sq.take_column(&"confuse_n")
+	n[row] += 1
+	var third := n[row] % 3 == 0
+	sq.put_column(&"confuse_n", n)
+	if not third:
+		return trow
+	var best := -1
+	var best_d := 0
+	for o in sq.count():
+		if o == row or not sq.is_active(o) or sq.alive[o] <= 0 or sq.player[o] != sq.player[row]:
+			continue
+		var d := Fixed.distance(sq.cx[row], sq.cy[row], sq.cx[o], sq.cy[o])
+		if d > sq.reach[row]:
+			continue
+		if best < 0 or d < best_d or (d == best_d and sq.id_at(o) < sq.id_at(best)):
+			best = o
+			best_d = d
+	if best < 0:
+		return trow
+	state.events.push(&"confused_fire", {"squad": sq.id_at(row), "target": sq.id_at(best)}, state.tick)
+	return best
 
 
 ## The squad row's engaged target this tick (a squad id), or -1. Ordered
@@ -225,6 +268,7 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 	# Positions and HP of the target squad do not change during this pass
 	# (hits are only queued), so its living positions are read once.
 	var living := FiringPositions.living_of(state, trow)
+	var staged := sq.stg_atk[row] != 0 or sq.stg_acc[row] != 0
 	for urow in Centroids.units_of(state, row):
 		if u.hp[urow] <= 0:
 			continue
@@ -258,6 +302,10 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 		var prof := Stats.unit(state, urow, &"unit.proficiency_pct", Fixed.from_int(r.ut_proficiency[u.tmpl[urow]]))
 		var acc := Fixed.mul_ratio(accuracy, prof, 100 * Fixed.ONE)
 		var base_dmg := Stats.unit(state, urow, &"weapon.modes.*.damage", r.md_damage[m])
+		if staged:
+			# Attack and accuracy stages (sw-l1su.18) scale the body weapon too.
+			base_dmg = ArenaStages.apply(state, row, ArenaStages.Stat.ATTACK, base_dmg)
+			acc = ArenaStages.apply(state, row, ArenaStages.Stat.ACCURACY, acc)
 		if is_moving:
 			acc = Fixed.mul(acc, Pools.efficacy(state, row, BattleSquads.INSTINCT, Fixed.ONE / 2, Fixed.ONE))
 		for _s in r.md_shots[m]:

@@ -5,8 +5,8 @@
 		"scope": "handler", "capacity": 10, "start": 6, "regen_per_turn": 3, "from_turn": 2,
 		"shown_as": "pips"}},
 	{"id": "arena_momentum", "kind": "pool", "values": {
-		"name": "Momentum", "text": "A creature's own meter for signature moves (02 §2.10 R-MO1): starts at 0, capped at 100.",
-		"scope": "squad", "capacity": 100, "start": 0,
+		"name": "Momentum", "text": "A creature's own meter for signature moves (02 §2.10 R-MO1, R-MO2): starts at 0, +10 for each hit it lands that deals damage, -5 at the end of a turn in which it landed none, capped at 100.",
+		"scope": "squad", "capacity": 100, "start": 0, "gain_on": {"hit_landed": 10}, "idle_loss_per_turn": 5,
 		"shown_as": "meter", "marks": [60, 90]}}
 ]
 }
