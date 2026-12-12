@@ -143,6 +143,8 @@ static func run_effect(state: BattleState, eid: int, e: Dictionary, other_squad:
 					ArenaStrike.strike(state, by, ts, uid, e, depth)
 			"push":
 				MeleeContact.push(state, by, ts, e["distance"])
+			"altitude":
+				Altitude.apply(state, ts, e["level"], e["ticks"])
 			"pool_flow":
 				var trow := state.squads.row_of(ts)
 				if trow >= 0:
@@ -404,6 +406,8 @@ static func condition_holds(state: BattleState, srow: int, c: Dictionary, unit_i
 	if c.has("has_keyword") and not state.rules.sq_keywords[sq.tmpl[srow]].has(c["has_keyword"]):
 		return false
 	if c.has("lacks_keyword") and state.rules.sq_keywords[sq.tmpl[srow]].has(c["lacks_keyword"]):
+		return false
+	if c.has("aloft") and (Altitude.level(state, srow) > 0) != bool(c["aloft"]):
 		return false
 	if c.has("features") and not (c["features"] as PackedInt64Array).has(state.rules.feature_at(sq.cx[srow], sq.cy[srow])):
 		return false

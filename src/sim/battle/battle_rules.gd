@@ -138,6 +138,11 @@ var step_max_speed: int = 0
 ## grade 1-5 and noticing delay in ticks by Instinct grade 1-5.
 var trigger_slots: PackedInt64Array = PackedInt64Array()
 var trigger_delay: PackedInt64Array = PackedInt64Array()
+## Altitude (sw-l1su.85; alt_on false: none): movement profiles that may
+## stay aloft and the Stamina a second it costs (fixed).
+var alt_on: bool = false
+var alt_fly: PackedStringArray = PackedStringArray()
+var alt_stamina: int = 0
 ## Lead error by Instinct grade, percent (sw-l1su.62; empty: none).
 var lead_error_pct: PackedInt64Array = PackedInt64Array()
 ## Melee space (sw-l1su.20; reach < 0: none in this battle): reach (fixed),
@@ -377,6 +382,8 @@ var ut_sep: PackedInt64Array = PackedInt64Array()
 var ut_body: PackedInt64Array = PackedInt64Array()
 ## Size class per unit template (index in DataSchema.SIZE_CLASSES).
 var ut_size: PackedInt64Array = PackedInt64Array()
+## Movement profile ID per unit template (Altitude.can_fly).
+var ut_movement_id: PackedStringArray = PackedStringArray()
 
 # --- squad templates ---
 var squad_ids: PackedStringArray = PackedStringArray()
@@ -966,6 +973,10 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	step_cooldown_ticks = int(ss.get("cooldown_ticks", 0))
 	step_margin = DataSchema.to_fixed(ss.get("margin_m", "0.5"))
 	step_max_speed = DataSchema.to_fixed(ss.get("max_speed_mps", 0))
+	var al: Dictionary = rs.get("altitude", {})
+	alt_on = not al.is_empty()
+	alt_fly = PackedStringArray(al.get("fly_movement", []))
+	alt_stamina = DataSchema.to_fixed(al.get("stamina_per_s", 0))
 	var tg: Dictionary = rs.get("triggers", {})
 	trigger_slots = PackedInt64Array(tg.get("slots_by_training", []))
 	trigger_delay = PackedInt64Array(tg.get("delay_by_instinct", []))

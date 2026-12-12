@@ -450,7 +450,10 @@ static func _foe(state: BattleState, rec: PackedInt64Array, urow: int) -> bool:
 	if u.hp[urow] <= 0:
 		return false
 	var srow := state.squads.row_of(u.squad[urow])
-	return srow >= 0 and state.squads.is_active(srow) and state.squads.player[srow] != rec[S_PLAYER]
+	if srow < 0 or not state.squads.is_active(srow) or state.squads.player[srow] == rec[S_PLAYER]:
+		return false
+	# Aloft (sw-l1su.85): a direct shot from the ground passes under it.
+	return Altitude.shot_reaches(state, state.squads.row_of(rec[S_SQUAD]), srow, rec[S_LAND] >= 0)
 
 
 ## Lands the record's damage on unit `vrow`; `direct` counts it for crits.

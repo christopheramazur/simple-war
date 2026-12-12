@@ -34,6 +34,10 @@ static func strike(state: BattleState, by: int, ts: int, uid: int, e: Dictionary
 	var f := factors(state, by, ts, uid, e)
 	if f.is_empty():
 		return 0
+	# A contact blow cannot reach another height band (sw-l1su.85).
+	if e.get("contact", false) and Altitude.level(state, state.squads.row_of(by)) != Altitude.level(state, state.squads.row_of(ts)):
+		state.events.push(&"strike", {"squad": by, "target": ts, "unit": uid, "element": e["element"], "hit": false, "aloft": true, "damage": 0}, state.tick)
+		return 0
 	var u := state.units
 	var arow: int = f["arow"]
 	# Accuracy and the crit count live on the attacker's one unit.

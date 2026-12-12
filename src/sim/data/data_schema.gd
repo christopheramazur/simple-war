@@ -41,7 +41,7 @@ const BANDS: Array[String] = ["broken", "fraying", "neutral", "primed", "surging
 ## each repeat in a row. set_weather (sw-l1su.23): the battle's weather from
 ## the next turn.
 const EFFECT_OPS: Array[String] = ["modify", "damage", "heal", "pool_flow", "apply_bundle", "order", "strike", "place_terrain", "dispel",
-	"stage", "lock", "shield", "set_weather", "ward", "pierce", "push"]
+	"stage", "lock", "shield", "set_weather", "ward", "pierce", "push", "altitude"]
 const STAGE_STATS: Array[String] = ["attack", "defence", "speed", "accuracy", "evasion"]
 const LOCKS: Array[String] = ["fire", "act", "confuse"]
 ## Orders an "order" effect gives its holder (reactions, E3Q7). "attack"
@@ -240,6 +240,12 @@ const OBJECTS: Dictionary = {
 	## Conditional orders (sw-l1su.83): how many triggers an order may carry
 	## by training grade 1-5, and the ticks a trigger must hold before it is
 	## noticed by Instinct grade 1-5.
+	## Altitude (sw-l1su.85): the movement profiles that may stay aloft
+	## (a hop needs none) and the Stamina a second staying aloft costs.
+	"altitude": {
+		"fly_movement": {"type": "list:string"},
+		"stamina_per_s": {"type": "fixed", "min": 0},
+	},
 	"triggers": {
 		"slots_by_training": {"type": "list:int", "required": true},
 		"delay_by_instinct": {"type": "list:int", "required": true},
@@ -574,6 +580,9 @@ const OBJECTS: Dictionary = {
 		## "contact" (a strike with contact true) or "ranged" (any other;
 		## sw-l1su.20).
 		"has_tag": {"type": "string", "enum": ["contact", "ranged"]},
+		## Holds while the squad is aloft (true) or on the ground (false;
+		## sw-l1su.85): a hazard with aloft false spares fliers.
+		"aloft": {"type": "bool"},
 		## Feature IDs; holds while the squad's centroid stands on one of them.
 		"on_feature": {"type": "list:string"},
 	},
@@ -621,6 +630,10 @@ const OBJECTS: Dictionary = {
 		"distance_m": {"type": "fixed", "min": 0},
 		## strike (sw-l1su.20): a contact blow (has_tag "contact" hooks).
 		"contact": {"type": "bool"},
+		## altitude (sw-l1su.85): the band (0 ground, 1 low, 2 high air)
+		## and for how many ticks (0: until changed; a hop when > 0).
+		"level": {"type": "int", "min": 0, "max": 2},
+		"ticks": {"type": "int", "min": 0},
 		"pool": {"type": "string", "enum": DYN_POOLS},
 		"bundle": {"type": "ref:bundle"},
 		"order": {"type": "string", "enum": ORDERS},
@@ -959,6 +972,9 @@ const KINDS: Dictionary = {
 		"melee": {"type": "obj:melee"},
 		## Conditional orders (sw-l1su.83, ArenaTriggers): absent, none.
 		"triggers": {"type": "obj:triggers"},
+		## Altitude (sw-l1su.85, Altitude): absent, every squad stays on
+		## the ground.
+		"altitude": {"type": "obj:altitude"},
 		"height": {"type": "obj:height"},
 		"sinks": {"type": "dict"},
 		"floats": {"type": "dict"},

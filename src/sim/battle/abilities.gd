@@ -567,6 +567,8 @@ static func burst_at(state: BattleState, ab: int, me: int, x: int, y: int) -> in
 		var same := mrow >= 0 and sq.player[s] == sq.player[mrow]
 		if (r.ab_affects[ab] == "allies" and not same) or (r.ab_affects[ab] == "enemies" and same):
 			continue
+		if Altitude.level(state, s) > 0:
+			continue  # a burst on the ground spares a squad aloft (sw-l1su.85)
 		if _in_burst(state, ab, mrow, x, y, sq.cx[s], sq.cy[s]):
 			hit.append(sq.id_at(s))
 	hit.sort()

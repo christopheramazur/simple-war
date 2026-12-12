@@ -58,6 +58,8 @@ static func contact_of(state: BattleState, row: int) -> int:
 	for o in sq.count():
 		if o == row or not sq.is_active(o) or sq.alive[o] <= 0 or sq.player[o] == sq.player[row]:
 			continue
+		if Altitude.level(state, o) != Altitude.level(state, row):
+			continue  # not the same height band (sw-l1su.85)
 		var d := Fixed.distance(sq.cx[row], sq.cy[row], sq.cx[o], sq.cy[o])
 		if d > r.melee_reach + (mine + _body(state, o)) / 2:
 			continue

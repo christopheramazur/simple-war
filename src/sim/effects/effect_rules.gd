@@ -142,7 +142,7 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 	for tag: String in v.get("tags", []):
 		if not tags.has(tag):
 			errors.append("%s: unknown tag '%s'" % [src, tag])
-	var need_amount := op not in ["apply_bundle", "order", "strike", "place_terrain", "dispel", "lock", "set_weather", "ward", "pierce", "push"]
+	var need_amount := op not in ["apply_bundle", "order", "strike", "place_terrain", "dispel", "lock", "set_weather", "ward", "pierce", "push", "altitude"]
 	if need_amount and not v.has("amount"):
 		errors.append("%s: '%s' needs an amount" % [src, op])
 	e["unavoidable"] = bool(v.get("unavoidable", false))
@@ -237,6 +237,10 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 			e["breaks_on"] = PackedStringArray(v.get("breaks_on", []))
 			if e["when"] != "apply":
 				errors.append("%s: a ward acts while its bundle is held (when apply)" % src)
+		"altitude":
+			# sw-l1su.85: Altitude.apply on each target squad.
+			e["level"] = int(v.get("level", 0))
+			e["ticks"] = int(v.get("ticks", 0))
 		"push":
 			# sw-l1su.20: MeleeContact.push, from the source away.
 			e["distance"] = DataSchema.to_fixed(v.get("distance_m", 0))

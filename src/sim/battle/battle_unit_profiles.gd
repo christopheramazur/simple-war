@@ -115,6 +115,7 @@ static func compile_unit(r: BattleRules, tid: String, v: Dictionary, mv: Diction
 	r.ut_hp.append(DataSchema.to_fixed(v["hp"]))
 	r.ut_defense.append(df[v["defense"]])
 	r.ut_movement.append(mv[v["movement"]])
+	r.ut_movement_id.append(str(v["movement"]))
 	r.ut_weapon.append(wp[v["weapon"]] if v.has("weapon") else -1)
 	r.ut_proficiency.append(int(v.get("proficiency_pct", 100)))
 	r.ut_leader.append(1 if (v.get("tags", []) as Array).has("leader") else 0)

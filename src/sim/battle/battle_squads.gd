@@ -4,7 +4,7 @@ extends SoaTable
 ## Squads stay in the table after destruction (destroyed = 1) so IDs held by
 ## events, orders and scores stay meaningful for the whole battle.
 ## Files that write its columns (linted by tests/sim/test_column_writers.gd):
-## Writers: arena_preview.gd, arena_triggers.gd, melee_contact.gd, sidestep.gd, arena_shield.gd, arena_stages.gd, battle_deploy.gd, battle_orders.gd, battle_switch.gd, centroids.gd, combat_system.gd, firing_positions.gd, health_system.gd, intent_forecast.gd, movement_system.gd, pools.gd, reactions.gd, turn_resolution.gd, vision_system.gd
+## Writers: altitude.gd, arena_preview.gd, arena_triggers.gd, melee_contact.gd, sidestep.gd, arena_shield.gd, arena_stages.gd, battle_deploy.gd, battle_orders.gd, battle_switch.gd, centroids.gd, combat_system.gd, firing_positions.gd, health_system.gd, intent_forecast.gd, movement_system.gd, pools.gd, reactions.gd, turn_resolution.gd, vision_system.gd
 
 enum Order { HOLD, MOVE, ATTACK_MOVE, ATTACK, FALL_BACK, WITHDRAW }
 ## Squad slot value for a bench creature (see `slot`).
@@ -109,6 +109,10 @@ var dodge_tick := PackedInt64Array()
 ## (MeleeContact; -1 none).
 var lock_tick := PackedInt64Array()
 var lock_foe := PackedInt64Array()
+## Altitude (sw-l1su.85, Altitude): 0 ground, 1 low air, 2 high air, and the
+## tick a hop ends (-1: it stays).
+var alt := PackedInt64Array()
+var alt_until := PackedInt64Array()
 ## The facing the squad's order ends on (binary angle, -1 none; BattleOrders
 ## "facing"). Hashed only once set.
 var end_facing := PackedInt64Array()
@@ -156,8 +160,9 @@ func _init() -> void:
 	for c: StringName in [&"landed_turn", &"shield_turn"]:
 		declare_sparse(c, -1)
 	declare_sparse(&"dodge", 0)
-	for c: StringName in [&"lock_tick", &"lock_foe"]:
+	for c: StringName in [&"lock_tick", &"lock_foe", &"alt_until"]:
 		declare_sparse(c, -1)
+	declare_sparse(&"alt", 0)
 
 
 func is_active(row: int) -> bool:
