@@ -1650,9 +1650,12 @@ func _handler_commands(player: int) -> Array:
 		if not c["on_field"]:
 			readings.erase(c["key"])
 		else:
-			var rd := ArenaJudgement.judge(self, player, c["key"], {"type": AUTO})
+			# Its order by its temperament (ArenaAI.order_for, sw-l1su.64):
+			# fight freely, or guard an ally after a balk.
+			var want := ArenaAI.order_for(self, player, c["key"])
+			var rd := ArenaJudgement.judge(self, player, c["key"], want)
 			readings[c["key"]] = rd
-			ArenaJudgement.remember(self, c["key"], {"type": AUTO}, rd)
+			ArenaJudgement.remember(self, c["key"], want, rd)
 			if not String(rd["say"]).is_empty():
 				notes.append(whose + String(rd["say"]))
 			var o: Dictionary = rd["entry"]

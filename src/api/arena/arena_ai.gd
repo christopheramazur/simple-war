@@ -28,6 +28,7 @@ extends RefCounted
 ##   it in this order, so the conditional calls come first).
 ## - targeting: landing_within_m (a foe still landing from the bench within
 ##   reach plus this is fought first).
+## - temperament: guard_max_training (order_for; 0 off).
 ## - formats: format ID -> overrides of the blocks above.
 
 const DEFAULTS := {
@@ -37,6 +38,7 @@ const DEFAULTS := {
 	"loadout": {"own_pm": 1000, "repeat_pm": 1000, "area_per_extra_foe_pm": 0, "charge_pm": 1000, "once_pm": 1000,
 		"reach_mismatch_pm": 1000, "classes": {}, "roles": {}, "cast_order": []},
 	"targeting": {"landing_within_m": -1.0},
+	"temperament": {"guard_max_training": 0},
 }
 ## Loadout modes (the tournament's --loadouts).
 const DEFAULT := "default"
@@ -397,11 +399,40 @@ static func _choose(n: int, k: int) -> Array:
 	return out
 
 
-# --- in battle (sw-l1su.79, .35) ------------------------------------------------------------
+# --- in battle (sw-l1su.79, .35, .64) -------------------------------------------------------
 
-## The foe on the field still landing from the bench (it cannot act yet)
-## nearest `key` within its reach plus targeting.landing_within_m, or "".
-## A landing is public: everyone sees a creature land.
+## The order the handler gives creature `key` this turn, by its temperament
+## (sw-l1su.64): fight freely ({"type": AUTO}), which a drilled creature is
+## held to (the same order again adds insistence nerve, ArenaJudgement); but
+## a creature that balked last turn with training at or under
+## temperament.guard_max_training guards its nearest ally on the field
+## instead (a passive order it will obey, so it fights beside the ally
+## rather than falling back to its edge). Its own ability calls go on.
+static func order_for(m: ArenaMatch, player: int, key: String) -> Dictionary:
+	var auto := {"type": ArenaMatch.AUTO}
+	var cap := int(doctrine(m.format_id)["temperament"]["guard_max_training"])
+	if cap < 1 or String((m.readings.get(key, {}) as Dictionary).get("obey", "")) != "balks":
+		return auto
+	var t := ArenaMatch.loader().templates
+	if int(t.values_of(String(m.creature(key)["creature"])).get("training", 3)) > cap:
+		return auto
+	var me := m._pos(key)
+	var ally := ""
+	var best := INF
+	for c: Dictionary in m.lineup(player):
+		if c["on_field"] and c["key"] != key and me.distance_to(m._pos(c["key"])) < best:
+			best = me.distance_to(m._pos(c["key"]))
+			ally = c["key"]
+	return auto if ally.is_empty() else {"type": ArenaMatch.GUARD, "target": ally}
+
+
+
+## The foe on the field that is still landing from the bench (it cannot act
+## yet) or landed in the turn just played, nearest `key` within its reach plus
+## targeting.landing_within_m, or "". A switch-in lands and recovers within
+## its own turn, before the foe's handler can answer, so the next turn's
+## first ticks are the window to catch it (the landing-window kills of
+## 09-tournament-workshop.md). A landing is public: everyone sees it.
 static func landing_target(m: ArenaMatch, player: int, key: String) -> String:
 	var within := float(doctrine(m.format_id)["targeting"]["landing_within_m"])
 	if within < 0.0 or m.run == null:
@@ -415,7 +446,7 @@ static func landing_target(m: ArenaMatch, player: int, key: String) -> String:
 		if not c["on_field"]:
 			continue
 		var row := st.squads.row_of(m.run.sids[c["key"]])
-		if row < 0 or int(st.squads.act_tick[row]) <= st.tick:
+		if row < 0 or (int(st.squads.act_tick[row]) <= st.tick and int(st.squads.switched_turn[row]) != st.turn):
 			continue
 		var d := me.distance_to(m._pos(c["key"]))
 		if d <= reach and d < best_d:

@@ -45,6 +45,9 @@
 			"targeting": {
 				"landing_within_m": 6
 			},
+			"temperament": {
+				"guard_max_training": 3
+			},
 			"formats": {
 				"format_1v1": {"switch": {"below_pct": 25, "matchup_below_pm": -2500}}
 			}

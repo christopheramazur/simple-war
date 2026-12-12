@@ -106,13 +106,37 @@ func test_prepare_ai_sets_leads_and_loadouts_and_the_match_replays() -> void:
 
 func test_a_foe_still_landing_within_reach_is_fought_first() -> void:
 	var m := _match(["cindermole", "sparkhound"], ["tidewisp", "mossbound"])
-	assert_eq(ArenaAI.landing_target(m, ArenaMatch.HUMAN, "p1_0"), "", "no one is landing")
 	var st := m.run.state
+	var at := m._pos("p1_0") + Vector2(4, 0)
+	BattleDeploy.place(st, m.run.sids["p2_1"], roundi(at.x) * Fixed.ONE, roundi(at.y) * Fixed.ONE, 0,
+		PackedInt64Array([0, 0, Fixed.from_int(m.run.rules.width), Fixed.from_int(m.run.rules.height)]))
+	Centroids.update(st)
+	assert_eq(ArenaAI.landing_target(m, ArenaMatch.HUMAN, "p1_0"), "", "no one is landing")
 	var act: PackedInt64Array = st.squads.take_column(&"act_tick")
 	act[_row(m, "p2_1")] = st.tick + 20
 	st.squads.put_column(&"act_tick", act)
-	var far := m._pos("p1_0").distance_to(m._pos("p2_1")) > m._reach_m("p1_0") + float(ArenaAI.doctrine(m.format_id)["targeting"]["landing_within_m"])
+	var far := false
 	assert_eq(ArenaAI.landing_target(m, ArenaMatch.HUMAN, "p1_0"), "" if far else "p2_1")
+	# Landed in the turn just played (it already acts): still the window.
+	act[_row(m, "p2_1")] = st.tick
+	st.squads.put_column(&"act_tick", act)
+	var sw: PackedInt64Array = st.squads.take_column(&"switched_turn")
+	sw[_row(m, "p2_1")] = st.turn
+	st.squads.put_column(&"switched_turn", sw)
+	assert_eq(ArenaAI.landing_target(m, ArenaMatch.HUMAN, "p1_0"), "" if far else "p2_1")
+
+
+func test_a_creature_that_balked_guards_an_ally_and_a_drilled_one_is_held_to_its_order() -> void:
+	var m := _match(["tidewisp", "mossbound"], ["cindermole", "sparkhound"])
+	assert_eq(ArenaAI.order_for(m, ArenaMatch.HUMAN, "p1_0"), {"type": ArenaMatch.AUTO}, "fights freely by default")
+	m.readings["p1_0"] = {"obey": "balks"}
+	var o := ArenaAI.order_for(m, ArenaMatch.HUMAN, "p1_0")
+	var t := ArenaMatch.loader().templates
+	if int(t.values_of("tidewisp").get("training", 3)) <= int(ArenaAI.doctrine(m.format_id)["temperament"]["guard_max_training"]):
+		assert_eq(o, {"type": ArenaMatch.GUARD, "target": "p1_1"}, "after a balk it guards its ally")
+	else:
+		assert_eq(o, {"type": ArenaMatch.AUTO}, "a drilled creature is held to its order")
+	assert_true(m.play_turn({}), m.error)
 
 
 func test_a_creature_losing_its_matchup_is_switched_for_one_that_wins_it() -> void:

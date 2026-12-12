@@ -1149,6 +1149,7 @@ const KINDS: Dictionary = {
 	## ArenaAI in src/api/arena): how an AI handler picks loadouts and leads
 	## at preview, when it switches and what its creatures fight first. Plain
 	## data, so a controller profile can carry or point at it later. `switch`,
+	## `temperament`,
 	## `leads`, `loadout` and `targeting` are open dictionaries documented in
 	## ArenaAI; `formats` maps a format ID to overrides of the same blocks.
 	"handler_ai": {
@@ -1158,6 +1159,7 @@ const KINDS: Dictionary = {
 		"leads": {"type": "dict"},
 		"loadout": {"type": "dict"},
 		"targeting": {"type": "dict"},
+		"temperament": {"type": "dict"},
 		"formats": {"type": "dict"},
 	},
 	## A creature move (02 §2.2 shape, without bundles): its element, class,
