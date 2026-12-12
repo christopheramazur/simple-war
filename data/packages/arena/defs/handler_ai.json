@@ -38,7 +38,7 @@
 					"controller": {"damage": 500, "buff": 300, "support": 400, "control": 1000, "breaker": 600, "field": 700, "ground": 700},
 					"disruptor": {"damage": 600, "buff": 300, "support": 300, "control": 900, "breaker": 800, "field": 400, "ground": 600}
 				},
-				"cast_order": ["field", "support", "control", "breaker", "ground", "buff", "damage"]
+				"cast_order": ["field", "support", "control", "breaker", "ground", "damage", "buff"]
 			},
 			"targeting": {
 				"landing_within_m": 6

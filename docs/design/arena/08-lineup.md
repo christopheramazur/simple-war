@@ -188,6 +188,13 @@ When the first 26 were brought to this depth (`10-roster-upgrade.md`), all 54 we
 
 The before and after team matrices are in `10-roster-upgrade.md` §10.5.
 
+## 8.6b Rain and Sap Bloom (sw-l1su.76)
+
+Team E (Weather) still beat the field about 0.83. Swapping Drizzlecrest out dropped it to 0.49, but halving rain's reach on the team (below) moved E only to 0.74-0.79, and swapping out Eddyfin, Clearwing or the lead order kept E at 0.56-0.77, so the edge is the sheet as a whole (`09-tournament-workshop.md` §9.7).
+
+- **Downpour:** Tide damage taken +10 % (was 15 %), Ember damage taken -25 % (35 %); Tide creatures in the rain move 10 % faster (20 %) and no longer shoot sooner; Drizzlecrest itself keeps +20 % speed and 10 % quicker shots. Drizzlecrest HP 64 (60), as its pool rate was at 0.41.
+- **Sap Bloom** cooldown 9 s (was 6 s): Bloomwarden was 0.67 in the pool, now 0.63.
+
 ## 8.7 Not done
 
 - **Sprites:** every lineup creature borrows another creature's sprite block. Painting them is a follow-up bead.

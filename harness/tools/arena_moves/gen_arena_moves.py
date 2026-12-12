@@ -338,13 +338,13 @@ def k_crusher(c):
 
 
 def k_lance(c):
-    return dict(t="squad", costs=P9S4, cd=6, ready="0.8", range=28, fx=[strike(c.el, 44)],
-                text=f"Focuses a lance-straight beam of {c.stuff} on one foe within 28 m: heavy {c.N} damage (power 44).")
+    return dict(t="squad", costs=P9S4, cd=6, ready="0.8", range=28, fx=[strike(c.el, 40)],
+                text=f"Focuses a lance-straight beam of {c.stuff} on one foe within 28 m: heavy {c.N} damage (power 40).")
 
 
 def k_cataclysm(c):
-    return dict(t="point", costs=P9S4, cd=6, ready="0.9", range=30, radius=7, affects="enemies", fx=[strike(c.el, 28)],
-                text=f"Brings down a storm of {c.stuff} on a spot up to 30 m away: {c.N} damage (power 28) to every foe within 7 m of it.")
+    return dict(t="point", costs=P9S4, cd=6, ready="0.9", range=30, radius=7, affects="enemies", fx=[strike(c.el, 25)],
+                text=f"Brings down a storm of {c.stuff} on a spot up to 30 m away: {c.N} damage (power 25) to every foe within 7 m of it.")
 
 
 def k_reckless(c):
@@ -367,8 +367,8 @@ def k_rush(c):
 
 
 def k_requiem(c):
-    return dict(t="squad", costs=S5P2, cd=3, ready="0.3", range=6, charges=1, tags=["low_hp"], fx=[strike(c.el, 54)],
-                text=f"Once a battle, a last all-out strike of {c.stuff} at one foe within 6 m: very heavy {c.N} damage (power 54). Fighting freely, it saves this until it is under 40% HP.")
+    return dict(t="squad", costs=S5P2, cd=3, ready="0.3", range=10, charges=1, tags=["low_hp"], fx=[strike(c.el, 54)],
+                text=f"Once a battle, a last all-out strike of {c.stuff} at one foe within 10 m: very heavy {c.N} damage (power 54). Fighting freely, it saves this until it is under 40% HP.")
 
 
 def k_cleave(c):
@@ -377,8 +377,8 @@ def k_cleave(c):
 
 
 def k_needle(c):
-    return dict(t="squad", costs=I5P2, cd=6, ready="1.0", range=40, lose_on=["damaged"], fx=[strike(c.el, 30)],
-                text=f"Takes 1 s to aim a needle of {c.stuff} at one foe within 40 m, then fires: {c.N} damage (power 30). A hit while it aims spoils the shot, and the cost stays spent.")
+    return dict(t="squad", costs=I5P2, cd=6, ready="1.0", range=40, lose_on=["damaged"], fx=[strike(c.el, 27)],
+                text=f"Takes 1 s to aim a needle of {c.stuff} at one foe within 40 m, then fires: {c.N} damage (power 27). A hit while it aims spoils the shot, and the cost stays spent.")
 
 
 def k_domain(c):
@@ -390,8 +390,8 @@ def k_domain(c):
 def k_meteor(c):
     f = feat(c.hazard)
     e = {"op": "place_terrain", "feature": c.hazard, "size": 3, "lifetime_turns": 3, "crush_in": 4, "damage_type": c.el, "when": "apply"}
-    return dict(t="point", costs=P9S4, cd=6, ready="0.9", range=24, radius=4, affects="enemies", fx=[e, strike(c.el, 30)],
-                text=f"Calls down a meteor of {c.stuff} on a spot up to 24 m away: {c.N} damage (power 30) to every foe within 4 m of it, 4 more to anyone in the 3 m square where it lands, and that square is left {f['name'].lower()} for 3 turns (9 s){hazard_text(f)}.")
+    return dict(t="point", costs=P9S4, cd=6, ready="0.9", range=24, radius=4, affects="enemies", fx=[e, strike(c.el, 27)],
+                text=f"Calls down a meteor of {c.stuff} on a spot up to 24 m away: {c.N} damage (power 27) to every foe within 4 m of it, 4 more to anyone in the 3 m square where it lands, and that square is left {f['name'].lower()} for 3 turns (9 s){hazard_text(f)}.")
 
 
 def hazard_text(f):
@@ -404,8 +404,8 @@ def hazard_text(f):
 
 
 def k_wrath(c):
-    return dict(t="self", costs=S5, cd=6, ready="0.3", fx=[mod("weapon.modes.*.damage", 25)], dur=turns(2), btags=["buff"],
-                text=f"Stokes its {c.stuff} for 2 turns (6 s): its bites and shots (its basic attack) hit 25% harder.")
+    return dict(t="self", costs=S5, cd=6, ready="0.3", fx=[mod("weapon.modes.*.damage", 30)], dur=turns(2), btags=["buff"],
+                text=f"Stokes its {c.stuff} for 2 turns (6 s): its bites and shots (its basic attack) hit 30% harder.")
 
 
 def k_guard(c):
@@ -456,9 +456,9 @@ def k_bastion(c):
 
 def k_counter(c):
     return dict(t="self", costs=S5P2, cd=6, ready="0.3",
-                fx=[mod("defense.resist_pct.kinetic", 15, "flat"), {"op": "damage", "amount": 3, "damage_type": c.el, "when": "damaged", "target": {"select": "other"}, "cooldown_s": 1}],
+                fx=[mod("defense.resist_pct.kinetic", 20, "flat"), {"op": "damage", "amount": 4, "damage_type": c.el, "when": "damaged", "target": {"select": "other"}, "cooldown_s": 1}],
                 dur=turns(2), btags=["buff"],
-                text=f"Takes a counter stance of {c.stuff} for 2 turns (6 s): bites and shots (kinetic) hurt it 15% less, and whatever hurts it takes 3 {c.N} damage back (at most once a second).")
+                text=f"Takes a counter stance of {c.stuff} for 2 turns (6 s): bites and shots (kinetic) hurt it 20% less, and whatever hurts it takes 4 {c.N} damage back (at most once a second).")
 
 
 def k_renewal(c):
@@ -495,8 +495,8 @@ def k_rally(c):
 
 
 def k_refresh(c):
-    return dict(t="squad", costs=I5P2, cd=6, ready="0.4", range=16, fx=[pool("stamina", 12), pool("prowess", 10)], btags=["buff"],
-                text=f"Breathes fresh {c.stuff} into one ally within 16 m, or itself: it recovers 12 Stamina and 10 Prowess at once.")
+    return dict(t="squad", costs=I5P2, cd=6, ready="0.4", range=16, fx=[pool("stamina", 16), pool("prowess", 12)], btags=["buff"],
+                text=f"Breathes fresh {c.stuff} into one ally within 16 m, or itself: it recovers 16 Stamina and 12 Prowess at once.")
 
 
 def k_challenge(c):
