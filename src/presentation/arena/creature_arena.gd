@@ -1911,11 +1911,31 @@ func show_end() -> void:
 	_end_title.text = "Victory" if w == ArenaMatch.HUMAN else ("Defeat" if w == ArenaMatch.AI else "Draw")
 	var mine := arena.standing(ArenaMatch.HUMAN)
 	var theirs := arena.standing(ArenaMatch.AI)
-	var why := arena.result_reason()
-	_end_line.text = "After %d turns%s.
-Creatures standing: yours %d, theirs %d. HP left: yours %d/%d, theirs %d/%d." % [arena.turn,
-		"" if why.is_empty() else " (%s)" % why.replace("_", " "), mine[0], theirs[0], mine[1], mine[2], theirs[1], theirs[2]]
+	_end_line.text = "After %d turns: %s.\nCreatures standing: yours %d, theirs %d. HP left: yours %d/%d (%d%%), theirs %d/%d (%d%%)." % [
+		arena.turn, end_reason(arena.result_reason(), w), mine[0], theirs[0], mine[1], mine[2], _pct(mine), theirs[1], theirs[2], _pct(theirs)]
 	_end.visible = true
+
+
+## How a match ended, in words for the end screen (sw-l1su.38; reasons from
+## the win conditions of sw-l1su.14 and ArenaMatch.result_reason).
+static func end_reason(why: String, winner: int) -> String:
+	var side := "you" if winner == ArenaMatch.HUMAN else "the opponent"
+	if why.begins_with("turn limit"):
+		var how := why.get_slice(": ", 1)
+		return "the turn limit was reached and %s" % ("it is a draw: creatures standing and HP share were even" if winner == 0
+			else "%s won on %s" % [side, how])
+	match why:
+		"annihilation":
+			return "every creature on %s side fainted" % ("the opponent's" if winner == ArenaMatch.HUMAN else "your")
+		"withdrawal":
+			return "%s withdrew from the field" % ("the opponent" if winner == ArenaMatch.HUMAN else "you")
+		"forfeit":
+			return "%s forfeited" % ("both sides" if winner == 0 else ("the opponent" if winner == ArenaMatch.HUMAN else "you"))
+	return why.replace("_", " ") if not why.is_empty() else "the battle is over"
+
+
+static func _pct(s: Array) -> int:
+	return roundi(100.0 * float(s[1]) / maxf(float(s[2]), 1.0))
 
 
 # --- battlefield commands (sw-l1su.87) ---------------------------------------

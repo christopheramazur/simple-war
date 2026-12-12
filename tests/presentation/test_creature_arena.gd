@@ -298,3 +298,12 @@ func test_foe_cards_carry_matchup_chips() -> void:
 	assert_eq(a.matchup_chips("p1_0"), "", "none on your own")
 	var chips := a.matchup_chips("p2_0")
 	assert_string_contains(chips, "×2 / ×½", "yours doubles on it, it is halved on yours")
+
+
+## The end screen says how the match ended (sw-l1su.38, win conditions sw-l1su.14).
+func test_the_end_screen_says_how_the_match_ended() -> void:
+	assert_string_contains(CreatureArena.end_reason("annihilation", ArenaMatch.HUMAN), "opponent's side fainted")
+	assert_string_contains(CreatureArena.end_reason("annihilation", ArenaMatch.AI), "your side fainted")
+	assert_string_contains(CreatureArena.end_reason("turn limit: more creatures standing", ArenaMatch.HUMAN), "you won on more creatures standing")
+	assert_string_contains(CreatureArena.end_reason("turn limit: even", 0), "draw")
+	assert_string_contains(CreatureArena.end_reason("forfeit", ArenaMatch.HUMAN), "opponent forfeited")
