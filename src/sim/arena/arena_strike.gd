@@ -57,7 +57,8 @@ static func strike(state: BattleState, by: int, ts: int, uid: int, e: Dictionary
 		"power": f["power"], "attack": f["attack"], "defence": f["defence"], "type_pm": f["type_pm"],
 		"same_pm": f["same_pm"], "accuracy": f["accuracy"], "hit": hit, "crit": crit, "damage": dmg}, state.tick)
 	if dmg > 0:
-		Health.queue(state, -1, by, uid, ts, dmg * Fixed.ONE, int(e["dtype"]), depth, Health.F_TYPED)
+		var flags := Health.F_TYPED | (Health.F_CONTACT if e.get("contact", false) else 0)
+		Health.queue(state, -1, by, uid, ts, dmg * Fixed.ONE, int(e["dtype"]), depth, flags)
 	return dmg
 
 

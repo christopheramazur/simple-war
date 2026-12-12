@@ -215,6 +215,11 @@ func test_every_library_move_runs_in_a_battle() -> void:
 						continue
 					var target := foe if info["aim"] in ["foe", "ground"] else ("" if info["aim"] == "self" else key)
 					o["ability"] = {"id": a, "target": target}
+					# After two fizzles it stands still to cast: a kiting creature can
+					# walk out of reach while it winds up (seen once the melee lock of
+					# sw-l1su.20 changed where creatures stand).
+					if int(tries.get(a, 0)) >= 2:
+						o["type"] = ArenaMatch.HOLD
 					tries[a] = int(tries.get(a, 0)) + 1
 					break
 				if o["ability"].has("none") and not foe.is_empty():

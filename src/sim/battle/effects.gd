@@ -141,6 +141,8 @@ static func run_effect(state: BattleState, eid: int, e: Dictionary, other_squad:
 			"strike":
 				for uid in _units_of(state, ts, tu):
 					ArenaStrike.strike(state, by, ts, uid, e, depth)
+			"push":
+				MeleeContact.push(state, by, ts, e["distance"])
 			"pool_flow":
 				var trow := state.squads.row_of(ts)
 				if trow >= 0:
@@ -153,7 +155,7 @@ static func run_effect(state: BattleState, eid: int, e: Dictionary, other_squad:
 ## that `when`, and accumulators counting it (E2Q5, E2Q9). Only depth-0
 ## actions fire hooks. `amount` is fixed (1.0 per shot/hit/kill, HP lost for
 ## "damaged").
-static func on_event(state: BattleState, event: String, squad_id: int, unit_id: int, other_squad: int, other_unit: int, amount: int, depth: int = 0, dtype: int = -1) -> void:
+static func on_event(state: BattleState, event: String, squad_id: int, unit_id: int, other_squad: int, other_unit: int, amount: int, depth: int = 0, dtype: int = -1, flags: int = 0) -> void:
 	if depth > 0 or not state.fx_listening.has(event):
 		return
 	_end_on(state, event, squad_id, dtype)
@@ -185,6 +187,8 @@ static func on_event(state: BattleState, event: String, squad_id: int, unit_id: 
 		var cooldown := 0
 		for e: Dictionary in bd["effects"]:
 			if e["when"] == event:
+				if (e["cond"] as Dictionary).has("has_tag") and (str(e["cond"]["has_tag"]) == "contact") != (flags & Health.F_CONTACT != 0):
+					continue  # a contact-only or ranged-only hook (sw-l1su.20)
 				run_effect(state, eid, e, other_squad, other_unit)
 				fired = true
 				cooldown = maxi(cooldown, e["cooldown"])

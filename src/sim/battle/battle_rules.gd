@@ -134,6 +134,13 @@ var step_stamina: int = 0
 var step_cooldown_ticks: int = 0
 var step_margin: int = 0
 var step_max_speed: int = 0
+## Melee space (sw-l1su.20; reach < 0: none in this battle): reach (fixed),
+## lock speed percent and release ticks, push resist percent per size class
+## (index in DataSchema.SIZE_CLASSES).
+var melee_reach: int = -1
+var lock_speed_pct: int = 100
+var lock_release_ticks: int = 0
+var push_resist: PackedInt64Array = PackedInt64Array()
 
 # --- features / terrain ---
 var feature_ids: PackedStringArray = PackedStringArray()
@@ -362,6 +369,8 @@ var ut_demolish: PackedInt64Array = PackedInt64Array()
 var ut_sep: PackedInt64Array = PackedInt64Array()
 ## Body size per unit template, fixed metres (its size_class; body_m).
 var ut_body: PackedInt64Array = PackedInt64Array()
+## Size class per unit template (index in DataSchema.SIZE_CLASSES).
+var ut_size: PackedInt64Array = PackedInt64Array()
 
 # --- squad templates ---
 var squad_ids: PackedStringArray = PackedStringArray()
@@ -950,6 +959,14 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	step_cooldown_ticks = int(ss.get("cooldown_ticks", 0))
 	step_margin = DataSchema.to_fixed(ss.get("margin_m", "0.5"))
 	step_max_speed = DataSchema.to_fixed(ss.get("max_speed_mps", 0))
+	var ml: Dictionary = rs.get("melee", {})
+	melee_reach = DataSchema.to_fixed(ml.get("reach_m", "2.5")) if not ml.is_empty() else -1
+	lock_speed_pct = int(ml.get("lock_speed_pct", 50)) if not ml.is_empty() else 100
+	lock_release_ticks = int(ml.get("lock_release_ticks", 10))
+	push_resist = PackedInt64Array()
+	var pr: Dictionary = ml.get("push_resist_pct", {})
+	for k: String in DataSchema.SIZE_CLASSES:
+		push_resist.append(int(pr.get(k, {"small": 0, "medium": 25, "large": 60, "huge": 90}[k])))
 	fire_reference_body = DataSchema.to_fixed(fire.get("reference_body_m", BODY_DEFAULT["medium"]))
 	_pool_defaults = rs.get("pool_defaults", {})
 	_ruleset_pools = PackedStringArray(rs.get("pools", []))

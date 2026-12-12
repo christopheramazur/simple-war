@@ -200,6 +200,11 @@ def strike(el, p):
     return {"op": "strike", "element": el, "power": p, "accuracy_pm": 1000, "when": "apply"}
 
 
+def blow(el, p):
+    # A contact strike (sw-l1su.20): hooks with has_tag "contact" answer it.
+    return dict(strike(el, p), contact=True)
+
+
 def mod(stat, amount, kind="increased", target=None):
     e = {"op": "modify", "stat": stat, "mod": kind, "amount": amount}
     if target:
@@ -232,7 +237,7 @@ def turns(n):
 # (id suffix -> bundle values) and the text. `c` is the element context.
 
 def k_jab(c):
-    return dict(t="squad", costs=S5, cd=3, ready="0.3", range=6, fx=[strike(c.el, 28)],
+    return dict(t="squad", costs=S5, cd=3, ready="0.3", range=6, fx=[blow(c.el, 28)],
                 text=f"A lightning-quick strike of {c.stuff} at one foe within 6 m that winds up in only 0.3 s, so it lands first: {c.N} damage (power 28).")
 
 
@@ -242,7 +247,7 @@ def k_dart(c):
 
 
 def k_strike(c):
-    return dict(t="squad", costs=S5P2, cd=3, ready="0.4", range=6, fx=[strike(c.el, 36)],
+    return dict(t="squad", costs=S5P2, cd=3, ready="0.4", range=6, fx=[blow(c.el, 36)],
                 text=f"A full-bodied blow wrapped in {c.stuff} at one foe within 6 m: {c.N} damage (power 36).")
 
 
@@ -334,8 +339,8 @@ def k_fatigue(c):
 
 
 def k_crusher(c):
-    return dict(t="squad", costs=S9P4, cd=6, ready="0.6", range=5, fx=[strike(c.el, 48)],
-                text=f"A crushing two-limbed blow of {c.stuff} at one foe within 5 m: heavy {c.N} damage (power 48).")
+    return dict(t="squad", costs=S9P4, cd=6, ready="0.6", range=5, fx=[blow(c.el, 48), {"op": "push", "distance_m": 3, "when": "apply"}],
+                text=f"A crushing two-limbed blow of {c.stuff} at one foe within 5 m: heavy {c.N} damage (power 48), and it knocks the foe 3 m back (less for a big one; a braced foe stands).")
 
 
 def k_lance(c):
@@ -362,7 +367,7 @@ def k_cannon(c):
 
 def k_rush(c):
     return dict(t="squad", costs=S8I5, cd=6, ready="0.3", range=10,
-                fx=[strike(c.el, 34), {"op": "apply_bundle", "bundle": c.sub("momentum"), "when": "apply", "target": {"select": "source"}}],
+                fx=[blow(c.el, 34), {"op": "apply_bundle", "bundle": c.sub("momentum"), "when": "apply", "target": {"select": "source"}}],
                 extra={"momentum": {"name": f"{c.name} (momentum)", "effects": speed(30), "duration": turns(1), "tags": ["buff"]}},
                 text=f"Rushes up to 10 m onto one foe in a trail of {c.stuff}: {c.N} damage (power 34), and the momentum carries it 30% faster for 1 turn (3 s).")
 

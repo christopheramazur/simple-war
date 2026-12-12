@@ -117,7 +117,7 @@ Power 30 is about 37 HP against an even match-up (power × attack / defence × c
 | 16 | hobble | damage | standard | P6 S1 | 0.5 s, 6 s | A crippling shot of fire at one foe within 20 m: Ember damage (power 18), and it moves 30% slower for 2 turns (6 s). |
 | 17 | dread | damage | standard | I5 P2 | 0.4 s, 6 s | A terrifying flash of fire at one foe within 14 m: Ember damage (power 18), and it loses 12 Morale at once. |
 | 18 | fatigue | damage | standard | I5 P2 | 0.4 s, 6 s | A draining touch of fire at one foe within 16 m: Ember damage (power 14), and it loses 10 Stamina and 8 Prowess at once, so it has less to strike and cast with. |
-| 19 | crusher | damage | strong | S9 P4 | 0.6 s, 6 s | A crushing two-limbed blow of fire at one foe within 5 m: heavy Ember damage (power 48). |
+| 19 | crusher | damage | strong | S9 P4 | 0.6 s, 6 s | A crushing two-limbed blow of fire at one foe within 5 m: heavy Ember damage (power 48), and it knocks the foe 3 m back (less for a big one; a braced foe stands). |
 | 20 | lance | damage | strong | P9 S4 | 0.8 s, 6 s | Focuses a lance-straight beam of fire on one foe within 28 m: heavy Ember damage (power 40). |
 | 21 | cataclysm | damage | strong | P9 S4 | 0.9 s, 6 s | Brings down a storm of fire on a spot up to 30 m away: Ember damage (power 25) to every foe within 7 m of it. |
 | 22 | reckless | damage | strong | S9 P4 | 0.4 s, 6 s | Hurls its whole body, wreathed in fire, at one foe within 5 m: very heavy Ember damage (power 56), but it takes 9 damage itself from the impact. |

@@ -23,6 +23,9 @@ const F_UNAVOIDABLE: int = 1
 ## The element matchup and defence stage are already in the damage (the strike
 ## op's formula, sw-l1su.17): the pipeline does not apply them again.
 const F_TYPED: int = 2
+## A contact strike (sw-l1su.20): hooks with has_tag "contact" fire for it,
+## "ranged" ones for any other hit.
+const F_CONTACT: int = 4
 
 
 ## Queues one hit of `damage` (fixed) of damage type `dtype` on unit

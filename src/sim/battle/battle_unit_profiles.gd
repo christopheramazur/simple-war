@@ -123,6 +123,7 @@ static func compile_unit(r: BattleRules, tid: String, v: Dictionary, mv: Diction
 	var sep_r: int = r.separation.get(size, 0)
 	r.ut_sep.append(sep_r)
 	r.ut_body.append(r.body.get(size, 0))
+	r.ut_size.append(maxi(DataSchema.SIZE_CLASSES.find(size), 0))
 	r.sep_cell = maxi(r.sep_cell, sep_r * Separation.CROWD_PCT / 100)
 	r.ut_bundles.append(BattleRules.bundle_list(r, v))
 	return ui

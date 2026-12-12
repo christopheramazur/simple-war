@@ -41,7 +41,7 @@ const BANDS: Array[String] = ["broken", "fraying", "neutral", "primed", "surging
 ## each repeat in a row. set_weather (sw-l1su.23): the battle's weather from
 ## the next turn.
 const EFFECT_OPS: Array[String] = ["modify", "damage", "heal", "pool_flow", "apply_bundle", "order", "strike", "place_terrain", "dispel",
-	"stage", "lock", "shield", "set_weather", "ward", "pierce"]
+	"stage", "lock", "shield", "set_weather", "ward", "pierce", "push"]
 const STAGE_STATS: Array[String] = ["attack", "defence", "speed", "accuracy", "evasion"]
 const LOCKS: Array[String] = ["fire", "act", "confuse"]
 ## Orders an "order" effect gives its holder (reactions, E3Q7). "attack"
@@ -231,6 +231,17 @@ const OBJECTS: Dictionary = {
 		## Weapon shots it reads: those no faster than this (m/s); 0 (the
 		## default) reads only delivered abilities.
 		"max_speed_mps": {"type": "fixed", "min": 0},
+	},
+	## Melee space (sw-l1su.20, arena 05 §2.8): two squads are in contact
+	## within reach_m plus half of both bodies; a squad stepping away from
+	## the foe it touched in the last lock_release_ticks moves at
+	## lock_speed_pct; a push is cut by push_resist_pct of the target's size
+	## class.
+	"melee": {
+		"reach_m": {"type": "fixed", "min": 0},
+		"lock_speed_pct": {"type": "int", "min": 0, "max": 100},
+		"lock_release_ticks": {"type": "int", "min": 0},
+		"push_resist_pct": {"type": "map:int", "keys": SIZE_CLASSES},
 	},
 	"fire": {
 		"policy": {"type": "string", "enum": FIRE_POLICIES},
@@ -549,6 +560,10 @@ const OBJECTS: Dictionary = {
 		## Holds while the squad lacks the keyword (a hazard that spares
 		## gliders, sw-l1su.29).
 		"lacks_keyword": {"type": "string"},
+		## On a hook (hit, damaged...): holds only for a hit of this kind,
+		## "contact" (a strike with contact true) or "ranged" (any other;
+		## sw-l1su.20).
+		"has_tag": {"type": "string", "enum": ["contact", "ranged"]},
 		## Feature IDs; holds while the squad's centroid stands on one of them.
 		"on_feature": {"type": "list:string"},
 	},
@@ -592,6 +607,10 @@ const OBJECTS: Dictionary = {
 		## percent less, a delivered ability does nothing.
 		"weight": {"type": "int", "min": 1},
 		"cut_pct": {"type": "int", "min": 0, "max": 100},
+		## push (sw-l1su.20): how far, metres, before size resist.
+		"distance_m": {"type": "fixed", "min": 0},
+		## strike (sw-l1su.20): a contact blow (has_tag "contact" hooks).
+		"contact": {"type": "bool"},
 		"pool": {"type": "string", "enum": DYN_POOLS},
 		"bundle": {"type": "ref:bundle"},
 		"order": {"type": "string", "enum": ORDERS},
@@ -749,6 +768,8 @@ const KINDS: Dictionary = {
 		"ends_on_types": {"type": "list:string", "enum": DYN_DAMAGE_TYPES},
 		## Creatures of these elements cannot take it (arena 04 R2.6.5).
 		"immune": {"type": "list:string", "enum": DYN_DAMAGE_TYPES},
+		## Its holder cannot be pushed (Brace; sw-l1su.20, arena 05 R8.5).
+		"steady": {"type": "bool"},
 	},
 	"feature": {
 		## Drawing only (sw-kys.3): a package asset ID ("pkg:id", or a bare id).
@@ -923,6 +944,9 @@ const KINDS: Dictionary = {
 		## battle without them hashes as before.
 		"pools": {"type": "list:ref:pool"},
 		"fire": {"type": "obj:fire"},
+		## Melee space (sw-l1su.20, arena 05 §2.8): contact, lock and push.
+		## Absent: none of it (core).
+		"melee": {"type": "obj:melee"},
 		"height": {"type": "obj:height"},
 		"sinks": {"type": "dict"},
 		"floats": {"type": "dict"},

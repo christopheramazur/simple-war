@@ -94,6 +94,7 @@ func _compile_bundle(tid: String, v: Dictionary, registry: StatRegistry, tps: in
 	for dt: String in v.get("ends_on_types", []):
 		b["ends_on_types"].append(damage_types.find(dt))
 	b["immune"] = PackedStringArray(v.get("immune", []))
+	b["steady"] = bool(v.get("steady", false))
 	for ev: String in b["ends_on"]:
 		if not b["listens"].has(ev):
 			b["listens"].append(ev)
@@ -141,7 +142,7 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 	for tag: String in v.get("tags", []):
 		if not tags.has(tag):
 			errors.append("%s: unknown tag '%s'" % [src, tag])
-	var need_amount := op not in ["apply_bundle", "order", "strike", "place_terrain", "dispel", "lock", "set_weather", "ward", "pierce"]
+	var need_amount := op not in ["apply_bundle", "order", "strike", "place_terrain", "dispel", "lock", "set_weather", "ward", "pierce", "push"]
 	if need_amount and not v.has("amount"):
 		errors.append("%s: '%s' needs an amount" % [src, op])
 	e["unavoidable"] = bool(v.get("unavoidable", false))
@@ -193,6 +194,8 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 			e["accuracy_pm"] = int(v.get("accuracy_pm", ArenaFormula.NEUTRAL))
 			e["element"] = str(v.get("element", ""))
 			e["dtype"] = damage_types.find(e["element"])
+			# A contact strike (sw-l1su.20): has_tag hooks read it.
+			e["contact"] = bool(v.get("contact", false))
 			if e["dtype"] < 0:
 				errors.append("%s: strike needs an element (a damage_type tag)" % src)
 			if e["power"] < 0 or e["accuracy_pm"] < 0 or e["accuracy_pm"] > ArenaFormula.NEUTRAL:
@@ -234,6 +237,11 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 			e["breaks_on"] = PackedStringArray(v.get("breaks_on", []))
 			if e["when"] != "apply":
 				errors.append("%s: a ward acts while its bundle is held (when apply)" % src)
+		"push":
+			# sw-l1su.20: MeleeContact.push, from the source away.
+			e["distance"] = DataSchema.to_fixed(v.get("distance_m", 0))
+			if e["distance"] <= 0:
+				errors.append("%s: push needs distance_m > 0" % src)
 		"pierce":
 			# sw-l1su.80: read by ProjectileSystem while the bundle is held.
 			e["weight"] = int(v.get("weight", 1))

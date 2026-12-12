@@ -125,10 +125,10 @@ func _drain(state: BattleState, q: PackedInt64Array, tally: Dictionary, pairs: A
 			state.events.push(&"unit_killed", {"unit": vid, "squad": tid, "by": by_squad, "one_volley": bool(full[victim])}, state.tick)
 			_count_loss(state, trow)
 		if dealt > 0:
-			Effects.on_event(state, "damaged", tid, vid, by_squad, by_unit, dealt, depth, dtype)
+			Effects.on_event(state, "damaged", tid, vid, by_squad, by_unit, dealt, depth, dtype, q[o + Health.Q_FLAGS])
 			Abilities.on_event(state, "damaged", tid, by_squad)
 			if row >= 0:
-				Effects.on_event(state, "hit", by_squad, by_unit, tid, vid, Fixed.ONE, depth)
+				Effects.on_event(state, "hit", by_squad, by_unit, tid, vid, Fixed.ONE, depth, -1, q[o + Health.Q_FLAGS])
 				if enemy:
 					Pools.hit_landed(state, row)  # momentum (sw-l1su.41, R-MO1)
 			if depth == 0:

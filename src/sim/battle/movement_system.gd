@@ -211,6 +211,9 @@ func _move_anchors(state: BattleState, leads: Dictionary = {}) -> void:
 			speed = pace[c]
 			if lagging.has(c) and not stragglers.has(row):
 				speed = speed / 2
+		# Locked in melee (sw-l1su.20): stepping away from the foe is slower.
+		if r.melee_reach >= 0 and MeleeContact.slowed(state, row, dx, dy):
+			speed = speed * r.lock_speed_pct / 100
 		if speed <= 0:
 			continue
 		var step := mini(speed, dist)
