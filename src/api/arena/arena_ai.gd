@@ -39,7 +39,8 @@ const DEFAULTS := {
 	"leads": {"matchup": 1000, "field_fit": 1000, "role": {}},
 	"loadout": {"own_pm": 1000, "repeat_pm": 1000, "area_per_extra_foe_pm": 0, "charge_pm": 1000, "once_pm": 1000,
 		"reach_mismatch_pm": 1000, "classes": {}, "roles": {}, "cast_order": []},
-	"targeting": {"landing_within_m": -1.0},
+	"targeting": {"landing_within_m": -1.0, "burst_centre": false, "burst_error_pm": 1000,
+		"ground_within_m": -1.0},
 	"temperament": {"guard_max_training": 0},
 	"fields": {"min_fit_pm": -99000},
 }
@@ -512,6 +513,78 @@ static func field_worth(m: ArenaMatch, player: int, key: String, id: String) -> 
 	if mine.is_empty():
 		mine.append(String(m.creature(key)["creature"]))
 	return _field_fit(id, mine, foes, foes.size()) * 1000.0 >= float(floor_pm)
+
+
+## Whether creature `key` (of `player`) places terrain or a wall now
+## (sw-l1su.79): only when its nearest foe on the field is within its weapon
+## reach plus the doctrine's targeting.ground_within_m (negative: always).
+## A 1v1 mirror whose creatures walled the space between them stood off to
+## the turn limit.
+static func ground_now(m: ArenaMatch, player: int, key: String) -> bool:
+	var within := float(doctrine(m.format_id)["targeting"]["ground_within_m"])
+	if within < 0.0:
+		return true
+	return m._nearest_foe_m(player, key) <= m._reach_m(key) + within
+
+
+## How far off (percent, signed) creature `key` judges an area's size when
+## it aims a burst this turn (sw-l1su.117, the AI half of sw-l1su.62): the
+## ruleset's fire.lead_error_pct for its Instinct grade, times the
+## doctrine's burst_error_pm, times a value in -1..1 from the sim's fixed
+## aim pattern picked by the turn and the squad, so it needs no dice.
+static func burst_error_pct(m: ArenaMatch, key: String) -> int:
+	var r := m.run.state.rules
+	if r.lead_error_pct.is_empty():
+		return 0
+	var sid: int = m.run.sids[key]
+	var row := m.run.state.squads.row_of(sid)
+	var info: Dictionary = r.creature_of.get(m.run.state.squads.tmpl[row], {})
+	var g := clampi(int((info.get("simpl", {}) as Dictionary).get("instinct", ArenaCreatures.MID_GRADE)), 1, r.lead_error_pct.size())
+	var pat := ProjectileSystem.PATTERN
+	var v: int = clampi(pat[posmod(m.run.state.turn * 7 + sid * 5 + 3, pat.size())], -2000, 2000)
+	var scale := int(doctrine(m.format_id)["targeting"]["burst_error_pm"])
+	return r.lead_error_pct[g - 1] * v / 2000 * scale / 1000
+
+
+## Where creature `key` (of `player`) centres a burst of `radius` m aimed at
+## foe `target` (sw-l1su.117): the spot that catches the most foes on the
+## field by its own judgement of the radius (burst_error_pct: a dull
+## creature over- or underestimates it), among the target and the midpoints
+## between the target and each other foe it thinks it can catch with it;
+## ties to the target. A misjudged midpoint can catch neither. Within
+## `reach` m of the creature, else the target's position.
+static func burst_point(m: ArenaMatch, player: int, key: String, target: String, radius: float, reach: float) -> Vector2:
+	var at := m._pos(target)
+	if radius <= 0.0 or not bool(doctrine(m.format_id)["targeting"]["burst_centre"]):
+		return at
+	var judged := radius * float(100 + burst_error_pct(m, key)) / 100.0
+	var foes: Array[Vector2] = []
+	for c: Dictionary in m.lineup(ArenaMatch.AI if player == ArenaMatch.HUMAN else ArenaMatch.HUMAN):
+		if c["on_field"]:
+			foes.append(m._pos(c["key"]))
+	var me := m._pos(key)
+	var best := at
+	var best_n := 0
+	for p: Vector2 in foes:
+		if p.distance_to(at) <= 0.01:
+			continue
+		if p.distance_to(at) > 2.0 * judged:
+			continue
+		var mid := at.lerp(p, 0.5)
+		if me.distance_to(mid) > reach:
+			continue
+		var n := 0
+		for q: Vector2 in foes:
+			if q.distance_to(mid) <= judged:
+				n += 1
+		if n > best_n:
+			best_n = n
+			best = mid
+	var n_at := 0
+	for q: Vector2 in foes:
+		if q.distance_to(at) <= judged:
+			n_at += 1
+	return best if best_n > n_at else at
 
 
 ## How creature `key` fares against the foes on the field now (matchup()

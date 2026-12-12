@@ -1449,6 +1449,10 @@ func _free_use(player: int, key: String, info: Dictionary) -> Dictionary:
 		if targeting == "point":
 			var trap := _trap_near(key, float(info["range"]))
 			return {} if trap.x < 0.0 else {"x": roundi(trap.x), "y": roundi(trap.y)}
+	# Terrain and walls only once the fight is close (ArenaAI.ground_now,
+	# sw-l1su.79): two creatures walling a standoff never meet.
+	if String(info["aim"]) == "ground" and not ArenaAI.ground_now(self, player, key):
+		return {}
 	var target := ArenaAI.landing_target(self, player, key)
 	if not target.is_empty() and _pos(key).distance_to(_pos(target)) <= reach:
 		return {"target": target}
@@ -1460,7 +1464,15 @@ func _free_use(player: int, key: String, info: Dictionary) -> Dictionary:
 		target = _best_foe(player, key, String(info["id"]))
 		if not target.is_empty() and _pos(key).distance_to(_pos(target)) > reach:
 			target = ""
-	return {} if target.is_empty() else {"target": target}
+	if target.is_empty():
+		return {}
+	# A burst is centred to catch more than one foe, by the creature's own
+	# judgement of its size (ArenaAI.burst_point, sw-l1su.117).
+	if targeting == "point" and String(info["aim"]) == "foe" and float(info["radius"]) > 0.0:
+		var p := ArenaAI.burst_point(self, player, key, target, float(info["radius"]), float(info["range"]))
+		if p != _pos(target):
+			return {"target": target, "x": roundi(p.x), "y": roundi(p.y)}
+	return {"target": target}
 
 
 ## The creature's weapon reach (m).

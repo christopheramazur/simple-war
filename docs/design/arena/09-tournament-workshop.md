@@ -187,6 +187,20 @@ What changed, and what it showed:
 - **Creatures after the battle-effect rules.** The pool (`20261212-171035`, 600 matches, default kits) widened to 0.28-0.68: artillery (Coilback, Solarhorn, Duskvolley, Stormquill, Gloamshell) high, Shoalclaw, Flickerfrost, Thornback and Pebblewarden low. Two rounds of HP and attack (08-lineup §8.6b and the generator) followed. The last pool run, on main after the flight and ward rules too (`20261212-175755-r11-pool`, 540 of 600 matches: the machine was shared and the last shards hit the hour limit): creatures 0.35-0.70, median about 0.48, 50 of 64 inside 0.40-0.60. Still out: Blazerunner 0.70, Duskvolley 0.65, Solarhorn and Gildwing 0.64, Coilback 0.62 high; Flickerfrost and Zephyrkit 0.35, Shoalclaw and Jolthorn 0.36 low. Each creature played about 100 matches, so a rate is good to about ±0.05.
 - **1v1 (.79)** was not re-run: at the shared machine's pace a 5-seed 1v1 run would take hours. Its last numbers are §9.4's (median 75 turns).
 
+### 9.7.1 1v1 and the landing window (sw-l1su.79)
+
+1v1, 5 seeds, 180 matches, AI leads and loadouts:
+
+| Run | Turns median (P10-P90) | Turn limit (idle) | Landing kills voluntary / all |
+|---|---|---|---|
+| before (`20261212-220538-1v1-base`) | 80.5 (47-120) | .311 (.183) | .017 / .069 |
+| 1v1 `landing_ticks` 24, terrain only when close, bursts centred (`1v1-final`) | 76 (41-120) | .267 (.178) | .041 / .102 |
+
+- **Landing window:** 1v1's `landing_ticks` 10 to 24, so a switch-in's recovery runs into the next turn, where the foe can answer it. 2v2 with the same change (6 seeds) moved all switch-ins killed .079 to .096 but voluntary not at all and side 1 to 0.61, so 2v2, 3v3 and 6v6 keep 10.
+- **Tried and dropped:** the 1v1 clock from turn 20 at 10 nerve a turn; 1v1 leads that avoid supports and controllers; a ranged creature closing half the gap to its band (1v1 median 91).
+- **What is left:** most idle limits are mirrors (two Blazerunners, two Twilmantles, two Drizzlecrests). A probe shows two Blazerunners never hurting each other: they read each other hidden at 14-29 m in arena_vale's cover, overshoot each other's band every turn (13 to 29 m), and when made to close in, lock at 11.7 m under ATTACK orders and still deal no damage. That is sim-side (fire or line of sight in shared cover), filed as sw-l1su.120.
+- 2v2 with terrain-when-close and burst centring (`2v2-burst-ground`, 10 seeds): A .505 B .535 C .22 D .59 E .60 F .55, median 32, landing kills .027 / .074: no team moved out of range.
+
 ## 9.6 Tests
 
 - **New:** `tests/api/test_arena_tournament.gd` checks that:

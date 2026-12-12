@@ -4,7 +4,7 @@
 		"name": "Single", "brought": 6, "roster": 6, "active": 1,
 		"preview": {"timer_s": 60, "show_opponent": "roster", "moves_reveal": "on_use", "pick": false},
 		"switch": {"per_turn": 1, "recall_lock_turns": 1, "recall_ticks": 0, "deploy_ticks": 6, "deploy_ticks_per_10m": 1,
-			"landing_ticks": 10, "landing_damage_pct": 175, "landing_instinct_pct": 12, "landing_training_pct": 8, "reaction": false,
+			"landing_ticks": 24, "landing_damage_pct": 175, "landing_instinct_pct": 12, "landing_training_pct": 8, "reaction": false,
 			"forced_timer_s": 30, "forced_default": "roster_order"},
 		"map": "arena_vale", "ticks_per_turn": 30,
 		"clock": {"from_turn": 30, "nerve_per_turn": 5},

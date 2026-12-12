@@ -165,3 +165,39 @@ func test_a_time_field_is_held_when_it_would_help_the_foe() -> void:
 	assert_false(ArenaAI.field_worth(slow, ArenaMatch.HUMAN, "p1_0", "short_hours"), "held against slow foes")
 	var fast := _match(["twilmantle", "bouldergrudge"], ["flarewing", "sparkhound"])
 	assert_true(ArenaAI.field_worth(fast, ArenaMatch.HUMAN, "p1_0", "short_hours"), "cast against fast foes")
+
+
+func _put(m: ArenaMatch, key: String, at: Vector2) -> void:
+	BattleDeploy.place(m.run.state, m.run.sids[key], roundi(at.x) * Fixed.ONE, roundi(at.y) * Fixed.ONE, 0,
+		PackedInt64Array([0, 0, Fixed.from_int(m.run.rules.width), Fixed.from_int(m.run.rules.height)]))
+	Centroids.update(m.run.state)
+
+
+func test_a_burst_is_centred_between_two_foes_by_its_judged_size() -> void:
+	# sw-l1su.117: a burst of 5 m at one of two foes 7 m apart is centred
+	# between them (any error of up to 30% still thinks 3.5 m covers both and
+	# 7 m does not), and on the target when the other is far.
+	var m := _match(["coilback", "sparkhound"], ["tidewisp", "mossbound"])
+	var me := m._pos("p1_0")
+	var a := me + Vector2(14, 0)
+	_put(m, "p2_0", a)
+	_put(m, "p2_1", a + Vector2(0, 7))
+	var p := ArenaAI.burst_point(m, ArenaMatch.HUMAN, "p1_0", "p2_0", 5.0, 30.0)
+	assert_almost_eq(p.distance_to(m._pos("p2_0")), 3.5, 0.6, "centred between them")
+	_put(m, "p2_1", a + Vector2(0, 25))
+	assert_eq(ArenaAI.burst_point(m, ArenaMatch.HUMAN, "p1_0", "p2_0", 5.0, 30.0), m._pos("p2_0"), "on the target")
+	var e := ArenaAI.burst_error_pct(m, "p1_0")
+	assert_between(e, -30, 30, "within the dullest grade's error")
+	assert_eq(e, ArenaAI.burst_error_pct(m, "p1_0"), "deterministic")
+
+
+func test_terrain_waits_until_the_fight_is_close() -> void:
+	# sw-l1su.79: no walls in a standoff; terrain once a foe is within the
+	# creature's reach plus ground_within_m.
+	var m := _match(["twilmantle", "sparkhound"], ["tidewisp", "mossbound"])
+	var me := m._pos("p1_0")
+	_put(m, "p2_0", me + Vector2(60, 0))
+	_put(m, "p2_1", me + Vector2(0, 60))
+	assert_false(ArenaAI.ground_now(m, ArenaMatch.HUMAN, "p1_0"), "foes far off")
+	_put(m, "p2_0", me + Vector2(m._reach_m("p1_0"), 0))
+	assert_true(ArenaAI.ground_now(m, ArenaMatch.HUMAN, "p1_0"), "a foe in reach")

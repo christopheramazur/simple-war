@@ -41,7 +41,10 @@
 				"cast_order": ["field", "support", "control", "breaker", "ground", "damage", "buff"]
 			},
 			"targeting": {
-				"landing_within_m": 6
+				"landing_within_m": 6,
+				"burst_centre": true,
+				"burst_error_pm": 1000,
+				"ground_within_m": 4
 			},
 			"temperament": {
 				"guard_max_training": 0
