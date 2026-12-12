@@ -163,7 +163,17 @@ These are the defaults that beads build on; the owner can overturn any of them.
     - **What it sets:** a format; your team and the opponent's team, each a saved team sheet (the new `team_sheet` kind, `defs/teams.json`) or a random draw; and the opponent's AI handler profile. You can also recruit your team in the arena instead.
     - **Where it plays:** the Creature Arena screen (`CreatureArena.skirmish`, `MainMenu.battle_skirmish_screen`).
     - **Editing:** formats, team sheets and handlers are package templates, so the War Data editor edits them like any other.
-    - **Next:** .95.4 runs the arena match on a `BattleSession` built from the format scenario plus team sheets, the same stack a war-room battle uses.
+  - **On the Game API (.95.4):** a played match now runs on a `BattleSession` (`SessionRun`, `ArenaMatch.on_session`, on by default).
+    - **Setup:** the battle is built and placed as the workshop builds it. Then `BattleSession.adopt` takes it over.
+    - **Each turn:** the orders and switches of both sides go through `submit_orders` and `submit_handler`, then every side readies, as in any battle.
+    - **Recording:** the playback recording rides on the session's sim, so the arena screen, forecasts and `hx arena tourney` read it as before.
+    - **Same battle:** the battle is hash-equal to the old WorkshopRun path turn by turn. `tests/api/test_arena_session.gd` checks this for 1v1 and 2v2.
+    - **Decision:** `ArenaMatch` stays the battle's driver: it seats the AI handler and gives the turn's commands, as `MatchDriver` does for the overworld.
+    - **Still in `ArenaMatch`:** judgement (obedience, bands), the creatures' own ability calls and the use walk-in. These belong to the arena's AI and behaviour work. A future step can move them into a battle controller profile process.
+  - **Save, load and replay (.95.5):** `ArenaMatch.save_data` and `from_save` handle a match, and `save_to` and `load_from` write and read a file.
+    - **What a save holds:** the setup (format, seed, lineups, handler profiles, loadouts, first places), every turn's commands, and the creatures' judgement memory. It also holds the content hash and the battle hash.
+    - **Loading:** it plays the commands again and checks the battle hash. So a save is also the match's replay, with playback frames for every turn.
+    - **Not done:** a save or load button in the arena screen. That is presentation work, for the arena UI owner.
 
 ## Merged build order
 

@@ -79,15 +79,33 @@ static func create(templates: TemplateTable, hash_hex: String, scenario: String,
 	return s
 
 
-func _setup(r: BattleRules, scenario: String, seed_in: int, hash_hex: String, clock_config: ClockConfig, jitter: int = 0) -> void:
+## A session on a battle already built and placed (sw-l1su.95.4): `given`
+## (on `r`) is played from here at turn 1, Planning, through the same API
+## as any session. For a battle set up outside a scenario's own sides, as
+## a played Creature Arena match places its lineups (SessionRun). Its save
+## loads from the snapshot; rebuild() cannot place it again.
+static func adopt(r: BattleRules, given: BattleState, scenario: String, seed_in: int, hash_hex: String, clock_config: ClockConfig = null) -> BattleSession:
+	var s := BattleSession.new()
+	s._setup(r, scenario, seed_in, hash_hex, clock_config, 0, given)
+	if not s.state.previewing:
+		s.clock.start()
+		s._pump()
+	return s
+
+
+func _setup(r: BattleRules, scenario: String, seed_in: int, hash_hex: String, clock_config: ClockConfig, jitter: int = 0,
+		given: BattleState = null) -> void:
 	deploy_jitter = jitter
 	rules = r
 	scenario_id = scenario
 	seed_value = seed_in
 	data_hash = hash_hex
 	sim = BattleSim.new()
-	state = BattleSetup.create(1, rules, seed_in, jitter)
-	state.deploying = rules.deployment_open
+	if given != null:
+		state = given
+	else:
+		state = BattleSetup.create(1, rules, seed_in, jitter)
+		state.deploying = rules.deployment_open
 	bus = PulseBus.new()
 	bus.register_context(state)
 	TransferSystem.new().attach(bus)
