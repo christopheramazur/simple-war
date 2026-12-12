@@ -24,9 +24,28 @@ extends SimSystem
 ##   area hurts every foe within its radius.
 ## - Crits count the shooter's landed hits, as before. Allies are not hit.
 ##
+## Delivered abilities (sw-l1su.81, arena 11 1a): an ability with a delivery
+## speed flies as a shot record too (launch_ability; S_MODE is -1 - the
+## ability index). A squad ability applies its bundle to the foe whose body
+## it hits (or misses); a point ability bursts where it lands or stops
+## (Abilities.burst_at). Such shots fly in any ruleset.
+##
+## Shots that interact (sw-l1su.80, arena 11 1b, 1c, 1e):
+## - Meeting (ruleset fire.shots_meet): two direct shots of different sides
+##   whose paths this tick come within MEET_RADIUS x 2 meet: the lighter is
+##   destroyed, the heavier loses the lighter's weight; equal weights destroy
+##   both. Lobbed shots never meet. Pairs in record order.
+## - Wards (the ward effect op, held): a foe's shot that enters a ward's arc
+##   is stopped (block) or sent back as the holder's (reflect), and the ward
+##   loses the shot's weight (BattleState.ward_hp); at 0 it breaks (the rest
+##   of its bundle is still held). A shot tagged in its breaks_on (lobbed,
+##   area, its element) breaks it at once and goes on. Lobbed shots landing inside a ring are blocked, never reflected.
+## - Pierce (the pierce op, held): a lighter shot hitting the holder deals
+##   cut_pct percent less (a delivered ability does nothing).
+##
 ## Records in BattleState.shots, SHOTS_STRIDE ints each (the S_* offsets).
 
-const SHOTS_STRIDE := 16
+const SHOTS_STRIDE := 17
 const S_SHOOTER := 0
 const S_SQUAD := 1
 const S_PLAYER := 2
@@ -43,6 +62,7 @@ const S_LAND := 12
 const S_LAUNCH := 13
 const S_FROM_X := 14
 const S_FROM_Y := 15
+const S_WEIGHT := 16
 
 ## A direct shot that misses flies on this far past its weapon's range (%).
 const OVERFLY_PCT := 115
@@ -50,6 +70,8 @@ const OVERFLY_PCT := 115
 const LOB_ALONG_PCT := 150
 ## The longest lead it will take, in seconds.
 const MAX_LEAD_S := 8
+## A shot's radius for meeting another (fixed m, 0.4 m).
+const MEET_RADIUS := 26214
 ## 64 points of a standard 2D normal (thousandths of sigma): the R2
 ## low-discrepancy sequence through the Box-Muller map, capped at 3 sigma.
 ## Generated offline, so the sim never calls a float transcendental.
@@ -68,16 +90,26 @@ func system_name() -> StringName:
 
 func run(ctx: SimContext) -> void:
 	var state := ctx as BattleState
-	if not state.rules.fire_projectiles:
+	if not state.rules.fire_projectiles and state.shots.is_empty():
 		return
+	var n := state.shots.size() / SHOTS_STRIDE
+	var dead := PackedByteArray()
+	dead.resize(n)
+	if state.rules.shots_meet and n > 1:
+		_meet(state, dead)
+	var wards := _wards(state)
 	var kept := PackedInt64Array()
 	var s := state.shots
-	for o in range(0, s.size(), SHOTS_STRIDE):
-		var rec := s.slice(o, o + SHOTS_STRIDE)
-		if not _fly(state, rec):
+	for i in n:
+		if dead[i] == 1:
+			continue
+		var rec := s.slice(i * SHOTS_STRIDE, (i + 1) * SHOTS_STRIDE)
+		if not _fly(state, rec, wards):
 			kept.append_array(rec)
 	state.shots = kept
-	_remember_positions(state)
+	if state.rules.fire_projectiles:
+		_remember_positions(state)
+	_prune_wards(state)
 
 
 ## Launches one shot of unit `urow` (squad `row`) at unit `victim` (of squad
@@ -106,9 +138,63 @@ static func launch(state: BattleState, urow: int, row: int, trow: int, victim: i
 	var off_c := across * p.y / 1000
 	var lx := ax + Fixed.mul(dx, off_a) - Fixed.mul(dy, off_c)
 	var ly := ay + Fixed.mul(dy, off_a) + Fixed.mul(dx, off_c)
+	var rec := _record(state, u.id_at(urow), row, m, w, dmg, step, sx, sy, r.md_weight[m])
+	var dl := Fixed.distance(sx, sy, lx, ly)
+	if r.md_lobbed[m] == 1:
+		_lob(state, rec, lx, ly, dl, step)
+	else:
+		_aim_direct(rec, sx, sy, lx, ly, dl,
+			dl if r.md_aoe[m] > 0 else maxi(dl + r.ut_body[u.tmpl[victim]], r.wp_range[w] * OVERFLY_PCT / 100))
+	state.shots.append_array(rec)
+
+
+## Launches delivered ability `ab` of squad row `srow` (sw-l1su.81): at squad
+## row `trow` (led like a weapon shot), else at the point (px, py) (fixed).
+static func launch_ability(state: BattleState, ab: int, srow: int, trow: int, px: int, py: int) -> void:
+	var r := state.rules
+	var u := state.units
+	var sq := state.squads
+	var urow := lead_unit(state, srow)
+	var sx := u.x[urow] if urow >= 0 else sq.cx[srow]
+	var sy := u.y[urow] if urow >= 0 else sq.cy[srow]
+	var step := Fixed.round_div(r.ab_speed[ab], r.tps)
+	var ax := px
+	var ay := py
+	var body := 0
+	if trow >= 0:
+		var vu := lead_unit(state, trow)
+		ax = sq.cx[trow]
+		ay = sq.cy[trow]
+		if vu >= 0:
+			var aim := lead(state, sx, sy, vu, step)
+			ax = aim[0]
+			ay = aim[1]
+			body = r.ut_body[u.tmpl[vu]]
+	var d := maxi(Fixed.distance(sx, sy, ax, ay), 1)
+	var lx := ax
+	var ly := ay
+	var across := Fixed.mul(d, r.ab_spread[ab])
+	if across > 0 and urow >= 0:
+		var dx := Fixed.div(ax - sx, d)
+		var dy := Fixed.div(ay - sy, d)
+		var along := across * LOB_ALONG_PCT / 100 if r.ab_lobbed[ab] == 1 else across
+		var p := pattern_point(state, u.id_at(urow))
+		lx += Fixed.mul(dx, along * p.x / 1000) - Fixed.mul(dy, across * p.y / 1000)
+		ly += Fixed.mul(dy, along * p.x / 1000) + Fixed.mul(dx, across * p.y / 1000)
+	var rec := _record(state, u.id_at(urow) if urow >= 0 else -1, srow, -1 - ab, -1, 0, step, sx, sy, r.ab_weight[ab])
+	var dl := Fixed.distance(sx, sy, lx, ly)
+	if r.ab_lobbed[ab] == 1:
+		_lob(state, rec, lx, ly, dl, step)
+	else:
+		var reach := r.ab_range[ab] if r.ab_range[ab] > 0 else dl
+		_aim_direct(rec, sx, sy, lx, ly, dl, maxi(dl + body, reach * OVERFLY_PCT / 100) if trow >= 0 else dl)
+	state.shots.append_array(rec)
+
+
+static func _record(state: BattleState, shooter: int, row: int, m: int, w: int, dmg: int, step: int, sx: int, sy: int, weight: int) -> PackedInt64Array:
 	var rec := PackedInt64Array()
 	rec.resize(SHOTS_STRIDE)
-	rec[S_SHOOTER] = u.id_at(urow)
+	rec[S_SHOOTER] = shooter
 	rec[S_SQUAD] = state.squads.id_at(row)
 	rec[S_PLAYER] = state.squads.player[row]
 	rec[S_MODE] = m
@@ -118,20 +204,32 @@ static func launch(state: BattleState, urow: int, row: int, trow: int, victim: i
 	rec[S_LAUNCH] = state.tick
 	rec[S_FROM_X] = sx
 	rec[S_FROM_Y] = sy
-	var dl := Fixed.distance(sx, sy, lx, ly)
-	if r.md_lobbed[m] == 1:
-		rec[S_X] = lx
-		rec[S_Y] = ly
-		rec[S_LAND] = state.tick + (0 if step <= 0 else (dl + step - 1) / step)
-	else:
-		var dd := maxi(dl, 1)
-		rec[S_X] = sx
-		rec[S_Y] = sy
-		rec[S_DX] = Fixed.div(lx - sx, dd)
-		rec[S_DY] = Fixed.div(ly - sy, dd)
-		rec[S_LAND] = -1
-		rec[S_LEFT] = dl if r.md_aoe[m] > 0 else maxi(dl + r.ut_body[u.tmpl[victim]], r.wp_range[w] * OVERFLY_PCT / 100)
-	state.shots.append_array(rec)
+	rec[S_WEIGHT] = weight
+	return rec
+
+
+static func _lob(state: BattleState, rec: PackedInt64Array, lx: int, ly: int, dl: int, step: int) -> void:
+	rec[S_X] = lx
+	rec[S_Y] = ly
+	rec[S_LAND] = state.tick + (0 if step <= 0 else (dl + step - 1) / step)
+
+
+static func _aim_direct(rec: PackedInt64Array, sx: int, sy: int, lx: int, ly: int, dl: int, left: int) -> void:
+	var dd := maxi(dl, 1)
+	rec[S_X] = sx
+	rec[S_Y] = sy
+	rec[S_DX] = Fixed.div(lx - sx, dd)
+	rec[S_DY] = Fixed.div(ly - sy, dd)
+	rec[S_LAND] = -1
+	rec[S_LEFT] = left
+
+
+## The first living unit row of squad row `srow` (its lead), or -1.
+static func lead_unit(state: BattleState, srow: int) -> int:
+	for urow in Centroids.units_of(state, srow):
+		if state.units.hp[urow] > 0:
+			return urow
+	return -1
 
 
 ## Where to aim from (sx, sy) at unit `victim` for a projectile of `step`
@@ -169,48 +267,116 @@ static func pattern_point(state: BattleState, uid: int) -> Vector2i:
 	return Vector2i(PATTERN[2 * i], PATTERN[2 * i + 1])
 
 
+## Whether record `rec` is a delivered ability (sw-l1su.81).
+static func is_ability(rec: PackedInt64Array) -> bool:
+	return rec[S_MODE] < 0
+
+
+## The ability index of a delivered ability record.
+static func ability_of(rec: PackedInt64Array) -> int:
+	return -1 - rec[S_MODE]
+
+
+## The ticks until record `rec` reaches the point along its line nearest
+## (x, y), and how far from it it passes then (fixed): [eta, miss]; a lobbed
+## shot: [ticks to its landing, distance of its landing point]. [-1, 0] when
+## it is past the point or instant.
+static func eta(state: BattleState, rec: PackedInt64Array, x: int, y: int) -> PackedInt64Array:
+	if rec[S_LAND] >= 0:
+		return PackedInt64Array([rec[S_LAND] - state.tick, Fixed.distance(rec[S_X], rec[S_Y], x, y)])
+	if rec[S_STEP] <= 0:
+		return PackedInt64Array([-1, 0])
+	var cx := x - rec[S_X]
+	var cy := y - rec[S_Y]
+	var t := Fixed.mul(cx, rec[S_DX]) + Fixed.mul(cy, rec[S_DY])
+	if t < 0 or t > rec[S_LEFT]:
+		return PackedInt64Array([-1, 0])
+	var qx := Fixed.mul(rec[S_DX], t) - cx
+	var qy := Fixed.mul(rec[S_DY], t) - cy
+	return PackedInt64Array([t / rec[S_STEP], Fixed.length(qx, qy)])
+
+
 ## One tick of flight for record `rec` (run's copy, kept when this returns
 ## false); true when it is done.
-func _fly(state: BattleState, rec: PackedInt64Array) -> bool:
+static func _fly(state: BattleState, rec: PackedInt64Array, wards: Array) -> bool:
 	var r := state.rules
-	var m := rec[S_MODE]
 	if rec[S_LAND] >= 0:
 		if state.tick < rec[S_LAND]:
 			return false
 		var lx := rec[S_X]
 		var ly := rec[S_Y]
-		var v := _body_at(state, rec, lx, ly)
-		if v >= 0:
-			_hit(state, rec, v, true)
-		_burst(state, rec, lx, ly, v)
-		_trace(state, rec, lx, ly, v)
+		var w := _ward_over(state, rec, wards, lx, ly)
+		if w >= 0 and _ward_meets(state, rec, wards[w], lx, ly) != 0:
+			_trace(state, rec, lx, ly, -1)
+			return true
+		_land(state, rec, _body_at(state, rec, lx, ly), lx, ly)
 		return true
 	var seg := rec[S_LEFT] if rec[S_STEP] <= 0 else mini(rec[S_STEP], rec[S_LEFT])
 	var x0 := rec[S_X]
 	var y0 := rec[S_Y]
-	var x1 := x0 + Fixed.mul(rec[S_DX], seg)
-	var y1 := y0 + Fixed.mul(rec[S_DY], seg)
 	var crossed := _first_crossed(state, rec, x0, y0, seg)
+	if not wards.is_empty():
+		var wc := _first_ward(state, rec, wards, x0, y0, seg)
+		if wc[0] >= 0 and (crossed[0] < 0 or wc[1] <= crossed[1]):
+			var ex := x0 + Fixed.mul(rec[S_DX], wc[1])
+			var ey := y0 + Fixed.mul(rec[S_DY], wc[1])
+			match _ward_meets(state, rec, wards[wc[0]], ex, ey):
+				1:
+					_trace(state, rec, ex, ey, -1)
+					return true
+				2:
+					return false  # sent back: it flies on from the ward next tick
 	if crossed[0] >= 0:
 		var t: int = crossed[1]
-		var hx := x0 + Fixed.mul(rec[S_DX], t)
-		var hy := y0 + Fixed.mul(rec[S_DY], t)
-		_hit(state, rec, crossed[0], true)
-		_burst(state, rec, hx, hy, crossed[0])
-		_trace(state, rec, hx, hy, crossed[0])
+		_land(state, rec, crossed[0], x0 + Fixed.mul(rec[S_DX], t), y0 + Fixed.mul(rec[S_DY], t))
 		return true
+	var x1 := x0 + Fixed.mul(rec[S_DX], seg)
+	var y1 := y0 + Fixed.mul(rec[S_DY], seg)
 	if not r.los(x0, y0, x1, y1):
-		_burst(state, rec, x0, y0, -1)
-		_trace(state, rec, x0, y0, -1)
+		_land(state, rec, -1, x0, y0)
 		return true
 	rec[S_X] = x1
 	rec[S_Y] = y1
 	rec[S_LEFT] -= seg
 	if rec[S_LEFT] <= 0:
-		_burst(state, rec, x1, y1, -1)
-		_trace(state, rec, x1, y1, -1)
+		_land(state, rec, -1, x1, y1)
 		return true
 	return false
+
+
+## The record ends at (x, y), on unit `vrow` (-1 none): its hit, burst or
+## delivered ability, and its trace.
+static func _land(state: BattleState, rec: PackedInt64Array, vrow: int, x: int, y: int) -> void:
+	if is_ability(rec):
+		_ability_lands(state, rec, vrow, x, y)
+	else:
+		if vrow >= 0:
+			_hit(state, rec, vrow, true)
+		_burst(state, rec, x, y, vrow)
+	_trace(state, rec, x, y, vrow)
+
+
+## A delivered ability ends (sw-l1su.81): a point ability bursts there; a
+## squad ability applies its bundle to the squad of the unit it hit, from its
+## user, unless that squad pierces it; with no body hit it missed.
+static func _ability_lands(state: BattleState, rec: PackedInt64Array, vrow: int, x: int, y: int) -> void:
+	var r := state.rules
+	var ab := ability_of(rec)
+	var user := rec[S_SQUAD]
+	if BattleRules.TARGETING[r.ab_targeting[ab]] == "point":
+		var n := Abilities.burst_at(state, ab, user, x, y)
+		state.events.push(&"ability_landed", {"squad": user, "ability": r.ab_ids[ab], "x": x, "y": y, "hit": n}, state.tick)
+		return
+	if vrow < 0:
+		state.events.push(&"ability_missed", {"squad": user, "ability": r.ab_ids[ab], "x": x, "y": y}, state.tick)
+		return
+	var vs := state.units.squad[vrow]
+	var pc := pierce_of(state, vs)
+	if not pc.is_empty() and int(pc["weight"]) > rec[S_WEIGHT]:
+		state.events.push(&"shot_pierced", {"squad": vs, "by": user, "ability": r.ab_ids[ab]}, state.tick)
+		return
+	Effects.apply(state, r.ab_bundle[ab], vs, -1, user)
+	state.events.push(&"ability_hit", {"squad": user, "ability": r.ab_ids[ab], "target": vs}, state.tick)
 
 
 ## The living foe unit (of another player than the shooter's) whose body the
@@ -280,6 +446,10 @@ static func _hit(state: BattleState, rec: PackedInt64Array, vrow: int, direct: b
 		if r.md_crit_every[m] > 0 and nth % r.md_crit_every[m] == 0:
 			dmg += Fixed.round_div(dmg * r.md_crit_bonus[m], 100)
 	var vs := u.squad[vrow]
+	var pc := pierce_of(state, vs)
+	if not pc.is_empty() and int(pc["weight"]) > rec[S_WEIGHT]:
+		dmg = dmg * (100 - int(pc["cut"])) / 100
+		state.events.push(&"shot_pierced", {"squad": vs, "by": rec[S_SQUAD]}, state.tick)
 	dmg = BattleSwitch.landed_damage(state, state.squads.row_of(vs), dmg)
 	Health.queue(state, rec[S_SHOOTER], rec[S_SQUAD], u.id_at(vrow), vs, dmg, r.wp_type[rec[S_WEAPON]])
 
@@ -297,11 +467,19 @@ static func _burst(state: BattleState, rec: PackedInt64Array, x: int, y: int, sk
 			_hit(state, rec, urow, false)
 
 
+## The record's area radius (fixed): its mode's, or a point ability's burst.
+static func _aoe(state: BattleState, rec: PackedInt64Array) -> int:
+	if not is_ability(rec):
+		return state.rules.md_aoe[rec[S_MODE]]
+	var ab := ability_of(rec)
+	return state.rules.ab_radius[ab] if BattleRules.TARGETING[state.rules.ab_targeting[ab]] == "point" else 0
+
+
 static func _trace(state: BattleState, rec: PackedInt64Array, x: int, y: int, vrow: int) -> void:
 	if not state.trace_shots:
 		return
 	state.flight_trace.append_array(PackedInt64Array([rec[S_LAUNCH], state.tick, rec[S_SHOOTER], rec[S_FROM_X], rec[S_FROM_Y],
-		x, y, state.units.id_at(vrow) if vrow >= 0 else -1, 1 if rec[S_LAND] >= 0 else 0, state.rules.md_aoe[rec[S_MODE]]]))
+		x, y, state.units.id_at(vrow) if vrow >= 0 else -1, 1 if rec[S_LAND] >= 0 else 0, _aoe(state, rec)]))
 
 
 ## Every living unit's position now, for next tick's leads.
@@ -312,3 +490,218 @@ static func _remember_positions(state: BattleState) -> void:
 		if u.hp[urow] > 0:
 			prev[u.id_at(urow)] = PackedInt64Array([u.x[urow], u.y[urow]])
 	state.prev_pos = prev
+
+
+# --- shots meet (sw-l1su.80) ------------------------------------------------
+
+static func _meets(state: BattleState, s: PackedInt64Array, o: int) -> bool:
+	if s[o + S_LAND] >= 0 or s[o + S_STEP] <= 0:
+		return false
+	var m := s[o + S_MODE]
+	return (state.rules.md_meets[m] if m >= 0 else state.rules.ab_meets[-1 - m]) == 1
+
+
+## Marks in `dead` the shots that meet a heavier one this tick (see header);
+## survivors keep the weight they have left.
+static func _meet(state: BattleState, dead: PackedByteArray) -> void:
+	var s := state.shots
+	var n := dead.size()
+	var reach := 2 * MEET_RADIUS
+	for i in n:
+		var oi := i * SHOTS_STRIDE
+		if dead[i] == 1 or not _meets(state, s, oi):
+			continue
+		var si := mini(s[oi + S_STEP], s[oi + S_LEFT])
+		var vix := Fixed.mul(s[oi + S_DX], si)
+		var viy := Fixed.mul(s[oi + S_DY], si)
+		for j in range(i + 1, n):
+			var oj := j * SHOTS_STRIDE
+			if dead[i] == 1:
+				break
+			if dead[j] == 1 or s[oi + S_PLAYER] == s[oj + S_PLAYER] or not _meets(state, s, oj):
+				continue
+			var sj := mini(s[oj + S_STEP], s[oj + S_LEFT])
+			var wx := vix - Fixed.mul(s[oj + S_DX], sj)
+			var wy := viy - Fixed.mul(s[oj + S_DY], sj)
+			var rx := s[oi + S_X] - s[oj + S_X]
+			var ry := s[oi + S_Y] - s[oj + S_Y]
+			var ww := Fixed.mul(wx, wx) + Fixed.mul(wy, wy)
+			var at := 0
+			if ww > 0:
+				at = clampi(Fixed.div(-(Fixed.mul(rx, wx) + Fixed.mul(ry, wy)), ww), 0, Fixed.ONE)
+			if Fixed.length(rx + Fixed.mul(wx, at), ry + Fixed.mul(wy, at)) > reach:
+				continue
+			var mx := s[oi + S_X] + Fixed.mul(vix, at)
+			var my := s[oi + S_Y] + Fixed.mul(viy, at)
+			var wi := s[oi + S_WEIGHT]
+			var wj := s[oj + S_WEIGHT]
+			if wi >= wj:
+				dead[j] = 1
+				_trace(state, s.slice(oj, oj + SHOTS_STRIDE), mx, my, -1)
+			if wj >= wi:
+				dead[i] = 1
+				_trace(state, s.slice(oi, oi + SHOTS_STRIDE), mx, my, -1)
+			s[oi + S_WEIGHT] = maxi(wi - wj, 0)
+			s[oj + S_WEIGHT] = maxi(wj - wi, 0)
+			state.events.push(&"shots_met", {"a": s[oi + S_SQUAD], "b": s[oj + S_SQUAD], "x": mx, "y": my,
+				"survivor": s[oi + S_SQUAD] if wi > wj else (s[oj + S_SQUAD] if wj > wi else -1)}, state.tick)
+	state.shots = s
+
+
+# --- wards and pierce (sw-l1su.80) ------------------------------------------
+
+## The held wards this tick: dictionaries {eid, squad, player, x, y, radius,
+## arc, facing, reflect, breaks_on, hp, unit}, in effect row order. [] when
+## no bundle of the battle has a ward.
+static func _wards(state: BattleState) -> Array:
+	var out := []
+	var fx := state.effects
+	var sq := state.squads
+	for row in fx.count():
+		var w: Dictionary = state.rules.fx.bundles[fx.bundle[row]]["ward"]
+		if w.is_empty():
+			continue
+		if int(state.ward_hp.get(fx.id_at(row), 1)) <= 0:
+			continue  # broken
+		var srow := sq.row_of(fx.holder_squad[row])
+		if srow < 0 or not sq.is_active(srow) or sq.alive[srow] <= 0:
+			continue
+		var urow := lead_unit(state, srow)
+		out.append({"eid": fx.id_at(row), "squad": sq.id_at(srow), "player": sq.player[srow],
+			"x": state.units.x[urow] if urow >= 0 else sq.cx[srow], "y": state.units.y[urow] if urow >= 0 else sq.cy[srow],
+			"radius": w["radius"], "arc": w["arc"], "facing": sq.facing[srow], "reflect": w["mode"] == "reflect",
+			"breaks_on": w["breaks_on"], "hp": w["hp"], "unit": state.units.id_at(urow) if urow >= 0 else -1, "gone": false})
+	return out
+
+
+## Whether ward `w` covers the bearing from its holder to (x, y).
+static func _in_arc(w: Dictionary, x: int, y: int) -> bool:
+	var arc: int = w["arc"]
+	if arc <= 0 or arc >= 360:
+		return true
+	var ang := Fixed.atan2(y - int(w["y"]), x - int(w["x"]))
+	var diff := posmod(ang - int(w["facing"]) + Fixed.ANGLE_HALF, Fixed.ANGLE_FULL) - Fixed.ANGLE_HALF
+	return absi(diff) * 360 <= arc * Fixed.ANGLE_FULL / 2
+
+
+## The first foe ward the record's segment from (x0, y0), `length` long,
+## enters from outside: [index in `wards`, distance along (fixed)], or [-1, 0].
+static func _first_ward(state: BattleState, rec: PackedInt64Array, wards: Array, x0: int, y0: int, length: int) -> Array:
+	var best := -1
+	var best_t := 0
+	for i in wards.size():
+		var w: Dictionary = wards[i]
+		if w["gone"] or int(w["player"]) == rec[S_PLAYER]:
+			continue
+		var rad: int = w["radius"]
+		var cx: int = int(w["x"]) - x0
+		var cy: int = int(w["y"]) - y0
+		if Fixed.length(cx, cy) <= rad:
+			continue  # already inside: its holder's own shots, or one sent back
+		var t := Fixed.mul(cx, rec[S_DX]) + Fixed.mul(cy, rec[S_DY])
+		if t < 0 or t > length + rad:
+			continue
+		var q := Fixed.length(Fixed.mul(rec[S_DX], t) - cx, Fixed.mul(rec[S_DY], t) - cy)
+		if q > rad:
+			continue
+		var te := t - Fixed.fsqrt(maxi(Fixed.mul(rad, rad) - Fixed.mul(q, q), 0))
+		if te < 0 or te > length:
+			continue
+		if not _in_arc(w, x0 + Fixed.mul(rec[S_DX], te), y0 + Fixed.mul(rec[S_DY], te)):
+			continue
+		if best < 0 or te < best_t:
+			best = i
+			best_t = te
+	return [best, best_t]
+
+
+## The first foe ward whose ring holds the landing point (x, y), or -1.
+static func _ward_over(state: BattleState, rec: PackedInt64Array, wards: Array, x: int, y: int) -> int:
+	for i in wards.size():
+		var w: Dictionary = wards[i]
+		if w["gone"] or int(w["player"]) == rec[S_PLAYER]:
+			continue
+		if Fixed.distance(x, y, w["x"], w["y"]) <= int(w["radius"]) and _in_arc(w, x, y):
+			return i
+	return -1
+
+
+## The tags a shot carries for breaks_on: lobbed, area, and its element.
+static func _tags(state: BattleState, rec: PackedInt64Array) -> PackedStringArray:
+	var r := state.rules
+	var out := PackedStringArray()
+	if rec[S_LAND] >= 0:
+		out.append("lobbed")
+	if _aoe(state, rec) > 0:
+		out.append("area")
+	if not is_ability(rec):
+		if rec[S_WEAPON] >= 0 and r.wp_type[rec[S_WEAPON]] >= 0:
+			out.append(r.damage_types[r.wp_type[rec[S_WEAPON]]])
+	else:
+		var b := r.ab_bundle[ability_of(rec)]
+		if b >= 0:
+			for e: Dictionary in r.fx.bundles[b]["effects"]:
+				if e["op"] == "strike" and not String(e["element"]).is_empty():
+					out.append(e["element"])
+	return out
+
+
+## Record `rec` reaches ward `w` at (x, y): 0 it broke the ward and goes on,
+## 1 it is stopped, 2 it is sent back (rec now flies for the holder).
+static func _ward_meets(state: BattleState, rec: PackedInt64Array, w: Dictionary, x: int, y: int) -> int:
+	var eid: int = w["eid"]
+	for tag in _tags(state, rec):
+		if (w["breaks_on"] as PackedStringArray).has(tag):
+			_break_ward(state, w, rec[S_SQUAD], tag)
+			return 0
+	var hp := int(state.ward_hp.get(eid, w["hp"])) - rec[S_WEIGHT]
+	if hp <= 0:
+		_break_ward(state, w, rec[S_SQUAD], "spent")
+	else:
+		state.ward_hp[eid] = hp
+	if bool(w["reflect"]) and rec[S_LAND] < 0:
+		state.events.push(&"shot_reflected", {"squad": w["squad"], "by": rec[S_SQUAD], "x": x, "y": y}, state.tick)
+		rec[S_DX] = -rec[S_DX]
+		rec[S_DY] = -rec[S_DY]
+		rec[S_LEFT] = maxi(Fixed.distance(rec[S_FROM_X], rec[S_FROM_Y], x, y), 1)
+		rec[S_PLAYER] = w["player"]
+		rec[S_SQUAD] = w["squad"]
+		rec[S_SHOOTER] = w["unit"]
+		rec[S_X] = x
+		rec[S_Y] = y
+		rec[S_FROM_X] = x
+		rec[S_FROM_Y] = y
+		rec[S_LAUNCH] = state.tick
+		return 2
+	state.events.push(&"shot_warded", {"squad": w["squad"], "by": rec[S_SQUAD], "x": x, "y": y}, state.tick)
+	return 1
+
+
+## The ward is broken: its hp is kept at 0 while its bundle is held (the rest
+## of the bundle, a buff say, goes on).
+static func _break_ward(state: BattleState, w: Dictionary, by: int, why: String) -> void:
+	w["gone"] = true
+	state.ward_hp[w["eid"]] = 0
+	state.events.push(&"ward_broken", {"squad": w["squad"], "by": by, "reason": why}, state.tick)
+
+
+## Drops the remembered hp of wards that ended.
+static func _prune_wards(state: BattleState) -> void:
+	if state.ward_hp.is_empty():
+		return
+	for eid: int in state.ward_hp.keys():
+		if state.effects.row_of(eid) < 0:
+			state.ward_hp.erase(eid)
+
+
+## The strongest pierce squad `sid` holds ({"weight", "cut"}), or {}.
+static func pierce_of(state: BattleState, sid: int) -> Dictionary:
+	var fx := state.effects
+	var best := {}
+	for row in fx.count():
+		if fx.holder_squad[row] != sid:
+			continue
+		var p: Dictionary = state.rules.fx.bundles[fx.bundle[row]]["pierce"]
+		if not p.is_empty() and (best.is_empty() or int(p["weight"]) > int(best["weight"])):
+			best = p
+	return best

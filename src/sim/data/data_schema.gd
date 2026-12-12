@@ -228,6 +228,9 @@ const OBJECTS: Dictionary = {
 		"stamina": {"type": "fixed", "min": 0},
 		"cooldown_ticks": {"type": "int", "min": 0},
 		"margin_m": {"type": "fixed", "min": 0},
+		## Weapon shots it reads: those no faster than this (m/s); 0 (the
+		## default) reads only delivered abilities.
+		"max_speed_mps": {"type": "fixed", "min": 0},
 	},
 	"fire": {
 		"policy": {"type": "string", "enum": FIRE_POLICIES},
@@ -1318,6 +1321,9 @@ const KINDS: Dictionary = {
 		"danger_cover_per_ally": {"type": "int", "min": 0, "stat": false},
 		"danger_per_10pct_hp_lost": {"type": "int", "required": true, "min": 0, "stat": false},
 		"beyond_margin": {"type": "int", "required": true, "min": 0, "stat": false},
+		## The lowest training grade that reads shots and may sidestep them
+		## (sw-l1su.81; the order's dodge flag). Absent: never.
+		"dodge_min_training": {"type": "int", "min": 1, "max": 6, "stat": false},
 	},
 	## The arena AI handler's doctrine (sw-l1su.104, .78, .79, .35; read by
 	## ArenaAI in src/api/arena): how an AI handler picks loadouts and leads

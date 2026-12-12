@@ -24,7 +24,7 @@
 			"uphill_speed_pct_per_level": 15, "uphill_floor_pct": 60,
 			"fall_impact_per_level": 3, "fall_impact_cap": 12, "fall_damage_type": "crush",
 			"sight_m_per_level": 1, "sight_cap_levels": 2}}},
-	{"id": "arena_rules", "kind": "ruleset", "parent": "arena_height", "values": {"fire": {"resolution": "projectile"}, "pools": ["arena_energy", "arena_momentum"], "morale_rate_per_s": "1.2", "pool_defaults": {"legend": {"start_pct": 20, "neutral_pct": 20, "drift_pct_per_s": "0.1"}}, "sinks": {"stamina_run_per_s": 5, "instinct_fire_moving_per_s": 3}, "floats": {"legend_damage_per_10_dealt": 8, "legend_tank_per_10_taken": 7, "legend_support_per_10_healed": 10, "legend_scout_reveal": 6}}},
+	{"id": "arena_rules", "kind": "ruleset", "parent": "arena_height", "values": {"fire": {"resolution": "projectile", "shots_meet": true, "sidestep": {"react_ticks": 4, "instinct_pct": 25, "training_pct": 15, "stamina": 4, "cooldown_ticks": 15, "margin_m": "0.5"}}, "pools": ["arena_energy", "arena_momentum"], "morale_rate_per_s": "1.2", "pool_defaults": {"legend": {"start_pct": 20, "neutral_pct": 20, "drift_pct_per_s": "0.1"}}, "sinks": {"stamina_run_per_s": 5, "instinct_fire_moving_per_s": 3}, "floats": {"legend_damage_per_10_dealt": 8, "legend_tank_per_10_taken": 7, "legend_support_per_10_healed": 10, "legend_scout_reveal": 6}}},
 	{"id": "arena_doorway", "kind": "battle_map", "values": {
 		"name": "Wall with a doorway, 30 by 16",
 		"width": 30, "height": 16, "base": "open",

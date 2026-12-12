@@ -133,6 +133,7 @@ var step_training_pct: int = 0
 var step_stamina: int = 0
 var step_cooldown_ticks: int = 0
 var step_margin: int = 0
+var step_max_speed: int = 0
 
 # --- features / terrain ---
 var feature_ids: PackedStringArray = PackedStringArray()
@@ -948,6 +949,7 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	step_stamina = DataSchema.to_fixed(ss.get("stamina", 0))
 	step_cooldown_ticks = int(ss.get("cooldown_ticks", 0))
 	step_margin = DataSchema.to_fixed(ss.get("margin_m", "0.5"))
+	step_max_speed = DataSchema.to_fixed(ss.get("max_speed_mps", 0))
 	fire_reference_body = DataSchema.to_fixed(fire.get("reference_body_m", BODY_DEFAULT["medium"]))
 	_pool_defaults = rs.get("pool_defaults", {})
 	_ruleset_pools = PackedStringArray(rs.get("pools", []))

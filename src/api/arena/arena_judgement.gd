@@ -248,6 +248,9 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 				rd["evolution"] = evo
 				var line := "%s evolves: %s!" % [m._name(key), _ability_name(t, evo)]
 				rd["say"] = line if String(rd["say"]).is_empty() else "%s %s" % [rd["say"], line]
+	# ---- Reading shots (sw-l1su.81): trained enough, it may sidestep them.
+	if not entry.is_empty() and not jt.is_empty() and training >= int(jt.get("dodge_min_training", 99)):
+		entry["dodge"] = true
 	rd["entry"] = entry
 	return rd
 

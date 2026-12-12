@@ -237,7 +237,7 @@ def k_jab(c):
 
 
 def k_dart(c):
-    return dict(t="squad", costs=P5, cd=3, ready="0.4", range=16, fx=[strike(c.el, 22)],
+    return dict(t="squad", costs=P5, cd=3, ready="0.4", range=16, fx=[strike(c.el, 22)], fly=dict(speed_mps=32, weight=25),
                 text=f"Flicks a fast dart of {c.stuff} at one foe within 16 m: {c.N} damage (power 22).")
 
 
@@ -247,12 +247,13 @@ def k_strike(c):
 
 
 def k_bolt(c):
-    return dict(t="squad", costs=P6S1, cd=3, ready="0.5", range=20, fx=[strike(c.el, 30)],
+    return dict(t="squad", costs=P6S1, cd=3, ready="0.5", range=20, fx=[strike(c.el, 30)], fly=dict(speed_mps=22, weight=45),
                 text=f"Fires a bolt of {c.stuff} at one foe within 20 m: {c.N} damage (power 30).")
 
 
 def k_burst(c):
     return dict(t="point", costs=P6S1, cd=3, ready="0.5", range=18, radius=5, affects="enemies", fx=[strike(c.el, 22)],
+                fly=dict(speed_mps=16, arc="lobbed", weight=40),
                 text=f"Bursts {c.stuff} over a spot up to 18 m away: {c.N} damage (power 22) to every foe within 5 m of it.")
 
 
@@ -262,7 +263,7 @@ def k_nova(c):
 
 
 def k_barrage(c):
-    return dict(t="squad", costs=P6S1, cd=3, ready="0.5", range=18, fx=[strike(c.el, 11)] * 3,
+    return dict(t="squad", costs=P6S1, cd=3, ready="0.5", range=18, fx=[strike(c.el, 11)] * 3, fly=dict(speed_mps=26, weight=35),
                 text=f"Looses a barrage of three {c.stuff} shots at one foe within 18 m: three hits of {c.N} damage (power 11 each, 33 in all).")
 
 
@@ -756,8 +757,15 @@ def build_element(el, ei, chart, taken):
         templates.append({"id": f"{mid}_fx", "kind": "bundle", "values": bundle})
         for suffix, bv in spec.get("extra", {}).items():
             templates.append({"id": c.sub(suffix), "kind": "bundle", "values": bv})
-        templates.append({"id": mid, "kind": "ability", "values": {
-            "name": c.name, "text": f"{c.N}: {spec['text']}", "bundle": f"{mid}_fx", "tags": tags, "activation": act}})
+        text = f"{c.N}: {spec['text']}"
+        ab = {"name": c.name, "text": text, "bundle": f"{mid}_fx", "tags": tags, "activation": act}
+        if "fly" in spec:
+            # Delivered (sw-l1su.81): it flies, so a foe can read and dodge it.
+            fly = spec["fly"]
+            ab["delivery"] = fly
+            how = "lobbed" if fly.get("arc") == "lobbed" else "flying"
+            ab["text"] = f"{text} The shot is {how} at {fly['speed_mps']} m/s: a quick foe can step aside."
+        templates.append({"id": mid, "kind": "ability", "values": ab})
         rows.append({"id": mid, "kind": kind, "cat": cat, "name": c.name, "costs": spec["costs"], "tier": tier(spec["costs"]),
                      "ready": spec["ready"], "cd": spec["cd"], "text": spec["text"], "act": act})
     return templates, rows

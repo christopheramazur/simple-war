@@ -487,12 +487,45 @@ static func _fire(state: BattleState, aid: int) -> void:
 		_end(state, aid, "fizzled")
 		state.events.push(&"ability_fizzled", {"squad": me, "ability": state.rules.ab_ids[t.ability[row]], "reason": why}, state.tick)
 		return
+	if _deliver(state, aid):
+		return
 	if BattleRules.TARGETING[state.rules.ab_targeting[t.ability[row]]] == "point":
 		_burst(state, aid)
 		return
 	var eid := Effects.apply(state, b, tgt, -1, me) if tgt >= 0 and tgt != me else Effects.apply(state, b, me)
 	state.events.push(&"ability_used", {"squad": me, "ability": state.rules.ab_ids[t.ability[row]], "target": tgt}, state.tick)
 	_hold(state, aid, eid)
+
+
+## A delivered ability (sw-l1su.81: a delivery speed) aimed at a foe squad
+## or a point flies as a shot (ProjectileSystem.launch_ability) and lands
+## later; the ability is finished at once, nothing is held. False when it
+## acts instantly (no delivery, its own squad or an ally).
+static func _deliver(state: BattleState, aid: int) -> bool:
+	var t := state.abilities
+	var row := t.row_of(aid)
+	var ab := t.ability[row]
+	var r := state.rules
+	if r.ab_speed[ab] <= 0:
+		return false
+	var sq := state.squads
+	var mrow := sq.row_of(t.squad[row])
+	var trow := -1
+	match BattleRules.TARGETING[r.ab_targeting[ab]]:
+		"squad":
+			trow = sq.row_of(t.target[row])
+			if trow < 0 or t.target[row] == t.squad[row] or sq.player[trow] == sq.player[mrow]:
+				return false
+		"point":
+			pass
+		_:
+			return false
+	ProjectileSystem.launch_ability(state, ab, mrow, trow, t.tx[row], t.ty[row])
+	state.events.push(&"ability_used", {"squad": t.squad[row], "ability": r.ab_ids[ab], "target": t.target[row] if trow >= 0 else -1,
+		"x": t.tx[row], "y": t.ty[row], "flying": true}, state.tick)
+	_put(t, aid, &"effect", -1)
+	_put(t, aid, &"on", 0)
+	return true
 
 
 ## Point abilities (sw-ps1.8): a burst. The bundle is applied, sourced from
@@ -503,9 +536,19 @@ static func _fire(state: BattleState, aid: int) -> void:
 static func _burst(state: BattleState, aid: int) -> void:
 	var t := state.abilities
 	var row := t.row_of(aid)
-	var ab := t.ability[row]
+	var hit := burst_at(state, t.ability[row], t.squad[row], t.tx[row], t.ty[row])
+	state.events.push(&"ability_used", {"squad": t.squad[row], "ability": state.rules.ab_ids[t.ability[row]], "target": -1,
+		"x": t.tx[row], "y": t.ty[row], "hit": hit}, state.tick)
+	_put(t, aid, &"effect", -1)
+	_put(t, aid, &"on", 0)
+
+
+## Point ability `ab` of squad `me` acts at (x, y) (fixed): terrain it places,
+## then its bundle on every squad in its radius (see _burst). Also where a
+## delivered point ability lands (ProjectileSystem). Returns how many squads
+## it reached.
+static func burst_at(state: BattleState, ab: int, me: int, x: int, y: int) -> int:
 	var r := state.rules
-	var me := t.squad[row]
 	var sq := state.squads
 	var mrow := sq.row_of(me)
 	# Terrain the bundle places lands once at the aim, before the burst's
@@ -514,9 +557,9 @@ static func _burst(state: BattleState, aid: int) -> void:
 	for e: Dictionary in r.fx.bundles[r.ab_bundle[ab]]["effects"]:
 		if e["op"] == "place_terrain":
 			if e["line"]:
-				ArenaTerrain.place_line(state, me, t.tx[row], t.ty[row], e)
+				ArenaTerrain.place_line(state, me, x, y, e)
 			else:
-				ArenaTerrain.place(state, me, t.tx[row], t.ty[row], e)
+				ArenaTerrain.place(state, me, x, y, e)
 	var hit: Array = []
 	for s in sq.count():
 		if not sq.is_active(s) or sq.alive[s] <= 0:
@@ -524,14 +567,12 @@ static func _burst(state: BattleState, aid: int) -> void:
 		var same := mrow >= 0 and sq.player[s] == sq.player[mrow]
 		if (r.ab_affects[ab] == "allies" and not same) or (r.ab_affects[ab] == "enemies" and same):
 			continue
-		if _in_burst(state, ab, mrow, t.tx[row], t.ty[row], sq.cx[s], sq.cy[s]):
+		if _in_burst(state, ab, mrow, x, y, sq.cx[s], sq.cy[s]):
 			hit.append(sq.id_at(s))
 	hit.sort()
 	for sid: int in hit:
 		Effects.apply(state, r.ab_bundle[ab], sid, -1, me)
-	state.events.push(&"ability_used", {"squad": me, "ability": r.ab_ids[ab], "target": -1, "x": t.tx[row], "y": t.ty[row], "hit": hit.size()}, state.tick)
-	_put(t, aid, &"effect", -1)
-	_put(t, aid, &"on", 0)
+	return hit.size()
 
 
 ## Whether a squad centred at (px, py) is in ability `ab`'s burst aimed at

@@ -4,7 +4,7 @@ extends SoaTable
 ## Squads stay in the table after destruction (destroyed = 1) so IDs held by
 ## events, orders and scores stay meaningful for the whole battle.
 ## Files that write its columns (linted by tests/sim/test_column_writers.gd):
-## Writers: arena_preview.gd, arena_shield.gd, arena_stages.gd, battle_deploy.gd, battle_orders.gd, battle_switch.gd, centroids.gd, combat_system.gd, firing_positions.gd, health_system.gd, intent_forecast.gd, movement_system.gd, pools.gd, reactions.gd, turn_resolution.gd, vision_system.gd
+## Writers: arena_preview.gd, sidestep.gd, arena_shield.gd, arena_stages.gd, battle_deploy.gd, battle_orders.gd, battle_switch.gd, centroids.gd, combat_system.gd, firing_positions.gd, health_system.gd, intent_forecast.gd, movement_system.gd, pools.gd, reactions.gd, turn_resolution.gd, vision_system.gd
 
 enum Order { HOLD, MOVE, ATTACK_MOVE, ATTACK, FALL_BACK, WITHDRAW }
 ## Squad slot value for a bench creature (see `slot`).
