@@ -307,3 +307,33 @@ func test_the_end_screen_says_how_the_match_ended() -> void:
 	assert_string_contains(CreatureArena.end_reason("turn limit: more creatures standing", ArenaMatch.HUMAN), "you won on more creatures standing")
 	assert_string_contains(CreatureArena.end_reason("turn limit: even", 0), "draw")
 	assert_string_contains(CreatureArena.end_reason("forfeit", ArenaMatch.HUMAN), "opponent forfeited")
+
+
+## Save, load and replay (sw-l1su.110): a match saved from the battle screen
+## is listed, resumes where it was left, and can be watched from the start.
+func test_a_saved_match_resumes_and_replays() -> void:
+	var a := _arena()
+	a.set_format("format_1v1")
+	a.recruit("glintwing")
+	assert_true(a.start_battle())
+	assert_true(a.fight_turn())
+	a.finish_playback()
+	var dir := "user://test_arena_saves"
+	var path := a.save_match(dir.path_join("one.arena"))
+	assert_eq(path, dir.path_join("one.arena"), a._notes.text)
+	var list := CreatureArena.saved_matches(dir)
+	assert_eq(list.size(), 1, "the save is listed")
+	var hash_was := a.arena.run.state.state_hash_hex()
+	var b := _arena()
+	assert_true(b.load_match(path), b._strip_note.text)
+	assert_eq(b.arena.turn, 1)
+	assert_eq(b.arena.run.state.state_hash_hex(), hash_was, "it resumes on the same battle")
+	assert_false(b.playing)
+	var c := _arena()
+	assert_true(c.load_match(path, true))
+	assert_true(c.playing, "watching plays the turns from the start")
+	assert_eq(c.play_pos, 0.0)
+	c.finish_playback()
+	assert_false(c.playing)
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))

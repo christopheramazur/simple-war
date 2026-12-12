@@ -421,12 +421,112 @@ func _build_recruit() -> Control:
 	random.text = "Random lineup"
 	random.pressed.connect(random_lineup)
 	go.add_child(random)
+	var saved := Button.new()
+	saved.name = "SavedMatches"
+	saved.text = "Saved matches"
+	saved.tooltip_text = "Resume a saved arena match, or watch it from the start as a replay"
+	saved.pressed.connect(show_saved)
+	go.add_child(saved)
 	_start = Button.new()
 	_start.name = "Start"
 	_start.text = "Start battle"
 	_start.pressed.connect(start_battle)
 	go.add_child(_start)
 	return framed
+
+
+# --- save, load and replay (sw-l1su.110) -------------------------------------
+
+## Where arena matches are saved (ArenaMatch.save_to: the setup and every
+## turn's commands, so a save is also the match's replay).
+const SAVE_DIR := "user://saves/arena"
+var _saved_popup: PopupPanel
+
+
+## Saves the match to `path` (default: a new file in SAVE_DIR named by its
+## format, turn and time). Returns the path, or "" (the notes say why).
+func save_match(path: String = "") -> String:
+	if arena == null:
+		return ""
+	if path.is_empty():
+		var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+		path = "%s/%s_turn%d_%s.arena" % [SAVE_DIR, format_id.trim_prefix("format_"), arena.turn, stamp]
+	if not arena.save_to(path):
+		_notes.text = "Could not save: %s" % ArenaMatch.last_error
+		return ""
+	_notes.text = "Saved as %s. Open it from Saved matches in the recruit window." % path.get_file()
+	return path
+
+
+## The saved arena matches in `dir`, newest first: [{"path", "name", "time"
+## (unix seconds)}].
+static func saved_matches(dir: String = SAVE_DIR) -> Array:
+	var out := []
+	if not DirAccess.dir_exists_absolute(dir):
+		return out
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".arena"):
+			var path := dir.path_join(f)
+			out.append({"path": path, "name": f.get_basename().replace("_", " "), "time": FileAccess.get_modified_time(path)})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["time"]) > int(b["time"]))
+	return out
+
+
+## Loads the match saved at `path` and shows it where it was left; with
+## `replay`, plays every turn so far from the start first. False when it
+## cannot be loaded (the notes say why).
+func load_match(path: String, replay: bool = false) -> bool:
+	var m := ArenaMatch.load_from(path)
+	if m == null:
+		_strip_note.text = "Could not load %s: %s" % [path.get_file(), ArenaMatch.last_error]
+		return false
+	arena = m
+	format_id = m.format_id
+	if _saved_popup != null:
+		_saved_popup.hide()
+	_enter_battle()
+	if replay and arena.turn > 0:
+		_rec = arena.run.playback()
+		play_pos = 0.0
+		playing = true
+		_layer.show_items([])
+		_notes.text = "Replay of %s: %d turns. Space skips to where it was saved." % [path.get_file(), arena.turn]
+	else:
+		_notes.text = "Loaded %s at turn %d." % [path.get_file(), arena.turn + 1]
+	_refresh_battle()
+	if not playing and arena.is_over():
+		show_end()
+	return true
+
+
+## The saved matches list: each with Resume and Watch.
+func show_saved() -> void:
+	if _saved_popup == null:
+		_saved_popup = PopupPanel.new()
+		_saved_popup.name = "SavedPopup"
+		add_child(_saved_popup)
+	for c in _saved_popup.get_children():
+		c.queue_free()
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(520, 300)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_saved_popup.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+	var list := saved_matches()
+	if list.is_empty():
+		box.add_child(UiTheme.label("No saved arena matches yet. Save one with the Save button during a battle.", "SmallDimLabel", true))
+	for s: Dictionary in list:
+		var row := HBoxContainer.new()
+		var l := UiTheme.label(String(s["name"]), "SmallLabel", true)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		var path := String(s["path"])
+		row.add_child(_small_button("Resume", "Go on from where it was saved", func() -> void: load_match(path)))
+		row.add_child(_small_button("Watch", "Watch every turn so far from the start", func() -> void: load_match(path, true)))
+		box.add_child(row)
+	_saved_popup.popup_centered()
 
 
 func _small_button(text: String, tip: String, on_press: Callable) -> Button:
@@ -949,6 +1049,16 @@ func start_battle() -> bool:
 	if not arena.start():
 		_strip_note.text = "Could not start: %s" % arena.error
 		return false
+	_enter_battle()
+	_notes.text = ("Your lineup (west) against the AI's (east). Place your first creatures inside your blue deploy arc "
+		+ "if you like, give orders, then Fight turn.")
+	_refresh_battle()
+	return true
+
+
+## Shows the battle screen for `arena` (a new match or a loaded one): plans
+## and selection cleared, the view's colours and names from the content.
+func _enter_battle() -> void:
 	_recruit.visible = false
 	_end.visible = false
 	_battle.visible = true
@@ -971,10 +1081,6 @@ func start_battle() -> bool:
 			String(templates.values_of(String(arena.creature(k)["creature"])).get("element", "")))
 	_view.squad_colors = colors
 	_show_view()
-	_notes.text = ("Your lineup (west) against the AI's (east). Place your first creatures inside your blue deploy arc "
-		+ "if you like, give orders, then Fight turn.")
-	_refresh_battle()
-	return true
 
 
 func _build_battle() -> Control:
@@ -990,6 +1096,9 @@ func _build_battle() -> Control:
 	var leave := _small_button("Leave", "Forfeit and go back to the recruit window", forfeit)
 	leave.name = "Leave"
 	top.add_child(leave)
+	var save := _small_button("Save", "Save this match to resume or watch later (the recruit window's Saved matches)", func() -> void: save_match())
+	save.name = "SaveMatch"
+	top.add_child(save)
 	_turn_label = UiTheme.label("", "SubheadLabel")
 	_turn_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
