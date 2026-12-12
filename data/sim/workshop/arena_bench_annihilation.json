@@ -19,7 +19,7 @@
 		{"id": "battle_goes_on", "over": "t1-t3", "events": 0, "event": "battle_ended", "doc": "A3: the battle is not over at the end of turn 3; the bench counts."},
 		{"id": "forced_switch_in", "over": "t2", "events": 1, "event": "switch", "match": {"forced": true, "in": "bench"}, "doc": "Turn 2: the empty slot is filled by the Planning-timeout default, a forced switch of the bench creature."},
 		{"id": "no_refusals", "over": "all", "refusals": 0, "doc": "The default is a legal command: nothing is refused."},
-		{"id": "bench_lands", "at": "t2:0", "squad": "bench", "hold": ["LANDING"], "doc": "The forced creature lands from tick 0 of turn 2."}
+		{"id": "bench_lands", "at": "t2:12", "squad": "bench", "hold": ["LANDING"], "doc": "Landing at t2:12: it entered its slot after its flight (tick-exact entry, sw-l1su.13) and is still recovering."}
 	],
 	"compare": []
 }

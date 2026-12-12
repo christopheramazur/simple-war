@@ -21,8 +21,8 @@
 		{"id": "both_forced", "over": "t2", "events": 2, "event": "switch", "match": {"forced": true}, "doc": "Turn 2: each side has a forced switch, filled by the timeout default."},
 		{"id": "a_bench_in", "over": "t2", "events": 1, "event": "switch", "match": {"forced": true, "in": "a_bench"}, "doc": "Player 1's bench creature comes in."},
 		{"id": "b_bench_in", "over": "t2", "events": 1, "event": "switch", "match": {"forced": true, "in": "b_bench"}, "doc": "Player 2's bench creature comes in."},
-		{"id": "a_lands", "at": "t2:0", "squad": "a_bench", "hold": ["LANDING"], "doc": "It lands from tick 0 of turn 2."},
-		{"id": "b_lands", "at": "t2:0", "squad": "b_bench", "hold": ["LANDING"], "doc": "So does the other."}
+		{"id": "a_lands", "at": "t2:12", "squad": "a_bench", "hold": ["LANDING"], "doc": "Landing at t2:12: it entered its slot after its flight (tick-exact entry, sw-l1su.13) and is still recovering."},
+		{"id": "b_lands", "at": "t2:12", "squad": "b_bench", "hold": ["LANDING"], "doc": "Landing at t2:12: it entered its slot after its flight (tick-exact entry, sw-l1su.13) and is still recovering."}
 	],
 	"compare": []
 }
