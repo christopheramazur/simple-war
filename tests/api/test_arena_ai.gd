@@ -37,11 +37,21 @@ func test_the_ai_loadout_is_learnable_ordered_and_deterministic() -> void:
 			assert_false(seen.has(id), "no move twice")
 			seen[id] = true
 		assert_eq(lo, ArenaAI.pick_loadout(cid, foes, 2, "format_2v2"), "deterministic")
-		# Cast order: no damaging move before a conditional call.
+		# Its own abilities first in their order, then library moves in cast
+		# order (no damaging move before a conditional call).
 		var doc := ArenaAI.doctrine("format_2v2")
 		var order: Array = doc["loadout"]["cast_order"]
+		var own: Array = ArenaMatch.loader().templates.values_of(cid).get("abilities", [])
+		var last_own := -1
 		var last := -1
+		var library := false
 		for id in lo:
+			if own.has(id):
+				assert_false(library, "%s: own %s before the library moves" % [cid, id])
+				assert_gt(own.find(id), last_own, "%s: own abilities in their order" % cid)
+				last_own = own.find(id)
+				continue
+			library = true
 			var r := order.find(ArenaAI.ability_class(id, doc))
 			assert_true(r >= last, "%s: %s is in cast order" % [cid, id])
 			last = r

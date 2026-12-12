@@ -231,7 +231,8 @@ static func fight_distance(cid: String) -> float:
 ## The AI's loadout for creature kind `cid` against the foe kinds `foes`:
 ## up to DataSchema.LOADOUT_MAX of its learnable() abilities, greedy by
 ## ability_value with each class discounted by repeat_pm per earlier pick,
-## then put in the doctrine's cast order. Deterministic.
+## then its own abilities first in their order and library moves in the
+## doctrine's cast order. Deterministic.
 static func pick_loadout(cid: String, foes: PackedStringArray, active: int, fmt: String = "") -> PackedStringArray:
 	var doc := doctrine(fmt)
 	var ch := chart()
@@ -257,8 +258,18 @@ static func pick_loadout(cid: String, foes: PackedStringArray, active: int, fmt:
 			break
 		picked.append(scored[best])
 		per_class[scored[best][2]] = int(per_class.get(scored[best][2], 0)) + 1
+	# Its own abilities first, in the designer's order (a signature move such
+	# as Hushclaw's Unweave is what its kit is built around), then library
+	# moves in the doctrine's cast order.
 	var order: Array = doc["loadout"].get("cast_order", [])
+	var own: Array = ArenaMatch.loader().templates.values_of(cid).get("abilities", [])
 	picked.sort_custom(func(a: Array, b: Array) -> bool:
+		var oa := own.find(pool[a[1]])
+		var ob := own.find(pool[b[1]])
+		if (oa >= 0) != (ob >= 0):
+			return oa >= 0
+		if oa >= 0:
+			return oa < ob
 		var ra := order.find(a[2])
 		var rb := order.find(b[2])
 		if ra != rb:
