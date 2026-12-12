@@ -607,7 +607,33 @@ func creature(key: String) -> Dictionary:
 	if sq.is_arriving(row):
 		d["arriving"] = true
 		d["arriving_slot"] = int(sq.entry_slot[row])
+	# Melee (sw-l1su.114): held in contact, and with whom.
+	d["locked"] = d["on_field"] and MeleeContact.locked(run.state, row)
+	d["contact"] = _key_of(int(sq.lock_foe[row])) if d["locked"] else ""
 	return d
+
+
+## Conditional orders (sw-l1su.83, .116): how many triggers creature `key`
+## can keep in mind this battle (its training; 0 none).
+func trigger_slots(key: String) -> int:
+	if run == null or not run.sids.has(key):
+		return 0
+	var row := run.state.squads.row_of(run.sids[key])
+	return ArenaTriggers.slots(run.state, row) if row >= 0 else 0
+
+
+## The seconds creature `key` takes to notice a trigger (its Instinct).
+func trigger_delay_s(key: String) -> float:
+	if run == null or not run.sids.has(key):
+		return 0.0
+	var row := run.state.squads.row_of(run.sids[key])
+	return float(ArenaTriggers.delay_ticks(run.state, row)) / run.rules.tps if row >= 0 else 0.0
+
+
+## The triggers and actions a when row may name, with each trigger's default
+## n: {"if": [...], "then": [...], "n": [...]}.
+static func trigger_menu() -> Dictionary:
+	return {"if": ArenaTriggers.TRIGGERS.duplicate(), "then": ArenaTriggers.ACTIONS.duplicate(), "n": ArenaTriggers.DEFAULT_N.duplicate()}
 
 
 ## Every creature of `player`'s lineup, in roster order (creature()).

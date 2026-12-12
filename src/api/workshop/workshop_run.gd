@@ -71,6 +71,12 @@ var playback_frames: Array[PackedInt64Array] = []
 ## and sample_ground of the state the frame shows.
 var ongoing_frames: Array[PackedInt64Array] = []
 var ground_frames: Array[PackedInt64Array] = []
+## Per playback frame, wind-ups and melee holds (sw-l1su.114, .116):
+## BattleOngoing.sample_readying / sample_melee.
+var readying_frames: Array[PackedInt64Array] = []
+var melee_frames: Array[PackedInt64Array] = []
+var arriving_frames: Array[PackedInt64Array] = []
+var weather_frames: Array[PackedInt64Array] = []
 var cursor_records: Dictionary = {}
 var _cursors: Dictionary = {}
 var _start: Dictionary = {}
@@ -458,6 +464,10 @@ func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
 		playback_frames.append(OverworldSession.playback_frame(st))
 		ongoing_frames.append(BattleOngoing.sample_effects(st))
 		ground_frames.append(BattleOngoing.sample_ground(st))
+		readying_frames.append(BattleOngoing.sample_readying(st))
+		melee_frames.append(BattleOngoing.sample_melee(st))
+		arriving_frames.append(BattleOngoing.sample_arriving(st))
+		weather_frames.append(BattleOngoing.sample_weather(st))
 	frame_turn.append(turn)
 	frame_tick.append(tick)
 	frame_abs.append(abs_tick)
@@ -528,18 +538,23 @@ func playback() -> Dictionary:
 	# Abilities used (sw-l1su.67): [frame, user squad, ability ID, target squad
 	# or -1, point (metres) or null, radius (m), affects].
 	var used := []
+	var marks := []
 	for f in events.size():
 		for e: Dictionary in events[f]:
+			var m := BattleOngoing.mark_of(f, e["type"], e["data"])
+			if not m.is_empty():
+				marks.append(m)
 			if e["type"] != &"ability_used":
 				continue
 			var d: Dictionary = e["data"]
 			var ai := rules.ab_ids.find(String(d["ability"]))
 			var pt: Variant = Vector2(int(d["x"]), int(d["y"])) / float(Fixed.ONE) if d.has("x") else null
 			used.append([f, int(d["squad"]), String(d["ability"]), int(d.get("target", -1)), pt,
-				float(rules.ab_radius[ai]) / Fixed.ONE if ai >= 0 else 0.0, rules.ab_affects[ai] if ai >= 0 else "all"])
+				float(rules.ab_radius[ai]) / Fixed.ONE if ai >= 0 else 0.0, rules.ab_affects[ai] if ai >= 0 else "all", bool(d.get("flying", false))])
 	return OverworldSession.playback_entry({"rules": rules, "frames": playback_frames, "shots": shots,
 		"volleys": volleys, "hits": hits, "flights": flights, "abilities": used,
-		"ongoing": ongoing_frames, "ground": ground_frames}, 0)
+		"ongoing": ongoing_frames, "ground": ground_frames, "readying": readying_frames, "melee": melee_frames, "arriving": arriving_frames, "weather": weather_frames,
+		"marks": marks}, 0)
 
 
 ## The full battle state frame `f` shows, re-simulated on a private copy by

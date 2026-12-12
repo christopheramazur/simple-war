@@ -26,11 +26,17 @@ const COMPACT_PX_PER_M := 3.0
 ## squads ({"id", "player", "c" m}); an effect on a squad not drawn is left
 ## out. `colors` is squad ID -> a field colour for its holder (the arena's
 ## element colour); else a field's element, else by whom it touches.
-static func layout(rules: BattleRules, effects: PackedInt64Array, ground: PackedInt64Array, squads: Array,
+## Also "readying" [BattleOngoing.readying entry plus "at", "player"] (wind-up
+## tells, both sides, sw-l1su.116) and "melee" [{"squad", "foe", "at", "to"
+## (m; "to" null when the foe is not drawn)}] (sw-l1su.114). `samples` holds
+## BattleOngoing.FRAME_KEYS -> one sample each (missing: none).
+static func layout(rules: BattleRules, samples: Dictionary, squads: Array,
 		colors: Dictionary, names: Dictionary, feature_colors: Callable) -> Dictionary:
-	var out := {"effects": [], "ground": []}
+	var out := {"effects": [], "ground": [], "readying": [], "melee": [], "arriving": [], "weather": {}}
 	if rules == null:
 		return out
+	var effects: PackedInt64Array = samples.get("ongoing", PackedInt64Array())
+	var ground: PackedInt64Array = samples.get("ground", PackedInt64Array())
 	var at := {}
 	var player := {}
 	for d: Dictionary in squads:
@@ -52,7 +58,71 @@ static func layout(rules: BattleRules, effects: PackedInt64Array, ground: Packed
 			rects.append(Rect2(Vector2(cell % rules.width, cell / rules.width), Vector2.ONE))
 		(out["ground"] as Array).append({"rects": rects, "feature": fid, "left_s": g["left_s"], "hp": g["hp"],
 			"name": String(names.get(fid, fid.capitalize())), "color": feature_colors.call(fid)})
+	for r: Dictionary in BattleOngoing.readying(rules, samples.get("readying", PackedInt64Array())):
+		if at.has(r["squad"]):
+			var it := r.duplicate()
+			it["at"] = at[r["squad"]]
+			it["player"] = player[r["squad"]]
+			(out["readying"] as Array).append(it)
+	out["weather"] = BattleOngoing.weather(rules, samples.get("weather", PackedInt64Array()))
+	# Switch-ins in flight are not on the field, so they need no drawn squad.
+	out["arriving"] = BattleOngoing.arriving(rules, samples.get("arriving", PackedInt64Array()))
+	for m: Dictionary in BattleOngoing.melee(samples.get("melee", PackedInt64Array())):
+		if at.has(m["squad"]):
+			(out["melee"] as Array).append({"squad": m["squad"], "foe": m["foe"], "at": at[m["squad"]], "to": at.get(m["foe"])})
 	return out
+
+
+## Wind-up tells (sw-l1su.116, 11 2c): a ring round the squad that grows as
+## the wind-up runs, its arc the share done, the ability's name and time
+## left; a point aim gets a dashed line and a ring where it will land. Both
+## sides: a wind-up is a public tell.
+static func draw_readying(ci: CanvasItem, font: Font, origin: Vector2, k: float, list: Array, pulse: float, compact: bool) -> void:
+	for r: Dictionary in list:
+		var at := origin + (r["at"] as Vector2) * k
+		var share := float(r["share"])
+		var col := Color("ffd25a")
+		var rad := 10.0 + 14.0 * share
+		ci.draw_arc(at, rad, 0.0, TAU, 32, Color(col, 0.35 + 0.3 * pulse), 1.5)
+		ci.draw_arc(at, rad + 3.0, -PI / 2.0, -PI / 2.0 + TAU * maxf(share, 0.04), 32, col, 2.5)
+		if r["point"] is Vector2:
+			var p := origin + (r["point"] as Vector2) * k
+			ci.draw_dashed_line(at, p, Color(col, 0.6), 1.5, 3.0)
+			dashed_ring(ci, p, 8.0, Color(col, 0.8), 1.5)
+		if not compact and k >= COMPACT_PX_PER_M:
+			_label(ci, font, at + Vector2(rad + 5.0, -rad), "winds up %s · %.1f s" % [String(r["name"]), float(r["left_s"])], col, TAG_SIZE)
+
+
+## Switch-ins in flight (sw-l1su.108): a pin and a dashed ring where each
+## will land, with its name and the time until it enters. `names` squad ID
+## -> name.
+static func draw_arriving(ci: CanvasItem, font: Font, origin: Vector2, k: float, list: Array, names: Dictionary, pulse: float, compact: bool) -> void:
+	for a: Dictionary in list:
+		var at := origin + (a["at"] as Vector2) * k
+		var col := TeamPalette.color(int(a["player"]), Color.WHITE)
+		dashed_ring(ci, at, 10.0 + 3.0 * pulse, Color(col, 0.9), 2.0)
+		ci.draw_line(at, at + Vector2(0, -14), col, 2.0)
+		ci.draw_circle(at + Vector2(0, -14), 3.5, col)
+		if not compact:
+			var who := String(names.get(int(a["squad"]), "Switch-in"))
+			_label(ci, font, at + Vector2(8, -12), "%s lands in %.1f s" % [who, float(a["left_s"])], col.lightened(0.3), TAG_SIZE)
+
+
+## Melee holds (sw-l1su.114, arena 05 §6.5): a short red link between two
+## squads in contact (both drawn) and a chain mark with "locked" on the held.
+static func draw_melee(ci: CanvasItem, font: Font, origin: Vector2, k: float, list: Array, compact: bool) -> void:
+	var col := Color("e5534b")
+	for m: Dictionary in list:
+		var at := origin + (m["at"] as Vector2) * k
+		if m["to"] is Vector2:
+			var to := origin + (m["to"] as Vector2) * k
+			ci.draw_line(at, to, Color(col, 0.85), 3.0)
+		# The chain: two linked rings above the squad.
+		var c := at + Vector2(0, -24)
+		ci.draw_arc(c + Vector2(-3, 0), 3.5, 0.0, TAU, 12, col, 1.5)
+		ci.draw_arc(c + Vector2(3, 0), 3.5, 0.0, TAU, 12, col, 1.5)
+		if not compact and k >= COMPACT_PX_PER_M:
+			_label(ci, font, c + Vector2(8, 4), "locked", col.lightened(0.3), TAG_SIZE)
 
 
 ## A field's colour: who it touches first (foes orange, allies green); one
@@ -110,13 +180,26 @@ static func draw_rings(ci: CanvasItem, font: Font, origin: Vector2, k: float, ef
 	var rings := {}
 	var names := {}
 	var where := {}
+	var icons := {}
 	for e: Dictionary in effects:
 		var kind := String(e["kind"])
 		if kind == "field":
 			continue
 		var at := origin + (e["at"] as Vector2) * k
 		var key := int(e["squad"])
+		if float(e.get("ward", 0.0)) > 0.0:
+			# The ward it holds (sw-l1su.113): a solid ring at its reach.
+			var wr := maxf(float(e["ward"]) * k, 18.0)
+			ci.draw_arc(at, wr, 0.0, TAU, 40, Color(Color("8fd6ff"), 0.55 + 0.3 * pulse), 2.5)
+			if not compact and k >= COMPACT_PX_PER_M:
+				_label(ci, font, at + Vector2(-14, -wr - 3.0), "reflects" if e.get("reflect", false) else "ward", Color("8fd6ff"), TAG_SIZE)
 		where[key] = at
+		if e.get("status", false):
+			# A status (sw-l1su.21, .39) is an icon, not a ring.
+			var si := int(icons.get(key, 0))
+			icons[key] = si + 1
+			draw_status_icon(ci, font, at + Vector2(-22.0 + 15.0 * si, -36.0), String(e["id"]), String(e["name"]), float(e["share"]))
+			continue
 		var n := int(rings.get(key, 0))
 		rings[key] = n + 1
 		var buff := kind == "buff"
@@ -138,6 +221,73 @@ static func draw_rings(ci: CanvasItem, font: Font, origin: Vector2, k: float, ef
 			var t := lines[i]
 			var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE).x
 			_label(ci, font, at + Vector2(-w * 0.5, 34.0 + 12.0 * i), t, BUFF_COLOR if t.begins_with("▲") else DEBUFF_COLOR, TAG_SIZE)
+
+
+## Status icons (sw-l1su.39): a status bundle's ID -> [colour, three-letter
+## tag, shape]. The tag and the shape carry it, not the colour alone. A
+## status not listed shows its name's first three letters on a square.
+const STATUS_ICONS: Dictionary = {
+	"status_burn": [Color("e0663a"), "BRN", "flame"], "status_poison": [Color("b04a8c"), "PSN", "drop"],
+	"status_toxic": [Color("7a2f6b"), "TOX", "drop"], "status_paralysis": [Color("e8c547"), "PAR", "bolt"],
+	"status_sleep": [Color("8f9bd6"), "SLP", "moon"], "status_freeze": [Color("a8d8f0"), "FRZ", "diamond"],
+	"status_confusion": [Color("d58fd6"), "CNF", "swirl"], "status_stagger": [Color("a0a0a0"), "STG", "square"],
+}
+
+
+## One status icon at `at` (its top left): a shape in the status colour with
+## its three-letter tag under it, dimmed as its time runs out (`share`).
+static func draw_status_icon(ci: CanvasItem, font: Font, at: Vector2, id: String, name: String, share: float) -> void:
+	var spec: Array = STATUS_ICONS.get(id, [Color("c0c0c0"), name.left(3).to_upper(), "square"])
+	var col: Color = spec[0]
+	var c := at + Vector2(6, 6)
+	var bg := Color(0.05, 0.06, 0.08, 0.85)
+	ci.draw_circle(c, 7.0, bg)
+	match String(spec[2]):
+		"flame":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -6), c + Vector2(4, 2), c + Vector2(0, 5), c + Vector2(-4, 2)]), col)
+		"drop":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -6), c + Vector2(4, 1), c + Vector2(0, 5), c + Vector2(-4, 1)]), col)
+			ci.draw_circle(c + Vector2(0, 2), 3.5, col)
+		"bolt":
+			ci.draw_polyline(PackedVector2Array([c + Vector2(2, -6), c + Vector2(-2, 0), c + Vector2(2, 0), c + Vector2(-2, 6)]), col, 2.0)
+		"moon":
+			ci.draw_arc(c, 4.5, PI * 0.3, PI * 1.7, 12, col, 2.5)
+		"diamond":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -5), c + Vector2(5, 0), c + Vector2(0, 5), c + Vector2(-5, 0)]), col)
+		"swirl":
+			ci.draw_arc(c, 4.5, 0.0, PI * 1.5, 12, col, 2.0)
+			ci.draw_arc(c, 2.0, PI, TAU * 1.2, 8, col, 1.5)
+		_:
+			ci.draw_rect(Rect2(c - Vector2(4, 4), Vector2(8, 8)), col)
+	ci.draw_arc(c, 7.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(share, 0.04, 1.0), 16, Color(col, 0.9), 1.5)
+	var tag := String(spec[1])
+	ci.draw_string_outline(font, c + Vector2(-8, 16), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 3, Color(0, 0, 0, 0.85))
+	ci.draw_string(font, c + Vector2(-8, 16), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, col.lightened(0.3))
+
+
+## The weather overlay (sw-l1su.23, .39): a light wash of the weather's
+## colour over the field with slanting streaks (so the pattern, not only the
+## colour, shows it) and its name and turns left at the top of the field.
+static func draw_weather(ci: CanvasItem, font: Font, area: Rect2, w: Dictionary, col: Color, compact: bool) -> void:
+	if w.is_empty():
+		return
+	ci.draw_rect(area, Color(col, 0.07))
+	var step := 46.0
+	var x := area.position.x - area.size.y
+	while x < area.end.x:
+		var a := Vector2(x, area.position.y)
+		var b := Vector2(x + area.size.y * 0.35, area.end.y)
+		ci.draw_line(a, b, Color(col, 0.10), 1.0)
+		x += step
+	if compact:
+		return
+	var turns := int(w.get("turns_left", -1))
+	var text := String(w["name"]) + ("" if turns < 0 else " · %d turn%s left" % [turns, "" if turns == 1 else "s"])
+	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	var at := Vector2(area.get_center().x - tw * 0.5, area.position.y + 48.0)
+	ci.draw_rect(Rect2(at + Vector2(-6, -15), Vector2(tw + 12, 20)), Color(0.05, 0.06, 0.08, 0.75))
+	ci.draw_rect(Rect2(at + Vector2(-6, -15), Vector2(tw + 12, 20)), Color(col, 0.9), false, 1.0)
+	ci.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col.lightened(0.3))
 
 
 static func dashed_ring(ci: CanvasItem, at: Vector2, r: float, col: Color, w: float) -> void:

@@ -71,6 +71,9 @@ var terrain_labels: Dictionary = {}
 ## arena's element colours, sw-l1su.94); a squad not listed uses the field's
 ## element.
 var squad_colors: Dictionary = {}
+## Weather ID -> its colour (the template's `color`, sw-l1su.39); a weather
+## not listed is drawn pale blue-grey.
+var weather_colors: Dictionary = {}
 ## The legend's items as drawn: [{rect (view space), feature index}].
 var _legend_items: Array = []
 ## Package art (sw-kys.3): hex tiles and icons, commander and squad icons,
@@ -220,6 +223,17 @@ static func feature_colors(t: TemplateTable) -> Dictionary:
 	for id in t.ids():
 		if t.kind_of(id) == "feature" and not t.is_abstract(id):
 			out[id] = feature_color(id, t.values_of(id))
+	return out
+
+
+## Every weather's colour in a package (its `color`), for the weather overlay.
+static func weather_colors_of(t: TemplateTable) -> Dictionary:
+	var out := {}
+	for id in t.ids():
+		if t.kind_of(id) == "weather" and not t.is_abstract(id):
+			var c := str(t.values_of(id).get("color", ""))
+			if Color.html_is_valid(c):
+				out[id] = Color.html(c)
 	return out
 
 
@@ -1084,6 +1098,10 @@ func _draw_battle() -> void:
 	var lasting := ongoing_items(_shown)
 	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) / 1000.0 * TAU * 0.6)
 	OngoingMarks.draw_ground(self, font, area.position, k, lasting["ground"], compact)
+	var wx: Dictionary = lasting["weather"]
+	if not wx.is_empty():
+		OngoingMarks.draw_weather(self, font, area.intersection(Rect2(Vector2.ZERO, size)), wx,
+			weather_colors.get(String(wx["id"]), Color("b8c4d6")), compact)
 	if not playing:
 		_draw_zones(font, area, k)
 		_draw_deploy_areas(font, area, k)
@@ -1142,6 +1160,16 @@ func _draw_battle() -> void:
 			draw_string(font, c + Vector2(r + 6, -r - 4), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, SELECT)
 			_marks.append({"kind": StatusMarks.REACTION, "rect": Rect2(c + Vector2(r + 5, -r - 18), Vector2(16, 20)), "own": true})
 	OngoingMarks.draw_rings(self, font, area.position, k, lasting["effects"], pulse, compact)
+	OngoingMarks.draw_melee(self, font, area.position, k, lasting["melee"], compact)
+	if not (lasting["readying"] as Array).is_empty():
+		_animating = true
+		OngoingMarks.draw_readying(self, font, area.position, k, lasting["readying"], pulse, compact)
+	if not (lasting["arriving"] as Array).is_empty():
+		_animating = true
+		var names := {}
+		for sq: Dictionary in _obs.get("squads", []):
+			names[int(sq["id"])] = String(sq.get("name", ""))
+		OngoingMarks.draw_arriving(self, font, area.position, k, lasting["arriving"], names, pulse, compact)
 	_draw_labels(font)
 	if playing and _fx != null:
 		_draw_fx(area, k, font)
@@ -1202,26 +1230,28 @@ func forecast_marks() -> Dictionary:
 ## ("ongoing", "ground"). `squads` are the drawn squads (_battle_squads);
 ## empty: worked out again.
 func ongoing_items(squads: Array = []) -> Dictionary:
+	var none := {"effects": [], "ground": [], "readying": [], "melee": [], "arriving": [], "weather": {}}
 	if mode != "battle":
-		return {"effects": [], "ground": []}
+		return none
 	var rules: Variant = _overlay.get("terrain")
-	var eff := PackedInt64Array()
-	var gr := PackedInt64Array()
+	var samples := {}
+	var busy := false
 	if not _play.is_empty():
 		rules = _play.get("rules", rules)
-		var on: Array = _play.get("ongoing", [])
-		var gd: Array = _play.get("ground", [])
 		var f := roundi(_frame_f())
-		if not on.is_empty():
-			eff = on[clampi(f, 0, on.size() - 1)]
-		if not gd.is_empty():
-			gr = gd[clampi(f, 0, gd.size() - 1)]
+		for key: String in BattleOngoing.FRAME_KEYS:
+			var list: Array = _play.get(key, [])
+			if not list.is_empty():
+				samples[key] = list[clampi(f, 0, list.size() - 1)]
 	else:
-		eff = _obs.get("ongoing", PackedInt64Array())
-		gr = _obs.get("ground", PackedInt64Array())
-	if not rules is BattleRules or (eff.size() <= 1 and gr.size() <= 1):
-		return {"effects": [], "ground": []}
-	return OngoingMarks.layout(rules, eff, gr, squads if not squads.is_empty() else _battle_squads(), squad_colors,
+		for key: String in BattleOngoing.FRAME_KEYS:
+			if _obs.has(key):
+				samples[key] = _obs[key]
+	for key: String in samples:
+		busy = busy or (samples[key] as PackedInt64Array).size() > 1
+	if not rules is BattleRules or not busy:
+		return none
+	return OngoingMarks.layout(rules, samples, squads if not squads.is_empty() else _battle_squads(), squad_colors,
 		terrain_labels, _terrain_color)
 
 
@@ -1815,6 +1845,11 @@ func _draw_fx(area: Rect2, k: float, font: Font) -> void:
 				draw_circle(at, 3.0, Color(BATTLE, fade))
 	_draw_areas(area, k, f)
 	_draw_comings(area, k, f, font)
+	var centres := {}
+	for d: Dictionary in _shown:
+		centres[int(d["id"])] = d["c"]
+	EventMarks.draw(self, font, area.position, k, _fx.marks_at(f), func(sid: int) -> Variant: return centres.get(sid),
+		_ability_names(_play.get("rules")), compact)
 	for p: Dictionary in _fx.projectiles(f):
 		var col: Color = TeamPalette.color(p["player"], TEXT)
 		var head := area.position + (p["at"] as Vector2) * k
@@ -1910,6 +1945,20 @@ func _draw_comings(area: Rect2, k: float, f: float, font: Font) -> void:
 			var text := "lands" if lands else "recalled"
 			draw_string_outline(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8 * (1.0 - age)))
 			draw_string(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(col.lightened(0.5), 1.0 - age))
+
+
+## Ability ID -> display name of `rules` (cached per rules), for the marks.
+var _ab_names_of: BattleRules
+var _ab_names: Dictionary = {}
+func _ability_names(rules: Variant) -> Dictionary:
+	if not rules is BattleRules:
+		return {}
+	if rules != _ab_names_of:
+		_ab_names_of = rules
+		_ab_names = {}
+		for i in (rules as BattleRules).ab_ids.size():
+			_ab_names[(rules as BattleRules).ab_ids[i]] = (rules as BattleRules).ab_names[i]
+	return _ab_names
 
 
 ## Burst colour by whom it touches: foes red-orange, allies green, both the

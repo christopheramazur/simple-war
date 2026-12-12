@@ -55,6 +55,10 @@ var _squads: Array = []
 ## Squads landing on and recalled from the field (sw-l1su.38): [{"at"
 ## (frame), "squad", "pos" (m), "player"}].
 var arrivals: Array = []
+## Event marks (sw-l1su.108, .113, .114, .116; BattleOngoing.MARK_TYPES):
+## [{"at" (frame), "type", "data"}].
+var marks: Array = []
+const MARK_TICKS: float = 14.0
 var departures: Array = []
 const COMING_TICKS: float = 12.0
 
@@ -85,7 +89,9 @@ static func from_playback(rec: Dictionary) -> BattleFx:
 	fx._build_flights(flights)
 	for u: Array in rec.get("abilities", []):
 		fx.uses.append({"at": float(u[0]), "squad": u[1], "ability": u[2], "target": u[3], "point": u[4],
-			"radius": u[5], "affects": u[6]})
+			"radius": u[5], "affects": u[6], "flying": u[7] if u.size() > 7 else false})
+	for m: Array in rec.get("marks", []):
+		fx.marks.append({"at": float(m[0]), "type": StringName(m[1]), "data": m[2]})
 	fx._build_comings(rec.get("frames", []), bool(rec.get("all_seeing", false)))
 	return fx
 
@@ -304,7 +310,8 @@ func bursts(f: float) -> Array:
 			out.append({"at": s["to"], "radius": s["aoe"], "age": age / BURST_TICKS, "player": s["player"], "affects": "enemies"})
 	for u: Dictionary in uses:
 		var age := f - float(u["at"])
-		if u["point"] == null or float(u["radius"]) <= 0.0 or age < 0.0 or age >= BURST_TICKS:
+		# A flying ability bursts where its shot lands (its flight), not when used.
+		if u["point"] == null or float(u["radius"]) <= 0.0 or age < 0.0 or age >= BURST_TICKS or u["flying"]:
 			continue
 		out.append({"at": u["point"], "radius": u["radius"], "age": age / BURST_TICKS,
 			"player": _squad_player(u["squad"], u["at"]), "affects": u["affects"]})
@@ -331,7 +338,7 @@ func ability_marks(f: float) -> Array:
 	var out := []
 	for u: Dictionary in uses:
 		var age := f - float(u["at"])
-		if u["point"] != null or age < 0.0 or age >= USE_TICKS:
+		if u["point"] != null or age < 0.0 or age >= USE_TICKS or u["flying"]:
 			continue
 		var from: Variant = squad_point(u["squad"], f)
 		if from == null:
@@ -341,6 +348,34 @@ func ability_marks(f: float) -> Array:
 		var pl := _squad_player(u["squad"], u["at"])
 		out.append({"from": from, "to": to, "age": age / USE_TICKS, "ability": u["ability"], "player": pl,
 			"ally": to == null or _squad_player(tgt, u["at"]) == pl})
+	# A flying ability that reached its target marks it as it lands (sw-l1su.113).
+	for m: Dictionary in marks:
+		var age := f - float(m["at"])
+		if m["type"] != &"ability_hit" or age < 0.0 or age >= USE_TICKS:
+			continue
+		var d: Dictionary = m["data"]
+		var from: Variant = squad_point(int(d["squad"]), f)
+		var to: Variant = squad_point(int(d.get("target", -1)), f)
+		if from == null or to == null:
+			continue
+		var pl := _squad_player(int(d["squad"]), m["at"])
+		out.append({"from": from, "to": to, "age": age / USE_TICKS, "ability": d["ability"], "player": pl,
+			"ally": _squad_player(int(d["target"]), m["at"]) == pl})
+	return out
+
+
+## Event marks shown at frame `f` (sw-l1su.108, .113, .114, .116): [{"type",
+## "data", "age" (0..1), "pos" (m: the squad it names, if drawn), "player"}].
+func marks_at(f: float) -> Array:
+	var out := []
+	for m: Dictionary in marks:
+		var age := f - float(m["at"])
+		if age < 0.0 or age >= MARK_TICKS:
+			continue
+		var d: Dictionary = m["data"]
+		var sid := int(d.get("squad", d.get("a", -1)))
+		out.append({"type": m["type"], "data": d, "age": age / MARK_TICKS, "pos": squad_point(sid, f),
+			"player": _squad_player(sid, m["at"])})
 	return out
 
 

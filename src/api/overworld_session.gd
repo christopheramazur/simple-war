@@ -996,9 +996,8 @@ func _record_turn(eid: int, b: OverworldBattle) -> void:
 ## recorder (sw-tho3.9), for battles outside an overworld.
 static func record_turn(sim: BattleSim, state: BattleState) -> Dictionary:
 	var frames: Array[PackedInt64Array] = []
-	# What lasts, per frame (sw-l1su.94): BattleOngoing samples.
-	var ongoing: Array[PackedInt64Array] = []
-	var ground: Array[PackedInt64Array] = []
+	# What lasts, per frame (sw-l1su.94, .114, .116): BattleOngoing samples.
+	var lasting := {}
 	var first_tick := state.tick
 	var ticks := state.rules.ticks_per_turn
 	var was := sim.tick_hook
@@ -1010,12 +1009,10 @@ static func record_turn(sim: BattleSim, state: BattleState) -> Dictionary:
 			was.call(st)
 		if frames.size() <= ticks:
 			frames.append(_frame(st))
-			ongoing.append(BattleOngoing.sample_effects(st))
-			ground.append(BattleOngoing.sample_ground(st))
+			BattleOngoing.sample_frame(st, lasting)
 			BattleCursor.keyframe(start, st, frames.size() - 1)
 	frames.append(_frame(state))
-	ongoing.append(BattleOngoing.sample_effects(state))
-	ground.append(BattleOngoing.sample_ground(state))
+	BattleOngoing.sample_frame(state, lasting)
 	sim.tick_hook = capture
 	state.trace_shots = true
 	state.shot_trace = PackedInt64Array()
@@ -1041,8 +1038,11 @@ static func record_turn(sim: BattleSim, state: BattleState) -> Dictionary:
 		hits.append([clampi(ht[o] - first_tick + 1, 0, last), ht[o + 1], ht[o + 2], ht[o + 3]])
 	state.shot_trace = PackedInt64Array()
 	state.hit_trace = PackedInt64Array()
-	return {"rules": state.rules, "players": state.players.duplicate(), "frames": frames,
-		"shots": shots, "volleys": volleys, "hits": hits, "start": start, "ongoing": ongoing, "ground": ground}
+	var out := {"rules": state.rules, "players": state.players.duplicate(), "frames": frames,
+		"shots": shots, "volleys": volleys, "hits": hits, "start": start,
+		"marks": BattleOngoing.marks_of_log(state.turn_log, first_tick, last)}
+	out.merge(lasting)
+	return out
 
 
 ## A BattleCursor over the last recorded turn of battle `eid` (needs
@@ -1209,9 +1209,28 @@ static func playback_entry(rec: Dictionary, player: int) -> Dictionary:
 	var raw_ongoing: Array = rec.get("ongoing", [])
 	for i in raw_ongoing.size():
 		ongoing.append(raw_ongoing[i] if all_seeing or i >= frames.size() else BattleOngoing.filter_effects(raw_ongoing[i], frames[i]))
+	# Wind-ups and melee holds of squads seen that frame; marks naming one
+	# (sw-l1su.108, .113, .114, .116).
+	var rows := {"readying": BattleOngoing.READY_STRIDE, "melee": BattleOngoing.MELEE_STRIDE}
+	var cut := {}
+	for k: String in rows:
+		var raw: Array = rec.get(k, [])
+		var list := []
+		for i in raw.size():
+			list.append(raw[i] if all_seeing or i >= frames.size() else BattleOngoing.filter_rows(raw[i], rows[k], frames[i]))
+		cut[k] = list
+	var arriving := []
+	for smp: PackedInt64Array in rec.get("arriving", []):
+		arriving.append(smp if all_seeing else BattleOngoing.own_arriving(smp, player))
+	var marks := []
+	for m: Array in rec.get("marks", []):
+		if all_seeing or (int(m[0]) < frames.size() and BattleOngoing.mark_seen(m, frames[int(m[0])])):
+			marks.append(m)
 	return {"rules": r, "width": r.width, "height": r.height, "frames": frames, "shots": shots,
 		"volleys": volleys, "hits": hits, "flights": flights, "abilities": rec.get("abilities", []),
-		"ongoing": ongoing, "ground": rec.get("ground", []), "all_seeing": all_seeing}
+		"ongoing": ongoing, "ground": rec.get("ground", []), "all_seeing": all_seeing,
+		"readying": cut["readying"], "melee": cut["melee"], "marks": marks, "arriving": arriving,
+		"weather": rec.get("weather", [])}
 
 
 ## Battles begin at the start of a turn (R2Q1): every engagement without one

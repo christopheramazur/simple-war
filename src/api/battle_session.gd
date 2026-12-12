@@ -635,6 +635,13 @@ static func observe_state(state: BattleState, player: int, allies: PackedInt64Ar
 		# the player sees, and the runtime terrain (public).
 		"ongoing": BattleOngoing.filter_effects(BattleOngoing.sample_effects(state), visible),
 		"ground": BattleOngoing.sample_ground(state),
+		# Wind-ups (a public tell, sw-l1su.116) and melee holds (sw-l1su.114)
+		# of the squads the player sees.
+		"readying": BattleOngoing.filter_rows(BattleOngoing.sample_readying(state), BattleOngoing.READY_STRIDE, visible),
+		"melee": BattleOngoing.filter_rows(BattleOngoing.sample_melee(state), BattleOngoing.MELEE_STRIDE, visible),
+		"weather": BattleOngoing.sample_weather(state),
+		# Own switch-ins in flight (sw-l1su.108); all of them for a replay.
+		"arriving": BattleOngoing.sample_arriving(state) if all_seeing else BattleOngoing.own_arriving(BattleOngoing.sample_arriving(state), player),
 	}
 
 

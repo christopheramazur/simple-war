@@ -386,3 +386,26 @@ func test_an_aimed_ability_shows_its_reach_area_and_who_it_catches() -> void:
 	a._layer.command = {"picked": Vector2.ZERO, "range": 20.0, "radius": 5.0, "affects": "foes", "units": [
 		{"at": Vector2(0, 0), "mine": false}, {"at": Vector2(1, 0), "mine": true}, {"at": Vector2(9, 0), "mine": false}]}
 	assert_eq(a._layer.caught_at(Vector2.ZERO).size(), 1, "only the foe inside the area")
+
+
+## Conditional orders in the plan picker (sw-l1su.116): a "when" and a "then"
+## picker per trigger slot; a choice writes the plan's when list and the turn
+## plays with it; "no reaction" leaves an empty slot the judgement drops.
+func test_when_rows_write_conditional_orders() -> void:
+	var a := await _battle("format_1v1", ["coilback"])
+	var slots := a.arena.trigger_slots("p1_0")
+	if slots <= 0:
+		pass_test("no trigger slots in this format")
+		return
+	var picks := a.when_picks(a.arena.creature("p1_0"))
+	assert_eq(picks.size(), 2 * slots, "a when and a then picker per slot")
+	for p: Control in picks:
+		p.free()
+	a.set_when("p1_0", 0, {"if": "foe_winds_up", "then": "dodge", "n": 15})
+	assert_eq(String(a.when_of("p1_0", 0)["then"]), "dodge")
+	assert_false(a.forecast_marks.is_empty(), "the forecast still runs with a trigger")
+	a.set_when("p1_0", 0, {})
+	assert_true(a.when_of("p1_0", 0).is_empty(), "no reaction clears the slot")
+	a.set_when("p1_0", 0, {"if": "foe_in_reach", "then": "hold", "n": 0})
+	assert_true(a.fight_turn(), "the turn plays with the trigger")
+	assert_eq(CreatureArena.trigger_words("ally_below_pct", 50), "an ally drops below 50% HP")

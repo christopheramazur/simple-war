@@ -963,6 +963,7 @@ func start_battle() -> bool:
 	aiming = {}
 	_view.terrain_colors = ContextView.feature_colors(templates)
 	_view.terrain_labels = TerrainText.names_of(templates)
+	_view.weather_colors = ContextView.weather_colors_of(templates)
 	# Fields that touch everyone take their creature's element colour (sw-l1su.94).
 	var colors := {}
 	for k: String in arena.run.sids:
@@ -1073,10 +1074,14 @@ func _battle_card(c: Dictionary) -> Control:
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
-	var where := "fainted" if c["fainted"] else ("slot %d" % int(c["slot"]) if c["on_field"] else "bench")
+	var where := "fainted" if c["fainted"] else ("slot %d" % int(c["slot"]) if c["on_field"] else (
+		"arriving in slot %d" % int(c.get("arriving_slot", 0)) if c.get("arriving", false) else "bench"))
 	var on := ground_tag(String(c["key"])) if c["on_field"] and _sees(String(c["key"])) else ""
 	if not on.is_empty():
 		where += " · on %s" % on
+	if c.get("locked", false) and not String(c.get("contact", "")).is_empty() and _sees(String(c["key"])):
+		# Held in melee (sw-l1su.114): it moves away slowly.
+		where += " · locked with %s (moves away slowly)" % display_name(String(c["contact"]))
 	var arch := ArenaCreatures.archetype_of(templates, templates.values_of(c["creature"]) if templates.has(c["creature"]) else {})
 	var head := "%s · %s" % [display_name(c["key"]), where]
 	if not arch.is_empty():
@@ -1594,6 +1599,8 @@ func _fill_plan() -> void:
 		var ab := _ability_pick(c, foes, field)
 		if ab != null:
 			_plan_box.add_child(ab)
+		for w: Control in when_picks(c):
+			_plan_box.add_child(w)
 	# Slots a faint emptied: who goes in (the first on the bench by default).
 	var sending := {}
 	for slot: int in arena.forced_slots(ArenaMatch.HUMAN):
@@ -1785,6 +1792,107 @@ func _ability_pick(c: Dictionary, foes: Array, field: Array) -> OptionButton:
 	return pick
 
 
+## Conditional orders (sw-l1su.116, arena 11 2b): one "when" picker and one
+## "then" picker a trigger slot of creature `c` (ArenaMatch.trigger_slots,
+## from its training), the noticing delay (its Instinct) in the tooltip.
+## A choice writes plan[key]["when"]; "no reaction" clears that slot.
+func when_picks(c: Dictionary) -> Array:
+	var out := []
+	var key := String(c["key"])
+	var slots := arena.trigger_slots(key)
+	if slots <= 0:
+		return out
+	var menu := ArenaMatch.trigger_menu()
+	var delay := arena.trigger_delay_s(key)
+	var abilities := arena.abilities(key)
+	var thens := []
+	for a: String in menu["then"]:
+		if a == "ability":
+			for info: Dictionary in abilities:
+				thens.append({"then": "ability", "ability": {"id": info["id"], "target": "foe" if String(info["aim"]) in ["foe", "ground"] else ""},
+					"text": "use %s" % info["name"]})
+		else:
+			thens.append({"then": a, "text": a.replace("_", " ")})
+	var who := display_name(key)
+	for i in slots:
+		var cur: Dictionary = when_of(key, i)
+		var ifs := _picker()
+		ifs.name = "When_%s_%d" % [key, i]
+		ifs.tooltip_text = ("A reaction %s keeps in mind (%d of %d, from its training). It notices %.1f s after the trigger "
+			+ "(its Instinct), then does it within the turn.") % [who, i + 1, slots, delay]
+		ifs.add_item("  %s: no reaction %d" % [who, i + 1])
+		var ifs_ids := [""]
+		for t in (menu["if"] as Array).size():
+			var id := String(menu["if"][t])
+			ifs.add_item("  when %s" % trigger_words(id, int(menu["n"][t])))
+			ifs_ids.append(id)
+		ifs.select(maxi(ifs_ids.find(String(cur.get("if", ""))), 0))
+		var then := _picker()
+		then.name = "Then_%s_%d" % [key, i]
+		then.tooltip_text = ifs.tooltip_text
+		var pick_then := 0
+		for j in thens.size():
+			then.add_item("    then %s" % String(thens[j]["text"]))
+			if String(thens[j]["then"]) == String(cur.get("then", "")) and (thens[j].get("ability", {}) as Dictionary).get("id") == (cur.get("ability", {}) as Dictionary).get("id"):
+				pick_then = j
+		then.select(pick_then)
+		then.disabled = cur.is_empty()
+		var write := func() -> void:
+			var trig := String(ifs_ids[ifs.selected])
+			var t: Dictionary = thens[then.selected]
+			var row := {} if trig.is_empty() else {"if": trig, "then": t["then"], "n": int(menu["n"][(menu["if"] as Array).find(trig)])}
+			if not row.is_empty() and t.has("ability"):
+				row["ability"] = (t["ability"] as Dictionary).duplicate()
+			set_when(key, i, row)
+			then.disabled = row.is_empty()
+		ifs.item_selected.connect(func(_i: int) -> void: write.call())
+		then.item_selected.connect(func(_i: int) -> void: write.call())
+		out.append(ifs)
+		out.append(then)
+	return out
+
+
+## The trigger in slot `i` of `key`'s plan ({} none).
+func when_of(key: String, i: int) -> Dictionary:
+	var w: Array = (plan.get(key, {}) as Dictionary).get("when", [])
+	return w[i] if i < w.size() and w[i] is Dictionary else {}
+
+
+## Sets trigger slot `i` of `key`'s plan to `row` ({} clears it). Empty slots
+## stay as {} so each picker keeps its slot; the judgement drops them.
+func set_when(key: String, i: int, row: Dictionary) -> void:
+	var next: Dictionary = (plan.get(key, {"type": ArenaMatch.AUTO}) as Dictionary).duplicate(true)
+	var w: Array = next.get("when", [])
+	while w.size() <= i:
+		w.append({})
+	w[i] = row
+	var kept := w.filter(func(t: Variant) -> bool: return t is Dictionary and not (t as Dictionary).is_empty())
+	if kept.is_empty():
+		next.erase("when")
+	else:
+		next["when"] = w
+	plan[key] = next
+	refresh_intents()
+
+
+## A trigger in words ("a foe winds up within 15 m").
+static func trigger_words(id: String, n: int) -> String:
+	match id:
+		"foe_winds_up":
+			return "a foe winds up within %d m" % n
+		"shot_incoming":
+			return "a shot will hit within %d ticks" % n
+		"foe_lands":
+			return "a foe lands"
+		"ally_below_pct":
+			return "an ally drops below %d%% HP" % n
+		"foe_in_reach":
+			return "a foe comes into reach"
+		"foe_ward_down":
+			return "a foe's ward goes down"
+	return id.replace("_", " ")
+
+
 ## A planning picker that keeps to the side panel's width (long choices clip;
 ## the full text is in the list and the tooltip).
 func _picker() -> OptionButton:
@@ -1821,9 +1929,50 @@ func fight_turn() -> bool:
 	_layer.show_items([])
 	var lines := PackedStringArray(["Turn %d." % arena.turn])
 	lines.append_array(arena.notes)
+	lines.append_array(turn_log_lines(arena.turn))
 	_notes.text = "\n".join(lines)
 	_refresh_battle()
 	return true
+
+
+## The log lines of turn `t` (sw-l1su.108, .113, .114, .116): its entries,
+## lost targets, flying abilities, sidesteps, wards, meeting shots, melee and
+## reactions, told by EventText.battle_line as the war room's feed tells
+## them; only events naming one of your creatures or one you see now (fog).
+## At most LOG_LINES.
+const LOG_LINES: int = 8
+func turn_log_lines(t: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	if arena == null or arena.run == null:
+		return out
+	var names := {}
+	var seen := {}
+	for sq: Dictionary in observed().get("squads", []):
+		seen[int(sq["id"])] = true
+	for k: String in arena.run.sids:
+		var sid := int(arena.run.sids[k])
+		names[sid] = display_name(k)
+		if _is_mine(k):
+			seen[sid] = true
+	var run := arena.run
+	for f in mini(run.events.size(), run.frame_turn.size()):
+		if run.frame_turn[f] != t:
+			continue
+		for e: Dictionary in run.events[f]:
+			var m := BattleOngoing.mark_of(f, e["type"], e["data"])
+			if m.is_empty() or not BattleOngoing.mark_seen(m, seen):
+				continue
+			var d: Dictionary = e["data"]
+			if d.has("ability") and templates.has(String(d["ability"])):
+				names[String(d["ability"])] = String(templates.values_of(String(d["ability"])).get("name", d["ability"]))
+			var line := EventText.battle_line(e, names)
+			if not line.is_empty() and not out.has(line):
+				out.append(line)
+	if out.size() > LOG_LINES:
+		var more := out.size() - LOG_LINES
+		out = out.slice(0, LOG_LINES)
+		out.append("… and %d more." % more)
+	return out
 
 
 ## Skips the rest of the turn's playback.

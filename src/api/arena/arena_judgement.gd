@@ -253,8 +253,11 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 		entry["dodge"] = true
 	# ---- Conditional triggers (sw-l1su.83): passed on as given; BattleOrders
 	# checks them against its trigger slots. A point aim is metres here.
+	# An empty slot ({}: a picker set to no reaction, sw-l1su.116) is dropped.
 	if not entry.is_empty() and want.get("when") is Array and not (want["when"] as Array).is_empty():
-		entry["when"] = _when_entry(want["when"])
+		var w := _when_entry(want["when"])
+		if not w.is_empty():
+			entry["when"] = w
 	rd["entry"] = entry
 	return rd
 
@@ -579,6 +582,8 @@ static func _roll(seed_value: int, turn: int, key: String, what: String) -> int:
 static func _when_entry(w: Array) -> Array:
 	var out := []
 	for t: Variant in w:
+		if t is Dictionary and (t as Dictionary).is_empty():
+			continue
 		if not t is Dictionary:
 			out.append(t)
 			continue
