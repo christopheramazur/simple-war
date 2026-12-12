@@ -25,7 +25,7 @@ func test_the_roster_has_a_card_per_creature_and_shows_the_first() -> void:
 	assert_eq(a.selected, a.roster[0])
 	a.select("cindermole")
 	assert_eq(a._detail_name.text, "Cindermole")
-	assert_eq(a._moves.get_child_count(), 9, "the basic attack (a name and a line), the preview names; its two active abilities, a name and two lines each")
+	assert_eq(a._moves.get_child_count(), 12, "the basic attack (a name and a line), the preview names; its three active abilities (Flare Burst, Burrow, Burrow Strike: sw-l1su.119), a name and two lines each")
 	assert_not_null(a._moves.find_child("Ability_flare_burst", true, false), "the active ability is shown")
 	var attack := (a._moves.find_child("BasicAttackText", true, false) as Label).text
 	assert_string_contains(attack, "kinetic damage", "the real weapon's damage is shown, not the move's unused power")

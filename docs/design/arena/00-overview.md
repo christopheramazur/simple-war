@@ -248,6 +248,14 @@ These are the defaults that beads build on; the owner can overturn any of them.
   - **Terrain (.79):** `ground_now`: walls and terrain only once a foe is within the creature's reach plus 4 m. Two creatures walling the space between them stood each other off to the turn limit.
   - **Temperament (.64):** `order_for`: a creature that balked last turn with training up to `guard_max_training` guards its nearest ally instead of being re-sent; drilled ones are held to their order (insistence). Shipped off (0): with it on, the forecast and the played turn differ by a point of HP (bead filed).
   - **Tournament:** `hx arena tourney --loadouts default|ai|random --leads sheet|ai|p1`, per-move and per-kind win rates and uses. Numbers: `09-tournament-workshop.md` §9.7.
+- **Altitude and burrow content (sw-l1su.118, .119):** the first creatures to use the altitude op and the burrow rules.
+  - **Take Wing** (`defs/altitude.json`): into low air until tired (Stamina 8, 15 s cooldown; staying up costs 2 Stamina a second). Blusterhorn, Zephyrkit, Driftmantle and Murkveil, all glider-bodied. Clearwing had it first, and team E jumped from 0.60 to 0.82 against the field, so it went.
+  - **Skip Step**: a 6-tick hop (Stamina 3, 3 s). Glintwing, a shooter. On Flickerfrost and Sparkhound it cost them (a hop makes the hopper's own bites miss), so it is not for biters.
+  - **reach_air**: Stormquill and Squallbeak shoot into the air. A creature's new `keywords` field (only `reach_air` for now) adds squad keywords.
+  - **Ground hazards spare fliers**: caltrops, rot mire, static ground, cinder bed and sinkholes carry `condition: {aloft: false}`.
+  - **Burrow**: Cindermole carries Burrow and Burrow Strike, Quarrymaw Tremor (Tremor winds up 0.4 s now; Burrow's 2 s dig is its wind-up). Underground with Burrow Strike ready, a creature closes to its reach (`ArenaAI.closing_reach`) and casts it on approach. The AI still lands it rarely (0.2 a match against 7 burrows when Burrow came first in Cindermole's order, which dropped Cindermole to 0.38 in the pool), so Burrow stays after Flare Burst: the AI seldom burrows, and a handler can order it. Bead sw-l1su.121.
+  - **Pool** (all 64, AI leads and loadouts, 400 matches): before `20261212-230543-pool-before-content` 0.29-0.73; after `20261213-033050-pool-after-content3` 0.29-0.71.
+  - **Not done here:** drawing a creature aloft (lift and shadow), its band on the card, and the altitude log lines, all presentation (sw-l1su.122).
 
 ## Merged build order
 

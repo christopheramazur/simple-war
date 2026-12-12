@@ -527,6 +527,20 @@ static func ground_now(m: ArenaMatch, player: int, key: String) -> bool:
 	return m._nearest_foe_m(player, key) <= m._reach_m(key) + within
 
 
+## The reach (m) of a follow-up strike creature `key` holds ready that needs
+## a state it is in now (an ability with requires_tag, such as Burrow Strike
+## from underground; sw-l1su.119), else 0: it closes to strike.
+static func closing_reach(m: ArenaMatch, key: String) -> float:
+	var t := ArenaMatch.loader().templates
+	for info: Dictionary in m.abilities(key):
+		if not info["ready"]:
+			continue
+		if String((t.values_of(String(info["id"])).get("activation", {}) as Dictionary).get("requires_tag", "")).is_empty():
+			continue
+		return maxf(float(info["range"]) - 0.5, 0.5)
+	return 0.0
+
+
 ## How far off (percent, signed) creature `key` judges an area's size when
 ## it aims a burst this turn (sw-l1su.117, the AI half of sw-l1su.62): the
 ## ruleset's fire.lead_error_pct for its Instinct grade, times the

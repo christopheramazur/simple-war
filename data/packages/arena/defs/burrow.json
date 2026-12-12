@@ -9,7 +9,7 @@
 	{"id": "sinkhole_fx", "kind": "bundle", "values": {"name": "Sinkhole", "tags": ["field"],
 		"text": "4 Crush damage on falling in.",
 		"duration": {"seconds": "0.5"}, "stacking": {"policy": "strongest"},
-		"effects": [{"op": "damage", "damage_type": "crush", "amount": 4, "when": "apply", "unavoidable": true}]}},
+		"effects": [{"op": "damage", "damage_type": "crush", "amount": 4, "when": "apply", "unavoidable": true, "condition": {"aloft": false}}]}},
 	{"id": "burrow", "kind": "ability", "values": {"name": "Burrow",
 		"text": "Digs in for 2 s (cannot move, fire or act, and can be hit), then goes underground for 9 s: hidden from foes, cannot fire, half speed, 1 Stamina a second, leaving tunnels.",
 		"bundle": "burrow_dig", "tags": ["creature_active"],
@@ -40,7 +40,7 @@
 	{"id": "tremor", "kind": "ability", "values": {"name": "Tremor",
 		"text": "Shakes the ground around a spot up to 10 m away: foes within 4 m take a Stone hit (power 12) and burrowed foes are thrown to the surface.",
 		"bundle": "tremor_fx", "tags": ["creature_active"],
-		"activation": {"targeting": "point", "range": 10, "radius": 4, "affects": "enemies", "reveals": true, "costs": {"stamina": 8}, "cooldown_s": 6}}},
+		"activation": {"targeting": "point", "range": 10, "radius": 4, "affects": "enemies", "reveals": true, "costs": {"stamina": 8}, "cooldown_s": 6, "ready_s": "0.4"}}},
 	{"id": "tremor_fx", "kind": "bundle", "values": {"name": "Tremor", "tags": ["debuff"],
 		"effects": [
 			{"op": "dispel", "tags": ["burrowed"], "when": "apply"},

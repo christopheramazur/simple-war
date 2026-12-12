@@ -15,6 +15,7 @@
 		"defs/terrain.json",
 		"defs/field.json",
 		"defs/burrow.json",
+		"defs/altitude.json",
 		"defs/roster.json",
 		"defs/archetypes.json",
 		"defs/handler_ai.json",

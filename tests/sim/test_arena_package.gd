@@ -216,8 +216,9 @@ func test_arena_ids_do_not_clash_with_core() -> void:
 	# The AI handler doctrine (sw-l1su.104, defs/handler_ai.json) = 1. Battle effect rules (sw-l1su.21
 	# to .24, defs/field.json): 3 tags, 8 status bundles, 5 weathers and their 5 bundles, 6 feature
 	# bundles, 3 features, 5 reactions = 35. Burrow (sw-l1su.28, defs/burrow.json): 1 tag, 2 features,
-	# 3 abilities and 5 bundles = 11.
-	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 2019, "every arena template is new (none redefines core)")
+	# 3 abilities and 5 bundles = 11. Altitude (sw-l1su.118, defs/altitude.json): 2 abilities and
+	# their 2 bundles = 4.
+	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 2023, "every arena template is new (none redefines core)")
 
 
 # --- elevation on the arena map (owner note; 05 §3.2) ----------------------------

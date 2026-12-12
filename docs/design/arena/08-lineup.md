@@ -197,6 +197,10 @@ Team E (Weather) still beat the field about 0.83. Swapping Drizzlecrest out drop
 - **Sheets (owner decision):** A, D and F each carry a Volt or Bloom striker against Tide: Coilback on A (for Slagbellow) and F (for Clearwing), Pollenpod on D (for Lurebloom). With them Solarhorn attack 80 (85), Blazerunner 100 (108) and Duskvolley 94 (98), the pool's top attackers. Team E then 0.565 against the field (AI leads and loadouts).
 - **After the battle-effect rules (b56fabcf)** the 64-creature pool widened to 0.28-0.68, artillery high. Two rounds: Coilback attack 96 and HP 48 (102, 54), Solarhorn attack 85 and HP 47 (90, 52), Duskvolley attack 98 and HP 47 (104, 52), Stormquill attack 96 (102), Gloamshell attack 84 and HP 72 (90, 78), Reverine HP 66 (72), Bilemaw HP 90 (96); up: Shoalclaw HP 120 and attack 114 (98, 100), Flickerfrost HP 86 (72), Thornback HP 110 (94), Nightrender HP 70 (64), Pebblewarden HP 128 and attack 118 (120, 112), Mirefang HP 72 (66), Drizzlecrest HP 68.
 
+## 8.6c Altitude and burrow (sw-l1su.118, .119)
+
+Blusterhorn carries Take Wing (into low air until tired) as a third ability; Clearwing had it first, and team E jumped from 0.60 to 0.82 against the field, so it went. Flickerfrost tried Skip Step (a short hop), but its own bites missed while it hopped, so it went to Glintwing (roster). Stormquill's shots reach the air (`keywords: ["reach_air"]`). From the roster: Zephyrkit, Driftmantle and Murkveil also take wing, Squallbeak shoots into the air, Cindermole burrows (Burrow and Burrow Strike, after Flare Burst) and Quarrymaw carries Tremor. The team sheets are unchanged; with AI leads and loadouts they play as before (A .505 B .535 C .22 D .59 E .60 F .55). See 00-overview.
+
 ## 8.7 Not done
 
 - **Sprites:** every lineup creature borrows another creature's sprite block. Painting them is a follow-up bead.

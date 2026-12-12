@@ -1413,6 +1413,12 @@ func _free_ability(player: int, o: Dictionary) -> void:
 ## would hurt most (the element chart).
 func _free_use(player: int, key: String, info: Dictionary) -> Dictionary:
 	var tags: PackedStringArray = info["tags"]
+	# A follow-up strike from a state it is in (Burrow Strike from underground,
+	# sw-l1su.119) is cast on approach at the nearest foe: it goes off when the
+	# creature, closing in (ArenaAI.closing_reach), comes in reach.
+	if ArenaAI.closing_reach(self, key) > 0.0 and not String((loader().templates.values_of(String(info["id"])).get("activation", {}) as Dictionary).get("requires_tag", "")).is_empty():
+		var prey := _nearest_foe(player, key)
+		return {} if prey.is_empty() else {"target": prey, "approach": true}
 	var targeting := String((loader().templates.values_of(String(info["id"])).get("activation", {}) as Dictionary).get("targeting", "self"))
 	var reach := float(info["range"]) + float(info["radius"])
 	match String(info["aim"]):

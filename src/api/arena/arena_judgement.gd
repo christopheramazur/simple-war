@@ -195,6 +195,12 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 			if band_pct.size() == 2:
 				band = [reach * float(band_pct[0]) / 100.0, reach * float(band_pct[1]) / 100.0]
 				stand = [band[0] / f, band[1] / f]
+			# Underground with Burrow Strike ready (sw-l1su.119): it closes to
+			# the strike's reach instead of keeping its band.
+			var close := ArenaAI.closing_reach(m, key)
+			if close > 0.0:
+				band = [0.0, close]
+				stand = band
 			var gap_true := d - (float(band[1]) if not band.is_empty() else reach)
 			var gap_seen := d * f - (float(band[1]) if not band.is_empty() else reach)
 			var fire := _under_fire(foes, me, reach)

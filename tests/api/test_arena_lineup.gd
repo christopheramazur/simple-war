@@ -87,7 +87,7 @@ func test_the_first_26_have_the_lineup_depth() -> void:
 			assert_gt(String(av.get("text", "")).length(), 50, "%s says what it does" % aid)
 			var act: Dictionary = av["activation"]
 			var ready := float(act.get("ready_s", 0))
-			if not aid in ["stone_barrier", "boulder_toss"]:
+			if not aid in ["stone_barrier", "boulder_toss", "burrow"]:  # Burrow: its 2 s dig is the wind-up (sw-l1su.119)
 				assert_true(ready >= 0.3 and ready <= 1.0, "%s winds up 0.3 to 1.0 s" % aid)
 			for pool: String in act.get("costs", {}):
 				assert_true(pool in ["stamina", "instinct", "prowess"], "%s costs the creature's own %s" % [aid, pool])
@@ -108,8 +108,12 @@ func test_every_creature_enters_a_battle_with_all_its_abilities() -> void:
 				var a: Dictionary = got[k]
 				assert_eq(a["id"], want[k], "in its template's order")
 				assert_true(a["aim"] in ["foe", "ally", "self", "ground"], a["id"])
-				assert_gt(int(a["cost"]), 0, "%s has a cost" % a["id"])
 				assert_gt(float(a["cooldown_s"]), 0.0)
+				# A follow-up such as Burrow Strike (sw-l1su.119) needs its user
+				# underground first: free, and not ready at the start.
+				if (t.values_of(a["id"]).get("activation", {}) as Dictionary).has("requires_tag"):
+					continue
+				assert_gt(int(a["cost"]), 0, "%s has a cost" % a["id"])
 				assert_true(a["ready"], "%s is ready at the start" % a["id"])
 			assert_eq(m.ability(c["key"])["id"], want[0], "ability() is the first")
 

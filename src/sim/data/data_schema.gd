@@ -1339,6 +1339,9 @@ const KINDS: Dictionary = {
 		## important first: fighting freely and aiming its abilities. Ties go
 		## to the next preference, then the squad key. Empty: the older rules.
 		"prefers": {"type": "list:string", "enum": PREFERENCES},
+		## Extra squad keywords (sw-l1su.118): reach_air lets its direct
+		## shots hit a squad aloft (Altitude.shot_reaches).
+		"keywords": {"type": "list:string", "enum": ["reach_air"]},
 	},
 	## A Creature Arena archetype (sw-l1su.58, arena 06 §2): a battlefield
 	## doctrine. `band_pct` is where it wants to fight, as [min, max] percent

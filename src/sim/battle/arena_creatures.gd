@@ -53,7 +53,7 @@ static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv
 			"sight": v.get("sight", DEFAULT_SIGHT_M),
 			"formation": {"shape": "blob", "spacing": 2},
 			"members": [{"unit": tid, "count": 1}],
-			"keywords": ["creature", "pace_" + pace_of(t, v), "el_" + str(v.get("element", ""))],
+			"keywords": ["creature", "pace_" + pace_of(t, v), "el_" + str(v.get("element", ""))] + Array(v.get("keywords", [])),
 			"abilities": v.get("abilities", []),
 		}
 		var arch := archetype_of(t, v)

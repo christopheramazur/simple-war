@@ -1,0 +1,17 @@
+{
+"about": "Altitude content (sw-l1su.118) on the altitude op of sw-l1su.85: gliders take wing, a nimble shooter skips clear of a blow (a hop also makes its own bites miss, so it is not for biters). Staying aloft costs 2 Stamina a second (arena_rules altitude.stamina_per_s) and a creature lands when tired.",
+"templates": [
+	{"id": "take_wing_fx", "kind": "bundle", "values": {"name": "Take Wing",
+		"effects": [{"op": "altitude", "level": 1, "ticks": 0, "when": "apply"}]}},
+	{"id": "take_wing", "kind": "ability", "values": {"name": "Take Wing",
+		"text": "Beats up into low air and stays there: bites, ground bursts and direct shots from the ground pass under it (lobbed shots and fliers still reach it). Staying up costs 2 Stamina a second; it lands when tired.",
+		"bundle": "take_wing_fx", "tags": ["creature_active"],
+		"activation": {"targeting": "self", "costs": {"stamina": 8}, "cooldown_s": 15, "ready_s": "0.5"}}},
+	{"id": "skip_step_fx", "kind": "bundle", "values": {"name": "Skip Step",
+		"effects": [{"op": "altitude", "level": 1, "ticks": 6, "when": "apply"}]}},
+	{"id": "skip_step", "kind": "ability", "values": {"name": "Skip Step",
+		"text": "A light bound into the air for 0.6 s: a bite, a ground burst or a direct shot from the ground in that moment passes under it.",
+		"bundle": "skip_step_fx", "tags": ["creature_active"],
+		"activation": {"targeting": "self", "costs": {"stamina": 3}, "cooldown_s": 3, "ready_s": "0.3"}}}
+]
+}
