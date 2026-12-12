@@ -52,6 +52,10 @@ func run(ctx: SimContext) -> void:
 static func contact_of(state: BattleState, row: int) -> int:
 	var r := state.rules
 	var sq := state.squads
+	# A hidden squad (burrowed, sw-l1su.28, 05 R5.2) makes and takes no contact.
+	var hide := not state.locks.is_empty()
+	if hide and Effects.locked(state, sq.id_at(row), Effects.LOCK_HIDE):
+		return -1
 	var mine := _body(state, row)
 	var best := -1
 	var best_d := 0
@@ -60,6 +64,8 @@ static func contact_of(state: BattleState, row: int) -> int:
 			continue
 		if Altitude.level(state, o) != Altitude.level(state, row):
 			continue  # not the same height band (sw-l1su.85)
+		if hide and Effects.locked(state, sq.id_at(o), Effects.LOCK_HIDE):
+			continue
 		var d := Fixed.distance(sq.cx[row], sq.cy[row], sq.cx[o], sq.cy[o])
 		if d > r.melee_reach + (mine + _body(state, o)) / 2:
 			continue

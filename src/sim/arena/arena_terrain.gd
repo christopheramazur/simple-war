@@ -20,8 +20,9 @@ extends RefCounted
 ##   in unit ID order (R2.3, R9.1 step 4).
 ## - Each tick (TerrainSystem, first in the tick, R9.1): records at or past
 ##   their expire tick end (sorted by expire tick, then cell); a breakable one
-##   becomes its feature's breaks_to (rubble) for that feature's lifetime, any
-##   other record clears. Then every unit with demolish > 0 (unit ID order)
+##   becomes its feature's breaks_to (rubble) for that feature's lifetime, as
+##   does any record whose feature has a breaks_to (a tunnel collapses to a
+##   sinkhole, sw-l1su.28); any other record clears. Then every unit with demolish > 0 (unit ID order)
 ##   deals that much to the nearest breakable overlay cell within 1 m, then
 ##   lowest index (R3.6). A shared-hp group loses hp on every cell at once.
 ##
@@ -69,6 +70,28 @@ static func place(state: BattleState, by: int, x: int, y: int, e: Dictionary, de
 	state.events.push(&"terrain_placed", {"squad": by, "feature": r.feature_ids[f], "group": group, "x": x0, "y": y0, "size": n}, state.tick)
 	_crush_and_push(state, by, x0, y0, n, e, depth)
 	return group
+
+
+## A trail cell (sw-l1su.28, arena 05 R5.3 tunnels): one cell of `e`'s
+## feature under squad `by`'s centre (x, y), for its lifetime_turns, kept
+## over the cell's base feature. Only on a cell with no runtime record (a
+## tunnel already there is not refreshed, so standing still changes nothing),
+## no crush and no push-out. Returns the cell, or -1.
+static func trail(state: BattleState, by: int, x: int, y: int, e: Dictionary) -> int:
+	var r := state.rules
+	var f: int = e["feature"]
+	var cx := Fixed.to_int_floor(x)
+	var cy := Fixed.to_int_floor(y)
+	if f < 0 or cx < 0 or cy < 0 or cx >= r.width or cy >= r.height:
+		return -1
+	var cell := cy * r.width + cx
+	if state.terrain_overlay.has(cell):
+		return -1
+	var life: int = e["lifetime_turns"]
+	state.set_terrain(cell, state.terrain_epoch + 1, f, r.terrain[cell], r.f_hp[f],
+			state.tick + life * r.ticks_per_turn if life > 0 else -1)
+	state.events.push(&"terrain_trail", {"squad": by, "feature": r.feature_ids[f], "cell": cell}, state.tick)
+	return cell
 
 
 ## Lays a Stone Barrier line (`e` is a compiled place_terrain with line set)
@@ -182,7 +205,9 @@ static func _expire(state: BattleState) -> void:
 	for d: Array in due:
 		var c: int = d[1]
 		var rec: Array = state.terrain_overlay[c]
-		if state.rules.f_hp[rec[1]] > 0:
+		# A record with breaks_to becomes it on expiry too (a tunnel collapses
+		# to a sinkhole, sw-l1su.28, 05 R5.4), not only a breakable one.
+		if state.rules.f_hp[rec[1]] > 0 or state.rules.f_breaks_to[rec[1]] >= 0:
 			_break(state, c)
 		else:
 			state.clear_terrain(c)

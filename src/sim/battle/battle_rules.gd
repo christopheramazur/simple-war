@@ -351,6 +351,11 @@ var ab_length: PackedInt64Array = PackedInt64Array()
 var ab_width: PackedInt64Array = PackedInt64Array()
 var ab_cos2: PackedInt64Array = PackedInt64Array()
 var ab_inner: PackedInt64Array = PackedInt64Array()
+## sw-l1su.28: the tag the user must hold ("" none), whether using the
+## ability ends those bundles, and whether its burst reaches hidden squads.
+var ab_requires_tag: Array[String] = []
+var ab_consumes_tag: PackedByteArray = PackedByteArray()
+var ab_reveals: PackedByteArray = PackedByteArray()
 ## Delivery (sw-l1su.81): flight speed (fixed m per s, 0 instant), lobbed 0/1,
 ## spread sigma per metre (fixed), weight and meets (sw-l1su.80).
 var ab_speed: PackedInt64Array = PackedInt64Array()

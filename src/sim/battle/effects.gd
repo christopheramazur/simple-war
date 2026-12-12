@@ -19,6 +19,10 @@ const FIRING_WINDOW_S: int = 2
 const LOCK_FIRE: int = 0
 const LOCK_ACT: int = 1
 const LOCK_CONFUSE: int = 2
+## Hidden (sw-l1su.28, arena 05 R5.2, R10.2): the holder is seen by its own
+## side only (VisionSystem), so no foe can target it by fire, ability or
+## melee; bursts pass it by unless they reveal; it makes no melee contact.
+const LOCK_HIDE: int = 3
 
 
 ## Applies bundle `b` to a squad (or one of its units). Returns the instance
@@ -117,7 +121,10 @@ static func run_effect(state: BattleState, eid: int, e: Dictionary, other_squad:
 			dispel(state, tgt[0], e["tags"], eid)
 		return
 	# place_terrain acts once at a point ability's aim (Abilities._burst), not
-	# per holder.
+	# per holder; a trail lays a cell under the holder (sw-l1su.28 tunnels).
+	if e["op"] == "place_terrain" and e["trail"]:
+		ArenaTerrain.trail(state, fx.holder_squad[row], state.squads.cx[srow], state.squads.cy[srow], e)
+		return
 	if e["op"] == "place_terrain" or e["op"] == "lock" or e["op"] == "ward" or e["op"] == "pierce":
 		# ward and pierce act while held (ProjectileSystem, sw-l1su.80)
 		return
@@ -229,6 +236,16 @@ static func locked(state: BattleState, squad_id: int, what: int) -> bool:
 	if bits & (1 << what) != 0:
 		return true
 	return what == LOCK_FIRE and bits & (1 << LOCK_ACT) != 0
+
+
+## Whether squad `squad_id` holds a live bundle tagged `tag` (sw-l1su.28:
+## an ability's requires_tag).
+static func holds_tag(state: BattleState, squad_id: int, tag: String) -> bool:
+	var fx := state.effects
+	for row in fx.count():
+		if fx.holder_squad[row] == squad_id and (state.rules.fx.bundles[fx.bundle[row]]["tags"] as Array).has(tag):
+			return true
+	return false
 
 
 ## Whether squad `squad_id` is a creature with one of the element types in

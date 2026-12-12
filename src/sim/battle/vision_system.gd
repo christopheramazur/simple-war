@@ -48,6 +48,7 @@ func _compute(state: BattleState) -> void:
 			conceal[row] = concealment_pct(state, row)
 	var seen: PackedInt64Array = sq.take_column(&"seen_by")
 	var old := seen.duplicate()
+	var hide := not state.locks.is_empty()
 	# Per observer, once per tick (sw-arse): its sight and its detection
 	# reach (-1 none), and a grid of observers by centroid with cells as wide
 	# as the longest reach, so a squad only tests observers in the 3 x 3
@@ -114,6 +115,9 @@ func _compute(state: BattleState) -> void:
 					if r.los(cx[o], cy[o], cx[t], cy[t]):
 						mask |= pbit
 		mask |= _revealed(state, t)
+		# Hidden (burrowed, sw-l1su.28, arena 05 R10.2): its own side only.
+		if hide and Effects.locked(state, sq.id_at(t), Effects.LOCK_HIDE):
+			mask = BattleSquads.bit(player[t])
 		seen[t] = mask
 	sq.put_column(&"seen_by", seen)
 	for t in n:

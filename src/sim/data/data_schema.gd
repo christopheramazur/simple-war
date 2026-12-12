@@ -43,7 +43,7 @@ const BANDS: Array[String] = ["broken", "fraying", "neutral", "primed", "surging
 const EFFECT_OPS: Array[String] = ["modify", "damage", "heal", "pool_flow", "apply_bundle", "order", "strike", "place_terrain", "dispel",
 	"stage", "lock", "shield", "set_weather", "ward", "pierce", "push", "altitude"]
 const STAGE_STATS: Array[String] = ["attack", "defence", "speed", "accuracy", "evasion"]
-const LOCKS: Array[String] = ["fire", "act", "confuse"]
+const LOCKS: Array[String] = ["fire", "act", "confuse", "hide"]
 ## Orders an "order" effect gives its holder (reactions, E3Q7). "attack"
 ## attacks the first squad the effect's target selector picks.
 const ORDERS: Array[String] = ["hold", "fall_back", "attack"]
@@ -610,6 +610,10 @@ const OBJECTS: Dictionary = {
 		## wall `length` cells long across the aim, centred on it.
 		"shape": {"type": "string", "enum": ["square", "line"]},
 		"length": {"type": "int", "min": 0, "max": 16},
+		## trail (sw-l1su.28, arena 05 R5.3 tunnels): a held bundle's
+		## place_terrain lays one cell of `feature` under its holder (when
+		## apply or every), on a cell with no runtime record; no crush, no push.
+		"trail": {"type": "bool"},
 		## ward (sw-l1su.80, arena 11 1c): while held, an arc (arc_deg about
 		## the holder's facing; 360 or 0 a ring) of radius_m around the holder
 		## stops foes' shots that cross it (mode block) or sends them back
@@ -736,6 +740,14 @@ const OBJECTS: Dictionary = {
 		"arc_cos2": {"type": "int", "min": 0, "max": 1000},
 		"inner": {"type": "fixed", "min": 0},
 		"toggle": {"type": "bool"},
+		## sw-l1su.28 (arena 05 R5.5, R5.7): the user must hold a bundle tagged
+		## requires_tag (Burrow Strike needs "burrowed"); consumes_tag ends
+		## those bundles when it is used (the strike surfaces). reveals: a
+		## burst also reaches squads under a hide lock (Tremor); others pass
+		## them by.
+		"requires_tag": {"type": "string"},
+		"consumes_tag": {"type": "bool"},
+		"reveals": {"type": "bool"},
 	},
 }
 

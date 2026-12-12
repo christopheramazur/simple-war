@@ -68,6 +68,11 @@ static func compile_abilities(r: BattleRules, t: TemplateTable, ids: PackedStrin
 		r.ab_width.append(DataSchema.to_fixed(act.get("width", 1)))
 		r.ab_cos2.append(int(act.get("arc_cos2", 500)))
 		r.ab_inner.append(DataSchema.to_fixed(act.get("inner", 0)))
+		r.ab_requires_tag.append(str(act.get("requires_tag", "")))
+		r.ab_consumes_tag.append(1 if act.get("consumes_tag", false) else 0)
+		r.ab_reveals.append(1 if act.get("reveals", false) else 0)
+		if act.get("consumes_tag", false) and str(act.get("requires_tag", "")) == "":
+			r.errors.append("%s: consumes_tag needs a requires_tag" % tid)
 		if shape == 1 and DataSchema.to_fixed(act.get("length", 0)) <= 0:
 			r.errors.append("%s: a line burst needs a length" % tid)
 		var dl: Dictionary = v.get("delivery", {})

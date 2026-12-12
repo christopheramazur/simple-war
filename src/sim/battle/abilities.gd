@@ -103,6 +103,9 @@ static func can_use(state: BattleState, aid: int) -> String:
 		return "'%s' has no charges left" % name
 	if Effects.locked(state, t.squad[row], Effects.LOCK_ACT):
 		return "cannot act: '%s' waits" % name  # asleep or frozen (sw-l1su.22)
+	var need: String = state.rules.ab_requires_tag[ab] if ab < state.rules.ab_requires_tag.size() else ""
+	if need != "" and not Effects.holds_tag(state, t.squad[row], need):
+		return "'%s' needs %s" % [name, need]  # Burrow Strike from underground (sw-l1su.28)
 	var srow := state.squads.row_of(t.squad[row])
 	for p in state.rules.pool_ids.size():
 		var c := cost(state, srow, ab, p)
@@ -260,7 +263,11 @@ static func set_toggle(state: BattleState, aid: int, turn_on: bool) -> void:
 static func use(state: BattleState, aid: int, target_id: int, x: int = 0, y: int = 0) -> void:
 	_put(state.abilities, aid, &"tx", x)
 	_put(state.abilities, aid, &"ty", y)
-	_pay(state, aid, StringName("ability_" + state.rules.ab_ids[state.abilities.ability[state.abilities.row_of(aid)]]))
+	var ab := state.abilities.ability[state.abilities.row_of(aid)]
+	_pay(state, aid, StringName("ability_" + state.rules.ab_ids[ab]))
+	# consumes_tag (sw-l1su.28): Burrow Strike ends the burrow as it strikes.
+	if ab < state.rules.ab_consumes_tag.size() and state.rules.ab_consumes_tag[ab] == 1:
+		Effects.dispel(state, state.abilities.squad[state.abilities.row_of(aid)], PackedStringArray([state.rules.ab_requires_tag[ab]]))
 	_begin(state, aid, target_id)
 
 
@@ -555,12 +562,13 @@ static func burst_at(state: BattleState, ab: int, me: int, x: int, y: int) -> in
 	# squads are found, so a landing's crush and push-out come first
 	# (sw-l1su.25, arena 05 R9.1).
 	for e: Dictionary in r.fx.bundles[r.ab_bundle[ab]]["effects"]:
-		if e["op"] == "place_terrain":
+		if e["op"] == "place_terrain" and not e["trail"]:
 			if e["line"]:
 				ArenaTerrain.place_line(state, me, x, y, e)
 			else:
 				ArenaTerrain.place(state, me, x, y, e)
 	var hit: Array = []
+	var hide := not state.locks.is_empty() and not (ab < r.ab_reveals.size() and r.ab_reveals[ab] == 1)
 	for s in sq.count():
 		if not sq.is_active(s) or sq.alive[s] <= 0:
 			continue
@@ -569,6 +577,10 @@ static func burst_at(state: BattleState, ab: int, me: int, x: int, y: int) -> in
 			continue
 		if Altitude.level(state, s) > 0:
 			continue  # a burst on the ground spares a squad aloft (sw-l1su.85)
+		# A hidden squad (burrowed, sw-l1su.28) is passed by unless the burst
+		# reveals (Tremor) or it is the user's own side.
+		if not same and hide and Effects.locked(state, sq.id_at(s), Effects.LOCK_HIDE):
+			continue
 		if _in_burst(state, ab, mrow, x, y, sq.cx[s], sq.cy[s]):
 			hit.append(sq.id_at(s))
 	hit.sort()

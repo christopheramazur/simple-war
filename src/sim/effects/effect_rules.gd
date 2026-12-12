@@ -222,8 +222,11 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 				errors.append("%s: place_terrain needs a feature" % src)
 			if (e["crush_in"] > 0 or e["crush_ring"] > 0) and e["dtype"] < 0:
 				errors.append("%s: place_terrain crush needs a damage_type" % src)
-			if e["when"] != "apply":
-				errors.append("%s: place_terrain acts when the bundle is applied" % src)
+			e["trail"] = bool(v.get("trail", false))
+			if e["trail"] and (e["line"] or e["size"] != 1 or e["crush_in"] > 0 or e["crush_ring"] > 0):
+				errors.append("%s: a trail place_terrain is one cell, no line, no crush" % src)
+			if e["when"] != "apply" and not (e["trail"] and e["when"] == "every"):
+				errors.append("%s: place_terrain acts when the bundle is applied (a trail also every)" % src)
 		"apply_bundle":
 			e["bundle"] = _index.get(v.get("bundle", ""), -1)
 			if e["bundle"] < 0:
