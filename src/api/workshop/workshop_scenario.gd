@@ -45,7 +45,7 @@ const FIRE_CODES: Array[String] = ["out_of_range", "shot", "blocked", "min_range
 const RELS: Array[String] = [">=", "<=", ">", "<", "=="]
 ## Patch stats: per unit (hp fixed, ammo whole) or a squad pool (fixed).
 const PATCH_STATS: Array[String] = ["hp", "ammo", "stamina", "instinct", "morale", "prowess", "legend", "fire_policy", "pin"]
-const ORDER_KEYS: Array[String] = ["squad", "type", "x", "y", "target", "run", "keep", "abilities", "unchecked", "dodge"]
+const ORDER_KEYS: Array[String] = ["squad", "type", "x", "y", "target", "run", "keep", "abilities", "unchecked", "dodge", "when"]
 const VARIANT_KEYS: Array[String] = ["script", "patch", "place", "doc"]
 
 ## Handlers (sw-l1su.68): player -> {"command": 1-5}.
@@ -477,6 +477,9 @@ func _read_order(o: Variant, f: String, keys: Dictionary) -> Variant:
 			_err(f + ".dodge", "must be true or false")
 			return null
 		out["dodge"] = o["dodge"]
+	# Conditional triggers (sw-l1su.83), checked by BattleOrders.
+	if o.has("when"):
+		out["when"] = o["when"]
 	# A judged engagement band, [min, max] metres (sw-l1su.59).
 	if o.has("keep"):
 		var k: Variant = o["keep"]

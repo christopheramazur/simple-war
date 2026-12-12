@@ -134,6 +134,12 @@ var step_stamina: int = 0
 var step_cooldown_ticks: int = 0
 var step_margin: int = 0
 var step_max_speed: int = 0
+## Conditional orders (sw-l1su.83; empty: none): trigger slots by training
+## grade 1-5 and noticing delay in ticks by Instinct grade 1-5.
+var trigger_slots: PackedInt64Array = PackedInt64Array()
+var trigger_delay: PackedInt64Array = PackedInt64Array()
+## Lead error by Instinct grade, percent (sw-l1su.62; empty: none).
+var lead_error_pct: PackedInt64Array = PackedInt64Array()
 ## Melee space (sw-l1su.20; reach < 0: none in this battle): reach (fixed),
 ## lock speed percent and release ticks, push resist percent per size class
 ## (index in DataSchema.SIZE_CLASSES).
@@ -951,6 +957,7 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	fire_coordination_pct = int(fire.get("coordination_pct", 90))
 	fire_projectiles = str(fire.get("resolution", "accumulator")) == "projectile"
 	shots_meet = bool(fire.get("shots_meet", false))
+	lead_error_pct = PackedInt64Array(fire.get("lead_error_pct", []))
 	var ss: Dictionary = fire.get("sidestep", {})
 	step_react_ticks = int(ss.get("react_ticks", -1)) if not ss.is_empty() else -1
 	step_instinct_pct = int(ss.get("instinct_pct", 0))
@@ -959,6 +966,9 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	step_cooldown_ticks = int(ss.get("cooldown_ticks", 0))
 	step_margin = DataSchema.to_fixed(ss.get("margin_m", "0.5"))
 	step_max_speed = DataSchema.to_fixed(ss.get("max_speed_mps", 0))
+	var tg: Dictionary = rs.get("triggers", {})
+	trigger_slots = PackedInt64Array(tg.get("slots_by_training", []))
+	trigger_delay = PackedInt64Array(tg.get("delay_by_instinct", []))
 	var ml: Dictionary = rs.get("melee", {})
 	melee_reach = DataSchema.to_fixed(ml.get("reach_m", "2.5")) if not ml.is_empty() else -1
 	lock_speed_pct = int(ml.get("lock_speed_pct", 50)) if not ml.is_empty() else 100

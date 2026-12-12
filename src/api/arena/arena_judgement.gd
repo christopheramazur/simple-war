@@ -251,6 +251,10 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 	# ---- Reading shots (sw-l1su.81): trained enough, it may sidestep them.
 	if not entry.is_empty() and not jt.is_empty() and training >= int(jt.get("dodge_min_training", 99)):
 		entry["dodge"] = true
+	# ---- Conditional triggers (sw-l1su.83): passed on as given; BattleOrders
+	# checks them against its trigger slots. A point aim is metres here.
+	if not entry.is_empty() and want.get("when") is Array and not (want["when"] as Array).is_empty():
+		entry["when"] = _when_entry(want["when"])
 	rd["entry"] = entry
 	return rd
 
@@ -568,3 +572,21 @@ static func _roll(seed_value: int, turn: int, key: String, what: String) -> int:
 	for b in ("%d|%d|%s|%s" % [seed_value, turn, key, what]).to_utf8_buffer():
 		h = ((h ^ b) * 16777619) & 0xFFFFFFFF
 	return h & 0x7FFFFFFF
+
+
+## A command's when list as an order carries it: an ability's point aim in
+## fixed metres (sw-l1su.83).
+static func _when_entry(w: Array) -> Array:
+	var out := []
+	for t: Variant in w:
+		if not t is Dictionary:
+			out.append(t)
+			continue
+		var d := (t as Dictionary).duplicate(true)
+		if d.get("ability") is Dictionary:
+			var a: Dictionary = d["ability"]
+			for k: String in ["x", "y"]:
+				if a.has(k) and (typeof(a[k]) == TYPE_FLOAT or typeof(a[k]) == TYPE_INT):
+					a[k] = WorkshopScenario.to_fixed(a[k])
+		out.append(d)
+	return out

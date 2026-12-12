@@ -14,6 +14,9 @@ extends RefCounted
 ## An ability use may carry "approach": true: out of range now, it waits as
 ## the squad's pending cast and goes off the first tick it is in range
 ## (BattleState.pending_casts, sw-l1su.100).
+## "when" (optional; sw-l1su.83): conditional triggers checked every tick,
+## [{"if": trigger, "then": action, "n": int, "ability": use}], at most the
+## squad's slots; see ArenaTriggers. A new order replaces the last one's.
 ## "type" may also be an intent kind (BattleIntents: "engage", "advance",
 ## "high_ground", "guard"), resolved into one of the kinds above against the
 ## state when it is validated and applied (sw-l1su.95.1).
@@ -245,6 +248,10 @@ static func validate(state: BattleState, player: int, o: Variant) -> String:
 		return "run must be true or false"
 	if o.has("dodge") and typeof(o["dodge"]) != TYPE_BOOL:
 		return "dodge must be true or false"
+	if o.has("when"):
+		var werr := ArenaTriggers.validate(state, row, o["when"])
+		if not werr.is_empty():
+			return werr
 	if o.has("facing"):
 		if typeof(o["facing"]) != TYPE_INT or o["facing"] < 0 or o["facing"] >= Fixed.ANGLE_FULL:
 			return "facing must be an angle (0 to %d)" % (Fixed.ANGLE_FULL - 1)
@@ -319,6 +326,11 @@ static func _apply_one(state: BattleState, o: Dictionary) -> void:
 	# So does leave to sidestep shots (sw-l1su.81).
 	if o.get("dodge", false) or sq.dodge[row] != 0:
 		sq.set_value(sid, &"dodge", 1 if o.get("dodge", false) else 0)
+	# So do its conditional triggers (sw-l1su.83).
+	if o.has("when") and not (o["when"] as Array).is_empty():
+		state.order_when[sid] = ArenaTriggers.pack(state, o["when"])
+	elif state.order_when.has(sid):
+		state.order_when.erase(sid)
 	if o.has("keep"):
 		state.order_keep[sid] = PackedInt64Array([int(o["keep"][0]), int(o["keep"][1])])
 	elif state.order_keep.has(sid):

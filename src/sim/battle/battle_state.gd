@@ -76,6 +76,11 @@ var pending_casts: Dictionary = {}
 ## still absorb, set the first time a shot strikes it. ProjectileSystem owns
 ## every write; hashed and saved only when non-empty.
 var ward_hp: Dictionary = {}
+## Conditional orders (sw-l1su.83, ArenaTriggers): squad ID -> its order's
+## triggers, ArenaTriggers.TRIGGER_STRIDE ints each. BattleOrders sets them
+## with the order, ArenaTriggers spends them; hashed and saved only when
+## non-empty.
+var order_when: Dictionary = {}
 ## Simulated projectiles (ProjectileSystem, sw-l1su.65; ruleset
 ## fire.resolution "projectile"): the shots in flight, SHOTS_STRIDE ints
 ## each (see ProjectileSystem); each unit's next point in its spread pattern
@@ -357,6 +362,8 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		snap["battle"]["pending_casts"] = pending_casts.duplicate(true)
 	if not ward_hp.is_empty():
 		snap["battle"]["ward_hp"] = ward_hp.duplicate()
+	if not order_when.is_empty():
+		snap["battle"]["order_when"] = order_when.duplicate(true)
 	if not deploy_arc.is_empty():
 		snap["battle"]["deploy_arc"] = deploy_arc.duplicate()
 	if not field.is_empty():
@@ -389,6 +396,7 @@ func _restore_extra(snap: Dictionary) -> void:
 	order_keep = (b.get("order_keep", {}) as Dictionary).duplicate(true)
 	pending_casts = (b.get("pending_casts", {}) as Dictionary).duplicate(true)
 	ward_hp = (b.get("ward_hp", {}) as Dictionary).duplicate()
+	order_when = (b.get("order_when", {}) as Dictionary).duplicate(true)
 	deploy_arc = (b.get("deploy_arc", {}) as Dictionary).duplicate()
 	field = (b.get("field", {}) as Dictionary).duplicate(true)
 	var pj: Dictionary = b.get("projectiles", {})
@@ -464,6 +472,11 @@ func state_hash() -> PackedByteArray:
 		wkeys.sort()
 		for k: int in wkeys:
 			text += "WH%d=%d;" % [k, ward_hp[k]]
+	if not order_when.is_empty():
+		var tkeys: Array = order_when.keys()
+		tkeys.sort()
+		for k: int in tkeys:
+			text += "OW%d=%s;" % [k, ",".join(Array(order_when[k]).map(func(x: int) -> String: return str(x)))]
 	if not deploy_arc.is_empty():
 		var dkeys: Array = deploy_arc.keys()
 		dkeys.sort()

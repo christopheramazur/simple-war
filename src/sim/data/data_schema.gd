@@ -237,6 +237,13 @@ const OBJECTS: Dictionary = {
 	## the foe it touched in the last lock_release_ticks moves at
 	## lock_speed_pct; a push is cut by push_resist_pct of the target's size
 	## class.
+	## Conditional orders (sw-l1su.83): how many triggers an order may carry
+	## by training grade 1-5, and the ticks a trigger must hold before it is
+	## noticed by Instinct grade 1-5.
+	"triggers": {
+		"slots_by_training": {"type": "list:int", "required": true},
+		"delay_by_instinct": {"type": "list:int", "required": true},
+	},
 	"melee": {
 		"reach_m": {"type": "fixed", "min": 0},
 		"lock_speed_pct": {"type": "int", "min": 0, "max": 100},
@@ -258,6 +265,9 @@ const OBJECTS: Dictionary = {
 		## Projectiles: accuracy is the chance to hit a standing body this
 		## big (m) at the weapon's full range (default 2.6, medium).
 		"reference_body_m": {"type": "fixed", "min": 0},
+		## How far a shooter misjudges the flight time it leads, percent by
+		## Instinct grade 1-5 (sw-l1su.62; absent: exact).
+		"lead_error_pct": {"type": "list:int"},
 		## Defaults of the squad fire stats below (58 and 90).
 		"discipline_pct": {"type": "int", "min": 0, "max": 100},
 		"coordination_pct": {"type": "int", "min": 0, "max": 100},
@@ -947,6 +957,8 @@ const KINDS: Dictionary = {
 		## Melee space (sw-l1su.20, arena 05 §2.8): contact, lock and push.
 		## Absent: none of it (core).
 		"melee": {"type": "obj:melee"},
+		## Conditional orders (sw-l1su.83, ArenaTriggers): absent, none.
+		"triggers": {"type": "obj:triggers"},
 		"height": {"type": "obj:height"},
 		"sinks": {"type": "dict"},
 		"floats": {"type": "dict"},

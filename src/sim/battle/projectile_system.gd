@@ -10,6 +10,10 @@ extends SimSystem
 ## - Aim: where the target will be when the projectile arrives (the lead),
 ##   from the target's movement over the last tick; an instant projectile
 ##   (speed 0) aims at the target.
+## - Lead error (sw-l1su.62, ruleset fire.lead_error_pct): a creature
+##   misjudges the flight time it leads by up to the percent its Instinct
+##   grade gives, over or under, from the same fixed pattern (lead_error):
+##   a dull one leads a running foe too far or too short; none in core.
 ## - Spread: the landing point is the aim point plus the shooter's next point
 ##   in a fixed pattern (PATTERN, a low-discrepancy normal sample) scaled by
 ##   the mode's spread (sigma per metre of range, BattleUnitProfiles
@@ -120,7 +124,7 @@ static func launch(state: BattleState, urow: int, row: int, trow: int, victim: i
 	var sx := u.x[urow]
 	var sy := u.y[urow]
 	var step := Fixed.round_div(r.md_speed[m], r.tps)
-	var aim := lead(state, sx, sy, victim, step)
+	var aim := lead(state, sx, sy, victim, step, lead_error(state, row, u.id_at(urow)))
 	var ax: int = aim[0]
 	var ay: int = aim[1]
 	var d := maxi(Fixed.distance(sx, sy, ax, ay), 1)
@@ -166,7 +170,7 @@ static func launch_ability(state: BattleState, ab: int, srow: int, trow: int, px
 		ax = sq.cx[trow]
 		ay = sq.cy[trow]
 		if vu >= 0:
-			var aim := lead(state, sx, sy, vu, step)
+			var aim := lead(state, sx, sy, vu, step, lead_error(state, srow, u.id_at(urow) if urow >= 0 else -1))
 			ax = aim[0]
 			ay = aim[1]
 			body = r.ut_body[u.tmpl[vu]]
@@ -235,8 +239,8 @@ static func lead_unit(state: BattleState, srow: int) -> int:
 ## Where to aim from (sx, sy) at unit `victim` for a projectile of `step`
 ## (fixed m per tick, 0 instant): the target's position after the flight,
 ## from its movement over the last tick (three refinements of the flight
-## time). [x, y] fixed.
-static func lead(state: BattleState, sx: int, sy: int, victim: int, step: int) -> Array:
+## time), misjudged by `err_pct` percent (lead_error). [x, y] fixed.
+static func lead(state: BattleState, sx: int, sy: int, victim: int, step: int, err_pct: int = 0) -> Array:
 	var u := state.units
 	var tx := u.x[victim]
 	var ty := u.y[victim]
@@ -252,9 +256,27 @@ static func lead(state: BattleState, sx: int, sy: int, victim: int, step: int) -
 	var ay := ty
 	for _i in 3:
 		var t := mini(Fixed.div(Fixed.distance(sx, sy, ax, ay), step), cap)
+		t = t * (100 + err_pct) / 100
 		ax = tx + Fixed.mul(vx, t)
 		ay = ty + Fixed.mul(vy, t)
 	return [ax, ay]
+
+
+## How far off (percent, signed) squad row `srow`'s unit `uid` judges the
+## flight time of its next shot (sw-l1su.62): the ruleset's lead_error_pct
+## for its Instinct grade (the middle grade for a squad that is not a
+## creature) times a pattern value in -1..1 picked by the unit's shot count,
+## so it is fixed per shot and needs no dice. 0 with no lead_error_pct.
+static func lead_error(state: BattleState, srow: int, uid: int) -> int:
+	var r := state.rules
+	if r.lead_error_pct.is_empty() or uid < 0:
+		return 0
+	var info: Dictionary = r.creature_of.get(state.squads.tmpl[srow], {})
+	var g := clampi(int((info.get("simpl", {}) as Dictionary).get("instinct", ArenaCreatures.MID_GRADE)), 1, r.lead_error_pct.size())
+	var cap := r.lead_error_pct[g - 1]
+	var n: int = state.aim_n.get(uid, 0)
+	var v: int = clampi(PATTERN[posmod(n * 7 + uid * 5 + 3, PATTERN.size())], -2000, 2000)
+	return cap * v / 2000
 
 
 ## The unit's next point of the spread pattern (thousandths of sigma: x
