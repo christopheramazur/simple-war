@@ -28,6 +28,7 @@ Canonical instructions for every agent client (Claude Code reads this via `CLAUD
 | `harness/` | Agent harness: the `hx` CLI, telemetry ledger, benchmarks. See `harness/README.md`; decisions and reasons are in `harness/DESIGN.md`. |
 | `.agents/skills/` | Client-agnostic agent skills (`beads`; `forma` for 3D models, mirrored in `.claude/skills/`). |
 | `harness/tools/forma/` | The pinned forma build (npm `forma-3d`) that `hx forma` runs; `node_modules` is not committed. |
+| `harness/tools/graphify_gd/` | GDScript support for graphify, the code knowledge graph `hx graph` builds into `graphify-out/` (not committed; skill: `.agents/skills/graphify/SKILL.md`). |
 
 ## 4. Classify the request, then read only this
 `dist` = `GD-Agentic-Skills/godot-skill-distillation.md`. Skill names below are `GD-Agentic-Skills/skills/godot-<name>/`.
@@ -36,6 +37,7 @@ Canonical instructions for every agent client (Claude Code reads this via `CLAUD
 |---|---|---|
 | Game design / how the game works | GDD | Engine skill scripts |
 | Architecture rules / never-dos | `dist` §1, §10, §14 | Reading whole skill modules |
+| Where code lives, who calls what, what a change touches | `hx graph def\|callers\|explain\|path\|affected` (`.agents/skills/graphify/SKILL.md`) | Grepping the whole tree first |
 | Build a system / feature | `dist` §12 → the one named module; GDD for the rules | Absolute `$`/`get_node` paths; UI holding state |
 | Author content (squads, units, attacks, campaigns, maps) | GDD `03 Data Model.md`, then `data/` | Data in the scene tree |
 | Model a prop or hard-surface object (3D mesh, `.glb`) | `.agents/skills/forma/SKILL.md` | Blender for modelling (it stays only for unit sprites, `hx art skin`) |
@@ -90,6 +92,7 @@ Canonical instructions for every agent client (Claude Code reads this via `CLAUD
 | Open the editor | `./Godot_v4.7.2-stable_win64.exe` |
 | Import + script check | `harness/bin/hx godot check` (errors only; `--no-import` to parse scripts only); parse plus a ClassDB lint for calls to methods a natively typed variable lacks, e.g. `to_global` on a `Control`; untyped receivers are still only caught by the test gate). `harness/` and `GD-Agentic-Skills/` carry a `.gdignore` |
 | Game tests | `harness/bin/hx godot test` (GUT summary and failures); a subset: `--dir tests/sim`, `--file <script>`, `--select <script name>`, `--test <test name>`; writing tests: see `testing-patterns` |
+| Code knowledge graph | `harness/bin/hx graph update` (after `hx graph install` once per machine), then `hx graph def NAME`, `callers NAME [--depth 3]`, `callees`, `explain`, `path A B`, `affected`, `tests`, `outline FILE`, `query "question"` (graphify + GDScript; skill: `.agents/skills/graphify/SKILL.md`) |
 | Search with context | `harness/bin/hx find <regex> [path ...] [-C N] [--max N] [--glob '*.gd']` (bounded `file:line: text` plus context; use instead of chaining `grep` and `sed -n`) |
 | List and find by name | `harness/bin/hx scan <dir> [--depth N] [--name GLOB]...` (entries plus case-insensitive name matches in one call; replaces `ls && find`) |
 | Read a line range plus files | `harness/bin/hx slice <path>:<a>-<b> [--also <path>[:a-b]]...` (numbered lines, bounded; replaces `sed -n a,bp && cat`) |

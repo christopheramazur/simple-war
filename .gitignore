@@ -58,3 +58,6 @@ data/visual/
 
 # forma (hx forma): installed from harness/tools/forma/package-lock.json
 harness/tools/forma/node_modules/
+
+# graphify (hx graph): rebuilt locally from source, never committed
+graphify-out/
