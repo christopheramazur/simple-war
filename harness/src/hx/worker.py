@@ -5,10 +5,11 @@ and are run by `hx worker run` (a detached loop started with `hx worker start`).
 
 - Queue: SQLite at data/worker/queue.sqlite. Not the DuckDB ledger: DuckDB locks its file
   across processes, and hooks enqueue while the worker or `hx ingest` hold it.
-- Local model (providers.toml `local_model`; Qwen4 since sw-0rao): a job with needs_local starts it only when about 11 GB of VRAM is free, and
-  waits otherwise. The worker stops it after 10 idle minutes, but only if the worker
-  started it.
-- `hx delegate` jumps the queue: while its lock file is fresh, the worker takes no local jobs.
+- Local model (the text profile in config/llm.toml; Qwen4 since sw-0rao): a job with needs_local holds a GPU lease
+  (hx.gpu) on it, which starts it when there's room, and waits otherwise. The worker stops it after 10 idle minutes,
+  but only if the harness started it on demand (not `hx llm start`, not outside the harness).
+- `hx delegate` jumps the queue: while another process leases the text model (or anything leases the whole card,
+  as an hx art run does), the worker takes no local jobs.
 """
 
 from __future__ import annotations
@@ -20,13 +21,12 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from hx import paths, providers
+from hx import paths
 
 IDLE_STOP_S = 600
 IDLE_EXIT_S = 900   # the worker exits after this long with nothing to do; tick or a hook restarts it
 POLL_S = 5
 MAX_ATTEMPTS = 3
-DELEGATE_LOCK_STALE_S = 1800
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS job (
@@ -255,88 +255,76 @@ def recover(con: sqlite3.Connection) -> int:
     return con.execute("UPDATE job SET status = 'pending' WHERE status = 'running'").rowcount
 
 
-# ---------------- delegate lock ----------------
-
-def delegate_lock() -> Path:
-    return state_dir() / "delegate.lock"
-
-
-def delegate_active() -> bool:
-    f = delegate_lock()
-    return f.exists() and time.time() - f.stat().st_mtime < DELEGATE_LOCK_STALE_S
-
-
 # ---------------- local model lifecycle ----------------
 
 class Lifecycle:
-    """Starts the local model for local jobs and stops it after IDLE_STOP_S, if this worker started it."""
+    """Local jobs through the GPU broker (hx.gpu): a lease on the text profile while a local job runs (starting the
+    server if needed, never stopping one that is leased, busy or not started by the harness), and an idle stop after
+    IDLE_STOP_S for a server the harness started on demand (by this worker, hx delegate or hx.llm)."""
 
-    def __init__(self, pid: str | None = None, lm=None, clock=time.time, mtime=lambda p: p.stat().st_mtime):
-        if lm is None:
-            from hx import localmodel as lm
-        pid = pid or providers.local_model()
-        self.pid, self.lm, self.clock, self.mtime = pid, lm, clock, mtime
-        self.started_by_us = (state_dir() / f"{pid}.started").exists()
-        self.last_used = clock()
+    def __init__(self, profile: str | None = None, broker=None, log=print):
+        if broker is None:
+            from hx import gpu
+            broker = gpu.broker()
+        self.broker, self.log = broker, log
+        self.profile = broker.profile(profile).name
+        self.lease = None
+
+    def others_hold(self) -> str | None:
+        """Who else leases the GPU (hx delegate jumps the queue; an hx art run holds the whole card), or None."""
+        others = [le for le in self.broker.leases() if le.pid != self.broker.pid and (le.exclusive or le.profile == self.profile)]
+        return ", ".join(le.who() for le in others) or None
 
     def ensure(self) -> str | None:
-        """None when the model is up, else why it can't be."""
-        if self.lm.alive(self.pid):
+        """Take the lease (starting the model if needed). None when the model is up, else why it can't be."""
+        from hx import gpu
+        if self.lease:
             return None
-        why = self.lm.can_start(self.pid)
-        if why:
-            return f"waiting: {why}"
-        ok, msg = self.lm.start(self.pid)
-        if not ok:
-            return msg
-        self.started_by_us = True
-        (state_dir() / f"{self.pid}.started").write_text(_now())
+        try:
+            self.lease = self.broker.acquire(self.profile, "hx worker", may_stop=True, idle_stop=True)
+        except gpu.Refused as e:
+            return f"waiting: {e.reason}"
         return None
 
-    def touch(self) -> None:
-        self.last_used = self.clock()
+    def done(self) -> None:
+        """A local job finished: release the lease (which restarts the idle clock)."""
+        if self.lease:
+            self.broker.release(self.lease)
+            self.lease = None
 
-    def maybe_stop(self, busy: bool) -> bool:
-        # hx delegate also writes the marker when it starts the model (and refreshes it after each
-        # local call), so it gets idled too; idle time counts from the marker, never from before it.
-        marker = state_dir() / f"{self.pid}.started"
-        if marker.exists():
-            self.started_by_us = True
-            self.last_used = max(self.last_used, self.mtime(marker))
-        if busy or not self.started_by_us or self.clock() - self.last_used < IDLE_STOP_S:
+    def maybe_stop(self, busy: bool = False) -> bool:
+        if busy:
             return False
-        if self.lm.alive(self.pid):
-            self.lm.stop(self.pid)
-        self.started_by_us = False
-        (state_dir() / f"{self.pid}.started").unlink(missing_ok=True)
-        return True
+        return self.broker.stop_if_idle(self.profile, IDLE_STOP_S)
 
     def shutdown(self) -> None:
-        """On worker exit: stop the model if this worker (or hx delegate) started it."""
-        marker = state_dir() / f"{self.pid}.started"
-        if (self.started_by_us or marker.exists()) and self.lm.alive(self.pid):
-            self.lm.stop(self.pid)
-        marker.unlink(missing_ok=True)
-        self.started_by_us = False
+        """On worker exit: release, and stop the model if the harness started it on demand and nobody uses it."""
+        self.done()
+        self.broker.stop_if_idle(self.profile, 0)
 
 
 def tick(con: sqlite3.Connection, life: Lifecycle, log=print) -> bool:
     """Run at most one job. True if one ran."""
     pending_local = con.execute("SELECT count(*) FROM job WHERE status = 'pending' AND needs_local = 1").fetchone()[0]
     allow_local = False
-    if pending_local and not delegate_active():
-        why = life.ensure()
+    if pending_local:
+        holder = life.others_hold()
+        why = f"waiting: the GPU is in use by {holder}" if holder else life.ensure()
         allow_local = why is None
         if why:
             log(f"local jobs waiting: {why}")
     row = claim(con, allow_local)
+    if row is None or not row["needs_local"]:
+        life.done()
     if row is None:
-        life.maybe_stop(busy=delegate_active())
+        life.maybe_stop()
         return False
     t0 = time.perf_counter()
-    ok = execute(con, row)
-    if row["needs_local"]:
-        life.touch()
+    try:
+        ok = execute(con, row)
+    finally:
+        if row["needs_local"]:
+            life.done()
     log(f"job {row['id']} {row['kind']} {'ok' if ok else 'FAILED'} {time.perf_counter() - t0:.1f}s")
     return True
 
@@ -361,7 +349,7 @@ def loop(once: bool = False, log=print, idle_exit_s: float = IDLE_EXIT_S, clock=
                 continue
             if once:
                 return
-            if clock() - idle_since >= idle_exit_s and not delegate_active():
+            if clock() - idle_since >= idle_exit_s and not life.others_hold():
                 log(f"idle {idle_exit_s:.0f}s, exiting")
                 return
             sleep(POLL_S)

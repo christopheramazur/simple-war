@@ -28,6 +28,10 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 CFG = tomllib.loads((Path(__file__).parents[1] / "config" / "art.toml").read_text(encoding="utf-8"))
+# The GPU servers are profiles in config/llm.toml (sw-vh75.7), shared with hx llm and the lease broker; `hx art` holds
+# the GPU lease while these engines start and stop them.
+PROFILES = tomllib.loads((Path(__file__).parents[1] / "config" / "llm.toml").read_text(encoding="utf-8"))["profile"]
+CFG["comfy"], CFG["vision"] = PROFILES["comfy"], PROFILES["vision"]
 ROOT = Path(CFG["root"])
 COMFY_DIR = ROOT / "comfy"
 COMFY = f"http://127.0.0.1:{CFG['comfy']['port']}"
@@ -102,16 +106,21 @@ def kill(p):
     time.sleep(4)
 
 
+def profile_cmd(name):
+    """The launch command of a config/llm.toml profile: {key} from its keys and {art_root}; "{args}" expands to its args
+    (the same rule as hx.gpu.build_cmd, which this Python can't import)."""
+    p = CFG[name]
+    keys = {k: v for k, v in p.items() if not isinstance(v, (dict, list))} | {"art_root": CFG["root"]}
+    return [str(a) for s in p["cmd"] for a in (p.get("args", []) if s == "{args}" else [s.format_map(keys)])]
+
+
 def start_comfy():
     c = CFG["comfy"]
-    return start([c["python"], c["main"], "--base-directory", str(COMFY_DIR), "--port", str(c["port"]), "--listen", "127.0.0.1",
-                  "--disable-auto-launch", "--disable-api-nodes", "--reserve-vram", "1"], COMFY + "/system_stats", ROOT / "comfy.log")
+    return start(profile_cmd("comfy"), f"{COMFY}{c.get('health', '/system_stats')}", ROOT / "comfy.log")
 
 
 def start_vision():
-    v = CFG["vision"]
-    return start([v["exe"], "-m", v["model"], "--mmproj", v["mmproj"], "--host", "127.0.0.1", "--port", str(v["port"]), *v["args"]],
-                 VISION + "/health", ROOT / "vision.log")
+    return start(profile_cmd("vision"), VISION + "/health", ROOT / "vision.log")
 
 
 def post(url, data, timeout=300):

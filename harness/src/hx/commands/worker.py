@@ -139,7 +139,10 @@ def _status(args) -> Result:
         r.data["jobs"] = worker.counts(con) or "none"
         lm = providers.local_model()
         r.data["local_model"] = lm
-        r.data["local_started_by_worker"] = (worker.state_dir() / f"{lm}.started").exists()
+        from hx import gpu
+        b = gpu.broker()
+        rec = b.record(b.profile(lm))
+        r.data["local_stopped_when_idle"] = bool(rec and rec.get("idle_stop"))  # started on demand (hx llm status shows by whom)
         r.tables["recent"] = [dict(row) for row in con.execute(
             "SELECT id, kind, status, attempts, created_at, finished_at, substr(coalesce(result, ''), 1, 80) AS result "
             "FROM job ORDER BY id DESC LIMIT 10")]

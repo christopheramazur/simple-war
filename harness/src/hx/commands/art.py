@@ -29,8 +29,9 @@ the words first, then hx art touchup); look at choices.png, then use --use or mo
 touchup repaints one part (parts in art/parts.toml) in the flat paintings; nothing outside the part changes, and one wrap carries it to every
 frame. It stops after drawing: look at compare.png, then --keep (without views it keeps the best try that passed). It is good at
 removing or unifying markings, not at adding detail. --bonsai adds Bonsai's opinion, which is only a tie-break.
-new, walk, skin, touchup and concept stop the normal local model server (Qwen4) while they run and start it again afterwards; they refuse when it is
-busy or another hx art run is going. Settings: harness/config/art.toml. Engine: harness/art/walk.py.
+new, walk, skin, touchup and concept hold the whole GPU through the lease broker (hx.gpu; `hx llm status` shows it): the normal local
+model server (Qwen4) is stopped while they run and started again afterwards; they refuse, saying who holds the card and why, when it is
+busy, leased by another process or another hx art run is going. Blender steps hold a smaller blender-job lease. Settings: harness/config/art.toml. Engine: harness/art/walk.py.
 """
 
 from __future__ import annotations
@@ -43,11 +44,9 @@ import subprocess
 import sys
 import time
 import tomllib
-import urllib.error
-import urllib.request
 from pathlib import Path
 
-from hx import concept, localmodel, worker
+from hx import concept, gpu, localmodel
 from hx.output import FAIL, OK, Check, Result
 from hx.paths import HARNESS_ROOT, repo_root
 
@@ -61,7 +60,6 @@ PORT_ENGINE = HARNESS_ROOT / "art" / "port.py"
 PARTS = HARNESS_ROOT / "art" / "parts.toml"
 SKINS = HARNESS_ROOT / "art" / "skins.toml"
 WIRES = HARNESS_ROOT / "art" / "wireframes"
-NEED_FREE_MIB = 10500
 GPU = ("new", "walk")
 
 
@@ -166,19 +164,6 @@ def add_concept_args(sub) -> None:
     shared(wf)
 
 
-def bonsai_busy() -> bool:
-    try:
-        with urllib.request.urlopen(localmodel.url() + "/slots", timeout=3) as r:
-            return any(s.get("is_processing") for s in json.loads(r.read()))
-    except (urllib.error.URLError, OSError, ValueError):
-        return False
-
-
-def free_mib() -> int | None:
-    used, total = localmodel.vram_used_mib(), localmodel.vram_total_mib()
-    return None if used is None or total is None else total - used
-
-
 def bar(line: str) -> str:
     """'PROGRESS 3 32 640 label' as a progress bar."""
     _, done, total, left, *label = line.split(" ")
@@ -209,9 +194,6 @@ def engine(cmd: list[str]) -> tuple[int, list[str]]:
         for line in p.stdout:
             lines.append(line.rstrip())
             show(line.rstrip())
-            lock = worker.delegate_lock()
-            if lock.exists():
-                lock.touch()  # keeps the background worker off Bonsai during long runs
         return p.wait(), lines
     finally:
         if p.poll() is None:
@@ -406,7 +388,7 @@ def run_skin(args, cfg: dict, r: Result) -> Result:
     if not args.use:
         folder.mkdir(parents=True, exist_ok=True)
         f.write_text(json.dumps(job, indent=1), encoding="utf-8", newline="\n")
-        code, lines = engine([*base, "views", str(folder)])
+        code, lines = with_blender(r, [*base, "views", str(folder)])
         if code == 0:
             code, lines = with_gpu(r, [*base, "paint", str(folder)])
         if code is None:
@@ -414,7 +396,9 @@ def run_skin(args, cfg: dict, r: Result) -> Result:
         if code:
             r.checks.append(Check("paint", FAIL, (lines[-1] if lines else "no output")[:300]))
             return r
-    code, lines = engine([*base, "finish", str(folder), *(args.use or [])])
+    code, lines = with_blender(r, [*base, "finish", str(folder), *(args.use or [])])
+    if code is None:
+        return r
     if code:
         r.checks.append(Check("finish", FAIL, (lines[-1] if lines else "no output")[:300]))
         return r
@@ -463,7 +447,9 @@ def run_layers(args, cfg: dict, r: Result) -> Result:
     if not re.fullmatch(r"[a-z0-9_-]+", args.skin) or not (folder / "result.json").exists():
         return refuse(r, f"no finished skin {args.skin!r}; see hx art list")
     r.data["folder"] = str(folder)
-    code, lines = engine([cfg["python"], str(SKIN_ENGINE), "layers", str(folder)])
+    code, lines = with_blender(r, [cfg["python"], str(SKIN_ENGINE), "layers", str(folder)])
+    if code is None:
+        return r
     summary = next((x for x in reversed(lines) if x.startswith("SUMMARY ")), None)
     if code != 0 or summary is None:
         r.checks.append(Check("layers", FAIL, (lines[-1] if lines else "no output")[:300]))
@@ -480,9 +466,11 @@ def run_touchup(args, cfg: dict, r: Result) -> Result:
     base = [cfg["python"], str(TOUCH_ENGINE)]
     r.data["folder"] = str(folder)
 
-    def step(*cmd, gpu=False):
-        """True when the engine ran; its SUMMARY goes into the result."""
-        code, lines = with_gpu(r, list(cmd)) if gpu else engine(list(cmd))
+    def step(*cmd, gpu=None, blender=False):
+        """True when the engine ran; its SUMMARY goes into the result. gpu: the profile to hold exclusively."""
+        code, lines = (with_gpu(r, list(cmd), gpu) if gpu else with_blender(r, list(cmd)) if blender else engine(list(cmd)))
+        if code is None:
+            return False
         for line in lines:
             if line.startswith("SUMMARY "):
                 r.data.update(json.loads(line[8:]))
@@ -491,7 +479,7 @@ def run_touchup(args, cfg: dict, r: Result) -> Result:
         return code == 0
 
     def wrap():
-        if step(cfg["python"], str(SKIN_ENGINE), "finish", str(folder)):
+        if step(cfg["python"], str(SKIN_ENGINE), "finish", str(folder), blender=True):
             r.checks.append(Check("wrap", OK, ""))
         return r
 
@@ -524,14 +512,15 @@ def run_touchup(args, cfg: dict, r: Result) -> Result:
     (folder / "touchup" / tid).mkdir(parents=True)
     (folder / "touchup" / tid / "job.json").write_text(json.dumps(t, indent=1), encoding="utf-8", newline="\n")
     r.data["touchup"] = tid
-    if step(*base, "draw", str(folder), tid, gpu=True) and step(*base, "judge", str(folder), tid, gpu=args.bonsai):
+    if step(*base, "draw", str(folder), tid, gpu="comfy") and step(*base, "judge", str(folder), tid, gpu="vision" if args.bonsai else None):
         r.checks.append(Check("touchup", OK, f"look at compare.png, then: hx art touchup {args.skin} --keep {tid}"))
     return r
 
 
 def run_status(cfg: dict, r: Result) -> Result:
     files = sorted((Path(cfg["root"]) / "concepts").glob("*/progress.json"), key=lambda f: f.stat().st_mtime)
-    r.data["gpu_used_mib"], r.data["art_run_active"] = localmodel.vram_used_mib(), worker.delegate_active()
+    art = [le for le in gpu.broker().leases() if le.purpose.startswith("hx art")]
+    r.data["gpu_used_mib"], r.data["art_run_active"] = localmodel.vram_used_mib(), ", ".join(le.who() for le in art) or False
     if not files:
         r.data["concept"] = "no unfinished run"
         return r
@@ -544,7 +533,7 @@ def run_status(cfg: dict, r: Result) -> Result:
     quiet = round(time.time() - p["updated"])
     r.data.update({"concept": f.parent.name, "working_on": p["label"], "pictures": f"{p['done']} of {p['total']}", "seconds_since_last_step": quiet,
                    "folder": str(f.parent)})
-    if not worker.delegate_active():
+    if not art:
         r.checks.append(Check("run", FAIL, f"stopped; continue with: hx art concept {f.parent.name} --resume"))
     elif quiet > p["limit"]:
         r.checks.append(Check("run", FAIL, f"stalled: no step for {quiet // 60} minutes"))
@@ -591,27 +580,25 @@ def run_wireframe(args, cfg: dict, r: Result) -> Result:
     return r
 
 
-def with_gpu(r: Result, cmd: list[str]) -> tuple[int | None, list[str]]:
-    """Run cmd with the normal local model server out of the way, and put it back however the run ends."""
-    lock = worker.delegate_lock()
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    if worker.delegate_active() or bonsai_busy():
-        r.checks.append(Check("gpu", FAIL, "The local model is busy, or another hx art run is going; try again later"))
-        return None, []
-    was_up = localmodel.alive()
-    lock.write_text("hx art")
+def with_gpu(r: Result, cmd: list[str], profile: str = "comfy", exclusive: bool = True) -> tuple[int | None, list[str]]:
+    """Run cmd holding a GPU lease on `profile` (config/llm.toml). Exclusive (the default, for ComfyUI and the vision
+    model the engines start themselves): the broker stops the normal local model if it is idle and the harness started
+    it, refuses with the holder and the reason otherwise, and starts it again however the run ends. (None, []) when
+    refused; the refusal is a check on r."""
+    b = gpu.broker()
     try:
-        if was_up:
-            localmodel.stop()
-        free = free_mib()
-        if free is not None and free < NEED_FREE_MIB:
-            r.checks.append(Check("gpu", FAIL, f"only {free} MiB of GPU memory is free, {NEED_FREE_MIB} needed; close other GPU programs"))
-            return None, []
+        lease = b.acquire(profile, f"hx {r.verb}", exclusive=exclusive, mode="reserve", restore=True)
+    except gpu.Refused as e:
+        r.checks.append(Check("gpu", FAIL, e.reason))
+        return None, []
+    try:
         return engine(cmd)
     finally:
-        try:
-            if was_up:
-                ok, msg = localmodel.start()
-                r.checks.append(Check("local model restored", OK if ok else FAIL, msg))
-        finally:
-            lock.unlink(missing_ok=True)
+        for name, ok, msg in b.release(lease):
+            r.checks.append(Check(f"{name} restored", OK if ok else FAIL, msg))
+
+
+def with_blender(r: Result, cmd: list[str]) -> tuple[int | None, list[str]]:
+    """A Blender step (skin views, finish, layers): a shared blender-job lease, so it shows in hx llm status and an
+    exclusive run can't start under it; servers are stopped only if VRAM is short."""
+    return with_gpu(r, cmd, "blender-job", exclusive=False)

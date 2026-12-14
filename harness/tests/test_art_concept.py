@@ -5,8 +5,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import art_gpu
 
-from hx import concept, localmodel, worker
+from hx import concept, gpu, localmodel
 from hx.cli import build_parser
 from hx.commands import art
 
@@ -118,12 +119,7 @@ def setup(tmp_path, wires, monkeypatch):
     log = []
     monkeypatch.setattr(art, "config", lambda: {"root": str(tmp_path / "root"), "python": "py", **CFG})
     monkeypatch.setattr(art, "WIRES", wires)
-    monkeypatch.setattr(worker, "delegate_lock", lambda: tmp_path / "lock")
-    monkeypatch.setattr(art, "bonsai_busy", lambda: False)
-    monkeypatch.setattr(art, "free_mib", lambda: 12000)
-    monkeypatch.setattr(localmodel, "alive", lambda *a, **k: True)
-    monkeypatch.setattr(localmodel, "stop", lambda *a: log.append("stop"))
-    monkeypatch.setattr(localmodel, "start", lambda *a: (log.append("start"), (True, ""))[1])
+    art_gpu(monkeypatch, tmp_path, log)
 
     def fake(cmd):
         log.append(cmd)
@@ -193,7 +189,9 @@ def test_status_working_stalled_stopped(setup, monkeypatch):
         (root / "a" / "progress.json").write_text(json.dumps({"done": 1, "total": 4, "label": "x", "updated": time.time() - age, "limit": 600}))
     write(5)
     assert "stopped" in verb("status").checks[0].detail
-    (root.parent.parent / "lock").write_text("hx art")
+    from conftest import fake_profiles
+    run = gpu.Broker(backend=gpu.broker().backend, profiles=fake_profiles(), log=lambda m: None, pid=2000)
+    run.acquire("comfy", "hx art concept", exclusive=True, mode="reserve")
     assert verb("status").exit_code == 0
     write(5000)
     assert "stalled" in verb("status").checks[0].detail

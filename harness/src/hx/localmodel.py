@@ -97,12 +97,20 @@ def _save_footprint(pid: str, ctx, mib: int) -> None:
     f.write_text(json.dumps(d))
 
 
-def required_free_mib(pid: str | None = None, ctx: int | None = None) -> int:
-    """VRAM that must be free to start: the footprint measured at this ctx on an earlier start, plus a margin."""
+def measured_mib(pid: str | None = None, ctx: int | None = None) -> int | None:
+    """The VRAM footprint measured at this ctx (default: the configured one) on an earlier start, if any."""
     pid = pid or default()
     ctx = ctx or _server(pid)[1].get("ctx")
     f = state_dir(pid) / "footprint.json"
-    mib = json.loads(f.read_text()).get(str(ctx)) if f.exists() else None
+    try:
+        return json.loads(f.read_text()).get(str(ctx)) if f.exists() else None
+    except ValueError:
+        return None
+
+
+def required_free_mib(pid: str | None = None, ctx: int | None = None) -> int:
+    """VRAM that must be free to start: the footprint measured at this ctx on an earlier start, plus a margin."""
+    mib = measured_mib(pid, ctx)
     return mib + MARGIN_MIB if mib else FALLBACK_FREE_MIB
 
 

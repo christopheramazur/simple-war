@@ -5,18 +5,8 @@ root = "D:/ai-art"
 python = "D:/Users/chris/AppData/Local/Comfy-Desktop/ComfyUI-Installs/ComfyUI/ComfyUI/.venv/Scripts/python.exe"
 blender = "C:/Program Files/Blender Foundation/Blender 4.2/blender.exe"  # only for unit sprites (hx art skin, touchup); 3D models use hx forma
 
-[comfy]  # a separate server on its own port; the Comfy Desktop app is not touched
-python = "D:/Users/chris/AppData/Local/Comfy-Desktop/ComfyUI-Installs/ComfyUI/ComfyUI/.venv/Scripts/python.exe"
-main = "D:/Users/chris/AppData/Local/Comfy-Desktop/ComfyUI-Installs/ComfyUI/ComfyUI/main.py"
-port = 8190
-
-[vision]  # the local model with its image reader, only while hx art runs (Qwen4 since sw-0rao; Bonsai before)
-exe = "D:/llm/llama.cpp/b13007/llama-server.exe"
-model = "F:/llm/models/qwen4-35b-a3b/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
-mmproj = "F:/llm/models/qwen4-35b-a3b/mmproj-Qwen4-35B-A3B-Q8_0.gguf"
-port = 8091
-# ComfyUI is stopped before this starts, so it has the whole card: experts of 28 layers on the CPU, as providers.toml.
-args = ["-c", "16384", "-ngl", "99", "--n-cpu-moe", "28", "-fa", "on", "--jinja", "-np", "1", "--image-max-tokens", "1024"]
+# The GPU servers hx art runs (ComfyUI on 8190, Qwen4 with its image reader on 8091) are profiles comfy and vision in
+# config/llm.toml (sw-vh75.7), with their launch commands and VRAM needs; `hx llm profiles` lists them.
 
 [concept]  # defaults for hx art concept; every one has a flag
 wireframe = "human"

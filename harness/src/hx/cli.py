@@ -14,7 +14,7 @@ import sys
 
 from hx import __version__
 
-VERBS = ["status", "doctor", "ingest", "report", "bench", "providers", "secrets", "gateway", "bonsai", "delegate", "mcp", "worker", "tag", "mine", "reflect", "task", "godot", "ab", "experiment", "context", "otel", "sim", "factory", "swarm", "autopilot", "human", "find", "scan", "slice", "wt-status", "workshop", "visual", "art", "forma", "ui", "arena", "graph"]
+VERBS = ["status", "doctor", "ingest", "report", "bench", "providers", "secrets", "gateway", "llm", "bonsai", "delegate", "mcp", "worker", "tag", "mine", "reflect", "task", "godot", "ab", "experiment", "context", "otel", "sim", "factory", "swarm", "autopilot", "human", "find", "scan", "slice", "wt-status", "workshop", "visual", "art", "forma", "ui", "arena", "graph"]
 
 
 def build_parser() -> argparse.ArgumentParser:

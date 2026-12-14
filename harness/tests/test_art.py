@@ -4,8 +4,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import art_gpu
 
-from hx import localmodel, worker
+from hx import gpu
 from hx.cli import build_parser
 from hx.commands import art
 
@@ -16,12 +17,7 @@ def setup(tmp_path, monkeypatch):
     (tmp_path / "chars" / "rust" / "base.png").write_bytes(b"x")
     log = []
     monkeypatch.setattr(art, "config", lambda: {"root": str(tmp_path), "python": "py"})
-    monkeypatch.setattr(worker, "delegate_lock", lambda: tmp_path / "lock")
-    monkeypatch.setattr(art, "bonsai_busy", lambda: False)
-    monkeypatch.setattr(art, "free_mib", lambda: 12000)
-    monkeypatch.setattr(localmodel, "alive", lambda *a, **k: True)
-    monkeypatch.setattr(localmodel, "stop", lambda *a: log.append("stop"))
-    monkeypatch.setattr(localmodel, "start", lambda *a: (log.append("start"), (True, ""))[1])
+    art_gpu(monkeypatch, tmp_path, log)
 
     def fake(cmd):
         log.append(cmd)
@@ -40,7 +36,7 @@ def test_walk_stops_and_restores_bonsai(setup):
     assert r.exit_code == 0 and r.data["images"] == 3
     assert log[0] == "stop" and log[2] == "start"
     assert log[1][2:] == ["walk", "rust", "--tries", "2", "--rounds", "2"]
-    assert not (root / "lock").exists()
+    assert gpu.broker().leases() == []
 
 
 def test_bonsai_restored_when_the_engine_crashes(setup, monkeypatch):
@@ -51,30 +47,38 @@ def test_bonsai_restored_when_the_engine_crashes(setup, monkeypatch):
     monkeypatch.setattr(art, "engine", boom)
     with pytest.raises(RuntimeError):
         verb("walk", "rust")
-    assert log == ["stop", "start"] and not (root / "lock").exists()
+    assert log == ["stop", "start"] and gpu.broker().leases() == []
 
 
 def test_bonsai_left_off_if_it_was_off(setup, monkeypatch):
     _, log = setup
-    monkeypatch.setattr(localmodel, "alive", lambda *a, **k: False)
+    gpu.broker().backend.up["text"] = False
     assert verb("walk", "rust").exit_code == 0
     assert "stop" not in log and "start" not in log
 
 
 def test_refuses_when_busy_or_locked(setup, monkeypatch):
+    from conftest import fake_profiles
     root, log = setup
-    (root / "lock").write_text("other")
-    assert verb("walk", "rust").exit_code == 1 and (root / "lock").exists()
-    (root / "lock").unlink()
-    monkeypatch.setattr(art, "bonsai_busy", lambda: True)
-    assert verb("walk", "rust").exit_code == 1
+    b = gpu.broker()
+    b.backend.up["text"] = False  # another art run holds the card (it stopped Qwen4)
+    other = gpu.Broker(backend=b.backend, profiles=fake_profiles(), log=lambda m: None, pid=2000)
+    held = other.acquire("comfy", "hx art concept", exclusive=True, mode="reserve")
+    r = verb("walk", "rust")
+    assert r.exit_code == 1 and "hx art concept" in r.checks[0].detail, "says who holds the GPU"
+    other.release(held)
+    b.backend.up["text"] = b.backend.busy_["text"] = True  # Qwen4 back, answering a request
+    r = verb("walk", "rust")
+    assert r.exit_code == 1 and "answering a request" in r.checks[0].detail
     assert log == []
+    assert b.leases() == []
 
 
 def test_low_gpu_memory_refuses_and_restores(setup, monkeypatch):
     _, log = setup
-    monkeypatch.setattr(art, "free_mib", lambda: 4000)
-    assert verb("walk", "rust").exit_code == 1
+    gpu.broker().backend.extra = 1500  # another program holds 1.5 GB: comfy doesn't fit even with Qwen4 stopped
+    r = verb("walk", "rust")
+    assert r.exit_code == 1 and "not enough free VRAM" in r.checks[0].detail
     assert log == ["stop", "start"]
 
 
