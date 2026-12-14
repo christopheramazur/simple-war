@@ -124,6 +124,24 @@ def _reflect(payload: dict) -> str:
     return out.get("skipped") or f"filed {[p['issue'] for p in out['proposals'] if p.get('issue')]}"
 
 
+@handler("evaluate")
+def _evaluate(payload: dict) -> str:
+    """Scheduled experiment ratings (sw-vh75.4): the configured rater over sessions since the last run."""
+    from hx import evaluate, ledger
+    if payload.get("source") == "periodic" and not evaluate.due():
+        return "not due"
+    cfg = evaluate.settings()
+    since = evaluate.scheduled_window()
+    con = ledger.read_only()
+    try:
+        rows = evaluate.run(con, cfg["rating_model"], since, None, int(cfg["rating_limit"]),
+                            fallback=cfg["rating_fallback"] or None)
+    finally:
+        con.close()
+    evaluate.mark_run()
+    return f"{sum(1 for x in rows if x['status'] == 'rated')} rated, {sum(1 for x in rows if x['status'] == 'failed')} failed"
+
+
 @handler("tag_session")
 def _tag_session(payload: dict) -> str:
     """Tag a finished session (DESIGN.md §3); session_end ran ingest first, so the raw copy exists.
@@ -162,6 +180,12 @@ def periodic(con=None, now: float | None = None, force: bool = False) -> list[in
         return []
     marker.write_text(str(now))
     ids = [enqueue("mine", {"source": "periodic"}), enqueue("reflect", {"source": "periodic"})]
+    try:
+        from hx import evaluate
+        if evaluate.due(now):
+            ids.append(enqueue("evaluate", {"source": "periodic"}))
+    except Exception:  # a broken experiments config must not stop the other follow-ups
+        pass
     for sid in idle_untagged(con, now)[:TAG_PER_TICK]:
         ids.append(enqueue("tag_session", {"session_id": sid, "source": "periodic"}))
     return ids

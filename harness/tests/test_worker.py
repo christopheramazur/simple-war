@@ -133,7 +133,7 @@ def test_periodic_tags_idle_sessions_only_and_is_throttled(tmp_path):
     q = worker.connect()
     jobs = [(r["kind"], json.loads(r["payload"]).get("session_id")) for r in
             q.execute("SELECT kind, payload FROM job WHERE id IN (%s) ORDER BY id" % ",".join(map(str, ids)))]
-    assert jobs == [("mine", None), ("reflect", None), ("tag_session", "old"), ("tag_session", "older")]
+    assert jobs == [("mine", None), ("reflect", None), ("evaluate", None), ("tag_session", "old"), ("tag_session", "older")]
     assert worker.periodic(con, now + 60) == [], "throttled for PERIODIC_S"
     # A session already queued (or failed for good) is not picked again.
     assert worker.idle_untagged(con, now) == []

@@ -220,6 +220,8 @@ def assign(session_id: str, client: str | None = None, env: dict[str, str] | Non
     if glob is None or exps is None:
         glob, exps = load()
     env = env_overrides() if env is None else env
+    kind = os.environ.get("HX_SESSION_KIND") or "work"  # "rater": a run of hx experiment evaluate
+    rates = os.environ.get("HX_RATES")
     p = state_path(session_id)
     with _Lock(p.with_suffix(".lock")):
         state = read_state(session_id)
@@ -232,10 +234,12 @@ def assign(session_id: str, client: str | None = None, env: dict[str, str] | Non
             cohorts[e.id] = cohort
             new.append({"ts": now_iso(), "session_id": session_id, "client": client, "experiment": e.id,
                         "cohort": cohort, "reason": reason, "roll": roll, "total_weight": e.total,
-                        "weights": {c.id: c.weight for c in e.cohorts}, "design": e.sha()})
+                        "weights": {c.id: c.weight for c in e.cohorts}, "design": e.sha(), "kind": kind,
+                        **({"rates": rates} if rates else {})})
         if new or not state:
             state = {"session_id": session_id, "client": state.get("client") or client,
-                     "created": state.get("created") or now_iso(), "cohorts": cohorts}
+                     "kind": state.get("kind") or kind, "created": state.get("created") or now_iso(),
+                     "cohorts": cohorts}
             tmp = p.with_suffix(".tmp")
             tmp.write_text(json.dumps(state, indent=1), encoding="utf-8")
             os.replace(tmp, p)

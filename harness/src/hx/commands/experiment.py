@@ -9,6 +9,13 @@
                                 [--default C] [--force C | --unforce] [--clear]
                                               change an experiment or every experiment (experiments.overrides.toml)
   hx experiment report [<id>] [--since 30d]   cohorts compared on session metrics, tags and ratings
+  hx experiment evaluate [--since 7d | --from D [--to D]] [--model M] [--limit N] [--session S] [--force] [--dry-run]
+                                              a model rates finished sessions, blind to cohorts (hx/evaluate.py):
+                                              M = text (local, default) | provider/alias | claude:<model>[:<effort>]
+  hx experiment schedule [off|daily|weekly|<N>d] [--model M] [--limit N]
+                                              how often the worker runs evaluate on its own (no argument: show)
+  hx experiment rate <good|ok|bad> [note ...] [--session S]
+                                              your own rating (default: the most recent session)
 
 HX_EXP="rtk=off" forces cohorts for one session ("*=default" serves every default). Forced, paused and
 not-enrolled sessions are logged but only rolled sessions are compared.
@@ -24,7 +31,7 @@ from datetime import datetime, timedelta
 from hx import experiment as ex
 from hx.output import FAIL, OK, WARN, Check, Result
 
-HELP = "Weighted cohort experiments: list | show | assign | set | report"
+HELP = "Weighted cohort experiments: list | show | assign | set | report | evaluate | schedule | rate"
 
 
 def add_args(p) -> None:
@@ -49,10 +56,29 @@ def add_args(p) -> None:
     r = sub.add_parser("report", help="compare cohorts")
     r.add_argument("id", nargs="?")
     r.add_argument("--since", default="30d", help="30d | 7d | 24h | all | YYYY-MM-DD")
+    v = sub.add_parser("evaluate", help="a model rates finished sessions (blind to cohorts)")
+    v.add_argument("--since", default=None, help="7d | 24h | all | YYYY-MM-DD (default: 7d)")
+    v.add_argument("--from", dest="from_", default=None, help="YYYY-MM-DD, start of a date range")
+    v.add_argument("--to", default=None, help="YYYY-MM-DD, end of the range (exclusive)")
+    v.add_argument("--model", default=None, help="text (local) | provider/alias | claude:<model>[:<effort>]")
+    v.add_argument("--limit", type=int, default=None)
+    v.add_argument("--session", help="rate this session only")
+    v.add_argument("--force", action="store_true", help="rate again sessions this rater already rated")
+    v.add_argument("--dry-run", action="store_true", help="list what would be rated; call no model")
+    sc = sub.add_parser("schedule", help="how often the worker runs evaluate")
+    sc.add_argument("every", nargs="?", help="off | daily | weekly | <N>d")
+    sc.add_argument("--model")
+    sc.add_argument("--limit", type=int)
+    sc.add_argument("--fallback", help="rater to use when the local model can't get the GPU (e.g. gemini/flash); 'none' clears")
+    rt = sub.add_parser("rate", help="your own rating of a session")
+    rt.add_argument("rating", choices=["good", "ok", "bad"])
+    rt.add_argument("note", nargs="*")
+    rt.add_argument("--session")
 
 
 def run(args) -> Result:
-    return {"list": _list, "show": _show, "assign": _assign, "set": _set, "report": _report}[args.action](args)
+    return {"list": _list, "show": _show, "assign": _assign, "set": _set, "report": _report,
+            "evaluate": _evaluate, "schedule": _schedule, "rate": _rate}[args.action](args)
 
 
 # ---------------------------------------------------------------- list / show
@@ -205,7 +231,8 @@ def _since(s: str) -> datetime | None:
 def members(con, e: ex.Experiment, since: datetime | None) -> list[tuple[str, str, str]]:
     """(session_id, cohort, design) of rolled sessions, plus the legacy log this experiment continues."""
     rows = con.execute("""SELECT session_id, cohort, design FROM exp_assignment
-                          WHERE experiment = ? AND reason = 'rolled' AND (? IS NULL OR ts >= ?)""",
+                          WHERE experiment = ? AND reason = 'rolled' AND coalesce(kind, 'work') <> 'rater'
+                            AND (? IS NULL OR ts >= ?)""",
                        [e.id, since, since]).fetchall()
     seen = {s for s, _, _ in rows}
     if e.legacy and e.legacy.get("event"):
@@ -322,4 +349,87 @@ def _report(args) -> Result:
         con.close()
     r.data["since"] = args.since
     r.data["columns"] = "* = default cohort; rated = human/model; good_h/m = good share by humans/models"
+    return r
+
+
+# ---------------------------------------------------------------- evaluate / schedule / rate
+
+def _evaluate(args) -> Result:
+    from hx import evaluate, ledger
+    r = Result("experiment evaluate")
+    cfg = evaluate.settings()
+    rater = args.model or cfg["rating_model"]
+    limit = args.limit or int(cfg["rating_limit"])
+    if args.from_:
+        since, until = datetime.fromisoformat(args.from_), datetime.fromisoformat(args.to) if args.to else None
+    else:
+        since, until = _since(args.since or "7d"), None
+    con = ledger.read_only()
+    try:
+        rows = evaluate.run(con, rater, since, until, limit, force=args.force, session=args.session,
+                            dry_run=args.dry_run, log=lambda m: print(m, file=sys.stderr),
+                            fallback=None if args.model else (cfg["rating_fallback"] or None))
+    finally:
+        con.close()
+    r.data.update({"rater": rater, "window": f"{since or 'all'} .. {until or 'now'}"})
+    r.tables["sessions"] = [{"session": x["session_id"][:14], "kind": x["kind"], "status": x["status"],
+                             "rating": x.get("rating", ""), "conf": x.get("confidence", ""),
+                             "reason": str(x.get("reason", x.get("digest_chars", "")))[:90]} for x in rows]
+    failed = sum(1 for x in rows if x["status"] == "failed")
+    rated = sum(1 for x in rows if x["status"] == "rated")
+    r.checks.append(Check("evaluate", WARN if failed else OK,
+                          f"{rated} rated, {failed} failed, {len(rows) - rated - failed} other"
+                          + ("" if rows else " (nothing finished and unrated in the window)")
+                          + ("; run hx ingest to load the ratings into the ledger" if rated else "")))
+    return r
+
+
+def _schedule(args) -> Result:
+    from hx import evaluate
+    r = Result("experiment schedule")
+    changes = {}
+    if args.every:
+        e = args.every.lower()
+        days = {"off": 0, "daily": 1, "weekly": 7}.get(e)
+        if days is None:
+            if not (e.endswith("d") and e[:-1].replace(".", "", 1).isdigit()):
+                r.checks.append(Check("schedule", FAIL, "use off, daily, weekly or <N>d"))
+                return r
+            days = float(e[:-1])
+        changes["rating_every_days"] = days
+    if args.model:
+        changes["rating_model"] = args.model
+    if args.limit:
+        changes["rating_limit"] = args.limit
+    if args.fallback:
+        changes["rating_fallback"] = "" if args.fallback == "none" else args.fallback
+    if changes:
+        ex.set_override("global", changes)
+    cfg = evaluate.settings()
+    last = evaluate.last_run()
+    every = float(cfg["rating_every_days"] or 0)
+    r.data.update({"every_days": every or "off", "model": cfg["rating_model"], "limit": cfg["rating_limit"],
+                   "fallback": cfg["rating_fallback"] or "none",
+                   "last_run": datetime.fromtimestamp(last).isoformat(timespec="minutes") if last else "never",
+                   "next": ("off" if not every else "at the next worker tick" if evaluate.due() else
+                            datetime.fromtimestamp(last + every * 86400).isoformat(timespec="minutes"))})
+    if changes:
+        r.checks.append(Check("saved", OK, f"{ex.OVERRIDES.name} [global] (commit it to share)"))
+    return r
+
+
+def _rate(args) -> Result:
+    r = Result("experiment rate")
+    sid = args.session
+    if not sid:
+        f = ex.raw_dir() / "assignments.jsonl"
+        rows = [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()] if f.exists() else []
+        rows = [x for x in rows if x.get("kind", "work") != "rater"]
+        if not rows:
+            r.checks.append(Check("session", FAIL, "no session has cohorts yet; pass --session"))
+            return r
+        sid = rows[-1]["session_id"]
+    ex.log_rating(sid, args.rating, via="cli", rater="owner", reason=" ".join(args.note))
+    r.data.update({"session": sid, "rating": args.rating})
+    r.checks.append(Check("rated", OK, "logged; hx ingest loads it into the ledger"))
     return r

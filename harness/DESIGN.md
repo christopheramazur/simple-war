@@ -169,6 +169,9 @@ Tagged after each session by Bonsai, with confidence. *Built (sw-lbm.17):*
   - The same limit had cut `bd prime`'s 10,634-character hook output to a preview in every session. It is now the command unit `beads-prime` inside those parts (and an experiment of its own); the separate `bd prime` hook is gone.
   - `bd setup` may rewrite the beads blocks in AGENTS.md directly; move such a change into `task-tracking.md` and rebuild (a test fails while AGENTS.md is stale).
 
+- *Ratings (sw-vh75.4, owner 2026-12-14):* sessions are rated on a schedule (weekly by default, `hx experiment schedule`) and on demand over a date range with a chosen rater (`hx experiment evaluate --since 7d --model claude:opus-5.5:medium`). Raters see the tagger's digest only, so they are blind to cohorts. Claude raters run as sessions of kind `rater`, kept out of comparisons and rated by later runs. Human ratings (`hx experiment rate`) are kept apart from model ratings, so the model raters can be checked against them.
+  - First local run (2026-12-14): the broker refused Qwen4 with 9,840 MiB free against 10,297 needed (desktop apps held 2.4 GB). Scheduled runs retry over a two-period window; `--fallback` names a second rater, unset by default because a cloud rater would see the owner's prompts.
+
 ## 7. Local model and delegation
 - **Bonsai 2 27B** (PQ2_0 ternary, llama.cpp PrismML CUDA build, `:8080`) on an RTX 3060 12 GB.
 - **Agent loop (Q23):** OpenCode drives Bonsai's tool use (`--jinja` tool calls). llama-server `--agent` is off for benchmark and delegate runs; fine for web-UI chat.

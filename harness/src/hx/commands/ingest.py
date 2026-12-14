@@ -141,7 +141,7 @@ def _import_experiments(con) -> tuple[int, int]:
         assigned.setdefault((x["session_id"], x["experiment"]), {
             "session_id": x["session_id"], "experiment": x["experiment"], "cohort": x["cohort"],
             "reason": x.get("reason"), "client": x.get("client"), "ts": ts(x.get("ts")), "roll": x.get("roll"),
-            "total_weight": x.get("total_weight"), "design": x.get("design")})
+            "total_weight": x.get("total_weight"), "design": x.get("design"), "kind": x.get("kind") or "work"})
     ratings = [{"rating_id": hashlib.sha256(json.dumps(x, sort_keys=True).encode()).hexdigest()[:16],
                 "session_id": x["session_id"], "ts": ts(x.get("ts")), "rating": x["rating"], "via": x.get("via"),
                 "rater": x.get("rater"), "model": x.get("model"), "confidence": x.get("confidence"),

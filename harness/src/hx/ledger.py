@@ -71,9 +71,11 @@ CREATE TABLE IF NOT EXISTS quota_snapshot (
 -- reason: rolled (compared in reports) / forced / env / paused / concluded / not-enrolled / legacy.
 CREATE TABLE IF NOT EXISTS exp_assignment (
     session_id TEXT, experiment TEXT, cohort TEXT, reason TEXT, client TEXT, ts TIMESTAMP,
-    roll DOUBLE, total_weight DOUBLE, design TEXT,
+    roll DOUBLE, total_weight DOUBLE, design TEXT, kind TEXT,
     PRIMARY KEY (session_id, experiment)
 );
+-- kind: "work", or "rater" for a session run by hx experiment evaluate (sw-vh75.4); added after the table
+ALTER TABLE exp_assignment ADD COLUMN IF NOT EXISTS kind TEXT;
 
 -- Quality ratings of sessions, by people (via prompt/cli) or models (via evaluate).
 CREATE TABLE IF NOT EXISTS exp_rating (
