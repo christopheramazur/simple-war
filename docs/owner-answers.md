@@ -106,3 +106,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Own sprites for the ten new-element arena creatures** (decision, P3)
 
 > the harness and art flows should have been regenerated recently with more allowance for lower gpu. try again now.
+
+## 2026-12-14 17:24 AEST · sw-l1su.75 · release
+**Paint sprites for the 28 competitive-lineup arena creatures** (decision, P3)
+
+> the harness and art flows should have been regenerated recently with more allowance for lower gpu. try again now.
