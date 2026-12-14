@@ -1,33 +1,9 @@
 import json
 
 import pytest
+from conftest import harness_server
 
 from hx import worker
-
-
-class FakeLM:
-    def __init__(self, free=12000, up=False):
-        self.free, self.up, self.starts, self.stops = free, up, 0, 0
-
-    def alive(self, pid):
-        return self.up
-
-    def vram_used_mib(self):
-        return 12288 - self.free
-
-    def vram_total_mib(self):
-        return 12288
-
-    def can_start(self, pid):
-        return None if self.free >= 11000 else f"{self.free} MiB free"
-
-    def start(self, pid):
-        self.up, self.starts = True, self.starts + 1
-        return True, "ok"
-
-    def stop(self, pid):
-        self.up, self.stops = False, self.stops + 1
-        return "stopped"
 
 
 class Clock:
@@ -47,12 +23,12 @@ def tmp_data(tmp_path, monkeypatch):
     return ran
 
 
-def test_priority_then_fifo_and_retry_then_fail(tmp_data):
+def test_priority_then_fifo_and_retry_then_fail(tmp_data, fake_gpu):
     a = worker.enqueue("cheap", {"n": 1})
     worker.enqueue("cheap", {"n": 2}, priority=5)
     worker.enqueue("boom")
     con = worker.connect()
-    life = worker.Lifecycle(lm=FakeLM())
+    life = worker.Lifecycle(broker=fake_gpu[0])
     while worker.tick(con, life, log=lambda m: None):
         pass
     assert [p["n"] for _, p in tmp_data] == [2, 1] and a == 1
@@ -60,44 +36,57 @@ def test_priority_then_fifo_and_retry_then_fail(tmp_data):
     assert (row["status"], row["attempts"]) == ("failed", worker.MAX_ATTEMPTS) and "ZeroDivision" in row["result"]
 
 
-def test_unknown_kind_fails_once():
+def test_unknown_kind_fails_once(fake_gpu):
     worker.enqueue("nope")
     con = worker.connect()
-    worker.tick(con, worker.Lifecycle(lm=FakeLM()), log=lambda m: None)
+    worker.tick(con, worker.Lifecycle(broker=fake_gpu[0]), log=lambda m: None)
     assert worker.counts(con) == {"failed": 1}
 
 
-def test_local_job_waits_for_vram_then_starts(tmp_data):
-    lm = FakeLM(free=8000)
+def test_local_job_waits_for_vram_then_starts(tmp_data, fake_gpu):
+    b, be = fake_gpu
+    be.extra = 4000  # something else holds the card
     worker.enqueue("gpu")
     con = worker.connect()
-    life = worker.Lifecycle(lm=lm)
-    assert not worker.tick(con, life, log=lambda m: None) and lm.starts == 0
-    lm.free = 11500
-    assert worker.tick(con, life, log=lambda m: None) and lm.starts == 1 and tmp_data == [("gpu", {})]
+    msgs = []
+    life = worker.Lifecycle(broker=b)
+    assert not worker.tick(con, life, log=msgs.append) and be.log == []
+    assert "not enough free VRAM" in msgs[0]
+    be.extra = 0
+    assert worker.tick(con, life, log=lambda m: None) and be.log == ["start"] and tmp_data == [("gpu", {})]
+    assert b.leases() == [], "the lease ends with the job"
 
 
-def test_idle_stop_only_if_we_started_it():
-    clock, lm = Clock(), FakeLM()
-    life = worker.Lifecycle(lm=lm, clock=clock, mtime=lambda p: 1000.0)  # marker written at start
-    life.ensure()
+def test_idle_stop_only_if_the_harness_started_it_on_demand(fake_gpu):
+    b, be = fake_gpu
+    clock = Clock()
+    b.clock = clock
+    life = worker.Lifecycle(broker=b)
+    assert life.ensure() is None and be.log == ["start"]
+    life.done()
     clock.t += worker.IDLE_STOP_S - 1
-    assert not life.maybe_stop(busy=False)
+    assert not life.maybe_stop()
     clock.t += 2
-    assert life.maybe_stop(busy=False) and lm.stops == 1
-    lm2 = FakeLM(up=True)  # already running when the worker came up: never stopped by us
-    life2 = worker.Lifecycle(lm=lm2, clock=clock)
+    assert life.maybe_stop() and be.log == ["start", "stop"]
+    harness_server(b, idle_stop=False, last_used=1.0)  # hx llm start: kept up
     clock.t += 10_000
-    assert not life2.maybe_stop(busy=False) and lm2.stops == 0
+    assert not life.maybe_stop() and be.up["text"]
 
 
-def test_delegate_lock_holds_local_jobs(tmp_data):
+def test_another_process_lease_holds_local_jobs(tmp_data, fake_gpu):
+    from conftest import fake_profiles
+
+    from hx import gpu
+    b, be = fake_gpu
     worker.enqueue("gpu")
-    worker.delegate_lock().write_text("x")
+    other = gpu.Broker(backend=be, profiles=fake_profiles(), log=lambda m: None, pid=2000)
+    held = other.acquire("text", "hx delegate")
     con = worker.connect()
-    assert not worker.tick(con, worker.Lifecycle(lm=FakeLM()), log=lambda m: None)
-    worker.delegate_lock().unlink()
-    assert worker.tick(con, worker.Lifecycle(lm=FakeLM()), log=lambda m: None)
+    msgs = []
+    assert not worker.tick(con, worker.Lifecycle(broker=b), log=msgs.append)
+    assert "hx delegate" in msgs[0], "the log says who holds it"
+    other.release(held)
+    assert worker.tick(con, worker.Lifecycle(broker=b), log=lambda m: None)
 
 
 def test_recover_running_jobs():
@@ -113,16 +102,16 @@ def test_pending_job_per_session_is_deduped():
     assert worker.enqueue("cheap", {"session_id": "s2"}) != a
 
 
-def test_model_started_by_delegate_is_idled_from_marker_time():
-    clock, lm = Clock(), FakeLM(up=True)
-    marked = {}
-    life = worker.Lifecycle(lm=lm, clock=clock, mtime=lambda p: marked["t"])
+def test_model_started_by_delegate_is_idled_from_its_last_use(fake_gpu):
+    b, be = fake_gpu
+    clock = Clock()
+    b.clock = clock
+    life = worker.Lifecycle(broker=b)
     clock.t += 5000  # worker has been up a long time before anything is started
-    (worker.state_dir() / f"{life.pid}.started").write_text("delegate")
-    marked["t"] = clock.t
-    assert not life.maybe_stop(busy=False) and lm.stops == 0  # just started: not idle yet
+    harness_server(b, idle_stop=True, last_used=clock.t)  # hx delegate started it just now
+    assert not life.maybe_stop() and be.log == []
     clock.t += worker.IDLE_STOP_S + 1
-    assert life.maybe_stop(busy=False) and lm.stops == 1
+    assert life.maybe_stop() and be.log == ["stop"]
 
 
 def _ledger_with(tmp_path, last_call: dict):
@@ -155,11 +144,12 @@ def test_tag_job_skips_a_session_that_wrote_no_transcript(tmp_path):
     assert out.startswith("skipped")
 
 
-def test_worker_exits_when_idle_and_stops_what_it_started(monkeypatch):
+def test_worker_exits_when_idle_and_stops_what_it_started(monkeypatch, fake_gpu):
     from hx.gateway import process
-    lm, clock = FakeLM(), Clock()
-    life = worker.Lifecycle(lm=lm, clock=clock)
-    assert life.ensure() is None and lm.up  # the worker started the model
+    b, be = fake_gpu
+    clock = Clock()
+    life = worker.Lifecycle(broker=b)
+    assert life.ensure() is None and be.up["text"]  # the worker started the model
     stopped = []
     monkeypatch.setattr(process, "STARTED_HERE", True)
     monkeypatch.setattr(process, "stop", lambda: stopped.append(1) or "stopped")
@@ -168,14 +158,15 @@ def test_worker_exits_when_idle_and_stops_what_it_started(monkeypatch):
         clock.t += s
     worker.loop(log=lambda m: None, idle_exit_s=60, clock=clock, sleep=sleep, life=life)
     assert clock.t - 1000.0 >= 60, "it waited out the idle time, then returned"
-    assert not lm.up and lm.stops == 1 and stopped == [1]
-    assert not (worker.state_dir() / "bonsai.started").exists()
+    assert not be.up["text"] and be.log == ["start", "stop"] and stopped == [1]
+    assert b.record(b.profiles["text"]) is None and b.leases() == []
 
 
-def test_worker_leaves_a_model_it_did_not_start(monkeypatch):
+def test_worker_leaves_a_model_it_did_not_start(monkeypatch, fake_gpu):
     from hx.gateway import process
-    lm = FakeLM(up=True)
+    b, be = fake_gpu
+    be.up["text"] = True  # running, no record: outside the harness
     monkeypatch.setattr(process, "STARTED_HERE", False)
     monkeypatch.setattr(process, "stop", lambda: pytest.fail("gateway was not ours"))
-    worker.loop(once=True, log=lambda m: None, life=worker.Lifecycle(lm=lm, clock=Clock()))
-    assert lm.up and lm.stops == 0
+    worker.loop(once=True, log=lambda m: None, life=worker.Lifecycle(broker=b))
+    assert be.up["text"] and be.log == []

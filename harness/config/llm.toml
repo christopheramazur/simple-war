@@ -1,0 +1,59 @@
+# Local GPU profiles (DESIGN.md §7, sw-vh75.7). One RTX 3060 12 GB: the lease broker (src/hx/gpu.py) decides
+# who holds it; `hx llm profiles` lists these, `hx llm status` and `hx llm lease` show who holds the card and why.
+#
+# kind = "server": a long-running HTTP server the broker can start, health-check and stop.
+# kind = "job": a GPU run with no server of its own (Blender); only ever leased exclusively.
+# provider = "<id>": launch settings come from [provider.<id>.server] in providers.toml (hx llm probe tunes its ctx
+#   there); "@local_model" follows `local_model` in providers.toml. Otherwise `cmd` is the launch command, with
+#   {key} filled from this profile's keys and {art_root} from art.toml `root`.
+# vram_mib: VRAM it needs, used until a start has measured its real footprint (data/<provider>/footprint.json for
+#   provider profiles, data/gpu/footprint/<profile>.json for the rest; a 512 MiB margin is added to measurements).
+# shared = true: many leases may use it at once (each call is short). Otherwise a lease holds the whole card.
+# api = "openai": OpenAI-compatible chat at {url}/v1 (hx.llm.call talks to it); busy = /slots shows a request running.
+# launched_by = "engine": the art engines (harness/art/*.py, ComfyUI's Python, no hx package) start and stop it
+#   themselves under the exclusive lease `hx art` takes; the broker can still start it for hx.llm.call.
+
+default_text = "text"
+
+[profile.text]  # the local model the worker, hx delegate, tagging and hx llm use (Qwen4 since sw-0rao)
+kind = "server"
+provider = "@local_model"
+api = "openai"
+shared = true
+vram_mib = 11000
+
+[profile.vision]  # Qwen4 with its image reader (mmproj): hx art's damage checks and raters
+kind = "server"
+api = "openai"
+launched_by = "engine"
+exe = "D:/llm/llama.cpp/b13007/llama-server.exe"
+model = "F:/llm/models/qwen4-35b-a3b/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
+mmproj = "F:/llm/models/qwen4-35b-a3b/mmproj-Qwen4-35B-A3B-Q8_0.gguf"
+model_name = "Qwen4-35B-A3B-Q4_K_M"
+host = "127.0.0.1"
+port = 8091
+health = "/health"
+log = "{art_root}/vision.log"
+# ComfyUI is stopped before this starts, so it has the whole card: experts of 28 layers on the CPU, as providers.toml.
+args = ["-c", "16384", "-ngl", "99", "--n-cpu-moe", "28", "-fa", "on", "--jinja", "-np", "1", "--image-max-tokens", "1024"]
+cmd = ["{exe}", "-m", "{model}", "--mmproj", "{mmproj}", "--host", "{host}", "--port", "{port}", "{args}"]
+vram_mib = 11000
+
+[profile.comfy]  # a separate ComfyUI server on its own port (Flux 2 Klein); the Comfy Desktop app is not touched
+kind = "server"
+launched_by = "engine"
+python = "D:/Users/chris/AppData/Local/Comfy-Desktop/ComfyUI-Installs/ComfyUI/ComfyUI/.venv/Scripts/python.exe"
+main = "D:/Users/chris/AppData/Local/Comfy-Desktop/ComfyUI-Installs/ComfyUI/ComfyUI/main.py"
+host = "127.0.0.1"
+port = 8190
+health = "/system_stats"
+log = "{art_root}/comfy.log"
+cmd = ["{python}", "{main}", "--base-directory", "{art_root}/comfy", "--port", "{port}", "--listen", "{host}",
+       "--disable-auto-launch", "--disable-api-nodes", "--reserve-vram", "1"]
+vram_mib = 10500
+
+[profile.blender-job]  # hx art skin/touchup/layers Blender renders (EEVEE, 1024 px); no server, a shared lease for the step
+kind = "job"
+# Not measured yet (a guess): it fits beside Qwen4 (about 1.4 GB free with it up). A larger figure makes every Blender
+# step stop and restore the text model.
+vram_mib = 1024

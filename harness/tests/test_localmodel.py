@@ -1,7 +1,7 @@
 import pytest
 
 from hx import localmodel, providers
-from hx.commands.bonsai import _size
+from hx.commands.llm import _size
 from hx.localmodel import ProbeResult as R
 
 CFG = """
@@ -92,21 +92,30 @@ def test_required_free_uses_measured_footprint(cfg, tmp_path, monkeypatch):
     assert "need 9912" in localmodel.can_start("bonsai")
 
 
-def test_bonsai_verb_takes_another_local_provider(cfg, monkeypatch):
-    """hx bonsai --provider ID drives any local provider (sw-ajgw: Qwen4 beside Bonsai)."""
+def test_bonsai_verb_takes_another_local_provider(cfg, monkeypatch, tmp_path):
+    """hx bonsai --provider ID (now hx llm) drives any local provider (sw-ajgw: Qwen4 beside Bonsai), through the broker."""
     import argparse
 
+    from hx import gpu
     from hx.commands import bonsai
 
+    class NoGPU(gpu.Backend):
+        def healthy(self, p):
+            return False
+
+        def vram(self):
+            return 0, 12288
+
+    monkeypatch.setenv("HX_DATA_DIR", str(tmp_path / "data"))
     p = argparse.ArgumentParser()
     bonsai.add_args(p)
     started = []
     monkeypatch.setattr(localmodel, "start", lambda pid, ctx=None: (started.append(pid), (True, "ok"))[1])
-    monkeypatch.setattr(localmodel, "url", lambda pid="bonsai": f"http://{pid}")
-    r = bonsai.run(p.parse_args(["start", "--provider", "other"]))
-    assert started == ["other"] and r.data["url"] == "http://other/v1"
-    bonsai.run(p.parse_args(["start"]))
-    assert started[-1] == "bonsai", "without --provider: local_model (unset here, so Bonsai)"
+    b = gpu.Broker(backend=NoGPU(), log=lambda m: None)
+    r = bonsai.run(p.parse_args(["start", "--provider", "other"]), b)
+    assert started == ["other"] and r.data["url"] == "http://127.0.0.1:8080/v1"
+    bonsai.run(p.parse_args(["start"]), b)
+    assert started[-1] == "bonsai", "without --provider: the text profile = local_model (unset here, so Bonsai)"
 
 
 def test_local_model_setting_picks_the_default(cfg):

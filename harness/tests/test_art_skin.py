@@ -6,8 +6,8 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from conftest import art_gpu
 
-from hx import localmodel, worker
 from hx.cli import build_parser
 from hx.commands import art
 
@@ -16,12 +16,7 @@ from hx.commands import art
 def setup(tmp_path, monkeypatch):
     log = []
     monkeypatch.setattr(art, "config", lambda: {"root": str(tmp_path), "python": "py"})
-    monkeypatch.setattr(worker, "delegate_lock", lambda: tmp_path / "lock")
-    monkeypatch.setattr(art, "bonsai_busy", lambda: False)
-    monkeypatch.setattr(art, "free_mib", lambda: 12000)
-    monkeypatch.setattr(localmodel, "alive", lambda *a, **k: True)
-    monkeypatch.setattr(localmodel, "stop", lambda *a: log.append("stop"))
-    monkeypatch.setattr(localmodel, "start", lambda *a: (log.append("start"), (True, ""))[1])
+    art_gpu(monkeypatch, tmp_path, log)
 
     def fake(cmd):
         log.append(cmd[2])

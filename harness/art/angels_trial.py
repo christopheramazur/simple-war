@@ -2,7 +2,7 @@
 
 Run on ComfyUI's Python with the normal local model server stopped:  angels_trial.py [OUT_DIR] [--count 4]
 
-1. The local model (Qwen4, with its image reader, from art.toml [vision]) invents the angels.
+1. The local model (Qwen4, with its image reader, from config/llm.toml [profile.vision]) invents the angels.
 2. For each, it writes a Blender script defining build(); angels_blender.py runs it and renders three views.
    A Blender error goes back to the model, which sends the whole script again (at most REPAIRS times).
 3. It looks at its own render twice: blind ("what is this?"), then against the description (match, wonder).

@@ -60,7 +60,7 @@ def find_cli(p: Provider) -> str | None:
 
 
 def local_model(path: Path | None = None) -> str:
-    """The local provider the worker, delegate, hx bonsai and hx art use (top-level `local_model`)."""
+    """The local provider the worker, delegate, hx llm (text profile) and hx art use (top-level `local_model`)."""
     return tomllib.loads((path or PROVIDERS_FILE).read_text(encoding="utf-8")).get("local_model", "bonsai")
 
 
