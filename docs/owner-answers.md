@@ -96,3 +96,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Make unknown billing visible instead of showing $0 in spend** (blocked, P3)
 
 > Owner-authorised agent (2026-12-04, standing authorisation to unblock needs-human beads): applied the 2026-12-02 values at top level of harness/config/providers.toml: bonsai=none, openrouter=card, mistral=card (unconfirmed, conservative; provider disabled). No budget changed. claude-pro/opencode-zen/antigravity stay unknown (outside this bead).
+
+## 2026-12-14 17:23 AEST · sw-l1su.63 · release
+**Owner: should Morale obedience (balk, wilful, beyond) reach the main game?** (decision, P2)
+
+> behaviour driven, if a squad has low morale but no behaviours attached to it, they will continue to function just with whatever penalties are the results of their low SIMPL pressure. We will introduce more behaviours and SIMPL integration into the game to flesh this out later.
