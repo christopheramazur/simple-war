@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Claude Code PreToolUse hook (Bash tool): per-session A/B of rtk output compression (DESIGN.md §6).
-# Arm from a hash of the session id: 1 = rewrite through `rtk hook claude`, 0 = leave the command alone.
+# Arm = the session's rtk cohort (hx experiment; hash fallback): 1 = rewrite through `rtk hook claude`, 0 = leave the command alone.
 # HX_RTK=on|off forces an arm. Each session's arm is logged once to data/raw/rtk/arms.jsonl; ingest
 # loads it and `hx ab rtk` compares the arms. Plain bash: this runs before every Bash call.
 input=$(cat)
@@ -19,11 +19,30 @@ if [ "${#input}" -gt "$max" ]; then  # the JSON is never shorter than its comman
 fi
 sid=$(printf '%s' "$input" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
 [ -z "$sid" ] && exit 0
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Harness data lives in the main checkout, also when this hook runs from a worktree (hx.paths.data_dir).
+data="${HX_DATA_DIR:-$here/data}"
 case "${HX_RTK:-}" in
   on) arm=1 ;; off) arm=0 ;;
-  *) arm=$(( $(printf '%s' "$sid" | cksum | cut -d' ' -f1) % 2 )) ;;
+  *)
+    # The arm is this session's cohort of the rtk experiment (sw-vh75.1, config/experiments.toml), picked
+    # once by `hx experiment assign` (SessionStart hook; here on the first Bash call when no hook ran).
+    state="$data/experiment/sessions/$sid.json"
+    if [ ! -f "$state" ] && [ -z "${HX_DATA_DIR:-}" ]; then
+      common=$(git -C "$here" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+      [ -n "$common" ] && [ -d "${common%/.git}/harness/data" ] && data="${common%/.git}/harness/data" && state="$data/experiment/sessions/$sid.json"
+    fi
+    if [ ! -f "$state" ]; then
+      client=$(printf '%s' "$input" | sed -n 's/.*"client"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+      HX_DATA_DIR="$data" bash "$here/bin/hx" experiment assign --session "$sid" --client "${client:-claude-code}" --quiet >/dev/null 2>&1
+    fi
+    cohort=$(grep -o '"rtk": *"[a-z]*"' "$state" 2>/dev/null | sed 's/.*"\([a-z]*\)"$/\1/')
+    case "$cohort" in
+      on) arm=1 ;; off) arm=0 ;;
+      *) arm=$(( $(printf '%s' "$sid" | cksum | cut -d' ' -f1) % 2 )) ;;  # experiments unavailable: old hash
+    esac ;;
 esac
-raw="${HX_DATA_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/data}/raw/rtk"
+raw="$data/raw/rtk"
 if [ ! -e "$raw/sessions/$sid" ]; then
   mkdir -p "$raw/sessions" && : > "$raw/sessions/$sid"
   printf '{"ts":"%s","session_id":"%s","rtk":%s,"forced":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$sid" "$arm" \

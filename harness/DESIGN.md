@@ -162,6 +162,8 @@ Tagged after each session by Bonsai, with confidence. *Built (sw-lbm.17):*
   - OpenCode (sw-lbm.24): `.opencode/plugins/hx.js` registers `api.tool.hook("execute.before")`. OpenCode runs the tool with the hook's returned input, which is undocumented in 2.2 and was read from the binary. For `shell` calls it pipes the command through the same `rtk-hook`, so both clients share one arm hash and one arms log.
   - Verified: an OpenCode run forced on raised rtk's command count by one, and the output was rtk's compact `git status`. The stored transcript still shows the model's original command.
 
+- *Cohort experiments (sw-vh75.1, owner 2026-12-14):* rtk's arm is now its cohort in the general framework (`hx experiment`, `config/experiments.toml`): assigned once per session by `hx experiment assign` (SessionStart hook; the rtk hook assigns on the first Bash call for clients without one), stored in `data/experiment/sessions/<id>.json`, logged to `data/raw/experiment/`. The old hash is only a fallback. The hook still writes `arms.jsonl`, so `hx ab rtk` and the legacy history carry on. Next: every context unit (rule, skill index) becomes such an experiment (sw-vh75.2).
+
 ## 7. Local model and delegation
 - **Bonsai 2 27B** (PQ2_0 ternary, llama.cpp PrismML CUDA build, `:8080`) on an RTX 3060 12 GB.
 - **Agent loop (Q23):** OpenCode drives Bonsai's tool use (`--jinja` tool calls). llama-server `--agent` is off for benchmark and delegate runs; fine for web-UI chat.

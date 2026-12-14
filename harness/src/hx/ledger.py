@@ -67,6 +67,21 @@ CREATE TABLE IF NOT EXISTS quota_snapshot (
     PRIMARY KEY (provider, window_name, ts)
 );
 
+-- Cohort experiments (sw-vh75.1): one row per session and experiment, from data/raw/experiment/.
+-- reason: rolled (compared in reports) / forced / env / paused / concluded / not-enrolled / legacy.
+CREATE TABLE IF NOT EXISTS exp_assignment (
+    session_id TEXT, experiment TEXT, cohort TEXT, reason TEXT, client TEXT, ts TIMESTAMP,
+    roll DOUBLE, total_weight DOUBLE, design TEXT,
+    PRIMARY KEY (session_id, experiment)
+);
+
+-- Quality ratings of sessions, by people (via prompt/cli) or models (via evaluate).
+CREATE TABLE IF NOT EXISTS exp_rating (
+    rating_id TEXT PRIMARY KEY,
+    session_id TEXT, ts TIMESTAMP, rating TEXT, via TEXT, rater TEXT, model TEXT,
+    confidence DOUBLE, reason TEXT, rater_session TEXT
+);
+
 CREATE TABLE IF NOT EXISTS import_state (
     raw_path TEXT PRIMARY KEY, size BIGINT, mtime_ns BIGINT, imported_at TIMESTAMP
 );
@@ -90,7 +105,7 @@ LEFT JOIN (
 """
 
 TABLES = ["session", "call", "tool_use", "tool_result", "event", "session_task", "quota_snapshot",
-          "import_state", "meta"]
+          "exp_assignment", "exp_rating", "import_state", "meta"]
 
 
 def path() -> Path:

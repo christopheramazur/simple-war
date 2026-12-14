@@ -23,6 +23,16 @@
             "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" otel start >/dev/null 2>&1"
           }
         ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "async": true,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" experiment assign --hook --client claude-code >/dev/null 2>&1"
+          }
+        ]
       }
     ],
     "Stop": [
