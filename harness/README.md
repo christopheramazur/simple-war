@@ -13,6 +13,20 @@ Design and the reasons behind it: [DESIGN.md](DESIGN.md). Work items: `bd list -
 The first run creates `harness/.venv` via uv. Every verb takes `--json` (machine-readable) and `-v` (show passing checks too). Exit code is 1 if any check FAILs.
 
 ## Verbs
+By area (the same groups `hx --help` shows; `GROUPS` in `src/hx/cli.py`):
+
+| Area | Verbs |
+|---|---|
+| orient & read | `status`, `doctor`, `task`, `find`, `scan`, `slice`, `wt-status`, `graph` |
+| game | `godot`, `sim`, `factory`, `arena`, `workshop`, `visual`, `ui` |
+| content | `art`, `forma` |
+| agent context & experiments | `context`, `experiment`, `ab`, `settings` |
+| local models & providers | `llm`, `delegate`, `bench`, `providers`, `secrets`, `gateway`, `mcp`, `bonsai` |
+| telemetry | `ingest`, `report`, `otel`, `tag`, `mine`, `reflect`, `worker` |
+| automation | `autopilot`, `human` |
+
+In detail:
+
 | Verb | Does |
 |---|---|
 | `status` | Branch, dirty files, last commit, Godot version, autoloads, main-scene sanity, ready/in-progress tasks. `--no-tasks` skips bd. |
@@ -99,7 +113,7 @@ tools/arena_moves/gen_arena_moves.py  Creature Arena move library generator: wri
 
 ## Adding a verb
 1. Create `src/hx/commands/<verb>.py` with `HELP`, optional `add_args(parser)`, and `run(args) -> Result`.
-2. Add it to `VERBS` in `cli.py`.
+2. Add it to its area in `GROUPS` in `cli.py`.
 3. Add a test in `tests/`.
 
 Keep the default output short: agents pay for every line. Hide passing checks unless `-v` is given.

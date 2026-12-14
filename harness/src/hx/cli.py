@@ -14,13 +14,30 @@ import sys
 
 from hx import __version__
 
-VERBS = ["status", "doctor", "ingest", "report", "bench", "providers", "secrets", "gateway", "llm", "bonsai", "delegate", "mcp", "worker", "tag", "mine", "reflect", "task", "godot", "ab", "experiment", "context", "settings", "otel", "sim", "factory", "autopilot", "human", "find", "scan", "slice", "wt-status", "workshop", "visual", "art", "forma", "ui", "arena", "graph"]
+# Verbs by area (sw-vh75.10): `hx --help` lists them in these groups. Add a verb to its group.
+GROUPS = {
+    "orient & read": ["status", "doctor", "task", "find", "scan", "slice", "wt-status", "graph"],
+    "game": ["godot", "sim", "factory", "arena", "workshop", "visual", "ui"],
+    "content": ["art", "forma"],
+    "agent context & experiments": ["context", "experiment", "ab", "settings"],
+    "local models & providers": ["llm", "delegate", "bench", "providers", "secrets", "gateway", "mcp", "bonsai"],
+    "telemetry": ["ingest", "report", "otel", "tag", "mine", "reflect", "worker"],
+    "automation": ["autopilot", "human"],
+}
+VERBS = [v for vs in GROUPS.values() for v in vs]
+
+
+def grouped_help() -> str:
+    width = max(len(g) for g in GROUPS)
+    return "verbs by area:\n" + "\n".join(f"  {g:<{width}}  {' '.join(vs)}" for g, vs in GROUPS.items()) + \
+        "\n\nhx <verb> --help for a verb's options; every verb takes --json and -v."
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="hx", description="Simple War agent harness")
+    p = argparse.ArgumentParser(prog="hx", description="Simple War agent harness", epilog=grouped_help(),
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--version", action="version", version=f"hx {__version__}")
-    sub = p.add_subparsers(dest="verb", required=True, metavar="<verb>")
+    sub = p.add_subparsers(dest="verb", required=True, metavar="<verb>", help=argparse.SUPPRESS)
     for name in VERBS:
         mod = importlib.import_module(f"hx.commands.{name.replace('-', '_')}")
         sp = sub.add_parser(name, help=mod.HELP, description=mod.HELP)
