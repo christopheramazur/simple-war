@@ -32,3 +32,12 @@ cohorts = [
   { id = "on", weight = 50 },
   { id = "off", weight = 50 },
 ]
+
+# Context units (sw-vh75.2): every unit in harness/context/units/ that is not fixed is the experiment
+# "ctx.<id>" with cohorts default (its text), alt (its .alt.md, when there is one) and blank (left out).
+# These weights apply to every unit; a unit's front matter `weights`, then `hx experiment set ctx.<id>`,
+# change one unit. Only the listed clients are randomised; the rest read the default build (AGENTS.md).
+[context]
+status = "running"
+clients = ["claude-code"]
+weights = { default = 50, alt = 50, blank = 5 }

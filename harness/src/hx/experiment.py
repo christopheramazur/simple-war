@@ -70,10 +70,15 @@ def _read(path: Path) -> dict:
 
 def load(config: Path | None = None, overrides: Path | None = None) -> tuple[dict, dict[str, Experiment]]:
     """Effective (global settings, experiments) after applying the overrides file."""
+    from hx import context  # context units are experiments too (sw-vh75.2)
+
     base, over = _read(config or CONFIG), _read(overrides or OVERRIDES)
     glob = {"status": "running", "min_sessions": 10, **base.get("global", {}), **over.get("global", {})}
+    designs = dict(base.get("experiment", {}))
+    for eid, d in context.experiment_designs(context.load_units(), base.get("context", {})).items():
+        designs.setdefault(eid, d)  # an explicit [experiment."ctx.<id>"] in the file wins
     exps = {}
-    for eid, d in base.get("experiment", {}).items():
+    for eid, d in designs.items():
         o = over.get("experiment", {}).get(eid, {})
         weights = o.get("weights", {})
         cohorts = []

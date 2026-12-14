@@ -164,6 +164,11 @@ Tagged after each session by Bonsai, with confidence. *Built (sw-lbm.17):*
 
 - *Cohort experiments (sw-vh75.1, owner 2026-12-14):* rtk's arm is now its cohort in the general framework (`hx experiment`, `config/experiments.toml`): assigned once per session by `hx experiment assign` (SessionStart hook; the rtk hook assigns on the first Bash call for clients without one), stored in `data/experiment/sessions/<id>.json`, logged to `data/raw/experiment/`. The old hash is only a fallback. The hook still writes `arms.jsonl`, so `hx ab rtk` and the legacy history carry on. Next: every context unit (rule, skill index) becomes such an experiment (sw-vh75.2).
 
+- *Context units (sw-vh75.2, owner 2026-12-14):* AGENTS.md is split into units in `harness/context/units/`, each not-fixed unit its own cohort experiment (`ctx.<id>`: default / alt / blank, weights 50 / 50 / 5 by default, so each unit is left out of about 9% of sessions). Claude Code gets its session's build from SessionStart hooks (`hx context emit`); `AGENTS.md` is the generated default build for the clients that are not randomised. Fixed: the preamble, environment (OS, shell, binaries) and the approval list.
+  - Measured 2026-12-14: Claude Code persists a hook's `additionalContext` over 10,000 characters to a file and shows the model a 2 KB preview (9,900 arrived whole, 10,100 did not); the limit is per hook, and several hooks' outputs arrive in any order. So the build goes out in parts of at most 9,400 characters, cut between units.
+  - The same limit had cut `bd prime`'s 10,634-character hook output to a preview in every session. It is now the command unit `beads-prime` inside those parts (and an experiment of its own); the separate `bd prime` hook is gone.
+  - `bd setup` may rewrite the beads blocks in AGENTS.md directly; move such a change into `task-tracking.md` and rebuild (a test fails while AGENTS.md is stale).
+
 ## 7. Local model and delegation
 - **Bonsai 2 27B** (PQ2_0 ternary, llama.cpp PrismML CUDA build, `:8080`) on an RTX 3060 12 GB.
 - **Agent loop (Q23):** OpenCode drives Bonsai's tool use (`--jinja` tool calls). llama-server `--agent` is off for benchmark and delegate runs; fine for web-UI chat.

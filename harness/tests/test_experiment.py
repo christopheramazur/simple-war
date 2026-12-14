@@ -38,6 +38,8 @@ def cfg(tmp_path, monkeypatch):
     c.write_text(DESIGN, encoding="utf-8")
     monkeypatch.setattr(ex, "CONFIG", c)
     monkeypatch.setattr(ex, "OVERRIDES", o)
+    from hx import context
+    monkeypatch.setattr(context, "UNITS", tmp_path / "no-units")
     return c, o
 
 
