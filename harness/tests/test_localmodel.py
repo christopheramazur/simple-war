@@ -110,7 +110,7 @@ def test_bonsai_verb_takes_another_local_provider(cfg, monkeypatch, tmp_path):
     p = argparse.ArgumentParser()
     bonsai.add_args(p)
     started = []
-    monkeypatch.setattr(localmodel, "start", lambda pid, ctx=None: (started.append(pid), (True, "ok"))[1])
+    monkeypatch.setattr(localmodel, "start", lambda pid, ctx=None, overrides=None: (started.append(pid), (True, "ok"))[1])
     b = gpu.Broker(backend=NoGPU(), log=lambda m: None)
     r = bonsai.run(p.parse_args(["start", "--provider", "other"]), b)
     assert started == ["other"] and r.data["url"] == "http://127.0.0.1:8080/v1"

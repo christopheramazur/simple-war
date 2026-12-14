@@ -360,3 +360,35 @@ def test_delegate_holds_a_lease_for_a_local_call(fake_gpu, monkeypatch):
     _broker(be, pid=2000).acquire("comfy", "hx art walk", exclusive=True, mode="reserve")
     why = delegate._ready({"provider": "qwen4", "target": "qwen4/nothink"}, roster, True)
     assert why.startswith("skipped_local:") and "hx art walk" in why
+
+
+# ---------------------------------------------------------------- scaling down to fit (sw-rdsm)
+
+def test_a_short_card_starts_the_text_model_scaled_down(fake_gpu):
+    b, be = fake_gpu
+    b.profiles["text"].scale = {"flag": "--n-cpu-moe", "base": 28, "limit": 40, "mib_per_step": 425}
+    b.profiles["text"].provider = None  # take the base from scale.base, not providers.toml
+    be.extra = 12288 - 600 - 9200  # 9,200 MiB free; the full setting needs 10,000
+    le = b.acquire("text", "test")
+    assert be.log == ["start {'--n-cpu-moe': 30}"]  # 2 layers x 425 = 850 -> 9,150 fits
+    assert b.record(b.profiles["text"])["scaled"] == {"--n-cpu-moe": 30}
+    b.release(le)
+
+
+def test_scaling_refuses_when_even_the_limit_does_not_fit(fake_gpu):
+    from hx.gpu import Refused
+    b, be = fake_gpu
+    b.profiles["text"].scale = {"flag": "--n-cpu-moe", "base": 28, "limit": 30, "mib_per_step": 425}
+    b.profiles["text"].provider = None
+    be.extra = 12288 - 600 - 8000
+    with pytest.raises(Refused, match="even scaled down to --n-cpu-moe 30"):
+        b.acquire("text", "test")
+    assert be.log == []
+
+
+def test_no_scale_knob_still_refuses_as_before(fake_gpu):
+    from hx.gpu import Refused
+    b, be = fake_gpu
+    be.extra = 12288 - 600 - 9200
+    with pytest.raises(Refused, match="not enough free VRAM"):
+        b.acquire("text", "test")

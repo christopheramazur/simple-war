@@ -64,11 +64,11 @@ class FakeGPU:
     def busy(self, p):
         return self.busy_.get(p.name, False)
 
-    def start(self, p, ctx=None):
+    def start(self, p, ctx=None, overrides=None):
         if p.name in self.fail_start:
             return False, "boom", None
         self.up[p.name] = True
-        self.log.append("start")
+        self.log.append("start" + (f" {overrides}" if overrides else ""))
         return True, "ok", 4242
 
     def stop(self, p, server_pid):
@@ -79,8 +79,12 @@ class FakeGPU:
     def vram(self):
         return self.base + self.extra + sum(self.use.get(n, 0) for n, u in self.up.items() if u), self.total
 
-    def need_mib(self, p):
-        return self.need.get(p.name, 1000), "test"
+    def need_mib(self, p, overrides=None):
+        need = self.need.get(p.name, 1000)
+        if overrides:  # like the real estimate: mib_per_step less per layer moved off the GPU
+            from hx.gpu import scale_base
+            need -= abs(int(next(iter(overrides.values()))) - scale_base(p)) * int(p.scale.get("mib_per_step", 400))
+        return need, "test"
 
     def gpu_apps(self):
         return []

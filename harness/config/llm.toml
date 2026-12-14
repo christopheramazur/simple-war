@@ -9,6 +9,8 @@
 # vram_mib: VRAM it needs, used until a start has measured its real footprint (data/<provider>/footprint.json for
 #   provider profiles, data/gpu/footprint/<profile>.json for the rest; a 512 MiB margin is added to measurements).
 # shared = true: many leases may use it at once (each call is short). Otherwise a lease holds the whole card.
+# scale = { flag, limit, mib_per_step [, direction = "down"] }: when VRAM is short, start with the flag moved toward
+#   limit one step at a time until it fits (--n-cpu-moe up: more MoE experts on the CPU; -ngl down for dense models).
 # api = "openai": OpenAI-compatible chat at {url}/v1 (hx.llm.call talks to it); busy = /slots shows a request running.
 # launched_by = "engine": the art engines (harness/art/*.py, ComfyUI's Python, no hx package) start and stop it
 #   themselves under the exclusive lease `hx art` takes; the broker can still start it for hx.llm.call.
@@ -21,6 +23,10 @@ provider = "@local_model"
 api = "openai"
 shared = true
 vram_mib = 11000
+# Short of VRAM, start anyway with more MoE expert layers on the CPU (sw-rdsm): slower, but it runs. Qwen4 35B-A3B
+# has 40 layers; 28 on the CPU is the normal setting (providers.toml). Measured 2026-11: 28 -> 10.2 GB, 24 -> 11.9 GB,
+# so about 425 MiB per layer; the broker measures each setting it uses and keeps that figure.
+scale = { flag = "--n-cpu-moe", limit = 40, mib_per_step = 425 }
 
 [profile.vision]  # Qwen4 with its image reader (mmproj): hx art's damage checks and raters
 kind = "server"
@@ -38,6 +44,7 @@ log = "{art_root}/vision.log"
 args = ["-c", "16384", "-ngl", "99", "--n-cpu-moe", "28", "-fa", "on", "--jinja", "-np", "1", "--image-max-tokens", "1024"]
 cmd = ["{exe}", "-m", "{model}", "--mmproj", "{mmproj}", "--host", "{host}", "--port", "{port}", "{args}"]
 vram_mib = 11000
+scale = { flag = "--n-cpu-moe", limit = 40, mib_per_step = 425 }
 
 [profile.comfy]  # a separate ComfyUI server on its own port (Flux 2 Klein); the Comfy Desktop app is not touched
 kind = "server"

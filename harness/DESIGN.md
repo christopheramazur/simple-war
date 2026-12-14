@@ -229,6 +229,8 @@ Tagged after each session by Bonsai, with confidence. *Built (sw-lbm.17):*
 
 - *Recipes (sw-vh75.9, owner 2026-12-14):* `hx do` runs end-to-end toolchains from `config/recipes.toml`: `sprite` (concept, then Qwen4's vision model picks the design, then pick; the owner chose to let Qwen4 pick), `sprite-update`, and `wireframe-body` (Qwen4 writes a body for `art/wireframes.py`, renders, scores and revises; its code passes an AST allowlist and runs with the drawing helpers and a few builtins only). There was no local-LLM Blender workflow for wireframes: they are drawn by code, and the part format is far easier for the model than Blender scripts (the angels trial lost fine detail). First live run (2026-12-14): the broker refused the vision profile, 9,898 MiB free against its unmeasured 11,000 estimate.
 
+- *Scaling down to fit (sw-rdsm, owner 2026-12-14):* a profile in `config/llm.toml` may carry `scale = { flag, limit, mib_per_step }`. When free VRAM is short of the full setting, the broker starts it with the flag moved one step at a time toward `limit` until it fits (Qwen4: `--n-cpu-moe` 28 to 40, about 425 MiB per expert layer moved to the CPU, from the 2026-11 measurements 28 = 10.2 GB and 24 = 11.9 GB). It says so, records the setting with the server (`hx llm status`) and measures that setting's footprint on its own, so the full-speed figure stays as it was. A scaled server is slower; it stays scaled until it is stopped (the worker stops idle ones).
+
 ## 8. Benchmark ladder (Q9/Q15/Q25/Q34)
 | Level | Class | Checker |
 |---|---|---|

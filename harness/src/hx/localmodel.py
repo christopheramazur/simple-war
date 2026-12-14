@@ -51,24 +51,41 @@ def alive(pid: str | None = None, timeout: float = 2) -> bool:
         return False
 
 
-def command(pid: str | None = None, ctx: int | None = None) -> list[str]:
+def fp_key(ctx, overrides: dict | None = None) -> str:
+    """Footprint key: the context size, plus any launch overrides (a scaled-down start, sw-rdsm)."""
+    return str(ctx) + ("|" + ",".join(f"{k}={v}" for k, v in sorted(overrides.items())) if overrides else "")
+
+
+def with_overrides(cmd: list[str], overrides: dict | None) -> list[str]:
+    """Set each flag's value (replacing it where present, else appending), e.g. {"--n-cpu-moe": 34}."""
+    out = list(cmd)
+    for flag, v in (overrides or {}).items():
+        if flag in out and out.index(flag) + 1 < len(out):
+            out[out.index(flag) + 1] = str(v)
+        else:
+            out += [flag, str(v)]
+    return out
+
+
+def command(pid: str | None = None, ctx: int | None = None, overrides: dict | None = None) -> list[str]:
     pid = pid or default()
     _, s = _server(pid)
     root = Path(s.get("root", "."))
     cmd = [str(root / s["exe"]), "-m", str(root / s["model"]), "--host", s.get("host", "127.0.0.1"),
            "--port", str(s.get("port", 8080)), "-c", str(ctx or s.get("ctx", 8192)), *s.get("args", [])]
     from hx import settings  # cache/context knobs from config/settings.toml [llama.<pid>] (sw-vh75.6)
-    cmd = settings.llama_args(pid, cmd)
+    cmd = with_overrides(settings.llama_args(pid, cmd), overrides)
     if "--agent" in cmd:
         raise ValueError("--agent must stay off for harness use (DESIGN.md Q23)")
     return cmd
 
 
-def start(pid: str | None = None, ctx: int | None = None, wait: float = 300) -> tuple[bool, str]:
+def start(pid: str | None = None, ctx: int | None = None, wait: float = 300,
+          overrides: dict | None = None) -> tuple[bool, str]:
     pid = pid or default()
     if alive(pid):
         return True, "already running"
-    cmd = command(pid, ctx)
+    cmd = command(pid, ctx, overrides)
     ctx = ctx or _server(pid)[1].get("ctx")
     d = state_dir(pid)
     log = d / "server.log"
@@ -80,8 +97,8 @@ def start(pid: str | None = None, ctx: int | None = None, wait: float = 300) -> 
         if alive(pid):
             after = vram_used_mib()
             if before is not None and after is not None and after > before:
-                _save_footprint(pid, ctx, after - before)
-            return True, f"pid {proc.pid}, ctx {ctx}"
+                _save_footprint(pid, fp_key(ctx, overrides), after - before)
+            return True, f"pid {proc.pid}, ctx {ctx}" + (f", {overrides}" if overrides else "")
         if proc.poll() is not None:
             return False, f"exited with {proc.returncode}: {_tail_error(log)}"
         time.sleep(1)
@@ -99,13 +116,14 @@ def _save_footprint(pid: str, ctx, mib: int) -> None:
     f.write_text(json.dumps(d))
 
 
-def measured_mib(pid: str | None = None, ctx: int | None = None) -> int | None:
-    """The VRAM footprint measured at this ctx (default: the configured one) on an earlier start, if any."""
+def measured_mib(pid: str | None = None, ctx: int | None = None, overrides: dict | None = None) -> int | None:
+    """The VRAM footprint measured at this ctx (default: the configured one), with these launch overrides,
+    on an earlier start, if any."""
     pid = pid or default()
     ctx = ctx or _server(pid)[1].get("ctx")
     f = state_dir(pid) / "footprint.json"
     try:
-        return json.loads(f.read_text()).get(str(ctx)) if f.exists() else None
+        return json.loads(f.read_text()).get(fp_key(ctx, overrides)) if f.exists() else None
     except ValueError:
         return None
 

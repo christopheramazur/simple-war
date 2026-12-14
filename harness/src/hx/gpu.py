@@ -58,6 +58,7 @@ class Profile:
     log: str | None = None
     model: str | None = None          # the model name to send in chat requests
     raw: dict = field(default_factory=dict)
+    scale: dict = field(default_factory=dict)  # [profile.X.scale]: start with fewer layers on the GPU (sw-rdsm)
 
     @property
     def url(self) -> str | None:
@@ -107,7 +108,8 @@ def load(path: Path | None = None, providers_path: Path | None = None, art_path:
         p = Profile(name=name, kind=raw.get("kind", "server"), provider=pid, api=raw.get("api"), shared=raw.get("shared", False),
                     launched_by=raw.get("launched_by", "broker"), host=raw.get("host", "127.0.0.1"), port=raw.get("port"),
                     health=raw.get("health", "/health"), vram_mib=raw.get("vram_mib", 11000),
-                    log=(raw["log"].format(art_root=art_root) if raw.get("log") else None), raw=raw)
+                    log=(raw["log"].format(art_root=art_root) if raw.get("log") else None), raw=raw,
+                    scale=raw.get("scale", {}))
         if pid:
             _from_provider(p, roster.get(pid))
         else:
@@ -225,25 +227,27 @@ class Backend:
         except (urllib.error.URLError, OSError, ValueError, AttributeError):
             return False
 
-    def start(self, p: Profile, ctx: int | None = None) -> tuple[bool, str, int | None]:
+    def start(self, p: Profile, ctx: int | None = None, overrides: dict | None = None) -> tuple[bool, str, int | None]:
         if p.provider:
             from hx import localmodel
-            ok, msg = localmodel.start(p.provider, ctx)
+            ok, msg = localmodel.start(p.provider, ctx, overrides=overrides)
             pf = localmodel.state_dir(p.provider) / "server.pid"
             return ok, msg, int(pf.read_text().strip()) if ok and pf.exists() else None
         from hx import background
         if not p.cmd:
             return False, f"{p.name} has no launch command", None
+        from hx import localmodel
+        cmd = localmodel.with_overrides(p.cmd, overrides)
         log = Path(p.log) if p.log else state_dir() / f"{p.name}.log"
         before = self.vram()[0]
-        proc = background.spawn(p.cmd, Path(p.cmd[0]).parent if Path(p.cmd[0]).is_absolute() else Path.cwd(), None, log)
+        proc = background.spawn(cmd, Path(cmd[0]).parent if Path(cmd[0]).is_absolute() else Path.cwd(), None, log)
         deadline = time.time() + 600
         while time.time() < deadline:
             if self.healthy(p):
                 after = self.vram()[0]
                 if before is not None and after is not None and after > before:
-                    save_footprint(p.name, after - before)
-                return True, f"pid {proc.pid}", proc.pid
+                    save_footprint(variant_name(p.name, overrides), after - before)
+                return True, f"pid {proc.pid}" + (f", {overrides}" if overrides else ""), proc.pid
             if proc.poll() is not None:
                 return False, f"exited with {proc.returncode}; see {log}", None
             time.sleep(1)
@@ -268,8 +272,20 @@ class Backend:
         from hx import localmodel
         return localmodel.vram_used_mib(), localmodel.vram_total_mib()
 
-    def need_mib(self, p: Profile) -> tuple[int, str]:
-        """VRAM that must be free to run it, and where the figure comes from."""
+    def need_mib(self, p: Profile, overrides: dict | None = None) -> tuple[int, str]:
+        """VRAM that must be free to run it (with these scale overrides), and where the figure comes from."""
+        if overrides:
+            if p.provider:
+                from hx import localmodel
+                mib = localmodel.measured_mib(p.provider, None, overrides)
+            else:
+                mib = measured_mib(variant_name(p.name, overrides))
+            if mib:
+                return mib + MARGIN_MIB, "measured footprint at that setting + margin"
+            base, src = self.need_mib(p)
+            steps = abs(int(next(iter(overrides.values()))) - scale_base(p))
+            per = int(p.scale.get("mib_per_step", 400))
+            return max(base - steps * per, 0), f"{src}, less {per} MiB per layer moved (estimate)"
         if p.provider:
             from hx import localmodel
             mib = localmodel.measured_mib(p.provider)
@@ -321,6 +337,25 @@ def measured_mib(profile: str) -> int | None:
         return json.loads(f.read_text()).get("default")
     except (OSError, ValueError):
         return None
+
+
+def variant_name(profile: str, overrides: dict | None) -> str:
+    return profile + ("@" + ",".join(f"{k.lstrip('-')}{v}" for k, v in sorted(overrides.items())) if overrides else "")
+
+
+def scale_base(p: Profile) -> int:
+    """The scale flag's normal value: from the launch command (or providers.toml args), else scale.base."""
+    flag = p.scale.get("flag", "--n-cpu-moe")
+    args = list(p.cmd)
+    if p.provider:
+        try:
+            from hx import providers
+            args = list(providers.load()[p.provider].server.get("args", []))
+        except Exception:
+            args = []
+    if flag in args and args.index(flag) + 1 < len(args):
+        return int(args[args.index(flag) + 1])
+    return int(p.scale.get("base", 0))
 
 
 def save_footprint(profile: str, mib: int) -> None:
@@ -516,21 +551,44 @@ class Broker:
         self._drop_record(p)
         return {"profile": p.name, "idle_stop": rec.get("idle_stop", True), "started_by": rec.get("started_by")}
 
-    def _start(self, p: Profile, purpose: str, idle_stop: bool, ctx: int | None = None) -> None:
+    def fit(self, p: Profile, free: int) -> tuple[dict | None, int, str]:
+        """(overrides, need, source): the full setting if it fits, else the smallest scale-down that fits free
+        VRAM (more MoE expert layers on the CPU, or fewer layers on the GPU: slower, but it runs). Refused when
+        even the furthest setting does not fit."""
         need, src = self.backend.need_mib(p)
+        if free >= need or not p.scale:
+            if free < need:
+                raise Refused("vram", self._vram_text(p, free, need, src))
+            return None, need, src
+        flag, base = p.scale.get("flag", "--n-cpu-moe"), scale_base(p)
+        limit = int(p.scale.get("limit", base))
+        sign = -1 if p.scale.get("direction", "up") == "down" else 1
+        v = base
+        while (v - limit) * sign < 0:
+            v += sign
+            n, s = self.backend.need_mib(p, {flag: v})
+            if free >= n:
+                return {flag: v}, n, s
+        n, s = self.backend.need_mib(p, {flag: limit})
+        raise Refused("vram", self._vram_text(p, free, need, src) + f"; even scaled down to {flag} {limit} it needs {n} ({s})")
+
+    def _start(self, p: Profile, purpose: str, idle_stop: bool, ctx: int | None = None) -> None:
         used, total = self.backend.vram()
         if used is None or total is None:
             raise Refused("vram", "can't read VRAM (nvidia-smi)")
         free = total - used
-        if free < need:
-            raise Refused("vram", self._vram_text(p, free, need, src))
+        overrides, need, src = self.fit(p, free)
+        if overrides:
+            flag, v = next(iter(overrides.items()))
+            self.log(f"scaling {p.name} down to fit {free} MiB free: {flag} {v} instead of {scale_base(p)} "
+                     f"({abs(v - scale_base(p))} more layer(s) off the GPU; slower), needs {need} by {src}")
         self.log(f"starting {p.describe()} for {purpose} ({free} MiB free, needs {need} by {src})")
         t0 = self.clock()
-        ok, msg, spid = self.backend.start(p, ctx)
+        ok, msg, spid = self.backend.start(p, ctx, overrides)
         if not ok:
             raise Refused("failed", f"{p.name} failed to start: {msg}")
         self._write_record(p, {"server_pid": spid, "started_by": purpose, "by_pid": self.pid, "started_at": self.clock(),
-                               "idle_stop": idle_stop, "last_used": self.clock()})
+                               "idle_stop": idle_stop, "last_used": self.clock(), "scaled": overrides})
         self.log(f"  {p.name} is up ({msg}, {self.clock() - t0:.0f}s){'; the worker stops it after idling' if idle_stop else ''}")
 
     def _vram_text(self, p: Profile, free: int, need: int, src: str) -> str:
@@ -725,6 +783,7 @@ class Broker:
             rows.append({"profile": p.name, "kind": p.kind, "url": p.url or "", "running": up,
                          "busy": up and self.backend.busy(p), "started_by": (rec or {}).get("started_by") or ("outside the harness" if up else ""),
                          "idle_stop": bool((rec or {}).get("idle_stop")), "leases": [le.who() for le in leases if le.profile == p.name],
+                         "scaled": (rec or {}).get("scaled") if up else None,
                          "need_mib": need, "need_from": src})
         return {"vram_used_mib": used, "vram_total_mib": total, "profiles": rows,
                 "leases": [asdict(le) for le in leases], "gpu_apps": self.backend.gpu_apps()}
