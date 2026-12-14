@@ -26,6 +26,7 @@ def run(args) -> Result:
         gateway_rows = _import_gateway(con)
         _import_ab_arms(con)
         _import_experiments(con)
+        _import_catalog(con)
         otel_rows = _import_otel(con)
         mark_gateway_duplicates(con)
         unpriced = reprice(con)
@@ -113,6 +114,22 @@ def _import_ab_arms(con) -> int:
                          "ts": ts, "kind": f"ab_{exp}", "value": float(x[exp]),
                          "detail": "forced" if x.get("forced") else None})
     ledger.upsert(con, "event", rows)
+    return len(rows)
+
+
+def _import_catalog(con) -> int:
+    """harness/context/catalog.json -> ctx_unit (replaced whole: the file is the record)."""
+    from hx import catalog
+    cat = catalog.load_catalog()
+    rows = []
+    for e in cat.get("entries", []):
+        m = e.get("meta") or {}
+        rows.append({"id": e["id"], "kind": e["kind"], "path": e.get("path"), "sha": e.get("sha"),
+                     "chars": e.get("chars"), "experiment": e.get("experiment"), "fixed": bool(e.get("fixed")),
+                     "loads": e.get("loads"), "summary": m.get("summary"), "category": m.get("category"),
+                     "guardrail": m.get("guardrail"), "meta_stale": m.get("stale")})
+    con.execute("DELETE FROM ctx_unit")
+    ledger.upsert(con, "ctx_unit", rows)
     return len(rows)
 
 

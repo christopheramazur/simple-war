@@ -7,18 +7,26 @@
                                            hook: read the hook's JSON on stdin, assign the session's cohorts,
                                            print part I of its build as additionalContext (nothing if there
                                            is no part I). A failure falls back to the default build.
+  hx context sync [--hook]                 skill units from .agents/skills, AGENTS.md and catalog.json, all
+                                           regenerated (--hook: the pre-commit hook; stages what it changed)
+  hx context catalog [--check] [--kind K]  every context source: kind, size, experiment, how it loads, metadata
+  hx context draft [--limit N] [--model M] the local model drafts metadata for new or changed entries
+  hx context accept <id ...|all>           move drafts into catalog.json (commit it)
+  hx context hooks [--check]               add the pre-/post-commit calls to this checkout's git hooks (idempotent;
+                                           the hooks folder is per machine and bd may rewrite it, so rerun after bd)
 """
 
 from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 from hx import context as cx
 from hx import experiment as ex
 from hx.output import FAIL, OK, WARN, Check, Result
 
-HELP = "Context units: units | build [--check] | show [--session S] | emit --part I/N (hook)"
+HELP = "Context units: units | build | show | emit (hook) | sync | catalog | draft | accept"
 SKIP_SUBAGENTS = ("Explore", "Plan")  # built-in types that never loaded CLAUDE.md / AGENTS.md
 
 
@@ -34,10 +42,23 @@ def add_args(p) -> None:
     e.add_argument("--part", required=True, help="I/N, e.g. 1/4")
     e.add_argument("--event", default="SessionStart", choices=["SessionStart", "SubagentStart"])
     e.add_argument("--client", default="claude-code")
+    y = sub.add_parser("sync", help="regenerate skill units, AGENTS.md and catalog.json")
+    y.add_argument("--hook", action="store_true", help="pre-commit: only when context files are staged; stage results")
+    c = sub.add_parser("catalog", help="every context source")
+    c.add_argument("--check", action="store_true", help="exit 1 when catalog.json is stale")
+    c.add_argument("--kind", help="rule | skill-index | command | gd-skill | provider-file")
+    d = sub.add_parser("draft", help="the local model drafts metadata for new or changed entries")
+    d.add_argument("--limit", type=int, default=10)
+    d.add_argument("--model", default=None, help="hx.llm target (default: the local text profile)")
+    a = sub.add_parser("accept", help="move drafts into catalog.json")
+    a.add_argument("ids", nargs="+", help="entry ids, or all")
+    h = sub.add_parser("hooks", help="install the context git hooks in this checkout")
+    h.add_argument("--check", action="store_true", help="only report whether they are installed")
 
 
 def run(args) -> Result:
-    return {"units": _units, "build": _build, "show": _show, "emit": _emit}[args.action](args)
+    return {"units": _units, "build": _build, "show": _show, "emit": _emit, "sync": _sync, "catalog": _catalog,
+            "draft": _draft, "accept": _accept, "hooks": _hooks}[args.action](args)
 
 
 def _units(args) -> Result:
@@ -139,3 +160,153 @@ def _emit(args) -> Result:
 def _log_error(session_id, error: str) -> None:
     ex._append(ex.raw_dir() / "errors.jsonl", {"ts": ex.now_iso(), "session_id": session_id,
                                                 "where": "context emit", "error": error})
+
+
+# ---------------------------------------------------------------- catalog (sw-vh75.3)
+
+def _staged() -> list[str]:
+    import subprocess
+    out = subprocess.run(["git", "diff", "--cached", "--name-only"], cwd=cx.AGENTS.parent, capture_output=True, text=True)
+    return out.stdout.splitlines()
+
+
+def _sync(args) -> Result:
+    import subprocess
+    from hx import catalog
+    r = Result("context sync")
+    if args.hook:
+        r.exit_override = 0
+        if not any(f.startswith(catalog.WATCHED) for f in _staged()):
+            r.raw = ""
+            return r
+    changed = [str(p) for p in catalog.sync_skill_units()]
+    text = cx.default_build()
+    old = cx.AGENTS.read_text(encoding="utf-8") if cx.AGENTS.exists() else ""
+    if old.replace("\r\n", "\n") != text:
+        cx.AGENTS.write_text(text, encoding="utf-8", newline="\n")
+        changed.append(str(cx.AGENTS))
+    if catalog.write(catalog.build()):
+        changed.append(str(catalog.CATALOG))
+    if args.hook and changed:
+        subprocess.run(["git", "add", "-A", "--", *changed], cwd=cx.AGENTS.parent, check=False)
+        print(f"hx context sync: regenerated and staged {len(changed)} file(s)", file=sys.stderr)
+    r.data["changed"] = [catalog._rel(Path(p)) for p in changed] or "nothing"
+    return r
+
+
+def _catalog(args) -> Result:
+    from hx import catalog
+    r = Result("context catalog")
+    fresh = catalog.build()
+    if args.check:
+        ok = catalog.load_catalog().get("entries") == fresh["entries"]
+        r.checks.append(Check("catalog.json", OK if ok else FAIL, "current" if ok else "stale: run hx context sync"))
+        return r
+    rows = []
+    for e in fresh["entries"]:
+        if args.kind and e["kind"] != args.kind:
+            continue
+        meta = e.get("meta") or {}
+        d = catalog.read_draft(e["id"])
+        state = ("accepted" + (" (stale)" if meta.get("stale") else "")) if meta else \
+            ("draft" if d and d.get("for_sha") == e["sha"] else "-")
+        rows.append({"id": e["id"], "kind": e["kind"], "chars": e["chars"], "experiment": e.get("experiment") or "",
+                     "meta": state, "summary": (meta or d or {}).get("summary", "")[:60] if (meta or d) else ""})
+    r.tables["entries"] = rows
+    kinds = {}
+    for e in fresh["entries"]:
+        kinds[e["kind"]] = kinds.get(e["kind"], 0) + 1
+    r.data["kinds"] = kinds
+    r.data["need_drafts"] = len(catalog.needs_draft(fresh))
+    return r
+
+
+def _draft(args) -> Result:
+    from hx import catalog, llm
+    r = Result("context draft")
+    cat = catalog.build()
+    todo = catalog.needs_draft(cat)[:args.limit]
+    ids = [e["id"] for e in cat["entries"] if e["kind"] != "gd-skill"]
+
+    def call(prompt: str) -> str:
+        reply = llm.call(args.model, [{"role": "user", "content": prompt}], purpose="hx context draft",
+                         max_tokens=600, temperature=0.0)
+        if reply.error:
+            raise RuntimeError(reply.error)
+        return reply.text
+
+    rows = []
+    for e in todo:
+        try:
+            d = catalog.draft(e, ids, call)
+            rows.append({"id": e["id"], "status": "drafted", "category": d.get("category"),
+                         "guardrail": d.get("guardrail"), "summary": str(d.get("summary"))[:70]})
+        except Exception as ex_:  # keep going; the next run retries
+            rows.append({"id": e["id"], "status": "failed", "summary": repr(ex_)[:90]})
+            if "gpu:" in repr(ex_):
+                break  # the GPU is not available: no point trying the rest now
+    r.tables["drafts"] = rows
+    left = len(catalog.needs_draft(cat))
+    r.checks.append(Check("draft", OK if all(x["status"] == "drafted" for x in rows) else WARN,
+                          f"{sum(x['status'] == 'drafted' for x in rows)} drafted; {left} still need one; "
+                          "review with hx context catalog, then hx context accept"))
+    return r
+
+
+def _accept(args) -> Result:
+    from hx import catalog
+    r = Result("context accept")
+    done = catalog.accept(None if args.ids == ["all"] else args.ids)
+    r.data["accepted"] = done or "nothing (no current draft for those ids)"
+    r.checks.append(Check("catalog.json", OK, "updated; commit it"))
+    return r
+
+
+HOOK_LINES = {"pre-commit": 'bash "$(git rev-parse --show-toplevel)/harness/bin/context-pre-commit"  # hx context hooks',
+              "post-commit": 'bash "$(git rev-parse --show-toplevel)/harness/bin/context-post-commit"  # hx context hooks'}
+
+
+def hooks_dir() -> Path:
+    import subprocess
+    root = cx.AGENTS.parent
+    out = subprocess.run(["git", "rev-parse", "--git-path", "hooks"], cwd=root, capture_output=True, text=True).stdout.strip()
+    p = Path(out)
+    return p if p.is_absolute() else root / p
+
+
+def install_hooks(folder: Path, check: bool = False) -> dict[str, str]:
+    """Append our call to each hook (creating it if missing), leaving the rest (e.g. bd's block) untouched."""
+    out = {}
+    for name, line in HOOK_LINES.items():
+        f = folder / name
+        text = f.read_text(encoding="utf-8") if f.exists() else ""
+        if line in text:
+            out[name] = "installed"
+            continue
+        if check:
+            out[name] = "missing"
+            continue
+        if not text:
+            text = "#!/usr/bin/env sh\n"
+        # before a trailing `exit`, if the hook ends with one; else at the end
+        lines = text.rstrip("\n").split("\n")
+        at = len(lines) - 1 if lines and lines[-1].strip().startswith("exit") else len(lines)
+        lines.insert(at, line)
+        folder.mkdir(parents=True, exist_ok=True)
+        f.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        try:
+            f.chmod(0o755)
+        except OSError:
+            pass
+        out[name] = "added"
+    return out
+
+
+def _hooks(args) -> Result:
+    r = Result("context hooks")
+    folder = hooks_dir()
+    out = install_hooks(folder, check=args.check)
+    r.data["hooks_dir"] = str(folder)
+    for name, state in out.items():
+        r.checks.append(Check(name, FAIL if state == "missing" else OK, state))
+    return r

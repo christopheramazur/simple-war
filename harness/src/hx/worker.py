@@ -142,6 +142,29 @@ def _evaluate(payload: dict) -> str:
     return f"{sum(1 for x in rows if x['status'] == 'rated')} rated, {sum(1 for x in rows if x['status'] == 'failed')} failed"
 
 
+@handler("catalog_draft")
+def _catalog_draft(payload: dict) -> str:
+    """The local model drafts metadata for new or changed context-catalog entries (sw-vh75.3); queued by the
+    post-commit hook. A person accepts drafts with hx context accept."""
+    from hx import catalog, llm
+    cat = catalog.build()
+    todo = catalog.needs_draft(cat)[:int(payload.get("limit", 10))]
+    ids = [e["id"] for e in cat["entries"] if e["kind"] != "gd-skill"]
+
+    def call(prompt: str) -> str:
+        reply = llm.call(None, [{"role": "user", "content": prompt}], purpose="hx worker catalog_draft",
+                         max_tokens=600, temperature=0.0)
+        if reply.error:
+            raise RuntimeError(reply.error)
+        return reply.text
+
+    done = 0
+    for e in todo:
+        catalog.draft(e, ids, call)  # an error fails the job; the worker retries it
+        done += 1
+    return f"drafted {done}; {len(catalog.needs_draft(cat)) - done} left"
+
+
 @handler("tag_session")
 def _tag_session(payload: dict) -> str:
     """Tag a finished session (DESIGN.md §3); session_end ran ingest first, so the raw copy exists.
