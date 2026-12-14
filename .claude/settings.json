@@ -6,21 +6,42 @@
   "hooks": {
     "SessionStart": [
       {
-        "hooks": [
-          {
-            "command": "bd prime --hook-json",
-            "type": "command"
-          }
-        ],
-        "matcher": ""
-      },
-      {
         "matcher": "",
         "hooks": [
           {
             "type": "command",
             "async": true,
             "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" otel start >/dev/null 2>&1"
+          }
+        ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 90,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 1/5"
+          },
+          {
+            "type": "command",
+            "timeout": 90,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 2/5"
+          },
+          {
+            "type": "command",
+            "timeout": 90,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 3/5"
+          },
+          {
+            "type": "command",
+            "timeout": 90,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 4/5"
+          },
+          {
+            "type": "command",
+            "timeout": 90,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 5/5"
           }
         ]
       }
@@ -57,6 +78,33 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/rtk-hook\"",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 60,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --event SubagentStart --part 1/4"
+          },
+          {
+            "type": "command",
+            "timeout": 60,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --event SubagentStart --part 2/4"
+          },
+          {
+            "type": "command",
+            "timeout": 60,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --event SubagentStart --part 3/4"
+          },
+          {
+            "type": "command",
+            "timeout": 60,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --event SubagentStart --part 4/4"
           }
         ]
       }

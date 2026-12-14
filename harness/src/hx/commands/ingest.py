@@ -25,6 +25,7 @@ def run(args) -> Result:
         quota_rows = _import_quota(con)
         gateway_rows = _import_gateway(con)
         _import_ab_arms(con)
+        _import_experiments(con)
         otel_rows = _import_otel(con)
         mark_gateway_duplicates(con)
         unpriced = reprice(con)
@@ -113,6 +114,41 @@ def _import_ab_arms(con) -> int:
                          "detail": "forced" if x.get("forced") else None})
     ledger.upsert(con, "event", rows)
     return len(rows)
+
+
+def _import_experiments(con) -> tuple[int, int]:
+    """Cohort assignments and ratings (sw-vh75.1) from data/raw/experiment/ -> exp_assignment, exp_rating.
+    Small append-only files, re-read whole each time (upsert is idempotent). The first row per
+    (session, experiment) wins, as hx.experiment.assign never rolls twice."""
+    import hashlib
+    import json
+
+    from hx import experiment
+
+    def ts(x):
+        return datetime.fromisoformat(x.replace("Z", "+00:00")).replace(tzinfo=None) if x else None
+
+    def rows(name):
+        f = experiment.raw_dir() / name
+        for line in (f.read_text(encoding="utf-8").splitlines() if f.exists() else []):
+            try:
+                yield json.loads(line)
+            except json.JSONDecodeError:
+                continue
+
+    assigned = {}
+    for x in rows("assignments.jsonl"):
+        assigned.setdefault((x["session_id"], x["experiment"]), {
+            "session_id": x["session_id"], "experiment": x["experiment"], "cohort": x["cohort"],
+            "reason": x.get("reason"), "client": x.get("client"), "ts": ts(x.get("ts")), "roll": x.get("roll"),
+            "total_weight": x.get("total_weight"), "design": x.get("design")})
+    ratings = [{"rating_id": hashlib.sha256(json.dumps(x, sort_keys=True).encode()).hexdigest()[:16],
+                "session_id": x["session_id"], "ts": ts(x.get("ts")), "rating": x["rating"], "via": x.get("via"),
+                "rater": x.get("rater"), "model": x.get("model"), "confidence": x.get("confidence"),
+                "reason": x.get("reason"), "rater_session": x.get("rater_session")} for x in rows("ratings.jsonl")]
+    ledger.upsert(con, "exp_assignment", list(assigned.values()))
+    ledger.upsert(con, "exp_rating", ratings)
+    return len(assigned), len(ratings)
 
 
 def mark_gateway_duplicates(con) -> int:

@@ -1,0 +1,43 @@
+# Weighted cohort experiments (sw-vh75.1). Read by hx experiment and the session hooks.
+#
+# Every running experiment puts each session in one cohort. A cohort's chance is its weight over the
+# total weight of its experiment: cohorts at 50, 50 and 5 total 105, so the last one is picked 5/105
+# of the time. A session keeps its cohorts for life (resume, compaction, subagents).
+#
+# Layers, lowest first:
+#   1. this file: the designs (committed; edit by hand)
+#   2. experiments.overrides.toml: changes made with `hx experiment set` (committed, written by hx)
+#   3. HX_EXP for one session: HX_EXP="rtk=off,ctx.git=blank"; "*=default" serves every default
+#
+# status: running  roll a cohort per session
+#         paused   everyone gets `default`; sessions are logged as paused and left out of reports
+#         concluded  as paused, but records that `default` won
+# force = "<cohort>" serves that cohort to everyone, in any status (logged as forced).
+# metric: what `hx experiment report` compares besides the general session metrics.
+# clients: which clients take part (others get `default`, logged as not-enrolled).
+# legacy: an older log this experiment continues, so its report keeps the history.
+
+[global]
+status = "running"   # "paused" here pauses every experiment
+min_sessions = 10    # per cohort before a report compares cohorts
+
+[experiment.rtk]
+description = "rtk output compression of Bash commands (DESIGN.md §6)"
+varies = "tool:rtk"
+clients = ["claude-code", "opencode"]
+default = "on"
+metric = "bash_tokens"
+legacy = { event = "ab_rtk", cohorts = { "1" = "on", "0" = "off" } }
+cohorts = [
+  { id = "on", weight = 50 },
+  { id = "off", weight = 50 },
+]
+
+# Context units (sw-vh75.2): every unit in harness/context/units/ that is not fixed is the experiment
+# "ctx.<id>" with cohorts default (its text), alt (its .alt.md, when there is one) and blank (left out).
+# These weights apply to every unit; a unit's front matter `weights`, then `hx experiment set ctx.<id>`,
+# change one unit. Only the listed clients are randomised; the rest read the default build (AGENTS.md).
+[context]
+status = "running"
+clients = ["claude-code"]
+weights = { default = 50, alt = 50, blank = 5 }
