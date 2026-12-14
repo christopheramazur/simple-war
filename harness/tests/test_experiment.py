@@ -131,3 +131,16 @@ def test_rtk_hook_follows_the_stored_cohort(tmp_path):
     assert p.returncode == 0 and p.stdout == ""  # off cohort: untouched
     rows = [json.loads(x) for x in (data / "raw" / "rtk" / "arms.jsonl").read_text().splitlines()]
     assert rows[0]["rtk"] == 0 and rows[0]["forced"] is False
+
+
+@pytest.mark.skipif(not BASH, reason="needs Git Bash")
+def test_rate_hook_logs_and_blocks_only_rating_prompts(tmp_path):
+    hook = Path(__file__).resolve().parents[1] / "bin" / "rate-hook"
+    env = {**os.environ, "HX_DATA_DIR": str(tmp_path)}
+    run = lambda prompt: subprocess.run([BASH, str(hook)], input=json.dumps({"session_id": "s1", "prompt": prompt}),  # noqa: E731
+                                        capture_output=True, text=True, env=env)
+    assert run("please rate the units").stdout == ""
+    out = run("rate: bad  wrong file")
+    assert json.loads(out.stdout)["decision"] == "block"
+    row = json.loads((tmp_path / "raw" / "experiment" / "ratings.jsonl").read_text())
+    assert (row["rating"], row["via"], row["reason"]) == ("bad", "prompt", "wrong file")

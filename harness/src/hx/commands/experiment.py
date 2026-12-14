@@ -24,6 +24,7 @@ not-enrolled sessions are logged but only rolled sessions are compared.
 from __future__ import annotations
 
 import json
+import re
 import statistics
 import sys
 from datetime import datetime, timedelta
@@ -71,9 +72,11 @@ def add_args(p) -> None:
     sc.add_argument("--limit", type=int)
     sc.add_argument("--fallback", help="rater to use when the local model can't get the GPU (e.g. gemini/flash); 'none' clears")
     rt = sub.add_parser("rate", help="your own rating of a session")
-    rt.add_argument("rating", choices=["good", "ok", "bad"])
+    rt.add_argument("rating", nargs="?", choices=["good", "ok", "bad"])
     rt.add_argument("note", nargs="*")
     rt.add_argument("--session")
+    rt.add_argument("--hook", action="store_true",
+                    help="UserPromptSubmit hook: a 'rate: good|ok|bad [note]' prompt is logged and blocked")
 
 
 def run(args) -> Result:
@@ -418,8 +421,34 @@ def _schedule(args) -> Result:
     return r
 
 
-def _rate(args) -> Result:
+RATING_PROMPT = re.compile(r"^\s*rate:\s*(good|ok|bad)\b\s*(.*)$", re.I | re.S)
+
+
+def _rate_hook(args) -> Result:
     r = Result("experiment rate")
+    r.exit_override = 0
+    try:
+        hook = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
+    except ValueError:
+        hook = {}
+    m = RATING_PROMPT.match(hook.get("prompt") or "")
+    sid = hook.get("session_id")
+    if not m or not sid:
+        r.raw = ""
+        return r
+    ex.log_rating(sid, m.group(1).lower(), via="prompt", rater="owner", reason=m.group(2).strip())
+    msg = f"Logged your rating '{m.group(1).lower()}' for this session (hx experiment); it was not sent to the model."
+    r.raw = json.dumps({"decision": "block", "reason": msg})
+    return r
+
+
+def _rate(args) -> Result:
+    if args.hook:
+        return _rate_hook(args)
+    r = Result("experiment rate")
+    if not args.rating:
+        r.checks.append(Check("rating", FAIL, "give good, ok or bad"))
+        return r
     sid = args.session
     if not sid:
         f = ex.raw_dir() / "assignments.jsonl"
