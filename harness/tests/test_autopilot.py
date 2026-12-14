@@ -175,7 +175,7 @@ def bead(env, monkeypatch):
     calls, merges = [], []
     st = {"session": {"end": "exit", "rc": 0, "result": "done", "summary": "fixed", "turns": 9, "cost_usd": 1.0},
           "commits": "2", "merge_error": None}
-    monkeypatch.setattr(ap.swarm, "_bd", lambda *a: calls.append(a) or subprocess.CompletedProcess(a, 0, "bead text", ""))
+    monkeypatch.setattr(ap.repo, "_bd", lambda *a: calls.append(a) or subprocess.CompletedProcess(a, 0, "bead text", ""))
     monkeypatch.setattr(ap, "prepare_worktree", lambda b: (env, f"autopilot/{b}", False))
     monkeypatch.setattr(ap, "run_claude", lambda *a, **k: dict(st["session"]))
     monkeypatch.setattr(ap, "save_wip", lambda *a: False)
@@ -186,7 +186,7 @@ def bead(env, monkeypatch):
             raise ValueError(st["merge_error"])
         merges.append(branch)
         return ["godot check", "godot test"], ""
-    monkeypatch.setattr(ap.swarm, "merge_branch", merge)
+    monkeypatch.setattr(ap.repo, "merge_branch", merge)
     return {"calls": calls, "merges": merges, "st": st}
 
 
@@ -262,7 +262,7 @@ def test_a_limit_cut_does_not_use_up_an_attempt(bead):
 
 
 def test_claim_failure_skips(bead, monkeypatch):
-    monkeypatch.setattr(ap.swarm, "_bd", lambda *a: subprocess.CompletedProcess(a, 1, "", "already claimed"))
+    monkeypatch.setattr(ap.repo, "_bd", lambda *a: subprocess.CompletedProcess(a, 1, "", "already claimed"))
     assert ap.run_bead(C, {"id": "sw-x"})["outcome"] == "claim_failed"
 
 
@@ -273,19 +273,17 @@ def b(id, labels=None, parent=None, priority=2):
             "description": "", "created_at": "2026-11-01"}
 
 
-def test_pick_skips_exclusions_tried_beads_and_swarm_paths(env, monkeypatch):
+def test_pick_skips_exclusions_and_tried_beads(env, monkeypatch):
     ready = [b("sw-fail", ["autopilot-failed"], priority=0), b("sw-int", parent="sw-p2q", priority=0),
-             b("sw-tried", priority=0), {**b("sw-swarm", priority=0), "description": "edit src/ui/card.gd"}, b("sw-ok")]
-    monkeypatch.setattr(ap.swarm, "_bd_json", lambda *a: ready)
-    monkeypatch.setattr(ap.swarm, "jobs", lambda: [{"status": "running", "bead_text": "worker on src/ui"}])
+             b("sw-tried", priority=0), b("sw-ok")]
+    monkeypatch.setattr(ap.repo, "_bd_json", lambda *a: ready)
     ap.save_job({"bead": "sw-tried", "attempts": 2})
     assert ap.pick(C, set())["id"] == "sw-ok"
 
 
 def test_pick_keeps_to_include_labels(env, monkeypatch):
     ready = [b("sw-other", priority=0), b("sw-u1", ["u1", "u1-orders"], priority=2)]
-    monkeypatch.setattr(ap.swarm, "_bd_json", lambda *a: ready)
-    monkeypatch.setattr(ap.swarm, "jobs", lambda: [])
+    monkeypatch.setattr(ap.repo, "_bd_json", lambda *a: ready)
     focus = {**C, "beads": {**C["beads"], "include_labels": ["u1"]}}
     assert ap.pick(focus, set())["id"] == "sw-u1"
     assert ap.pick(C, set())["id"] == "sw-other"
@@ -315,9 +313,9 @@ def test_stop_file_stops_the_loop(env, monkeypatch):
 
 
 def test_godot_tooling_changes_run_the_godot_check():
-    names = [" ".join(c[-2:]) for c in ap.swarm._checks_for(["harness/godot/native_method_lint.gd"])]
+    names = [" ".join(c[-2:]) for c in ap.repo._checks_for(["harness/godot/native_method_lint.gd"])]
     assert "godot check" in names and "-q -x" in names
-    assert "godot check" not in [" ".join(c[-2:]) for c in ap.swarm._checks_for(["harness/src/hx/report.py"])]
+    assert "godot check" not in [" ".join(c[-2:]) for c in ap.repo._checks_for(["harness/src/hx/report.py"])]
 
 
 # ---------------------------------------------------------------- model tiers

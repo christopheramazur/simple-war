@@ -225,6 +225,8 @@ Tagged after each session by Bonsai, with confidence. *Built (sw-lbm.17):*
   - Baseline, 14 days to 2026-12-14: Claude Code main conversation 98.0% cache hit with every write 1h (the subscription default); subagents 97.9% with every write 5m; gateway calls report no cache reads.
   - Limits: Claude Code reads these at start-up, so they can't vary per session through hooks; an experiment over them needs launches hx controls (autopilot, evaluate, bench). llama-server values are per server start.
 
+- *Retired (sw-vh75.8, owner 2026-12-14):* the swarm (`hx swarm`, `harness/swarm/`, its supervisor, workers and tests; the run ended 2026-11-24) and the `hx` entry in `.mcp.json` (the `delegate` MCP tool had no calls; `hx mcp` stays in the CLI). The parts autopilot and `hx human` use (git, the file lock, the merge gate, the backlog picker, bd calls) moved to `hx/repo.py`; its `PROTECTED` list now also guards `context/units/approvals.md`. `docs/swarm/` stays as history.
+
 ## 8. Benchmark ladder (Q9/Q15/Q25/Q34)
 | Level | Class | Checker |
 |---|---|---|

@@ -1,7 +1,7 @@
 """hx autopilot: headless Claude Code works the `bd ready` backlog, one bead at a time, inside the plan's limits.
 
 Each bead runs as one `claude -p` session (auto permission mode) in its own worktree on branch
-`autopilot/<bead>`. When Claude reports the bead done, the autopilot merges it through the swarm's merge gate
+`autopilot/<bead>`. When Claude reports the bead done, the autopilot merges it through the merge gate in hx.repo
 (main merged in, tests run on the result, then main fast-forwards and is pushed), and closes the bead. Partial work
 stays on the branch for the next attempt; blocked beads are labelled for a person.
 
@@ -27,8 +27,8 @@ import tomllib
 from datetime import datetime
 from pathlib import Path
 
-from hx import background, clock, quota, swarm
-from hx.swarm import ROOT, file_lock, git
+from hx import background, clock, quota, repo
+from hx.repo import ROOT, file_lock, git
 
 CFG = ROOT / "harness" / "config" / "autopilot.toml"
 STATE = ROOT / "harness" / "data" / "autopilot"
@@ -238,17 +238,17 @@ def jobs() -> list[dict]:
 
 
 def pick(c: dict, skip: set[str]) -> dict | None:
-    """The next bead: the swarm's rules (priority, bugs first, no epics, parents or design interviews), the
-    autopilot's own exclusions, and nothing whose named paths overlap a swarm worker's bead."""
+    """The next bead: the backlog rules (priority, bugs first, no epics, parents or design interviews), the
+    autopilot's own exclusions (hx.repo.pick_ready)."""
     b = c["beads"]
     tried = {j["bead"] for j in jobs() if j.get("attempts", 0) >= b["max_attempts"]}
-    busy = [j.get("bead_text", "") for j in swarm.jobs() if j["status"] in ("queued", "running", "done", "partial")]
+    busy: list[str] = []  # the swarm, whose workers this once avoided, is retired (sw-vh75.8)
     rules = {"workers": {"refill_exclude_labels": b["exclude_labels"], "refill_exclude_parents": b["exclude_parents"]}}
-    ready = swarm._bd_json("ready")
+    ready = repo._bd_json("ready")
     only = set(b.get("include_labels") or [])
     if only:  # a focus: only beads carrying one of these labels
         ready = [x for x in ready if only & set(x.get("labels") or [])]
-    return swarm.pick_ready(ready, swarm._bd_json("list", "--status=open,in_progress,blocked", "--limit", "0"),
+    return repo.pick_ready(ready, repo._bd_json("list", "--status=open,in_progress,blocked", "--limit", "0"),
                             busy, rules, skip | tried)
 
 
@@ -425,7 +425,7 @@ def conflicts(wt: Path) -> list[str]:
 
 
 def prepare_worktree(bead: str) -> tuple[Path, str, bool]:
-    wt, branch = swarm.WT_ROOT / f"ap-{bead}", f"autopilot/{bead}"
+    wt, branch = repo.WT_ROOT / f"ap-{bead}", f"autopilot/{bead}"
     with file_lock("git"):
         if git("rev-parse", "--verify", "-q", branch).returncode:
             if wt.exists():
@@ -440,35 +440,35 @@ def prepare_worktree(bead: str) -> tuple[Path, str, bool]:
             continued = True
         if r.returncode:
             raise RuntimeError("worktree add failed: " + r.stderr[-300:])
-    swarm.fill_gitlinks(wt)
+    repo.fill_gitlinks(wt)
     if continued:
         save_wip(wt, bead, "uncommitted work from the previous attempt")
         # A resumed bead often waited on another bead to land (a dependency, or a blocked "needs X on main"):
         # bring main in so the session starts from it. A conflict is left for the session (and the merge gate).
         with file_lock("git"):
-            if swarm.merge_main(wt, branch).returncode:
+            if repo.merge_main(wt, branch).returncode:
                 log(f"{bead}: main does not merge cleanly into {branch}; the session is told to merge it and resolve the conflicts")
     return wt, branch, continued
 
 
 def _note(bead: str, text: str) -> None:
-    swarm._bd("update", bead, f"--append-notes=autopilot {clock.stamp()}: {text}")
+    repo._bd("update", bead, f"--append-notes=autopilot {clock.stamp()}: {text}")
 
 
 def run_bead(c: dict, b: dict, stop_flag=lambda: False) -> dict:
     """Claim, run, then merge, return or label. Returns the job record."""
     bead = b["id"]
     j = load_job(bead) or {"bead": bead, "attempts": 0}
-    if swarm._bd("update", bead, "--claim").returncode:
+    if repo._bd("update", bead, "--claim").returncode:
         event("claim_failed", bead=bead)
         return {**j, "outcome": "claim_failed"}
-    show = swarm._bd("show", bead).stdout[-6000:]
+    show = repo._bd("show", bead).stdout[-6000:]
     wt, branch, clash = Path(), "", []
     try:
         wt, branch, continued = prepare_worktree(bead)
         clash = conflicts(wt) if continued else []
     except RuntimeError as e:
-        swarm._bd("unclaim", bead)
+        repo._bd("unclaim", bead)
         event("worktree_failed", bead=bead, error=str(e)[:300])
         return {**j, "outcome": "worktree_failed", "detail": str(e)[:300]}
     stamp = f"{now():%Y%m%d-%H%M%S}"
@@ -499,7 +499,7 @@ def run_bead(c: dict, b: dict, stop_flag=lambda: False) -> dict:
     merged = False
     if res["result"] in ("done", "partial", "blocked") and res["end"] == "exit" and commits:
         try:
-            names, push_err = swarm.merge_branch(branch, wt, c["merge"]["test_timeout_s"], swarm.PROTECTED)
+            names, push_err = repo.merge_branch(branch, wt, c["merge"]["test_timeout_s"], repo.PROTECTED)
             merged = True
             if push_err:
                 detail += f" (push failed: {push_err})"
@@ -513,21 +513,21 @@ def run_bead(c: dict, b: dict, stop_flag=lambda: False) -> dict:
     elif res["result"] == "done" and not commits:
         outcome, detail = "no_commits", "reported done but committed nothing"
     if merged and res["result"] == "done":
-        swarm._bd("close", bead, f"--reason=merged to main by hx autopilot ({', '.join(names) or 'docs only'} green): {detail}"[:900])
+        repo._bd("close", bead, f"--reason=merged to main by hx autopilot ({', '.join(names) or 'docs only'} green): {detail}"[:900])
         outcome, j["status"] = "merged", "merged"
     elif merged:
         # what is done is on main; what is left needs a look (often a follow-up bead the session filed)
-        swarm._bd("unclaim", bead)
+        repo._bd("unclaim", bead)
         outcome = f"merged_{res['result']}"
-        swarm._bd("update", bead, "--add-label=" + ("autopilot-blocked" if res["result"] == "blocked" else "autopilot-partial"))
+        repo._bd("update", bead, "--add-label=" + ("autopilot-blocked" if res["result"] == "blocked" else "autopilot-partial"))
     else:
-        swarm._bd("unclaim", bead)
+        repo._bd("unclaim", bead)
         if res["result"] == "escalate":
             outcome = "escalated"
         elif outcome == "blocked":
-            swarm._bd("update", bead, "--add-label=autopilot-blocked")
+            repo._bd("update", bead, "--add-label=autopilot-blocked")
         elif j["attempts"] >= c["beads"]["max_attempts"]:
-            swarm._bd("update", bead, "--add-label=autopilot-failed")
+            repo._bd("update", bead, "--add-label=autopilot-failed")
             detail += f" (attempt {j['attempts']} of {c['beads']['max_attempts']}: labelled autopilot-failed)"
     j.update(outcome=outcome, detail=detail[:1200], finished=now().isoformat(timespec="seconds"))
     save_job(j)
