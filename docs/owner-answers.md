@@ -101,3 +101,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Owner: should Morale obedience (balk, wilful, beyond) reach the main game?** (decision, P2)
 
 > behaviour driven, if a squad has low morale but no behaviours attached to it, they will continue to function just with whatever penalties are the results of their low SIMPL pressure. We will introduce more behaviours and SIMPL integration into the game to flesh this out later.
+
+## 2026-12-14 17:24 AEST · sw-l1su.105 · release
+**Own sprites for the ten new-element arena creatures** (decision, P3)
+
+> the harness and art flows should have been regenerated recently with more allowance for lower gpu. try again now.
