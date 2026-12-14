@@ -1353,8 +1353,8 @@
    "id": "provider-opencode.json",
    "kind": "provider-file",
    "path": "opencode.json",
-   "sha": "cdc3c53d9298",
-   "chars": 1152,
+   "sha": "66fea6ab3097",
+   "chars": 977,
    "experiment": null,
    "loads": "OpenCode config"
   }

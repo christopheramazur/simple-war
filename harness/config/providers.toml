@@ -109,6 +109,7 @@ verified = "2026-10-31"
 [provider.nous]
 name = "Nous Portal (free :free models)"
 kind = "api"
+enabled = false  # 2026-12-14: the Qwen4 Max free period ended ("switch to 'qwen/qwen4-max'", the paid model); every call 404s. Kept on record.
 keys = ["NOUS_API_KEY"]
 base_url = "https://inference-api.nousresearch.com/v1"
 litellm_prefix = "openai/"

@@ -82,3 +82,19 @@ def test_list_price_on_free_account_is_not_spend():
     assert t.check("free", T0 + 1).allowed
     assert t.snapshot()["free"]["month"]["list_usd"] == 0.01
     assert not t.check("unk", T0 + 1).allowed  # unknown billing: list price counts against $0
+
+
+def test_snapshot_after_advance_shows_today_not_the_last_busy_day():
+    from datetime import datetime, timezone
+
+    from hx.gateway import budget
+    from hx.providers import Provider
+    roster = {"nous": Provider(id="nous", name="n", kind="api")}
+    t = budget.Tracker(roster)
+    old = datetime(2026, 11, 23, 12, tzinfo=timezone.utc).timestamp()
+    for _ in range(163):
+        t.record("nous", old, tokens=10)
+    assert t.snapshot()["nous"]["day"]["requests"] == 163  # the stale view gateway status used to show
+    t.advance(datetime(2026, 12, 14, 12, tzinfo=timezone.utc).timestamp())
+    snap = t.snapshot()["nous"]
+    assert snap["day"] == {"key": "2026-12-14", "requests": 0, "tokens": 0} and snap["month"]["key"] == "2026-12"

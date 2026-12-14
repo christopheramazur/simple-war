@@ -71,6 +71,7 @@ def _status(args) -> Result:
     rows = budget.read_log()
     t.seed(rows)
     now = time.time()
+    t.advance(now)  # show today's and this month's windows, not the ones of each provider's last call
     usage = []
     for pid, p in roster.items():
         if p.kind not in ("api", "local"):
@@ -82,7 +83,8 @@ def _status(args) -> Result:
                       "month_usd": round(snap.get("month", {}).get("usd", 0.0), 4),
                       "list_usd": round(snap.get("month", {}).get("list_usd", 0.0), 4), "billing": p.billing,
                       "budget_usd": p.monthly_budget_usd, "refused_32d": refused,
-                      "gate": "open" if t.check(pid, now).allowed else t.check(pid, now).reason})
+                      "gate": "disabled" if not p.enabled else
+                      "open" if t.check(pid, now).allowed else t.check(pid, now).reason})
     r.tables["usage"] = usage
     if skipped:
         r.checks.append(Check("providers skipped", WARN, "; ".join(skipped)))
