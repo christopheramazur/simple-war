@@ -221,6 +221,10 @@ Tagged after each session by Bonsai, with confidence. *Built (sw-lbm.17):*
   - `hx llm start` (formerly `hx bonsai start`) launches llama-server directly from `providers.toml`, never with `--agent`.
 - **OpenCode:** the desktop app's bundled CLI is v2.2.0. The project `opencode.json` routes OpenCode through the gateway as provider `hx`, with models `hx/bonsai/nothink` and `hx/bonsai/think`. The key comes from `HX_GATEWAY_KEY`, and force-push and history rewrites are denied. Verified end to end: a headless `opencode run --auto` created a file through a tool call, with every model call logged by the gateway.
 
+- *Cache and compaction settings (sw-vh75.6, owner 2026-12-14):* `hx settings` (config/settings.toml) exposes the knobs each client really reads: Claude Code's env vars (names read from the 2.1.316 binary: `CLAUDE_CODE_PROMPT_CACHE_TTL`, `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`, `ENABLE_PROMPT_CACHING_1H`, `FORCE_PROMPT_CACHING_5M`, `DISABLE_PROMPT_CACHING`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `DISABLE_AUTO_COMPACT`, `DISABLE_COMPACT`) and llama-server's flags (b13007). Everything starts unset (each client's default).
+  - Baseline, 14 days to 2026-12-14: Claude Code main conversation 98.0% cache hit with every write 1h (the subscription default); subagents 97.9% with every write 5m; gateway calls report no cache reads.
+  - Limits: Claude Code reads these at start-up, so they can't vary per session through hooks; an experiment over them needs launches hx controls (autopilot, evaluate, bench). llama-server values are per server start.
+
 ## 8. Benchmark ladder (Q9/Q15/Q25/Q34)
 | Level | Class | Checker |
 |---|---|---|

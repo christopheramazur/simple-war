@@ -57,6 +57,8 @@ def command(pid: str | None = None, ctx: int | None = None) -> list[str]:
     root = Path(s.get("root", "."))
     cmd = [str(root / s["exe"]), "-m", str(root / s["model"]), "--host", s.get("host", "127.0.0.1"),
            "--port", str(s.get("port", 8080)), "-c", str(ctx or s.get("ctx", 8192)), *s.get("args", [])]
+    from hx import settings  # cache/context knobs from config/settings.toml [llama.<pid>] (sw-vh75.6)
+    cmd = settings.llama_args(pid, cmd)
     if "--agent" in cmd:
         raise ValueError("--agent must stay off for harness use (DESIGN.md Q23)")
     return cmd

@@ -111,7 +111,8 @@ def load(path: Path | None = None, providers_path: Path | None = None, art_path:
         if pid:
             _from_provider(p, roster.get(pid))
         else:
-            p.cmd = build_cmd(raw, art_root)
+            from hx import settings  # [llama.<profile>] in config/settings.toml (sw-vh75.6)
+            p.cmd = settings.llama_args(name, build_cmd(raw, art_root))
             p.model = raw.get("model_name") or (Path(raw["model"]).stem if raw.get("model") else None)
         out[name] = p
     named = {p.provider for p in out.values() if p.provider}
