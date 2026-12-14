@@ -231,6 +231,8 @@ Tagged after each session by Bonsai, with confidence. *Built (sw-lbm.17):*
 
 - *Scaling down to fit (sw-rdsm, owner 2026-12-14):* a profile in `config/llm.toml` may carry `scale = { flag, limit, mib_per_step }`. When free VRAM is short of the full setting, the broker starts it with the flag moved one step at a time toward `limit` until it fits (Qwen4: `--n-cpu-moe` 28 to 40, about 425 MiB per expert layer moved to the CPU, from the 2026-11 measurements 28 = 10.2 GB and 24 = 11.9 GB). It says so, records the setting with the server (`hx llm status`) and measures that setting's footprint on its own, so the full-speed figure stays as it was. A scaled server is slower; it stays scaled until it is stopped (the worker stops idle ones).
 
+- *GPU work waits (sw-nqkg, owner 2026-12-14):* a worker job the GPU broker turns away (busy, leased, short of VRAM) goes to status `waiting` without using an attempt, is tried again every 2 minutes, and fails only after waiting a day; the worker stays up while anything waits. `hx worker status` lists what waits and why. Interactive callers queue themselves when turned away: `hx do` (job `do_resume` continues the run; `--no-queue` fails instead), `hx context draft` (`catalog_draft`) and `hx experiment evaluate` with the local rater (`evaluate`, with the same window). Verified 2026-12-14: a draft refused under an exclusive lease waited, then ran when the lease ended.
+
 ## 8. Benchmark ladder (Q9/Q15/Q25/Q34)
 | Level | Class | Checker |
 |---|---|---|

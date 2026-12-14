@@ -170,3 +170,40 @@ def test_worker_leaves_a_model_it_did_not_start(monkeypatch, fake_gpu):
     monkeypatch.setattr(process, "stop", lambda: pytest.fail("gateway was not ours"))
     worker.loop(once=True, log=lambda m: None, life=worker.Lifecycle(broker=b))
     assert be.up["text"] and be.log == []
+
+
+# ---------------------------------------------------------------- waiting for the GPU (sw-nqkg)
+
+def test_a_job_the_gpu_turns_away_waits_without_using_attempts(monkeypatch):
+    from hx import gpu
+    calls = []
+
+    def busy(payload):
+        calls.append(1)
+        if len(calls) < 4:
+            raise gpu.Refused("vram", "not enough free VRAM for text: 9000 MiB free, needs 10297")
+        return "ran"
+
+    monkeypatch.setitem(worker.HANDLERS, "needs_gpu", (busy, False))
+    jid = worker.enqueue("needs_gpu")
+    con = worker.connect()
+    for _ in range(3):  # turned away three times: more than MAX_ATTEMPTS, yet still waiting
+        row = worker.claim(con, allow_local=True)
+        assert row is not None and not worker.execute(con, row)
+        r = con.execute("SELECT status, attempts, not_before, result FROM job WHERE id = ?", (jid,)).fetchone()
+        assert r["status"] == "waiting" and r["attempts"] == 0 and r["result"].startswith("waiting for the GPU")
+        assert worker.claim(con, allow_local=True) is None  # not before its retry time
+        con.execute("UPDATE job SET not_before = '2000-01-01' WHERE id = ?", (jid,))
+    assert [w["id"] for w in worker.waiting(con)] == [jid]
+    assert worker.execute(con, worker.claim(con, allow_local=True))
+    assert con.execute("SELECT status FROM job WHERE id = ?", (jid,)).fetchone()[0] == "done"
+
+
+def test_waiting_gives_up_after_a_day(monkeypatch):
+    monkeypatch.setitem(worker.HANDLERS, "needs_gpu", (lambda p: (_ for _ in ()).throw(RuntimeError("gpu: busy")), False))
+    jid = worker.enqueue("needs_gpu")
+    con = worker.connect()
+    con.execute("UPDATE job SET created_at = '2000-01-01T00:00:00+00:00' WHERE id = ?", (jid,))
+    worker.execute(con, worker.claim(con, allow_local=True))
+    r = con.execute("SELECT status, result FROM job WHERE id = ?", (jid,)).fetchone()
+    assert r["status"] == "failed" and "gave up after waiting" in r["result"]

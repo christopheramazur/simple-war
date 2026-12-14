@@ -380,6 +380,14 @@ def _evaluate(args) -> Result:
                              "reason": str(x.get("reason", x.get("digest_chars", "")))[:90]} for x in rows]
     failed = sum(1 for x in rows if x["status"] == "failed")
     rated = sum(1 for x in rows if x["status"] == "rated")
+    gpu_turned = [x for x in rows if x["status"] == "failed" and "gpu:" in str(x.get("reason", ""))]
+    if gpu_turned and not args.dry_run:
+        from hx import worker
+        job = worker.enqueue("evaluate", {"model": rater, "since": since.isoformat() if since else None,
+                                          "until": until.isoformat() if until else None, "limit": limit})
+        worker.start_background()
+        r.checks.append(Check("queued", OK, f"{len(gpu_turned)} rating(s) waited on a busy GPU: queued as job {job}, "
+                                            "run when it frees (hx worker status)"))
     r.checks.append(Check("evaluate", WARN if failed else OK,
                           f"{rated} rated, {failed} failed, {len(rows) - rated - failed} other"
                           + ("" if rows else " (nothing finished and unrated in the window)")

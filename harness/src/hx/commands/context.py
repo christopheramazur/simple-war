@@ -246,6 +246,12 @@ def _draft(args) -> Result:
             if "gpu:" in repr(ex_):
                 break  # the GPU is not available: no point trying the rest now
     r.tables["drafts"] = rows
+    if any("gpu:" in x["summary"] for x in rows if x["status"] == "failed") and not args.model:
+        from hx import worker
+        job = worker.enqueue("catalog_draft", {"limit": args.limit})
+        worker.start_background()
+        r.checks.append(Check("queued", OK, f"the GPU is busy: drafting is queued (job {job}) and runs when it frees "
+                                            "(hx worker status)"))
     left = len(catalog.needs_draft(cat))
     r.checks.append(Check("draft", OK if all(x["status"] == "drafted" for x in rows) else WARN,
                           f"{sum(x['status'] == 'drafted' for x in rows)} drafted; {left} still need one; "

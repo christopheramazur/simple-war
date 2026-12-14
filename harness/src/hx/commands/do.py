@@ -22,6 +22,7 @@ def add_args(p) -> None:
     p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a recipe default")
     p.add_argument("--dry-run", action="store_true", help="show the steps and the GPU's holder; run nothing")
     p.add_argument("--resume", metavar="RUN", help="continue this run")
+    p.add_argument("--no-queue", action="store_true", help="when the GPU is busy, fail instead of queueing the run")
 
 
 def _gpu_line() -> str:
@@ -65,5 +66,12 @@ def run(args) -> Result:
     print(f"hx do {run_['recipe']} ({run_['id']}); {r.data['gpu']}", file=sys.stderr)
     ok, msg = rc.execute(run_, recipe, log=lambda m: print(f"[do] {m}", file=sys.stderr, flush=True))
     r.data["vars"] = {k: v for k, v in run_["vars"].items() if k not in ("art_root",)}
+    if not ok and "gpu:" in msg and not args.no_queue:
+        from hx import worker
+        job = worker.enqueue("do_resume", {"run": run_["id"]})
+        worker.start_background()
+        r.checks.append(Check(run_["recipe"], OK, f"the GPU is busy, so the run is queued (job {job}): the worker continues "
+                                                  f"it when the card frees. Follow it with hx worker status; {msg}"))
+        return r
     r.checks.append(Check(run_["recipe"], OK if ok else FAIL, msg))
     return r

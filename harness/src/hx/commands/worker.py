@@ -137,6 +137,11 @@ def _status(args) -> Result:
         hb = worker.state_dir() / "worker.heartbeat"
         r.data["heartbeat"] = hb.read_text() if hb.exists() else "never"
         r.data["jobs"] = worker.counts(con) or "none"
+        wait = worker.waiting(con)
+        if wait:  # jobs the GPU turned away, tried again as it frees (sw-nqkg)
+            r.tables["waiting_for_gpu"] = [{"id": w["id"], "kind": w["kind"], "next_try": (w["not_before"] or "")[11:19],
+                                            "why": (w["result"] or "").replace("waiting for the GPU: ", "")[:110]}
+                                           for w in wait]
         lm = providers.local_model()
         r.data["local_model"] = lm
         from hx import gpu
