@@ -18,7 +18,7 @@ from hx import __version__
 GROUPS = {
     "orient & read": ["status", "doctor", "task", "find", "scan", "slice", "wt-status", "graph"],
     "game": ["godot", "sim", "factory", "arena", "workshop", "visual", "ui"],
-    "content": ["art", "forma"],
+    "content": ["do", "art", "forma"],
     "agent context & experiments": ["context", "experiment", "ab", "settings"],
     "local models & providers": ["llm", "delegate", "bench", "providers", "secrets", "gateway", "mcp", "bonsai"],
     "telemetry": ["ingest", "report", "otel", "tag", "mine", "reflect", "worker"],

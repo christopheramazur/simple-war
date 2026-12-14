@@ -250,6 +250,18 @@ BODIES = {
     "tank": (tank, {"idle": ["stand"], "move": ["1_roll", "2_roll"], "attack": ["1_aim", "2_recoil"]}),
 }
 
+# Bodies written by `hx do wireframe-body` (sw-vh75.9): art/wireframes/_bodies/<name>.py defines ANIMS and
+# body(anim, i). hx.body_author checks each file before it is written (helpers and plain arithmetic only), and
+# it runs here with the drawing helpers and a few safe builtins only.
+_SAFE = {k: __builtins__[k] if isinstance(__builtins__, dict) else getattr(__builtins__, k)
+         for k in ("range", "len", "abs", "min", "max", "round", "enumerate", "zip", "list", "dict", "tuple", "float",
+                   "int", "sum", "sorted", "reversed")}
+for _f in sorted((OUT / "_bodies").glob("*.py")) if (OUT / "_bodies").is_dir() else []:
+    _ns = {"__builtins__": _SAFE, "math": math, "limb": limb, "two": two, "ball": ball, "box": box, "step": step,
+           "add": add, "lerp": lerp, "ik": ik, "MARK": MARK, "STEPS": STEPS}
+    exec(compile(_f.read_text(encoding="utf-8"), str(_f), "exec"), _ns)
+    BODIES[_f.stem] = (_ns["body"], _ns["ANIMS"])
+
 FACES = [((0, 1, 3, 2), (-1, 0, 0)), ((4, 6, 7, 5), (1, 0, 0)), ((0, 4, 5, 1), (0, -1, 0)), ((2, 3, 7, 6), (0, 1, 0)), ((0, 2, 6, 4), (0, 0, -1)), ((1, 5, 7, 3), (0, 0, 1))]
 
 

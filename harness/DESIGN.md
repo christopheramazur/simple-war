@@ -227,6 +227,8 @@ Tagged after each session by Bonsai, with confidence. *Built (sw-lbm.17):*
 
 - *Retired (sw-vh75.8, owner 2026-12-14):* the swarm (`hx swarm`, `harness/swarm/`, its supervisor, workers and tests; the run ended 2026-11-24) and the `hx` entry in `.mcp.json` (the `delegate` MCP tool had no calls; `hx mcp` stays in the CLI). The parts autopilot and `hx human` use (git, the file lock, the merge gate, the backlog picker, bd calls) moved to `hx/repo.py`; its `PROTECTED` list now also guards `context/units/approvals.md`. `docs/swarm/` stays as history.
 
+- *Recipes (sw-vh75.9, owner 2026-12-14):* `hx do` runs end-to-end toolchains from `config/recipes.toml`: `sprite` (concept, then Qwen4's vision model picks the design, then pick; the owner chose to let Qwen4 pick), `sprite-update`, and `wireframe-body` (Qwen4 writes a body for `art/wireframes.py`, renders, scores and revises; its code passes an AST allowlist and runs with the drawing helpers and a few builtins only). There was no local-LLM Blender workflow for wireframes: they are drawn by code, and the part format is far easier for the model than Blender scripts (the angels trial lost fine detail). First live run (2026-12-14): the broker refused the vision profile, 9,898 MiB free against its unmeasured 11,000 estimate.
+
 ## 8. Benchmark ladder (Q9/Q15/Q25/Q34)
 | Level | Class | Checker |
 |---|---|---|
