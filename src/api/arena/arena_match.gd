@@ -2,8 +2,9 @@ class_name ArenaMatch
 extends RefCounted
 ## A playable Creature Arena match (sw-l1su.52): the player's lineup against
 ## an AI handler's, turn by turn. Each turn the player gives per-creature
-## orders and at most one switch; the AI answers; the battle (a WorkshopRun of
-## a scenario built in memory) plays one more turn. `commands` keeps every
+## orders and at most one switch; the AI answers; the battle (a SessionRun of
+## a scenario built in memory: a BattleSession, the Game API any battle uses)
+## plays one more turn. `commands` keeps every
 ## turn's commands, so scenario(n) is the whole match as one workshop
 ## scenario: battles are deterministic, and one run of it gives the same
 ## battle (the tests check this).
@@ -116,8 +117,8 @@ var loadouts: Dictionary = {}
 ## squad key -> Vector2 metres inside the side's deploy arc. Absent: the
 ## format's stand.
 var deploy: Dictionary = {}
-## The latest run (turn 0: placed, not played).
-var run: WorkshopRun
+## The latest run (turn 0: placed, not played): the battle on its BattleSession.
+var run: SessionRun
 ## What went wrong ("" when fine).
 var error: String = ""
 ## Lines about the last turn: refused orders and switches, the AI's switch.
@@ -142,10 +143,6 @@ var autoplay: bool = false
 var profiles: Dictionary = {HUMAN: DEFAULT_PROFILE, AI: DEFAULT_PROFILE}
 ## Each side's battle process (ArenaHandler, sw-4upn.4), made from its profile.
 var _controllers: Dictionary = {}
-## Whether the battle plays through a BattleSession (SessionRun, sw-l1su.95.4:
-## the Game API any battle uses; the default) rather than straight on a
-## WorkshopRun. Both give the same battle.
-var on_session: bool = true
 ## Whether the run records playback frames (the arena screen's replay);
 ## a tournament leaves it off to save time.
 var playback: bool = true
@@ -335,7 +332,7 @@ func start() -> bool:
 	if not sc.is_valid():
 		error = "\n".join(sc.errors)
 		return false
-	run = SessionRun.begin_session(sc, playback) if on_session else WorkshopRun.begin(sc, playback)
+	run = SessionRun.begin_session(sc, playback)
 	if not run.is_ok():
 		error = "\n".join(run.errors)
 		return false
@@ -670,7 +667,7 @@ func play_turn(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = 
 		return false
 	var t := turn + 1
 	var entries := _entries(orders, switch, fills)
-	# The run goes on from where it stands (WorkshopRun.play_next): orders in
+	# The run goes on from where it stands (SessionRun.play_next): orders in
 	# its read form, metres in fixed point.
 	var read := []
 	for e: Dictionary in entries:
@@ -690,7 +687,8 @@ func play_turn(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = 
 
 ## How the next turn will play if fought now with these orders, switch and
 ## fills (sw-l1su.66): the same judged entries play_turn would give, for both
-## sides, run on a scratch copy of the battle, so it is exact. Nothing of the
+## sides, played on a fork of the battle's session (BattleSession.fork), so
+## it is exact. Nothing of the
 ## match changes. {"paths": key -> PackedVector2Array (metres: where it
 ## stands now, then every SAMPLE_TICKS), "hp": key -> [before, after],
 ## "fainted": [keys], "shots": [{"from" (key), "to" (metres: where the shot
@@ -724,42 +722,51 @@ func forecast(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = {
 	var read := []
 	for e: Dictionary in entries:
 		read.append(_read_form(e))
-	var f := run.fork()
+	# The turn plays on a fork of the battle's session (sw-4upn.6): the same
+	# submit, Reveal, Reaction and Execute as play_turn's, so it is the turn
+	# that plays (sw-l1su.112).
+	var f := run.session.fork()
 	var st := f.state
 	st.flight_trace = PackedInt64Array()
 	st.trace_shots = true
-	if not f.apply_orders(read):
+	var errs := run.errors.size()
+	if not run.submit_to(f, read, "forecast", []):
+		run.errors.resize(errs)
 		return {}
 	var key_of := {}
-	# Each creature's units by id, taken now: a shooter or victim that faints
-	# in the turn has no unit row left to look up after.
 	var unit_key := {}
-	for k: String in run.sids:
-		key_of[run.sids[k]] = k
-		var srow := st.squads.row_of(run.sids[k])
-		if srow >= 0:
-			for urow in Centroids.units_of(st, srow):
-				unit_key[st.units.id_at(urow)] = k
 	var out := {"paths": {}, "hp": {}, "fainted": [], "shots": [], "abilities": [], "entries": entries, "predicted": Array(guessed)}
 	var before := {}
-	for k: String in run.sids:
-		var row := st.squads.row_of(run.sids[k])
-		if row >= 0 and st.squads.is_active(row):
-			out["paths"][k] = PackedVector2Array([_pos_in(st, k)])
-			before[k] = creature(k)["hp"]
-	var start := st.tick
-	var log_from := st.turn_log.size()
-	var sim := BattleSim.new()
-	var last := [start]
-	sim.tick_hook = func(s: BattleState) -> void:
+	var start := [-1]
+	# Execute begins after Reveal (orders, switches) and Reaction: who is on
+	# the field then, and each creature's units by id, taken now: a shooter
+	# or victim that faints in the turn has no unit row left to look up after.
+	f.clock.phase_changed.connect(func(phase: PulseClock.Phase, _t: int) -> void:
+		if phase != PulseClock.Phase.EXECUTE or start[0] >= 0:
+			return
+		start[0] = st.tick
+		for k: String in run.sids:
+			key_of[run.sids[k]] = k
+			var row := st.squads.row_of(run.sids[k])
+			if row < 0:
+				continue
+			for urow in Centroids.units_of(st, row):
+				unit_key[st.units.id_at(urow)] = k
+			if st.squads.is_active(row):
+				out["paths"][k] = PackedVector2Array([_pos_in(st, k)])
+				before[k] = creature(k)["hp"])
+	var last := [-1]
+	f.sim.tick_hook = func(s: BattleState) -> void:
 		# Once per tick (the hook runs again after the turn resolves).
-		if s.tick != last[0] and (s.tick - start) % SAMPLE_TICKS == 0:
+		if start[0] >= 0 and s.tick != last[0] and (s.tick - start[0]) % SAMPLE_TICKS == 0:
 			last[0] = s.tick
 			for k: String in out["paths"]:
 				var p: PackedVector2Array = out["paths"][k]
 				p.append(_pos_in(s, k))
 				out["paths"][k] = p
-	sim.execute_turn(st)
+	SessionRun.play_out(f)
+	if start[0] < 0:
+		return {}
 	for k: String in out["paths"]:
 		var row := st.squads.row_of(run.sids[k])
 		var hp := 0
@@ -774,17 +781,16 @@ func forecast(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = {
 		(out["shots"] as Array).append({"from": String(unit_key.get(ft[o + 2], "")),
 			"to": Vector2(ft[o + 5], ft[o + 6]) / float(Fixed.ONE),
 			"victim": String(unit_key.get(ft[o + 7], "")) if ft[o + 7] >= 0 else "",
-			"lobbed": ft[o + 8] == 1, "aoe": float(ft[o + 9]) / Fixed.ONE, "tick": ft[o + 1] - start})
-	for i in range(log_from, st.turn_log.size()):
-		var e: SimEvent = st.turn_log[i]
-		if e.type != &"ability_used":
+			"lobbed": ft[o + 8] == 1, "aoe": float(ft[o + 9]) / Fixed.ONE, "tick": ft[o + 1] - start[0]})
+	for e: SimEvent in st.turn_log:
+		if e.type != &"ability_used" or e.tick < start[0]:
 			continue
 		var ai := st.rules.ab_ids.find(String(e.data["ability"]))
 		(out["abilities"] as Array).append({"key": key_of.get(int(e.data["squad"]), ""), "ability": String(e.data["ability"]),
 			"target": key_of.get(int(e.data.get("target", -1)), ""),
 			"point": Vector2(int(e.data["x"]), int(e.data["y"])) / float(Fixed.ONE) if e.data.has("x") else null,
 			"radius": float(st.rules.ab_radius[ai]) / Fixed.ONE if ai >= 0 else 0.0,
-			"affects": st.rules.ab_affects[ai] if ai >= 0 else "all", "tick": e.tick - start})
+			"affects": st.rules.ab_affects[ai] if ai >= 0 else "all", "tick": e.tick - start[0]})
 	return out
 
 

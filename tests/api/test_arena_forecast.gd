@@ -95,3 +95,29 @@ func test_the_prediction_reads_nothing_of_the_opponents_handler() -> void:
 	m.readings["p2_0"] = {"entry": {"squad": "p2_0", "type": "hold"}}
 	m.insistence["p2_0"] = 5
 	assert_eq(m.predicted_orders(ArenaMatch.AI), before)
+
+
+## A balking AI creature's guard order (sw-l1su.112): the guard is the sim's
+## guard intent, which the forecast plays through the same session path as
+## the turn (BattleSession.fork, sw-4upn.6), so HP and places still match.
+func test_the_forecast_holds_with_guard_intents() -> void:
+	var doc := ArenaAI.doctrine("format_2v2")
+	var was: int = doc["temperament"]["guard_max_training"]
+	doc["temperament"]["guard_max_training"] = 3
+	var m := _match()
+	var guards := 0
+	for t in 4:
+		var plan := {"p1_1": {"type": ArenaMatch.ADVANCE}}
+		var fc := m.forecast(plan, {}, {}, true)
+		assert_false(fc.is_empty())
+		for e: Dictionary in fc["entries"]:
+			if String(e.get("intent", e.get("type", ""))) == ArenaMatch.GUARD:
+				guards += 1
+		assert_true(m.play_turn(plan), m.error)
+		for k: String in fc["hp"]:
+			assert_eq(int(fc["hp"][k][1]), maxi(int(m.creature(k)["hp"]), 0), "%s HP as forecast (turn %d)" % [k, t + 1])
+		if m.is_over():
+			break
+	doc["temperament"]["guard_max_training"] = was
+	ArenaAI._doc_cache.clear()
+	assert_gt(guards, 0, "a creature balked into a guard")

@@ -1,16 +1,15 @@
 extends GutTest
 ## A Creature Arena match on a BattleSession (sw-l1su.95.4, SessionRun): the
-## same lineups, seed and commands give the same battle as the workshop run,
-## turn by turn, through the Game API any battle uses; the session saves and
-## loads like any battle's.
+## match's commands, run as one workshop scenario (scenario()), give the same
+## battle turn by turn as the match played through the Game API any battle
+## uses; the session saves and loads like any battle's.
 
 const MINE := ["cindermole", "tidewisp", "mossbound"]
 const THEIRS := ["shellguard", "mossbound", "tidewisp"]
 
 
-func _match(on_session: bool, fmt: String = "format_2v2") -> ArenaMatch:
+func _match(fmt: String = "format_2v2") -> ArenaMatch:
 	var m := ArenaMatch.create(fmt, PackedStringArray(MINE), PackedStringArray(THEIRS), 3)
-	m.on_session = on_session
 	m.autoplay = true
 	m.playback = false
 	assert_true(m.start(), m.error)
@@ -26,18 +25,18 @@ func _play(m: ArenaMatch, turns: int) -> void:
 
 func test_the_session_plays_the_same_battle_as_the_workshop_run() -> void:
 	for fmt: String in ["format_1v1", "format_2v2"]:
-		var a := _match(false, fmt)
-		var b := _match(true, fmt)
-		assert_true(b.run is SessionRun)
-		assert_eq(b.run.state.state_hash_hex(), a.run.state.state_hash_hex(), "%s: the same start" % fmt)
-		_play(a, 12)
-		_play(b, 12)
-		assert_eq(b.run.turn_hashes, a.run.turn_hashes, "%s: the same battle, turn by turn" % fmt)
-		assert_eq(b.commands, a.commands, "%s: the same commands" % fmt)
+		var m := _match(fmt)
+		assert_true(m.run is SessionRun)
+		_play(m, 12)
+		var w := WorkshopRun.execute(WorkshopScenario.from_dict(m.scenario(), "arena_match"))
+		assert_true(w.is_ok(), "
+".join(w.errors))
+		var played := m.run.turn_hashes
+		assert_eq(w.turn_hashes.slice(0, played.size()), played, "%s: the same battle, turn by turn" % fmt)
 
 
 func test_the_session_logs_every_turn_and_saves() -> void:
-	var m := _match(true, "format_1v1")
+	var m := _match("format_1v1")
 	_play(m, 3)
 	var s: BattleSession = (m.run as SessionRun).session
 	assert_eq(s.phase_name(), "PLANNING", "each turn ends back in Planning")

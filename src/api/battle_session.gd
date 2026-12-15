@@ -93,6 +93,45 @@ static func adopt(r: BattleRules, given: BattleState, scenario: String, seed_in:
 	return s
 
 
+## A scratch copy of this session as it stands (sw-4upn.6): a clone of the
+## state, the clock where it is, and this phase's submitted inputs, on the
+## same rules, with its own sim and bus. Inputs and turns played on it go
+## through the same Reveal, Reaction and Execute as this session's, so its
+## next turn is exactly the turn this session would play with the same
+## inputs; this session never changes. For exact forecasts (a played Creature
+## Arena match's planning forecast). Its input log starts empty.
+func fork() -> BattleSession:
+	var s := BattleSession.new()
+	s.scenario_id = scenario_id
+	s.seed_value = seed_value
+	s.data_hash = data_hash
+	s.deploy_jitter = deploy_jitter
+	s.team_sheets = team_sheets
+	s.rules = rules
+	s.state = state.clone()
+	s.sim = BattleSim.new()
+	s.bus = PulseBus.new()
+	s.bus.register_context(s.state)
+	TransferSystem.new().attach(s.bus)
+	s.clock = PulseClock.new(clock.config)
+	for p in s.state.players:
+		s.clock.add_player(p)
+		s.clock.set_battles(p, 1)
+	s.clock.restore(clock.snapshot())
+	s.clock.phase_changed.connect(s._on_phase)
+	s.clock.pulse_point.connect(s._on_pulse)
+	s.initial_snapshot = initial_snapshot
+	s._orders = _orders.duplicate(true)
+	s._handler = _handler.duplicate(true)
+	s._deploys = _deploys.duplicate(true)
+	s._picks = _picks.duplicate(true)
+	s._preview_elapsed = _preview_elapsed
+	s._preview_ready = _preview_ready.duplicate()
+	s._opportunities = _opportunities.duplicate(true)
+	s._telegraphs = _telegraphs.duplicate(true)
+	return s
+
+
 func _setup(r: BattleRules, scenario: String, seed_in: int, hash_hex: String, clock_config: ClockConfig, jitter: int = 0,
 		given: BattleState = null) -> void:
 	deploy_jitter = jitter
