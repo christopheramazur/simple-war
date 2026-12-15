@@ -17,7 +17,7 @@ extends RefCounted
 ## "when" (optional; sw-l1su.83): conditional triggers checked every tick,
 ## [{"if": trigger, "then": action, "n": int, "ability": use}], at most the
 ## squad's slots; see ArenaTriggers. A new order replaces the last one's.
-## "type" may also be an intent kind (BattleIntents: "engage", "advance",
+## "type" may also be an intent kind (BattleIntents: "engage", "advance", "use",
 ## "high_ground", "guard"), resolved into one of the kinds above against the
 ## state when it is validated and applied (sw-l1su.95.1).
 ## "facing" (optional; hold, move and attack-move): the way the squad faces
@@ -265,6 +265,23 @@ static func validate(state: BattleState, player: int, o: Variant) -> String:
 		if not err.is_empty():
 			return err
 	return ""
+
+
+## Order `o` as the battle would take it now, for any planning UI or
+## controller that turns a player's wish into an order (sw-4upn.3):
+## {"order": the basic order it stands for now ({} when refused), "why": the
+## refusal ("" when taken)}. An intent is resolved first (BattleIntents); one
+## that cannot resolve holds. A refused fall-back holds instead (nothing to
+## fall back from); the hold's refusal is the one reported.
+static func checked(state: BattleState, player: int, o: Variant) -> Dictionary:
+	var basic: Variant = BattleIntents.resolve(state, player, o)
+	if BattleIntents.is_intent(basic):
+		basic = {"squad": (o as Dictionary).get("squad"), "type": "hold"}
+	var why := validate(state, player, basic)
+	if not why.is_empty() and typeof(basic) == TYPE_DICTIONARY and (basic as Dictionary).get("type") == "fall_back":
+		basic = {"squad": (basic as Dictionary).get("squad"), "type": "hold"}
+		why = validate(state, player, basic)
+	return {"order": basic if why.is_empty() else {}, "why": why}
 
 
 ## Whole-plan check of a player's handler pools (arena 02 R-EN2, sw-l1su.3):

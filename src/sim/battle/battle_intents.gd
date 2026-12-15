@@ -20,6 +20,18 @@ extends RefCounted
 ##   "guard"       {"target": allied squad id}: attack-move to where the ally
 ##                 stands, fighting what comes; with no ally on the field,
 ##                 where the squad stands.
+##   "use"         {"ability": a use as BattleOrders takes it ({"id"} and
+##                 "target": squad id, or "x", "y" fixed), "target": the squad
+##                 it is aimed at (optional), "hostile": bool (optional)}: go
+##                 where the ability can be used (sw-4upn.3). Out of reach but
+##                 able to close in this turn (OrderReach.APPROACH): move,
+##                 attack-moving when hostile, to OrderReach.aimed's stand
+##                 point in whole metres. Otherwise, when hostile and aimed at
+##                 a foe on the field with an ability it can use, engage that
+##                 foe; else hold. "hostile" defaults to: aimed at a foe, or
+##                 with no squad aimed at, an ability that does not affect
+##                 allies only. The use itself rides in "abilities", as on any
+##                 order.
 ##
 ## "Nearest foe" is among the foes its player sees, unless the battle's
 ## format lets handlers see the whole field (`handlers_see_field`, as the
@@ -32,7 +44,8 @@ const ENGAGE := "engage"
 const ADVANCE := "advance"
 const HIGH_GROUND := "high_ground"
 const GUARD := "guard"
-const KINDS: Array[String] = [ENGAGE, ADVANCE, HIGH_GROUND, GUARD]
+const USE := "use"
+const KINDS: Array[String] = [ENGAGE, ADVANCE, HIGH_GROUND, GUARD, USE]
 
 
 static func is_intent(o: Variant) -> bool:
@@ -83,6 +96,8 @@ static func _basic(state: BattleState, player: int, row: int, o: Dictionary) -> 
 			if ward < 0 or sq.player[ward] != player or not sq.is_active(ward):
 				ward = row
 			return {"squad": sid, "type": "attack_move", "x": sq.cx[ward], "y": sq.cy[ward]}
+		USE:
+			return _use(state, player, row, o)
 	# ENGAGE
 	var target := _row_of(state, o.get("target"))
 	if target < 0 or sq.player[target] == player or not sq.is_active(target) or not knows(state, player, target):
@@ -93,6 +108,44 @@ static func _basic(state: BattleState, player: int, row: int, o: Dictionary) -> 
 	if BattleOrders.validate(state, player, attack).is_empty():
 		return attack
 	return {"squad": sid, "type": "attack_move", "x": sq.cx[target], "y": sq.cy[target]}
+
+
+## The "use" intent (see the header): close in, fight the foe it is aimed
+## at, or hold.
+static func _use(state: BattleState, player: int, row: int, o: Dictionary) -> Dictionary:
+	var sq := state.squads
+	var sid := sq.id_at(row)
+	var reach := use_reach(state, row, o)
+	var on := _row_of(state, o.get("target"))
+	var hostile := false
+	if typeof(o.get("hostile")) == TYPE_BOOL:
+		hostile = o["hostile"]
+	elif on >= 0:
+		hostile = sq.player[on] != player
+	else:
+		var ab := _use_ability(state, o)
+		hostile = ab >= 0 and state.rules.ab_affects[ab] != "allies"
+	if reach["status"] == OrderReach.APPROACH:
+		var stand: Vector2 = reach["stand"]
+		return {"squad": sid, "type": "attack_move" if hostile else "move", "x": roundi(stand.x) * Fixed.ONE, "y": roundi(stand.y) * Fixed.ONE}
+	if hostile and on >= 0 and sq.is_active(on) and not reach["status"] in [OrderReach.NOT_READY, OrderReach.NO_TARGET]:
+		return _basic(state, player, row, {"type": ENGAGE, "target": sq.id_at(on)})
+	return {"squad": sid, "type": "hold"}
+
+
+## Where the "use" intent `o` of squad row `row` can go (OrderReach.aimed on
+## its "ability": at its point when it has one, else at its target squad).
+static func use_reach(state: BattleState, row: int, o: Dictionary) -> Dictionary:
+	var a: Dictionary = o["ability"] if o.get("ability") is Dictionary else {}
+	var ab := _use_ability(state, o)
+	if typeof(a.get("x")) == TYPE_INT and typeof(a.get("y")) == TYPE_INT:
+		return OrderReach.aimed(state, row, ab, -1, Vector2i(a["x"], a["y"]))
+	return OrderReach.aimed(state, row, ab, _row_of(state, a.get("target")))
+
+
+static func _use_ability(state: BattleState, o: Dictionary) -> int:
+	var a: Variant = o.get("ability")
+	return Abilities.index_of(state, str((a as Dictionary).get("id", ""))) if a is Dictionary else -1
 
 
 static func _row_of(state: BattleState, sid: Variant) -> int:

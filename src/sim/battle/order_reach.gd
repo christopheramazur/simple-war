@@ -18,6 +18,8 @@ const FAR := "far"
 const NOT_READY := "not_ready"
 const UNSEEN := "unseen"
 const NO_TARGET := "no_target"
+## An approach stops this far inside the reach (m), so the use goes off.
+const APPROACH_MARGIN_M := 1.5
 
 
 ## Squad row `row`'s use of ability index `ab` on squad row `target_row`
@@ -79,6 +81,35 @@ static func check(state: BattleState, row: int, ab: int, target_row: int = -1, p
 		out["status"] = FAR
 	out["ok"] = out["status"] != FAR
 	return out
+
+
+## check() plus where the use lands and where an approach stops (sw-4upn.3):
+## "at" (the target's centre or the point, metres as a Vector2; null for a
+## use with neither) and "stand" (metres: for APPROACH, the point on the
+## line to "at" APPROACH_MARGIN_M inside the reach; otherwise where the user
+## stands). The planning UI and the "use" intent (BattleIntents) read the
+## same numbers.
+static func aimed(state: BattleState, row: int, ab: int, target_row: int = -1, point: Variant = null) -> Dictionary:
+	var out := check(state, row, ab, target_row, point)
+	var me := pos_m(state, row) if row >= 0 else Vector2.ZERO
+	var at: Variant = null
+	if target_row >= 0:
+		at = pos_m(state, target_row)
+	elif point is Vector2i:
+		at = Vector2(float((point as Vector2i).x), float((point as Vector2i).y)) / Fixed.ONE
+	out["at"] = at
+	out["stand"] = me
+	if out["status"] == APPROACH and at is Vector2:
+		var to: Vector2 = at
+		var keep := maxf(float(out["range_m"]) - APPROACH_MARGIN_M, 0.5)
+		out["stand"] = to + (me - to).normalized() * keep if me.distance_to(to) > keep else me
+	return out
+
+
+## Squad row `row`'s centre in metres.
+static func pos_m(state: BattleState, row: int) -> Vector2:
+	var sq := state.squads
+	return Vector2(float(sq.cx[row]), float(sq.cy[row])) / Fixed.ONE
 
 
 ## How far squad row `row` can go in one turn, running at its base speed

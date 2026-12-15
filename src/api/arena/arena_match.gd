@@ -45,7 +45,7 @@ const GUARD := "guard"
 const MOVE := "move"
 const USE := "use"
 ## An approaching creature stops this far inside its ability's range (m).
-const APPROACH_MARGIN_M := 1.5
+const APPROACH_MARGIN_M := OrderReach.APPROACH_MARGIN_M
 ## Forecast path samples, every this many ticks (sw-l1su.66).
 const SAMPLE_TICKS := 3
 ## The arena handler's shared energy pool, which abilities spend.
@@ -901,11 +901,9 @@ func _order(player: int, key: String, o: Dictionary) -> Dictionary:
 		return {}
 	var kind := String(o.get("type", AUTO))
 	match kind:
-		HOLD:
-			return _checked(player, {"squad": key, "type": HOLD})
-		FALL_BACK:
-			var back := _checked(player, {"squad": key, "type": FALL_BACK}, false)
-			return back if not back.is_empty() else _checked(player, {"squad": key, "type": HOLD})
+		HOLD, FALL_BACK:
+			# BattleOrders.checked: a refused fall-back holds.
+			return _checked(player, {"squad": key, "type": kind})
 		MOVE:
 			if o.has("x") and o.has("y"):
 				return _checked(player, {"squad": key, "type": "move", "x": roundi(float(o["x"])), "y": roundi(float(o["y"]))})
@@ -913,20 +911,13 @@ func _order(player: int, key: String, o: Dictionary) -> Dictionary:
 		HIGH_GROUND, GUARD, ADVANCE:
 			# The battle's own intent orders (BattleIntents), as any battle
 			# resolves them.
-			return _checked(player, _intent(player, key, kind, String(o.get("target", ""))))
+			return _checked(player, _intent(key, kind, String(o.get("target", ""))))
 		USE:
-			# Close in when out of range (attack-moving at a foe, walking
-			# otherwise); in range, fight the foe it is aimed at, or hold.
+			# The "use" intent (BattleIntents): close in when out of range
+			# (attack-moving at a foe, walking otherwise); in range, fight
+			# the foe it is aimed at, or hold.
 			var use: Dictionary = o.get("ability", {}) if o.get("ability") is Dictionary else {}
-			var chk := use_check(key, use)
-			var foe_aim := String(chk.get("aim", "")) in ["foe", "ground"]
-			if String(chk["status"]) == OrderReach.APPROACH:
-				var stand: Vector2 = chk["stand"]
-				return _checked(player, {"squad": key, "type": "attack_move" if foe_aim else "move", "x": roundi(stand.x), "y": roundi(stand.y)})
-			var on := String(chk.get("target", ""))
-			if foe_aim and not on.is_empty() and creature(on).get("on_field", false):
-				return _order(player, key, {"type": ATTACK, "target": on})
-			return _checked(player, {"squad": key, "type": HOLD})
+			return _checked(player, _use_intent(player, key, use))
 	var target := String(o.get("target", ""))
 	if kind == AUTO or not creature(target).get("on_field", false):
 		# Its own call: its preferred foe (sw-l1su.71), else the nearest.
@@ -934,26 +925,49 @@ func _order(player: int, key: String, o: Dictionary) -> Dictionary:
 	if target.is_empty():
 		return _checked(player, {"squad": key, "type": HOLD})
 	# Engage (BattleIntents): an attack, or an attack-move on a foe not seen yet.
-	return _checked(player, _intent(player, key, BattleIntents.ENGAGE, target))
+	return _checked(player, _intent(key, BattleIntents.ENGAGE, target))
 
 
 ## Intent `kind` (BattleIntents) for creature `key`, aimed at creature
-## `target` ("" none), as the script entry the battle resolves it to now
-## (metres rounded to whole metres, squads as keys).
-func _intent(player: int, key: String, kind: String, target: String) -> Dictionary:
-	var o := {"squad": run.sids[key], "type": kind}
+## `target` ("" none), as a script entry in keys; _checked resolves it.
+func _intent(key: String, kind: String, target: String) -> Dictionary:
+	var e := {"squad": key, "type": kind}
 	if run.sids.has(target):
-		o["target"] = run.sids[target]
-	var basic: Dictionary = BattleIntents.resolve(run.state, player, o)
-	if BattleIntents.is_intent(basic):
-		return {"squad": key, "type": HOLD}
-	var e := {"squad": key, "type": String(basic["type"])}
-	if basic.has("x"):
-		e["x"] = roundi(float(basic["x"]) / Fixed.ONE)
-		e["y"] = roundi(float(basic["y"]) / Fixed.ONE)
-	if basic.has("target"):
-		e["target"] = _key_of(int(basic["target"]))
+		e["target"] = target
 	return e
+
+
+## The "use" intent (BattleIntents.USE) for creature `key`'s ability use
+## `use` ({"id", "target" key or "x", "y" m}), in keys and metres: its
+## ability aimed as _ability_entry aims it (approach-then-cast), "target" the
+## creature it is aimed at, "hostile" from the ability's aim. With no such
+## ability, one not ready, or no sensible aim, it names no aim (it holds).
+func _use_intent(player: int, key: String, use: Dictionary) -> Dictionary:
+	var info := ability(key, String(use.get("id", "")))
+	var e := {"squad": key, "type": BattleIntents.USE, "ability": {}, "hostile": String(info.get("aim", "")) in ["foe", "ground"]}
+	if info.is_empty() or not creature(key).get("on_field", false):
+		return e
+	e["ability"] = {"id": String(info["id"])}
+	if not bool(info["ready"]):
+		return e
+	var entry := _use_entry(player, key, info, use)
+	if entry.has("target"):
+		e["ability"] = entry
+		e["target"] = String(entry["target"])
+	elif entry.has("x"):
+		e["ability"] = entry
+		var c := creature(String(use.get("target", "")))
+		if c.get("on_field", false):
+			e["target"] = String(c["key"])
+	return e
+
+
+## Ability `info`'s use entry for an order that may close in first
+## (_ability_entry with "approach"; {} when it has no sensible aim).
+func _use_entry(player: int, key: String, info: Dictionary, use: Dictionary) -> Dictionary:
+	var with := use.duplicate()
+	with["approach"] = true
+	return _ability_entry(player, key, info, String(use.get("target", "")), with)
 
 
 ## What seat `player` may see of the battle now (sw-4upn.2): the read-only
@@ -986,9 +1000,14 @@ func _key_of(sid: int) -> String:
 ## turn starts from), else {} and, when `say`, a note. One bad order never
 ## stops the run.
 func _checked(player: int, e: Dictionary, say: bool = true) -> Dictionary:
-	var err := _refusal(player, e)
+	var c := BattleOrders.checked(run.state, player, _sim_form(e))
+	var err := String(c["why"])
 	if err.is_empty():
-		return e
+		var basic: Dictionary = c["order"]
+		if not BattleIntents.is_intent(e) and String(basic["type"]) == String(e.get("type", "")):
+			return e
+		# An intent resolved, or a refused fall-back held.
+		return _entry_of(basic)
 	if say and player == HUMAN:
 		notes.append("%s: order not given (%s)" % [_name(e["squad"]), err])
 	return {}
@@ -996,14 +1015,40 @@ func _checked(player: int, e: Dictionary, say: bool = true) -> Dictionary:
 
 ## Why the battle would refuse `e` (a script entry in metres and keys), or "".
 func _refusal(player: int, e: Dictionary) -> String:
+	return BattleOrders.validate(run.state, player, _sim_form(e))
+
+
+## A script entry as the battle reads it (sw-4upn.3): metres in fixed point
+## and squad keys as squad IDs, in its abilities and a "use" intent's
+## ability too.
+func _sim_form(e: Dictionary) -> Dictionary:
 	var check := _read_form(e)
-	check["squad"] = run.sids[e["squad"]]
+	check["squad"] = run.sids.get(e["squad"], -1)
 	if check.has("target"):
-		check["target"] = run.sids[check["target"]]
-	for a: Dictionary in check.get("abilities", []):
+		check["target"] = run.sids.get(check["target"], -1)
+	var uses: Array = (check.get("abilities", []) as Array).duplicate()
+	if check.get("ability") is Dictionary:
+		var a: Dictionary = check["ability"]
+		for k: String in ["x", "y"]:
+			if a.has(k):
+				a[k] = int(a[k]) * Fixed.ONE
+		uses.append(a)
+	for a: Dictionary in uses:
 		if a.has("target"):
 			a["target"] = run.sids.get(a["target"], -1)
-	return BattleOrders.validate(run.state, player, check)
+	return check
+
+
+## A basic battle order (fixed point, squad IDs) as a script entry: whole
+## metres, keys.
+func _entry_of(basic: Dictionary) -> Dictionary:
+	var e := {"squad": _key_of(int(basic["squad"])), "type": String(basic["type"])}
+	if basic.has("x"):
+		e["x"] = roundi(float(basic["x"]) / Fixed.ONE)
+		e["y"] = roundi(float(basic["y"]) / Fixed.ONE)
+	if basic.has("target"):
+		e["target"] = _key_of(int(basic["target"]))
+	return e
 
 
 ## A script entry as the run reads it: metres in fixed point, an ability's
@@ -1095,37 +1140,18 @@ func use_check(key: String, use: Dictionary) -> Dictionary:
 	out["name"] = info["name"]
 	out["aim"] = info["aim"]
 	var player := int(creature(key)["player"])
-	var st := run.state
-	var row := st.squads.row_of(run.sids[key])
-	var ab := Abilities.index_of(st, String(info["id"]))
-	var me := _pos(key)
-	out["stand"] = me
-	var with := use.duplicate()
-	with["approach"] = true
-	var e := _ability_entry(player, key, info, String(use.get("target", "")), with)
+	out["stand"] = _pos(key)
 	var r: Dictionary
-	if not bool(info["ready"]):
-		r = OrderReach.check(st, row, ab)
-	elif e.is_empty():
+	if bool(info["ready"]) and _use_entry(player, key, info, use).is_empty():
 		r = {"status": OrderReach.NO_TARGET, "ok": false}
-	elif e.has("target"):
-		out["target"] = String(e["target"])
-		out["at"] = _pos(out["target"])
-		r = OrderReach.check(st, row, ab, st.squads.row_of(run.sids[out["target"]]))
-	elif e.has("x"):
-		out["at"] = Vector2(float(e["x"]), float(e["y"]))
-		var c := creature(String(use.get("target", "")))
-		if c.get("on_field", false):
-			out["target"] = String(c["key"])
-		r = OrderReach.check(st, row, ab, -1, Vector2i(int(e["x"]) * Fixed.ONE, int(e["y"]) * Fixed.ONE))
 	else:
-		r = OrderReach.check(st, row, ab)
+		# The reach the "use" intent resolves from (BattleIntents.use_reach:
+		# OrderReach.aimed, with "at" and the approach's "stand").
+		var e := _use_intent(player, key, use)
+		r = BattleIntents.use_reach(run.state, run.state.squads.row_of(run.sids[key]), _sim_form(e))
+		out["target"] = String(e.get("target", ""))
 	for k: String in r:
 		out[k] = r[k]
-	if out["status"] == OrderReach.APPROACH and out["at"] is Vector2:
-		var at: Vector2 = out["at"]
-		var keep := maxf(float(out["range_m"]) - APPROACH_MARGIN_M, 0.5)
-		out["stand"] = at + (me - at).normalized() * keep if me.distance_to(at) > keep else me
 	match String(out["status"]):
 		OrderReach.READY:
 			out["text"] = "in range" if out["at"] != null and out["target"] != key else "ready"

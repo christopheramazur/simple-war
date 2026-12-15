@@ -163,6 +163,16 @@ func submit_orders(player: int, orders: Array) -> PackedStringArray:
 	return errors
 
 
+## How the battle would take one order of `player`'s now, without keeping
+## it (sw-4upn.3; BattleOrders.checked): {"order": the basic order it stands
+## for ({} refused), "why": the refusal}. Intents resolve; a refused
+## fall-back holds. For planning UIs and controllers of any battle.
+func check_order(player: int, o: Variant) -> Dictionary:
+	if not state.players.has(player):
+		return {"order": {}, "why": "unknown player"}
+	return BattleOrders.checked(state, player, o)
+
+
 ## Replaces the player's handler commands for this turn (Planning only):
 ## `switch` and `forfeit` (arena 01 §1.3, gaps G14 and G15), checked by
 ## HandlerCommands. Not keyed by squad and not an order: nothing changes the

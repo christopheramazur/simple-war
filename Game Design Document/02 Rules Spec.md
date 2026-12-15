@@ -628,7 +628,9 @@ Orders that say what a squad should do rather than where. Any battle takes them 
 | **Advance** | Attack-move on the nearest foe; the field's centre when there is none. |
 | **High ground** | Move to the centre of the nearest cell on the field's highest level. Hold on a flat field, or when the squad already stands there. |
 | **Guard** (an ally) | Attack-move to where the ally stands; to its own spot with no ally. |
+| **Use** (an ability aimed at a squad or a point; optional squad it is aimed at; optional hostile) | Out of range but able to close in this turn: move to 1.5 m inside the ability's reach, in whole metres (attack-move when hostile). Otherwise, when hostile and aimed at a foe on the field with an ability it can use, engage that foe. Else hold. Hostile defaults to aimed at a foe, or with no squad, an ability that doesn't affect allies only. The use itself rides in the order's abilities. Reach is judged only from what the side knows now (`OrderReach`). sw-4upn.3. |
 
+- **Checking an order (sw-4upn.3):** `BattleSession.check_order` (and `BattleOrders.checked`) tells any planning UI or controller what the battle would make of an order now, without keeping it: the basic order it stands for, or the refusal. An intent that can't resolve holds, and a refused fall-back holds instead. The Creature Arena checks its creatures' orders this way.
 - **What an intent may aim at:** only foes the side sees, unless the battle's format sets `handlers_see_field`. The Creature Arena's formats set it, because the handlers watch the whole field.
 - **Other fields carry over:** run, abilities and cluster always. Keep carries over only onto an attack or attack-move, and facing only onto a hold, move or attack-move.
 
