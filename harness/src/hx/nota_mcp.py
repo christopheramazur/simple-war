@@ -193,6 +193,48 @@ def choose_instrument_kind(kinds: list[dict], hint: str) -> tuple[int | None, st
     return int(k0.get("kind", k0.get("id"))), f"no kind matched {hint!r}; using first kind {k0.get('name')!r}"
 
 
+def choose_preset(presets: list[dict], hint: str) -> tuple[str | None, str, int | None]:
+    """Best factory-preset (id, why, builtin_kind) for an instrument hint, or (None, why, None).
+
+    Kinds alone sound wrong (Nota Physical's init patch is a mallet/marimba — live bug:
+    a "violin" piece that sounded like a xylophone). Score instrument presets by name:
+    literal hint stem (violin -> "Slow Violins") > close bowed relatives (viola, bowed)
+    > generic strings. Category "Strings" breaks ties toward bowed presets.
+    """
+    cands = [p for p in presets if isinstance(p, dict) and p.get("isInstrument")]
+    if not cands:
+        return None, "no factory instrument presets listed", None
+    want = (hint or "").strip().lower()
+    if not want:
+        return None, "no instrument hint", None
+    stem = want.rstrip("s")
+    relatives = {"violin": ["viola", "bowed", "string ensemble", "strings"],
+                 "viola": ["violin", "bowed", "string ensemble", "strings"],
+                 "cello": ["bowed", "strings"], "fiddle": ["violin", "viola", "bowed"],
+                 "string": ["strings", "ensemble"], "strings": ["ensemble"]}
+    wanted = relatives.get(want, [want])
+
+    def name_score(p: dict) -> int:
+        name = str(p.get("displayName", "")).lower()
+        if stem and stem in name:
+            return 100
+        s = 0
+        for i, rel in enumerate(wanted):
+            if rel in name:
+                s = max(s, 60 - i * 10)
+        return s
+
+    def score(p: dict) -> tuple[int, int, int]:
+        cat = str(p.get("category", "")).lower()
+        return (name_score(p), 1 if "string" in cat else 0, -int(p.get("builtinKind", 0) or 0))
+
+    best = max(cands, key=score)
+    if name_score(best) <= 0:
+        return None, f"no factory preset matched {hint!r}", None
+    return (str(best.get("id")), f"{best.get('displayName')!r} scored {score(best)[0]} for {hint!r}",
+            int(best["builtinKind"]) if best.get("builtinKind") is not None else None)
+
+
 def drive_piece(piece: dict, client: NotaMcp | None = None, export_path: str = "",
                 export_format: str = "wav", instrument_kind=None) -> dict:
     """Replay a piece plan into the open Nota project. Returns a small report dict."""
@@ -205,6 +247,11 @@ def drive_piece(piece: dict, client: NotaMcp | None = None, export_path: str = "
 
     kinds = client.call_tool("list_instrument_kinds", {}) or []
     kinds = kinds if isinstance(kinds, list) else []
+    try:
+        factory_presets = client.call_tool("list_factory_presets", {}) or []
+    except NotaMcpError:
+        factory_presets = []
+    factory_presets = factory_presets if isinstance(factory_presets, list) else []
     fixed_kind = instrument_kind
     report: dict = {"tracks": [], "tempo": None, "export": None}
 
@@ -215,11 +262,24 @@ def drive_piece(piece: dict, client: NotaMcp | None = None, export_path: str = "
 
     for t in piece["tracks"]:
         hint = t.get("instrument_hint") or s.get("instrument_hint", "")
+        preset_id, preset_note, preset_kind = choose_preset(factory_presets, hint)
         kind, why = kind_for(hint)
+        if fixed_kind is None and preset_kind is not None:
+            # Create at the preset's own kind: apply-in-place across kinds only re-tags the
+            # slot (verified live — a Twin preset on a Physical track kept the mallet patch).
+            kind, why = preset_kind, f"preset kind ({why})"
         if kind is None:
             raise NotaMcpError(f"no instrument kind available for track {t['name']!r}: {why}")
         track_id = client.call_tool("add_instrument_track", {"kind": kind})
         track_id = int(track_id)
+        if preset_id:
+            try:
+                warn = client.call_tool("apply_factory_preset_in_place",
+                                        {"id": preset_id, "trackId": track_id, "deviceIndex": -1})
+                if warn:
+                    preset_note += f" (warning: {warn})"
+            except NotaMcpError as e:
+                preset_id, preset_note = None, f"preset {preset_id!r} refused ({e}); kind init patch kept"
         clip = int(client.call_tool("add_midi_clip", {"trackId": track_id, "startBeat": 0.0,
                                                       "lengthBeats": max(1.0, total)}))
         notes = [{"pitch": n["pitch"], "start": n["start"], "length": n["length"], "velocity": n["velocity"]}
@@ -234,7 +294,7 @@ def drive_piece(piece: dict, client: NotaMcp | None = None, export_path: str = "
                                   "points": points})
         client.call_tool("rename_track", {"trackId": track_id, "name": t["name"]})
         report["tracks"].append({"name": t["name"], "track_id": track_id, "kind": kind, "kind_note": why,
-                                 "notes": len(notes)})
+                                 "notes": len(notes), "preset": preset_id or "-", "preset_note": preset_note})
 
     client.call_tool("set_time_signature", {"numerator": int(s["beats_per_bar"]), "denominator": int(s["beat_unit"])})
     tempo_map = piece.get("tempo_map") or []

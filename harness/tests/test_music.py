@@ -220,6 +220,14 @@ class _FakeNota:
         results = {
             "get_overview": {"masterTrackId": 999, "tracks": []},
             "list_instrument_kinds": [{"kind": 1, "name": "Synth"}, {"kind": 7, "name": "String Violin"}],
+            "list_factory_presets": [
+                {"id": "physical/Marimba", "displayName": "Marimba", "isInstrument": True,
+                 "builtinKind": 2, "isMidiEffect": False, "category": "Mallets"},
+                {"id": "twin/Slow Violins", "displayName": "Slow Violins", "isInstrument": True,
+                 "builtinKind": 18, "isMidiEffect": False, "category": "Strings"},
+                {"id": "volt/String Ensemble", "displayName": "String Ensemble", "isInstrument": True,
+                 "builtinKind": 6, "isMidiEffect": False, "category": "Pads"}],
+            "apply_factory_preset_in_place": "",
             "add_instrument_track": self._track(),
             "add_midi_clip": 0,
             "set_tempo": None, "add_automation_lane": 0, "set_automation_points": None, "list_automation": [],
@@ -245,7 +253,9 @@ def test_drive_piece_replays_plan_via_mcp():
     names = [n for n, _a in fake.calls]
     assert "set_clip_notes" in names and "set_clip_controller" in names      # vibrato CC1 lane replayed
     assert "set_automation_points" in names                                  # tempo dip on the master lane
-    assert report["tracks"][0]["kind"] == 7                                  # "String Violin" matched the hint
+    assert report["tracks"][0]["kind"] == 18                                 # created at the preset's kind (Twin)
+    assert report["tracks"][0]["preset"] == "twin/Slow Violins"              # preset applied in place, not mallet init
+    assert "apply_factory_preset_in_place" in names
     assert report["export"] == "Exported x.wav"
     notes_arg = [a for n, a in fake.calls if n == "set_clip_notes"][0]["notes"]
     assert notes_arg[0] == {"pitch": 60, "start": 0.0, "length": 1.0, "velocity": piece["tracks"][0]["notes"][0]["velocity"]}
@@ -289,6 +299,17 @@ def test_music_status_reports_install_and_unreachable_mcp(monkeypatch):
     statuses = {c.name: c.status for c in result.checks}
     assert statuses["install"] == "ok" and statuses["app"] == "warn" and statuses["mcp"] == "warn"
     assert result.data["mcp_enabled_in_settings"] == "no"
+
+
+def test_choose_preset_prefers_literal_violin_over_mallet():
+    presets = [
+        {"id": "physical/Marimba", "displayName": "Marimba", "isInstrument": True, "builtinKind": 2, "category": "Mallets"},
+        {"id": "twin/Slow Violins", "displayName": "Slow Violins", "isInstrument": True, "builtinKind": 18, "category": "Strings"},
+        {"id": "twin/Solo Viola", "displayName": "Solo Viola", "isInstrument": True, "builtinKind": 18, "category": "Strings"},
+        {"id": "fx/String Chorus", "displayName": "String Chorus", "isInstrument": False, "builtinKind": 25, "category": "Ensemble"}]
+    assert nota_mcp.choose_preset(presets, "violin")[0] == "twin/Slow Violins"
+    assert nota_mcp.choose_preset(presets, "cello")[0] is None
+    assert nota_mcp.choose_preset([], "violin")[0] is None
 
 
 def test_choose_instrument_kind_fallback():
