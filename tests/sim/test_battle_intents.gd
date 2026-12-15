@@ -147,8 +147,8 @@ func test_a_session_takes_intents_and_logs_them_as_given() -> void:
 func test_an_arena_match_gives_the_same_order_through_the_intent() -> void:
 	var m := ArenaMatch.create("format_1v1", PackedStringArray(["glintwing"]), PackedStringArray(["shellguard"]), 5)
 	assert_true(m.start(), m.error)
-	var e := m._order(ArenaMatch.HUMAN, "p1_0", {"type": ArenaMatch.ADVANCE})
-	var foe := m._pos("p2_0")
+	var e := m.order_book().order(ArenaMatch.HUMAN, "p1_0", {"type": ArenaMatch.ADVANCE})
+	var foe := m.pos("p2_0")
 	assert_eq([e["type"], e["x"], e["y"]], ["attack_move", roundi(foe.x), roundi(foe.y)], "advance: on the foe, in whole metres")
-	e = m._order(ArenaMatch.HUMAN, "p1_0", {"type": ArenaMatch.AUTO})
+	e = m.order_book().order(ArenaMatch.HUMAN, "p1_0", {"type": ArenaMatch.AUTO})
 	assert_true(e["type"] in ["attack", "attack_move"], "fighting freely engages")

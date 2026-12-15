@@ -59,7 +59,7 @@ func test_the_view_lays_out_fields_from_the_observation() -> void:
 			field = e
 	assert_false(field.is_empty(), "the view has the field: %s" % [items])
 	assert_almost_eq(float(field["radius"]), 22.0, 0.01, "at its reach")
-	assert_almost_eq((field["at"] as Vector2).distance_to(m._pos("p1_0")), 0.0, 1.0, "round its holder")
+	assert_almost_eq((field["at"] as Vector2).distance_to(m.pos("p1_0")), 0.0, 1.0, "round its holder")
 
 
 func test_ghosts_become_forecast_paths() -> void:

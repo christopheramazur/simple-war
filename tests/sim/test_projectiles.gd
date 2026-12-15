@@ -15,7 +15,7 @@ func _match(mine: String, theirs: String, seed_value: int = 5) -> ArenaMatch:
 
 func _turns(m: ArenaMatch, mine: Dictionary, n: int) -> void:
 	for i in n:
-		var list := [ArenaMatch.read_form(mine), {"squad": "p2_0", "type": "hold"}]
+		var list := [ArenaOrders.read_form(mine), {"squad": "p2_0", "type": "hold"}]
 		assert_true(m.run.play_next(list), "turn plays: %s" % "\n".join(m.run.errors))
 
 
@@ -92,7 +92,7 @@ func test_the_lead_aims_where_a_moving_target_will_be() -> void:
 
 func test_direct_shots_fly_hit_and_miss() -> void:
 	var m := _match("hoarmite", "shellguard")
-	_turns(m, {"squad": "p1_0", "type": "attack_move", "x": roundi(m._pos("p2_0").x), "y": roundi(m._pos("p2_0").y),
+	_turns(m, {"squad": "p1_0", "type": "attack_move", "x": roundi(m.pos("p2_0").x), "y": roundi(m.pos("p2_0").y),
 		"keep": [14, 20]}, 10)
 	var fl := _flights(m)
 	assert_gt(fl.size(), 6, "it fired")
@@ -113,7 +113,7 @@ func test_direct_shots_fly_hit_and_miss() -> void:
 
 func test_lobbed_shots_land_late_and_burst() -> void:
 	var m := _match("pyrestag", "shellguard")
-	_turns(m, {"squad": "p1_0", "type": "attack_move", "x": roundi(m._pos("p2_0").x), "y": roundi(m._pos("p2_0").y),
+	_turns(m, {"squad": "p1_0", "type": "attack_move", "x": roundi(m.pos("p2_0").x), "y": roundi(m.pos("p2_0").y),
 		"keep": [26, 34]}, 10)
 	var lobbed := 0
 	for f: PackedInt64Array in _flights(m):
@@ -129,7 +129,7 @@ func test_lobbed_shots_land_late_and_burst() -> void:
 
 func test_a_snapshot_mid_flight_plays_on_the_same() -> void:
 	var m := _match("pyrestag", "shellguard")
-	_turns(m, {"squad": "p1_0", "type": "attack_move", "x": roundi(m._pos("p2_0").x), "y": roundi(m._pos("p2_0").y),
+	_turns(m, {"squad": "p1_0", "type": "attack_move", "x": roundi(m.pos("p2_0").x), "y": roundi(m.pos("p2_0").y),
 		"keep": [26, 34]}, 4)
 	var st := m.run.state
 	var sim := BattleSim.new()

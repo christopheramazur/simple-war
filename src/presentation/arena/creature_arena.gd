@@ -1604,7 +1604,7 @@ func intent_line(rd: Dictionary) -> String:
 
 ## A short tag for the battlefield, and what the layer draws for `rd`.
 func _layer_item(key: String, mine: bool, rd: Dictionary) -> Dictionary:
-	var it := {"pos": arena._pos(key), "obey": String(rd.get("obey", "obeys")), "mine": mine}
+	var it := {"pos": arena.pos(key), "obey": String(rd.get("obey", "obeys")), "mine": mine}
 	var bits := PackedStringArray()
 	if String(rd["obey"]) != "obeys":
 		bits.append(String(rd["obey"]))
@@ -1618,7 +1618,7 @@ func _layer_item(key: String, mine: bool, rd: Dictionary) -> Dictionary:
 		var band: Array = jd.get("band", [])
 		if band.size() == 2:
 			bits.append("%d-%d m" % [roundi(float(band[0])), roundi(float(band[1]))])
-		it["target_pos"] = arena._pos(target)
+		it["target_pos"] = arena.pos(target)
 		it["optimal"] = od.get("band", [])
 		it["judged"] = band
 		it["dist"] = float(od.get("dist", 0.0))
@@ -2212,7 +2212,7 @@ func creature_at(screen: Vector2) -> String:
 		for c: Dictionary in arena.lineup(p):
 			if not c["on_field"]:
 				continue
-			var d := _view.to_view(arena._pos(String(c["key"]))).distance_to(screen)
+			var d := _view.to_view(arena.pos(String(c["key"]))).distance_to(screen)
 			if d < best_d:
 				best_d = d
 				best = String(c["key"])
@@ -2507,7 +2507,7 @@ func _show_command() -> void:
 		aiming = {}
 	var cmd := {}
 	if arena != null and not picked.is_empty() and can_command():
-		cmd["picked"] = arena._pos(picked)
+		cmd["picked"] = arena.pos(picked)
 		var targets := []
 		if not aiming.is_empty():
 			var kind := String(aiming["kind"])
@@ -2521,7 +2521,7 @@ func _show_command() -> void:
 						or (kind == "ability" and ((aim == "foe" and not mine) or (aim == "ally" and mine))) \
 						or (kind == "maneuver" and c["key"] != picked)
 					if ok:
-						targets.append(arena._pos(String(c["key"])))
+						targets.append(arena.pos(String(c["key"])))
 			cmd["aim"] = String(aiming.get("kind", ""))
 			if kind == "ability":
 				cmd.merge(targeting(picked, String(aiming.get("id", ""))))
@@ -2553,7 +2553,7 @@ func targeting(key: String, id: String) -> Dictionary:
 	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
 		for c: Dictionary in arena.lineup(p):
 			if c["on_field"] and seen.has(int(arena.run.sids.get(c["key"], -1))):
-				units.append({"at": arena._pos(String(c["key"])), "mine": p == ArenaMatch.HUMAN})
+				units.append({"at": arena.pos(String(c["key"])), "mine": p == ArenaMatch.HUMAN})
 	return {"range": float(info["range"]), "radius": float(info["radius"]), "line_m": line, "units": units,
 		"affects": "allies" if aim == "ally" else ("foes" if aim == "foe" else "all")}
 
@@ -2686,7 +2686,7 @@ func _on_battle_box(rect: Rect2, add: bool) -> void:
 		return
 	var keys := []
 	for c: Dictionary in arena.lineup(ArenaMatch.HUMAN):
-		if c["on_field"] and rect.has_point(arena._pos(String(c["key"]))):
+		if c["on_field"] and rect.has_point(arena.pos(String(c["key"]))):
 			keys.append(String(c["key"]))
 	if keys.is_empty() and not add:
 		select_keys([])
@@ -2744,7 +2744,7 @@ func ground_tag(key: String) -> String:
 	if _feature_names.is_empty():
 		_feature_names = TerrainText.names_of(templates)
 	var st := arena.state()
-	var m := arena._pos(key)
+	var m := arena.pos(key)
 	var cx := clampi(int(floor(m.x)), 0, st.rules.width - 1)
 	var cy := clampi(int(floor(m.y)), 0, st.rules.height - 1)
 	var cell := cy * st.rules.width + cx
@@ -2778,5 +2778,5 @@ func _show_grounds() -> void:
 			for c: Dictionary in arena.lineup(p):
 				var key := String(c["key"])
 				if c["on_field"] and _sees(key):
-					list.append({"pos": arena._pos(key), "text": ground_tag(key)})
+					list.append({"pos": arena.pos(key), "text": ground_tag(key)})
 	_layer.show_grounds(list)

@@ -22,7 +22,7 @@ func _battle(format: String, ids: Array) -> CreatureArena:
 
 
 func _screen(a: CreatureArena, key: String) -> Vector2:
-	return a._view.to_view(a.arena._pos(key))
+	return a._view.to_view(a.arena.pos(key))
 
 
 func _foe(a: CreatureArena) -> String:
@@ -95,7 +95,7 @@ func test_a_quick_right_click_orders_the_selected_creature() -> void:
 	assert_false(a.plan.has("p1_1"), "no silent hold")
 	a.cancel_command()
 	a.right_click(_screen(a, "p1_0"))
-	var ground := a._view.to_view(a.arena._pos("p1_0") + Vector2(0, 12))
+	var ground := a._view.to_view(a.arena.pos("p1_0") + Vector2(0, 12))
 	a.right_click(ground)
 	var o: Dictionary = a.plan["p1_0"]
 	assert_eq(String(o["type"]), ArenaMatch.MOVE, "the ground is walked to")
@@ -158,7 +158,7 @@ func test_an_order_from_its_own_radial_waits_for_its_target() -> void:
 	a.controls.key_command(&"attack", 0)
 	assert_eq(String(a.aiming.get("kind", "")), "attack", "the key arms the next click")
 	assert_eq((a._layer.command["targets"] as Array).size(), 1, "the foe is ringed as a target")
-	a.left_click(a._view.to_view(a.arena._pos("p1_0") + Vector2(0, 15)))
+	a.left_click(a._view.to_view(a.arena.pos("p1_0") + Vector2(0, 15)))
 	assert_false(a.aiming.is_empty(), "the ground is no target for an attack: it still waits")
 	a.left_click(_screen(a, foe))
 	assert_true(a.aiming.is_empty())
@@ -173,7 +173,7 @@ func test_an_order_from_its_own_radial_waits_for_its_target() -> void:
 
 func test_a_point_ability_can_be_aimed_at_the_ground() -> void:
 	var a := await _battle("format_1v1", ["hoarmite"])
-	var spot := a.arena._pos("p1_0") + Vector2(8, 0)
+	var spot := a.arena.pos("p1_0") + Vector2(8, 0)
 	var list := a.radial_options("p1_0", "", spot)
 	var names := []
 	for it: Dictionary in list:
@@ -192,7 +192,7 @@ func test_a_point_ability_can_be_aimed_at_the_ground() -> void:
 
 func test_fields_and_runtime_terrain_are_recorded_and_laid_out() -> void:
 	var a := await _battle("format_1v1", ["hoarmite"])
-	var spot := a.arena._pos("p1_0") + Vector2(8, 0)
+	var spot := a.arena.pos("p1_0") + Vector2(8, 0)
 	a.plan["p1_0"] = {"type": ArenaMatch.HOLD, "ability": {"id": "frost_field", "x": roundi(spot.x), "y": roundi(spot.y)}}
 	assert_true(a.fight_turn())
 	assert_false((a._rec.get("ongoing", []) as Array).is_empty(), "the playback records what lasts per frame")
@@ -264,7 +264,7 @@ func test_a_right_drag_from_a_creature_orders_it_in_one_stroke() -> void:
 	assert_eq(String(a.plan["p1_1"]["target"]), foe)
 	assert_eq(a.picked, "p1_1", "and it is selected")
 	# Onto the ground: move there; onto an ally: guard it.
-	var ground := a._view.to_view(a.arena._pos("p1_0") + Vector2(0, 14))
+	var ground := a._view.to_view(a.arena.pos("p1_0") + Vector2(0, 14))
 	a._on_view_input(_mouse(MOUSE_BUTTON_RIGHT, true, _screen(a, "p1_0")))
 	motion.position = ground
 	a._on_view_input(motion)
@@ -321,7 +321,7 @@ func test_keys_command_the_selected_creature() -> void:
 		pass
 	elif man["moves"]:
 		assert_eq(String(a.aiming.get("kind", "")), "maneuver")
-		a.aim_at("", a.arena._pos("p1_1") + Vector2(0, 10))
+		a.aim_at("", a.arena.pos("p1_1") + Vector2(0, 10))
 		assert_eq(String(a.plan["p1_1"]["type"]), ArenaMatch.MOVE)
 		assert_true(a.plan["p1_1"]["maneuver"])
 	else:
@@ -382,7 +382,7 @@ func test_an_aimed_ability_shows_its_reach_area_and_who_it_catches() -> void:
 	assert_almost_eq(float(a._layer.command["range"]), float(info["range"]), 0.01, "its reach")
 	assert_true(a._layer.command.has("radius"))
 	assert_false((a._layer.command["units"] as Array).is_empty(), "the creatures it could catch")
-	assert_true(a._layer.aim_point().distance_to(a.arena._pos("p1_0")) <= float(info["range"]) + 0.01, "the aim stays in its reach")
+	assert_true(a._layer.aim_point().distance_to(a.arena.pos("p1_0")) <= float(info["range"]) + 0.01, "the aim stays in its reach")
 	a._layer.command = {"picked": Vector2.ZERO, "range": 20.0, "radius": 5.0, "affects": "foes", "units": [
 		{"at": Vector2(0, 0), "mine": false}, {"at": Vector2(1, 0), "mine": true}, {"at": Vector2(9, 0), "mine": false}]}
 	assert_eq(a._layer.caught_at(Vector2.ZERO).size(), 1, "only the foe inside the area")

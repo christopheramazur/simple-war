@@ -67,11 +67,11 @@ func test_an_order_on_a_benched_foe_fights_the_nearest_instead() -> void:
 
 func test_creatures_close_in_and_fight() -> void:
 	var m := _match("format_1v1")
-	var start := m._pos("p1_0")
+	var start := m.pos("p1_0")
 	# The vale (sw-l1su.57) starts the sides 83 m apart.
 	for i in 8:
 		assert_true(m.play_turn({}), m.error)
-	assert_gt(start.distance_to(m._pos("p1_0")), 1.0, "the free fighter moved toward its foe")
+	assert_gt(start.distance_to(m.pos("p1_0")), 1.0, "the free fighter moved toward its foe")
 	var hurt := 0
 	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
 		for c: Dictionary in m.lineup(p):

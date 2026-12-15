@@ -16,20 +16,20 @@ func _match() -> ArenaMatch:
 ## spot, or to the point `stand_m` short of it on the line from p1_0 (how
 ## ArenaJudgement approaches a band: engagement starts only within reach).
 func _at_foe(m: ArenaMatch, keep: Array, stand_m: float = 0.0) -> Dictionary:
-	var me := m._pos("p1_0")
-	var at := m._pos("p2_0")
+	var me := m.pos("p1_0")
+	var at := m.pos("p2_0")
 	at += (me - at).normalized() * stand_m
 	return {"squad": "p1_0", "type": "attack_move", "x": roundi(at.x), "y": roundi(at.y), "keep": keep}
 
 
 func _turns(m: ArenaMatch, mine: Dictionary, n: int) -> void:
 	for i in n:
-		var list := [ArenaMatch.read_form(mine), {"squad": "p2_0", "type": "hold"}]
+		var list := [ArenaOrders.read_form(mine), {"squad": "p2_0", "type": "hold"}]
 		assert_true(m.run.play_next(list), "turn plays: %s" % "\n".join(m.run.errors))
 
 
 func _gap(m: ArenaMatch) -> float:
-	return m._pos("p1_0").distance_to(m._pos("p2_0"))
+	return m.pos("p1_0").distance_to(m.pos("p2_0"))
 
 
 func test_a_band_past_its_reach_leaves_it_standing_out_of_range() -> void:

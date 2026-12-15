@@ -272,7 +272,7 @@ func _arena_tour() -> void:
 	# Battlefield commands (sw-l1su.87): a click opens the creature's radial;
 	# a held right press on a foe opens the radial for that foe.
 	if a.arena.creature("p1_0")["on_field"]:
-		a.left_click(a._view.to_view(a.arena._pos("p1_0")))
+		a.left_click(a._view.to_view(a.arena.pos("p1_0")))
 		await _wait(10)
 		await _shot("creature_arena_radial")
 		a.cancel_command()
@@ -283,7 +283,7 @@ func _arena_tour() -> void:
 		if not foe.is_empty():
 			a.pick("p1_0")
 			a._right_down = true
-			a._right_at = a._view.to_view(a.arena._pos(foe))
+			a._right_at = a._view.to_view(a.arena.pos(foe))
 			a._on_hold()
 			a._right_down = false
 			if a._radial.is_open():
@@ -312,7 +312,7 @@ func _arena_tour() -> void:
 	for id: String in ["drizzlecrest", "chillmire", "puddlefin"]:
 		a.recruit(id)
 	a.start_battle()
-	var spot := a.arena._pos("p1_1") + Vector2(10, 0)
+	var spot := a.arena.pos("p1_1") + Vector2(10, 0)
 	a.plan["p1_0"] = {"type": ArenaMatch.HOLD, "ability": {"id": "downpour", "target": ""}}
 	a.plan["p1_1"] = {"type": ArenaMatch.HOLD, "ability": {"id": "frost_field", "x": roundi(spot.x), "y": roundi(spot.y)}}
 	a.fight_turn()

@@ -202,7 +202,7 @@ func test_every_library_move_runs_in_a_battle() -> void:
 				var row := st.squads.row_of(m.run.sids[key])
 				for p in BattleRules.SIMPL_POOLS:
 					Pools.flow(st, row, p, Pools.capacity(st, row, p) - Pools.value(st, row, p), &"test")
-				var foe := m._nearest_foe(ArenaMatch.HUMAN, key)
+				var foe := m.nearest_foe(ArenaMatch.HUMAN, key)
 				var o := {"type": ArenaMatch.ATTACK, "target": foe, "ability": {"none": true}}
 				for a: String in todo[key]:
 					if done.has(a) or int(tries.get(a, 0)) >= 5:
@@ -211,7 +211,7 @@ func test_every_library_move_runs_in_a_battle() -> void:
 					if info.is_empty() or not info["ready"]:
 						continue
 					var reach := float(info["range"]) + float(info["radius"])
-					if info["aim"] == "foe" and not foe.is_empty() and m._pos(key).distance_to(m._pos(foe)) > reach - 0.5:
+					if info["aim"] == "foe" and not foe.is_empty() and m.pos(key).distance_to(m.pos(foe)) > reach - 0.5:
 						continue
 					var target := foe if info["aim"] in ["foe", "ground"] else ("" if info["aim"] == "self" else key)
 					o["ability"] = {"id": a, "target": target}
@@ -225,7 +225,7 @@ func test_every_library_move_runs_in_a_battle() -> void:
 				if o["ability"].has("none") and not foe.is_empty():
 					# Nothing in reach: close in on the foe (a kiting creature
 					# keeps its distance otherwise).
-					var at := m._pos(foe)
+					var at := m.pos(foe)
 					o = {"type": ArenaMatch.MOVE, "x": at.x, "y": at.y}
 				orders[key] = o
 			assert_true(m.play_turn(orders), m.error)

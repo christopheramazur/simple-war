@@ -17,7 +17,7 @@ func _row(m: ArenaMatch, key: String) -> int:
 func test_use_check_reads_only_the_positions_and_range_now() -> void:
 	var m := _match(["cindermole"], ["shellguard"])
 	var chk := m.moves().use_check("p1_0", {"id": "flare_burst", "target": "p2_0"})
-	var d := m._pos("p1_0").distance_to(m._pos("p2_0"))
+	var d := m.pos("p1_0").distance_to(m.pos("p2_0"))
 	assert_almost_eq(float(chk["dist_m"]), d, 0.2, "the distance between them now")
 	assert_eq(float(chk["range_m"]), 14.0)
 	assert_gt(d, 14.0, "out of range at the start")
@@ -27,7 +27,7 @@ func test_use_check_reads_only_the_positions_and_range_now() -> void:
 	if chk["status"] == OrderReach.APPROACH:
 		assert_string_contains(String(chk["text"]), "closes")
 		var stand: Vector2 = chk["stand"]
-		assert_lt(stand.distance_to(m._pos("p2_0")), 14.0, "the approach stops inside its range")
+		assert_lt(stand.distance_to(m.pos("p2_0")), 14.0, "the approach stops inside its range")
 	# The same answer whatever the opponent plans: nothing of the match moved.
 	assert_eq(m.moves().use_check("p1_0", {"id": "flare_burst", "target": "p2_0"}), chk)
 	var self_use := m.moves().use_check("p2_0", {"id": String(m.moves().ability("p2_0")["id"]), "target": ""})
@@ -46,7 +46,7 @@ func test_use_check_says_why_an_ability_is_not_ready() -> void:
 
 func test_a_use_order_closes_in_and_casts_once_in_range() -> void:
 	var m := _match(["cindermole"], ["shellguard"])
-	var start := m._pos("p1_0").distance_to(m._pos("p2_0"))
+	var start := m.pos("p1_0").distance_to(m.pos("p2_0"))
 	var fired := false
 	for t in 4:
 		var o := {"type": ArenaMatch.USE, "ability": {"id": "flare_burst", "target": "p2_0", "approach": true}}
@@ -57,7 +57,7 @@ func test_a_use_order_closes_in_and_casts_once_in_range() -> void:
 			fired = fired or (ev.type == &"ability_used" and String(ev.data["ability"]) == "flare_burst" and int(ev.data["squad"]) == m.run.sids["p1_0"])
 		if fired or m.is_over():
 			break
-	assert_lt(m._pos("p1_0").distance_to(m._pos("p2_0")), start, "it closed in")
+	assert_lt(m.pos("p1_0").distance_to(m.pos("p2_0")), start, "it closed in")
 	assert_true(fired, "the burst went off once it was in range")
 
 
@@ -65,7 +65,7 @@ func test_an_approach_use_waits_as_a_pending_cast_in_the_sim() -> void:
 	var m := _match(["cindermole"], ["shellguard"])
 	var st := m.run.state
 	var row := _row(m, "p1_0")
-	var far := m._pos("p2_0")
+	var far := m.pos("p2_0")
 	var use := {"id": "flare_burst", "x": roundi(far.x) * Fixed.ONE, "y": roundi(far.y) * Fixed.ONE}
 	assert_eq(Abilities.validate_use(st, row, use), Abilities.OUT_OF_RANGE, "out of range without approach")
 	use["approach"] = true

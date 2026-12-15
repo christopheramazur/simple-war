@@ -30,7 +30,7 @@ func test_the_arena_formats_let_a_seat_know_every_foe_on_the_field() -> void:
 	var keys := v.foes_on_field().map(func(c: Dictionary) -> String: return c["key"])
 	assert_eq(keys, ["p2_0", "p2_1"], "both foes on the field")
 	assert_true(v.knows("p2_0"))
-	assert_eq(v.nearest_foe_m("p1_0"), minf(m._pos("p1_0").distance_to(m._pos("p2_0")), m._pos("p1_0").distance_to(m._pos("p2_1"))))
+	assert_eq(v.nearest_foe_m("p1_0"), minf(m.pos("p1_0").distance_to(m.pos("p2_0")), m.pos("p1_0").distance_to(m.pos("p2_1"))))
 	assert_eq(v.own_on_field().size(), 2, "its own creatures on the field")
 
 
@@ -76,12 +76,12 @@ func test_judgement_cannot_aim_at_a_foe_its_seat_does_not_know() -> void:
 	assert_eq(String(rd["target"]), "", "no foe it knows of to go for")
 	var e: Dictionary = rd["entry"]
 	assert_ne(String(e.get("target", "")), "p2_0", "the entry does not aim at the unseen foe")
-	assert_false(e.has("x") and Vector2(float(e["x"]), float(e["y"])).distance_to(m._pos("p2_0")) < 1.0,
+	assert_false(e.has("x") and Vector2(float(e["x"]), float(e["y"])).distance_to(m.pos("p2_0")) < 1.0,
 		"nor at where it really stands")
 	# The doctrine's choices see the same: no foe, no ground, no field matchup.
 	var v := m.view(ArenaMatch.HUMAN)
 	assert_eq(ArenaAI.field_matchup(v, "p1_0", ArenaAI.chart()), 0.0, "no foes on the field it knows of")
-	assert_eq(ArenaAI.burst_point(v, "p1_0", "p1_1", 5.0, 30.0), m._pos("p1_1"), "nothing to centre a burst on")
+	assert_eq(ArenaAI.burst_point(v, "p1_0", "p1_1", 5.0, 30.0), m.pos("p1_1"), "nothing to centre a burst on")
 
 
 func test_a_view_changes_nothing() -> void:

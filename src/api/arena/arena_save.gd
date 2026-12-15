@@ -79,7 +79,7 @@ static func restore(saved: Variant, with_playback: bool = true) -> ArenaMatch:
 	for t in range(m.turn + 1, int(saved["turn"]) + 1):
 		var read := []
 		for e: Dictionary in cmds.get(str(t), []):
-			read.append(ArenaMatch.read_form(e))
+			read.append(ArenaOrders.read_form(e))
 		if not m.run.play_next(read):
 			last_error = "turn %d no longer plays: %s" % [t, "\n".join(m.run.errors)]
 			return null

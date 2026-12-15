@@ -142,7 +142,7 @@ func test_each_ability_can_be_used() -> void:
 				var info := m.moves().ability(me, aid)
 				var reach := float(info["range"]) + float(info["radius"])
 				var target := foe if info["aim"] in ["foe", "ground"] else ("" if info["aim"] == "self" else me)
-				var close: bool = info["aim"] != "foe" or reach < 0.0 or m._pos(me).distance_to(m._pos(foe)) <= reach - 0.2
+				var close: bool = info["aim"] != "foe" or reach < 0.0 or m.pos(me).distance_to(m.pos(foe)) <= reach - 0.2
 				var o := {"type": ArenaMatch.ATTACK, "target": foe}
 				if info["ready"] and close:
 					o["ability"] = {"id": aid, "target": target}
@@ -177,7 +177,7 @@ func test_preferences_change_the_chosen_target() -> void:
 	var m := _match(["nightrender", "granitusk"], ["tidewisp", "glacierback"], "format_2v2")
 	var st := m.run.state
 	# Wound the farther foe of Nightrender to a fifth of its HP.
-	var near := m._nearest_foe(ArenaMatch.HUMAN, "p1_0")
+	var near := m.nearest_foe(ArenaMatch.HUMAN, "p1_0")
 	var far := "p2_1" if near == "p2_0" else "p2_0"
 	# HP left is the unit's own HP (sw-l1su.72: hp_lost never shows a heal).
 	var row := st.squads.row_of(m.run.sids[far])
@@ -188,11 +188,11 @@ func test_preferences_change_the_chosen_target() -> void:
 	assert_eq(m.prefers("p1_0"), ["wounded", "nearest"])
 	assert_eq(m.rank_foes(ArenaMatch.HUMAN, "p1_0")[0], far, "the wounded foe first, though farther")
 	assert_eq(m.preferred_foe("p1_0"), far)
-	var e := m._order(ArenaMatch.HUMAN, "p1_0", {"type": ArenaMatch.AUTO})
+	var e := m.order_book().order(ArenaMatch.HUMAN, "p1_0", {"type": ArenaMatch.AUTO})
 	if e.has("target"):
 		assert_eq(String(e["target"]), far, "fighting freely it goes for the wounded one")
 	else:
-		assert_eq(Vector2(e["x"], e["y"]), Vector2(roundi(m._pos(far).x), roundi(m._pos(far).y)),
+		assert_eq(Vector2(e["x"], e["y"]), Vector2(roundi(m.pos(far).x), roundi(m.pos(far).y)),
 			"fighting freely it closes on the wounded one, unseen yet")
 	# Granitusk prefers its element's edge: Stone is strong against Frost
 	# (Glacierback) and resisted by Tide (Tidewisp), whatever their wounds.
@@ -213,7 +213,7 @@ func test_a_breaker_ends_the_setters_field() -> void:
 	assert_true(m.moves().ability("p2_0", "undertime")["held"], "the AI set its field when Clearwing came near")
 	assert_eq(ArenaHandler.field_holder(m.view(ArenaMatch.HUMAN), "p1_0", 999.0), "p2_0", "the field's holder")
 	guard = 0
-	while m._pos("p1_0").distance_to(m._pos("p2_0")) > 28.0 and guard < 12:
+	while m.pos("p1_0").distance_to(m.pos("p2_0")) > 28.0 and guard < 12:
 		assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ATTACK, "target": "p2_0", "ability": {"none": true}}}), m.error)
 		guard += 1
 	assert_true(m.moves().ability("p2_0", "undertime")["held"], "still up before the squall")
@@ -269,7 +269,7 @@ func test_team_sheets_name_six_real_creatures_each() -> void:
 func test_fire_rate_follows_the_cooldown_stat() -> void:
 	var m := _match(["glintwing"], ["shellguard"])
 	var guard := 0
-	while m._pos("p1_0").distance_to(m._pos("p2_0")) > 20.0 and guard < 12:
+	while m.pos("p1_0").distance_to(m.pos("p2_0")) > 20.0 and guard < 12:
 		assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ATTACK, "target": "p2_0", "ability": {"none": true}}}), m.error)
 		guard += 1
 	var counts := []
@@ -303,7 +303,7 @@ func test_fire_rate_follows_the_cooldown_stat() -> void:
 func test_retaliation_sparks_drain_and_recoil() -> void:
 	var m := _match(["thornback", "thornback"], ["sparkhound", "sparkhound"], "format_1v1", 3)
 	var guard := 0
-	while m._pos("p1_0").distance_to(m._pos("p2_0")) > 12.0 and guard < 20:
+	while m.pos("p1_0").distance_to(m.pos("p2_0")) > 12.0 and guard < 20:
 		assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ADVANCE, "ability": {"none": true}}}), m.error)
 		guard += 1
 	assert_true(m.creature("p1_0")["on_field"] and m.creature("p2_0")["on_field"], "both still up")

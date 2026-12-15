@@ -117,7 +117,7 @@ func test_prepare_ai_sets_leads_and_loadouts_and_the_match_replays() -> void:
 func test_a_foe_still_landing_within_reach_is_fought_first() -> void:
 	var m := _match(["cindermole", "sparkhound"], ["tidewisp", "mossbound"])
 	var st := m.run.state
-	var at := m._pos("p1_0") + Vector2(4, 0)
+	var at := m.pos("p1_0") + Vector2(4, 0)
 	BattleDeploy.place(st, m.run.sids["p2_1"], roundi(at.x) * Fixed.ONE, roundi(at.y) * Fixed.ONE, 0,
 		PackedInt64Array([0, 0, Fixed.from_int(m.run.rules.width), Fixed.from_int(m.run.rules.height)]))
 	Centroids.update(st)
@@ -178,14 +178,14 @@ func test_a_burst_is_centred_between_two_foes_by_its_judged_size() -> void:
 	# between them (any error of up to 30% still thinks 3.5 m covers both and
 	# 7 m does not), and on the target when the other is far.
 	var m := _match(["coilback", "sparkhound"], ["tidewisp", "mossbound"])
-	var me := m._pos("p1_0")
+	var me := m.pos("p1_0")
 	var a := me + Vector2(14, 0)
 	_put(m, "p2_0", a)
 	_put(m, "p2_1", a + Vector2(0, 7))
 	var p := ArenaAI.burst_point(m.view(ArenaMatch.HUMAN), "p1_0", "p2_0", 5.0, 30.0)
-	assert_almost_eq(p.distance_to(m._pos("p2_0")), 3.5, 0.6, "centred between them")
+	assert_almost_eq(p.distance_to(m.pos("p2_0")), 3.5, 0.6, "centred between them")
 	_put(m, "p2_1", a + Vector2(0, 25))
-	assert_eq(ArenaAI.burst_point(m.view(ArenaMatch.HUMAN), "p1_0", "p2_0", 5.0, 30.0), m._pos("p2_0"), "on the target")
+	assert_eq(ArenaAI.burst_point(m.view(ArenaMatch.HUMAN), "p1_0", "p2_0", 5.0, 30.0), m.pos("p2_0"), "on the target")
 	var e := ArenaAI.burst_error_pct(m.view(ArenaMatch.HUMAN), "p1_0")
 	assert_between(e, -30, 30, "within the dullest grade's error")
 	assert_eq(e, ArenaAI.burst_error_pct(m.view(ArenaMatch.HUMAN), "p1_0"), "deterministic")
@@ -195,7 +195,7 @@ func test_terrain_waits_until_the_fight_is_close() -> void:
 	# sw-l1su.79: no walls in a standoff; terrain once a foe is within the
 	# creature's reach plus ground_within_m.
 	var m := _match(["twilmantle", "sparkhound"], ["tidewisp", "mossbound"])
-	var me := m._pos("p1_0")
+	var me := m.pos("p1_0")
 	_put(m, "p2_0", me + Vector2(60, 0))
 	_put(m, "p2_1", me + Vector2(0, 60))
 	assert_false(ArenaAI.ground_now(m.view(ArenaMatch.HUMAN), "p1_0"), "foes far off")

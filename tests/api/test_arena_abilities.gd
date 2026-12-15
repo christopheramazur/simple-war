@@ -103,7 +103,7 @@ func test_a_creature_fighting_freely_uses_its_ability_on_its_own() -> void:
 func _close_in(mine: Array, theirs: Array) -> ArenaMatch:
 	var m := _match(mine, theirs)
 	var guard := 0
-	while m._pos("p1_0").distance_to(m._pos("p2_0")) > 8.0 and guard < 20:
+	while m.pos("p1_0").distance_to(m.pos("p2_0")) > 8.0 and guard < 20:
 		assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ADVANCE}}), m.error)
 		guard += 1
 	assert_lt(guard, 20, "they closed in")
@@ -121,10 +121,10 @@ func test_high_ground_climbs_toward_the_top_level() -> void:
 	var m := _match(["shellguard"], ["mossbound"])
 	var top := m.moves().high_ground("p1_0")
 	assert_gt(top.x, 0.0, "the field has high ground")
-	var d0 := m._pos("p1_0").distance_to(top)
+	var d0 := m.pos("p1_0").distance_to(top)
 	for i in 3:
 		assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.HIGH_GROUND}}), m.error)
-	assert_lt(m._pos("p1_0").distance_to(top), d0 - 5.0, "it walked toward the knoll")
+	assert_lt(m.pos("p1_0").distance_to(top), d0 - 5.0, "it walked toward the knoll")
 
 
 func test_the_ai_uses_its_abilities_and_the_match_replays() -> void:

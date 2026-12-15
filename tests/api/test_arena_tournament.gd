@@ -92,7 +92,7 @@ func test_the_handler_lands_a_switch_in_where_the_recalled_creature_stood() -> v
 func test_traps_aim_at_the_foe_handlers_landing_ground() -> void:
 	var m := _match(["screeback", "lurebloom", "cragbulk"], B)
 	assert_eq(m.moves().landing_point(ArenaMatch.HUMAN, "p1_0"), m.landing_spot(ArenaMatch.AI, "p2_0") if \
-		m._pos("p1_0").distance_squared_to(m.landing_spot(ArenaMatch.AI, "p2_0")) <= m._pos("p1_0").distance_squared_to(m.landing_spot(ArenaMatch.AI, "p2_1")) \
+		m.pos("p1_0").distance_squared_to(m.landing_spot(ArenaMatch.AI, "p2_0")) <= m.pos("p1_0").distance_squared_to(m.landing_spot(ArenaMatch.AI, "p2_1")) \
 		else m.landing_spot(ArenaMatch.AI, "p2_1"))
 
 

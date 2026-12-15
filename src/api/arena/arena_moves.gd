@@ -95,15 +95,15 @@ func use_check(key: String, use: Dictionary) -> Dictionary:
 	out["name"] = info["name"]
 	out["aim"] = info["aim"]
 	var player := int(_m.creature(key)["player"])
-	out["stand"] = _m._pos(key)
+	out["stand"] = _m.pos(key)
 	var r: Dictionary
-	if bool(info["ready"]) and _m._use_entry(player, key, info, use).is_empty():
+	if bool(info["ready"]) and _m.order_book().use_entry(player, key, info, use).is_empty():
 		r = {"status": OrderReach.NO_TARGET, "ok": false}
 	else:
 		# The reach the "use" intent resolves from (BattleIntents.use_reach:
 		# OrderReach.aimed, with "at" and the approach's "stand").
-		var e := _m._use_intent(player, key, use)
-		r = BattleIntents.use_reach(_m.run.state, _m.run.state.squads.row_of(_m.run.sids[key]), _m._sim_form(e))
+		var e := _m.order_book().use_intent(player, key, use)
+		r = BattleIntents.use_reach(_m.run.state, _m.run.state.squads.row_of(_m.run.sids[key]), _m.order_book().sim_form(e))
 		out["target"] = String(e.get("target", ""))
 	for k: String in r:
 		out[k] = r[k]
@@ -248,7 +248,7 @@ func ability_use(player: int, o: Dictionary, use: Dictionary) -> Dictionary:
 	var list: Array = (with.get("abilities", []) as Array).duplicate(true)
 	list.append(entry)
 	with["abilities"] = list
-	out["why"] = _m._refusal(player, with)
+	out["why"] = _m.order_book().refusal(player, with)
 	out["abilities"] = list
 	return out
 
@@ -266,7 +266,7 @@ func ability_entry(player: int, key: String, info: Dictionary, target: String, u
 	if targeting == "self":
 		return {"id": id}
 	var approach: bool = use.get("approach", false) == true
-	var me := _m._pos(key)
+	var me := _m.pos(key)
 	var tags: PackedStringArray = info.get("tags", PackedStringArray())
 	var w := float(_m.run.rules.width)
 	var h := float(_m.run.rules.height)
@@ -281,12 +281,12 @@ func ability_entry(player: int, key: String, info: Dictionary, target: String, u
 		var c := _m.creature(target)
 		var ok_target: bool = c.get("on_field", false) and (c["player"] != player if info["aim"] in ["foe", "ground"] else c["player"] == player)
 		if not ok_target:
-			target = _m._nearest_foe(player, key) if info["aim"] in ["foe", "ground"] else key
+			target = _m.nearest_foe(player, key) if info["aim"] in ["foe", "ground"] else key
 		if target.is_empty():
 			return {}
 		if targeting == "squad":
 			return {"id": id, "target": target, "approach": true} if approach else {"id": id, "target": target}
-		at = _m._pos(target)
+		at = _m.pos(target)
 		if info["aim"] == "ground" and float(info["radius"]) <= 0.0 and _places_line(id):
 			at = me.lerp(at, 0.5)
 	elif targeting == "squad":
@@ -310,7 +310,7 @@ func ability_entry(player: int, key: String, info: Dictionary, target: String, u
 ## half-turn). (-1, -1) when the format has none.
 func landing_point(player: int, key: String) -> Vector2:
 	var foe := ArenaMatch.AI if player == ArenaMatch.HUMAN else ArenaMatch.HUMAN
-	var me := _m._pos(key)
+	var me := _m.pos(key)
 	var best := Vector2(-1, -1)
 	for c: Dictionary in _m.lineup(foe):
 		if c["on_field"]:

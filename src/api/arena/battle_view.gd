@@ -143,7 +143,7 @@ func is_landing(key: String) -> bool:
 ## Where creature `key` stands (m). Ask only for own creatures and foes the
 ## seat knows of (knows, foes_on_field, landing_foes).
 func pos(key: String) -> Vector2:
-	return _m._pos(key)
+	return _m.pos(key)
 
 
 ## The creature's weapon reach (m).
@@ -164,7 +164,7 @@ func nearest_foe_m(key: String) -> float:
 
 ## The creature's display name.
 func name_of(key: String) -> String:
-	return _m._name(key)
+	return _m.name_of(key)
 
 
 ## The creature's abilities (ArenaMatch.abilities).
@@ -286,18 +286,18 @@ func last_order(key: String) -> String:
 ## Order `o` for creature `key` as a script entry the battle would accept,
 ## or {} (ArenaMatch._order).
 func order(key: String, o: Dictionary) -> Dictionary:
-	return _m._order(player, key, o)
+	return _m.order_book().order(player, key, o)
 
 
 ## `e` when the battle would accept it, else {} (ArenaMatch._checked; `say`
 ## names a refused human order in the turn notes).
 func checked(e: Dictionary, say: bool = true) -> Dictionary:
-	return _m._checked(player, e, say)
+	return _m.order_book().checked(player, e, say)
 
 
 ## Why the battle would refuse entry `e`, or "".
 func refusal(e: Dictionary) -> String:
-	return _m._refusal(player, e)
+	return _m.order_book().refusal(player, e)
 
 
 ## Ability use `use` added to own creature entry `o` as the battle would

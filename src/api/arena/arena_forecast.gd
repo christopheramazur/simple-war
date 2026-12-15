@@ -45,7 +45,7 @@ static func of(m: ArenaMatch, orders: Dictionary, switch: Dictionary = {}, fills
 	m.last_order = kept[3]
 	var read := []
 	for e: Dictionary in entries:
-		read.append(ArenaMatch.read_form(e))
+		read.append(ArenaOrders.read_form(e))
 	# The turn plays on a fork of the battle's session (sw-4upn.6): the same
 	# submit, Reveal, Reaction and Execute as play_turn's, so it is the turn
 	# that plays (sw-l1su.112).

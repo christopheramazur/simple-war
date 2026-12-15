@@ -27,7 +27,7 @@ func _set_pool(m: ArenaMatch, key: String, pool: int, pct: int) -> void:
 ## Plays AUTO turns until the two creatures are within `d` metres (or 10 turns).
 func _close_to(m: ArenaMatch, d: float) -> void:
 	for i in 10:
-		if m._pos("p1_0").distance_to(m._pos("p2_0")) <= d or m.is_over():
+		if m.pos("p1_0").distance_to(m.pos("p2_0")) <= d or m.is_over():
 			return
 		assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ATTACK, "target": "p2_0"}}), m.error)
 

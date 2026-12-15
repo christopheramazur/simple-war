@@ -268,7 +268,7 @@ func key_command(cmd: StringName, arg: int) -> void:
 				&"advance": ArenaMatch.ADVANCE, &"high_ground": ArenaMatch.HIGH_GROUND}[cmd]
 			screen.command(key, {"order": {"type": t}})
 		&"ring":
-			screen.open_radial(key, key, null, screen._view.to_view(screen.arena._pos(key)), "click")
+			screen.open_radial(key, key, null, screen._view.to_view(screen.arena.pos(key)), "click")
 		&"attack":
 			if not hit.is_empty() and not mine:
 				screen.command(key, {"order": {"type": ArenaMatch.ATTACK, "target": hit}})
