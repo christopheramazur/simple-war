@@ -872,13 +872,299 @@ def audio_duration_s(path: Path) -> float | None:
         return None
 
 
+# ---------------------------------------------------------------- audio analysis (mimic support)
+#
+# Pure-Python (no numpy): energy-flux onset envelope + tempogram autocorrelation for tempo,
+# bar-period folding for time signature, and a small radix-2 FFT for chroma. Deliberately
+# heuristic — every estimate carries a confidence, and --tempo/--time-sig always win.
+
+def _read_pcm16_mono(path: Path, target_sr: int = 22050, max_seconds: float = 240.0) -> tuple[list[float], int]:
+    import wave as wavmod
+    with wavmod.open(str(path), "rb") as w:
+        nch, sw, sr, nframes = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
+        if sw != 2:
+            raise MusicError(f"{path} is not PCM16 (sample width {sw}); decode it first (decode_to_wav)")
+        raw = w.readframes(min(nframes, int(sr * max_seconds) + 1))
+    import array
+    vals = array.array("h")
+    vals.frombytes(raw)
+    mono = [vals[i] / 32768.0 for i in range(0, len(vals) - nch + 1, nch)] if nch > 1 else \
+        [v / 32768.0 for v in vals]
+    if sr > target_sr:
+        step = max(1, sr // target_sr)
+        dec = []
+        for i in range(0, len(mono) - step + 1, step):
+            dec.append(sum(mono[i:i + step]) / step)
+        mono, sr = dec, sr // step
+    return mono, sr
+
+
+def _onset_envelope(samples: list[float], sr: int, hop: int = 256) -> tuple[list[float], float]:
+    """Log-energy flux per hop (positive spectral-change proxy), lightly smoothed."""
+    win = hop * 2
+    rms: list[float] = []
+    for i in range(0, max(0, len(samples) - win), hop):
+        acc = 0.0
+        for v in samples[i:i + win]:
+            acc += v * v
+        rms.append((acc / win) ** 0.5)
+    env: list[float] = []
+    prev = 0.0
+    for r in rms:
+        cur = math.log(r + 1e-9)
+        env.append(max(0.0, cur - prev))
+        prev = cur
+    sm = []
+    for i in range(len(env)):
+        lo, hi = max(0, i - 1), min(len(env), i + 2)
+        sm.append(sum(env[lo:hi]) / (hi - lo))
+    mean = sum(sm) / len(sm) if sm else 0.0
+    return [max(0.0, v - mean) for v in sm], sr / hop
+
+
+def _autocorr_at(env: list[float], lag: int) -> float:
+    n = len(env) - lag
+    if n <= 0:
+        return 0.0
+    num = sum(env[i] * env[i + lag] for i in range(n))
+    den_a = sum(v * v for v in env[:n]) ** 0.5
+    den_b = sum(v * v for v in env[lag:lag + n]) ** 0.5
+    return num / (den_a * den_b) if den_a > 0 and den_b > 0 else 0.0
+
+
+def detect_tempo_and_timesig(path: Path, max_seconds: float = 120.0) -> dict:
+    """Estimate (bpm, beats_per_bar) from the onset tempogram. Heuristic, with confidence."""
+    samples, sr = _read_pcm16_mono(Path(path), max_seconds=max_seconds)
+    env, fps = _onset_envelope(samples, sr)
+    result = {"bpm": None, "confidence": 0.0, "beats_per_bar": 4, "beat_unit": 4,
+              "time_sig_confidence": 0.0, "method": "onset-tempogram"}
+    if len(env) < int(fps * 4):
+        result["method"] = "too short to analyse"
+        return result
+    best = (0.0, None)
+    scored: list[tuple[float, float]] = []
+    bpm = 40.0
+    while bpm <= 240.0:
+        lag = int(round(60.0 * fps / bpm))
+        if lag >= 2:
+            v = _autocorr_at(env, lag)
+            weight = 1.12 if 80.0 <= bpm <= 170.0 else 1.0     # mild prior against octave extremes
+            scored.append((v * weight, bpm))
+            if v * weight > best[0]:
+                best = (v * weight, bpm)
+        bpm += 0.5
+    if best[1] is None or best[0] < 0.05:
+        return result
+    # Parabolic refinement around the winning lag.
+    lag0 = int(round(60.0 * fps / best[1]))
+    y0, y1, y2 = _autocorr_at(env, max(1, lag0 - 1)), _autocorr_at(env, lag0), _autocorr_at(env, lag0 + 1)
+    shift = 0.5 * (y0 - y2) / (y0 - 2 * y1 + y2) if (y0 - 2 * y1 + y2) != 0 else 0.0
+    est_bpm = 60.0 * fps / (lag0 + shift) if lag0 + shift > 0 else best[1]
+    second = max((s for s, b in scored if abs(b - best[1]) > 3.0), default=0.0)
+    result["bpm"] = round(est_bpm, 1)
+    result["confidence"] = round(min(1.0, best[0] * (1.0 + max(0.0, best[0] - second))), 3)
+    # Time signature: fold the onset envelope at k beats per bar; the true meter shows the
+    # strongest accent pattern (variance across phase bins, downbeat bin strongest).
+    beat_frames = 60.0 * fps / est_bpm
+    priors = {2: 0.9, 3: 1.05, 4: 1.1, 5: 0.8, 6: 0.95, 7: 0.7, 8: 0.7}
+    sig_scores: dict[int, float] = {}
+    for k, prior in priors.items():
+        bins = [0.0] * k
+        counts = [0] * k
+        for i, v in enumerate(env):
+            b = int(i / beat_frames) % k
+            bins[b] += v
+            counts[b] += 1
+        means = [bins[i] / counts[i] if counts[i] else 0.0 for i in range(k)]
+        m = sum(means) / k
+        var = (sum((x - m) ** 2 for x in means) / k) ** 0.5
+        sig_scores[k] = (var / m if m > 0 else 0.0) * prior
+    ranked = sorted(sig_scores.items(), key=lambda kv: -kv[1])
+    result["beats_per_bar"] = ranked[0][0]
+    ratio = ranked[0][1] / ranked[1][1] if len(ranked) > 1 and ranked[1][1] > 0 else 1.0
+    result["time_sig_confidence"] = round(min(1.0, max(0.0, (ratio - 1.0) * 2.0)), 3)
+    result["time_sig_scores"] = {str(k): round(v, 3) for k, v in sorted(sig_scores.items())}
+    return result
+
+
+_FFT_TWIDDLES: dict[int, list[complex]] = {}
+
+
+def _fft_mag(samples: list[float]) -> list[float]:
+    n = len(samples)
+    if n not in _FFT_TWIDDLES:
+        _FFT_TWIDDLES[n] = [complex(math.cos(-2 * math.pi * k / n), math.sin(-2 * math.pi * k / n))
+                            for k in range(n // 2)]
+    tw = _FFT_TWIDDLES[n]
+    a = [complex(v, 0.0) for v in samples]
+    j = 0
+    for i in range(1, n):
+        bit = n >> 1
+        while j & bit:
+            j ^= bit
+            bit >>= 1
+        j |= bit
+        if i < j:
+            a[i], a[j] = a[j], a[i]
+    length = 2
+    while length <= n:
+        half = length // 2
+        step = n // length
+        for i in range(0, n, length):
+            for k in range(half):
+                w = tw[k * step]
+                u = a[i + k]
+                v = a[i + k + half] * w
+                a[i + k] = u + v
+                a[i + k + half] = u - v
+        length *= 2
+    return [abs(x) for x in a[:n // 2]]
+
+
+def audio_chroma(path: Path, max_seconds: float = 120.0) -> list[float]:
+    """Pitch-class energy profile of a WAV (12 bins, magnitude-weighted, silence-skipped)."""
+    samples, sr = _read_pcm16_mono(Path(path), max_seconds=max_seconds)
+    win, hop = 4096, sr // 4
+    window = [0.5 - 0.5 * math.cos(2 * math.pi * i / win) for i in range(win)]
+    chroma = [0.0] * 12
+    frames_rms = []
+    spans = []
+    for start in range(0, max(0, len(samples) - win), hop):
+        seg = samples[start:start + win]
+        rms = (sum(v * v for v in seg) / win) ** 0.5
+        spans.append((seg, rms))
+        frames_rms.append(rms)
+    if not frames_rms:
+        return chroma
+    thresh = sorted(frames_rms)[len(frames_rms) // 2] * 0.5
+    for seg, rms in spans:
+        if rms < thresh or rms == 0:
+            continue
+        mag = _fft_mag([seg[i] * window[i] for i in range(win)])
+        for b in range(1, len(mag)):
+            f = b * sr / win
+            if f < 27.5 or f > 4186.0:
+                continue
+            midi = int(round(69 + 12 * math.log2(f / 440.0)))
+            chroma[midi % 12] += mag[b]
+    total = sum(chroma)
+    return [c / total for c in chroma] if total > 0 else chroma
+
+
+def pitch_class_hist(piece: dict) -> list[float]:
+    hist = [0.0] * 12
+    for t in piece["tracks"]:
+        for n in t["notes"]:
+            hist[int(n["pitch"]) % 12] += float(n["length"]) * float(n.get("velocity", 0.8))
+    total = sum(hist)
+    return [h / total for h in hist] if total > 0 else hist
+
+
+def _cosine(a: list[float], b: list[float]) -> float:
+    num = sum(x * y for x, y in zip(a, b))
+    da = sum(x * x for x in a) ** 0.5
+    db = sum(y * y for y in b) ** 0.5
+    return num / (da * db) if da > 0 and db > 0 else 0.0
+
+
+def audio_onset_times(path: Path, max_seconds: float = 240.0) -> list[float]:
+    samples, sr = _read_pcm16_mono(Path(path), max_seconds=max_seconds)
+    env, fps = _onset_envelope(samples, sr)
+    if not env:
+        return []
+    mean = sum(env) / len(env)
+    std = (sum((v - mean) ** 2 for v in env) / len(env)) ** 0.5
+    thresh = mean + 0.8 * std
+    times: list[float] = []
+    last = -10
+    for i in range(1, len(env) - 1):
+        if env[i] > thresh and env[i] >= env[i - 1] and env[i] >= env[i + 1] and i - last >= max(1, int(fps * 0.05)):
+            times.append(i / fps)
+            last = i
+    return times
+
+
+def similarity_metrics(audio_path: Path, piece: dict) -> dict:
+    """Deterministic mimic quality metrics: chroma cosine, onset alignment F1, duration ratio."""
+    s = Settings.from_dict(piece["settings"])
+    sec_per_beat = 60.0 / s.tempo_bpm
+    note_onsets = sorted(n["start"] * sec_per_beat for t in piece["tracks"] for n in t["notes"])
+    audio_onsets = audio_onset_times(Path(audio_path))
+    tol = 0.12
+    matched = 0
+    used = [False] * len(audio_onsets)
+    j = 0
+    for t in note_onsets:
+        while j < len(audio_onsets) and audio_onsets[j] < t - tol:
+            j += 1
+        k = j
+        hit = False
+        while k < len(audio_onsets) and audio_onsets[k] <= t + tol:
+            if not used[k]:
+                used[k] = True
+                hit = True
+                break
+            k += 1
+        matched += 1 if hit else 0
+    precision = matched / len(note_onsets) if note_onsets else 0.0
+    recall = matched / len(audio_onsets) if audio_onsets else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0.0
+    chroma_cos = _cosine(audio_chroma(Path(audio_path)), pitch_class_hist(piece))
+    dur_audio = audio_duration_s(Path(audio_path))
+    dur_piece = piece_length_beats(piece) * sec_per_beat
+    pitches = sorted(n["pitch"] for t in piece["tracks"] for n in t["notes"])
+    return {"chroma_cosine": round(chroma_cos, 3),
+            "onset_precision": round(precision, 3), "onset_recall": round(recall, 3),
+            "onset_f1": round(f1, 3),
+            "duration_audio_s": round(dur_audio, 2) if dur_audio else None,
+            "duration_piece_s": round(dur_piece, 2),
+            "duration_ratio": round(dur_piece / dur_audio, 3) if dur_audio else None,
+            "notes": len(note_onsets), "audio_onsets": len(audio_onsets),
+            "pitch_median": pitches[len(pitches) // 2] if pitches else None,
+            "pitch_min": pitches[0] if pitches else None, "pitch_max": pitches[-1] if pitches else None}
+
+
+def similarity_verdict(metrics: dict, config: dict, target: str | None = None, call=None) -> dict:
+    """Local-LLM verdict over the deterministic metrics (metrics are always kept either way)."""
+    call = call or (lambda messages: _default_llm(target, messages, config))
+    system = ("You judge whether a MIDI transcription matches its source recording, from "
+              "computed metrics only (you cannot hear the audio). Output JSON only: "
+              "{\"verdict\": \"similar\"|\"divergent\"|\"uncertain\", \"confidence\": 0..1, "
+              "\"reasons\": [short strings]}. chroma_cosine near 1 = same pitch classes; "
+              "onset_f1 near 1 = note timings align with audio onsets; duration_ratio near 1 = same length.")
+    try:
+        raw = call([{"role": "system", "content": system},
+                    {"role": "user", "content": f"Metrics: {json.dumps(metrics)}"}])
+    except Exception as e:
+        return {"verdict": "metrics-only", "confidence": 0.0, "reasons": [f"LLM unavailable: {e}"],
+                "metrics": metrics}
+    if isinstance(raw, dict) and raw.get("verdict") in ("similar", "divergent", "uncertain"):
+        return {**raw, "metrics": metrics}
+    return {"verdict": "metrics-only", "confidence": 0.0,
+            "reasons": ["LLM reply was not a verdict object"], "metrics": metrics}
+
+
+def piece_from_tracks(title: str, tracks: list[dict], tempo_bpm: float, s: Settings,
+                      beats_per_bar: int | None = None, beat_unit: int | None = None) -> dict:
+    """A piece from transcribed tracks ([{name, notes, cc_lanes}], absolute beats)."""
+    plan = {"title": title, "tracks": [{"name": t["name"], "instrument_hint": t.get("instrument_hint", s.instrument_hint),
+                                        "notes": t["notes"], "cc_lanes": t.get("cc_lanes", [])}
+                                       for t in tracks if t["notes"]]}
+    if not plan["tracks"]:
+        raise MusicError("transcription produced no notes")
+    over = {"tempo_bpm": float(tempo_bpm)}
+    if beats_per_bar:
+        over["beats_per_bar"] = int(beats_per_bar)
+    if beat_unit:
+        over["beat_unit"] = int(beat_unit)
+    return validate_piece(plan, s.merge(over))
+
+
 def piece_from_transcription(title: str, track_name: str, notes: list[dict], cc_lanes: list[dict],
                              tempo_bpm: float, s: Settings) -> dict:
     """A piece from transcribed notes (already absolute beats): one track, settings resolved by caller."""
-    plan = {"title": title, "tracks": [{"name": track_name, "instrument_hint": s.instrument_hint,
-                                        "notes": notes, "cc_lanes": cc_lanes}]}
-    s2 = s.merge({"tempo_bpm": float(tempo_bpm)})
-    return validate_piece(plan, s2)
+    return piece_from_tracks(title, [{"name": track_name, "notes": notes, "cc_lanes": cc_lanes}],
+                             tempo_bpm, s)
 
 
 def summarise(piece: dict) -> dict:

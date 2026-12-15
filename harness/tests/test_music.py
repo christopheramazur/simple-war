@@ -315,8 +315,9 @@ def test_choose_preset_prefers_literal_violin_over_mallet():
 class _FakeMimicNota:
     """Minimal Nota stand-in for mimic: model gate, session->arrangement, convert, readback."""
 
-    def __init__(self, installed=True):
+    def __init__(self, installed=True, stems_installed=True):
         self.installed = installed
+        self.stems_installed = stems_installed
         self.calls = []
 
     def __call__(self, url, body, headers):
@@ -330,10 +331,17 @@ class _FakeMimicNota:
         self.calls.append((name, args))
         results = {
             "list_ai_models": [{"id": "basic-pitch", "name": "basic-pitch", "feature": "Convert to MIDI",
-                                "installed": self.installed, "downloadMb": 14.1}],
+                                "installed": self.installed, "downloadMb": 14.1},
+                               {"id": "htdemucs", "name": "htdemucs", "feature": "Separate Stems",
+                                "installed": self.stems_installed, "downloadMb": 166.2}],
+            "separate_stems": {"groupTrackId": 90, "stemTrackIds": [91, 92, 93, 94]},
+            "rename_track": None,
             "get_overview": {"bpm": 132, "masterTrackId": 1000000, "tracks": [
                 {"id": 43, "name": "x", "type": "instrument", "clips": [
-                    {"index": 0, "startBeat": 2.0, "lengthBeats": 8, "isMidi": True}]}]},
+                    {"index": 0, "startBeat": 2.0, "lengthBeats": 8, "isMidi": True}]},
+                *[{"id": sid, "name": nm, "type": "audio", "clips": [
+                    {"index": 0, "startBeat": 0.0, "lengthBeats": 8, "isMidi": False}]}
+                    for sid, nm in ((91, "Drums"), (92, "Bass"), (93, "Other"), (94, "Vocals"))]]},
             "add_audio_track": 42,
             "add_session_audio_file": True,
             "session_slot_to_arrangement": 0,
@@ -364,7 +372,7 @@ def test_mimic_refuses_before_creating_tracks_when_model_missing():
 def test_mimic_transcribes_to_absolute_notes_and_cleans_up():
     fake = _FakeMimicNota()
     client = nota_mcp.NotaMcp("http://127.0.0.1:3900/", transport=fake)
-    out = nota_mcp.mimic_audio("D:/rec.wav", client=client, mode="melody", remove_tracks=True)
+    out = nota_mcp.mimic_audio("D:/rec.wav", client=client, mode="melody", remove_tracks=True, stems=False)
     names = [n for n, _ in fake.calls]
     assert "convert_audio_to_midi" in names and "add_session_audio_file" in names
     assert [n["pitch"] for n in out["notes"]] == [60, 64, 67]
@@ -380,9 +388,30 @@ def test_mimic_transcribes_to_absolute_notes_and_cleans_up():
 def test_mimic_dry_run_creates_nothing():
     fake = _FakeMimicNota()
     client = nota_mcp.NotaMcp("http://127.0.0.1:3900/", transport=fake)
-    out = nota_mcp.mimic_audio("D:/rec.wav", client=client, dry_run=True)
+    out = nota_mcp.mimic_audio("D:/rec.wav", client=client, dry_run=True, stems=False)
     assert out["report"]["dry_run"] is True
     assert all(not n.startswith(("add_", "session_", "convert")) for n, _ in fake.calls)
+
+
+def test_mimic_stems_preflight_and_split():
+    fake = _FakeMimicNota(stems_installed=False)
+    client = nota_mcp.NotaMcp("http://127.0.0.1:3900/", transport=fake)
+    with pytest.raises(nota_mcp.NotaMcpError, match="htdemucs.*isn't installed"):
+        nota_mcp.mimic_audio("D:/rec.wav", client=client)
+    assert [n for n, _ in fake.calls] == ["list_ai_models"]
+
+    fake = _FakeMimicNota()
+    client = nota_mcp.NotaMcp("http://127.0.0.1:3900/", transport=fake)
+    out = nota_mcp.mimic_audio("D:/rec.wav", client=client, mode="melody")
+    names = [n for n, _ in fake.calls]
+    assert names.count("separate_stems") == 1 and names.count("convert_audio_to_midi") == 4
+    modes = [a.get("mode") for n, a in fake.calls if n == "convert_audio_to_midi"]
+    assert modes[0] == "harmony" and modes[1:] == ["melody"] * 3        # drums always harmony
+    assert [t["name"] for t in out["tracks"]] == ["Drums", "Bass", "Other", "Vocals"]
+    assert all(len(t["notes"]) == 3 for t in out["tracks"])
+    assert [round(n["start"], 2) for n in out["tracks"][0]["notes"]] == [2.0, 2.5, 3.0]
+    assert names.count("rename_track") == 4
+    assert names.count("remove_track") == 6                              # 4 stem audio + group + carrier
 
 
 def test_decode_to_wav_passthrough_and_duration(tmp_path):
@@ -426,7 +455,7 @@ def test_mimic_chunks_long_audio_and_merges(tmp_path):
         w.writeframes(b"\x00\x00" * 48000 * 25 * 2)
     fake = _FakeMimicNota()
     client = nota_mcp.NotaMcp("http://127.0.0.1:3900/", transport=fake)
-    out = nota_mcp.mimic_audio(str(src), client=client, mode="harmony")
+    out = nota_mcp.mimic_audio(str(src), client=client, mode="harmony", stems=False)
     names = [n for n, _ in fake.calls]
     assert out["report"]["chunks"] == 3
     assert names.count("convert_audio_to_midi") == 3
@@ -449,6 +478,57 @@ def test_slice_wav_chunks(tmp_path):
     chunks = music.slice_wav(src, 10.0, tmp_path / "chunks")
     assert [o for o, _ in chunks] == [0.0, 10.0, 20.0]
     assert all(p.is_file() for _, p in chunks)
+
+
+def _click_wav(path, bpm=120.0, seconds=32.0, sr=22050, beats_per_bar=4, freq=261.63):
+    import wave as wavmod
+    import struct as _st
+    beat_s = 60.0 / bpm
+    n = int(sr * seconds)
+    samples = [0.0] * n
+    t = beat_s
+    beat_i = 0
+    while t < seconds - 0.1:
+        amp = 1.0 if beat_i % beats_per_bar == 0 else 0.45
+        for k in range(int(sr * 0.06)):
+            idx = int(t * sr) + k
+            if idx >= n:
+                break
+            env = amp * (2.71828 ** (-k / (sr * 0.015)))
+            samples[idx] += env * (1 if (k // 7) % 2 == 0 else -1) * (0.6 + 0.4 * ((k * freq / sr) % 1))
+        beat_i += 1
+        t += beat_s
+    with wavmod.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(b"".join(_st.pack("<h", max(-32767, min(32767, int(s * 20000)))) for s in samples))
+    return path
+
+
+def test_detect_tempo_and_timesig_on_click_track(tmp_path):
+    wav = _click_wav(tmp_path / "clicks.wav", bpm=120.0)
+    det = music.detect_tempo_and_timesig(wav)
+    assert det["bpm"] == pytest.approx(120.0, abs=4.0)
+    assert det["confidence"] > 0.3
+    assert det["beats_per_bar"] in (4, 2, 8)          # accent every 4th; 2/8 are its divisors/multiples
+
+
+def test_similarity_metrics_and_verdict(tmp_path):
+    wav = _click_wav(tmp_path / "clicks.wav", bpm=120.0)
+    s = music.Settings(tempo_bpm=120.0)
+    notes = [{"pitch": 60, "start": float(i), "length": 0.8, "velocity": 0.9} for i in range(64)]
+    piece = music.piece_from_transcription("t", "t", notes, [], 120.0, s)
+    m = music.similarity_metrics(wav, piece)
+    assert m["notes"] == 64 and m["duration_ratio"] == pytest.approx(1.0, abs=0.1)
+    assert m["onset_f1"] > 0.5                         # note onsets sit on the clicks
+    verdict = music.similarity_verdict(m, _config(),
+                                       call=lambda msgs: {"verdict": "similar", "confidence": 0.9, "reasons": ["aligned"]})
+    assert verdict["verdict"] == "similar" and verdict["metrics"] is m
+    bad = music.similarity_verdict(m, _config(), call=lambda msgs: {"nope": 1})
+    assert bad["verdict"] == "metrics-only"
+    down = music.similarity_verdict(m, _config(), call=lambda msgs: (_ for _ in ()).throw(RuntimeError("gpu busy")))
+    assert down["verdict"] == "metrics-only" and "gpu busy" in down["reasons"][0]
 
 
 def test_choose_instrument_kind_fallback():

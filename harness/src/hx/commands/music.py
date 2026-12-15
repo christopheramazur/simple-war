@@ -11,12 +11,17 @@
   hx music promote <name> [--force]   explicit opt-in copy into data/music/<name>/ (off by default)
   hx music drive <name> [--export FILE.wav] [--instrument-kind N] [--url URL]
       replay the stored plan into the open Nota project over its MCP server
-  hx music mimic <audio> [--name N] [--mode melody|harmony] [--tempo BPM] [--remove-tracks] [--dry-run]
-      transcribe a recording (WAV/FLAC/MP3) with Nota's basic-pitch model into an editable
-      piece under piece_root (plan.json + .mid + a copy of the source audio). Needs Nota
-      running with AI control on and the basic-pitch model installed (Settings -> Downloads
-      -> AI Models); fails cleanly before creating any track otherwise. The audio and
-      transcribed tracks stay lined up in the open Nota project unless --remove-tracks.
+  hx music mimic <audio> [--name N] [--mode melody|harmony] [--no-stems] [--tempo BPM] [--time-sig 4/4]
+      [--no-check] [--remove-tracks] [--dry-run]
+      transcribe a recording (WAV/FLAC/MP3) with Nota's AI models into an editable piece
+      under piece_root (plan.json + .mid + a copy of the source audio). By default the
+      audio is separated into stems (drums/bass/other/vocals via htdemucs) and each stem
+      transcribed in 10 s chunks; --no-stems does the single-track transcription. Tempo
+      and time signature are estimated from the audio (heuristic; --tempo/--time-sig win)
+      and a similarity check (deterministic metrics + local-LLM verdict, similarity.json)
+      runs by default (--no-check skips). Needs Nota running with AI control on and the
+      basic-pitch (and, for stems, htdemucs) models installed (Settings -> Downloads ->
+      AI Models); fails cleanly before creating any track otherwise.
   hx music status                       Nota install, running?, MCP reachable? (drive preflight)
 
 Defaults come from harness/config/music.toml; --set KEY=VALUE (dotted keys like vibrato.enabled=true
@@ -73,6 +78,10 @@ def add_args(p) -> None:
                             help="melody = one strongest line; harmony = every note (chords/polyphony)")
             sp.add_argument("--tempo", type=float, help="tempo for the saved piece (default: the Nota project's)")
             sp.add_argument("--instrument", metavar="HINT", help="instrument hint recorded on the track (default: config default)")
+            sp.add_argument("--no-stems", action="store_true", help="single-track transcription instead of per-stem tracks")
+            sp.add_argument("--time-sig", metavar="N/D", help="time signature override, e.g. 3/4 (default: detected, else config)")
+            sp.add_argument("--llm", metavar="TARGET", help="LLM for the similarity verdict (default: config [llm] profile / text)")
+            sp.add_argument("--no-check", action="store_true", help="skip the similarity check")
             sp.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a default, e.g. key_root=G")
             sp.add_argument("--out", metavar="DIR", help="piece root override (default: music.toml piece_root)")
             sp.add_argument("--url", help="Nota MCP URL (default: music.toml [nota] mcp_url)")
@@ -256,15 +265,36 @@ def _mimic(args, config, r: Result) -> Result:
     # decode everything non-WAV to WAV first. Conversion of a long clip can also take
     # minutes, so the client gets a long timeout (the 60 s default would give up early).
     sent = src
-    if src.suffix.lower() not in (".wav", ".wave"):
+    if src.suffix.lower() not in (".wav", ".wave") or not music_core._is_pcm16_wav(src):
         sent = music_core.decode_to_wav(src, Path(tempfile.gettempdir()) / "hx-music" / f"{src.stem}.wav")
         r.data["decoded_wav"] = str(sent)
+    overrides = _overrides(args.set)
+    # 1) Tempo / time signature from the audio itself (heuristic; explicit flags win).
+    detection = music_core.detect_tempo_and_timesig(sent)
+    r.data["detected_bpm"] = detection.get("bpm")
+    r.data["detected_time_sig"] = f"{detection.get('beats_per_bar')}/{detection.get('beat_unit')}"
+    r.data["detection_confidence"] = detection.get("confidence")
+    detected_sig = None
+    if getattr(args, "time_sig", None):
+        try:
+            num, den = args.time_sig.split("/", 1)
+            detected_sig = (int(num), int(den))
+        except ValueError as e:
+            raise music_core.MusicError(f"--time-sig wants N/D, got {args.time_sig!r}") from e
+    elif detection.get("bpm") and detection.get("time_sig_confidence", 0) >= 0.25:
+        detected_sig = (int(detection["beats_per_bar"]), int(detection["beat_unit"]))
+    tempo_for_mimic = args.tempo
+    if tempo_for_mimic is None and "tempo_bpm" in overrides:
+        tempo_for_mimic = float(overrides["tempo_bpm"])
+    if tempo_for_mimic is None and detection.get("bpm") and detection.get("confidence", 0) >= 0.3:
+        tempo_for_mimic = float(detection["bpm"])
     url = args.url or str(config.get("nota", {}).get("mcp_url", "http://127.0.0.1:3900/"))
     client = nota_mcp.NotaMcp(url, timeout=1800.0)
     try:
         result = nota_mcp.mimic_audio(str(sent.resolve()), client=client, mode=args.mode,
-                                      tempo_bpm=args.tempo, dry_run=args.dry_run,
-                                      remove_tracks=args.remove_tracks)
+                                      tempo_bpm=tempo_for_mimic, dry_run=args.dry_run,
+                                      remove_tracks=args.remove_tracks,
+                                      stems=not args.no_stems)
     except nota_mcp.NotaMcpError as e:
         r.checks.append(Check("mimic", FAIL, str(e)))
         return r
@@ -272,22 +302,43 @@ def _mimic(args, config, r: Result) -> Result:
     if args.dry_run:
         r.data["audio"] = str(src)
         r.data["mode"] = args.mode
-        r.checks.append(Check("preflight", OK, "basic-pitch installed; nothing was created"))
+        r.data["stems"] = not args.no_stems
+        r.checks.append(Check("preflight", OK, "models installed; nothing was created"))
         return r
-    overrides = _overrides(args.set)
     if args.instrument:
         overrides["instrument_hint"] = args.instrument
     s = music_core.resolved_settings(config, None, overrides or None)
     title = src.stem
-    piece = music_core.piece_from_transcription(
-        title, title, result["notes"], result["cc_lanes"], result["tempo_bpm"], s)
-    piece["prompt"] = f"mimic: {src.name} mode={args.mode} (Nota basic-pitch via MCP, tempo {result['tempo_bpm']})"
+    hints = {"drums": "drums", "bass": "bass"}
+    tracks_in = []
+    for t in result.get("tracks") or []:
+        hint = hints.get(t["name"].lower(), args.instrument or s.instrument_hint)
+        tracks_in.append({**t, "instrument_hint": hint})
+    if not tracks_in:
+        tracks_in = [{"name": title, "notes": result["notes"], "cc_lanes": result["cc_lanes"]}]
+    piece = music_core.piece_from_tracks(title, tracks_in, result["tempo_bpm"], s,
+                                         beats_per_bar=detected_sig[0] if detected_sig else None,
+                                         beat_unit=detected_sig[1] if detected_sig else None)
+    piece["prompt"] = (f"mimic: {src.name} mode={args.mode} stems={not args.no_stems} "
+                       f"(Nota basic-pitch/htdemucs via MCP, tempo {result['tempo_bpm']})")
+    piece["source_analysis"] = {"tempo_detection": detection, "mimic_report": rep}
     directory = music_core.piece_dir(args.name or music_core.slugify(title), config, getattr(args, "out", None))
     if directory.exists() and (directory / "plan.json").exists():
         raise music_core.MusicError(
             f"{directory} already exists; edit it instead or pick --name")
     music_core.save_piece(piece, directory, piece["prompt"])
     shutil.copy2(src, directory / f"source{src.suffix.lower()}")
+    # 3) Similarity check (on by default): deterministic metrics + local-LLM verdict.
+    if not args.no_check:
+        metrics = music_core.similarity_metrics(sent, piece)
+        verdict = music_core.similarity_verdict(metrics, config, target=_llm_target(args, config))
+        import json as _json
+        (directory / "similarity.json").write_text(_json.dumps(verdict, indent=1), encoding="utf-8")
+        r.data["similarity_verdict"] = verdict.get("verdict")
+        r.data["similarity"] = metrics
+        r.checks.append(Check("similarity", OK if verdict.get("verdict") == "similar" else WARN,
+                              f"{verdict.get('verdict')} (chroma {metrics['chroma_cosine']}, "
+                              f"onset F1 {metrics['onset_f1']}); details in similarity.json"))
     r.data["piece"] = directory.name
     r.data["directory"] = str(directory)
     r.data["source_audio"] = str(directory / f"source{src.suffix.lower()}")
