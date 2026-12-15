@@ -85,7 +85,7 @@ static func _basic(state: BattleState, player: int, row: int, o: Dictionary) -> 
 			return {"squad": sid, "type": "attack_move", "x": sq.cx[ward], "y": sq.cy[ward]}
 	# ENGAGE
 	var target := _row_of(state, o.get("target"))
-	if target < 0 or sq.player[target] == player or not sq.is_active(target) or not _knows(state, player, target):
+	if target < 0 or sq.player[target] == player or not sq.is_active(target) or not knows(state, player, target):
 		target = nearest_foe(state, row)
 	if target < 0:
 		return hold
@@ -103,19 +103,19 @@ static func _row_of(state: BattleState, sid: Variant) -> int:
 
 ## Whether `player` may aim an intent at foe row `row`: it sees it, or the
 ## format lets handlers see the whole field.
-static func _knows(state: BattleState, player: int, row: int) -> bool:
+static func knows(state: BattleState, player: int, row: int) -> bool:
 	return state.rules.handlers_see_field or state.squads.seen_by[row] & BattleSquads.bit(player) != 0
 
 
 ## The row of the foe on the field nearest squad row `row` (centre to centre;
-## the lowest row on a tie) that its player knows of (_knows), or -1.
+## the lowest row on a tie) that its player knows of (knows), or -1.
 static func nearest_foe(state: BattleState, row: int) -> int:
 	var sq := state.squads
 	var me := sq.player[row]
 	var best := -1
 	var best_d := 0
 	for r in sq.count():
-		if sq.player[r] == me or not sq.is_active(r) or not _knows(state, me, r):
+		if sq.player[r] == me or not sq.is_active(r) or not knows(state, me, r):
 			continue
 		var dx := sq.cx[r] - sq.cx[row]
 		var dy := sq.cy[r] - sq.cy[row]

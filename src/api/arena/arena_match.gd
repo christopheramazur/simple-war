@@ -839,15 +839,16 @@ func _entries(orders: Dictionary, switch: Dictionary, fills: Dictionary) -> Arra
 		entries.append_array(_handler_commands(HUMAN))
 		entries.append_array(_handler_commands(AI))
 		return entries
+	var seat := view(HUMAN)
 	for c: Dictionary in lineup(HUMAN):
 		if c["on_field"]:
 			var want: Dictionary = orders.get(c["key"], {"type": AUTO})
 			# The creature judges its order (ArenaJudgement): obedience, its
 			# archetype's intent and how its SIMPL pools fuzz it.
-			var rd := ArenaJudgement.judge(self, HUMAN, c["key"], want)
+			var rd := ArenaJudgement.judge(seat, c["key"], want)
 			readings[c["key"]] = rd
 			judged[c["key"]] = true
-			ArenaJudgement.remember(self, c["key"], want, rd)
+			_remember(c["key"], want, rd)
 			if not String(rd["say"]).is_empty():
 				notes.append(String(rd["say"]))
 			var o: Dictionary = rd["entry"]
@@ -953,6 +954,24 @@ func _intent(player: int, key: String, kind: String, target: String) -> Dictiona
 	if basic.has("target"):
 		e["target"] = _key_of(int(basic["target"]))
 	return e
+
+
+## What seat `player` may see of the battle now (sw-4upn.2): the read-only
+## observation ArenaAI and ArenaJudgement decide from.
+func view(player: int) -> BattleView:
+	return BattleView.of(self, player)
+
+
+## Keeps a creature's insistence after its judgement `rd` of order `want`: a
+## creature that balked counts up while its handler repeats the order; any
+## other outcome, or a new order, starts again from 0.
+func _remember(key: String, want: Dictionary, rd: Dictionary) -> void:
+	var k := ArenaJudgement.order_key(want)
+	if String(rd.get("obey", "")) == "balks":
+		insistence[key] = (int(insistence.get(key, 0)) + 1) if String(last_order.get(key, "")) == k else 1
+	else:
+		insistence.erase(key)
+	last_order[key] = k
 
 
 ## The squad key of squad ID `sid` ("" none).
@@ -1224,7 +1243,7 @@ func reading(key: String, want: Dictionary) -> Dictionary:
 		return {}
 	var kept := notes.duplicate()
 	var p := HUMAN if key.begins_with("p1_") else AI
-	var rd := ArenaJudgement.judge(self, p, key, want)
+	var rd := ArenaJudgement.judge(view(p), key, want)
 	notes = kept
 	# Whether the ability it is told to use can go where it is aimed
 	# (sw-l1su.100): use_check, for the intent line.
@@ -1413,10 +1432,11 @@ func _free_ability(player: int, o: Dictionary) -> void:
 ## would hurt most (the element chart).
 func _free_use(player: int, key: String, info: Dictionary) -> Dictionary:
 	var tags: PackedStringArray = info["tags"]
+	var seat := view(player)
 	# A follow-up strike from a state it is in (Burrow Strike from underground,
 	# sw-l1su.119) is cast on approach at the nearest foe: it goes off when the
 	# creature, closing in (ArenaAI.closing_reach), comes in reach.
-	if ArenaAI.closing_reach(self, key) > 0.0 and not String((loader().templates.values_of(String(info["id"])).get("activation", {}) as Dictionary).get("requires_tag", "")).is_empty():
+	if ArenaAI.closing_reach(seat, key) > 0.0 and not String((loader().templates.values_of(String(info["id"])).get("activation", {}) as Dictionary).get("requires_tag", "")).is_empty():
 		var prey := _nearest_foe(player, key)
 		return {} if prey.is_empty() else {"target": prey, "approach": true}
 	var targeting := String((loader().templates.values_of(String(info["id"])).get("activation", {}) as Dictionary).get("targeting", "self"))
@@ -1438,7 +1458,7 @@ func _free_use(player: int, key: String, info: Dictionary) -> Dictionary:
 			elif info["field"]:
 				if near > float(_tune(key, "field_within_m")):
 					return {}
-				if not ArenaAI.field_worth(self, player, key, String(info["id"])):
+				if not ArenaAI.field_worth(seat, key, String(info["id"])):
 					return {}
 			elif not tags.has("low_hp") and near > maxf(float(_tune(key, "buff_within_m")), _reach_m(key) + 4.0):
 				return {}
@@ -1457,9 +1477,9 @@ func _free_use(player: int, key: String, info: Dictionary) -> Dictionary:
 			return {} if trap.x < 0.0 else {"x": roundi(trap.x), "y": roundi(trap.y)}
 	# Terrain and walls only once the fight is close (ArenaAI.ground_now,
 	# sw-l1su.79): two creatures walling a standoff never meet.
-	if String(info["aim"]) == "ground" and not ArenaAI.ground_now(self, player, key):
+	if String(info["aim"]) == "ground" and not ArenaAI.ground_now(seat, key):
 		return {}
-	var target := ArenaAI.landing_target(self, player, key)
+	var target := ArenaAI.landing_target(seat, key)
 	if not target.is_empty() and _pos(key).distance_to(_pos(target)) <= reach:
 		return {"target": target}
 	target = ""
@@ -1475,7 +1495,7 @@ func _free_use(player: int, key: String, info: Dictionary) -> Dictionary:
 	# A burst is centred to catch more than one foe, by the creature's own
 	# judgement of its size (ArenaAI.burst_point, sw-l1su.117).
 	if targeting == "point" and String(info["aim"]) == "foe" and float(info["radius"]) > 0.0:
-		var p := ArenaAI.burst_point(self, player, key, target, float(info["radius"]), float(info["range"]))
+		var p := ArenaAI.burst_point(seat, key, target, float(info["radius"]), float(info["range"]))
 		if p != _pos(target):
 			return {"target": target, "x": roundi(p.x), "y": roundi(p.y)}
 	return {"target": target}
@@ -1696,16 +1716,17 @@ func _nearest_foe(player: int, key: String) -> String:
 func _handler_commands(player: int) -> Array:
 	var out := []
 	var whose := "The opponent's " if player == AI else "Your "
+	var seat := view(player)
 	for c: Dictionary in lineup(player):
 		if not c["on_field"]:
 			readings.erase(c["key"])
 		else:
 			# Its order by its temperament (ArenaAI.order_for, sw-l1su.64):
 			# fight freely, or guard an ally after a balk.
-			var want := ArenaAI.order_for(self, player, c["key"])
-			var rd := ArenaJudgement.judge(self, player, c["key"], want)
+			var want := ArenaAI.order_for(seat, c["key"])
+			var rd := ArenaJudgement.judge(seat, c["key"], want)
 			readings[c["key"]] = rd
-			ArenaJudgement.remember(self, c["key"], want, rd)
+			_remember(c["key"], want, rd)
 			if not String(rd["say"]).is_empty():
 				notes.append(whose + String(rd["say"]))
 			var o: Dictionary = rd["entry"]
@@ -1724,7 +1745,7 @@ func _handler_commands(player: int) -> Array:
 		return out
 	# A voluntary switch by the handler's doctrine (ArenaAI.plan_switch,
 	# sw-l1su.35): a badly hurt creature, or one losing its matchup.
-	var sw := ArenaAI.plan_switch(self, player)
+	var sw := ArenaAI.plan_switch(seat)
 	if sw.is_empty():
 		return out
 	var leaving := String(sw["out"])

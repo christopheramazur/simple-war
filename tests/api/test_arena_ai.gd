@@ -121,26 +121,26 @@ func test_a_foe_still_landing_within_reach_is_fought_first() -> void:
 	BattleDeploy.place(st, m.run.sids["p2_1"], roundi(at.x) * Fixed.ONE, roundi(at.y) * Fixed.ONE, 0,
 		PackedInt64Array([0, 0, Fixed.from_int(m.run.rules.width), Fixed.from_int(m.run.rules.height)]))
 	Centroids.update(st)
-	assert_eq(ArenaAI.landing_target(m, ArenaMatch.HUMAN, "p1_0"), "", "no one is landing")
+	assert_eq(ArenaAI.landing_target(m.view(ArenaMatch.HUMAN), "p1_0"), "", "no one is landing")
 	var act: PackedInt64Array = st.squads.take_column(&"act_tick")
 	act[_row(m, "p2_1")] = st.tick + 20
 	st.squads.put_column(&"act_tick", act)
 	var far := false
-	assert_eq(ArenaAI.landing_target(m, ArenaMatch.HUMAN, "p1_0"), "" if far else "p2_1")
+	assert_eq(ArenaAI.landing_target(m.view(ArenaMatch.HUMAN), "p1_0"), "" if far else "p2_1")
 	# Landed in the turn just played (it already acts): still the window.
 	act[_row(m, "p2_1")] = st.tick
 	st.squads.put_column(&"act_tick", act)
 	var sw: PackedInt64Array = st.squads.take_column(&"switched_turn")
 	sw[_row(m, "p2_1")] = st.turn
 	st.squads.put_column(&"switched_turn", sw)
-	assert_eq(ArenaAI.landing_target(m, ArenaMatch.HUMAN, "p1_0"), "" if far else "p2_1")
+	assert_eq(ArenaAI.landing_target(m.view(ArenaMatch.HUMAN), "p1_0"), "" if far else "p2_1")
 
 
 func test_a_creature_that_balked_guards_an_ally_and_a_drilled_one_is_held_to_its_order() -> void:
 	var m := _match(["tidewisp", "mossbound"], ["cindermole", "sparkhound"])
-	assert_eq(ArenaAI.order_for(m, ArenaMatch.HUMAN, "p1_0"), {"type": ArenaMatch.AUTO}, "fights freely by default")
+	assert_eq(ArenaAI.order_for(m.view(ArenaMatch.HUMAN), "p1_0"), {"type": ArenaMatch.AUTO}, "fights freely by default")
 	m.readings["p1_0"] = {"obey": "balks"}
-	var o := ArenaAI.order_for(m, ArenaMatch.HUMAN, "p1_0")
+	var o := ArenaAI.order_for(m.view(ArenaMatch.HUMAN), "p1_0")
 	var t := ArenaMatch.loader().templates
 	if int(t.values_of("tidewisp").get("training", 3)) <= int(ArenaAI.doctrine(m.format_id)["temperament"]["guard_max_training"]):
 		assert_eq(o, {"type": ArenaMatch.GUARD, "target": "p1_1"}, "after a balk it guards its ally")
@@ -151,10 +151,10 @@ func test_a_creature_that_balked_guards_an_ally_and_a_drilled_one_is_held_to_its
 
 func test_a_creature_losing_its_matchup_is_switched_for_one_that_wins_it() -> void:
 	var m := _match(["cindermole", "cindermole"], ["tidewisp", "tidewisp", "sparkhound"])
-	var sw := ArenaAI.plan_switch(m, ArenaMatch.AI)
+	var sw := ArenaAI.plan_switch(m.view(ArenaMatch.AI))
 	assert_eq(String(sw.get("why", "")), "matchup", "tide against ember is a losing matchup (the arena chart)")
 	assert_eq(String(sw.get("in", "")), "p2_2", "the volt creature wins it")
-	assert_true(ArenaAI.plan_switch(m, ArenaMatch.HUMAN).is_empty(), "the winning side keeps its creatures")
+	assert_true(ArenaAI.plan_switch(m.view(ArenaMatch.HUMAN)).is_empty(), "the winning side keeps its creatures")
 
 
 func test_a_time_field_is_held_when_it_would_help_the_foe() -> void:
@@ -162,9 +162,9 @@ func test_a_time_field_is_held_when_it_would_help_the_foe() -> void:
 	# (sw-l1su.115): Twilmantle beside a fast partner holds it against two
 	# slow foes, and casts it against two fast ones.
 	var slow := _match(["twilmantle", "flarewing"], ["cragbulk", "thistleward"])
-	assert_false(ArenaAI.field_worth(slow, ArenaMatch.HUMAN, "p1_0", "short_hours"), "held against slow foes")
+	assert_false(ArenaAI.field_worth(slow.view(ArenaMatch.HUMAN), "p1_0", "short_hours"), "held against slow foes")
 	var fast := _match(["twilmantle", "bouldergrudge"], ["flarewing", "sparkhound"])
-	assert_true(ArenaAI.field_worth(fast, ArenaMatch.HUMAN, "p1_0", "short_hours"), "cast against fast foes")
+	assert_true(ArenaAI.field_worth(fast.view(ArenaMatch.HUMAN), "p1_0", "short_hours"), "cast against fast foes")
 
 
 func _put(m: ArenaMatch, key: String, at: Vector2) -> void:
@@ -182,13 +182,13 @@ func test_a_burst_is_centred_between_two_foes_by_its_judged_size() -> void:
 	var a := me + Vector2(14, 0)
 	_put(m, "p2_0", a)
 	_put(m, "p2_1", a + Vector2(0, 7))
-	var p := ArenaAI.burst_point(m, ArenaMatch.HUMAN, "p1_0", "p2_0", 5.0, 30.0)
+	var p := ArenaAI.burst_point(m.view(ArenaMatch.HUMAN), "p1_0", "p2_0", 5.0, 30.0)
 	assert_almost_eq(p.distance_to(m._pos("p2_0")), 3.5, 0.6, "centred between them")
 	_put(m, "p2_1", a + Vector2(0, 25))
-	assert_eq(ArenaAI.burst_point(m, ArenaMatch.HUMAN, "p1_0", "p2_0", 5.0, 30.0), m._pos("p2_0"), "on the target")
-	var e := ArenaAI.burst_error_pct(m, "p1_0")
+	assert_eq(ArenaAI.burst_point(m.view(ArenaMatch.HUMAN), "p1_0", "p2_0", 5.0, 30.0), m._pos("p2_0"), "on the target")
+	var e := ArenaAI.burst_error_pct(m.view(ArenaMatch.HUMAN), "p1_0")
 	assert_between(e, -30, 30, "within the dullest grade's error")
-	assert_eq(e, ArenaAI.burst_error_pct(m, "p1_0"), "deterministic")
+	assert_eq(e, ArenaAI.burst_error_pct(m.view(ArenaMatch.HUMAN), "p1_0"), "deterministic")
 
 
 func test_terrain_waits_until_the_fight_is_close() -> void:
@@ -198,6 +198,6 @@ func test_terrain_waits_until_the_fight_is_close() -> void:
 	var me := m._pos("p1_0")
 	_put(m, "p2_0", me + Vector2(60, 0))
 	_put(m, "p2_1", me + Vector2(0, 60))
-	assert_false(ArenaAI.ground_now(m, ArenaMatch.HUMAN, "p1_0"), "foes far off")
+	assert_false(ArenaAI.ground_now(m.view(ArenaMatch.HUMAN), "p1_0"), "foes far off")
 	_put(m, "p2_0", me + Vector2(m._reach_m("p1_0"), 0))
-	assert_true(ArenaAI.ground_now(m, ArenaMatch.HUMAN, "p1_0"), "a foe in reach")
+	assert_true(ArenaAI.ground_now(m.view(ArenaMatch.HUMAN), "p1_0"), "a foe in reach")

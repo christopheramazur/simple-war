@@ -438,6 +438,8 @@ static func _choose(n: int, k: int) -> Array:
 
 
 # --- in battle (sw-l1su.79, .35, .64) -------------------------------------------------------
+## Each reads the battle through one seat's BattleView (sw-4upn.2): its own
+## side in full, and only the foes it knows of.
 
 ## The order the handler gives creature `key` this turn, by its temperament
 ## (sw-l1su.64): fight freely ({"type": AUTO}), which a drilled creature is
@@ -446,20 +448,20 @@ static func _choose(n: int, k: int) -> Array:
 ## temperament.guard_max_training guards its nearest ally on the field
 ## instead (a passive order it will obey, so it fights beside the ally
 ## rather than falling back to its edge). Its own ability calls go on.
-static func order_for(m: ArenaMatch, player: int, key: String) -> Dictionary:
+static func order_for(v: BattleView, key: String) -> Dictionary:
 	var auto := {"type": ArenaMatch.AUTO}
-	var cap := int(doctrine(m.format_id)["temperament"]["guard_max_training"])
-	if cap < 1 or String((m.readings.get(key, {}) as Dictionary).get("obey", "")) != "balks":
+	var cap := int(doctrine(v.format_id)["temperament"]["guard_max_training"])
+	if cap < 1 or String(v.reading(key).get("obey", "")) != "balks":
 		return auto
 	var t := ArenaMatch.loader().templates
-	if int(t.values_of(String(m.creature(key)["creature"])).get("training", 3)) > cap:
+	if int(t.values_of(String(v.creature(key)["creature"])).get("training", 3)) > cap:
 		return auto
-	var me := m._pos(key)
+	var me := v.pos(key)
 	var ally := ""
 	var best := INF
-	for c: Dictionary in m.lineup(player):
-		if c["on_field"] and c["key"] != key and me.distance_to(m._pos(c["key"])) < best:
-			best = me.distance_to(m._pos(c["key"]))
+	for c: Dictionary in v.own_on_field():
+		if c["key"] != key and me.distance_to(v.pos(c["key"])) < best:
+			best = me.distance_to(v.pos(c["key"]))
 			ally = c["key"]
 	return auto if ally.is_empty() else {"type": ArenaMatch.GUARD, "target": ally}
 
@@ -471,68 +473,58 @@ static func order_for(m: ArenaMatch, player: int, key: String) -> Dictionary:
 ## its own turn, before the foe's handler can answer, so the next turn's
 ## first ticks are the window to catch it (the landing-window kills of
 ## 09-tournament-workshop.md). A landing is public: everyone sees it.
-static func landing_target(m: ArenaMatch, player: int, key: String) -> String:
-	var within := float(doctrine(m.format_id)["targeting"]["landing_within_m"])
-	if within < 0.0 or m.run == null:
+static func landing_target(v: BattleView, key: String) -> String:
+	var within := float(doctrine(v.format_id)["targeting"]["landing_within_m"])
+	if within < 0.0:
 		return ""
-	var st := m.run.state
-	var me := m._pos(key)
-	var reach := m._reach_m(key) + within
+	var me := v.pos(key)
+	var reach := v.reach_m(key) + within
 	var best := ""
 	var best_d := INF
-	for c: Dictionary in m.lineup(ArenaMatch.AI if player == ArenaMatch.HUMAN else ArenaMatch.HUMAN):
-		if not c["on_field"]:
-			continue
-		var row := st.squads.row_of(m.run.sids[c["key"]])
-		if row < 0 or (int(st.squads.act_tick[row]) <= st.tick and int(st.squads.switched_turn[row]) != st.turn):
-			continue
-		var d := me.distance_to(m._pos(c["key"]))
+	for c: Dictionary in v.landing_foes():
+		var d := me.distance_to(v.pos(c["key"]))
 		if d <= reach and d < best_d:
 			best_d = d
 			best = c["key"]
 	return best
 
 
-## Whether creature `key` (of `player`) should cast its field `id` now
+## Whether creature `key` (of the view's seat) should cast its field `id` now
 ## (sw-l1su.115): the field's fit (_field_fit) for its side's creatures on the
 ## field against the foes on the field, x1000, at least the doctrine's
 ## fields.min_fit_pm. A time-bending field that would speed the foe's slow
 ## creatures and slow its own fast partner is held.
-static func field_worth(m: ArenaMatch, player: int, key: String, id: String) -> bool:
-	var floor_pm := int(doctrine(m.format_id)["fields"]["min_fit_pm"])
+static func field_worth(v: BattleView, key: String, id: String) -> bool:
+	var floor_pm := int(doctrine(v.format_id)["fields"]["min_fit_pm"])
 	if floor_pm <= -99000:
 		return true
 	var mine := PackedStringArray()
-	for c: Dictionary in m.lineup(player):
-		if c["on_field"]:
-			mine.append(String(c["creature"]))
-	var foes := PackedStringArray()
-	for c: Dictionary in m.lineup(ArenaMatch.AI if player == ArenaMatch.HUMAN else ArenaMatch.HUMAN):
-		if c["on_field"]:
-			foes.append(String(c["creature"]))
+	for c: Dictionary in v.own_on_field():
+		mine.append(String(c["creature"]))
+	var foes := _kinds(v.foes_on_field())
 	if mine.is_empty():
-		mine.append(String(m.creature(key)["creature"]))
+		mine.append(String(v.creature(key)["creature"]))
 	return _field_fit(id, mine, foes, foes.size()) * 1000.0 >= float(floor_pm)
 
 
-## Whether creature `key` (of `player`) places terrain or a wall now
+## Whether creature `key` (of the view's seat) places terrain or a wall now
 ## (sw-l1su.79): only when its nearest foe on the field is within its weapon
 ## reach plus the doctrine's targeting.ground_within_m (negative: always).
 ## A 1v1 mirror whose creatures walled the space between them stood off to
 ## the turn limit.
-static func ground_now(m: ArenaMatch, player: int, key: String) -> bool:
-	var within := float(doctrine(m.format_id)["targeting"]["ground_within_m"])
+static func ground_now(v: BattleView, key: String) -> bool:
+	var within := float(doctrine(v.format_id)["targeting"]["ground_within_m"])
 	if within < 0.0:
 		return true
-	return m._nearest_foe_m(player, key) <= m._reach_m(key) + within
+	return v.nearest_foe_m(key) <= v.reach_m(key) + within
 
 
 ## The reach (m) of a follow-up strike creature `key` holds ready that needs
 ## a state it is in now (an ability with requires_tag, such as Burrow Strike
 ## from underground; sw-l1su.119), else 0: it closes to strike.
-static func closing_reach(m: ArenaMatch, key: String) -> float:
+static func closing_reach(v: BattleView, key: String) -> float:
 	var t := ArenaMatch.loader().templates
-	for info: Dictionary in m.abilities(key):
+	for info: Dictionary in v.abilities(key):
 		if not info["ready"]:
 			continue
 		if String((t.values_of(String(info["id"])).get("activation", {}) as Dictionary).get("requires_tag", "")).is_empty():
@@ -546,37 +538,37 @@ static func closing_reach(m: ArenaMatch, key: String) -> float:
 ## ruleset's fire.lead_error_pct for its Instinct grade, times the
 ## doctrine's burst_error_pm, times a value in -1..1 from the sim's fixed
 ## aim pattern picked by the turn and the squad, so it needs no dice.
-static func burst_error_pct(m: ArenaMatch, key: String) -> int:
-	var r := m.run.state.rules
+static func burst_error_pct(v: BattleView, key: String) -> int:
+	var st := v.state()
+	var r := st.rules
 	if r.lead_error_pct.is_empty():
 		return 0
-	var sid: int = m.run.sids[key]
-	var row := m.run.state.squads.row_of(sid)
-	var info: Dictionary = r.creature_of.get(m.run.state.squads.tmpl[row], {})
+	var sid := v.sid(key)
+	var row := st.squads.row_of(sid)
+	var info: Dictionary = r.creature_of.get(st.squads.tmpl[row], {})
 	var g := clampi(int((info.get("simpl", {}) as Dictionary).get("instinct", ArenaCreatures.MID_GRADE)), 1, r.lead_error_pct.size())
 	var pat := ProjectileSystem.PATTERN
-	var v: int = clampi(pat[posmod(m.run.state.turn * 7 + sid * 5 + 3, pat.size())], -2000, 2000)
-	var scale := int(doctrine(m.format_id)["targeting"]["burst_error_pm"])
-	return r.lead_error_pct[g - 1] * v / 2000 * scale / 1000
+	var aim: int = clampi(pat[posmod(st.turn * 7 + sid * 5 + 3, pat.size())], -2000, 2000)
+	var scale := int(doctrine(v.format_id)["targeting"]["burst_error_pm"])
+	return r.lead_error_pct[g - 1] * aim / 2000 * scale / 1000
 
 
-## Where creature `key` (of `player`) centres a burst of `radius` m aimed at
+## Where creature `key` (of the view's seat) centres a burst of `radius` m aimed at
 ## foe `target` (sw-l1su.117): the spot that catches the most foes on the
 ## field by its own judgement of the radius (burst_error_pct: a dull
 ## creature over- or underestimates it), among the target and the midpoints
 ## between the target and each other foe it thinks it can catch with it;
 ## ties to the target. A misjudged midpoint can catch neither. Within
 ## `reach` m of the creature, else the target's position.
-static func burst_point(m: ArenaMatch, player: int, key: String, target: String, radius: float, reach: float) -> Vector2:
-	var at := m._pos(target)
-	if radius <= 0.0 or not bool(doctrine(m.format_id)["targeting"]["burst_centre"]):
+static func burst_point(v: BattleView, key: String, target: String, radius: float, reach: float) -> Vector2:
+	var at := v.pos(target)
+	if radius <= 0.0 or not bool(doctrine(v.format_id)["targeting"]["burst_centre"]):
 		return at
-	var judged := radius * float(100 + burst_error_pct(m, key)) / 100.0
+	var judged := radius * float(100 + burst_error_pct(v, key)) / 100.0
 	var foes: Array[Vector2] = []
-	for c: Dictionary in m.lineup(ArenaMatch.AI if player == ArenaMatch.HUMAN else ArenaMatch.HUMAN):
-		if c["on_field"]:
-			foes.append(m._pos(c["key"]))
-	var me := m._pos(key)
+	for c: Dictionary in v.foes_on_field():
+		foes.append(v.pos(c["key"]))
+	var me := v.pos(key)
 	var best := at
 	var best_n := 0
 	for p: Vector2 in foes:
@@ -603,30 +595,34 @@ static func burst_point(m: ArenaMatch, player: int, key: String, target: String,
 
 ## How creature `key` fares against the foes on the field now (matchup()
 ## over their kinds; 0 with none).
-static func field_matchup(m: ArenaMatch, player: int, key: String, ch: Dictionary) -> float:
-	var foes := PackedStringArray()
-	for c: Dictionary in m.lineup(ArenaMatch.AI if player == ArenaMatch.HUMAN else ArenaMatch.HUMAN):
-		if c["on_field"]:
-			foes.append(String(c["creature"]))
-	return matchup(ch, String(m.creature(key)["creature"]), foes)
+static func field_matchup(v: BattleView, key: String, ch: Dictionary) -> float:
+	return matchup(ch, String(v.creature(key)["creature"]), _kinds(v.foes_on_field()))
 
 
-## The handler's voluntary switch for `player` this turn: {"out": key,
+## The creature kinds of lineup entries `cs`.
+static func _kinds(cs: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	for c: Dictionary in cs:
+		out.append(String(c["creature"]))
+	return out
+
+
+## The handler's voluntary switch for the view's seat this turn: {"out": key,
 ## "in": key, "why": "hurt" or "matchup"} or {}. Hurt: its most hurt field
 ## creature under its profile's switch_below_pct (plus the doctrine's
 ## below_pct_delta) for its healthiest bench creature at or over
 ## switch_into_pct. Matchup: else a field creature whose field_matchup is under
 ## matchup_below_pm for the bench creature (at or over matchup_min_hp_pct) with
 ## the best matchup, at least matchup_gain_pm better.
-static func plan_switch(m: ArenaMatch, player: int) -> Dictionary:
-	var sw: Dictionary = doctrine(m.format_id)["switch"]
-	var tune := m.tuning(player)
+static func plan_switch(v: BattleView) -> Dictionary:
+	var sw: Dictionary = doctrine(v.format_id)["switch"]
+	var tune := v.tuning()
 	var below := int(tune["switch_below_pct"]) + int(sw["below_pct_delta"])
 	var into_pct := int(tune["switch_into_pct"])
 	var worst := {}
 	var best := {}
 	var bench := []
-	for c: Dictionary in m.lineup(player):
+	for c: Dictionary in v.own_lineup():
 		if c["fainted"]:
 			continue
 		var pct := 100 * int(c["hp"]) / maxi(int(c["hp_max"]), 1)
@@ -643,9 +639,9 @@ static func plan_switch(m: ArenaMatch, player: int) -> Dictionary:
 		return {}
 	var ch := chart()
 	var out := {}
-	for c: Dictionary in m.lineup(player):
+	for c: Dictionary in v.own_lineup():
 		if c["on_field"] and int(c["slot"]) >= 1 and not c["fainted"]:
-			var mu := field_matchup(m, player, c["key"], ch)
+			var mu := field_matchup(v, c["key"], ch)
 			if mu < float(sw["matchup_below_pm"]) / 1000.0 and (out.is_empty() or mu < out["mu"]):
 				out = {"key": c["key"], "mu": mu}
 	if out.is_empty():
@@ -654,7 +650,7 @@ static func plan_switch(m: ArenaMatch, player: int) -> Dictionary:
 	for b: Dictionary in bench:
 		if int(b["pct"]) < int(sw["matchup_min_hp_pct"]):
 			continue
-		var mu := field_matchup(m, player, b["key"], ch)
+		var mu := field_matchup(v, b["key"], ch)
 		if mu >= float(out["mu"]) + float(sw["matchup_gain_pm"]) / 1000.0 and (into.is_empty() or mu > into["mu"]):
 			into = {"key": b["key"], "mu": mu}
 	if into.is_empty():

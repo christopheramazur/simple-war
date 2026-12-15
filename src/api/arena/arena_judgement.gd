@@ -33,6 +33,11 @@ extends RefCounted
 ## The result is an ordinary script entry (orders are the battle's inputs,
 ## so a replay needs no judgement) and a reading the UI shows. Draws are a
 ## hash of seed, turn, creature and purpose: one match, one set of judgements.
+##
+## It decides from its seat's BattleView (sw-4upn.2), never the whole match:
+## the foes it weighs, aims at and fears are the ones the seat knows of, so
+## an unseen foe's true position cannot steer it (sw-5e4v). It changes
+## nothing: the match keeps the readings and insistence (ArenaMatch._remember).
 
 const TURN_S := 3.0
 ## How far a foe can close in a turn, for danger and threat (m).
@@ -75,12 +80,11 @@ static var _table_cache: Dictionary = {}
 ## "maneuver", "evolution": ability IDs it uses ("" none); "pools": the four
 ## live SIMPL shares (percent) and Legend; "say": a line for the turn notes
 ## ("" none); "why": short lines that explain the reading.
-static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> Dictionary:
-	var run := m.run
-	var st := run.state
+static func judge(v: BattleView, key: String, want: Dictionary) -> Dictionary:
+	var st := v.state()
 	var sq := st.squads
-	var r := run.rules
-	var row := sq.row_of(run.sids[key])
+	var r := v.rules()
+	var row := v.row_of(key)
 	var kind := String(want.get("type", ArenaMatch.AUTO))
 	# The handler's call on its maneuver (sw-l1su.98): true now, false never,
 	# null its own judgement.
@@ -103,12 +107,12 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 	for p in POOL_NAMES.size():
 		pools[POOL_NAMES[p]] = 100 * Pools.value(st, row, p) / maxi(Pools.capacity(st, row, p), 1)
 	rd["pools"] = pools
-	var me := m._pos(key)
+	var me := v.pos(key)
 	var my_el := String(info.get("element", ""))
 	var reach := float(sq.reach[row]) / Fixed.ONE
 	var speeds := _speeds(r, sq.tmpl[row])
 	var walk_turn: float = speeds[0] * TURN_S
-	var foes := _foes(m, player, my_el)
+	var foes := _foes(v, my_el)
 	var why: PackedStringArray = rd["why"]
 
 	# ---- Instinct: this turn's distance error (before or after its first volley).
@@ -125,22 +129,22 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 		cap = int(jt["fray_error_pct"][gi]) * deficit / 1000
 	var e := 0
 	if cap > 0:
-		e = _roll(m.seed_value, m.turn + 1, key, "range") % (2 * cap + 1) - cap
+		e = _roll(v.seed_value, v.turn + 1, key, "range") % (2 * cap + 1) - cap
 
 	# ---- Morale: obedience. The danger of the place the order sends it.
 	var bold := int(arch.get("boldness", 50))
-	var insist := int(m.insistence.get(key, 0)) if String(m.last_order.get(key, "")) == _order_key(want) else 0
+	var insist := v.insistence(key) if v.last_order(key) == order_key(want) else 0
 	var nerve := bold + (int(jt["training_nerve"][training - 1]) if not jt.is_empty() else 0) + (int(pools["morale"]) - MORALE_NEUTRAL_PCT) / 2 + INSIST_NERVE * insist
-	var dest := _destination(m, player, key, kind, want, foes, me, _stand_m(arch, reach))
-	var allies := _allies(m, player, key)
-	var danger := maxi(_danger(dest, foes, jt) - _danger(me, foes, jt) / 2 - _cover(dest, allies, jt), 0) + _wounds(m, key, jt)
-	var clock := clock_nerve(m)
+	var dest := _destination(v, key, kind, want, foes, me, _stand_m(arch, reach))
+	var allies := _allies(v, key)
+	var danger := maxi(_danger(dest, foes, jt) - _danger(me, foes, jt) / 2 - _cover(dest, allies, jt), 0) + _wounds(v, key, jt)
+	var clock := clock_nerve(v)
 	nerve += clock
 	rd["danger"] = danger
 	rd["nerve"] = nerve
 	rd["insist"] = insist
 	if clock > 0:
-		why.append("The clock: +%d nerve (turn %d)." % [clock, m.turn + 1])
+		why.append("The clock: +%d nerve (turn %d)." % [clock, v.turn + 1])
 	if insist > 0:
 		why.append("Insisted on %d time%s: +%d nerve." % [insist, "" if insist == 1 else "s", INSIST_NERVE * insist])
 	var act := kind
@@ -151,8 +155,8 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 		rd["obey"] = "wilful"
 		act = ArenaMatch.ATTACK
 		want = {"type": ArenaMatch.ATTACK, "target": near["key"]}
-		rd["say"] = "%s ignores the order and goes for %s." % [m._name(key), m._name(near["key"])]
-		why.append("Wilful: training %d, and %s is within reach." % [training, m._name(near["key"])])
+		rd["say"] = "%s ignores the order and goes for %s." % [v.name_of(key), v.name_of(near["key"])]
+		why.append("Wilful: training %d, and %s is within reach." % [training, v.name_of(near["key"])])
 	elif kind != ArenaMatch.FALL_BACK and danger > nerve and balk == "withdraw" and _cornered(st, row, me):
 		# Cornered (sw-l1su.72): its back is to the edge, so it turns and fights.
 		rd["obey"] = "cornered"
@@ -160,7 +164,7 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 	elif kind != ArenaMatch.FALL_BACK and danger > nerve and balk != "press":
 		rd["obey"] = "balks"
 		act = ArenaMatch.FALL_BACK if balk == "withdraw" else ArenaMatch.HOLD
-		rd["say"] = "%s balks at the order (danger %d, nerve %d) and %s." % [m._name(key), danger, nerve,
+		rd["say"] = "%s balks at the order (danger %d, nerve %d) and %s." % [v.name_of(key), danger, nerve,
 			"withdraws" if act == ArenaMatch.FALL_BACK else "holds its ground"]
 		why.append("Balks: danger %d is over its nerve %d." % [danger, nerve])
 	elif training >= BEYOND_TRAINING and int(pools["morale"]) >= BEYOND_MORALE_PCT and danger <= nerve - int(jt.get("beyond_margin", 30)):
@@ -183,9 +187,9 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 	var use := String(arch.get("maneuver_use", ""))
 	var winded := int(pools["stamina"]) < RUN_FLOOR_PCT and gait != "reckless"
 	if act in ATTACKING:
-		var pick := _pick(m, player, key, row, want, foes, me, g, jt, rd)
+		var pick := _pick(v, key, row, want, foes, me, g, jt, rd)
 		if pick.is_empty():
-			entry = m._order(player, key, {"type": ArenaMatch.ADVANCE if act == ArenaMatch.ADVANCE else ArenaMatch.HOLD})
+			entry = v.order(key, {"type": ArenaMatch.ADVANCE if act == ArenaMatch.ADVANCE else ArenaMatch.HOLD})
 		else:
 			rd["target"] = pick["key"]
 			var d: float = me.distance_to(pick["pos"])
@@ -197,7 +201,7 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 				stand = [band[0] / f, band[1] / f]
 			# Underground with Burrow Strike ready (sw-l1su.119): it closes to
 			# the strike's reach instead of keeping its band.
-			var close := ArenaAI.closing_reach(m, key)
+			var close := ArenaAI.closing_reach(v, key)
 			if close > 0.0:
 				band = [0.0, close]
 				stand = band
@@ -210,20 +214,20 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 				_maneuver_due(use, gap_seen, d, band, foes, me, speeds, f)]
 			rd["optimal"] = {"band": _round_band(band), "dist": snappedf(d, 0.1), "run": opt_run, "maneuver": maneuver_due[0]}
 			rd["judged"] = {"band": _round_band(stand), "dist": snappedf(d * f, 0.1), "run": seen_run, "maneuver": maneuver_due[1]}
-			entry = _attack_entry(m, player, key, act, pick, me, d, stand)
+			entry = _attack_entry(v, key, act, pick, me, d, stand)
 			if not entry.is_empty() and seen_run and String(entry.get("type", "")) in ["attack", "attack_move"]:
 				entry["run"] = true
 			if not band.is_empty():
 				why.append("Fights from %d-%d m; reads %s at %d m (really %d m), so stands %d-%d m off." % [roundi(band[0]),
-					roundi(band[1]), m._name(pick["key"]), roundi(d * f), roundi(d), roundi(stand[0]), roundi(stand[1])])
+					roundi(band[1]), v.name_of(pick["key"]), roundi(d * f), roundi(d), roundi(stand[0]), roundi(stand[1])])
 			else:
-				why.append("Closes to bite range on %s, %d m off (reads %d m)." % [m._name(pick["key"]), roundi(d), roundi(d * f)])
+				why.append("Closes to bite range on %s, %d m off (reads %d m)." % [v.name_of(pick["key"]), roundi(d), roundi(d * f)])
 			if winded:
 				why.append("Too winded to run (Stamina %d%%)." % int(pools["stamina"]))
 			elif seen_run != opt_run:
 				why.append("Misjudges the gap: %s when it should %s." % ["runs" if seen_run else "walks", "run" if opt_run else "walk"])
 	else:
-		entry = m._order(player, key, want if act == kind else {"type": act})
+		entry = v.order(key, want if act == kind else {"type": act})
 		var d0 := me.distance_to(near["pos"]) if not near.is_empty() else INF
 		var f0 := (100.0 + float(e)) / 100.0
 		maneuver_due = [_maneuver_due(use, INF, d0, [], foes, me, speeds, 1.0) if use in ["dodge", "brace", "dash_out"] else false,
@@ -237,22 +241,22 @@ static func judge(m: ArenaMatch, player: int, key: String, want: Dictionary) -> 
 		if told != null and not man.is_empty():
 			if not told:
 				why.append("Holds back its %s: ordered." % _ability_name(t, man))
-			elif _usable(st, run.sids[key], man) and _add_ability(m, player, entry, man):
+			elif _usable(st, v.sid(key), man) and _add_ability(v, entry, man):
 				rd["maneuver"] = man
 				why.append("Uses %s now: ordered." % _ability_name(t, man))
 			else:
 				why.append("Cannot use %s now." % _ability_name(t, man))
-		elif maneuver_due[1] and _usable(st, run.sids[key], man):
-			if _add_ability(m, player, entry, man):
+		elif maneuver_due[1] and _usable(st, v.sid(key), man):
+			if _add_ability(v, entry, man):
 				rd["maneuver"] = man
 				why.append("Uses %s now." % _ability_name(t, man))
 		elif maneuver_due[0] and not maneuver_due[1] and not man.is_empty():
 			why.append("Misses the moment for %s." % _ability_name(t, man))
 		var evo := String(arch.get("evolution", ""))
-		if Pools.band(st, row, BattleSquads.LEGEND) == Pools.SURGING and _usable(st, run.sids[key], evo):
-			if _add_ability(m, player, entry, evo):
+		if Pools.band(st, row, BattleSquads.LEGEND) == Pools.SURGING and _usable(st, v.sid(key), evo):
+			if _add_ability(v, entry, evo):
 				rd["evolution"] = evo
-				var line := "%s evolves: %s!" % [m._name(key), _ability_name(t, evo)]
+				var line := "%s evolves: %s!" % [v.name_of(key), _ability_name(t, evo)]
 				rd["say"] = line if String(rd["say"]).is_empty() else "%s %s" % [rd["say"], line]
 	# ---- Reading shots (sw-l1su.81): trained enough, it may sidestep them.
 	if not entry.is_empty() and not jt.is_empty() and training >= int(jt.get("dodge_min_training", 99)):
@@ -277,31 +281,19 @@ static func _cornered(st: BattleState, row: int, me: Vector2) -> bool:
 
 ## The nerve the format's clock adds this turn (sw-l1su.72): nerve_per_turn
 ## for every turn from from_turn on (0 before it, or with no clock).
-static func clock_nerve(m: ArenaMatch) -> int:
+static func clock_nerve(v: BattleView) -> int:
 	var t := ArenaMatch.loader().templates
-	if not t.has(m.format_id):
+	if not t.has(v.format_id):
 		return 0
-	var c: Dictionary = t.values_of(m.format_id).get("clock", {})
+	var c: Dictionary = t.values_of(v.format_id).get("clock", {})
 	if c.is_empty():
 		return 0
-	return maxi(m.turn + 1 - int(c["from_turn"]) + 1, 0) * int(c.get("nerve_per_turn", 0))
+	return maxi(v.turn + 1 - int(c["from_turn"]) + 1, 0) * int(c.get("nerve_per_turn", 0))
 
 
 ## The order as insistence compares it: its kind and target ("" none).
-static func _order_key(want: Dictionary) -> String:
+static func order_key(want: Dictionary) -> String:
 	return "%s|%s" % [String(want.get("type", ArenaMatch.AUTO)), String(want.get("target", ""))]
-
-
-## Updates `m`'s insistence after a turn: a creature that balked counts up
-## while its handler repeats the order; any other outcome, or a new order,
-## starts again from 0.
-static func remember(m: ArenaMatch, key: String, want: Dictionary, rd: Dictionary) -> void:
-	var k := _order_key(want)
-	if String(rd.get("obey", "")) == "balks":
-		m.insistence[key] = (int(m.insistence.get(key, 0)) + 1) if String(m.last_order.get(key, "")) == k else 1
-	else:
-		m.insistence.erase(key)
-	m.last_order[key] = k
 
 
 ## The judgement table, read once per template table.
@@ -321,19 +313,17 @@ static func _speeds(r: BattleRules, st: int) -> Array:
 	return [float(r.mv_walk_s[prof]) / Fixed.ONE, float(r.mv_run_s[prof]) / Fixed.ONE]
 
 
-## The foes on the field: [{"key", "pos", "reach" (m), "mult" (permille: its
+## The foes on the field the seat knows of (BattleView.foes_on_field): [{"key", "pos", "reach" (m), "mult" (permille: its
 ## element against ours), "hp", "hp_max", "el"}], in lineup order.
-static func _foes(m: ArenaMatch, player: int, my_el: String) -> Array:
+static func _foes(v: BattleView, my_el: String) -> Array:
 	var out := []
-	var sq := m.run.state.squads
-	var other := ArenaMatch.AI if player == ArenaMatch.HUMAN else ArenaMatch.HUMAN
-	for c: Dictionary in m.lineup(other):
-		if not c["on_field"]:
-			continue
-		var row := sq.row_of(m.run.sids[c["key"]])
-		var el := String(m.run.rules.creature_of.get(sq.tmpl[row], {}).get("element", ""))
-		out.append({"key": c["key"], "pos": m._pos(c["key"]), "reach": float(sq.reach[row]) / Fixed.ONE,
-			"mult": ArenaFormula.type_multiplier(m.run.rules.arena_chart, el, my_el), "hp": int(c["hp"]),
+	var sq := v.state().squads
+	var r := v.rules()
+	for c: Dictionary in v.foes_on_field():
+		var row := v.row_of(c["key"])
+		var el := String(r.creature_of.get(sq.tmpl[row], {}).get("element", ""))
+		out.append({"key": c["key"], "pos": v.pos(c["key"]), "reach": float(sq.reach[row]) / Fixed.ONE,
+			"mult": ArenaFormula.type_multiplier(r.arena_chart, el, my_el), "hp": int(c["hp"]),
 			"hp_max": int(c["hp_max"]), "el": el})
 	return out
 
@@ -355,26 +345,26 @@ static func _stand_m(arch: Dictionary, reach: float) -> float:
 
 ## Where order `kind` sends the creature this turn (for its danger): an
 ## attack stands `stand_m` short of its target, on the line from it.
-static func _destination(m: ArenaMatch, player: int, key: String, kind: String, want: Dictionary, foes: Array, me: Vector2, stand_m: float) -> Vector2:
+static func _destination(v: BattleView, key: String, kind: String, want: Dictionary, foes: Array, me: Vector2, stand_m: float) -> Vector2:
 	match kind:
 		ArenaMatch.HOLD, ArenaMatch.FALL_BACK:
 			return me
 		ArenaMatch.MOVE:
 			return Vector2(float(want.get("x", me.x)), float(want.get("y", me.y)))
 		ArenaMatch.HIGH_GROUND:
-			var top := m.high_ground(key)
+			var top := v.high_ground(key)
 			return top if top.x >= 0.0 else me
 		ArenaMatch.GUARD:
 			var ward := String(want.get("target", ""))
-			return m._pos(ward) if m.creature(ward).get("on_field", false) else me
+			return v.pos(ward) if v.knows(ward) else me
 		ArenaMatch.USE:
 			# Where it closes in to (its stand point), else where it is.
 			var use: Dictionary = want.get("ability", {}) if want.get("ability") is Dictionary else {}
-			return m.use_check(key, use)["stand"]
+			return v.use_check(key, use)["stand"]
 	var target := String(want.get("target", ""))
 	var at := me
-	if kind == ArenaMatch.ATTACK and m.creature(target).get("on_field", false):
-		at = m._pos(target)
+	if kind == ArenaMatch.ATTACK and v.knows(target):
+		at = v.pos(target)
 	else:
 		var near := _nearest(foes, me)
 		if near.is_empty():
@@ -396,11 +386,11 @@ static func _danger(at: Vector2, foes: Array, jt: Dictionary) -> int:
 
 
 ## Positions of the creature's allies on the field.
-static func _allies(m: ArenaMatch, player: int, key: String) -> Array:
+static func _allies(v: BattleView, key: String) -> Array:
 	var out := []
-	for c: Dictionary in m.lineup(player):
-		if c["on_field"] and c["key"] != key:
-			out.append(m._pos(c["key"]))
+	for c: Dictionary in v.own_on_field():
+		if c["key"] != key:
+			out.append(v.pos(c["key"]))
 	return out
 
 
@@ -413,8 +403,8 @@ static func _cover(at: Vector2, allies: Array, jt: Dictionary) -> int:
 	return n * int(jt.get("danger_cover_per_ally", 0))
 
 
-static func _wounds(m: ArenaMatch, key: String, jt: Dictionary) -> int:
-	var c := m.creature(key)
+static func _wounds(v: BattleView, key: String, jt: Dictionary) -> int:
+	var c := v.creature(key)
 	var lost := 100 - 100 * int(c["hp"]) / maxi(int(c["hp_max"]), 1)
 	return int(jt.get("danger_per_10pct_hp_lost", 4)) * lost / 10
 
@@ -424,7 +414,7 @@ static func _wounds(m: ArenaMatch, key: String, jt: Dictionary) -> int:
 ## targeting preferences (sw-l1su.71, ArenaMatch.rank_foes), or with none by
 ## matchup per HP left, nearer first, and it picks among the first K (the sim's focus rule:
 ## q = fire discipline x Prowess efficacy; K = 1 + (1 - q)(n - 1)).
-static func _pick(m: ArenaMatch, player: int, key: String, row: int, want: Dictionary, foes: Array, me: Vector2,
+static func _pick(v: BattleView, key: String, row: int, want: Dictionary, foes: Array, me: Vector2,
 		g: Dictionary, jt: Dictionary, rd: Dictionary) -> Dictionary:
 	if foes.is_empty():
 		return {}
@@ -436,35 +426,35 @@ static func _pick(m: ArenaMatch, player: int, key: String, row: int, want: Dicti
 	# A foe still landing from the bench within reach is fought first
 	# (sw-l1su.79, the handler doctrine's targeting.landing_within_m): it
 	# cannot answer yet and takes the landing bonus.
-	var lander := ArenaAI.landing_target(m, player, key)
+	var lander := ArenaAI.landing_target(v, key)
 	if not lander.is_empty():
 		for f: Dictionary in foes:
 			if f["key"] == lander:
-				(rd["why"] as PackedStringArray).append("Goes for %s while it is still landing." % m._name(lander))
+				(rd["why"] as PackedStringArray).append("Goes for %s while it is still landing." % v.name_of(lander))
 				return f
-	var my_el := String(m.run.rules.creature_of.get(m.run.state.squads.tmpl[row], {}).get("element", ""))
+	var my_el := String(v.rules().creature_of.get(v.state().squads.tmpl[row], {}).get("element", ""))
 	var ranked := foes.duplicate()
-	if not m.prefers(key).is_empty():
+	if not v.prefers(key).is_empty():
 		# Its own targeting preferences (sw-l1su.71) rank the foes.
-		var order := m.rank_foes(player, key)
+		var order := v.rank_foes(key)
 		ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 			return order.find(String(a["key"])) < order.find(String(b["key"])))
 	else:
 		var scores := {}
 		for f: Dictionary in ranked:
-			var mult := ArenaFormula.type_multiplier(m.run.rules.arena_chart, my_el, String(f["el"]))
+			var mult := ArenaFormula.type_multiplier(v.rules().arena_chart, my_el, String(f["el"]))
 			scores[f["key"]] = float(mult) / maxf(float(f["hp"]), 1.0) / (1.0 + me.distance_to(f["pos"]) / 30.0)
 		ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 			return scores[a["key"]] > scores[b["key"]] or (scores[a["key"]] == scores[b["key"]] and String(a["key"]) < String(b["key"])))
-	var st := m.run.state
+	var st := v.state()
 	var disc := int(jt["discipline_pct"][int(g.get("prowess", 3)) - 1]) * 10 if not jt.is_empty() else 1000
 	var eff := Pools.efficacy(st, row, BattleSquads.PROWESS, 0, Pools.headroom(st, row, BattleSquads.PROWESS))
 	var q := clampi(Fixed.mul(disc, eff), 0, 1000)
 	var n := ranked.size()
 	var k := 1 + roundi(float((1000 - q) * (n - 1)) / 1000.0)
-	var i := _roll(m.seed_value, m.turn + 1, key, "target") % k if k > 1 else 0
+	var i := _roll(v.seed_value, v.turn + 1, key, "target") % k if k > 1 else 0
 	# It sticks with last turn's target while that one is still among its K.
-	var last := String((m.readings.get(key, {}) as Dictionary).get("target", ""))
+	var last := String(v.reading(key).get("target", ""))
 	for j in k:
 		if ranked[j]["key"] == last:
 			i = j
@@ -472,7 +462,7 @@ static func _pick(m: ArenaMatch, player: int, key: String, row: int, want: Dicti
 	rd["candidates"] = n
 	rd["picked_rank"] = i
 	if i > 0:
-		(rd["why"] as PackedStringArray).append("Imprecise (precision %d%%): goes for its #%d choice, %s." % [q / 10, i + 1, m._name(ranked[i]["key"])])
+		(rd["why"] as PackedStringArray).append("Imprecise (precision %d%%): goes for its #%d choice, %s." % [q / 10, i + 1, v.name_of(ranked[i]["key"])])
 	return ranked[i]
 
 
@@ -527,23 +517,23 @@ static func _maneuver_due(use: String, gap: float, d: float, band: Array, foes: 
 ## outside the band it believes in walks to its stand point (attack-move,
 ## engagement starts only within reach), else attacks with its band; a
 ## close one attacks (attack-moves on a foe it cannot see yet).
-static func _attack_entry(m: ArenaMatch, player: int, key: String, act: String, pick: Dictionary, me: Vector2, d: float, stand: Array) -> Dictionary:
+static func _attack_entry(v: BattleView, key: String, act: String, pick: Dictionary, me: Vector2, d: float, stand: Array) -> Dictionary:
 	var at: Vector2 = pick["pos"]
 	if stand.is_empty():
 		if act == ArenaMatch.ADVANCE:
-			return m._checked(player, {"squad": key, "type": "attack_move", "x": roundi(at.x), "y": roundi(at.y)})
-		return m._order(player, key, {"type": ArenaMatch.ATTACK, "target": pick["key"]})
+			return v.checked({"squad": key, "type": "attack_move", "x": roundi(at.x), "y": roundi(at.y)})
+		return v.order(key, {"type": ArenaMatch.ATTACK, "target": pick["key"]})
 	var keep := [snappedf(float(stand[0]), 0.1), snappedf(maxf(float(stand[1]), float(stand[0]) + 0.5), 0.1)]
 	if d <= float(keep[1]):
 		# Within its band or inside it: attack, and the band backs it off.
-		var e := m._checked(player, {"squad": key, "type": ArenaMatch.ATTACK, "target": pick["key"], "keep": keep}, false)
+		var e := v.checked({"squad": key, "type": ArenaMatch.ATTACK, "target": pick["key"], "keep": keep}, false)
 		if not e.is_empty():
 			return e
 	# Out of its band (or its foe unseen): to its stand point, in or out.
 	var mid := (float(keep[0]) + float(keep[1])) / 2.0
 	var p := at + (me - at).normalized() * mid if d > 0.01 else me
-	p = p.clamp(Vector2.ZERO, Vector2(m.run.rules.width - 1, m.run.rules.height - 1))
-	return m._checked(player, {"squad": key, "type": "attack_move", "x": roundi(p.x), "y": roundi(p.y), "keep": keep})
+	p = p.clamp(Vector2.ZERO, Vector2(v.rules().width - 1, v.rules().height - 1))
+	return v.checked({"squad": key, "type": "attack_move", "x": roundi(p.x), "y": roundi(p.y), "keep": keep})
 
 
 static func _round_band(b: Array) -> Array:
@@ -560,12 +550,12 @@ static func _usable(st: BattleState, sid: int, id: String) -> bool:
 
 
 ## Adds self ability `id` to `entry` when the battle would accept it.
-static func _add_ability(m: ArenaMatch, player: int, entry: Dictionary, id: String) -> bool:
+static func _add_ability(v: BattleView, entry: Dictionary, id: String) -> bool:
 	var with := entry.duplicate(true)
 	var list: Array = with.get("abilities", [])
 	list.append({"id": id})
 	with["abilities"] = list
-	if not m._refusal(player, with).is_empty():
+	if not v.refusal(with).is_empty():
 		return false
 	entry["abilities"] = list
 	return true

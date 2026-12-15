@@ -37,7 +37,7 @@ func test_a_glider_takes_wing_and_a_hunter_reaches_the_air() -> void:
 
 func test_a_burrower_closes_to_strike_from_underground() -> void:
 	var m := _match(["cindermole"], ["cragbulk"])
-	assert_eq(ArenaAI.closing_reach(m, "p1_0"), 0.0, "on the surface: no strike from below")
+	assert_eq(ArenaAI.closing_reach(m.view(ArenaMatch.HUMAN), "p1_0"), 0.0, "on the surface: no strike from below")
 	assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.HOLD, "ability": {"id": "burrow", "target": ""}}}), m.error)
 	assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.HOLD}}), m.error)
-	assert_gt(ArenaAI.closing_reach(m, "p1_0"), 0.0, "underground with Burrow Strike ready: it closes in")
+	assert_gt(ArenaAI.closing_reach(m.view(ArenaMatch.HUMAN), "p1_0"), 0.0, "underground with Burrow Strike ready: it closes in")
