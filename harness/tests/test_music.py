@@ -4,6 +4,7 @@ promote gating, and the Nota MCP replay against a fake transport (no LLM, no Not
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -314,6 +315,9 @@ def test_choose_preset_per_stem_hints():
     assert nota_mcp.choose_preset(presets, "drums")[0] == "voltage/Drum Hit"
     assert nota_mcp.choose_preset(presets, "bass")[0] == "synth/Rubber Bass"
     assert nota_mcp.choose_preset(presets, "vocals")[0] == "grain/Frozen Choir"
+    horn_fixture = presets + [{"id": "brass/Warm Horn", "displayName": "Warm Horn", "isInstrument": True,
+                                "builtinKind": 6, "category": "Brass"}]
+    assert nota_mcp.choose_preset(horn_fixture, "french horn")[0] == "brass/Warm Horn"
     kind_id, _why, kind = nota_mcp.choose_preset(presets, "bass")
     assert kind == 0
 
@@ -622,6 +626,71 @@ def test_detect_tempo_from_onsets_and_retime():
     assert out["settings"]["tempo_bpm"] == 60.0
     assert out["tracks"][0]["notes"][0]["start"] == 8.0      # 4 beats @120 = 8 beats @60 (same seconds)
     assert out["tracks"][0]["notes"][0]["length"] == 2.0
+
+
+def test_muscriptor_command_and_midi_conversion(tmp_path):
+    from hx import muscriptor as mx
+    cmd = mx.build_command(Path("in.wav"), Path("out.mid"), "D:/muscriptor/large/model.safetensors",
+                           instruments="violin,drums", beat_scale=2.0)
+    assert cmd[:4] == ["uvx", "--torch-backend=cu128", "muscriptor", "transcribe"]
+    assert "--instruments" in cmd and "violin,drums" in cmd and "--beat-scale" in cmd
+
+    # Fixture: tempo map 60bpm for beats 0..4, then 120bpm. Note at beat 4 len 2 starts
+    # at 4.0 s ((4 beats @60) ) and lasts 1.0 s (2 beats @120).
+    piece = {"title": "t", "settings": music.Settings(tempo_bpm=60.0).to_dict(),
+             "tempo_map": [{"beat": 0.0, "bpm": 60.0}, {"beat": 4.0, "bpm": 120.0}],
+             "tracks": [{"name": "violin", "instrument_hint": "violin", "channel": 0,
+                         "notes": [{"pitch": 69, "start": 0.0, "length": 4.0, "velocity": 0.9},
+                                   {"pitch": 71, "start": 4.0, "length": 2.0, "velocity": 0.8}],
+                         "cc_lanes": []}]}
+    mid = tmp_path / "fx.mid"
+    mid.write_bytes(music.write_midi(piece))
+    tracks, tempo_map, median_bpm, bpb, bu = mx.midi_tracks(mid)
+    assert [t["name"] for t in tracks] == ["violin"]
+    assert median_bpm == pytest.approx(90.0)          # median of 60/120 tempo segments (2 points -> mean)
+    n0, n1 = tracks[0]["notes"]
+    # seconds: n0 0..4s, n1 4..5s -> beats @90bpm: x1.5
+    assert n1["start"] == pytest.approx(6.0) and n1["length"] == pytest.approx(1.5)
+    assert tempo_map == [{"beat": 0.0, "bpm": 60.0}, {"beat": 4.0, "bpm": 120.0}]
+
+
+def test_muscriptor_engine_saves_piece(tmp_path, monkeypatch):
+    from hx import muscriptor as mx
+    from hx.commands import music as music_cmd
+
+    def fake_transcribe(audio, output_mid, config, **kw):
+        fx = {"title": "t", "settings": music.Settings(tempo_bpm=120.0).to_dict(),
+              "tempo_map": [{"beat": 0.0, "bpm": 120.0}],
+              "tracks": [{"name": "violin", "instrument_hint": "violin", "channel": 0,
+                          "notes": [{"pitch": 69, "start": 0.0, "length": 1.0, "velocity": 0.9}],
+                          "cc_lanes": []},
+                         {"name": "drums", "instrument_hint": "drums", "channel": 9,
+                          "notes": [{"pitch": 36, "start": 0.0, "length": 0.25, "velocity": 1.0}],
+                          "cc_lanes": []}]}
+        Path(output_mid).write_bytes(music.write_midi(fx))
+        return Path(output_mid)
+
+    monkeypatch.setattr(mx, "transcribe", fake_transcribe)
+    src = tmp_path / "tone.wav"
+    import wave as wavmod
+    with wavmod.open(str(src), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(22050)
+        w.writeframes(b"\x00\x00" * 22050)
+    args = type("A", (), {"engine": "muscriptor", "no_check": True, "model_size": None,
+                          "instruments": None, "beat_scale": 1.0, "instrument": None,
+                          "time_sig": None, "tempo": None, "set": [], "name": "mx-test",
+                          "out": str(tmp_path / "pieces"), "dry_run": False,
+                          "no_stems": False, "drums_pitched": False, "no_mix_melody": False,
+                          "llm": None, "remove_tracks": False, "mode": "melody",
+                          "track": None, "range": None, "url": None})()
+    cfg = _config(tmp_path)
+    result = music_cmd._mimic_muscriptor(args, cfg, music_cmd.Result("music mimic"), src, src, {}, {})
+    assert result.checks[-1].status == "ok"
+    saved = music.load_piece(tmp_path / "pieces" / "mx-test")
+    assert [t["name"] for t in saved["tracks"]] == ["violin", "drums"]
+    assert (tmp_path / "pieces" / "mx-test" / "muscriptor-raw.mid").is_file()
 
 
 def test_choose_instrument_kind_fallback():

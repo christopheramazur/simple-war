@@ -234,7 +234,9 @@ def choose_preset(presets: list[dict], hint: str) -> tuple[str | None, str, int 
                  "string": ["strings", "ensemble"], "strings": ["ensemble"],
                  "drums": ["percussion", "drum"], "drum": ["percussion", "drum"],
                  "bass": ["bass"], "vocals": ["choir", "voices", "vocal"],
-                 "vocal": ["choir", "voices"], "voice": ["choir", "voices"]}
+                 "vocal": ["choir", "voices"], "voice": ["choir", "voices"],
+                 "french horn": ["horn", "brass"], "horn": ["horn", "brass"],
+                 "acoustic piano": ["piano", "keys"], "piano": ["keys", "piano"]}
     wanted = relatives.get(want, [want])
 
     def name_score(p: dict) -> int:
