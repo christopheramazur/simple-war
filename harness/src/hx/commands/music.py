@@ -241,6 +241,7 @@ def _status(args, config, r: Result) -> Result:
 
 def _mimic(args, config, r: Result) -> Result:
     import shutil
+    import tempfile
     from pathlib import Path
 
     from hx import nota_mcp
@@ -251,10 +252,17 @@ def _mimic(args, config, r: Result) -> Result:
         raise music_core.MusicError(f"audio file not found: {src}")
     if src.suffix.lower() not in (".wav", ".wave", ".flac", ".mp3", ".aif", ".aiff"):
         raise music_core.MusicError(f"unsupported audio {src.suffix!r} (want WAV/FLAC/MP3)")
+    # Nota 0.62.3 crashes coreclr converting MP3 directly (reproduced 3x, sw-uaob):
+    # decode everything non-WAV to WAV first. Conversion of a long clip can also take
+    # minutes, so the client gets a long timeout (the 60 s default would give up early).
+    sent = src
+    if src.suffix.lower() not in (".wav", ".wave"):
+        sent = music_core.decode_to_wav(src, Path(tempfile.gettempdir()) / "hx-music" / f"{src.stem}.wav")
+        r.data["decoded_wav"] = str(sent)
     url = args.url or str(config.get("nota", {}).get("mcp_url", "http://127.0.0.1:3900/"))
-    client = nota_mcp.NotaMcp(url)
+    client = nota_mcp.NotaMcp(url, timeout=1800.0)
     try:
-        result = nota_mcp.mimic_audio(str(src.resolve()), client=client, mode=args.mode,
+        result = nota_mcp.mimic_audio(str(sent.resolve()), client=client, mode=args.mode,
                                       tempo_bpm=args.tempo, dry_run=args.dry_run,
                                       remove_tracks=args.remove_tracks)
     except nota_mcp.NotaMcpError as e:

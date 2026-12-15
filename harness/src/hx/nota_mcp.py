@@ -235,17 +235,59 @@ def choose_preset(presets: list[dict], hint: str) -> tuple[str | None, str, int 
             int(best["builtinKind"]) if best.get("builtinKind") is not None else None)
 
 
+MIMIC_CHUNK_S = 10.0   # Nota 0.62.3 crashes coreclr transcribing long clips (144 s even
+                       # arrangement-trimmed; 10 s stereo proven fine, sw-uaob). Chunked.
+
+
+def _transcribe_chunk(client: NotaMcp, path: Path, mode: str) -> dict:
+    """One chunk file -> (audio_track, midi_track, midi_clip, raw clip-relative notes, cc lanes, clip offset beats)."""
+    audio_track = int(client.call_tool("add_audio_track", {}))
+    ok = client.call_tool("add_session_audio_file",
+                          {"trackId": audio_track, "scene": 0, "path": str(path)})
+    if ok is False:
+        raise NotaMcpError(f"Nota refused the audio file {path!r} (want WAV/FLAC/MP3)")
+    clip_index = int(client.call_tool("session_slot_to_arrangement",
+                                       {"trackId": audio_track, "scene": 0, "startBeat": 0.0}))
+    converted = client.call_tool("convert_audio_to_midi",
+                                 {"trackId": audio_track, "clipIndex": clip_index, "mode": mode}) or {}
+    if not isinstance(converted, dict):
+        raise NotaMcpError(f"convert_audio_to_midi returned {converted!r}, expected a result object")
+    midi_track = converted.get("trackId", converted.get("TrackId"))
+    midi_clip = converted.get("clipIndex", converted.get("ClipIndex", 0))
+    if midi_track is None:
+        raise NotaMcpError(f"convert_audio_to_midi returned no track id: {converted!r}")
+    midi_track, midi_clip = int(midi_track), int(midi_clip)
+    raw_notes = client.call_tool("get_clip_notes", {"trackId": midi_track, "clipIndex": midi_clip}) or []
+    offset = 0.0
+    ov = client.call_tool("get_overview", {}) or {}
+    for t in ov.get("tracks", []) if isinstance(ov, dict) else []:
+        if t.get("id") == midi_track:
+            for clip in t.get("clips", []):
+                if clip.get("index") == midi_clip:
+                    offset = float(clip.get("startBeat", 0.0))
+    lanes = client.call_tool("get_clip_controllers",
+                             {"trackId": midi_track, "clipIndex": midi_clip}) or []
+    return {"audio_track": audio_track, "midi_track": midi_track, "midi_clip": midi_clip,
+            "notes": [n for n in raw_notes if isinstance(n, dict)],
+            "lanes": [l for l in lanes if isinstance(l, dict) and l.get("points")],
+            "offset_beats": offset}
+
+
 def mimic_audio(audio_path: str, client: NotaMcp | None = None, mode: str = "melody",
                 tempo_bpm: float | None = None, dry_run: bool = False,
-                remove_tracks: bool = False) -> dict:
+                remove_tracks: bool = False, chunk_s: float = MIMIC_CHUNK_S) -> dict:
     """Transcribe an audio file to editable notes via Nota's basic-pitch model.
 
-    Flow: preflight the model (fail before touching the project when it is not installed —
-    only the user can install it, Settings -> Downloads -> AI Models) -> add_audio_track ->
-    add_session_audio_file -> session_slot_to_arrangement at beat 0 -> convert_audio_to_midi
-    -> get_clip_notes/get_clip_controllers. Returns absolute-beat notes plus provenance.
-    By default the audio + transcribed tracks stay in the open project (lined up, editable
-    there immediately); remove_tracks=True deletes both after extraction.
+    Preflight the model (fail before touching the project when it is not installed — only
+    the user can install it, Settings -> Downloads -> AI Models), then transcribe in
+    <=chunk_s file slices (a long single clip deterministically crashes Nota 0.62.3's
+    coreclr — reproduced; 10 s stereo is proven safe). Per chunk: add_audio_track ->
+    add_session_audio_file -> session_slot_to_arrangement at 0 -> convert_audio_to_midi
+    -> get_clip_notes. Notes are accumulated in seconds and returned as absolute beats
+    at the effective tempo (tempo_bpm override, else the project's). Afterwards the
+    carrier audio tracks and all but the first MIDI track are removed and the first
+    track's clip is rewritten with the merged notes (unless remove_tracks, which
+    removes that one too).
     """
     if mode not in ("melody", "harmony"):
         raise NotaMcpError(f"mode must be 'melody' or 'harmony', got {mode!r}")
@@ -260,55 +302,77 @@ def mimic_audio(audio_path: str, client: NotaMcp | None = None, mode: str = "mel
             "Preferences -> Downloads -> AI Models ('Convert to MIDI'), then re-run. No tracks were created.")
     overview = client.call_tool("get_overview", {}) or {}
     project_bpm = float(overview.get("bpm") or 120.0) if isinstance(overview, dict) else 120.0
+    effective_bpm = float(tempo_bpm or project_bpm)
     report = {"mode": mode, "project_bpm": project_bpm, "audio_track_id": None, "midi_track_id": None}
     if dry_run:
         report["dry_run"] = True
-        return {"notes": [], "cc_lanes": [], "tempo_bpm": float(tempo_bpm or project_bpm),
+        return {"notes": [], "cc_lanes": [], "tempo_bpm": effective_bpm,
                 "offset_beats": 0.0, "report": report}
-    audio_track = int(client.call_tool("add_audio_track", {}))
-    report["audio_track_id"] = audio_track
-    ok = client.call_tool("add_session_audio_file",
-                          {"trackId": audio_track, "scene": 0, "path": str(audio_path)})
-    if ok is False:
-        raise NotaMcpError(f"Nota refused the audio file {audio_path!r} (want WAV/FLAC/MP3)")
-    clip_index = int(client.call_tool("session_slot_to_arrangement",
-                                       {"trackId": audio_track, "scene": 0, "startBeat": 0.0}))
-    converted = client.call_tool("convert_audio_to_midi",
-                                 {"trackId": audio_track, "clipIndex": clip_index, "mode": mode}) or {}
-    if not isinstance(converted, dict):
-        raise NotaMcpError(f"convert_audio_to_midi returned {converted!r}, expected a result object")
-    midi_track = converted.get("trackId", converted.get("TrackId"))
-    midi_clip = converted.get("clipIndex", converted.get("ClipIndex", 0))
-    if midi_track is None:
-        raise NotaMcpError(f"convert_audio_to_midi returned no track id: {converted!r}")
-    midi_track, midi_clip = int(midi_track), int(midi_clip)
-    report["midi_track_id"], report["midi_clip_index"] = midi_track, midi_clip
-    report["note_count"] = int(converted.get("notes", converted.get("Notes", 0)) or 0)
-    raw_notes = client.call_tool("get_clip_notes", {"trackId": midi_track, "clipIndex": midi_clip}) or []
-    offset = 0.0
-    ov2 = client.call_tool("get_overview", {}) or {}
-    for t in ov2.get("tracks", []) if isinstance(ov2, dict) else []:
-        if t.get("id") == midi_track:
-            for clip in t.get("clips", []):
-                if clip.get("index") == midi_clip:
-                    offset = float(clip.get("startBeat", 0.0))
-    notes = [{"pitch": int(n["pitch"]), "start": float(n.get("start", 0.0)) + offset,
-              "length": float(n.get("length", 1.0)), "velocity": float(n.get("velocity", 0.8))}
-             for n in raw_notes if isinstance(n, dict)]
-    cc_lanes = []
-    for lane in client.call_tool("get_clip_controllers",
-                                  {"trackId": midi_track, "clipIndex": midi_clip}) or []:
-        if isinstance(lane, dict) and lane.get("points"):
-            cc_lanes.append({"controller": int(lane.get("ctl", 1)),
-                             "points": [{"beat": float(p.get("beat", 0.0)) + offset,
-                                         "value": int(round(float(p.get("value", 0.0)) * 127))}
-                                        for p in lane["points"] if isinstance(p, dict)]})
-    if remove_tracks:
-        client.call_tool("remove_track", {"trackId": midi_track})
-        client.call_tool("remove_track", {"trackId": audio_track})
-        report["removed_tracks"] = True
-    return {"notes": notes, "cc_lanes": cc_lanes, "tempo_bpm": float(tempo_bpm or project_bpm),
-            "offset_beats": offset, "report": report}
+    src = Path(audio_path)
+    try:
+        chunks = music.slice_wav(src, chunk_s)
+    except music.MusicError:
+        chunks = [(0.0, src)]
+    report["chunks"] = len(chunks)
+    sec_per_beat = 60.0 / project_bpm
+    notes_s: list[dict] = []           # seconds domain
+    lanes_s: dict[int, list[dict]] = {}
+    audio_tracks: list[int] = []
+    midi_tracks: list[tuple[int, int]] = []
+    total_s = 0.0
+    for offset_s, chunk_path in chunks:
+        total_s = offset_s
+        got = _transcribe_chunk(client, chunk_path, mode)
+        audio_tracks.append(got["audio_track"])
+        midi_tracks.append((got["midi_track"], got["midi_clip"]))
+        base_s = offset_s + got["offset_beats"] * sec_per_beat
+        for n in got["notes"]:
+            notes_s.append({"pitch": int(n["pitch"]),
+                            "start_s": base_s + float(n.get("start", 0.0)) * sec_per_beat,
+                            "length_s": float(n.get("length", 1.0)) * sec_per_beat,
+                            "velocity": float(n.get("velocity", 0.8))})
+        for lane in got["lanes"]:
+            ctl = int(lane.get("ctl", 1))
+            lanes_s.setdefault(ctl, []).extend(
+                {"beat_s": base_s + float(p.get("beat", 0.0)) * sec_per_beat,
+                 "value": int(round(float(p.get("value", 0.0)) * 127))}
+                for p in lane["points"] if isinstance(p, dict))
+    dur = music.audio_duration_s(src)
+    if dur:
+        total_s = dur
+    to_beats = effective_bpm / 60.0
+    notes = [{"pitch": n["pitch"], "start": n["start_s"] * to_beats,
+              "length": max(0.05, n["length_s"] * to_beats), "velocity": n["velocity"]}
+             for n in sorted(notes_s, key=lambda n: n["start_s"])]
+    cc_lanes = [{"controller": ctl,
+                 "points": [{"beat": p["beat_s"] * to_beats, "value": p["value"]}
+                            for p in sorted(pts, key=lambda p: p["beat_s"])]}
+                for ctl, pts in sorted(lanes_s.items())]
+    report["audio_track_id"] = audio_tracks[0] if audio_tracks else None
+    report["midi_track_id"] = midi_tracks[0][0] if midi_tracks else None
+    report["note_count"] = len(notes)
+    if midi_tracks:
+        keep_track, keep_clip = midi_tracks[0]
+        total_beats = max(1.0, total_s * effective_bpm / 60.0)
+        if len(chunks) > 1 or len(midi_tracks) > 1:
+            try:
+                client.call_tool("trim_clip", {"trackId": keep_track, "clipIndex": keep_clip,
+                                               "newStartBeat": 0.0, "newLengthBeats": total_beats})
+                client.call_tool("set_clip_notes",
+                                 {"trackId": keep_track, "clipIndex": keep_clip,
+                                  "notes": [{"pitch": n["pitch"], "start": n["start"],
+                                             "length": n["length"], "velocity": n["velocity"]} for n in notes]})
+            except NotaMcpError:
+                pass     # merged rewrite is best-effort; the saved plan/MIDI is authoritative
+        for tid in audio_tracks:
+            client.call_tool("remove_track", {"trackId": tid})
+        for tid, _clip in midi_tracks[1:]:
+            client.call_tool("remove_track", {"trackId": tid})
+        if remove_tracks:
+            client.call_tool("remove_track", {"trackId": keep_track})
+            report["removed_tracks"] = True
+    return {"notes": notes, "cc_lanes": cc_lanes, "tempo_bpm": effective_bpm,
+            "offset_beats": 0.0, "report": report}
 
 
 def drive_piece(piece: dict, client: NotaMcp | None = None, export_path: str = "",

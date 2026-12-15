@@ -344,6 +344,8 @@ class _FakeMimicNota:
             "get_clip_controllers": [{"ctl": 1, "name": "Mod wheel",
                                       "points": [{"beat": 0.25, "value": 0.5}]}],
             "remove_track": True,
+            "trim_clip": None,
+            "set_clip_notes": None,
         }
         result = results.get(name)
         text = json.dumps(result) if not isinstance(result, str) else result
@@ -381,6 +383,72 @@ def test_mimic_dry_run_creates_nothing():
     out = nota_mcp.mimic_audio("D:/rec.wav", client=client, dry_run=True)
     assert out["report"]["dry_run"] is True
     assert all(not n.startswith(("add_", "session_", "convert")) for n, _ in fake.calls)
+
+
+def test_decode_to_wav_passthrough_and_duration(tmp_path):
+    import wave as wavmod
+    src = tmp_path / "tone.wav"
+    with wavmod.open(str(src), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(48000)
+        w.writeframes(b"\x00\x00" * 48000 * 2)
+    assert music.decode_to_wav(src, tmp_path / "out.wav") == src          # WAV passes through
+    assert music.audio_duration_s(src) == pytest.approx(1.0)
+    out = music.decode_to_wav(src.with_suffix(".wav"), tmp_path / "x.wav")
+    assert out == src
+
+
+def test_decode_to_wav_converts_other_containers(tmp_path):
+    # A WAV renamed .flac would fail miniaudio header sniffing by content, so instead decode
+    # a real WAV through the non-WAV path by copying bytes to a .wav source is passthrough;
+    # cover the converter itself on the smuggled extension via miniaudio-readable WAV->WAV:
+    import wave as wavmod
+    weird = tmp_path / "tone.aif"
+    with wavmod.open(str(weird), "wb") as w:      # WAV container, AIFF name: miniaudio sniffs content
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(44100)
+        w.writeframes(b"\x01\x00" * 4410)
+    dst = music.decode_to_wav(weird, tmp_path / "out.wav")
+    with wavmod.open(str(dst), "rb") as w:
+        # miniaudio decode_file upmixes to stereo; rate is preserved, frames are the content.
+        assert w.getframerate() == 44100 and w.getnframes() == 4410
+
+
+def test_mimic_chunks_long_audio_and_merges(tmp_path):
+    import wave as wavmod
+    src = tmp_path / "long.wav"
+    with wavmod.open(str(src), "wb") as w:      # 25 s stereo: 3 chunks at 10 s
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(48000)
+        w.writeframes(b"\x00\x00" * 48000 * 25 * 2)
+    fake = _FakeMimicNota()
+    client = nota_mcp.NotaMcp("http://127.0.0.1:3900/", transport=fake)
+    out = nota_mcp.mimic_audio(str(src), client=client, mode="harmony")
+    names = [n for n, _ in fake.calls]
+    assert out["report"]["chunks"] == 3
+    assert names.count("convert_audio_to_midi") == 3
+    assert len(out["notes"]) == 9                                        # 3 per chunk, offsets applied
+    starts = [round(n["start"], 2) for n in out["notes"]]
+    assert starts == [2.0, 2.5, 3.0, 24.0, 24.5, 25.0, 46.0, 46.5, 47.0]  # 10 s at 132 bpm = 22 beats
+    merged = [a for n, a in fake.calls if n == "set_clip_notes"]
+    assert len(merged) == 1 and len(merged[0]["notes"]) == 9             # rewritten onto first track
+    assert names.count("remove_track") == 5                              # 3 carrier audio + 2 extra MIDI
+
+
+def test_slice_wav_chunks(tmp_path):
+    import wave as wavmod
+    src = tmp_path / "a.wav"
+    with wavmod.open(str(src), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(b"\x00\x00" * 8000 * 25)
+    chunks = music.slice_wav(src, 10.0, tmp_path / "chunks")
+    assert [o for o, _ in chunks] == [0.0, 10.0, 20.0]
+    assert all(p.is_file() for _, p in chunks)
 
 
 def test_choose_instrument_kind_fallback():
