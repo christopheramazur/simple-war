@@ -79,8 +79,10 @@ const TUNING: Dictionary = {"heal_below_pct": AI_HEAL_BELOW_PCT, "buff_within_m"
 	"field_within_m": FIELD_WITHIN_M, "repeat_max": 2}
 
 ## Arena saves (save_data, save_to): the data's version, and the bytes every
-## save file starts with, so other files are never decoded.
-const SAVE_VERSION := 1
+## save file starts with, so other files are never decoded. Version 2 carries
+## the battle's own Game API save (BattleSession.save, sw-4upn.6); version 1
+## saves still load by playing their commands again.
+const SAVE_VERSION := 2
 const SAVE_MAGIC := "SIMPLEWAR-ARENA\n"
 ## Why the last from_save / save_to / load_from failed ("" on success).
 static var last_error: String = ""
@@ -343,9 +345,11 @@ func start() -> bool:
 
 ## The match as save data: its setup (format, seed, lineups, handlers and
 ## their profiles, loadouts, first places), every turn's commands, and the
-## creatures' judgement memory, with the content's hash and the battle's.
-## Battles are deterministic, so loading plays the commands again
-## (from_save): the save is also the match's replay.
+## creatures' judgement memory, with the content's hash and the battle's,
+## and the battle's session save ("session": BattleSession.save, its
+## snapshot and input log). Battles are deterministic, so loading with
+## playback plays the commands again (from_save): the save is also the
+## match's replay; without, the session loads from its save.
 func save_data() -> Dictionary:
 	var d := {}
 	for k: String in deploy:
@@ -358,16 +362,18 @@ func save_data() -> Dictionary:
 		"profiles": profiles.duplicate(), "loadouts": lo, "deploy": d, "autoplay": autoplay,
 		"turn": turn, "commands": commands.duplicate(true), "insistence": insistence.duplicate(),
 		"last_order": last_order.duplicate(), "readings": readings.duplicate(true),
-		"hash": run.state.state_hash_hex() if run != null else ""}
+		"hash": run.state.state_hash_hex() if run != null else "",
+		"session": run.session.save() if run != null else PackedByteArray()}
 
 
-## A match from save_data, played up to where it was saved; null (and
-## last_error) when the save is unreadable, the content has changed, or the
-## commands no longer give the saved battle. `with_playback` records the
-## replay frames of every turn played so far.
+## A match from save_data, where it was saved; null (and last_error) when
+## the save is unreadable, the content has changed, or the commands no
+## longer give the saved battle. `with_playback` plays every turn again to
+## record its replay frames; without, the battle's session loads from its
+## own save (BattleSession.restore_save) and nothing is played.
 static func from_save(data: Variant, with_playback: bool = true) -> ArenaMatch:
 	last_error = ""
-	if typeof(data) != TYPE_DICTIONARY or data.get("version") != SAVE_VERSION:
+	if typeof(data) != TYPE_DICTIONARY or not data.get("version") in [1, SAVE_VERSION]:
 		last_error = "not an arena save"
 		return null
 	if String(data["data_hash"]) != loader().data_hash:
@@ -387,7 +393,16 @@ static func from_save(data: Variant, with_playback: bool = true) -> ArenaMatch:
 		last_error = m.error
 		return null
 	var cmds: Dictionary = data["commands"]
-	for t in range(1, int(data["turn"]) + 1):
+	var saved: PackedByteArray = data.get("session", PackedByteArray())
+	if not with_playback and not saved.is_empty():
+		var why := m.run.session.restore_save(saved)
+		if not why.is_empty():
+			last_error = why
+			return null
+		m.turn = int(data["turn"])
+		m.run.turns_run = m.turn
+		m.run.final_hash = m.run.state.state_hash_hex()
+	for t in range(m.turn + 1, int(data["turn"]) + 1):
 		var read := []
 		for e: Dictionary in cmds.get(str(t), []):
 			read.append(_read_form(e))

@@ -792,21 +792,48 @@ static func load_save(bytes: PackedByteArray, templates: TemplateTable, hash_hex
 	var s := BattleSession.new()
 	s.team_sheets = sheets.duplicate(true)
 	s._setup(r, data["scenario"], data["seed"], hash_hex, _config_from(data["clock_config"]), int(data.get("jitter", 0)))
-	s.initial_snapshot = data["initial"]
-	s.state.restore(data["state"])
-	Centroids.update(s.state)
-	s.clock.restore(data["clock"])
-	s._orders = data["orders"]
-	s._deploys = data.get("deploys", {})
-	s._handler = data.get("handler", {})
-	var pv: Dictionary = data.get("preview", {})
-	s._picks = (pv.get("picks", {}) as Dictionary).duplicate(true)
-	s._preview_elapsed = int(pv.get("elapsed", 0))
-	s._preview_ready = (pv.get("ready", {}) as Dictionary).duplicate()
-	s._opportunities = data["opportunities"]
-	s._telegraphs = data.get("telegraphs", [])
-	s.input_log = data["inputs"]
+	s._restore(data)
 	return s
+
+
+## Loads a save of this same battle into this session, keeping its rules
+## (sw-4upn.6): for a battle built outside a scenario's own sides (adopt),
+## whose rules load_save could not compile again. Returns "" when loaded,
+## else why not (unreadable, other content, another battle, or a state that
+## no longer hashes as saved); the session is unchanged then.
+func restore_save(bytes: PackedByteArray) -> String:
+	var data: Variant = _decode(bytes)
+	if typeof(data) != TYPE_DICTIONARY or data.get("version") != SAVE_VERSION:
+		return "unreadable save"
+	if data["data_hash"] != data_hash:
+		return "content differs from the save's (different mods or version)"
+	if data["scenario"] != scenario_id or int(data["seed"]) != seed_value:
+		return "a save of another battle"
+	var probe := state.clone()
+	probe.restore(data["state"])
+	if probe.state_hash().hex_encode() != data["hash"]:
+		return "the saved battle no longer loads as saved"
+	_restore(data)
+	return ""
+
+
+## Restores a decoded save's state, clock and pending inputs (load_save,
+## restore_save).
+func _restore(data: Dictionary) -> void:
+	initial_snapshot = data["initial"]
+	state.restore(data["state"])
+	Centroids.update(state)
+	clock.restore(data["clock"])
+	_orders = data["orders"]
+	_deploys = data.get("deploys", {})
+	_handler = data.get("handler", {})
+	var pv: Dictionary = data.get("preview", {})
+	_picks = (pv.get("picks", {}) as Dictionary).duplicate(true)
+	_preview_elapsed = int(pv.get("elapsed", 0))
+	_preview_ready = (pv.get("ready", {}) as Dictionary).duplicate()
+	_opportunities = data["opportunities"]
+	_telegraphs = data.get("telegraphs", [])
+	input_log = data["inputs"]
 
 
 ## Rebuilds the save's state by re-simulating its input log from the start,

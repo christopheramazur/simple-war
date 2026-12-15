@@ -74,3 +74,36 @@ func test_a_match_saves_loads_and_goes_on_identically() -> void:
 	bad["data_hash"] = "other"
 	assert_null(ArenaMatch.from_save(bad), "other content is refused")
 	assert_ne(ArenaMatch.last_error, "")
+
+
+## Without playback (sw-4upn.6), the match's battle loads from its own Game
+## API save (BattleSession.restore_save): nothing is played again, and the
+## loaded match goes on as the saved one. A version 1 save (no session) still
+## loads by playing its commands.
+func test_a_match_loads_from_its_session_save_without_playing() -> void:
+	var m := ArenaMatch.create("format_2v2", PackedStringArray(MINE), PackedStringArray(THEIRS), 3)
+	assert_true(m.start(), m.error)
+	assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ADVANCE}}, {"slot": 2, "in": "p1_2"}), m.error)
+	assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.HOLD}}), m.error)
+	var data := m.save_data()
+	assert_true(data["session"] is PackedByteArray and not (data["session"] as PackedByteArray).is_empty(), "the session's save rides along")
+	var fast := ArenaMatch.from_save(data, false)
+	assert_not_null(fast, ArenaMatch.last_error)
+	assert_eq(fast.turn, 2)
+	assert_eq(fast.run.state.state_hash_hex(), m.run.state.state_hash_hex(), "the session loads where it was left")
+	assert_eq(fast.run.session.input_log.size(), m.run.session.input_log.size(), "with its input log")
+	var old := data.duplicate()
+	old["version"] = 1
+	old.erase("session")
+	var replayed := ArenaMatch.from_save(old, false)
+	assert_not_null(replayed, ArenaMatch.last_error)
+	assert_eq(replayed.run.state.state_hash_hex(), m.run.state.state_hash_hex(), "a version 1 save plays its commands")
+	for x: ArenaMatch in [m, fast, replayed]:
+		assert_true(x.play_turn({"p1_1": {"type": ArenaMatch.AUTO}}), x.error)
+	assert_eq(fast.run.state.state_hash_hex(), m.run.state.state_hash_hex(), "and goes on as the saved one would have")
+	assert_eq(replayed.run.state.state_hash_hex(), m.run.state.state_hash_hex())
+	var bad := data.duplicate()
+	var other := ArenaMatch.create("format_2v2", PackedStringArray(MINE), PackedStringArray(THEIRS), 9)
+	assert_true(other.start(), other.error)
+	bad["session"] = other.run.session.save()
+	assert_null(ArenaMatch.from_save(bad, false), "another battle's session is refused")
