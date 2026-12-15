@@ -1,0 +1,199 @@
+"""Nota MCP driver: apply a stored piece plan to the live Nota session (optional, opt-in).
+
+Nota ships a built-in MCP server ("AI control (optional)" in Preferences; loopback streamable
+HTTP at http://127.0.0.1:3900/). The harness's file core (hx/music.py) stays authoritative — this
+driver only replays a finished plan there: create tracks with a matched instrument kind, write
+the clips' notes and CC lanes, set tempo/time signature (or the master tempo lane), and optionally
+export the master. It refuses cleanly when Nota/MCP is not up; it never launches the GUI.
+
+Transport is injectable for tests: transport(url, body_dict, headers) -> (headers_dict, text).
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+
+from hx import music
+
+PROTOCOL = "2024-11-05"
+
+
+def _urllib_transport(url, body, headers):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json",
+                                          "Accept": "application/json, text/event-stream", **headers})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return dict(r.headers), r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return dict(e.headers or {}), e.read().decode("utf-8", "replace")
+
+
+def _parse_rpc(text: str) -> dict:
+    """Streamable HTTP may answer with plain JSON or an SSE stream of data: lines."""
+    text = (text or "").strip()
+    if text.startswith("{"):
+        return json.loads(text)
+    found = {}
+    for line in text.splitlines():
+        if line.startswith("data:"):
+            payload = line[5:].strip()
+            if payload.startswith("{"):
+                try:
+                    obj = json.loads(payload)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(obj, dict) and ("result" in obj or "error" in obj):
+                    found = obj
+    return found
+
+
+def _header(headers: dict, name: str) -> str:
+    for k, v in (headers or {}).items():
+        if k.lower() == name.lower():
+            return str(v)
+    return ""
+
+
+class NotaMcpError(RuntimeError):
+    pass
+
+
+class NotaMcp:
+    def __init__(self, url: str = "http://127.0.0.1:3900/", transport=None):
+        self.url = url.rstrip("/") + "/"
+        self.transport = transport or _urllib_transport
+        self.session_id = ""
+        self._next_id = 0
+
+    def _send(self, method: str, params: dict | None = None, notify: bool = False) -> dict:
+        self._next_id += 1
+        body = {"jsonrpc": "2.0", "method": method}
+        if not notify:
+            body["id"] = self._next_id
+        if params is not None:
+            body["params"] = params
+        headers = {}
+        if self.session_id:
+            headers["Mcp-Session-Id"] = self.session_id
+        try:
+            resp_headers, text = self.transport(self.url, body, headers)
+        except Exception as e:
+            raise NotaMcpError(
+                f"cannot reach Nota MCP at {self.url} ({type(e).__name__}: {e}). "
+                "Open Nota, enable AI control (Preferences), and retry.") from e
+        sid = _header(resp_headers, "Mcp-Session-Id")
+        if sid:
+            self.session_id = sid
+        if notify:
+            return {}
+        rpc = _parse_rpc(text)
+        if "error" in rpc and rpc["error"]:
+            raise NotaMcpError(f"Nota MCP {method} failed: {rpc['error']}")
+        return rpc.get("result") or {}
+
+    def initialize(self) -> dict:
+        result = self._send("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
+                                           "clientInfo": {"name": "hx-music", "version": "1"}})
+        self._send("notifications/initialized", notify=True)
+        return result
+
+    def call_tool(self, name: str, arguments: dict):
+        result = self._send("tools/call", {"name": name, "arguments": arguments})
+        if result.get("isError"):
+            raise NotaMcpError(f"Nota tool {name} failed: {json.dumps(result)[:300]}")
+        contents = result.get("content") or []
+        texts = [c.get("text", "") for c in contents if isinstance(c, dict) and c.get("type", "text") == "text"]
+        joined = "\n".join(t for t in texts if t)
+        try:
+            return json.loads(joined) if joined else result.get("structuredContent")
+        except json.JSONDecodeError:
+            return joined or result.get("structuredContent")
+
+    def list_tools(self) -> list[str]:
+        result = self._send("tools/list", {})
+        return [t.get("name", "") for t in result.get("tools", []) if isinstance(t, dict)]
+
+
+def choose_instrument_kind(kinds: list[dict], hint: str) -> tuple[int | None, str]:
+    """kinds: [{kind|id, name}]. Exact/substring match on the hint, else the first kind."""
+    if not kinds:
+        return None, "Nota returned no instrument kinds"
+    want = (hint or "").strip().lower()
+    if want:
+        for k in kinds:
+            if str(k.get("name", "")).lower() == want:
+                return int(k.get("kind", k.get("id"))), f"exact match for {hint!r}"
+        for k in kinds:
+            name = str(k.get("name", "")).lower()
+            if want in name or name in want:
+                return int(k.get("kind", k.get("id"))), f"name contains {hint!r}"
+    k0 = kinds[0]
+    return int(k0.get("kind", k0.get("id"))), f"no kind matched {hint!r}; using first kind {k0.get('name')!r}"
+
+
+def drive_piece(piece: dict, client: NotaMcp | None = None, export_path: str = "",
+                export_format: str = "wav", instrument_kind=None) -> dict:
+    """Replay a piece plan into the open Nota project. Returns a small report dict."""
+    client = client or NotaMcp()
+    client.initialize()
+    s = piece["settings"]
+    total = music.piece_length_beats(piece)
+    overview = client.call_tool("get_overview", {}) or {}
+    master_id = overview.get("masterTrackId") if isinstance(overview, dict) else None
+
+    kinds = client.call_tool("list_instrument_kinds", {}) or []
+    kinds = kinds if isinstance(kinds, list) else []
+    fixed_kind = instrument_kind
+    report: dict = {"tracks": [], "tempo": None, "export": None}
+
+    def kind_for(hint: str):
+        if fixed_kind is not None:
+            return int(fixed_kind), "forced by --instrument-kind"
+        return choose_instrument_kind(kinds, hint)
+
+    for t in piece["tracks"]:
+        hint = t.get("instrument_hint") or s.get("instrument_hint", "")
+        kind, why = kind_for(hint)
+        if kind is None:
+            raise NotaMcpError(f"no instrument kind available for track {t['name']!r}: {why}")
+        track_id = client.call_tool("add_instrument_track", {"kind": kind})
+        track_id = int(track_id)
+        clip = int(client.call_tool("add_midi_clip", {"trackId": track_id, "startBeat": 0.0,
+                                                      "lengthBeats": max(1.0, total)}))
+        notes = [{"pitch": n["pitch"], "start": n["start"], "length": n["length"], "velocity": n["velocity"]}
+                 for n in t["notes"]]
+        if notes:
+            client.call_tool("set_clip_notes", {"trackId": track_id, "clipIndex": clip, "notes": notes})
+        for lane in t["cc_lanes"]:
+            points = [{"beat": p["beat"], "value": p["value"] / 127.0} for p in lane["points"]]
+            if points:
+                client.call_tool("set_clip_controller",
+                                 {"trackId": track_id, "clipIndex": clip, "ctl": str(lane["controller"]),
+                                  "points": points})
+        client.call_tool("rename_track", {"trackId": track_id, "name": t["name"]})
+        report["tracks"].append({"name": t["name"], "track_id": track_id, "kind": kind, "kind_note": why,
+                                 "notes": len(notes)})
+
+    client.call_tool("set_time_signature", {"numerator": int(s["beats_per_bar"]), "denominator": int(s["beat_unit"])})
+    tempo_map = piece.get("tempo_map") or []
+    if len(tempo_map) > 1 and master_id is not None:
+        lane = client.call_tool("add_automation_lane", {"trackId": int(master_id), "target": "tempo"})
+        if isinstance(lane, int) and lane >= 0:
+            client.call_tool("set_automation_points",
+                             {"trackId": int(master_id), "laneIndex": lane,
+                              "points": [{"beat": p["beat"], "value": p["bpm"], "curve": 0} for p in tempo_map]})
+            report["tempo"] = f"master tempo lane ({len(tempo_map)} points)"
+        else:
+            client.call_tool("set_tempo", {"bpm": float(s["tempo_bpm"])})
+            report["tempo"] = f"{s['tempo_bpm']} BPM (tempo lane refused)"
+    else:
+        client.call_tool("set_tempo", {"bpm": float(s["tempo_bpm"])})
+        report["tempo"] = f"{s['tempo_bpm']} BPM"
+
+    if export_path:
+        out = client.call_tool("export_master", {"path": export_path, "totalBeats": total, "format": export_format})
+        report["export"] = str(out)
+    return report
