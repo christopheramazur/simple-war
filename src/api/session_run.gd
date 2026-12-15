@@ -63,7 +63,7 @@ func play_next(list: Array) -> bool:
 
 ## Readies every player of `s` until its turn has played (Planning comes
 ## round again) or the battle ends: the run's own session, or a fork of it
-## (an exact forecast, ArenaMatch.forecast).
+## (an exact forecast, ArenaForecast.of).
 static func play_out(s: BattleSession) -> void:
 	for i in 4:
 		for p in s.players():

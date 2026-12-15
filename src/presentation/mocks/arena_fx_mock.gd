@@ -39,7 +39,7 @@ static func build() -> Control:
 		var f: float = picks[key]
 		var box := _box(rec, fx, f)
 		var v := ContextView.new()
-		v.art = BehaviourWorkshop.art_for(ArenaMatch.PACKAGE)
+		v.art = BehaviourWorkshop.art_for(BattleCatalog.PACKAGE)
 		v.custom_minimum_size = Vector2(500, 560)
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.title = "%s, frame %d" % [key, int(f)]

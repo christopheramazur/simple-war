@@ -15,7 +15,7 @@ func _match(mine: String, theirs: String, seed_value: int = 5) -> ArenaMatch:
 
 func _turns(m: ArenaMatch, mine: Dictionary, n: int) -> void:
 	for i in n:
-		var list := [ArenaMatch._read_form(mine), {"squad": "p2_0", "type": "hold"}]
+		var list := [ArenaMatch.read_form(mine), {"squad": "p2_0", "type": "hold"}]
 		assert_true(m.run.play_next(list), "turn plays: %s" % "\n".join(m.run.errors))
 
 

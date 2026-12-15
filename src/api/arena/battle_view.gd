@@ -185,7 +185,7 @@ func rank_foes(key: String) -> PackedStringArray:
 
 ## The content's templates (public data).
 func templates() -> TemplateTable:
-	return ArenaMatch.loader().templates
+	return BattleCatalog.arena().loader.templates
 
 
 ## Creature `key`'s HP as a percent of its full HP.

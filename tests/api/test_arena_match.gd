@@ -14,11 +14,11 @@ func _match(fmt: String = "format_2v2") -> ArenaMatch:
 
 
 func test_roster_and_formats_come_from_the_package() -> void:
-	var r := ArenaMatch.roster()
+	var r := BattleCatalog.arena().roster()
 	for id: String in ["cindermole", "tidewisp", "mossbound", "shellguard"]:
 		assert_has(r, id)
 	var ids := []
-	for f: Dictionary in ArenaMatch.formats():
+	for f: Dictionary in BattleCatalog.arena().formats():
 		ids.append(f["id"])
 	assert_eq(ids, ["format_1v1", "format_2v2", "format_3v3"])
 
@@ -99,10 +99,10 @@ func test_the_match_ends_with_a_winner_or_at_the_turn_limit() -> void:
 
 
 func test_ai_team_is_deterministic() -> void:
-	var pool := ArenaMatch.roster()
-	var a := ArenaMatch.ai_team(pool, 6, 7)
+	var pool := BattleCatalog.arena().roster()
+	var a := BattleCatalog.arena().ai_team(pool, 6, 7)
 	assert_eq(a.size(), 6)
-	assert_eq(a, ArenaMatch.ai_team(pool, 6, 7))
+	assert_eq(a, BattleCatalog.arena().ai_team(pool, 6, 7))
 	var counts := {}
 	for id in a:
 		counts[id] = int(counts.get(id, 0)) + 1

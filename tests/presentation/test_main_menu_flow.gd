@@ -141,7 +141,7 @@ func test_a_battle_only_skirmish_is_set_up_from_data() -> void:
 	var m := _menu()
 	var w := SkirmishSetup.open_over(holder, m._templates, m.profiles, m.maps, MainMenu.FACTORY_MAP)
 	assert_false((w.find_child("BattleOnly", true, false) as Control).visible, "a campaign by default")
-	w.pick_battle("format_1v1", "team_starter", ArenaMatch.RANDOM_TEAM, "arena_handler_careful")
+	w.pick_battle("format_1v1", "team_starter", BattleCatalog.RANDOM_TEAM, "arena_handler_careful")
 	assert_true((w.find_child("BattleOnly", true, false) as Control).visible)
 	assert_false((w.find_child("Map", true, false) as Control).visible, "no world map for one battle")
 	assert_false(w.start_button.disabled)
@@ -166,7 +166,7 @@ func test_a_battle_only_skirmish_opens_the_arena_on_its_setup() -> void:
 	theirs.sort()
 	assert_eq(theirs, ["mossbound", "shellguard"], "the chosen team; the AI handler orders its own leads (prepare_ai)")
 	assert_eq(a.arena.profiles[ArenaMatch.AI], "arena_handler_brawler")
-	var r := MainMenu.battle_skirmish_screen({"format": "format_2v2", "seed": 4, "profile": ArenaMatch.DEFAULT_PROFILE, "mine": [], "theirs": []}) as CreatureArena
+	var r := MainMenu.battle_skirmish_screen({"format": "format_2v2", "seed": 4, "profile": BattleCatalog.DEFAULT_PROFILE, "mine": [], "theirs": []}) as CreatureArena
 	add_child_autofree(r)
 	assert_null(r.arena, "no team chosen: the player recruits first")
 	assert_eq(r.format_id, "format_2v2")

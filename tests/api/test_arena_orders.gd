@@ -102,9 +102,9 @@ func test_an_ordered_maneuver_is_used_and_a_held_back_one_is_not() -> void:
 
 
 func test_dash_and_charge_are_maneuvers_that_move() -> void:
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var seen := {}
-	for id: String in ArenaMatch.roster():
+	for id: String in BattleCatalog.arena().roster():
 		var m := _match([id], ["shellguard"])
 		var man := m.maneuver("p1_0")
 		if man.is_empty():

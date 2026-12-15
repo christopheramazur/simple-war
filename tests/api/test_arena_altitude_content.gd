@@ -11,7 +11,7 @@ func _match(mine: Array, theirs: Array) -> ArenaMatch:
 
 
 func _abilities(id: String) -> Array:
-	return ArenaMatch.loader().templates.values_of(id).get("abilities", [])
+	return BattleCatalog.arena().loader.templates.values_of(id).get("abilities", [])
 
 
 func test_the_carriers() -> void:

@@ -9,18 +9,18 @@ const THEIRS := ["shellguard", "mossbound", "tidewisp"]
 
 
 func test_the_handler_profiles_come_from_the_package() -> void:
-	var ids := ArenaMatch.handler_profiles()
-	assert_eq(ids[0], ArenaMatch.DEFAULT_PROFILE, "the default comes first")
+	var ids := BattleCatalog.arena().handler_profiles()
+	assert_eq(ids[0], BattleCatalog.DEFAULT_PROFILE, "the default comes first")
 	assert_has(ids, "arena_handler_careful")
 	assert_has(ids, "arena_handler_brawler")
-	assert_eq(ArenaMatch.profile_tuning(ArenaMatch.DEFAULT_PROFILE), ArenaMatch.TUNING, "the default profile is the code's defaults")
-	assert_eq(ArenaMatch.profile_tuning("no_such_profile"), ArenaMatch.TUNING, "an unknown profile plays the defaults")
+	assert_eq(BattleCatalog.arena().profile_tuning(BattleCatalog.DEFAULT_PROFILE), ArenaHandler.DEFAULTS, "the default profile is the code's defaults")
+	assert_eq(BattleCatalog.arena().profile_tuning("no_such_profile"), ArenaHandler.DEFAULTS, "an unknown profile plays the defaults")
 
 
 func test_a_profile_draws_its_lineup_by_its_repeat_rule() -> void:
 	var pool := PackedStringArray(["cindermole", "tidewisp", "mossbound"])
-	assert_eq(ArenaMatch.ai_team(pool, 6, 4), ArenaMatch.profile_lineup(ArenaMatch.DEFAULT_PROFILE, pool, 6, 4), "the old draw is the default profile's")
-	var careful := ArenaMatch.profile_lineup("arena_handler_careful", pool, 3, 4)
+	assert_eq(BattleCatalog.arena().ai_team(pool, 6, 4), BattleCatalog.arena().profile_lineup(BattleCatalog.DEFAULT_PROFILE, pool, 6, 4), "the old draw is the default profile's")
+	var careful := BattleCatalog.arena().profile_lineup("arena_handler_careful", pool, 3, 4)
 	var seen := {}
 	for id in careful:
 		assert_false(seen.has(id), "the careful handler brings each species once")

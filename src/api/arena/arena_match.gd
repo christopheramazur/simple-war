@@ -14,7 +14,6 @@ extends RefCounted
 ## the lead), the rest wait on the bench. A lineup may hold the same creature
 ## more than once; each copy is its own creature.
 
-const PACKAGE := "arena"
 const HUMAN := 1
 const AI := 2
 ## Order kinds the player can give a creature on the field (sw-l1su.56).
@@ -47,53 +46,12 @@ const MOVE := "move"
 const USE := "use"
 ## An approaching creature stops this far inside its ability's range (m).
 const APPROACH_MARGIN_M := OrderReach.APPROACH_MARGIN_M
-## Forecast path samples, every this many ticks (sw-l1su.66).
-const SAMPLE_TICKS := 3
 ## The arena handler's shared energy pool, which abilities spend.
 const ENERGY := "arena_energy"
 ## A band index in DataSchema.BANDS: a creature spends its own pools freely
 ## only while they stay out of Broken, and not once its Morale is Broken
 ## (spends_freely).
 const FRAYING_BAND := 1
-## The handler's defaults; a side's AI controller profile (`profiles`,
-## sw-l1su.95.2) overrides them from its battle params (tuning()).
-## The AI heals an ally below this share of its HP.
-const AI_HEAL_BELOW_PCT := 60
-## The AI buffs itself or its side when a foe is this close (m).
-const AI_BUFF_WITHIN_M := 18.0
-## The AI switches a creature out below this share of its HP...
-const AI_SWITCH_BELOW_PCT := 35
-## ... for a bench creature with at least this share.
-const AI_SWITCH_INTO_PCT := 60
-## A creature's own call (sw-l1su.71): an ability tagged low_hp waits until
-## it is under this share of its HP; a field or a buff centred on itself goes
-## up when a foe is this close (m).
-const LOW_HP_PCT := 40
-const FIELD_WITHIN_M := 45.0
-## The arena package's default AI handler (a controller_profile template
-## whose battle process is "arena_handler").
-const DEFAULT_PROFILE := "arena_handler"
-## The handler params a profile may set, with their defaults (tuning()).
-const TUNING: Dictionary = {"heal_below_pct": AI_HEAL_BELOW_PCT, "buff_within_m": AI_BUFF_WITHIN_M,
-	"switch_below_pct": AI_SWITCH_BELOW_PCT, "switch_into_pct": AI_SWITCH_INTO_PCT, "low_hp_pct": LOW_HP_PCT,
-	"field_within_m": FIELD_WITHIN_M, "repeat_max": 2}
-
-## Arena saves (save_data, save_to): the data's version, and the bytes every
-## save file starts with, so other files are never decoded. Version 2 carries
-## the battle's own Game API save (BattleSession.save, sw-4upn.6); version 1
-## saves still load by playing their commands again.
-const SAVE_VERSION := 2
-const SAVE_MAGIC := "SIMPLEWAR-ARENA\n"
-## Why the last from_save / save_to / load_from failed ("" on success).
-static var last_error: String = ""
-
-## format id -> the arena scenario template that plays it.
-const SCENARIO_OF: Dictionary = {
-	"format_1v1": "arena_format_1v1",
-	"format_2v2": "arena_format_2v2",
-	"format_3v3": "arena_format_3v3",
-}
-
 var format_id: String = "format_1v1"
 var seed_value: int = 1
 ## Creature template IDs in roster order, by player (HUMAN, AI).
@@ -142,116 +100,12 @@ var autoplay: bool = false
 ## controller_profile template ID in the arena package. It tunes the
 ## handler's switches and its creatures' own ability calls (tuning()); the
 ## human side's applies when it fights freely or plays itself.
-var profiles: Dictionary = {HUMAN: DEFAULT_PROFILE, AI: DEFAULT_PROFILE}
+var profiles: Dictionary = {HUMAN: BattleCatalog.DEFAULT_PROFILE, AI: BattleCatalog.DEFAULT_PROFILE}
 ## Each side's battle process (ArenaHandler, sw-4upn.4), made from its profile.
 var _controllers: Dictionary = {}
 ## Whether the run records playback frames (the arena screen's replay);
 ## a tournament leaves it off to save time.
 var playback: bool = true
-
-
-## The arena package's loader (shared with the workshop).
-static func loader() -> PackageLoader:
-	return WorkshopRun.loader_for(PACKAGE)
-
-
-## Creature template IDs a lineup can draw from, in file order.
-static func roster() -> PackedStringArray:
-	var out := PackedStringArray()
-	var t := loader().templates
-	for id in t.ids():
-		if t.kind_of(id) == "creature" and not t.is_abstract(id) and t.values_of(id).has("unit"):
-			out.append(id)
-	return out
-
-
-## Every ability creature template `id` can bring into a battle (sw-l1su.99):
-## its own `abilities` (the default loadout), then its `learnable` list.
-static func learnable(id: String) -> PackedStringArray:
-	var t := loader().templates
-	if not t.has(id):
-		return PackedStringArray()
-	var v := t.values_of(id)
-	var out := PackedStringArray(v.get("abilities", []))
-	for a: String in v.get("learnable", []):
-		if not out.has(a):
-			out.append(a)
-	return out
-
-
-## The formats a match can be played in: [{"id", "name", "active", "brought"}].
-static func formats() -> Array:
-	var out := []
-	var t := loader().templates
-	for id: String in SCENARIO_OF:
-		if t.has(id) and t.has(SCENARIO_OF[id]):
-			var v := t.values_of(id)
-			out.append({"id": id, "name": String(v.get("name", id)), "active": int(v["active"]), "brought": int(v["brought"])})
-	return out
-
-
-## The AI handler profiles in the arena package (controller_profile
-## templates whose battle process is "arena_handler"), in file order.
-static func handler_profiles() -> PackedStringArray:
-	var out := PackedStringArray()
-	var t := loader().templates
-	for id in t.ids():
-		if t.kind_of(id) == "controller_profile" and String((t.values_of(id).get("battle", {}) as Dictionary).get("process", "")) == "arena_handler":
-			out.append(id)
-	return out
-
-
-## The saved teams in the arena package (team_sheet templates, sw-l1su.95.3),
-## in file order: [{"id", "name", "text", "team" (creature IDs), "format"
-## ("" any), "handler" ("" none)}]. Creatures not in the roster are left out.
-static func team_sheets() -> Array:
-	var out := []
-	var t := loader().templates
-	var known := roster()
-	for id in t.ids():
-		if t.kind_of(id) != "team_sheet":
-			continue
-		var v := t.values_of(id)
-		var team := PackedStringArray()
-		for c: String in v.get("team", []):
-			if known.has(c):
-				team.append(c)
-		out.append({"id": id, "name": String(v.get("name", id)), "text": String(v.get("text", "")), "team": team,
-			"format": String(v.get("format", "")), "handler": String(v.get("handler", ""))})
-	return out
-
-
-## A battle-only skirmish side's lineup drawn at random (skirmish_lineup).
-const RANDOM_TEAM := "random"
-
-
-## The lineup a battle-only skirmish side starts with (sw-l1su.95.3):
-## `choice` is a team_sheet ID (its creatures, cut to the format's `brought`),
-## RANDOM_TEAM (drawn by `profile` from the roster, seeded) or anything else
-## for none ([]: the player recruits in the arena screen).
-static func skirmish_lineup(choice: String, fmt: String, profile: String, seed_number: int) -> PackedStringArray:
-	var t := loader().templates
-	var brought := int(t.values_of(fmt).get("brought", 6)) if t.has(fmt) else 6
-	if choice == RANDOM_TEAM:
-		return profile_lineup(profile, roster(), brought, seed_number)
-	for s: Dictionary in team_sheets():
-		if s["id"] == choice:
-			return (s["team"] as PackedStringArray).slice(0, brought)
-	return PackedStringArray()
-
-
-## Profile `id`'s handler params over the defaults (TUNING); the defaults
-## for an unknown profile (ArenaHandler.tuning_from).
-static func profile_tuning(id: String) -> Dictionary:
-	return ArenaHandler.tuning_from((profile_values(id).get("battle", {}) as Dictionary).get("params", {}))
-
-
-## Controller profile `id`'s values with its "id" ({"id": id} for an unknown one).
-static func profile_values(id: String) -> Dictionary:
-	var t := loader().templates
-	var out: Dictionary = t.values_of(id).duplicate(true) if t.has(id) and t.kind_of(id) == "controller_profile" else {}
-	out["id"] = id
-	return out
 
 
 ## Side `player`'s handler params (its battle process's params).
@@ -262,9 +116,9 @@ func tuning(player: int) -> Dictionary:
 ## Side `player`'s controller (sw-4upn.5): the ProfileController of its
 ## profile, made on first use and again when the profile changes.
 func controller(player: int) -> ProfileController:
-	var id := String(profiles.get(player, DEFAULT_PROFILE))
+	var id := String(profiles.get(player, BattleCatalog.DEFAULT_PROFILE))
 	if not _controllers.has(player) or String((_controllers[player] as ProfileController).profile.get("id", "")) != id:
-		_controllers[player] = ProfileController.new(player, profile_values(id), seed_value)
+		_controllers[player] = ProfileController.new(player, BattleCatalog.arena().profile_values(id), seed_value)
 	return _controllers[player]
 
 
@@ -276,40 +130,13 @@ func handler(player: int) -> ArenaHandler:
 	return controller(player).arena_handler()
 
 
-## The AI's lineup: `size` creatures drawn from `pool` by `seed_value`
-## (deterministic), each species at most twice while the pool allows it
-## (a profile's repeat_max: profile_lineup).
-static func ai_team(pool: PackedStringArray, size: int, seed_value: int) -> PackedStringArray:
-	return profile_lineup(DEFAULT_PROFILE, pool, size, seed_value)
-
-
-## Profile `profile`'s lineup: `size` creatures drawn from `pool` by
-## `seed_value` (deterministic), each species at most its repeat_max times
-## while the pool allows it.
-static func profile_lineup(profile: String, pool: PackedStringArray, size: int, seed_value: int) -> PackedStringArray:
-	var repeat := maxi(int(profile_tuning(profile)["repeat_max"]), 1)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(["arena_ai_team", seed_value])
-	var out := PackedStringArray()
-	var used := {}
-	var guard := 0
-	while out.size() < size and not pool.is_empty() and guard < 200:
-		guard += 1
-		var id := pool[rng.randi_range(0, pool.size() - 1)]
-		if int(used.get(id, 0)) >= repeat and guard < 100:
-			continue
-		used[id] = int(used.get(id, 0)) + 1
-		out.append(id)
-	return out
-
-
 ## A new match; `start` places it. `mine` is the player's lineup.
 static func create(fmt: String, mine: PackedStringArray, theirs: PackedStringArray, seed_number: int = 1) -> ArenaMatch:
 	var m := ArenaMatch.new()
 	m.format_id = fmt
 	m.seed_value = seed_number
 	m.teams = {HUMAN: mine, AI: theirs}
-	var t := loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	if t.has(fmt):
 		m.active = int(t.values_of(fmt)["active"])
 		m.turn_limit = int((t.values_of(fmt).get("victory", {}) as Dictionary).get("turn_limit", 20))
@@ -323,7 +150,7 @@ static func create(fmt: String, mine: PackedStringArray, theirs: PackedStringArr
 
 ## Places both lineups (turn 0). False (and `error`) when it cannot.
 func start() -> bool:
-	if not SCENARIO_OF.has(format_id):
+	if not BattleCatalog.SCENARIO_OF.has(format_id):
 		error = "no arena format '%s'" % format_id
 		return false
 	for p: int in [HUMAN, AI]:
@@ -341,120 +168,12 @@ func start() -> bool:
 	return true
 
 
-# --- save, load and replay (sw-l1su.95.5) ---------------------------------------
-
-## The match as save data: its setup (format, seed, lineups, handlers and
-## their profiles, loadouts, first places), every turn's commands, and the
-## creatures' judgement memory, with the content's hash and the battle's,
-## and the battle's session save ("session": BattleSession.save, its
-## snapshot and input log). Battles are deterministic, so loading with
-## playback plays the commands again (from_save): the save is also the
-## match's replay; without, the session loads from its save.
-func save_data() -> Dictionary:
-	var d := {}
-	for k: String in deploy:
-		d[k] = [roundi((deploy[k] as Vector2).x), roundi((deploy[k] as Vector2).y)]
-	var lo := {}
-	for k: String in loadouts:
-		lo[k] = Array(loadouts[k])
-	return {"version": SAVE_VERSION, "data_hash": loader().data_hash, "format": format_id, "seed": seed_value,
-		"teams": {HUMAN: Array(teams[HUMAN]), AI: Array(teams[AI])}, "handlers": handlers.duplicate(true),
-		"profiles": profiles.duplicate(), "loadouts": lo, "deploy": d, "autoplay": autoplay,
-		"turn": turn, "commands": commands.duplicate(true), "insistence": insistence.duplicate(),
-		"last_order": last_order.duplicate(), "readings": readings.duplicate(true),
-		"hash": run.state.state_hash_hex() if run != null else "",
-		"session": run.session.save() if run != null else PackedByteArray()}
-
-
-## A match from save_data, where it was saved; null (and last_error) when
-## the save is unreadable, the content has changed, or the commands no
-## longer give the saved battle. `with_playback` plays every turn again to
-## record its replay frames; without, the battle's session loads from its
-## own save (BattleSession.restore_save) and nothing is played.
-static func from_save(data: Variant, with_playback: bool = true) -> ArenaMatch:
-	last_error = ""
-	if typeof(data) != TYPE_DICTIONARY or not data.get("version") in [1, SAVE_VERSION]:
-		last_error = "not an arena save"
-		return null
-	if String(data["data_hash"]) != loader().data_hash:
-		last_error = "content differs from the save's (different mods or version)"
-		return null
-	var teams_in: Dictionary = data["teams"]
-	var m := create(String(data["format"]), PackedStringArray(teams_in[HUMAN]), PackedStringArray(teams_in[AI]), int(data["seed"]))
-	m.handlers = (data["handlers"] as Dictionary).duplicate(true)
-	m.profiles = (data["profiles"] as Dictionary).duplicate()
-	m.autoplay = bool(data.get("autoplay", false))
-	m.playback = with_playback
-	for k: String in data["loadouts"]:
-		m.loadouts[k] = PackedStringArray(data["loadouts"][k])
-	for k: String in data["deploy"]:
-		m.deploy[k] = Vector2(data["deploy"][k][0], data["deploy"][k][1])
-	if not m.start():
-		last_error = m.error
-		return null
-	var cmds: Dictionary = data["commands"]
-	var saved: PackedByteArray = data.get("session", PackedByteArray())
-	if not with_playback and not saved.is_empty():
-		var why := m.run.session.restore_save(saved)
-		if not why.is_empty():
-			last_error = why
-			return null
-		m.turn = int(data["turn"])
-		m.run.turns_run = m.turn
-		m.run.final_hash = m.run.state.state_hash_hex()
-	for t in range(m.turn + 1, int(data["turn"]) + 1):
-		var read := []
-		for e: Dictionary in cmds.get(str(t), []):
-			read.append(_read_form(e))
-		if not m.run.play_next(read):
-			last_error = "turn %d no longer plays: %s" % [t, "\n".join(m.run.errors)]
-			return null
-		m.turn = t
-	m.commands = cmds.duplicate(true)
-	m.insistence = (data["insistence"] as Dictionary).duplicate()
-	m.last_order = (data["last_order"] as Dictionary).duplicate()
-	m.readings = (data["readings"] as Dictionary).duplicate(true)
-	if m.run.state.state_hash_hex() != String(data["hash"]):
-		last_error = "the saved commands no longer give the saved battle"
-		return null
-	return m
-
-
-## Writes the match to `path` (a file starting with SAVE_MAGIC). Returns
-## whether it was written (last_error says why not).
-func save_to(path: String) -> bool:
-	last_error = ""
-	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		last_error = "could not write " + path
-		return false
-	f.store_buffer(SAVE_MAGIC.to_utf8_buffer())
-	f.store_buffer(var_to_bytes(save_data()))
-	f.close()
-	return true
-
-
-## The match saved at `path` (from_save), or null (last_error).
-static func load_from(path: String, with_playback: bool = true) -> ArenaMatch:
-	last_error = ""
-	if not FileAccess.file_exists(path):
-		last_error = "no such save"
-		return null
-	var bytes := FileAccess.get_file_as_bytes(path)
-	var head := SAVE_MAGIC.to_utf8_buffer()
-	if bytes.size() <= head.size() or bytes.slice(0, head.size()) != head:
-		last_error = "not an arena save"
-		return null
-	return from_save(bytes_to_var(bytes.slice(head.size())), with_playback)
-
-
 ## The match as a workshop scenario: the format's turn limit, and every
 ## command so far as its script.
 func scenario() -> Dictionary:
-	var t := loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var stands: Array = t.values_of(format_id)["stands"]
-	var field := t.values_of(String(t.values_of(SCENARIO_OF[format_id])["map"]))
+	var field := t.values_of(String(t.values_of(BattleCatalog.SCENARIO_OF[format_id])["map"]))
 	var w := int(field["width"])
 	var h := int(field["height"])
 	var squads := []
@@ -486,7 +205,7 @@ func scenario() -> Dictionary:
 	for p: int in handlers:
 		hs[str(p)] = (handlers[p] as Dictionary).duplicate()
 	return {"id": "arena_match", "component": "arena", "doc": "A played Creature Arena match.", "status": "explore",
-		"package": PACKAGE, "map": SCENARIO_OF[format_id], "seed": seed_value, "turns": maxi(turn_limit, 1),
+		"package": BattleCatalog.PACKAGE, "map": BattleCatalog.SCENARIO_OF[format_id], "seed": seed_value, "turns": maxi(turn_limit, 1),
 		"squads": squads, "script": sc, "probes": [], "handlers": hs}
 
 
@@ -494,7 +213,7 @@ func scenario() -> Dictionary:
 ## archetype's maneuver and evolution, which every creature keeps.
 func _spawn_list(id: String, ids: PackedStringArray) -> Array:
 	var out := Array(ids)
-	var arch := ArenaCreatures.archetype_of(loader().templates, loader().templates.values_of(id))
+	var arch := ArenaCreatures.archetype_of(BattleCatalog.arena().loader.templates, BattleCatalog.arena().loader.templates.values_of(id))
 	for k: String in ["maneuver", "evolution"]:
 		if arch.has(k) and not out.has(arch[k]):
 			out.append(arch[k])
@@ -539,7 +258,7 @@ func loadout(key: String) -> PackedStringArray:
 	var i := int(key.get_slice("_", 1))
 	if not teams.has(p) or i >= (teams[p] as PackedStringArray).size():
 		return PackedStringArray()
-	return PackedStringArray(loader().templates.values_of(teams[p][i]).get("abilities", []))
+	return PackedStringArray(BattleCatalog.arena().loader.templates.values_of(teams[p][i]).get("abilities", []))
 
 
 ## Chooses the abilities creature `key` brings (sw-l1su.99, arena 02 R-M1):
@@ -559,7 +278,7 @@ func set_loadout(key: String, ids: PackedStringArray) -> String:
 	else:
 		if ids.size() > DataSchema.LOADOUT_MAX:
 			return "a creature brings at most %d abilities" % DataSchema.LOADOUT_MAX
-		var known := learnable(teams[p][i])
+		var known := BattleCatalog.arena().learnable(teams[p][i])
 		var seen := PackedStringArray()
 		for id in ids:
 			if not known.has(id):
@@ -616,7 +335,7 @@ func creature(key: String) -> Dictionary:
 	d["slot"] = maxi(int(sq.slot[row]), 0)
 	d["hp_max"] = maxi(int(sq.hp_max[row]) / Fixed.ONE, 1)
 	d["fainted"] = sq.destroyed[row] == 1 or sq.alive[row] <= 0
-	d["hp"] = 0 if d["fainted"] else _hp_in(run.state, row)
+	d["hp"] = 0 if d["fainted"] else hp_in(run.state, row)
 	d["on_field"] = sq.is_active(row)
 	# Switched in and still in flight (sw-l1su.13): on the bench until it enters.
 	if sq.is_arriving(row):
@@ -631,7 +350,7 @@ func creature(key: String) -> Dictionary:
 ## Squad row `row`'s whole HP left in `st`, as the UI shows it (creature,
 ## forecast): its units' own HP (the squad's hp_lost only counts damage, so
 ## it would never show a heal, sw-l1su.72), rounded up, at most its max.
-static func _hp_in(st: BattleState, row: int) -> int:
+static func hp_in(st: BattleState, row: int) -> int:
 	var left := 0
 	for urow in Centroids.units_of(st, row):
 		left += maxi(int(st.units.hp[urow]), 0)
@@ -686,12 +405,12 @@ func play_turn(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = 
 		error = "the match is over"
 		return false
 	var t := turn + 1
-	var entries := _entries(orders, switch, fills)
+	var entries := turn_entries(orders, switch, fills)
 	# The run goes on from where it stands (SessionRun.play_next): orders in
 	# its read form, metres in fixed point.
 	var read := []
 	for e: Dictionary in entries:
-		read.append(_read_form(e))
+		read.append(read_form(e))
 	var errs := run.errors.size()
 	if not run.play_next(read):
 		error = "\n".join(run.errors.slice(errs)) if run.errors.size() > errs else "the battle is over"
@@ -705,156 +424,26 @@ func play_turn(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = 
 	return true
 
 
-## How the next turn will play if fought now with these orders, switch and
-## fills (sw-l1su.66): the same judged entries play_turn would give, for both
-## sides, played on a fork of the battle's session (BattleSession.fork), so
-## it is exact. Nothing of the
-## match changes. {"paths": key -> PackedVector2Array (metres: where it
-## stands now, then every SAMPLE_TICKS), "hp": key -> [before, after],
-## "fainted": [keys], "shots": [{"from" (key), "to" (metres: where the shot
-## ended), "victim" (key or ""), "lobbed", "aoe" (m), "tick"}], "abilities":
-## [{"key", "ability", "target" (key or ""), "point" (metres or null),
-## "radius", "affects", "tick"}], "entries": the judged entries, "predicted":
-## the opponent's keys whose orders were guessed} or {}.
-##
-## Fog of intent (sw-l1su.82): unless `exact`, the opponent's real plan
-## (its judged orders, ability calls and switches) is not used: each of its
-## creatures on the field is predicted to fight freely, unjudged, with no
-## ability and no switch (`predicted_orders`), from what the player can see.
-## Own creatures stay exact against that guess. `exact` (tools, tests) runs
-## the turn as it will play. Under autoplay both sides are the AI's, exact.
-func forecast(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = {}, exact: bool = false) -> Dictionary:
-	if run == null or is_over():
-		return {}
-	var kept := [readings.duplicate(true), notes.duplicate(), insistence.duplicate(), last_order.duplicate()]
-	var entries := _entries(orders, switch, fills)
-	var guessed := PackedStringArray()
-	if not exact and not autoplay:
-		entries = entries.filter(func(e: Dictionary) -> bool: return not _is_side(e, AI))
-		var guess := predicted_orders(AI)
-		for e: Dictionary in guess:
-			guessed.append(String(e["squad"]))
-		entries.append_array(guess)
-	readings = kept[0]
-	notes = kept[1]
-	insistence = kept[2]
-	last_order = kept[3]
-	var read := []
-	for e: Dictionary in entries:
-		read.append(_read_form(e))
-	# The turn plays on a fork of the battle's session (sw-4upn.6): the same
-	# submit, Reveal, Reaction and Execute as play_turn's, so it is the turn
-	# that plays (sw-l1su.112).
-	var f := run.session.fork()
-	var st := f.state
-	st.flight_trace = PackedInt64Array()
-	st.trace_shots = true
-	var errs := run.errors.size()
-	if not run.submit_to(f, read, "forecast", []):
-		run.errors.resize(errs)
-		return {}
-	var key_of := {}
-	var unit_key := {}
-	var out := {"paths": {}, "hp": {}, "fainted": [], "shots": [], "abilities": [], "entries": entries, "predicted": Array(guessed)}
-	var before := {}
-	var start := [-1]
-	# Execute begins after Reveal (orders, switches) and Reaction: who is on
-	# the field then, and each creature's units by id, taken now: a shooter
-	# or victim that faints in the turn has no unit row left to look up after.
-	f.clock.phase_changed.connect(func(phase: PulseClock.Phase, _t: int) -> void:
-		if phase != PulseClock.Phase.EXECUTE or start[0] >= 0:
-			return
-		start[0] = st.tick
-		for k: String in run.sids:
-			key_of[run.sids[k]] = k
-			var row := st.squads.row_of(run.sids[k])
-			if row < 0:
-				continue
-			for urow in Centroids.units_of(st, row):
-				unit_key[st.units.id_at(urow)] = k
-			if st.squads.is_active(row):
-				out["paths"][k] = PackedVector2Array([_pos_in(st, k)])
-				before[k] = creature(k)["hp"])
-	var last := [-1]
-	f.sim.tick_hook = func(s: BattleState) -> void:
-		# Once per tick (the hook runs again after the turn resolves).
-		if start[0] >= 0 and s.tick != last[0] and (s.tick - start[0]) % SAMPLE_TICKS == 0:
-			last[0] = s.tick
-			for k: String in out["paths"]:
-				var p: PackedVector2Array = out["paths"][k]
-				p.append(_pos_in(s, k))
-				out["paths"][k] = p
-	SessionRun.play_out(f)
-	if start[0] < 0:
-		return {}
-	for k: String in out["paths"]:
-		# Rounded as creature() shows it, so the forecast reads as the turn
-		# then shows (sw-l1su.112: per-unit rounding was a point off).
-		var row := st.squads.row_of(run.sids[k])
-		var hp := _hp_in(st, row) if row >= 0 else 0
-		out["hp"][k] = [before[k], hp]
-		if hp <= 0:
-			(out["fainted"] as Array).append(k)
-	var ft := st.flight_trace
-	for o in range(0, ft.size(), BattleState.FLIGHT_STRIDE):
-		(out["shots"] as Array).append({"from": String(unit_key.get(ft[o + 2], "")),
-			"to": Vector2(ft[o + 5], ft[o + 6]) / float(Fixed.ONE),
-			"victim": String(unit_key.get(ft[o + 7], "")) if ft[o + 7] >= 0 else "",
-			"lobbed": ft[o + 8] == 1, "aoe": float(ft[o + 9]) / Fixed.ONE, "tick": ft[o + 1] - start[0]})
-	for e: SimEvent in st.turn_log:
-		if e.type != &"ability_used" or e.tick < start[0]:
-			continue
-		var ai := st.rules.ab_ids.find(String(e.data["ability"]))
-		(out["abilities"] as Array).append({"key": key_of.get(int(e.data["squad"]), ""), "ability": String(e.data["ability"]),
-			"target": key_of.get(int(e.data.get("target", -1)), ""),
-			"point": Vector2(int(e.data["x"]), int(e.data["y"])) / float(Fixed.ONE) if e.data.has("x") else null,
-			"radius": float(st.rules.ab_radius[ai]) / Fixed.ONE if ai >= 0 else 0.0,
-			"affects": st.rules.ab_affects[ai] if ai >= 0 else "all", "tick": e.tick - start[0]})
-	return out
-
-
-## The guess at `player`'s next orders that a forecast shows its opponent
-## (sw-l1su.82): each of its creatures on the field fights freely (its
-## preferred or nearest foe), unjudged, with no ability call; no switch or
-## fill. Built only from what is on the field, never from its handler's plan.
-func predicted_orders(player: int) -> Array:
-	var out := []
-	for c: Dictionary in lineup(player):
-		if not c["on_field"]:
-			continue
-		var o := _order(player, String(c["key"]), {"type": AUTO})
-		if not o.is_empty():
-			out.append(o)
-	return out
-
-
 ## How hard creature `by`'s element hits creature `on`'s (sw-l1su.39): the
 ## element chart's permille (1000 neutral, 2000 a double, 500 a half, 0
 ## immune). Elements are public, so this reveals nothing.
 func matchup(by: String, on: String) -> int:
-	var t := loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var a := String(t.values_of(String(creature(by).get("creature", ""))).get("element", "")) if not by.is_empty() else ""
 	var d := String(t.values_of(String(creature(on).get("creature", ""))).get("element", "")) if not on.is_empty() else ""
 	return ArenaFormula.type_multiplier(run.rules.arena_chart, a, d) if run != null else ArenaFormula.NEUTRAL
 
 
-## Whether script entry `e` is `player`'s: a creature's order or a handler command.
-func _is_side(e: Dictionary, player: int) -> bool:
-	if e.has("handler"):
-		return int(e["handler"]) == player
-	return String(e.get("squad", "")).begins_with("p%d_" % player)
-
-
 ## A creature's centre in `st` (metres).
-func _pos_in(st: BattleState, key: String) -> Vector2:
+func pos_in(st: BattleState, key: String) -> Vector2:
 	var row := st.squads.row_of(run.sids[key])
 	return Vector2(float(st.squads.cx[row]), float(st.squads.cy[row])) / Fixed.ONE if row >= 0 else Vector2.ZERO
 
 
-## The turn's entries for both sides (play_turn and forecast): each human
+## The turn's entries for both sides (play_turn and ArenaForecast.of): each human
 ## creature's judged order (and its ability use), the fills and the switch,
 ## then the AI's. Judging writes the readings, insistence and notes.
-func _entries(orders: Dictionary, switch: Dictionary, fills: Dictionary) -> Array:
+func turn_entries(orders: Dictionary, switch: Dictionary, fills: Dictionary) -> Array:
 	var entries := []
 	if autoplay:
 		entries.append_array(_handler_commands(HUMAN))
@@ -1021,7 +610,7 @@ func _refusal(player: int, e: Dictionary) -> String:
 ## and squad keys as squad IDs, in its abilities and a "use" intent's
 ## ability too.
 func _sim_form(e: Dictionary) -> Dictionary:
-	var check := _read_form(e)
+	var check := read_form(e)
 	check["squad"] = run.sids.get(e["squad"], -1)
 	if check.has("target"):
 		check["target"] = run.sids.get(check["target"], -1)
@@ -1052,7 +641,7 @@ func _entry_of(basic: Dictionary) -> Dictionary:
 
 ## A script entry as the run reads it: metres in fixed point, an ability's
 ## aim too (keys stay keys: SessionRun maps them).
-static func _read_form(e: Dictionary) -> Dictionary:
+static func read_form(e: Dictionary) -> Dictionary:
 	var r := e.duplicate(true)
 	for k: String in ["x", "y"]:
 		if r.has(k):
@@ -1175,7 +764,7 @@ func maneuver(key: String) -> Dictionary:
 	var row := st.squads.row_of(run.sids[key])
 	if row < 0:
 		return {}
-	var t := loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var arch := ArenaCreatures.archetype_of(t, {"archetype": run.rules.creature_of.get(st.squads.tmpl[row], {}).get("archetype", "")})
 	var id := String(arch.get("maneuver", ""))
 	var ab := Abilities.index_of(st, id) if not id.is_empty() else -1
@@ -1196,7 +785,7 @@ func _ability_info(row: int, aid: int) -> Dictionary:
 	var st := run.state
 	var ab := st.abilities.ability[st.abilities.row_of(aid)]
 	var id := String(r.ab_ids[ab])
-	var t := loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var v := t.values_of(id)
 	var bv := t.values_of(String(v["bundle"]))
 	var act: Dictionary = v.get("activation", {})
@@ -1324,7 +913,7 @@ func _ability_use(player: int, o: Dictionary, use: Dictionary) -> Dictionary:
 ## a burst on a foe out of reach is no use and is dropped.
 func _ability_entry(player: int, key: String, info: Dictionary, target: String, use: Dictionary = {}) -> Dictionary:
 	var id := String(info["id"])
-	var targeting := String((loader().templates.values_of(id).get("activation", {}) as Dictionary).get("targeting", "self"))
+	var targeting := String((BattleCatalog.arena().loader.templates.values_of(id).get("activation", {}) as Dictionary).get("targeting", "self"))
 	if targeting == "self":
 		return {"id": id}
 	var approach: bool = use.get("approach", false) == true
@@ -1381,7 +970,7 @@ func landing_point(player: int, key: String) -> Vector2:
 				best = p
 	if best.x >= 0.0:
 		return best
-	var t := loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var stands: Array = t.values_of(format_id).get("stands", []) if t.has(format_id) else []
 	for s: Dictionary in stands:
 		var p := Vector2(float(s["x"]), float(s["y"]))
@@ -1394,7 +983,7 @@ func landing_point(player: int, key: String) -> Vector2:
 
 ## Whether ability `id` raises a wall (a line of terrain) rather than a patch.
 func _places_line(id: String) -> bool:
-	var t := loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	for e: Dictionary in t.values_of(String(t.values_of(id)["bundle"])).get("effects", []):
 		if String(e.get("shape", "")) == "line":
 			return true
@@ -1527,4 +1116,4 @@ func _score_at_cap() -> int:
 
 func _name(key: String) -> String:
 	var c := creature(key)
-	return String(loader().templates.values_of(c["creature"]).get("name", c["creature"]))
+	return String(BattleCatalog.arena().loader.templates.values_of(c["creature"]).get("name", c["creature"]))

@@ -42,10 +42,10 @@ func _on_field(m: ArenaMatch, player: int) -> String:
 func test_the_lineup_is_28_creatures_in_the_package() -> void:
 	var ids := _lineup_ids()
 	assert_eq(ids.size(), 28)
-	var roster := ArenaMatch.roster()
+	var roster := BattleCatalog.arena().roster()
 	assert_eq(roster.size(), 64, "26 earlier creatures, the 28 of the lineup and 10 of the new elements")
-	assert_eq(ArenaMatch.loader().errors, PackedStringArray(), "the package loads cleanly")
-	var t := ArenaMatch.loader().templates
+	assert_eq(BattleCatalog.arena().loader.errors, PackedStringArray(), "the package loads cleanly")
+	var t := BattleCatalog.arena().loader.templates
 	for id: String in ids:
 		assert_true(roster.has(id), "%s can be recruited" % id)
 		var v := t.values_of(id)
@@ -70,9 +70,9 @@ func test_the_lineup_is_28_creatures_in_the_package() -> void:
 ## terrain timings).
 func test_the_first_26_have_the_lineup_depth() -> void:
 	var lineup := _lineup_ids()
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var n := 0
-	for id: String in ArenaMatch.roster():
+	for id: String in BattleCatalog.arena().roster():
 		if lineup.has(id) or String(t.values_of(id).get("element", "")) in ["alloy", "blight", "dream", "brawn", "dawn"]:
 			continue
 		n += 1
@@ -95,8 +95,8 @@ func test_the_first_26_have_the_lineup_depth() -> void:
 
 
 func test_every_creature_enters_a_battle_with_all_its_abilities() -> void:
-	var ids := ArenaMatch.roster()
-	var t := ArenaMatch.loader().templates
+	var ids := BattleCatalog.arena().roster()
+	var t := BattleCatalog.arena().loader.templates
 	for i in range(0, ids.size(), 3):
 		var mine := [ids[i], ids[mini(i + 1, ids.size() - 1)], ids[mini(i + 2, ids.size() - 1)]]
 		var m := _match(mine, mine, "format_3v3")
@@ -121,8 +121,8 @@ func test_every_creature_enters_a_battle_with_all_its_abilities() -> void:
 ## Each ability of each of the 54 creatures, ordered once in a 1v1 against a
 ## sturdy foe: the creature closes in until it is in reach, then uses it.
 func test_each_ability_can_be_used() -> void:
-	var t := ArenaMatch.loader().templates
-	for id: String in ArenaMatch.roster():
+	var t := BattleCatalog.arena().loader.templates
+	for id: String in BattleCatalog.arena().roster():
 		var m := _match([id, id, id], ["shellguard", "shellguard", "shellguard"], "format_1v1", 7)
 		for aid: String in t.values_of(id)["abilities"]:
 			var name := String(t.values_of(aid)["name"])
@@ -239,7 +239,7 @@ func test_dispel_ends_only_the_tagged_effects() -> void:
 
 
 func test_team_sheets_name_six_real_creatures_each() -> void:
-	var roster := ArenaMatch.roster()
+	var roster := BattleCatalog.arena().roster()
 	var sheets := _sheets()
 	var ids := []
 	var covered := {}

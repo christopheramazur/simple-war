@@ -42,7 +42,7 @@ var format_id: String = "format_2v2"
 var seed_value: int = 1
 ## The opponent's AI handler (an arena controller profile, sw-l1su.95.2) and
 ## its lineup ([]: the profile draws one the size of the player's).
-var opponent_profile: String = ArenaMatch.DEFAULT_PROFILE
+var opponent_profile: String = BattleCatalog.DEFAULT_PROFILE
 var their_lineup: PackedStringArray = PackedStringArray()
 ## A battle-only skirmish set up in the main menu (sw-l1su.95.3), applied
 ## when the screen opens: {"format", "mine" (creature IDs; [] recruits
@@ -139,10 +139,10 @@ const PAN_STEP: float = 48.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	UiTheme.ensure(get_window())
-	var l := ArenaMatch.loader()
+	var l := BattleCatalog.arena().loader
 	templates = l.templates
-	art = BehaviourWorkshop.art_for(ArenaMatch.PACKAGE)
-	roster = ArenaMatch.roster()
+	art = BehaviourWorkshop.art_for(BattleCatalog.PACKAGE)
+	roster = BattleCatalog.arena().roster()
 	seed_value = int(Time.get_unix_time_from_system()) % 100000
 	var bg := UiTheme.backdrop("ScreenBackgroundPanel")
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -409,7 +409,7 @@ func _build_recruit() -> Control:
 	_format_pick = OptionButton.new()
 	_format_pick.name = "Format"
 	_format_pick.tooltip_text = "The format: how many creatures fight at once; the rest wait on the bench"
-	for f: Dictionary in ArenaMatch.formats():
+	for f: Dictionary in BattleCatalog.arena().formats():
 		_format_pick.add_item("%s (%d)" % [f["name"], f["active"]])
 		_format_pick.set_item_metadata(_format_pick.item_count - 1, f["id"])
 		if f["id"] == format_id:
@@ -437,7 +437,7 @@ func _build_recruit() -> Control:
 
 # --- save, load and replay (sw-l1su.110) -------------------------------------
 
-## Where arena matches are saved (ArenaMatch.save_to: the setup and every
+## Where arena matches are saved (ArenaSave.write: the setup and every
 ## turn's commands, so a save is also the match's replay).
 const SAVE_DIR := "user://saves/arena"
 var _saved_popup: PopupPanel
@@ -451,8 +451,8 @@ func save_match(path: String = "") -> String:
 	if path.is_empty():
 		var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
 		path = "%s/%s_turn%d_%s.arena" % [SAVE_DIR, format_id.trim_prefix("format_"), arena.turn, stamp]
-	if not arena.save_to(path):
-		_notes.text = "Could not save: %s" % ArenaMatch.last_error
+	if not ArenaSave.write(arena, path):
+		_notes.text = "Could not save: %s" % ArenaSave.last_error
 		return ""
 	_notes.text = "Saved as %s. Open it from Saved matches in the recruit window." % path.get_file()
 	return path
@@ -476,9 +476,9 @@ static func saved_matches(dir: String = SAVE_DIR) -> Array:
 ## `replay`, plays every turn so far from the start first. False when it
 ## cannot be loaded (the notes say why).
 func load_match(path: String, replay: bool = false) -> bool:
-	var m := ArenaMatch.load_from(path)
+	var m := ArenaSave.read(path)
 	if m == null:
-		_strip_note.text = "Could not load %s: %s" % [path.get_file(), ArenaMatch.last_error]
+		_strip_note.text = "Could not load %s: %s" % [path.get_file(), ArenaSave.last_error]
 		return false
 	arena = m
 	format_id = m.format_id
@@ -691,7 +691,7 @@ func loadout_of(id: String) -> PackedStringArray:
 
 
 ## Chooses the loadout of creature kind `id` (1 to DataSchema.LOADOUT_MAX of
-## ArenaMatch.learnable(id)). Checked by the match's own rule, so the reason
+## BattleCatalog.arena().learnable(id)). Checked by the match's own rule, so the reason
 ## a pick is refused is the API's. "" when taken, else why not.
 func choose_loadout(id: String, ids: PackedStringArray) -> String:
 	if ids.is_empty():
@@ -743,7 +743,7 @@ func _fill_loadout(id: String) -> void:
 		chosen.size(), DataSchema.LOADOUT_MAX, DataSchema.LOADOUT_MAX], "SmallAccentLabel", true)
 	head.name = "LoadoutHead"
 	_loadout_box.add_child(head)
-	for aid: String in ArenaMatch.learnable(id):
+	for aid: String in BattleCatalog.arena().learnable(id):
 		if not templates.has(aid):
 			continue
 		var av := templates.values_of(aid)
@@ -927,7 +927,7 @@ func move_earlier(index: int) -> void:
 
 
 func random_lineup() -> void:
-	lineup = ArenaMatch.ai_team(roster, _brought(), seed_value + lineup.size() * 31 + 7)
+	lineup = BattleCatalog.arena().ai_team(roster, _brought(), seed_value + lineup.size() * 31 + 7)
 	seed_value += 1
 	_refresh_recruit()
 	lineup_changed.emit(lineup)
@@ -1033,7 +1033,7 @@ func apply_skirmish(setup: Dictionary) -> void:
 func start_battle() -> bool:
 	if lineup.size() < _active():
 		return false
-	var theirs := their_lineup if their_lineup.size() >= _active() else ArenaMatch.profile_lineup(opponent_profile, roster, lineup.size(), seed_value)
+	var theirs := their_lineup if their_lineup.size() >= _active() else BattleCatalog.arena().profile_lineup(opponent_profile, roster, lineup.size(), seed_value)
 	arena = ArenaMatch.create(format_id, lineup, theirs, seed_value)
 	arena.profiles[ArenaMatch.AI] = opponent_profile
 	# Each creature brings its kind's chosen loadout (sw-l1su.103).
@@ -1129,7 +1129,7 @@ func _build_battle() -> Control:
 	top.add_child(_fight)
 	_view = ContextView.new()
 	_view.name = "View"
-	_view.art = BehaviourWorkshop.art_for(ArenaMatch.PACKAGE)
+	_view.art = BehaviourWorkshop.art_for(BattleCatalog.PACKAGE)
 	_view.title = ""
 	_layer = JudgementLayer.new()
 	_layer.name = "Judgement"
@@ -1356,7 +1356,7 @@ func refresh_intents() -> void:
 			items.append(_layer_item(key, p == ArenaMatch.HUMAN, rd))
 	_layer.show_items([] if playing else items)
 	# The battle view draws the forecast and the arcs (sw-l1su.96).
-	forecast_marks = {} if playing or arena.is_over() else forecast_view(arena.forecast(plan, plan_switch, plan_fills))
+	forecast_marks = {} if playing or arena.is_over() else forecast_view(ArenaForecast.of(arena, plan, plan_switch, plan_fills))
 	_show_arcs()
 	_show_command()
 	_show_grounds()
@@ -1499,7 +1499,7 @@ func _command_input(event: InputEvent) -> void:
 		_view.accept_event()
 
 
-## The forecast (ArenaMatch.forecast) laid out for the battlefield layer
+## The forecast (ArenaForecast.of) laid out for the battlefield layer
 ## (sw-l1su.66): paths with HP changes, one arrow a shooter and victim with
 ## hits of shots, where lobs land, and ability uses with their names.
 func forecast_view(fc: Dictionary) -> Dictionary:

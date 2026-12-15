@@ -9,7 +9,7 @@ const NEW_ELEMENTS: Array[String] = ["alloy", "blight", "dream", "brawn", "dawn"
 
 
 func _t() -> TemplateTable:
-	return ArenaMatch.loader().templates
+	return BattleCatalog.arena().loader.templates
 
 
 ## Library ability IDs by element, in template order.
@@ -28,7 +28,7 @@ func _library() -> Dictionary:
 
 func test_every_element_has_50_to_60_moves_half_of_them_damaging() -> void:
 	var t := _t()
-	assert_eq(ArenaMatch.loader().errors, PackedStringArray(), "the package loads cleanly")
+	assert_eq(BattleCatalog.arena().loader.errors, PackedStringArray(), "the package loads cleanly")
 	var lib := _library()
 	assert_eq(lib.size(), DataSchema.element_tags(t).size(), "one library per element")
 	for el: String in DataSchema.element_tags(t):
@@ -65,20 +65,20 @@ func test_every_element_has_50_to_60_moves_half_of_them_damaging() -> void:
 func test_every_creature_learns_twelve_from_its_element() -> void:
 	var t := _t()
 	var lib := _library()
-	for id: String in ArenaMatch.roster():
+	for id: String in BattleCatalog.arena().roster():
 		var v := t.values_of(id)
 		var learn: Array = v.get("learnable", [])
 		assert_eq(learn.size(), DataSchema.LEARNABLE_MAX, "%s learns twelve" % id)
 		for a: String in learn:
 			assert_true((lib[v["element"]] as PackedStringArray).has(a), "%s learns %s from its own element" % [id, a])
 			assert_false((v["abilities"] as Array).has(a), "%s: %s is not already its own" % [id, a])
-		assert_eq(ArenaMatch.learnable(id).size(), (v["abilities"] as Array).size() + learn.size(), "learnable() is its own then the learnable")
+		assert_eq(BattleCatalog.arena().learnable(id).size(), (v["abilities"] as Array).size() + learn.size(), "learnable() is its own then the learnable")
 
 
 func test_the_new_elements_each_have_two_creatures_on_their_own_moves() -> void:
 	var t := _t()
 	var by := {}
-	for id: String in ArenaMatch.roster():
+	for id: String in BattleCatalog.arena().roster():
 		var el := String(t.values_of(id)["element"])
 		if el in NEW_ELEMENTS:
 			by[el] = int(by.get(el, 0)) + 1
@@ -144,7 +144,7 @@ func _key_of(todo: Dictionary, a: String) -> String:
 
 ## The first roster creature of element `el`.
 func _creature_of(el: String) -> String:
-	for id: String in ArenaMatch.roster():
+	for id: String in BattleCatalog.arena().roster():
 		if String(_t().values_of(id)["element"]) == el:
 			return id
 	return ""

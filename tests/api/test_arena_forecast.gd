@@ -1,5 +1,5 @@
 extends GutTest
-## The planning forecast (sw-l1su.66): ArenaMatch.forecast runs the coming
+## The planning forecast (sw-l1su.66): ArenaForecast.of runs the coming
 ## turn on a scratch copy with the same judged orders for both sides, so its
 ## paths, HP, shots and abilities are what the turn then plays, and the
 ## match itself is untouched.
@@ -17,13 +17,13 @@ func test_the_forecast_is_the_turn_that_plays() -> void:
 	for t in 4:
 		var plan := {"p1_1": {"type": ArenaMatch.ADVANCE}}
 		var hash_before := m.run.state.state_hash_hex()
-		var fc := m.forecast(plan, {}, {}, true)
+		var fc := ArenaForecast.of(m, plan, {}, {}, true)
 		assert_false(fc.is_empty())
 		assert_eq(m.run.state.state_hash_hex(), hash_before, "the match is untouched")
 		assert_true(m.play_turn(plan), m.error)
 		for k: String in fc["paths"]:
 			var path: PackedVector2Array = fc["paths"][k]
-			assert_eq(path.size(), 1 + 30 / ArenaMatch.SAMPLE_TICKS, "where it stands, then every few ticks")
+			assert_eq(path.size(), 1 + 30 / ArenaForecast.SAMPLE_TICKS, "where it stands, then every few ticks")
 			if m.creature(k)["on_field"]:
 				assert_almost_eq(path[path.size() - 1].distance_to(m._pos(k)), 0.0, 0.01, "%s ends where forecast (turn %d)" % [k, t + 1])
 			assert_eq(int(fc["hp"][k][1]), maxi(int(m.creature(k)["hp"]), 0), "%s HP as forecast" % k)
@@ -37,7 +37,7 @@ func test_the_forecast_carries_shots_and_leaves_no_notes() -> void:
 	for t in 5:
 		var notes_before := m.notes.duplicate()
 		var readings_before := m.readings.duplicate(true)
-		var fc := m.forecast({})
+		var fc := ArenaForecast.of(m, {})
 		assert_eq(m.notes, notes_before, "no notes from a forecast")
 		assert_eq(m.readings.size(), readings_before.size(), "readings as they were")
 		shots += (fc["shots"] as Array).size()
@@ -55,11 +55,11 @@ func test_the_forecast_carries_shots_and_leaves_no_notes() -> void:
 func test_the_opponents_plan_is_a_prediction_not_its_real_orders() -> void:
 	var m := _match()
 	var plan := {"p1_0": {"type": ArenaMatch.ADVANCE}}
-	var fog := m.forecast(plan)
-	var real := m.forecast(plan, {}, {}, true)
+	var fog := ArenaForecast.of(m, plan)
+	var real := ArenaForecast.of(m, plan, {}, {}, true)
 	assert_eq((fog["predicted"] as Array).size(), 2, "both opponent creatures on the field are guessed")
 	assert_true((real["predicted"] as Array).is_empty(), "an exact forecast guesses nothing")
-	var guess := m.predicted_orders(ArenaMatch.AI)
+	var guess := ArenaForecast.predicted(m, ArenaMatch.AI)
 	var theirs := []
 	var mine_fog := []
 	var mine_real := []
@@ -89,12 +89,12 @@ func test_matchup_reads_the_element_chart() -> void:
 
 func test_the_prediction_reads_nothing_of_the_opponents_handler() -> void:
 	var m := _match()
-	var before := m.predicted_orders(ArenaMatch.AI)
+	var before := ArenaForecast.predicted(m, ArenaMatch.AI)
 	# The opponent's handler state (its judgement readings and insistence)
 	# changes nothing in the guess.
 	m.readings["p2_0"] = {"entry": {"squad": "p2_0", "type": "hold"}}
 	m.insistence["p2_0"] = 5
-	assert_eq(m.predicted_orders(ArenaMatch.AI), before)
+	assert_eq(ArenaForecast.predicted(m, ArenaMatch.AI), before)
 
 
 
@@ -109,7 +109,7 @@ func test_the_forecast_hp_reads_as_the_played_turn_shows_it() -> void:
 	m.playback = false
 	assert_true(m.start(), m.error)
 	for t in 6:
-		var fc := m.forecast({}, {}, {}, true)
+		var fc := ArenaForecast.of(m, {}, {}, {}, true)
 		assert_false(fc.is_empty())
 		assert_true(m.play_turn({}), m.error)
 		assert_eq(str(m.commands[str(m.turn)]), str(fc["entries"]), "the entries forecast are the ones played (turn %d)" % m.turn)

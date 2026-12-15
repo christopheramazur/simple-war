@@ -16,9 +16,9 @@ func _match(mine: Array, theirs: Array, fmt: String = "format_1v1", seed_number:
 ## preferences: the 28 of the competitive lineup (sw-l1su.71,
 ## test_arena_lineup.gd) and, since sw-l1su.73, the first 26 too.
 func test_the_roster_has_64_creatures_each_with_active_abilities() -> void:
-	var r := ArenaMatch.roster()
+	var r := BattleCatalog.arena().roster()
 	assert_eq(r.size(), 64, "54, and two for each of the five new elements (sw-l1su.99)")
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var elements := {}
 	var roles := {}
 	for id: String in r:
@@ -37,7 +37,7 @@ func test_the_roster_has_64_creatures_each_with_active_abilities() -> void:
 
 
 func test_every_creature_enters_a_battle_with_its_ability() -> void:
-	var r := ArenaMatch.roster()
+	var r := BattleCatalog.arena().roster()
 	for i in range(0, r.size(), 3):
 		var mine := [r[i], r[mini(i + 1, r.size() - 1)], r[mini(i + 2, r.size() - 1)]]
 		var m := _match(mine, mine, "format_3v3")

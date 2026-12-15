@@ -44,7 +44,7 @@ func test_the_session_logs_every_turn_and_saves() -> void:
 	for i: Dictionary in s.input_log:
 		kinds[i["kind"]] = true
 	assert_true(kinds.has("orders") and kinds.has("ready"), "orders and readies go through the Game API: %s" % [kinds.keys()])
-	var back := BattleSession.load_save(s.save(), ArenaMatch.loader().templates, ArenaMatch.loader().data_hash)
+	var back := BattleSession.load_save(s.save(), BattleCatalog.arena().loader.templates, BattleCatalog.arena().loader.data_hash)
 	assert_not_null(back, BattleSession.last_error)
 	assert_eq(back.state.state_hash_hex(), s.state.state_hash_hex(), "the save loads where it was left")
 
@@ -58,9 +58,9 @@ func test_a_match_saves_loads_and_goes_on_identically() -> void:
 	assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ADVANCE}}, {"slot": 2, "in": "p1_2"}), m.error)
 	assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.HOLD}}), m.error)
 	var path := "user://test_arena_saves/match.arena"
-	assert_true(m.save_to(path), ArenaMatch.last_error)
-	var back := ArenaMatch.load_from(path)
-	assert_not_null(back, ArenaMatch.last_error)
+	assert_true(ArenaSave.write(m, path), ArenaSave.last_error)
+	var back := ArenaSave.read(path)
+	assert_not_null(back, ArenaSave.last_error)
 	assert_eq(back.turn, 2)
 	assert_eq(back.profiles[ArenaMatch.AI], "arena_handler_careful")
 	assert_eq(back.run.state.state_hash_hex(), m.run.state.state_hash_hex(), "the save replays to the same battle")
@@ -70,10 +70,10 @@ func test_a_match_saves_loads_and_goes_on_identically() -> void:
 	assert_eq(back.run.state.state_hash_hex(), m.run.state.state_hash_hex(), "and goes on as the saved one would have")
 	DirAccess.remove_absolute(path)
 	DirAccess.remove_absolute(path.get_base_dir())
-	var bad := m.save_data()
+	var bad := ArenaSave.data(m)
 	bad["data_hash"] = "other"
-	assert_null(ArenaMatch.from_save(bad), "other content is refused")
-	assert_ne(ArenaMatch.last_error, "")
+	assert_null(ArenaSave.restore(bad), "other content is refused")
+	assert_ne(ArenaSave.last_error, "")
 
 
 ## Without playback (sw-4upn.6), the match's battle loads from its own Game
@@ -85,18 +85,18 @@ func test_a_match_loads_from_its_session_save_without_playing() -> void:
 	assert_true(m.start(), m.error)
 	assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ADVANCE}}, {"slot": 2, "in": "p1_2"}), m.error)
 	assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.HOLD}}), m.error)
-	var data := m.save_data()
+	var data := ArenaSave.data(m)
 	assert_true(data["session"] is PackedByteArray and not (data["session"] as PackedByteArray).is_empty(), "the session's save rides along")
-	var fast := ArenaMatch.from_save(data, false)
-	assert_not_null(fast, ArenaMatch.last_error)
+	var fast := ArenaSave.restore(data, false)
+	assert_not_null(fast, ArenaSave.last_error)
 	assert_eq(fast.turn, 2)
 	assert_eq(fast.run.state.state_hash_hex(), m.run.state.state_hash_hex(), "the session loads where it was left")
 	assert_eq(fast.run.session.input_log.size(), m.run.session.input_log.size(), "with its input log")
 	var old := data.duplicate()
 	old["version"] = 1
 	old.erase("session")
-	var replayed := ArenaMatch.from_save(old, false)
-	assert_not_null(replayed, ArenaMatch.last_error)
+	var replayed := ArenaSave.restore(old, false)
+	assert_not_null(replayed, ArenaSave.last_error)
 	assert_eq(replayed.run.state.state_hash_hex(), m.run.state.state_hash_hex(), "a version 1 save plays its commands")
 	for x: ArenaMatch in [m, fast, replayed]:
 		assert_true(x.play_turn({"p1_1": {"type": ArenaMatch.AUTO}}), x.error)
@@ -106,4 +106,4 @@ func test_a_match_loads_from_its_session_save_without_playing() -> void:
 	var other := ArenaMatch.create("format_2v2", PackedStringArray(MINE), PackedStringArray(THEIRS), 9)
 	assert_true(other.start(), other.error)
 	bad["session"] = other.run.session.save()
-	assert_null(ArenaMatch.from_save(bad, false), "another battle's session is refused")
+	assert_null(ArenaSave.restore(bad, false), "another battle's session is refused")

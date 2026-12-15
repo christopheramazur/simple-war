@@ -11,7 +11,7 @@ extends GutTest
 ## Content: the core skirmish runs on the frozen rules fixture
 ## (tests/fixtures/rules), so its pin does not move when live content is
 ## rebalanced (tests/fixtures/README.md). The arena match runs on the live
-## core package (ArenaMatch.loader), so its pin moves with balance edits;
+## core package (BattleCatalog.arena), so its pin moves with balance edits;
 ## re-pin it then.
 
 const CORE_SCENARIO := "duel_crossroads"
@@ -89,6 +89,6 @@ func test_arena_match_hash_is_pinned() -> void:
 func test_arena_match_replays_from_its_save() -> void:
 	# Loading an arena save plays its commands again (see test_arena_session).
 	var m := _arena_run()
-	var back := ArenaMatch.from_save(m.save_data(), false)
-	assert_not_null(back, ArenaMatch.last_error)
+	var back := ArenaSave.restore(ArenaSave.data(m), false)
+	assert_not_null(back, ArenaSave.last_error)
 	assert_eq(back.run.state.state_hash_hex(), ARENA_PIN, "the replay of the saved commands gives the pinned hash")

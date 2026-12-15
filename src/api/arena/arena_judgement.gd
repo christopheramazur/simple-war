@@ -96,7 +96,7 @@ static func judge(v: BattleView, key: String, want: Dictionary) -> Dictionary:
 		"pools": {}, "say": "", "why": PackedStringArray(), "archetype": "", "archetype_name": ""}
 	if row < 0 or not sq.is_active(row):
 		return rd
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var info: Dictionary = r.creature_of.get(sq.tmpl[row], {})
 	var arch := ArenaCreatures.archetype_of(t, {"archetype": info.get("archetype", "")})
 	var jt := _table(t)
@@ -283,7 +283,7 @@ static func _cornered(st: BattleState, row: int, me: Vector2) -> bool:
 ## The nerve the format's clock adds this turn (sw-l1su.72): nerve_per_turn
 ## for every turn from from_turn on (0 before it, or with no clock).
 static func clock_nerve(v: BattleView) -> int:
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	if not t.has(v.format_id):
 		return 0
 	var c: Dictionary = t.values_of(v.format_id).get("clock", {})

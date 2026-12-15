@@ -29,7 +29,7 @@ func test_command_sets_the_reach_of_the_arc() -> void:
 func test_a_lead_is_placed_inside_the_arc_before_the_first_turn() -> void:
 	var m := _match()
 	assert_true(m.set_deploy("p1_0", Vector2(10, 20)), m.error)
-	assert_lt(m._pos_in(m.run.state, "p1_0").distance_to(Vector2(10, 20)), 2.0, "starts where it was placed")
+	assert_lt(m.pos_in(m.run.state, "p1_0").distance_to(Vector2(10, 20)), 2.0, "starts where it was placed")
 	assert_false(m.set_deploy("p1_1", Vector2(60, 34)), "beyond the arc's reach")
 	assert_false(m.set_deploy("p1_2", Vector2(8, 30)), "a benched creature has no lead place")
 	assert_true(m.play_turn({}), m.error)
@@ -38,10 +38,10 @@ func test_a_lead_is_placed_inside_the_arc_before_the_first_turn() -> void:
 
 func test_a_switch_in_lands_on_the_chosen_point() -> void:
 	var m := _match()
-	var e: Array = m._entries({}, {"slot": 2, "in": "p1_2", "at": Vector2(6, 10)}, {})
+	var e: Array = m.turn_entries({}, {"slot": 2, "in": "p1_2", "at": Vector2(6, 10)}, {})
 	var sw: Dictionary = e.filter(func(x: Dictionary) -> bool: return x["type"] == "switch" and x["handler"] == ArenaMatch.HUMAN)[0]
 	assert_eq([sw["x"], sw["y"]], [6, 10])
-	e = m._entries({}, {"slot": 2, "in": "p1_2", "at": Vector2(66, 10)}, {})
+	e = m.turn_entries({}, {"slot": 2, "in": "p1_2", "at": Vector2(66, 10)}, {})
 	sw = e.filter(func(x: Dictionary) -> bool: return x["type"] == "switch" and x["handler"] == ArenaMatch.HUMAN)[0]
 	assert_false(sw.has("x"), "a point outside the arc falls back to the slot's stand")
 	assert_true(m.play_turn({}, {"slot": 2, "in": "p1_2", "at": Vector2(6, 10)}), m.error)

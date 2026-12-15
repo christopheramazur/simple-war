@@ -55,7 +55,7 @@ static var _doc_cache: Dictionary = {}
 ## The doctrine for format `fmt`: the package's first handler_ai template
 ## by ID over DEFAULTS, with its `formats[fmt]` overrides on top.
 static func doctrine(fmt: String = "") -> Dictionary:
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var ck := "%d|%s" % [t.get_instance_id(), fmt]
 	if _doc_cache.has(ck):
 		return _doc_cache[ck]
@@ -93,7 +93,7 @@ static func _steps(pm: int) -> float:
 static func matchup(chart: Dictionary, id: String, foes: PackedStringArray) -> float:
 	if foes.is_empty():
 		return 0.0
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var el := String(t.values_of(id).get("element", ""))
 	var s := 0.0
 	for f in foes:
@@ -103,7 +103,7 @@ static func matchup(chart: Dictionary, id: String, foes: PackedStringArray) -> f
 
 
 static func chart() -> Dictionary:
-	return ArenaFormula.compile_chart(ArenaMatch.loader().templates)
+	return ArenaFormula.compile_chart(BattleCatalog.arena().loader.templates)
 
 
 # --- loadouts (sw-l1su.104) -------------------------------------------------------------
@@ -126,7 +126,7 @@ static func ability_class(id: String, doc: Dictionary) -> String:
 		for c: String in classes:
 			if (classes[c] as Array).has(kind):
 				return c
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var v := t.values_of(id)
 	var tags: Array = v.get("tags", [])
 	if tags.has("breaker"):
@@ -154,7 +154,7 @@ static func ability_class(id: String, doc: Dictionary) -> String:
 
 ## Total strike power of ability `id` (every strike in its bundle) and its element.
 static func _power(id: String) -> Array:
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var p := 0
 	var el := ""
 	for e: Dictionary in t.values_of(String(t.values_of(id).get("bundle", ""))).get("effects", []):
@@ -168,7 +168,7 @@ static func _power(id: String) -> Array:
 ## kinds `foes`, in format with `active` creatures a side, before the
 ## repeat discount (permille-scaled float; higher is better).
 static func ability_value(id: String, cid: String, foes: PackedStringArray, active: int, doc: Dictionary, ch: Dictionary) -> float:
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var cv := t.values_of(cid)
 	var v := t.values_of(id)
 	var lo: Dictionary = doc["loadout"]
@@ -221,7 +221,7 @@ static func _move_reach(act: Dictionary) -> float:
 ## How far creature kind `cid` stands from the foe it fights (m): the near
 ## edge of its archetype's band of its weapon's reach, else its reach.
 static func fight_distance(cid: String) -> float:
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var cv := t.values_of(cid)
 	var unit := String(cv.get("unit", ""))
 	var weapon := String(t.values_of(unit).get("weapon", "")) if t.has(unit) else ""
@@ -238,7 +238,7 @@ static func fight_distance(cid: String) -> float:
 static func pick_loadout(cid: String, foes: PackedStringArray, active: int, fmt: String = "") -> PackedStringArray:
 	var doc := doctrine(fmt)
 	var ch := chart()
-	var pool := ArenaMatch.learnable(cid)
+	var pool := BattleCatalog.arena().learnable(cid)
 	var scored := []
 	for i in pool.size():
 		scored.append([ability_value(pool[i], cid, foes, active, doc, ch), i, ability_class(pool[i], doc)])
@@ -264,7 +264,7 @@ static func pick_loadout(cid: String, foes: PackedStringArray, active: int, fmt:
 	# as Hushclaw's Unweave is what its kit is built around), then library
 	# moves in the doctrine's cast order.
 	var order: Array = doc["loadout"].get("cast_order", [])
-	var own: Array = ArenaMatch.loader().templates.values_of(cid).get("abilities", [])
+	var own: Array = BattleCatalog.arena().loader.templates.values_of(cid).get("abilities", [])
 	picked.sort_custom(func(a: Array, b: Array) -> bool:
 		var oa := own.find(pool[a[1]])
 		var ob := own.find(pool[b[1]])
@@ -287,7 +287,7 @@ static func pick_loadout(cid: String, foes: PackedStringArray, active: int, fmt:
 ## every learnable move gets fielded): LOADOUT_MAX distinct learnable
 ## abilities drawn by a hash of `seed_value` and `key`, in drawn order.
 static func random_loadout(cid: String, seed_value: int, key: String) -> PackedStringArray:
-	var pool := ArenaMatch.learnable(cid)
+	var pool := BattleCatalog.arena().learnable(cid)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(["arena_random_loadout", seed_value, key, cid])
 	var out := PackedStringArray()
@@ -305,7 +305,7 @@ static func random_loadout(cid: String, seed_value: int, key: String) -> PackedS
 ## changes), "boost" (elements that hit harder or move faster in it),
 ## "weaken" (elements resisted in it), "allies" (it helps only its side).
 static func field_profile(id: String) -> Dictionary:
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var v := t.values_of(id)
 	var out := {"pace_fast": 0, "pace_slow": 0, "boost": PackedStringArray(), "weaken": PackedStringArray(),
 		"allies": String((v.get("activation", {}) as Dictionary).get("affects", "")) == "allies"}
@@ -334,7 +334,7 @@ static func field_profile(id: String) -> Dictionary:
 
 ## Whether ability `id` is a field or ally-wide buff worth reading at preview.
 static func _is_field(id: String) -> bool:
-	var v := ArenaMatch.loader().templates.values_of(id)
+	var v := BattleCatalog.arena().loader.templates.values_of(id)
 	var tags: Array = v.get("tags", [])
 	return tags.has("field") or (tags.has("aim_self") and String((v.get("activation", {}) as Dictionary).get("affects", "")) == "allies")
 
@@ -345,7 +345,7 @@ static func _is_field(id: String) -> bool:
 ## either side also counts the foes it would touch, at their share of the
 ## sheet times `active`. Roughly -2 .. +2.
 static func _field_fit(id: String, mine: PackedStringArray, foes: PackedStringArray, active: int) -> float:
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var fp := field_profile(id)
 	var s := 0.0
 	var fit := func(cid: String) -> float:
@@ -374,7 +374,7 @@ static func _field_fit(id: String, mine: PackedStringArray, foes: PackedStringAr
 
 ## The score of leading `leads` (creature kinds) against the foe sheet.
 static func lead_score(leads: PackedStringArray, foes: PackedStringArray, active: int, doc: Dictionary, ch: Dictionary) -> float:
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var ld: Dictionary = doc["leads"]
 	var roles: Dictionary = ld.get("role", {})
 	var s := 0.0
@@ -453,7 +453,7 @@ static func order_for(v: BattleView, key: String) -> Dictionary:
 	var cap := int(doctrine(v.format_id)["temperament"]["guard_max_training"])
 	if cap < 1 or String(v.reading(key).get("obey", "")) != "balks":
 		return auto
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	if int(t.values_of(String(v.creature(key)["creature"])).get("training", 3)) > cap:
 		return auto
 	var me := v.pos(key)
@@ -523,7 +523,7 @@ static func ground_now(v: BattleView, key: String) -> bool:
 ## a state it is in now (an ability with requires_tag, such as Burrow Strike
 ## from underground; sw-l1su.119), else 0: it closes to strike.
 static func closing_reach(v: BattleView, key: String) -> float:
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	for info: Dictionary in v.abilities(key):
 		if not info["ready"]:
 			continue

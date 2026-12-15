@@ -30,7 +30,7 @@ func test_the_ai_loadout_is_learnable_ordered_and_deterministic() -> void:
 	for cid: String in ["cindermole", "tidewisp", "twilmantle", "bouldergrudge", "mossbound"]:
 		var lo := ArenaAI.pick_loadout(cid, foes, 2, "format_2v2")
 		assert_between(lo.size(), 1, DataSchema.LOADOUT_MAX, cid)
-		var known := ArenaMatch.learnable(cid)
+		var known := BattleCatalog.arena().learnable(cid)
 		var seen := {}
 		for id in lo:
 			assert_true(known.has(id), "%s can learn %s" % [cid, id])
@@ -41,7 +41,7 @@ func test_the_ai_loadout_is_learnable_ordered_and_deterministic() -> void:
 		# order (no damaging move before a conditional call).
 		var doc := ArenaAI.doctrine("format_2v2")
 		var order: Array = doc["loadout"]["cast_order"]
-		var own: Array = ArenaMatch.loader().templates.values_of(cid).get("abilities", [])
+		var own: Array = BattleCatalog.arena().loader.templates.values_of(cid).get("abilities", [])
 		var last_own := -1
 		var last := -1
 		var library := false
@@ -72,11 +72,11 @@ func test_a_random_loadout_is_drawn_by_the_seed() -> void:
 	assert_eq(a.size(), DataSchema.LOADOUT_MAX)
 	assert_eq(a, ArenaAI.random_loadout("cindermole", 3, "p1_0"))
 	for id in a:
-		assert_true(ArenaMatch.learnable("cindermole").has(id))
+		assert_true(BattleCatalog.arena().learnable("cindermole").has(id))
 
 
 func test_leads_read_the_foe_sheet_and_keep_the_inversion_with_slow_partners() -> void:
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var vs_fast := ArenaAI.pick_leads(PackedStringArray(C_SHEET), PackedStringArray(FAST), 2, "format_2v2")
 	assert_eq(vs_fast.size(), C_SHEET.size())
 	for c: String in C_SHEET:
@@ -141,7 +141,7 @@ func test_a_creature_that_balked_guards_an_ally_and_a_drilled_one_is_held_to_its
 	assert_eq(ArenaAI.order_for(m.view(ArenaMatch.HUMAN), "p1_0"), {"type": ArenaMatch.AUTO}, "fights freely by default")
 	m.readings["p1_0"] = {"obey": "balks"}
 	var o := ArenaAI.order_for(m.view(ArenaMatch.HUMAN), "p1_0")
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	if int(t.values_of("tidewisp").get("training", 3)) <= int(ArenaAI.doctrine(m.format_id)["temperament"]["guard_max_training"]):
 		assert_eq(o, {"type": ArenaMatch.GUARD, "target": "p1_1"}, "after a balk it guards its ally")
 	else:

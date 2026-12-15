@@ -1,0 +1,169 @@
+class_name BattleCatalog
+extends RefCounted
+## What a battle can be set up from, read off a package's templates
+## (sw-4upn.7): the creature roster and what each can learn, the formats,
+## the AI handler profiles and the saved team sheets. One catalog serves
+## every reader: the main menu's skirmish setup, the arena setup screen,
+## the match itself and the data editor. The game reads the arena package's
+## (arena(), its loader shared with the workshop); the editor makes one over
+## the package it edits (BattleCatalog.new(loader)).
+##
+## It only reads: templates are data, changed in the editor or in files.
+
+## The package the game's catalog reads (arena()).
+const PACKAGE := "arena"
+## The arena package's default AI handler (a controller_profile template
+## whose battle process is "arena_handler").
+const DEFAULT_PROFILE := "arena_handler"
+## A battle-only skirmish side's lineup drawn at random (skirmish_lineup).
+const RANDOM_TEAM := "random"
+## format id -> the arena scenario template that plays it.
+const SCENARIO_OF: Dictionary = {
+	"format_1v1": "arena_format_1v1",
+	"format_2v2": "arena_format_2v2",
+	"format_3v3": "arena_format_3v3",
+}
+
+static var _arena: BattleCatalog
+
+## The loader this catalog reads.
+var loader: PackageLoader
+
+
+func _init(from: PackageLoader) -> void:
+	loader = from
+
+
+## The game's catalog: the arena package's (its loader shared with the workshop).
+static func arena() -> BattleCatalog:
+	var l := WorkshopRun.loader_for(PACKAGE)
+	if _arena == null or _arena.loader != l:
+		_arena = BattleCatalog.new(l)
+	return _arena
+
+
+## Creature template IDs a lineup can draw from, in file order.
+func roster() -> PackedStringArray:
+	var out := PackedStringArray()
+	var t := loader.templates
+	for id in t.ids():
+		if t.kind_of(id) == "creature" and not t.is_abstract(id) and t.values_of(id).has("unit"):
+			out.append(id)
+	return out
+
+
+## Every ability creature template `id` can bring into a battle (sw-l1su.99):
+## its own `abilities` (the default loadout), then its `learnable` list.
+func learnable(id: String) -> PackedStringArray:
+	var t := loader.templates
+	if not t.has(id):
+		return PackedStringArray()
+	var v := t.values_of(id)
+	var out := PackedStringArray(v.get("abilities", []))
+	for a: String in v.get("learnable", []):
+		if not out.has(a):
+			out.append(a)
+	return out
+
+
+## The formats a match can be played in: [{"id", "name", "active", "brought"}].
+func formats() -> Array:
+	var out := []
+	var t := loader.templates
+	for id: String in SCENARIO_OF:
+		if t.has(id) and t.has(SCENARIO_OF[id]):
+			var v := t.values_of(id)
+			out.append({"id": id, "name": String(v.get("name", id)), "active": int(v["active"]), "brought": int(v["brought"])})
+	return out
+
+
+## How many creatures format `fmt` brings (6 for an unknown one).
+func brought(fmt: String) -> int:
+	var t := loader.templates
+	return int(t.values_of(fmt).get("brought", 6)) if t.has(fmt) else 6
+
+
+## The AI handler profiles (controller_profile templates whose battle process
+## is "arena_handler"), in file order.
+func handler_profiles() -> PackedStringArray:
+	var out := PackedStringArray()
+	var t := loader.templates
+	for id in t.ids():
+		if t.kind_of(id) == "controller_profile" and String((t.values_of(id).get("battle", {}) as Dictionary).get("process", "")) == "arena_handler":
+			out.append(id)
+	return out
+
+
+## Controller profile `id`'s values with its "id" ({"id": id} for an unknown one).
+func profile_values(id: String) -> Dictionary:
+	var t := loader.templates
+	var out: Dictionary = t.values_of(id).duplicate(true) if t.has(id) and t.kind_of(id) == "controller_profile" else {}
+	out["id"] = id
+	return out
+
+
+## Profile `id`'s handler params over the defaults (ArenaHandler.DEFAULTS);
+## the defaults for an unknown profile (ArenaHandler.tuning_from).
+func profile_tuning(id: String) -> Dictionary:
+	return ArenaHandler.tuning_from((profile_values(id).get("battle", {}) as Dictionary).get("params", {}))
+
+
+## The saved teams (team_sheet templates, sw-l1su.95.3), in file order:
+## [{"id", "name", "text", "team" (creature IDs), "format" ("" any),
+## "handler" ("" none)}]. Creatures not in the roster are left out.
+func team_sheets() -> Array:
+	var out := []
+	var t := loader.templates
+	var known := roster()
+	for id in t.ids():
+		if t.kind_of(id) != "team_sheet":
+			continue
+		var v := t.values_of(id)
+		var team := PackedStringArray()
+		for c: String in v.get("team", []):
+			if known.has(c):
+				team.append(c)
+		out.append({"id": id, "name": String(v.get("name", id)), "text": String(v.get("text", "")), "team": team,
+			"format": String(v.get("format", "")), "handler": String(v.get("handler", ""))})
+	return out
+
+
+## The lineup a battle-only skirmish side starts with (sw-l1su.95.3):
+## `choice` is a team_sheet ID (its creatures, cut to the format's `brought`),
+## RANDOM_TEAM (drawn by `profile` from the roster, seeded) or anything else
+## for none ([]: the player recruits in the arena screen).
+func skirmish_lineup(choice: String, fmt: String, profile: String, seed_number: int) -> PackedStringArray:
+	var n := brought(fmt)
+	if choice == RANDOM_TEAM:
+		return profile_lineup(profile, roster(), n, seed_number)
+	for s: Dictionary in team_sheets():
+		if s["id"] == choice:
+			return (s["team"] as PackedStringArray).slice(0, n)
+	return PackedStringArray()
+
+
+## The default AI's lineup: `size` creatures drawn from `pool` by
+## `seed_value` (deterministic), each species at most twice while the pool
+## allows it (profile_lineup of DEFAULT_PROFILE).
+func ai_team(pool: PackedStringArray, size: int, seed_value: int) -> PackedStringArray:
+	return profile_lineup(DEFAULT_PROFILE, pool, size, seed_value)
+
+
+## Profile `profile`'s lineup: `size` creatures drawn from `pool` by
+## `seed_value` (deterministic), each species at most its repeat_max times
+## while the pool allows it.
+func profile_lineup(profile: String, pool: PackedStringArray, size: int, seed_value: int) -> PackedStringArray:
+	var repeat := maxi(int(profile_tuning(profile)["repeat_max"]), 1)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(["arena_ai_team", seed_value])
+	var out := PackedStringArray()
+	var used := {}
+	var guard := 0
+	while out.size() < size and not pool.is_empty() and guard < 200:
+		guard += 1
+		var id := pool[rng.randi_range(0, pool.size() - 1)]
+		if int(used.get(id, 0)) >= repeat and guard < 100:
+			continue
+		used[id] = int(used.get(id, 0)) + 1
+		out.append(id)
+	return out

@@ -44,7 +44,7 @@ var _mine_pick: OptionButton
 var _handler_pick: OptionButton
 var _theirs_pick: OptionButton
 ## Battle-only choices, as IDs per picker item: formats, team choices
-## (ArenaMatch.skirmish_lineup: "" recruit or drawn, RANDOM_TEAM, a team
+## (BattleCatalog.skirmish_lineup: "" recruit or drawn, RANDOM_TEAM, a team
 ## sheet ID), handler profiles.
 var formats: PackedStringArray = PackedStringArray()
 var mine_choices: PackedStringArray = PackedStringArray()
@@ -155,16 +155,16 @@ func _build_battle() -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.name = "BattleOnly"
 	box.theme_type_variation = &"FormGap"
-	for f: Dictionary in ArenaMatch.formats():
+	for f: Dictionary in BattleCatalog.arena().formats():
 		formats.append(String(f["id"]))
-	handlers = ArenaMatch.handler_profiles()
-	var sheets := ArenaMatch.team_sheets()
-	mine_choices = PackedStringArray(["", ArenaMatch.RANDOM_TEAM])
-	their_choices = PackedStringArray(["", ArenaMatch.RANDOM_TEAM])
+	handlers = BattleCatalog.arena().handler_profiles()
+	var sheets := BattleCatalog.arena().team_sheets()
+	mine_choices = PackedStringArray(["", BattleCatalog.RANDOM_TEAM])
+	their_choices = PackedStringArray(["", BattleCatalog.RANDOM_TEAM])
 	for sh: Dictionary in sheets:
 		mine_choices.append(String(sh["id"]))
 		their_choices.append(String(sh["id"]))
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var name_of := func(id: String) -> String: return String(t.values_of(id).get("name", id)) if t.has(id) else id
 	_format_pick = _picker(box, "Format", tr("menu.format"))
 	for id in formats:
@@ -240,15 +240,15 @@ func choice() -> Dictionary:
 
 
 ## The battle-only setup as chosen (battle_requested's): each side's team
-## resolved now (ArenaMatch.skirmish_lineup), so the same choices and seed
+## resolved now (BattleCatalog.skirmish_lineup), so the same choices and seed
 ## give the same battle.
 func battle_choice() -> Dictionary:
 	var fmt := _selected(formats, _format_pick)
 	var handler := _selected(handlers, _handler_pick)
 	var seed_number := int(_seed.value)
 	return {"format": fmt, "profile": handler, "seed": seed_number,
-		"mine": ArenaMatch.skirmish_lineup(_selected(mine_choices, _mine_pick), fmt, ArenaMatch.DEFAULT_PROFILE, seed_number * 31 + 7),
-		"theirs": ArenaMatch.skirmish_lineup(_selected(their_choices, _theirs_pick), fmt, handler, seed_number)}
+		"mine": BattleCatalog.arena().skirmish_lineup(_selected(mine_choices, _mine_pick), fmt, BattleCatalog.DEFAULT_PROFILE, seed_number * 31 + 7),
+		"theirs": BattleCatalog.arena().skirmish_lineup(_selected(their_choices, _theirs_pick), fmt, handler, seed_number)}
 
 
 ## Picks battle-only choices by ID (for the tour and tests); an empty

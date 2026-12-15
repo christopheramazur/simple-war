@@ -31,24 +31,44 @@ const TRAP_FEATURES: Array[String] = ["scree", "rime", "bramble", "cinder_bed", 
 	"murk", "caltrops", "rot_mire", "mirage", "glass_field"]
 const CASTER_ROLES: Array[String] = ["support", "controller", "disruptor"]
 
+## The handler's defaults; a seat's controller profile overrides them from
+## its battle params (tuning_from).
+## The AI heals an ally below this share of its HP.
+const AI_HEAL_BELOW_PCT := 60
+## The AI buffs itself or its side when a foe is this close (m).
+const AI_BUFF_WITHIN_M := 18.0
+## The AI switches a creature out below this share of its HP...
+const AI_SWITCH_BELOW_PCT := 35
+## ... for a bench creature with at least this share.
+const AI_SWITCH_INTO_PCT := 60
+## A creature's own call (sw-l1su.71): an ability tagged low_hp waits until
+## it is under this share of its HP; a field or a buff centred on itself goes
+## up when a foe is this close (m).
+const LOW_HP_PCT := 40
+const FIELD_WITHIN_M := 45.0
+## The handler params a profile may set, with their defaults (tuning_from).
+const DEFAULTS: Dictionary = {"heal_below_pct": AI_HEAL_BELOW_PCT, "buff_within_m": AI_BUFF_WITHIN_M,
+	"switch_below_pct": AI_SWITCH_BELOW_PCT, "switch_into_pct": AI_SWITCH_INTO_PCT, "low_hp_pct": LOW_HP_PCT,
+	"field_within_m": FIELD_WITHIN_M, "repeat_max": 2}
+
 ## The controller_profile template this process was made from.
 var profile_id: String = ""
-## Its battle params (ArenaMatch.TUNING's keys).
+## Its battle params (DEFAULTS's keys).
 var params: Dictionary = {}
 
 
 ## A process playing by battle `params_in` (a controller profile's battle
-## section params; ArenaMatch.TUNING's keys, the rest ignored) over the
+## section params; DEFAULTS's keys, the rest ignored) over the
 ## defaults. ProfileController.arena_handler makes it for a seat's profile.
 func _init(params_in: Dictionary = {}, id: String = "") -> void:
 	profile_id = id
 	params = tuning_from(params_in)
 
 
-## Battle `params_in` over the handler defaults (ArenaMatch.TUNING), each
-## taking its default's type; keys not in TUNING are ignored.
+## Battle `params_in` over the handler defaults (DEFAULTS), each
+## taking its default's type; keys not in DEFAULTS are ignored.
 static func tuning_from(params_in: Dictionary) -> Dictionary:
-	var out := ArenaMatch.TUNING.duplicate()
+	var out := DEFAULTS.duplicate()
 	for k: String in params_in:
 		if out.has(k):
 			out[k] = float(params_in[k]) if out[k] is float else int(params_in[k])
@@ -58,7 +78,7 @@ static func tuning_from(params_in: Dictionary) -> Dictionary:
 ## The process of controller profile `id` (its seat's ProfileController's
 ## arena_handler; an unknown profile plays the defaults).
 static func for_profile(id: String) -> ArenaHandler:
-	return ProfileController.new(0, ArenaMatch.profile_values(id)).arena_handler()
+	return ProfileController.new(0, BattleCatalog.arena().profile_values(id)).arena_handler()
 
 
 # --- a seat's turn ------------------------------------------------------------

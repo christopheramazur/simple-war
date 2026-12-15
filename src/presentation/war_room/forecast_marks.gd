@@ -2,7 +2,7 @@ class_name ForecastMarks
 extends RefCounted
 ## The coming turn's forecast on a battlefield, one drawing path for every
 ## battle (sw-l1su.96): the war room's intent ghosts (IntentForecast) and the
-## Creature Arena's richer forecast (ArenaMatch.forecast, sw-l1su.66) both
+## Creature Arena's richer forecast (ArenaForecast.of, sw-l1su.66) both
 ## become this format and ContextView draws it.
 ##
 ## A forecast: {"paths": [{"squad" (ID), "pts" (PackedVector2Array m, from

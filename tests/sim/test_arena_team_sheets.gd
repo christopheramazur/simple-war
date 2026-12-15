@@ -37,7 +37,7 @@ func test_sheets_replace_a_sides_squads() -> void:
 
 
 func test_a_sheet_loadout_is_what_the_creature_brings() -> void:
-	var learn := ArenaMatch.learnable("cindermole")
+	var learn := BattleCatalog.arena().learnable("cindermole")
 	var extra := learn[learn.size() - 1]
 	var s := _session("arena_team_1v1", [{"player": 1, "team": MINE, "loadouts": [[], [extra]]}])
 	assert_not_null(s)

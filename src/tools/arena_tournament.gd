@@ -99,7 +99,7 @@ func _pool() -> PackedStringArray:
 		if String(t.get("kind", "")) == "creature" and (t.get("values", {}) as Dictionary).has("unit"):
 			out.append(String(t["id"]))
 	if String(_opts["pool"]) == "all":
-		for id in ArenaMatch.roster():
+		for id in BattleCatalog.arena().roster():
 			if not out.has(id):
 				out.append(id)
 	return out

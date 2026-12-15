@@ -35,9 +35,9 @@ func _close_to(m: ArenaMatch, d: float) -> void:
 # ---- Data and compile -------------------------------------------------------
 
 func test_every_creature_has_an_archetype_simpl_grades_and_training() -> void:
-	var t := ArenaMatch.loader().templates
+	var t := BattleCatalog.arena().loader.templates
 	var archetypes := {}
-	for id: String in ArenaMatch.roster():
+	for id: String in BattleCatalog.arena().roster():
 		var v := t.values_of(id)
 		assert_eq(t.kind_of(String(v.get("archetype", ""))), "archetype", "%s has an archetype" % id)
 		archetypes[v["archetype"]] = true
@@ -52,7 +52,7 @@ func test_grades_compile_into_pools_discipline_and_abilities() -> void:
 	var m := _match(["glacierback"], ["gloomcap"])
 	var st := m.run.state
 	var r := m.run.rules
-	var jt := ArenaCreatures.judgement(ArenaMatch.loader().templates)
+	var jt := ArenaCreatures.judgement(BattleCatalog.arena().loader.templates)
 	var g := _row(m, "p1_0")
 	var c := _row(m, "p2_0")
 	assert_eq(Pools.capacity(st, g, BattleSquads.STAMINA), Fixed.from_int(int(jt["stamina_capacity"][4])))
@@ -89,7 +89,7 @@ func test_the_preview_is_the_reading_the_turn_makes_and_replays_hash_alike() -> 
 # ---- Instinct ---------------------------------------------------------------
 
 func test_the_first_volley_error_stays_within_the_instinct_grade() -> void:
-	var jt := ArenaCreatures.judgement(ArenaMatch.loader().templates)
+	var jt := ArenaCreatures.judgement(BattleCatalog.arena().loader.templates)
 	# Coilback: Instinct 5; Pollenpod: Instinct 2.
 	var seen := {}
 	for s in 12:
