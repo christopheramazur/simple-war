@@ -102,7 +102,7 @@ func test_every_creature_enters_a_battle_with_all_its_abilities() -> void:
 		var m := _match(mine, mine, "format_3v3")
 		for c: Dictionary in m.lineup(ArenaMatch.HUMAN):
 			var want: Array = t.values_of(c["creature"])["abilities"]
-			var got := m.abilities(c["key"])
+			var got := m.moves().abilities(c["key"])
 			assert_eq(got.size(), want.size(), "%s knows all its abilities in battle" % c["creature"])
 			for k in got.size():
 				var a: Dictionary = got[k]
@@ -115,7 +115,7 @@ func test_every_creature_enters_a_battle_with_all_its_abilities() -> void:
 					continue
 				assert_gt(int(a["cost"]), 0, "%s has a cost" % a["id"])
 				assert_true(a["ready"], "%s is ready at the start" % a["id"])
-			assert_eq(m.ability(c["key"])["id"], want[0], "ability() is the first")
+			assert_eq(m.moves().ability(c["key"])["id"], want[0], "ability() is the first")
 
 
 ## Each ability of each of the 54 creatures, ordered once in a 1v1 against a
@@ -139,7 +139,7 @@ func test_each_ability_can_be_used() -> void:
 					# A faint left a slot empty: this turn fills it.
 					assert_true(m.play_turn({}), m.error)
 					continue
-				var info := m.ability(me, aid)
+				var info := m.moves().ability(me, aid)
 				var reach := float(info["range"]) + float(info["radius"])
 				var target := foe if info["aim"] in ["foe", "ground"] else ("" if info["aim"] == "self" else me)
 				var close: bool = info["aim"] != "foe" or reach < 0.0 or m._pos(me).distance_to(m._pos(foe)) <= reach - 0.2
@@ -159,8 +159,8 @@ func test_a_plan_names_which_ability_to_use() -> void:
 	var said := ", ".join(m.notes)
 	assert_true(said.contains("uses Bedrock Brace"), said)
 	assert_false(said.contains("Rockfall Slam"), "only the named one")
-	assert_true(m.ability("p1_0", "quake_stomp")["ready"], "the others do not")
-	assert_true(m.ability("p1_0", "bedrock_brace")["held"], "it holds the brace")
+	assert_true(m.moves().ability("p1_0", "quake_stomp")["ready"], "the others do not")
+	assert_true(m.moves().ability("p1_0", "bedrock_brace")["held"], "it holds the brace")
 	# The older form, without an id, is the first ability.
 	var n := _match(["cragbulk"], ["shellguard"])
 	assert_true(n.play_turn({"p1_0": {"type": ArenaMatch.HOLD, "ability": {"target": "p2_0"}}}), n.error)
@@ -168,7 +168,7 @@ func test_a_plan_names_which_ability_to_use() -> void:
 	var held := _match(["cragbulk"], ["shellguard"])
 	assert_true(held.play_turn({"p1_0": {"type": ArenaMatch.AUTO, "ability": {"none": true}}}), held.error)
 	assert_false(", ".join(held.notes).contains("Your Cragbulk uses"), "held back")
-	assert_eq(m.ability("p1_0", "no_such"), {}, "an unknown id is none")
+	assert_eq(m.moves().ability("p1_0", "no_such"), {}, "an unknown id is none")
 
 
 ## Preferences rank the foes (rank_foes) and set the target a creature picks
@@ -207,19 +207,19 @@ func test_preferences_change_the_chosen_target() -> void:
 func test_a_breaker_ends_the_setters_field() -> void:
 	var m := _match(["clearwing"], ["gloamshell"], "format_1v1", 3)
 	var guard := 0
-	while not m.ability("p2_0", "undertime")["held"] and guard < 12:
+	while not m.moves().ability("p2_0", "undertime")["held"] and guard < 12:
 		assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ADVANCE, "ability": {"none": true}}}), m.error)
 		guard += 1
-	assert_true(m.ability("p2_0", "undertime")["held"], "the AI set its field when Clearwing came near")
+	assert_true(m.moves().ability("p2_0", "undertime")["held"], "the AI set its field when Clearwing came near")
 	assert_eq(ArenaHandler.field_holder(m.view(ArenaMatch.HUMAN), "p1_0", 999.0), "p2_0", "the field's holder")
 	guard = 0
 	while m._pos("p1_0").distance_to(m._pos("p2_0")) > 28.0 and guard < 12:
 		assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ATTACK, "target": "p2_0", "ability": {"none": true}}}), m.error)
 		guard += 1
-	assert_true(m.ability("p2_0", "undertime")["held"], "still up before the squall")
+	assert_true(m.moves().ability("p2_0", "undertime")["held"], "still up before the squall")
 	assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ATTACK, "target": "p2_0", "ability": {"id": "clearing_squall", "target": "p2_0"}}}), m.error)
 	assert_true(", ".join(m.notes).contains("uses Clearing Squall on Gloamshell"), ", ".join(m.notes))
-	assert_false(m.ability("p2_0", "undertime")["held"], "the squall ended the field")
+	assert_false(m.moves().ability("p2_0", "undertime")["held"], "the squall ended the field")
 
 
 ## The dispel op on its own: it ends the instances whose bundles carry its

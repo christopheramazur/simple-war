@@ -42,7 +42,7 @@ func test_every_creature_enters_a_battle_with_its_ability() -> void:
 		var mine := [r[i], r[mini(i + 1, r.size() - 1)], r[mini(i + 2, r.size() - 1)]]
 		var m := _match(mine, mine, "format_3v3")
 		for c: Dictionary in m.lineup(ArenaMatch.HUMAN):
-			var a := m.ability(c["key"])
+			var a := m.moves().ability(c["key"])
 			assert_false(a.is_empty(), "%s knows its ability in battle" % c["creature"])
 			assert_true(a["aim"] in ["foe", "ally", "self", "ground"])
 			assert_gt(int(a["cost"]), 0, "%s has a cost" % a["id"])
@@ -53,15 +53,15 @@ func test_every_creature_enters_a_battle_with_its_ability() -> void:
 
 func test_a_self_ability_spends_its_own_pools_and_cools_down() -> void:
 	var m := _match(["shellguard"], ["cindermole"])
-	var info := m.ability("p1_0")
+	var info := m.moves().ability("p1_0")
 	assert_true(info["ready"])
 	assert_eq(info["costs"], {"stamina": 5}, "a stance costs Stamina")
 	assert_eq(info["cost_text"], "Stamina 5")
-	var energy := m.energy(ArenaMatch.HUMAN)
+	var energy := m.moves().energy(ArenaMatch.HUMAN)
 	assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.HOLD, "ability": {"target": ""}}}), m.error)
 	assert_true(", ".join(m.notes).contains("uses Shell Up"), ", ".join(m.notes))
-	assert_false(m.ability("p1_0")["ready"], "cooling down after use")
-	assert_eq(m.energy(ArenaMatch.HUMAN), energy + 3, "the side's energy is not spent")
+	assert_false(m.moves().ability("p1_0")["ready"], "cooling down after use")
+	assert_eq(m.moves().energy(ArenaMatch.HUMAN), energy + 3, "the side's energy is not spent")
 	var row := m.run.state.squads.row_of(m.run.sids["p1_0"])
 	assert_lt(Pools.value(m.run.state, row, BattleSquads.STAMINA), Pools.capacity(m.run.state, row, BattleSquads.STAMINA),
 		"Stamina is below full")
@@ -95,8 +95,8 @@ func test_a_creature_fighting_freely_uses_its_ability_on_its_own() -> void:
 	var st := low.run.state
 	var row := st.squads.row_of(low.run.sids["p1_0"])
 	Pools.flow(st, row, BattleSquads.STAMINA, -Pools.value(st, row, BattleSquads.STAMINA) + Fixed.from_int(12), &"test")
-	assert_false(low.spends_freely("p1_0", low.ability("p1_0")), "paying 5 Stamina from 12 would break it")
-	assert_true(low.ability("p1_0")["ready"], "an order could still spend it")
+	assert_false(low.moves().spends_freely("p1_0", low.moves().ability("p1_0")), "paying 5 Stamina from 12 would break it")
+	assert_true(low.moves().ability("p1_0")["ready"], "an order could still spend it")
 
 
 ## A 1v1 played forward until the two creatures are within 8 m.
@@ -119,7 +119,7 @@ func test_general_commands_play() -> void:
 
 func test_high_ground_climbs_toward_the_top_level() -> void:
 	var m := _match(["shellguard"], ["mossbound"])
-	var top := m.high_ground("p1_0")
+	var top := m.moves().high_ground("p1_0")
 	assert_gt(top.x, 0.0, "the field has high ground")
 	var d0 := m._pos("p1_0").distance_to(top)
 	for i in 3:

@@ -169,7 +169,7 @@ func name_of(key: String) -> String:
 
 ## The creature's abilities (ArenaMatch.abilities).
 func abilities(key: String) -> Array:
-	return _m.abilities(key)
+	return _m.moves().abilities(key)
 
 
 ## The creature's targeting preferences (ArenaHandler.prefers).
@@ -208,13 +208,13 @@ func holds(key: String, tag: String) -> int:
 ## Whether own creature `key` would pay for ability `info` of its own
 ## accord (ArenaMatch.spends_freely).
 func spends_freely(key: String, info: Dictionary) -> bool:
-	return _m.spends_freely(key, info)
+	return _m.moves().spends_freely(key, info)
 
 
 ## Where the foes land from the bench, nearest own creature `key` (m;
 ## ArenaMatch.landing_point; x < 0 none).
 func landing_point(key: String) -> Vector2:
-	return _m.landing_point(player, key)
+	return _m.moves().landing_point(player, key)
 
 
 ## Whether the foe has a creature on its bench (team sheets are public).
@@ -301,18 +301,18 @@ func refusal(e: Dictionary) -> String:
 
 
 ## Ability use `use` added to own creature entry `o` as the battle would
-## take it (ArenaMatch._ability_use): {"info", "why" ("" when it goes),
+## take it (ArenaMoves.ability_use): {"info", "why" ("" when it goes),
 ## "abilities" (the entry's uses with it)}.
 func ability_use(o: Dictionary, use: Dictionary) -> Dictionary:
-	return _m._ability_use(player, o, use)
+	return _m.moves().ability_use(player, o, use)
 
 
 ## Whether creature `key` can use ability `use` now, and where it would stand
 ## (ArenaMatch.use_check).
 func use_check(key: String, use: Dictionary) -> Dictionary:
-	return _m.use_check(key, use)
+	return _m.moves().use_check(key, use)
 
 
 ## The nearest high ground for creature `key` (m; x < 0 none).
 func high_ground(key: String) -> Vector2:
-	return _m.high_ground(key)
+	return _m.moves().high_ground(key)

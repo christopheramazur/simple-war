@@ -95,7 +95,7 @@ func test_a_default_battle_spawns_no_learnable_ability() -> void:
 	assert_true(m.start(), m.error)
 	var t := _t()
 	var got := PackedStringArray()
-	for a: Dictionary in m.abilities("p1_0"):
+	for a: Dictionary in m.moves().abilities("p1_0"):
 		got.append(a["id"])
 	assert_eq(got, PackedStringArray(t.values_of("cragbulk")["abilities"]))
 	var sid: int = m.run.sids["p1_0"]
@@ -110,7 +110,7 @@ func test_a_loadout_picks_what_a_creature_brings() -> void:
 	var pick := PackedStringArray([learn[0], "rockfall_slam", learn[1]])
 	assert_eq(m.set_loadout("p1_0", pick), "")
 	var got := PackedStringArray()
-	for a: Dictionary in m.abilities("p1_0"):
+	for a: Dictionary in m.moves().abilities("p1_0"):
 		got.append(a["id"])
 	assert_eq(got, pick, "the loadout, in its order")
 	var sid: int = m.run.sids["p1_0"]
@@ -121,7 +121,7 @@ func test_a_loadout_picks_what_a_creature_brings() -> void:
 	assert_string_contains(m.set_loadout("p1_0", PackedStringArray([learn[0], learn[0]])), "twice")
 	assert_string_contains(m.set_loadout("p1_0", PackedStringArray(learn.slice(0, 5))), "at most 4")
 	assert_eq(m.set_loadout("p1_0", PackedStringArray()), "", "empty goes back to the default")
-	assert_eq(m.abilities("p1_0").size(), 3)
+	assert_eq(m.moves().abilities("p1_0").size(), 3)
 	assert_true(m.play_turn({}), m.error)
 	assert_string_contains(m.set_loadout("p1_0", pick), "before the first turn")
 
@@ -207,7 +207,7 @@ func test_every_library_move_runs_in_a_battle() -> void:
 				for a: String in todo[key]:
 					if done.has(a) or int(tries.get(a, 0)) >= 5:
 						continue
-					var info := m.ability(key, a)
+					var info := m.moves().ability(key, a)
 					if info.is_empty() or not info["ready"]:
 						continue
 					var reach := float(info["range"]) + float(info["radius"])
@@ -241,5 +241,5 @@ func test_every_library_move_runs_in_a_battle() -> void:
 					why[a] = "fizzled: %s" % e.data["reason"]
 		for a in ids:
 			if not done.has(a):
-				missed.append("%s (%s)" % [a, why.get(a, "never ordered: %s" % m.ability(_key_of(todo, a), a).get("why", "out of reach"))])
+				missed.append("%s (%s)" % [a, why.get(a, "never ordered: %s" % m.moves().ability(_key_of(todo, a), a).get("why", "out of reach"))])
 	assert_eq(missed, PackedStringArray(), "every library move ran once")

@@ -16,7 +16,7 @@ func _row(m: ArenaMatch, key: String) -> int:
 
 func test_use_check_reads_only_the_positions_and_range_now() -> void:
 	var m := _match(["cindermole"], ["shellguard"])
-	var chk := m.use_check("p1_0", {"id": "flare_burst", "target": "p2_0"})
+	var chk := m.moves().use_check("p1_0", {"id": "flare_burst", "target": "p2_0"})
 	var d := m._pos("p1_0").distance_to(m._pos("p2_0"))
 	assert_almost_eq(float(chk["dist_m"]), d, 0.2, "the distance between them now")
 	assert_eq(float(chk["range_m"]), 14.0)
@@ -29,16 +29,16 @@ func test_use_check_reads_only_the_positions_and_range_now() -> void:
 		var stand: Vector2 = chk["stand"]
 		assert_lt(stand.distance_to(m._pos("p2_0")), 14.0, "the approach stops inside its range")
 	# The same answer whatever the opponent plans: nothing of the match moved.
-	assert_eq(m.use_check("p1_0", {"id": "flare_burst", "target": "p2_0"}), chk)
-	var self_use := m.use_check("p2_0", {"id": String(m.ability("p2_0")["id"]), "target": ""})
+	assert_eq(m.moves().use_check("p1_0", {"id": "flare_burst", "target": "p2_0"}), chk)
+	var self_use := m.moves().use_check("p2_0", {"id": String(m.moves().ability("p2_0")["id"]), "target": ""})
 	assert_true(self_use["ok"], "a self ability can go: %s" % [self_use])
 
 
 func test_use_check_says_why_an_ability_is_not_ready() -> void:
 	var m := _match(["shellguard"], ["cindermole"])
-	var id := String(m.ability("p1_0")["id"])
+	var id := String(m.moves().ability("p1_0")["id"])
 	assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.HOLD, "ability": {"id": id, "target": ""}}}), m.error)
-	var chk := m.use_check("p1_0", {"id": id, "target": ""})
+	var chk := m.moves().use_check("p1_0", {"id": id, "target": ""})
 	assert_eq(chk["status"], OrderReach.NOT_READY)
 	assert_false(chk["ok"])
 	assert_false(String(chk["text"]).is_empty())
@@ -87,7 +87,7 @@ func test_an_approach_use_waits_as_a_pending_cast_in_the_sim() -> void:
 
 func test_an_ordered_maneuver_is_used_and_a_held_back_one_is_not() -> void:
 	var m := _match(["shellguard"], ["cindermole"])
-	var man := m.maneuver("p1_0")
+	var man := m.moves().maneuver("p1_0")
 	assert_false(man.is_empty(), "it has an archetype maneuver")
 	assert_true(String(man["id"]) in ["dodge", "dash", "charge", "brace"], String(man["id"]))
 	assert_true(man["maneuver"])
@@ -98,7 +98,7 @@ func test_an_ordered_maneuver_is_used_and_a_held_back_one_is_not() -> void:
 	rd = m.reading("p1_0", {"type": ArenaMatch.HOLD, "maneuver": false})
 	assert_eq(String(rd["maneuver"]), "", "held back")
 	assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.HOLD, "maneuver": true}}), m.error)
-	assert_false(m.maneuver("p1_0")["ready"], "it cools down after use")
+	assert_false(m.moves().maneuver("p1_0")["ready"], "it cools down after use")
 
 
 func test_dash_and_charge_are_maneuvers_that_move() -> void:
@@ -106,7 +106,7 @@ func test_dash_and_charge_are_maneuvers_that_move() -> void:
 	var seen := {}
 	for id: String in BattleCatalog.arena().roster():
 		var m := _match([id], ["shellguard"])
-		var man := m.maneuver("p1_0")
+		var man := m.moves().maneuver("p1_0")
 		if man.is_empty():
 			continue
 		seen[man["id"]] = man["moves"]

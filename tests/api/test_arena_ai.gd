@@ -199,5 +199,5 @@ func test_terrain_waits_until_the_fight_is_close() -> void:
 	_put(m, "p2_0", me + Vector2(60, 0))
 	_put(m, "p2_1", me + Vector2(0, 60))
 	assert_false(ArenaAI.ground_now(m.view(ArenaMatch.HUMAN), "p1_0"), "foes far off")
-	_put(m, "p2_0", me + Vector2(m._reach_m("p1_0"), 0))
+	_put(m, "p2_0", me + Vector2(m.moves().reach_m("p1_0"), 0))
 	assert_true(ArenaAI.ground_now(m.view(ArenaMatch.HUMAN), "p1_0"), "a foe in reach")

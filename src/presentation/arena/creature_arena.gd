@@ -1216,7 +1216,7 @@ func _battle_card(c: Dictionary) -> Control:
 		ml.tooltip_text = "Element matchups against your creatures on the field: how hard each of yours hits it, and how hard it hits each of yours (×2 double, ×½ half, ×0 none)."
 		ml.mouse_filter = Control.MOUSE_FILTER_PASS
 		col.add_child(ml)
-	var abl :=arena.abilities(c["key"]) if c["on_field"] else []
+	var abl :=arena.moves().abilities(c["key"]) if c["on_field"] else []
 	if not abl.is_empty():
 		# Each active ability and whether it is ready (sw-l1su.71).
 		var bits := PackedStringArray()
@@ -1841,7 +1841,7 @@ func _order_pick(c: Dictionary, foes: Array, field: Array) -> OptionButton:
 ## its own call (or not this turn, under an order), hold them back, then each
 ## of its abilities (sw-l1su.71) with its targets and costs.
 func _ability_pick(c: Dictionary, foes: Array, field: Array) -> OptionButton:
-	var list := arena.abilities(c["key"])
+	var list := arena.moves().abilities(c["key"])
 	if list.is_empty():
 		return null
 	var pick := _picker()
@@ -1884,7 +1884,7 @@ func _ability_pick(c: Dictionary, foes: Array, field: Array) -> OptionButton:
 	var now: Dictionary = (plan.get(key, {}) as Dictionary).get("ability", {})
 	if now.has("x"):
 		# Aimed at a point on the battlefield (sw-l1su.87).
-		pick.add_item("  %s at %d, %d m" % [String(arena.ability(key, String(now.get("id", ""))).get("name", "ability")), int(now["x"]), int(now["y"])])
+		pick.add_item("  %s at %d, %d m" % [String(arena.moves().ability(key, String(now.get("id", ""))).get("name", "ability")), int(now["x"]), int(now["y"])])
 		opts.append(now.duplicate())
 	for i in opts.size():
 		var o: Dictionary = opts[i]
@@ -1913,7 +1913,7 @@ func when_picks(c: Dictionary) -> Array:
 		return out
 	var menu := ArenaMatch.trigger_menu()
 	var delay := arena.trigger_delay_s(key)
-	var abilities := arena.abilities(key)
+	var abilities := arena.moves().abilities(key)
 	var thens := []
 	for a: String in menu["then"]:
 		if a == "ability":
@@ -2291,7 +2291,7 @@ func command(key: String, act: Dictionary) -> void:
 		now = (plan.get(key, now) as Dictionary).duplicate()
 		now["maneuver"] = bool(act["maneuver"])
 		plan[key] = now
-		var man := arena.maneuver(key)
+		var man := arena.moves().maneuver(key)
 		_notes.text = "%s: %s%s" % [who, _order_words(now, key) + ", " if act.has("order") else "",
 			("%s now" if act["maneuver"] else "no %s") % String(man.get("name", "maneuver")).to_lower()]
 	if act.has("ability"):
@@ -2299,7 +2299,7 @@ func command(key: String, act: Dictionary) -> void:
 		now["ability"] = (act["ability"] as Dictionary).duplicate()
 		plan[key] = now
 		var use: Dictionary = act["ability"]
-		_notes.text = "%s: %s" % [who, "no abilities this turn" if use.has("none") else "uses %s" % String(arena.ability(key, String(use.get("id", ""))).get("name", "its ability"))]
+		_notes.text = "%s: %s" % [who, "no abilities this turn" if use.has("none") else "uses %s" % String(arena.moves().ability(key, String(use.get("id", ""))).get("name", "its ability"))]
 	aiming = {}
 	_fill_plan()
 	refresh_intents()
@@ -2315,7 +2315,7 @@ func _order_words(o: Dictionary, key: String = "") -> String:
 		ArenaMatch.MOVE:
 			return "move to %d, %d m" % [int(o["x"]), int(o["y"])]
 		ArenaMatch.USE:
-			var chk := arena.use_check(who_key() if key.is_empty() else key, o.get("ability", {}))
+			var chk := arena.moves().use_check(who_key() if key.is_empty() else key, o.get("ability", {}))
 			return "use %s (%s)" % [String(chk.get("name", "its ability")), String(chk.get("text", ""))]
 	return {ArenaMatch.AUTO: "fight freely", ArenaMatch.ADVANCE: "advance", ArenaMatch.FALL_BACK: "fall back",
 		ArenaMatch.HIGH_GROUND: "take the high ground", ArenaMatch.HOLD: "hold"}.get(t, t)
@@ -2331,9 +2331,9 @@ func _aim_prompt(who: String) -> String:
 		"move":
 			what = "Click where %s should go" % who
 		"maneuver":
-			what = "Click the ground, a foe or an ally: %s %s there" % [who, String(arena.maneuver(who_key()).get("name", "maneuver")).to_lower()]
+			what = "Click the ground, a foe or an ally: %s %s there" % [who, String(arena.moves().maneuver(who_key()).get("name", "maneuver")).to_lower()]
 		"ability":
-			var name := String(arena.ability(who_key(), String(aiming["id"])).get("name", "the ability"))
+			var name := String(arena.moves().ability(who_key(), String(aiming["id"])).get("name", "the ability"))
 			match String(aiming.get("aim", "foe")):
 				"ally":
 					what = "Click the ally (or %s itself) for %s" % [who, name]
@@ -2383,7 +2383,7 @@ func aim_at(hit: String, m: Vector2) -> bool:
 				return false
 			act = controls.ability_act(key, use)
 			if act.has("refused"):
-				_notes.text = "%s: %s. %s" % [String(arena.ability(key, String(aiming["id"])).get("name", "ability")), act["refused"],
+				_notes.text = "%s: %s. %s" % [String(arena.moves().ability(key, String(aiming["id"])).get("name", "ability")), act["refused"],
 					_aim_prompt(_name(arena.creature(key)["creature"]))]
 				return false
 			act.erase("check")
@@ -2535,7 +2535,7 @@ func _show_command() -> void:
 ## "allies", "all"), "units": [{"at" m, "mine"}] every creature on the field
 ## (the layer marks those inside the area under the pointer)}.
 func targeting(key: String, id: String) -> Dictionary:
-	var info := arena.ability(key, id) if arena != null else {}
+	var info := arena.moves().ability(key, id) if arena != null else {}
 	if info.is_empty():
 		return {}
 	var line := 0.0

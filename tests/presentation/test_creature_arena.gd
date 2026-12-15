@@ -258,7 +258,7 @@ func test_the_recruit_window_picks_a_battle_loadout() -> void:
 	a.recruit("cindermole")
 	assert_true(a.start_battle())
 	var brought := PackedStringArray()
-	for ab: Dictionary in a.arena.abilities("p1_0"):
+	for ab: Dictionary in a.arena.moves().abilities("p1_0"):
 		brought.append(String(ab["id"]))
 	for aid: String in a.loadout_of("cindermole"):
 		assert_true(brought.has(aid), "the battle has %s: %s" % [aid, brought])

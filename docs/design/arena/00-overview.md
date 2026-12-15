@@ -183,7 +183,7 @@ These are the defaults that beads build on; the owner can overturn any of them.
     - `modify`, held for 2 turns as a buff or debuff: speed, evasion, resistance, weapon damage and accuracy, sight, concealment;
     - `place_terrain`: Ice Wall, Frost Field (rime), Bramble Snare, Boulder Toss, Stone Barrier.
   - **Costs:** abilities cost arena energy, so the arena formats now play on `arena_rules`, which keeps the energy and momentum pools. Cooldowns are 6 to 12 s.
-  - **Orders:** in `ArenaMatch`, an order may carry `"ability": {"target": key}`. `_ability_entry` aims it:
+  - **Orders:** in `ArenaMatch`, an order may carry `"ability": {"target": key}`. `ArenaMoves.ability_entry` aims it:
     - a foe or an ally for a squad ability;
     - a point at the foe or ally for a burst;
     - halfway to the foe for a wall.

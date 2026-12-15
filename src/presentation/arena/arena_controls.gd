@@ -70,8 +70,8 @@ func ring(key: String, target: String, point: Variant = null) -> Array:
 		out.append({"text": "", "enabled": false, "act": {}})
 	if m == null or (target.is_empty() and point == null):
 		return []
-	var abilities := m.abilities(key)
-	var man := m.maneuver(key)
+	var abilities := m.moves().abilities(key)
+	var man := m.moves().maneuver(key)
 	if target == key:
 		out[SLOT_MAIN] = {"text": "Fight freely" + key_hint(&"arena_free"), "glyph": "✦",
 			"tip": "Its own judgement: it picks its foe, its abilities and its maneuver", "act": {"order": {"type": ArenaMatch.AUTO}}}
@@ -176,7 +176,7 @@ static func _check_tip(chk: Dictionary) -> String:
 ## the use_check.
 func ability_act(key: String, use: Dictionary) -> Dictionary:
 	var m: ArenaMatch = screen.arena
-	var chk := m.use_check(key, use)
+	var chk := m.moves().use_check(key, use)
 	if not bool(chk["ok"]):
 		return {"refused": String(chk["text"]), "check": chk}
 	if String(chk["status"]) == OrderReach.APPROACH:
@@ -187,7 +187,7 @@ func ability_act(key: String, use: Dictionary) -> Dictionary:
 ## The ability use for `id` aimed by a click on creature `hit` ("" the
 ## ground) at battlefield point `at`, or {} when that is no target for it.
 func aimed_use(key: String, id: String, hit: String, at: Vector2) -> Dictionary:
-	var info: Dictionary = screen.arena.ability(key, id)
+	var info: Dictionary = screen.arena.moves().ability(key, id)
 	if info.is_empty():
 		return {}
 	var mine: bool = screen._is_mine(hit)
@@ -285,7 +285,7 @@ func key_command(cmd: StringName, arg: int) -> void:
 			else:
 				screen.command(key, {"aim": {"kind": "move"}})
 		&"maneuver":
-			var man: Dictionary = screen.arena.maneuver(key)
+			var man: Dictionary = screen.arena.moves().maneuver(key)
 			if man.is_empty():
 				screen._notes.text = "%s has no maneuver." % who
 			elif not man["ready"]:
@@ -297,7 +297,7 @@ func key_command(cmd: StringName, arg: int) -> void:
 			else:
 				screen.command(key, {"aim": {"kind": "maneuver"}})
 		&"ability":
-			var list: Array = screen.arena.abilities(key)
+			var list: Array = screen.arena.moves().abilities(key)
 			if arg >= list.size():
 				screen._notes.text = "%s has no ability %d." % [who, arg + 1]
 				return

@@ -99,7 +99,7 @@ func test_the_arena_use_order_is_the_use_intent() -> void:
 	var m := _match(["cindermole"], ["shellguard"])
 	var use := {"id": "flare_burst", "target": "p2_0"}
 	var e := m._order(ArenaMatch.HUMAN, "p1_0", {"type": ArenaMatch.USE, "ability": use})
-	var chk := m.use_check("p1_0", use)
+	var chk := m.moves().use_check("p1_0", use)
 	assert_false(e.is_empty(), "the order is given")
 	if chk["status"] == OrderReach.APPROACH:
 		var stand: Vector2 = chk["stand"]

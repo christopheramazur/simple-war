@@ -122,7 +122,7 @@ func test_holding_the_right_button_opens_the_radial_and_the_release_picks() -> v
 	assert_gt(bolt, -1, "a foe-aimed ability on the foe under the press")
 	assert_eq(bolt, ArenaControls.SLOT_ABILITY[0], "the first ability's slot")
 	# Whether it reaches is the API's call (sw-l1su.100), and the wedge says so.
-	var chk := a.arena.use_check("p1_0", {"id": "thunderhead", "target": foe})
+	var chk := a.arena.moves().use_check("p1_0", {"id": "thunderhead", "target": foe})
 	assert_eq(bool(a._radial.items[bolt]["enabled"]), bool(chk["ok"]))
 	assert_string_contains(String(a._radial.items[bolt]["text"]), String(chk["text"]))
 	var motion := InputEventMouseMotion.new()
@@ -314,7 +314,7 @@ func test_keys_command_the_selected_creature() -> void:
 	assert_eq(String(a.plan["p1_1"]["type"]), ArenaMatch.ATTACK)
 	assert_eq(String(a.plan["p1_1"]["target"]), foe)
 	# The maneuver: a dodge or brace goes on at once, a dash or charge aims.
-	var man := a.arena.maneuver("p1_1")
+	var man := a.arena.moves().maneuver("p1_1")
 	c.hover = null
 	c.key_command(&"maneuver", 0)
 	if man.is_empty():
@@ -331,7 +331,7 @@ func test_keys_command_the_selected_creature() -> void:
 	a.cancel_command()
 	c.key_command(&"select", 0)
 	c.hover = _screen(a, foe)
-	var chk := a.arena.use_check("p1_0", {"id": "thunderhead", "target": foe, "approach": true})
+	var chk := a.arena.moves().use_check("p1_0", {"id": "thunderhead", "target": foe, "approach": true})
 	c.key_command(&"ability", 0)
 	var o: Dictionary = a.plan["p1_0"]
 	if not chk["ok"]:
@@ -363,7 +363,7 @@ func test_the_intent_line_says_whether_the_ability_reaches() -> void:
 	var foe := _foe(a)
 	a.plan["p1_0"] = {"type": ArenaMatch.USE, "ability": {"id": "flare_burst", "target": foe, "approach": true}}
 	a.refresh_intents()
-	var chk := a.arena.use_check("p1_0", a.plan["p1_0"]["ability"])
+	var chk := a.arena.moves().use_check("p1_0", a.plan["p1_0"]["ability"])
 	assert_string_contains(a.intent_line(a.intents["p1_0"]), "Flare Burst: " + String(chk["text"]))
 
 
@@ -373,7 +373,7 @@ func test_an_aimed_ability_shows_its_reach_area_and_who_it_catches() -> void:
 	var a := await _battle("format_1v1", ["coilback"])
 	a.pick("p1_0")
 	var info := {}
-	for ab: Dictionary in a.arena.abilities("p1_0"):
+	for ab: Dictionary in a.arena.moves().abilities("p1_0"):
 		if float(ab["range"]) > 0.0:
 			info = ab
 	assert_false(info.is_empty(), "coilback has a ranged ability")
