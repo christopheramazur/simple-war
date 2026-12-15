@@ -219,7 +219,10 @@ func landing_point(key: String) -> Vector2:
 
 ## Whether the foe has a creature on its bench (team sheets are public).
 func foe_has_bench() -> bool:
-	return not _m._first_bench(foe).is_empty()
+	for c: Dictionary in _m.lineup(foe):
+		if not c["on_field"] and not c["fainted"]:
+			return true
+	return false
 
 
 ## The seat's field slots that a faint emptied and the bench can fill.
@@ -227,10 +230,38 @@ func forced_slots() -> PackedInt64Array:
 	return _m.forced_slots(player)
 
 
-## Where the seat's handler would land a switch-in for creature `out` ("":
-## a fill), or null (ArenaMatch.landing_spot).
-func landing_spot(out: String = "") -> Variant:
-	return _m.landing_spot(player, out)
+## The seat's deploy arc (ArenaMatch.deploy_arc: centre, radius, field size, m).
+func deploy_arc() -> Dictionary:
+	return _m.deploy_arc(player)
+
+
+## Whether `at` (m) is inside the seat's deploy arc.
+func in_deploy_arc(at: Vector2) -> bool:
+	return _m.in_deploy_arc(player, at)
+
+
+# --- the team sheets (public before the first turn) ---------------------------
+
+## The seat's species in roster order (the order its leads go out in).
+func own_team() -> PackedStringArray:
+	return (_m.teams[player] as PackedStringArray).duplicate()
+
+
+## The seat's creature keys in roster order.
+func own_keys() -> PackedStringArray:
+	return (_m.keys[player] as PackedStringArray).duplicate()
+
+
+## The foe's public team sheet: its species, sorted (its roster order is hidden).
+func foe_sheet() -> PackedStringArray:
+	var sheet := (_m.teams[foe] as PackedStringArray).duplicate()
+	sheet.sort()
+	return sheet
+
+
+## How many creatures each side has on the field at once.
+func active() -> int:
+	return _m.active
 
 
 # --- what the handler and its creatures remember ------------------------------

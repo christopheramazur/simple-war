@@ -140,9 +140,8 @@ var autoplay: bool = false
 ## handler's switches and its creatures' own ability calls (tuning()); the
 ## human side's applies when it fights freely or plays itself.
 var profiles: Dictionary = {HUMAN: DEFAULT_PROFILE, AI: DEFAULT_PROFILE}
-var _tuning: Dictionary = {}
 ## Each side's battle process (ArenaHandler, sw-4upn.4), made from its profile.
-var _handlers: Dictionary = {}
+var _controllers: Dictionary = {}
 ## Whether the battle plays through a BattleSession (SessionRun, sw-l1su.95.4:
 ## the Game API any battle uses; the default) rather than straight on a
 ## WorkshopRun. Both give the same battle.
@@ -243,34 +242,39 @@ static func skirmish_lineup(choice: String, fmt: String, profile: String, seed_n
 
 
 ## Profile `id`'s handler params over the defaults (TUNING); the defaults
-## for an unknown profile.
+## for an unknown profile (ArenaHandler.tuning_from).
 static func profile_tuning(id: String) -> Dictionary:
-	var out := TUNING.duplicate()
+	return ArenaHandler.tuning_from((profile_values(id).get("battle", {}) as Dictionary).get("params", {}))
+
+
+## Controller profile `id`'s values with its "id" ({"id": id} for an unknown one).
+static func profile_values(id: String) -> Dictionary:
 	var t := loader().templates
-	if t.has(id) and t.kind_of(id) == "controller_profile":
-		var params: Dictionary = (t.values_of(id).get("battle", {}) as Dictionary).get("params", {})
-		for k: String in params:
-			if out.has(k):
-				out[k] = float(params[k]) if out[k] is float else int(params[k])
+	var out: Dictionary = t.values_of(id).duplicate(true) if t.has(id) and t.kind_of(id) == "controller_profile" else {}
+	out["id"] = id
 	return out
 
 
-## Side `player`'s handler params (profile_tuning of its profile).
+## Side `player`'s handler params (its battle process's params).
 func tuning(player: int) -> Dictionary:
+	return handler(player).params
+
+
+## Side `player`'s controller (sw-4upn.5): the ProfileController of its
+## profile, made on first use and again when the profile changes.
+func controller(player: int) -> ProfileController:
 	var id := String(profiles.get(player, DEFAULT_PROFILE))
-	if not _tuning.has(player) or _tuning[player][0] != id:
-		_tuning[player] = [id, profile_tuning(id)]
-	return _tuning[player][1]
+	if not _controllers.has(player) or String((_controllers[player] as ProfileController).profile.get("id", "")) != id:
+		_controllers[player] = ProfileController.new(player, profile_values(id), seed_value)
+	return _controllers[player]
 
 
-## Side `player`'s battle process (ArenaHandler), made from its profile:
-## its creatures' judgement and own ability calls, and when it plays itself
-## its handler's commands.
+## Side `player`'s battle process (ArenaHandler), its controller's
+## arena_handler: its creatures' judgement and own ability calls, its
+## switches and fills, its preview, and when it plays itself its handler's
+## commands.
 func handler(player: int) -> ArenaHandler:
-	var id := String(profiles.get(player, DEFAULT_PROFILE))
-	if not _handlers.has(player) or (_handlers[player] as ArenaHandler).profile_id != id:
-		_handlers[player] = ArenaHandler.for_profile(id)
-	return _handlers[player]
+	return controller(player).arena_handler()
 
 
 ## The AI's lineup: `size` creatures drawn from `pool` by `seed_value`
@@ -816,15 +820,6 @@ func _is_side(e: Dictionary, player: int) -> bool:
 	return String(e.get("squad", "")).begins_with("p%d_" % player)
 
 
-## A switch entry `e` with its landing point `at` (Vector2 metres, inside
-## the deploy arc; null or outside: the slot's stand).
-func _landing(e: Dictionary, at: Variant) -> Dictionary:
-	if at is Vector2 and in_deploy_arc(int(e["handler"]), at):
-		e["x"] = roundi((at as Vector2).x)
-		e["y"] = roundi((at as Vector2).y)
-	return e
-
-
 ## A creature's centre in `st` (metres).
 func _pos_in(st: BattleState, key: String) -> Vector2:
 	var row := st.squads.row_of(run.sids[key])
@@ -840,20 +835,10 @@ func _entries(orders: Dictionary, switch: Dictionary, fills: Dictionary) -> Arra
 		entries.append_array(_handler_commands(HUMAN))
 		entries.append_array(_handler_commands(AI))
 		return entries
-	# Each creature judges its order and makes its own ability calls (the
-	# side's battle process, ArenaHandler).
+	# Each creature judges its order and makes its own ability calls; the
+	# fills and the switch as given (the side's battle process, ArenaHandler).
 	entries.append_array(_apply(HUMAN, handler(HUMAN).orders(view(HUMAN), orders)))
-	var sent := {}
-	for slot: int in forced_slots(HUMAN):
-		var into := String(fills.get(slot, ""))
-		if not _can_send(HUMAN, into, sent):
-			into = _first_bench(HUMAN, sent)
-		if not into.is_empty():
-			sent[into] = true
-			entries.append(_landing({"handler": HUMAN, "type": "switch", "slot": slot, "in": into}, fills.get("at_%d" % slot)))
-	if not switch.is_empty() and not sent.has(String(switch["in"])):
-		entries.append(_landing({"handler": HUMAN, "type": "switch", "slot": int(switch["slot"]), "in": String(switch["in"])},
-			switch.get("at")))
+	entries.append_array(ArenaHandler.fills(view(HUMAN), fills, switch))
 	entries.append_array(_handler_commands(AI))
 	return entries
 
@@ -1469,74 +1454,28 @@ func _handler_commands(player: int) -> Array:
 func prepare_ai(player: int, loadout_mode: String = ArenaAI.PICK, leads: bool = true) -> String:
 	if turn > 0:
 		return "the AI prepares before the first turn"
-	var foe_sheet: PackedStringArray = (teams[AI if player == HUMAN else HUMAN] as PackedStringArray).duplicate()
-	foe_sheet.sort()
-	if leads:
-		teams[player] = ArenaAI.pick_leads(teams[player], foe_sheet, active, format_id)
-	for i in (teams[player] as PackedStringArray).size():
-		var k: String = keys[player][i]
+	var plan := ArenaHandler.prepare(view(player), loadout_mode, leads)
+	teams[player] = plan["team"]
+	for k: String in keys[player]:
 		deploy.erase(k)
-		match loadout_mode:
-			ArenaAI.PICK:
-				loadouts[k] = ArenaAI.pick_loadout(teams[player][i], foe_sheet, active, format_id)
-			ArenaAI.RANDOM:
-				loadouts[k] = ArenaAI.random_loadout(teams[player][i], seed_value, k)
-			_:
-				loadouts.erase(k)
+		if (plan["loadouts"] as Dictionary).has(k):
+			loadouts[k] = plan["loadouts"][k]
+		else:
+			loadouts.erase(k)
 	if run != null and not start():
 		return error
 	return ""
 
 
-## Where `player`'s handler lands a switch-in (sw-l1su.72): in the place of
-## the creature it recalls (`out`), or for a fill beside its creatures still
-## on the field, pulled into its deploy arc; null (the slot's stand) when it
-## has none on the field. The newcomer takes up the fight where it is, as a
-## switch-in takes its slot's place in a turn-based battle.
+## Where `player`'s handler lands a switch-in for creature `out` ("": a
+## fill), or null (the slot's stand): ArenaHandler.landing_spot.
 func landing_spot(player: int, out: String = "") -> Variant:
-	var at := Vector2(-1, -1)
-	if not out.is_empty() and creature(out)["on_field"]:
-		at = _pos(out)
-	else:
-		var n := 0
-		var sum := Vector2.ZERO
-		for c: Dictionary in lineup(player):
-			if c["on_field"]:
-				sum += _pos(c["key"])
-				n += 1
-		if n == 0:
-			return null
-		at = sum / n
-	var arc := deploy_arc(player)
-	var r: float = arc["radius"]
-	if r <= 0.0:
-		return null
-	var c: Vector2 = arc["centre"]
-	if at.distance_to(c) > r - 1.0:
-		at = c + (at - c).normalized() * (r - 1.0)
-	at = Vector2(clampf(roundf(at.x), 0.0, float(run.rules.width - 1)), clampf(roundf(at.y), 0.0, float(run.rules.height - 1)))
-	return at if in_deploy_arc(player, at) else null
+	return ArenaHandler.landing_spot(view(player), out)
 
 
 ## `player`'s field slots that a faint emptied and the bench can fill.
 func forced_slots(player: int) -> PackedInt64Array:
 	return BattleSwitch.forced_slots(run.state, player) if run != null else PackedInt64Array()
-
-
-## Whether `key` is one of `player`'s creatures on the bench, alive, not in `taken`.
-func _can_send(player: int, key: String, taken: Dictionary) -> bool:
-	if not (keys[player] as PackedStringArray).has(key) or taken.has(key):
-		return false
-	var c := creature(key)
-	return not c["on_field"] and not c["fainted"]
-
-
-## The first creature on `player`'s bench in roster order not in `taken`, or "".
-func _first_bench(player: int, taken: Dictionary = {}) -> String:
-	for c: Dictionary in lineup(player):
-		if not c["on_field"] and not c["fainted"] and not taken.has(c["key"]):
-			return c["key"]
-	return ""
 
 
 ## [creatures standing, HP left, HP in all] of `player`'s lineup.

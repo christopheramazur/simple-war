@@ -52,6 +52,7 @@ var _mask_spec: Dictionary = {}
 var _hold := 3
 var _leaders: Dictionary = {}  # overworld squad ID of each own commander's own squad
 var _deployer: UtilityDeploy  # null = automatic places
+var _arena: ArenaHandler  # the Creature Arena battle process, made on first use
 
 static var _default_mask: Dictionary = {}
 
@@ -173,6 +174,21 @@ func set_battle_rules(rules: BattleRules) -> void:
 		proc = (proc as ScriptedProcess).then
 	if proc.has_method("set_battle_rules"):
 		proc.set_battle_rules(rules)
+
+
+## The seat's Creature Arena battle process (sw-4upn.5): the
+## "arena_handler" process, an ArenaHandler playing by the profile's battle
+## params (ArenaHandler.tuning_from; a profile with another process plays the
+## handler defaults with whatever of its params match). ArenaMatch asks it,
+## through its seat's controller, for the handler's commands, its creatures'
+## judgement and own calls, fills and switches, landing spots and preview;
+## it decides from the seat's BattleView only. Arena battles do not run
+## through battle_orders: an "arena_handler" profile seated in an ordinary
+## battle plays the utility battle process there (_make_battle).
+func arena_handler() -> ArenaHandler:
+	if _arena == null:
+		_arena = ArenaHandler.new(_battle_section.get("params", {}), String(profile.get("id", "")))
+	return _arena
 
 
 ## The battle process of a standalone battle (engagement 0); for tests.

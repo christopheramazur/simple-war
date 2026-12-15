@@ -2,7 +2,8 @@ class_name ArenaHandler
 extends RefCounted
 ## The "arena_handler" battle process (sw-4upn.4): what one seat's handler and
 ## its creatures decide each turn, data-driven by the seat's controller
-## profile (its battle section's params: ArenaMatch.profile_tuning). Any seat
+## profile (its battle section's params: tuning_from), which the seat's
+## ProfileController makes (ProfileController.arena_handler). Any seat
 ## can run it: the AI's every turn, the human's when it plays itself
 ## (autoplay), and the human's ordered creatures for their judgement and
 ## their own ability calls.
@@ -21,6 +22,8 @@ extends RefCounted
 ## - prefers / rank_foes / preferred_foe / trap_near: what the creature aims at.
 ## - orders (an ordered seat) and commands (a seat playing itself: its
 ##   creatures fight freely, forced fills and at most one switch, ArenaAI).
+## - fills (an ordered seat's forced fills and switch), landing_spot (where
+##   a switch-in lands) and prepare (leads and loadouts at preview).
 
 ## Features a breaker's sweep clears (traps), and the roles the "casters"
 ## preference picks out.
@@ -34,12 +37,28 @@ var profile_id: String = ""
 var params: Dictionary = {}
 
 
-## The process of controller profile `id` (its params by profile_tuning).
+## A process playing by battle `params_in` (a controller profile's battle
+## section params; ArenaMatch.TUNING's keys, the rest ignored) over the
+## defaults. ProfileController.arena_handler makes it for a seat's profile.
+func _init(params_in: Dictionary = {}, id: String = "") -> void:
+	profile_id = id
+	params = tuning_from(params_in)
+
+
+## Battle `params_in` over the handler defaults (ArenaMatch.TUNING), each
+## taking its default's type; keys not in TUNING are ignored.
+static func tuning_from(params_in: Dictionary) -> Dictionary:
+	var out := ArenaMatch.TUNING.duplicate()
+	for k: String in params_in:
+		if out.has(k):
+			out[k] = float(params_in[k]) if out[k] is float else int(params_in[k])
+	return out
+
+
+## The process of controller profile `id` (its seat's ProfileController's
+## arena_handler; an unknown profile plays the defaults).
 static func for_profile(id: String) -> ArenaHandler:
-	var h := ArenaHandler.new()
-	h.profile_id = id
-	h.params = ArenaMatch.profile_tuning(id)
-	return h
+	return ProfileController.new(0, ArenaMatch.profile_values(id)).arena_handler()
 
 
 # --- a seat's turn ------------------------------------------------------------
@@ -98,7 +117,7 @@ func commands(v: BattleView) -> Dictionary:
 		var into := _healthiest_bench(v, sent)
 		if not into.is_empty():
 			sent[into] = true
-			entries.append(_landing({"handler": v.player, "type": "switch", "slot": slot, "in": into}, v.landing_spot()))
+			entries.append(_landing(v, {"handler": v.player, "type": "switch", "slot": slot, "in": into}, landing_spot(v)))
 			(out["notes"] as Array).append("%s send%s in %s." % [who, s, v.name_of(into)])
 	if not sent.is_empty():
 		return out
@@ -109,9 +128,84 @@ func commands(v: BattleView) -> Dictionary:
 		return out
 	var leaving := String(sw["out"])
 	(out["notes"] as Array).append("%s recall%s %s for %s." % [who, s, v.name_of(leaving), v.name_of(sw["in"])])
-	entries.append(_landing({"handler": v.player, "type": "switch", "slot": int(v.creature(leaving)["slot"]), "in": String(sw["in"])},
-		v.landing_spot(leaving)))
+	entries.append(_landing(v, {"handler": v.player, "type": "switch", "slot": int(v.creature(leaving)["slot"]), "in": String(sw["in"])},
+		landing_spot(v, leaving)))
 	return out
+
+
+## An ordered seat's switch entries this turn (the human's): each field slot
+## a faint emptied (forced_slots) takes `wanted[slot]` when that is a bench
+## creature it may send, else the first on its bench in roster order (arena
+## 01 §2.8, the timeout default), landing at `wanted["at_<slot>"]`; then
+## `switch` ({} or {"slot", "in", "at"}) unless a fill already sends it.
+## Forced fills are free of the one-switch limit.
+static func fills(v: BattleView, wanted: Dictionary, switch: Dictionary) -> Array:
+	var entries := []
+	var sent := {}
+	for slot: int in v.forced_slots():
+		var into := String(wanted.get(slot, ""))
+		if not _can_send(v, into, sent):
+			into = _first_bench(v, sent)
+		if not into.is_empty():
+			sent[into] = true
+			entries.append(_landing(v, {"handler": v.player, "type": "switch", "slot": slot, "in": into}, wanted.get("at_%d" % slot)))
+	if not switch.is_empty() and not sent.has(String(switch["in"])):
+		entries.append(_landing(v, {"handler": v.player, "type": "switch", "slot": int(switch["slot"]), "in": String(switch["in"])},
+			switch.get("at")))
+	return entries
+
+
+## How the handler readies its side at preview (sw-l1su.78, .104), before
+## the first turn: its leads chosen against the foe's public sheet
+## (ArenaAI.pick_leads; `leads` false keeps roster order) and each
+## creature's loadout by `loadout_mode` (ArenaAI.DEFAULT: its own abilities;
+## PICK: ArenaAI.pick_loadout against the foe sheet; RANDOM: drawn by the
+## seed). Returns {"team": the lineup in its new order, "loadouts": creature
+## key -> ability ids (a key missing: its own abilities)}; the match applies it.
+static func prepare(v: BattleView, loadout_mode: String = ArenaAI.PICK, leads: bool = true) -> Dictionary:
+	var foe_sheet := v.foe_sheet()
+	var team := v.own_team()
+	if leads:
+		team = ArenaAI.pick_leads(team, foe_sheet, v.active(), v.format_id)
+	var keys := v.own_keys()
+	var loadouts := {}
+	for i in team.size():
+		match loadout_mode:
+			ArenaAI.PICK:
+				loadouts[keys[i]] = ArenaAI.pick_loadout(team[i], foe_sheet, v.active(), v.format_id)
+			ArenaAI.RANDOM:
+				loadouts[keys[i]] = ArenaAI.random_loadout(team[i], v.seed_value, keys[i])
+	return {"team": team, "loadouts": loadouts}
+
+
+## Where the seat's handler lands a switch-in (sw-l1su.72): in the place of
+## the creature it recalls (`out`), or for a fill beside its creatures still
+## on the field, pulled into its deploy arc; null (the slot's stand) when it
+## has none on the field. The newcomer takes up the fight where it is, as a
+## switch-in takes its slot's place in a turn-based battle.
+static func landing_spot(v: BattleView, out: String = "") -> Variant:
+	var at := Vector2(-1, -1)
+	if not out.is_empty() and v.creature(out)["on_field"]:
+		at = v.pos(out)
+	else:
+		var n := 0
+		var sum := Vector2.ZERO
+		for c: Dictionary in v.own_on_field():
+			sum += v.pos(c["key"])
+			n += 1
+		if n == 0:
+			return null
+		at = sum / n
+	var arc := v.deploy_arc()
+	var r: float = arc["radius"]
+	if r <= 0.0:
+		return null
+	var c: Vector2 = arc["centre"]
+	if at.distance_to(c) > r - 1.0:
+		at = c + (at - c).normalized() * (r - 1.0)
+	var field: Vector2 = arc["field"]
+	at = Vector2(clampf(roundf(at.x), 0.0, field.x - 1.0), clampf(roundf(at.y), 0.0, field.y - 1.0))
+	return at if v.in_deploy_arc(at) else null
 
 
 func _result() -> Dictionary:
@@ -133,10 +227,10 @@ func _judged(v: BattleView, key: String, want: Dictionary, prefix: String, out: 
 	return {} if o.is_empty() else o.duplicate(true)
 
 
-## A switch entry `e` landing at `at` (Vector2 m, from landing_spot: inside
-## the deploy arc; null: the slot's stand).
-static func _landing(e: Dictionary, at: Variant) -> Dictionary:
-	if at is Vector2:
+## A switch entry `e` landing at `at` (Vector2 m inside the seat's deploy
+## arc; null or outside: the slot's stand).
+static func _landing(v: BattleView, e: Dictionary, at: Variant) -> Dictionary:
+	if at is Vector2 and v.in_deploy_arc(at):
 		e["x"] = roundi((at as Vector2).x)
 		e["y"] = roundi((at as Vector2).y)
 	return e
@@ -152,6 +246,22 @@ static func _healthiest_bench(v: BattleView, taken: Dictionary) -> String:
 			best_hp = int(c["hp"])
 			best = c["key"]
 	return best
+
+
+## The first creature on the seat's bench in roster order not in `taken`, or "".
+static func _first_bench(v: BattleView, taken: Dictionary = {}) -> String:
+	for c: Dictionary in v.own_lineup():
+		if not c["on_field"] and not c["fainted"] and not taken.has(c["key"]):
+			return c["key"]
+	return ""
+
+
+## Whether `key` is one of the seat's creatures on the bench, alive, not in `taken`.
+static func _can_send(v: BattleView, key: String, taken: Dictionary) -> bool:
+	if not v.own_keys().has(key) or taken.has(key):
+		return false
+	var c := v.creature(key)
+	return not c["on_field"] and not c["fainted"]
 
 
 # --- judgement and memory -------------------------------------------------------

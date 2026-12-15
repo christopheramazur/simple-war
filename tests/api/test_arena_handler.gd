@@ -70,3 +70,49 @@ func test_remember_counts_insistence_on_a_repeated_balked_order() -> void:
 	assert_eq(int(ArenaHandler.remember(v, "p1_0", want, {"obey": "balks"})["insistence"]), 3, "the same order again counts up")
 	assert_eq(int(ArenaHandler.remember(v, "p1_0", {"type": ArenaMatch.HOLD}, {"obey": "balks"})["insistence"]), 1, "a new order starts again")
 	assert_eq(int(ArenaHandler.remember(v, "p1_0", want, {"obey": "obeys"})["insistence"]), 0, "obeying clears it")
+
+
+# --- sw-4upn.5: behind the seat's ProfileController ----------------------------
+
+func test_the_process_is_the_seat_controllers_arena_handler() -> void:
+	var m := _match(["cindermole", "sparkhound"], ["tidewisp", "mossbound"])
+	m.profiles[ArenaMatch.AI] = "arena_handler_brawler"
+	var pc := m.controller(ArenaMatch.AI)
+	assert_eq(pc.player, ArenaMatch.AI)
+	assert_same(m.handler(ArenaMatch.AI), pc.arena_handler(), "the side's process is its controller's")
+	assert_eq(int(pc.arena_handler().params["switch_below_pct"]), 15, "the brawler's battle params")
+	var plain := ProfileController.new(1, {"battle": {"process": "utility", "params": {"heal_below_pct": 70, "aggression": 2}}})
+	assert_eq(int(plain.arena_handler().params["heal_below_pct"]), 70, "any profile can sit an arena seat")
+	assert_false(plain.arena_handler().params.has("aggression"), "params it does not know are ignored")
+
+
+func test_prepare_decides_and_the_match_applies() -> void:
+	var m := ArenaMatch.create("format_2v2", PackedStringArray(["cindermole", "sparkhound", "tidewisp"]),
+		PackedStringArray(["mossbound", "shellguard", "sparkhound"]), 4)
+	m.playback = false
+	var plan := ArenaHandler.prepare(m.view(ArenaMatch.AI), ArenaAI.PICK, true)
+	assert_eq((plan["team"] as PackedStringArray).size(), 3)
+	var sorted_plan: Array = Array(plan["team"]); sorted_plan.sort()
+	var sorted_team: Array = Array(m.teams[ArenaMatch.AI]); sorted_team.sort()
+	assert_eq(sorted_plan, sorted_team, "the same creatures, perhaps reordered")
+	assert_eq((plan["loadouts"] as Dictionary).size(), 3, "a loadout per creature")
+	assert_eq(m.prepare_ai(ArenaMatch.AI), "")
+	assert_eq(m.teams[ArenaMatch.AI], plan["team"], "the match applies the plan")
+	var plain := ArenaHandler.prepare(m.view(ArenaMatch.HUMAN), ArenaAI.DEFAULT, false)
+	assert_eq(plain["team"], m.teams[ArenaMatch.HUMAN], "leads off keeps roster order")
+	assert_true((plain["loadouts"] as Dictionary).is_empty(), "DEFAULT: their own abilities")
+
+
+func test_fills_take_the_wanted_creature_else_the_first_on_the_bench() -> void:
+	var m := _match(["cindermole", "sparkhound", "tidewisp"], ["mossbound", "shellguard"])
+	var v := m.view(ArenaMatch.HUMAN)
+	assert_eq(ArenaHandler.fills(v, {}, {}), [], "nothing forced, nothing asked")
+	var sw := ArenaHandler.fills(v, {}, {"slot": 0, "in": "p1_2"})
+	assert_eq(sw.size(), 1)
+	assert_eq(String(sw[0]["in"]), "p1_2", "the switch as given")
+	assert_eq(int(sw[0]["handler"]), ArenaMatch.HUMAN)
+	assert_eq(ArenaHandler._first_bench(v), "p1_2", "the bench in roster order")
+	assert_false(ArenaHandler._can_send(v, "p1_0", {}), "a creature on the field is not sent")
+	assert_false(ArenaHandler._can_send(v, "p2_0", {}), "nor a foe")
+	assert_true(ArenaHandler._can_send(v, "p1_2", {}))
+	assert_false(ArenaHandler._can_send(v, "p1_2", {"p1_2": true}), "nor one already sent")
