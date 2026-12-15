@@ -71,7 +71,7 @@ func test_the_reinforcement_shows_next_to_the_battle_squads() -> void:
 	assert_false(pl.deploying, "past turn 1")
 	assert_true(w.deploying_now(pl), "the reinforcement can be placed in Planning")
 	assert_eq(pl.placeable(), [shown], "only the reinforcement")
-	assert_eq(w._deploy_overlay(pl)["own"], [shown])
+	assert_eq(w.battle.planning.deploy_overlay(pl)["own"], [shown])
 	assert_eq(w._phase_text.text, WarRoom.ARRIVAL_BANNER)
 	w._main.queue_redraw()
 	await get_tree().process_frame  # the battle view draws the arrival area and squad
@@ -87,7 +87,7 @@ func test_the_reinforcement_is_placed_and_spawns_there_at_reveal() -> void:
 	var shown := WarRoom.ARRIVAL_BASE + sent
 	var area: PackedInt64Array = s.arrival(1, eid)["area"]
 	var logged := s.input_log.size()
-	w._on_deploy_dragged([shown], shown, Vector2(3, 2))
+	w.battle.planning.on_deploy_dragged([shown], shown, Vector2(3, 2))
 	var placed: Dictionary = pl.placements[shown]
 	assert_true(int(placed["x"]) >= area[0] and int(placed["x"]) <= area[0] + area[2])
 	assert_true(int(placed["y"]) >= area[1] and int(placed["y"]) <= area[1] + area[3])

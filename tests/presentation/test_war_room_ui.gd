@@ -85,7 +85,7 @@ func test_the_squad_card_shows_strength_weapons_and_range() -> void:
 	# Clicking a squad opens its card in the battle panel.
 	await get_tree().process_frame
 	assert_eq(w.card_squad(), -1)
-	w._on_battle_pressed(Vector2(sq["x"], sq["y"]) / float(Fixed.ONE), MOUSE_BUTTON_LEFT, false, false, false, false)
+	w.battle.planning.on_battle_pressed(Vector2(sq["x"], sq["y"]) / float(Fixed.ONE), MOUSE_BUTTON_LEFT, false, false, false, false)
 	assert_eq(w.card_squad(), sq["id"])
 	await get_tree().process_frame
 	assert_true(w.layout.frames.frame("squad").visible, "the squad panel shows the card")
@@ -245,8 +245,8 @@ func test_playback_clicks_inspect_but_never_skip_or_order() -> void:
 	w._main._gui_input(mb)
 	mb.pressed = false
 	w._main._gui_input(mb)
-	w._on_battle_pressed(centre, MOUSE_BUTTON_RIGHT, false, false, false, false)
-	w._on_battle_box(Rect2(centre, Vector2(10, 10)), false)
+	w.battle.planning.on_battle_pressed(centre, MOUSE_BUTTON_RIGHT, false, false, false, false)
+	w.battle.planning.on_battle_box(Rect2(centre, Vector2(10, 10)), false)
 	w._on_command(&"hold", 0)
 	assert_true(w.playing(), "none of them skipped the playback")
 	assert_eq(pl.drafts, drafts_before, "none of them drafted an order")
@@ -287,7 +287,7 @@ func test_playback_selection_never_drafts_and_survives_the_skip() -> void:
 	await get_tree().process_frame
 	assert_true(w._main._overlay.get("selected", []).has(squad), "the view rings the selected squad")
 	# A box over the whole field takes every own squad drawn in it.
-	w._on_battle_box(Rect2(Vector2(-1000, -1000), Vector2(2000, 2000)), false)
+	w.battle.planning.on_battle_box(Rect2(Vector2(-1000, -1000), Vector2(2000, 2000)), false)
 	assert_true(pl.selection.has(squad) and pl.selection.size() >= 2, "a box select takes the squads it covers")
 	# The next-squad key steps the selection to one squad.
 	w._cycle_squad(1)
@@ -295,7 +295,7 @@ func test_playback_selection_never_drafts_and_survives_the_skip() -> void:
 	var sel_before := pl.selection.duplicate()
 	# A right click is the comparison menu (sw-bafi.8), not an order: no refusal,
 	# nothing drafted. The menu is closed again so the keys below reach the view.
-	w._on_battle_pressed(centre, MOUSE_BUTTON_RIGHT, false, false, false, false)
+	w.battle.planning.on_battle_pressed(centre, MOUSE_BUTTON_RIGHT, false, false, false, false)
 	assert_ne(w._hud_note, "Orders open in Planning", "a right click is not a refused order")
 	assert_eq(pl.drafts, drafts_before, "a right click drafts nothing during playback")
 	if w.ui.find(&"relation") != null:
@@ -325,7 +325,7 @@ func test_selection_from_playback_carries_into_planning_and_drops_the_dead() -> 
 	var eid := w.contexts.focus
 	var pl := w.planner(eid)
 	await get_tree().process_frame
-	w._on_battle_box(Rect2(_drawn_centre(w, squad) - Vector2(1, 1), Vector2(2, 2)), false)
+	w.battle.planning.on_battle_box(Rect2(_drawn_centre(w, squad) - Vector2(1, 1), Vector2(2, 2)), false)
 	assert_eq(pl.selection, [squad] as Array[int])
 	w.skip_playback()
 	await get_tree().process_frame

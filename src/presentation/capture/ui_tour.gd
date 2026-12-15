@@ -427,12 +427,12 @@ func _battle_stops(w: WarRoom, eid: int, k: int) -> void:
 		w._squad_card.auto_tick = true
 	if pl != null and not pl.own_squads().is_empty():
 		pl.select([pl.own_squads()[0]])
-		w._on_selection(eid)
+		w.battle.planning.on_selection(eid)
 		w.layout.reveal("battle")  # as clicking the squad does: its card opens
 		await _wait(8)
 		await _shot("battle%d_squad_selected" % k)
 		pl.select(pl.own_squads())
-		w._on_selection(eid)
+		w.battle.planning.on_selection(eid)
 		await _wait(8)
 		await _shot("battle%d_all_selected" % k)
 		pl.deselect()
