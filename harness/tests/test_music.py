@@ -312,6 +312,77 @@ def test_choose_preset_prefers_literal_violin_over_mallet():
     assert nota_mcp.choose_preset([], "violin")[0] is None
 
 
+class _FakeMimicNota:
+    """Minimal Nota stand-in for mimic: model gate, session->arrangement, convert, readback."""
+
+    def __init__(self, installed=True):
+        self.installed = installed
+        self.calls = []
+
+    def __call__(self, url, body, headers):
+        method = body.get("method")
+        if method == "initialize":
+            return {"Mcp-Session-Id": "s1"}, json.dumps({"jsonrpc": "2.0", "id": body["id"], "result": {}})
+        if method.startswith("notifications/"):
+            return {}, ""
+        name = body["params"]["name"]
+        args = body["params"].get("arguments", {})
+        self.calls.append((name, args))
+        results = {
+            "list_ai_models": [{"id": "basic-pitch", "name": "basic-pitch", "feature": "Convert to MIDI",
+                                "installed": self.installed, "downloadMb": 14.1}],
+            "get_overview": {"bpm": 132, "masterTrackId": 1000000, "tracks": [
+                {"id": 43, "name": "x", "type": "instrument", "clips": [
+                    {"index": 0, "startBeat": 2.0, "lengthBeats": 8, "isMidi": True}]}]},
+            "add_audio_track": 42,
+            "add_session_audio_file": True,
+            "session_slot_to_arrangement": 0,
+            "convert_audio_to_midi": {"trackId": 43, "clipIndex": 0, "notes": 3},
+            "get_clip_notes": [{"pitch": 60, "start": 0.0, "length": 0.5, "velocity": 0.9},
+                               {"pitch": 64, "start": 0.5, "length": 0.5, "velocity": 0.7},
+                               {"pitch": 67, "start": 1.0, "length": 1.0, "velocity": 0.8}],
+            "get_clip_controllers": [{"ctl": 1, "name": "Mod wheel",
+                                      "points": [{"beat": 0.25, "value": 0.5}]}],
+            "remove_track": True,
+        }
+        result = results.get(name)
+        text = json.dumps(result) if not isinstance(result, str) else result
+        return {}, json.dumps({"jsonrpc": "2.0", "id": body["id"],
+                                "result": {"content": [{"type": "text", "text": text}]}})
+
+
+def test_mimic_refuses_before_creating_tracks_when_model_missing():
+    fake = _FakeMimicNota(installed=False)
+    client = nota_mcp.NotaMcp("http://127.0.0.1:3900/", transport=fake)
+    with pytest.raises(nota_mcp.NotaMcpError, match="basic-pitch.*isn't installed"):
+        nota_mcp.mimic_audio("D:/rec.wav", client=client)
+    assert [n for n, _ in fake.calls] == ["list_ai_models"]          # nothing created
+
+
+def test_mimic_transcribes_to_absolute_notes_and_cleans_up():
+    fake = _FakeMimicNota()
+    client = nota_mcp.NotaMcp("http://127.0.0.1:3900/", transport=fake)
+    out = nota_mcp.mimic_audio("D:/rec.wav", client=client, mode="melody", remove_tracks=True)
+    names = [n for n, _ in fake.calls]
+    assert "convert_audio_to_midi" in names and "add_session_audio_file" in names
+    assert [n["pitch"] for n in out["notes"]] == [60, 64, 67]
+    assert [n["start"] for n in out["notes"]] == [2.0, 2.5, 3.0]      # clip offset applied
+    assert out["tempo_bpm"] == 132.0                                   # project tempo
+    assert out["cc_lanes"][0]["points"][0] == {"beat": 2.25, "value": 64}
+    assert names.count("remove_track") == 2
+    piece = music.piece_from_transcription("rec", "rec", out["notes"], out["cc_lanes"],
+                                           out["tempo_bpm"], music.Settings())
+    assert music.read_midi(music.write_midi(piece))["tracks"][0]["notes"][0]["pitch"] == 60
+
+
+def test_mimic_dry_run_creates_nothing():
+    fake = _FakeMimicNota()
+    client = nota_mcp.NotaMcp("http://127.0.0.1:3900/", transport=fake)
+    out = nota_mcp.mimic_audio("D:/rec.wav", client=client, dry_run=True)
+    assert out["report"]["dry_run"] is True
+    assert all(not n.startswith(("add_", "session_", "convert")) for n, _ in fake.calls)
+
+
 def test_choose_instrument_kind_fallback():
     kinds = [{"kind": 3, "name": "Piano"}]
     assert nota_mcp.choose_instrument_kind(kinds, "violin")[0] == 3

@@ -235,6 +235,82 @@ def choose_preset(presets: list[dict], hint: str) -> tuple[str | None, str, int 
             int(best["builtinKind"]) if best.get("builtinKind") is not None else None)
 
 
+def mimic_audio(audio_path: str, client: NotaMcp | None = None, mode: str = "melody",
+                tempo_bpm: float | None = None, dry_run: bool = False,
+                remove_tracks: bool = False) -> dict:
+    """Transcribe an audio file to editable notes via Nota's basic-pitch model.
+
+    Flow: preflight the model (fail before touching the project when it is not installed —
+    only the user can install it, Settings -> Downloads -> AI Models) -> add_audio_track ->
+    add_session_audio_file -> session_slot_to_arrangement at beat 0 -> convert_audio_to_midi
+    -> get_clip_notes/get_clip_controllers. Returns absolute-beat notes plus provenance.
+    By default the audio + transcribed tracks stay in the open project (lined up, editable
+    there immediately); remove_tracks=True deletes both after extraction.
+    """
+    if mode not in ("melody", "harmony"):
+        raise NotaMcpError(f"mode must be 'melody' or 'harmony', got {mode!r}")
+    client = client or NotaMcp()
+    client.initialize()
+    models = client.call_tool("list_ai_models", {}) or []
+    bp = next((m for m in models if isinstance(m, dict) and m.get("id") == "basic-pitch"), None)
+    if bp is None or not bp.get("installed"):
+        size = bp.get("downloadMb") if bp else "?"
+        raise NotaMcpError(
+            f"Nota's basic-pitch model isn't installed (download {size} MB): install it in Nota "
+            "Preferences -> Downloads -> AI Models ('Convert to MIDI'), then re-run. No tracks were created.")
+    overview = client.call_tool("get_overview", {}) or {}
+    project_bpm = float(overview.get("bpm") or 120.0) if isinstance(overview, dict) else 120.0
+    report = {"mode": mode, "project_bpm": project_bpm, "audio_track_id": None, "midi_track_id": None}
+    if dry_run:
+        report["dry_run"] = True
+        return {"notes": [], "cc_lanes": [], "tempo_bpm": float(tempo_bpm or project_bpm),
+                "offset_beats": 0.0, "report": report}
+    audio_track = int(client.call_tool("add_audio_track", {}))
+    report["audio_track_id"] = audio_track
+    ok = client.call_tool("add_session_audio_file",
+                          {"trackId": audio_track, "scene": 0, "path": str(audio_path)})
+    if ok is False:
+        raise NotaMcpError(f"Nota refused the audio file {audio_path!r} (want WAV/FLAC/MP3)")
+    clip_index = int(client.call_tool("session_slot_to_arrangement",
+                                       {"trackId": audio_track, "scene": 0, "startBeat": 0.0}))
+    converted = client.call_tool("convert_audio_to_midi",
+                                 {"trackId": audio_track, "clipIndex": clip_index, "mode": mode}) or {}
+    if not isinstance(converted, dict):
+        raise NotaMcpError(f"convert_audio_to_midi returned {converted!r}, expected a result object")
+    midi_track = converted.get("trackId", converted.get("TrackId"))
+    midi_clip = converted.get("clipIndex", converted.get("ClipIndex", 0))
+    if midi_track is None:
+        raise NotaMcpError(f"convert_audio_to_midi returned no track id: {converted!r}")
+    midi_track, midi_clip = int(midi_track), int(midi_clip)
+    report["midi_track_id"], report["midi_clip_index"] = midi_track, midi_clip
+    report["note_count"] = int(converted.get("notes", converted.get("Notes", 0)) or 0)
+    raw_notes = client.call_tool("get_clip_notes", {"trackId": midi_track, "clipIndex": midi_clip}) or []
+    offset = 0.0
+    ov2 = client.call_tool("get_overview", {}) or {}
+    for t in ov2.get("tracks", []) if isinstance(ov2, dict) else []:
+        if t.get("id") == midi_track:
+            for clip in t.get("clips", []):
+                if clip.get("index") == midi_clip:
+                    offset = float(clip.get("startBeat", 0.0))
+    notes = [{"pitch": int(n["pitch"]), "start": float(n.get("start", 0.0)) + offset,
+              "length": float(n.get("length", 1.0)), "velocity": float(n.get("velocity", 0.8))}
+             for n in raw_notes if isinstance(n, dict)]
+    cc_lanes = []
+    for lane in client.call_tool("get_clip_controllers",
+                                  {"trackId": midi_track, "clipIndex": midi_clip}) or []:
+        if isinstance(lane, dict) and lane.get("points"):
+            cc_lanes.append({"controller": int(lane.get("ctl", 1)),
+                             "points": [{"beat": float(p.get("beat", 0.0)) + offset,
+                                         "value": int(round(float(p.get("value", 0.0)) * 127))}
+                                        for p in lane["points"] if isinstance(p, dict)]})
+    if remove_tracks:
+        client.call_tool("remove_track", {"trackId": midi_track})
+        client.call_tool("remove_track", {"trackId": audio_track})
+        report["removed_tracks"] = True
+    return {"notes": notes, "cc_lanes": cc_lanes, "tempo_bpm": float(tempo_bpm or project_bpm),
+            "offset_beats": offset, "report": report}
+
+
 def drive_piece(piece: dict, client: NotaMcp | None = None, export_path: str = "",
                 export_format: str = "wav", instrument_kind=None) -> dict:
     """Replay a piece plan into the open Nota project. Returns a small report dict."""

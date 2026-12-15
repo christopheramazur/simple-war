@@ -243,7 +243,9 @@ def materialise(piece: dict) -> dict:
         if s.vibrato.get("enabled") and notes:
             # The generated lane replaces any lane the LLM drew for the same controller.
             t["cc_lanes"] = [l for l in t["cc_lanes"] if l["controller"] != int(s.vibrato["controller"])]
-            t["cc_lanes"].append(vibrato_lane(notes, s))
+            lane = vibrato_lane(notes, s)
+            if lane["points"]:
+                t["cc_lanes"].append(lane)
     if not any(p.get("generated") for p in piece.get("tempo_map", [])) and s.tempo_shape.get("kind") == "dip":
         piece["tempo_map"] = tempo_dip_points(s, piece_length_beats(piece))
     return piece
@@ -257,7 +259,9 @@ def vibrato_lane(notes: list[dict], s: Settings) -> dict:
     points: list[dict] = []
     for n in notes:
         start, end = n["start"], n["start"] + n["length"]
-        vib_start = start + delay
+        # Ease-in scales down on short notes: a fixed 0.5-beat delay on an 8th note would
+        # otherwise skip vibrato entirely (live bug found via hx music drive, sw-fgpa).
+        vib_start = start + min(delay, n["length"] * 0.4)
         if vib_start >= end:
             continue
         points.append({"beat": round(start, 4), "value": 0})
@@ -770,6 +774,15 @@ def list_pieces(config: dict | None = None, override: str | None = None) -> list
         except Exception as e:  # a half-written folder should not break listing
             out.append({"name": d.name, "title": f"(unreadable: {e})", "tracks": 0, "notes": 0, "beats": 0, "tempo_bpm": ""})
     return out
+
+
+def piece_from_transcription(title: str, track_name: str, notes: list[dict], cc_lanes: list[dict],
+                             tempo_bpm: float, s: Settings) -> dict:
+    """A piece from transcribed notes (already absolute beats): one track, settings resolved by caller."""
+    plan = {"title": title, "tracks": [{"name": track_name, "instrument_hint": s.instrument_hint,
+                                        "notes": notes, "cc_lanes": cc_lanes}]}
+    s2 = s.merge({"tempo_bpm": float(tempo_bpm)})
+    return validate_piece(plan, s2)
 
 
 def summarise(piece: dict) -> dict:
