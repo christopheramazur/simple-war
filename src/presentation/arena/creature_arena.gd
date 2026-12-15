@@ -876,9 +876,9 @@ func _grade_text(stat: String, g: int, jt: Dictionary) -> String:
 			return "fire discipline %d%%" % int(jt["discipline_pct"][i])
 		"training":
 			var t := "nerve %+d" % int(jt["training_nerve"][i])
-			if g <= ArenaJudgement.WILFUL_TRAINING:
+			if g <= ArenaJudgement.int_knob("wilful_training"):
 				t += ", may go wilful"
-			elif g >= ArenaJudgement.BEYOND_TRAINING:
+			elif g >= ArenaJudgement.int_knob("beyond_training"):
 				t += ", can go above and beyond"
 			return t
 	return ""

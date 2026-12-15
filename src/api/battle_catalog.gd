@@ -126,7 +126,7 @@ func profile_values(id: String) -> Dictionary:
 	return out
 
 
-## Profile `id`'s handler params over the defaults (ArenaHandler.DEFAULTS);
+## Profile `id`'s handler params over the defaults (ArenaHandler.defaults());
 ## the defaults for an unknown profile (ArenaHandler.tuning_from).
 func profile_tuning(id: String) -> Dictionary:
 	return ArenaHandler.tuning_from((profile_values(id).get("battle", {}) as Dictionary).get("params", {}))

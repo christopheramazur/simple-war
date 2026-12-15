@@ -52,6 +52,17 @@ const RANDOM := "random"
 static var _doc_cache: Dictionary = {}
 
 
+## The values of the package's first handler_ai template by ID (ArenaHandler
+## reads its battle params from it too), or {}.
+static func handler_values(t: TemplateTable) -> Dictionary:
+	var ids := Array(t.ids())
+	ids.sort()
+	for id: String in ids:
+		if t.kind_of(id) == "handler_ai" and not t.is_abstract(id):
+			return t.values_of(id)
+	return {}
+
+
 ## The doctrine for format `fmt`: the package's first handler_ai template
 ## by ID over DEFAULTS, with its `formats[fmt]` overrides on top.
 static func doctrine(fmt: String = "") -> Dictionary:
@@ -59,13 +70,7 @@ static func doctrine(fmt: String = "") -> Dictionary:
 	var ck := "%d|%s" % [t.get_instance_id(), fmt]
 	if _doc_cache.has(ck):
 		return _doc_cache[ck]
-	var src := {}
-	var ids := Array(t.ids())
-	ids.sort()
-	for id: String in ids:
-		if t.kind_of(id) == "handler_ai" and not t.is_abstract(id):
-			src = t.values_of(id)
-			break
+	var src := handler_values(t)
 	var out := {}
 	for block: String in DEFAULTS:
 		var d: Dictionary = (DEFAULTS[block] as Dictionary).duplicate(true)

@@ -54,7 +54,14 @@
 			},
 			"formats": {
 				"format_1v1": {"switch": {"matchup_below_pm": -2500}}
-			}
+			},
+			"heal_below_pct": 60,
+			"buff_within_m": 18,
+			"switch_below_pct": 35,
+			"switch_into_pct": 60,
+			"low_hp_pct": 40,
+			"field_within_m": 45,
+			"repeat_max": 2
 		}}
 	]
 }

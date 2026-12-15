@@ -17,7 +17,7 @@ extends RefCounted
 ##    order to go for a foe near its reach. A drilled one (training 4+) with
 ##    Morale at 60% or more and danger well under its nerve goes above and
 ##    beyond: it acts on the optimal reading, with no error. A handler who
-##    repeats an order the creature balked at adds INSIST_NERVE a time.
+##    repeats an order the creature balked at adds insist_nerve a time.
 ## 2. Intent (optimal). Its archetype's doctrine with perfect information:
 ##    the target (best element matchup per HP left, nearer first), the band
 ##    it fights from (percent of its reach), whether to run, and whether
@@ -27,7 +27,7 @@ extends RefCounted
 ##    then the extra error of a fraying Instinct (Neutral and above: none).
 ##    Prowess: it picks among the K best targets, K from fire discipline x
 ##    Prowess efficacy (the sim's focus rule), keeping last turn's target
-##    while it is still among them. Stamina: below RUN_FLOOR_PCT it
+##    while it is still among them. Stamina: below run_floor_pct it
 ##    will not run (unless reckless), and maneuvers cost it.
 ##
 ## The result is an ordinary script entry (orders are the battle's inputs,
@@ -40,25 +40,19 @@ extends RefCounted
 ## nothing: the match keeps the readings and insistence (ArenaHandler.remember
 ## says what they become, ArenaMatch._apply keeps them).
 
-const TURN_S := 3.0
-## How far a foe can close in a turn, for danger and threat (m).
-const CLOSING_M := 8.0
-## Stamina share below which a creature will not run (percent of capacity).
-const RUN_FLOOR_PCT := 40
-## Allies this close to where an order sends it cover it (m).
-const COVER_M := 14.0
-const MORALE_NEUTRAL_PCT := 52
-const WILFUL_TRAINING := 2
-const WILFUL_BOLDNESS := 60
-## How far past its reach a wilful creature notices a foe (m).
-const WILFUL_REACH_M := 6.0
-const BEYOND_TRAINING := 4
-const BEYOND_MORALE_PCT := 60
-## Nerve added each time the handler repeats an order the creature balked at.
-const INSIST_NERVE := 15
-## A withdrawing creature whose fall back would gain less than this (m) is
-## cornered and fights instead (sw-l1su.72).
-const CORNERED_M := 8.0
+## The judgement's tuning: today's values. The arena package's
+## judgement template carries each one as data (War Data edits it there); a
+## package that leaves one out plays these. Keys: turn_s, closing_m (how far a
+## foe can close in a turn), run_floor_pct (Stamina share below which it will
+## not run), cover_m (allies this close cover an order's place), morale_neutral_pct,
+## wilful_training / wilful_boldness / wilful_reach_m, beyond_training /
+## beyond_morale_pct, insist_nerve (per repeated balked order), cornered_m (a
+## fall back gaining less is cornered, sw-l1su.72).
+const DEFAULTS := {
+	"turn_s": 3.0, "closing_m": 8.0, "run_floor_pct": 40, "cover_m": 14.0,
+	"morale_neutral_pct": 52, "wilful_training": 2, "wilful_boldness": 60, "wilful_reach_m": 6.0,
+	"beyond_training": 4, "beyond_morale_pct": 60, "insist_nerve": 15, "cornered_m": 8.0,
+}
 ## Order kinds that send a creature at a foe.
 const ATTACKING: Array[String] = [ArenaMatch.AUTO, ArenaMatch.ATTACK, ArenaMatch.ADVANCE]
 ## The arena's handlers order these kinds (ArenaMatch constants).
@@ -112,7 +106,7 @@ static func judge(v: BattleView, key: String, want: Dictionary) -> Dictionary:
 	var my_el := String(info.get("element", ""))
 	var reach := float(sq.reach[row]) / Fixed.ONE
 	var speeds := _speeds(r, sq.tmpl[row])
-	var walk_turn: float = speeds[0] * TURN_S
+	var walk_turn: float = speeds[0] * _kf(jt, "turn_s")
 	var foes := _foes(v, my_el)
 	var why: PackedStringArray = rd["why"]
 
@@ -135,7 +129,7 @@ static func judge(v: BattleView, key: String, want: Dictionary) -> Dictionary:
 	# ---- Morale: obedience. The danger of the place the order sends it.
 	var bold := int(arch.get("boldness", 50))
 	var insist := v.insistence(key) if v.last_order(key) == order_key(want) else 0
-	var nerve := bold + (int(jt["training_nerve"][training - 1]) if not jt.is_empty() else 0) + (int(pools["morale"]) - MORALE_NEUTRAL_PCT) / 2 + INSIST_NERVE * insist
+	var nerve := bold + (int(jt["training_nerve"][training - 1]) if not jt.is_empty() else 0) + (int(pools["morale"]) - _ki(jt, "morale_neutral_pct")) / 2 + _ki(jt, "insist_nerve") * insist
 	var dest := _destination(v, key, kind, want, foes, me, _stand_m(arch, reach))
 	var allies := _allies(v, key)
 	var danger := maxi(_danger(dest, foes, jt) - _danger(me, foes, jt) / 2 - _cover(dest, allies, jt), 0) + _wounds(v, key, jt)
@@ -147,18 +141,18 @@ static func judge(v: BattleView, key: String, want: Dictionary) -> Dictionary:
 	if clock > 0:
 		why.append("The clock: +%d nerve (turn %d)." % [clock, v.turn + 1])
 	if insist > 0:
-		why.append("Insisted on %d time%s: +%d nerve." % [insist, "" if insist == 1 else "s", INSIST_NERVE * insist])
+		why.append("Insisted on %d time%s: +%d nerve." % [insist, "" if insist == 1 else "s", _ki(jt, "insist_nerve") * insist])
 	var act := kind
 	var balk := String(arch.get("balk", "hold"))
 	var near := _nearest(foes, me)
-	if kind in PASSIVE and training <= WILFUL_TRAINING and (bold >= WILFUL_BOLDNESS or balk == "press") \
-			and not near.is_empty() and me.distance_to(near["pos"]) <= reach + WILFUL_REACH_M:
+	if kind in PASSIVE and training <= _ki(jt, "wilful_training") and (bold >= _ki(jt, "wilful_boldness") or balk == "press") \
+			and not near.is_empty() and me.distance_to(near["pos"]) <= reach + _kf(jt, "wilful_reach_m"):
 		rd["obey"] = "wilful"
 		act = ArenaMatch.ATTACK
 		want = {"type": ArenaMatch.ATTACK, "target": near["key"]}
 		rd["say"] = "%s ignores the order and goes for %s." % [v.name_of(key), v.name_of(near["key"])]
 		why.append("Wilful: training %d, and %s is within reach." % [training, v.name_of(near["key"])])
-	elif kind != ArenaMatch.FALL_BACK and danger > nerve and balk == "withdraw" and _cornered(st, row, me):
+	elif kind != ArenaMatch.FALL_BACK and danger > nerve and balk == "withdraw" and _cornered(st, row, me, jt):
 		# Cornered (sw-l1su.72): its back is to the edge, so it turns and fights.
 		rd["obey"] = "cornered"
 		why.append("Cornered: danger %d is over its nerve %d, but there is nowhere left to fall back to." % [danger, nerve])
@@ -168,7 +162,7 @@ static func judge(v: BattleView, key: String, want: Dictionary) -> Dictionary:
 		rd["say"] = "%s balks at the order (danger %d, nerve %d) and %s." % [v.name_of(key), danger, nerve,
 			"withdraws" if act == ArenaMatch.FALL_BACK else "holds its ground"]
 		why.append("Balks: danger %d is over its nerve %d." % [danger, nerve])
-	elif training >= BEYOND_TRAINING and int(pools["morale"]) >= BEYOND_MORALE_PCT and danger <= nerve - int(jt.get("beyond_margin", 30)):
+	elif training >= _ki(jt, "beyond_training") and int(pools["morale"]) >= _ki(jt, "beyond_morale_pct") and danger <= nerve - int(jt.get("beyond_margin", 30)):
 		rd["obey"] = "beyond"
 		e = 0
 		why.append("Above and beyond: drilled, in good heart, and the danger is well under its nerve.")
@@ -186,7 +180,7 @@ static func judge(v: BattleView, key: String, want: Dictionary) -> Dictionary:
 	var band_pct: Array = arch.get("band_pct", [])
 	var gait := String(arch.get("gait", "steady"))
 	var use := String(arch.get("maneuver_use", ""))
-	var winded := int(pools["stamina"]) < RUN_FLOOR_PCT and gait != "reckless"
+	var winded := int(pools["stamina"]) < _ki(jt, "run_floor_pct") and gait != "reckless"
 	if act in ATTACKING:
 		var pick := _pick(v, key, row, want, foes, me, g, jt, rd)
 		if pick.is_empty():
@@ -208,11 +202,11 @@ static func judge(v: BattleView, key: String, want: Dictionary) -> Dictionary:
 				stand = band
 			var gap_true := d - (float(band[1]) if not band.is_empty() else reach)
 			var gap_seen := d * f - (float(band[1]) if not band.is_empty() else reach)
-			var fire := _under_fire(foes, me, reach)
+			var fire := _under_fire(foes, me, reach, jt)
 			var opt_run := not winded and _runs(gait, gap_true, walk_turn, fire)
 			var seen_run := not winded and _runs(gait, gap_seen, walk_turn, fire)
-			maneuver_due = [_maneuver_due(use, gap_true, d, band, foes, me, speeds, 1.0),
-				_maneuver_due(use, gap_seen, d, band, foes, me, speeds, f)]
+			maneuver_due = [_maneuver_due(use, gap_true, d, band, foes, me, speeds, jt, 1.0),
+				_maneuver_due(use, gap_seen, d, band, foes, me, speeds, jt, f)]
 			rd["optimal"] = {"band": _round_band(band), "dist": snappedf(d, 0.1), "run": opt_run, "maneuver": maneuver_due[0]}
 			rd["judged"] = {"band": _round_band(stand), "dist": snappedf(d * f, 0.1), "run": seen_run, "maneuver": maneuver_due[1]}
 			entry = _attack_entry(v, key, act, pick, me, d, stand)
@@ -231,8 +225,8 @@ static func judge(v: BattleView, key: String, want: Dictionary) -> Dictionary:
 		entry = v.order(key, want if act == kind else {"type": act})
 		var d0 := me.distance_to(near["pos"]) if not near.is_empty() else INF
 		var f0 := (100.0 + float(e)) / 100.0
-		maneuver_due = [_maneuver_due(use, INF, d0, [], foes, me, speeds, 1.0) if use in ["dodge", "brace", "dash_out"] else false,
-			_maneuver_due(use, INF, d0, [], foes, me, speeds, f0) if use in ["dodge", "brace", "dash_out"] else false]
+		maneuver_due = [_maneuver_due(use, INF, d0, [], foes, me, speeds, jt, 1.0) if use in ["dodge", "brace", "dash_out"] else false,
+			_maneuver_due(use, INF, d0, [], foes, me, speeds, jt, f0) if use in ["dodge", "brace", "dash_out"] else false]
 		rd["optimal"] = {"band": [], "dist": snappedf(d0, 0.1) if d0 < INF else -1.0, "run": false, "maneuver": maneuver_due[0]}
 		rd["judged"] = {"band": [], "dist": snappedf(d0 * f0, 0.1) if d0 < INF else -1.0, "run": false, "maneuver": maneuver_due[1]}
 
@@ -274,10 +268,10 @@ static func judge(v: BattleView, key: String, want: Dictionary) -> Dictionary:
 
 
 ## Whether a fall back from where it stands (`me`, m) would gain less than
-## CORNERED_M: the field's edge is behind it (sw-l1su.72).
-static func _cornered(st: BattleState, row: int, me: Vector2) -> bool:
+## cornered_m: the field's edge is behind it (sw-l1su.72).
+static func _cornered(st: BattleState, row: int, me: Vector2, jt: Dictionary) -> bool:
 	var p := BattleOrders.fall_back_point(st, row)
-	return me.distance_to(Vector2(p[0], p[1]) / float(Fixed.ONE)) < CORNERED_M
+	return me.distance_to(Vector2(p[0], p[1]) / float(Fixed.ONE)) < _kf(jt, "cornered_m")
 
 
 ## The nerve the format's clock adds this turn (sw-l1su.72): nerve_per_turn
@@ -295,6 +289,21 @@ static func clock_nerve(v: BattleView) -> int:
 ## The order as insistence compares it: its kind and target ("" none).
 static func order_key(want: Dictionary) -> String:
 	return "%s|%s" % [String(want.get("type", ArenaMatch.AUTO)), String(want.get("target", ""))]
+
+
+## A judgement knob as a float (metres, seconds): the package's value, else DEFAULTS.
+static func _kf(jt: Dictionary, key: String) -> float:
+	return float(jt.get(key, DEFAULTS[key]))
+
+
+## A judgement knob as an int (percent, grade, nerve): the package's value, else DEFAULTS.
+static func _ki(jt: Dictionary, key: String) -> int:
+	return int(jt.get(key, DEFAULTS[key]))
+
+
+## A knob of the package's judgement table as an int, for the presentation (grade notes).
+static func int_knob(key: String) -> int:
+	return _ki(_table(BattleCatalog.arena().loader.templates), key)
 
 
 ## The judgement table, read once per template table.
@@ -381,7 +390,7 @@ static func _danger(at: Vector2, foes: Array, jt: Dictionary) -> int:
 	var per := int(jt.get("danger_per_foe", 30))
 	var sum := 0
 	for f: Dictionary in foes:
-		if at.distance_to(f["pos"]) <= float(f["reach"]) + CLOSING_M:
+		if at.distance_to(f["pos"]) <= float(f["reach"]) + _kf(jt, "closing_m"):
 			sum += per * int(f["mult"]) / 1000
 	return sum
 
@@ -395,11 +404,11 @@ static func _allies(v: BattleView, key: String) -> Array:
 	return out
 
 
-## Cover at `at`: danger_cover_per_ally for each ally within COVER_M.
+## Cover at `at`: danger_cover_per_ally for each ally within cover_m.
 static func _cover(at: Vector2, allies: Array, jt: Dictionary) -> int:
 	var n := 0
 	for p: Vector2 in allies:
-		if at.distance_to(p) <= COVER_M:
+		if at.distance_to(p) <= _kf(jt, "cover_m"):
 			n += 1
 	return n * int(jt.get("danger_cover_per_ally", 0))
 
@@ -468,9 +477,9 @@ static func _pick(v: BattleView, key: String, row: int, want: Dictionary, foes: 
 
 
 ## Whether any foe that out-ranges it can hit it this turn.
-static func _under_fire(foes: Array, me: Vector2, reach: float) -> bool:
+static func _under_fire(foes: Array, me: Vector2, reach: float, jt: Dictionary) -> bool:
 	for f: Dictionary in foes:
-		if float(f["reach"]) > reach and me.distance_to(f["pos"]) <= float(f["reach"]) + CLOSING_M:
+		if float(f["reach"]) > reach and me.distance_to(f["pos"]) <= float(f["reach"]) + _kf(jt, "closing_m"):
 			return true
 	return false
 
@@ -490,13 +499,13 @@ static func _runs(gait: String, gap: float, walk_turn: float, under_fire: bool) 
 ## Whether this is the turn for its maneuver, as `use` reads it, with every
 ## distance scaled by `f` (1.0: the optimal reading). `gap` is the distance
 ## to where it wants to stand, `d` to its target or nearest foe.
-static func _maneuver_due(use: String, gap: float, d: float, band: Array, foes: Array, me: Vector2, speeds: Array, f: float) -> bool:
+static func _maneuver_due(use: String, gap: float, d: float, band: Array, foes: Array, me: Vector2, speeds: Array, jt: Dictionary, f: float) -> bool:
 	var walk: float = speeds[0]
 	var runs: float = speeds[1]
 	match use:
 		"dodge":
 			for x: Dictionary in foes:
-				if me.distance_to(x["pos"]) * f <= float(x["reach"]) + CLOSING_M * 0.5:
+				if me.distance_to(x["pos"]) * f <= float(x["reach"]) + _kf(jt, "closing_m") * 0.5:
 					return true
 		"brace":
 			for x: Dictionary in foes:
@@ -508,7 +517,8 @@ static func _maneuver_due(use: String, gap: float, d: float, band: Array, foes: 
 				if me.distance_to(x["pos"]) * f < lo:
 					return true
 		"dash_in":
-			return gap > walk * TURN_S * 0.9 and gap <= walk * (TURN_S + 1.6)
+			var turn := _kf(jt, "turn_s")
+			return gap > walk * turn * 0.9 and gap <= walk * (turn + 1.6)
 		"charge":
 			return gap > 3.0 and gap <= runs * 4.0
 	return false

@@ -13,8 +13,9 @@ func test_the_handler_profiles_come_from_the_package() -> void:
 	assert_eq(ids[0], BattleCatalog.DEFAULT_PROFILE, "the default comes first")
 	assert_has(ids, "arena_handler_careful")
 	assert_has(ids, "arena_handler_brawler")
-	assert_eq(BattleCatalog.arena().profile_tuning(BattleCatalog.DEFAULT_PROFILE), ArenaHandler.DEFAULTS, "the default profile is the code's defaults")
-	assert_eq(BattleCatalog.arena().profile_tuning("no_such_profile"), ArenaHandler.DEFAULTS, "an unknown profile plays the defaults")
+	assert_eq(ArenaHandler.defaults(), ArenaHandler.DEFAULTS, "the package's handler_ai carries today's defaults")
+	assert_eq(BattleCatalog.arena().profile_tuning(BattleCatalog.DEFAULT_PROFILE), ArenaHandler.defaults(), "the default profile is the package's defaults")
+	assert_eq(BattleCatalog.arena().profile_tuning("no_such_profile"), ArenaHandler.defaults(), "an unknown profile plays the defaults")
 
 
 func test_a_profile_draws_its_lineup_by_its_repeat_rule() -> void:

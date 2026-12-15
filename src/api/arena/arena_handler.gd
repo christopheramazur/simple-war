@@ -31,25 +31,20 @@ const TRAP_FEATURES: Array[String] = ["scree", "rime", "bramble", "cinder_bed", 
 	"murk", "caltrops", "rot_mire", "mirage", "glass_field"]
 const CASTER_ROLES: Array[String] = ["support", "controller", "disruptor"]
 
-## The handler's defaults; a seat's controller profile overrides them from
-## its battle params (tuning_from).
-## The AI heals an ally below this share of its HP.
-const AI_HEAL_BELOW_PCT := 60
-## The AI buffs itself or its side when a foe is this close (m).
-const AI_BUFF_WITHIN_M := 18.0
-## The AI switches a creature out below this share of its HP...
-const AI_SWITCH_BELOW_PCT := 35
-## ... for a bench creature with at least this share.
-const AI_SWITCH_INTO_PCT := 60
-## A creature's own call (sw-l1su.71): an ability tagged low_hp waits until
-## it is under this share of its HP; a field or a buff centred on itself goes
-## up when a foe is this close (m).
-const LOW_HP_PCT := 40
-const FIELD_WITHIN_M := 45.0
-## The handler params a profile may set, with their defaults (tuning_from).
-const DEFAULTS: Dictionary = {"heal_below_pct": AI_HEAL_BELOW_PCT, "buff_within_m": AI_BUFF_WITHIN_M,
-	"switch_below_pct": AI_SWITCH_BELOW_PCT, "switch_into_pct": AI_SWITCH_INTO_PCT, "low_hp_pct": LOW_HP_PCT,
-	"field_within_m": FIELD_WITHIN_M, "repeat_max": 2}
+## The handler params a profile may set, with their fallback defaults
+## (today's values). The package's handler_ai template carries the same keys
+## as data, and defaults() reads them from there (sw-4upn.8).
+## heal_below_pct: the AI heals an ally below this share of its HP.
+## buff_within_m: the AI buffs itself or its side when a foe is this close (m).
+## switch_below_pct / switch_into_pct: the AI switches a creature out below
+## the first share of its HP, for a bench creature with at least the second.
+## low_hp_pct / field_within_m: a creature's own call (sw-l1su.71): an ability
+## tagged low_hp waits until under low_hp_pct; a field or a buff centred on
+## itself goes up when a foe is this close (m).
+## repeat_max: how many times a team may repeat a creature.
+const DEFAULTS: Dictionary = {"heal_below_pct": 60, "buff_within_m": 18.0,
+	"switch_below_pct": 35, "switch_into_pct": 60, "low_hp_pct": 40,
+	"field_within_m": 45.0, "repeat_max": 2}
 
 ## The controller_profile template this process was made from.
 var profile_id: String = ""
@@ -65,10 +60,22 @@ func _init(params_in: Dictionary = {}, id: String = "") -> void:
 	params = tuning_from(params_in)
 
 
-## Battle `params_in` over the handler defaults (DEFAULTS), each
-## taking its default's type; keys not in DEFAULTS are ignored.
-static func tuning_from(params_in: Dictionary) -> Dictionary:
+## The handler params the package plays by when a profile sets none: DEFAULTS,
+## each key the package's handler_ai template gives (its value, typed as the
+## default is) over.
+static func defaults() -> Dictionary:
 	var out := DEFAULTS.duplicate()
+	var src := ArenaAI.handler_values(BattleCatalog.arena().loader.templates)
+	for k: String in DEFAULTS:
+		if src.has(k):
+			out[k] = float(src[k]) if DEFAULTS[k] is float else int(src[k])
+	return out
+
+
+## Battle `params_in` over defaults(), each taking its default's type; keys
+## not in DEFAULTS are ignored.
+static func tuning_from(params_in: Dictionary) -> Dictionary:
+	var out := defaults()
 	for k: String in params_in:
 		if out.has(k):
 			out[k] = float(params_in[k]) if out[k] is float else int(params_in[k])

@@ -165,7 +165,7 @@ func test_a_timid_creature_balks_and_insisting_adds_nerve() -> void:
 	assert_true(Array(m.notes).any(func(n: String) -> bool: return "balks" in n), "the turn notes say so")
 	var again := m.reading("p1_0", order)
 	assert_eq(int(again["insist"]), 1, "the handler repeats the order")
-	assert_eq(int(again["nerve"]) - int(rd["nerve"]) >= ArenaJudgement.INSIST_NERVE - 10, true, "insisting adds nerve")
+	assert_eq(int(again["nerve"]) - int(rd["nerve"]) >= ArenaJudgement.DEFAULTS["insist_nerve"] - 10, true, "insisting adds nerve")
 
 
 func test_a_berserker_presses_on_and_ignores_a_hold() -> void:
@@ -222,3 +222,13 @@ func test_a_surging_legend_evolves_the_creature_once() -> void:
 	assert_true(Array(m.notes).any(func(n: String) -> bool: return "evolves" in n), ", ".join(m.notes))
 	_set_pool(m, "p1_0", BattleSquads.LEGEND, 95)
 	assert_eq(m.reading("p1_0", {"type": ArenaMatch.AUTO})["evolution"], "", "one evolution a battle")
+
+
+## The judgement knobs are data (sw-4upn.8): the package's judgement template
+## carries each one at today's value, so War Data shows it and an edit moves it.
+func test_judgement_knobs_are_package_data() -> void:
+	var jt := ArenaCreatures.judgement(BattleCatalog.arena().loader.templates)
+	for k: String in ArenaJudgement.DEFAULTS:
+		assert_true(jt.has(k), "%s is in the judgement template" % k)
+		assert_eq(float(jt.get(k, -1)), float(ArenaJudgement.DEFAULTS[k]), "%s is today's value" % k)
+	assert_eq(ArenaJudgement.int_knob("wilful_training"), 2, "int_knob reads the package's value")

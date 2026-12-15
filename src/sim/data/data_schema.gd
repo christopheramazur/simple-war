@@ -1391,6 +1391,31 @@ const KINDS: Dictionary = {
 		## The lowest training grade that reads shots and may sidestep them
 		## (sw-l1su.81; the order's dodge flag). Absent: never.
 		"dodge_min_training": {"type": "int", "min": 1, "max": 6, "stat": false},
+		## The judgement's rules (ArenaJudgement.DEFAULTS holds today's values,
+		## used where a package leaves one out). Metres and seconds are fixed.
+		## How long a turn is, for the distance a creature can walk in it (s).
+		"turn_s": {"type": "fixed", "min": 0, "stat": false},
+		## How far a foe can close in a turn, for danger and threat (m).
+		"closing_m": {"type": "fixed", "min": 0, "stat": false},
+		## Stamina share below which a creature will not run (percent).
+		"run_floor_pct": {"type": "int", "min": 0, "max": 100, "stat": false},
+		## Allies this close to where an order sends it cover it (m).
+		"cover_m": {"type": "fixed", "min": 0, "stat": false},
+		## The morale share that counts as neutral for nerve (percent).
+		"morale_neutral_pct": {"type": "int", "min": 0, "max": 100, "stat": false},
+		## Wilful: at or below this training, and boldness at or above this
+		## (or a press balk), it goes for a foe within reach plus wilful_reach_m.
+		"wilful_training": {"type": "int", "min": 1, "max": 6, "stat": false},
+		"wilful_boldness": {"type": "int", "min": 0, "max": 100, "stat": false},
+		"wilful_reach_m": {"type": "fixed", "min": 0, "stat": false},
+		## Above and beyond: at or above this training and this morale share.
+		"beyond_training": {"type": "int", "min": 1, "max": 6, "stat": false},
+		"beyond_morale_pct": {"type": "int", "min": 0, "max": 100, "stat": false},
+		## Nerve added each time the handler repeats an order the creature balked at.
+		"insist_nerve": {"type": "int", "min": 0, "stat": false},
+		## A withdrawing creature whose fall back would gain less than this (m)
+		## is cornered and fights instead.
+		"cornered_m": {"type": "fixed", "min": 0, "stat": false},
 	},
 	## The arena AI handler's doctrine (sw-l1su.104, .78, .79, .35; read by
 	## ArenaAI in src/api/arena): how an AI handler picks loadouts and leads
@@ -1409,6 +1434,15 @@ const KINDS: Dictionary = {
 		"temperament": {"type": "dict"},
 		"fields": {"type": "dict"},
 		"formats": {"type": "dict"},
+		## The battle params a controller profile may set (ArenaHandler.defaults):
+		## a profile's own params win; these are what it plays by otherwise.
+		"heal_below_pct": {"type": "int", "min": 0, "max": 100, "stat": false},
+		"buff_within_m": {"type": "fixed", "min": 0, "stat": false},
+		"switch_below_pct": {"type": "int", "min": 0, "max": 100, "stat": false},
+		"switch_into_pct": {"type": "int", "min": 0, "max": 100, "stat": false},
+		"low_hp_pct": {"type": "int", "min": 0, "max": 100, "stat": false},
+		"field_within_m": {"type": "fixed", "min": 0, "stat": false},
+		"repeat_max": {"type": "int", "min": 1, "stat": false},
 	},
 	## A creature move (02 §2.2 shape, without bundles): its element, class,
 	## power, accuracy and reach. Compiled by _check_move. Moves are not
