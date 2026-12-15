@@ -776,6 +776,102 @@ def list_pieces(config: dict | None = None, override: str | None = None) -> list
     return out
 
 
+def _is_pcm16_wav(src: Path) -> bool:
+    import wave as wavmod
+    try:
+        with wavmod.open(str(src), "rb") as w:
+            return w.getsampwidth() == 2
+    except (wavmod.Error, OSError):
+        return False
+
+
+def slice_wav(src: Path, chunk_s: float = 10.0, out_dir: Path | None = None) -> list[tuple[float, Path]]:
+    """Slice a PCM16 WAV into <=chunk_s pieces: [(offset_seconds, path), ...].
+
+    Nota 0.62.3 crashes coreclr (deterministic AV, reproduced) when one transcription
+    reads a long clip (144 s crashed even arrangement-trimmed; 10 s stereo is fine).
+    Chunking at the file level is the workaround; notes crossing a boundary may be
+    cut/duplicated — acceptable for v1, the result is meant to be edited.
+    """
+    import tempfile
+    import wave as wavmod
+    if not _is_pcm16_wav(src):
+        raise MusicError(f"{src} is not a PCM16 WAV; decode it first (decode_to_wav)")
+    out_dir = out_dir or (Path(tempfile.gettempdir()) / "hx-music" / "chunks" / src.stem)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    params = None
+    chunks: list[tuple[float, Path]] = []
+    with wavmod.open(str(src), "rb") as r:
+        params = r.getparams()
+        frame_bytes = r.getnchannels() * r.getsampwidth()
+        per_chunk = int(chunk_s * r.getframerate())
+        offset_frames = 0
+        i = 0
+        while True:
+            frames = r.readframes(per_chunk)
+            if not frames:
+                break
+            dst = out_dir / f"{src.stem}-{i:03d}.wav"
+            with wavmod.open(str(dst), "wb") as w:
+                w.setparams(params)
+                w.writeframes(frames)
+            chunks.append((offset_frames / r.getframerate(), dst))
+            offset_frames += len(frames) // frame_bytes
+            i += 1
+    if not chunks:
+        raise MusicError(f"{src} has no audio frames")
+    return chunks
+
+
+def decode_to_wav(src: Path, dst: Path) -> Path:
+    """Decode an audio file to a 16-bit PCM WAV at its native rate (miniaudio).
+
+    Needed because Nota 0.62.3 deterministically crashes (access violation in coreclr,
+    reproduced 3x 2026-12-15, sw-uaob) when convert_audio_to_midi reads an MP3 clip;
+    the same audio decoded to WAV converts fine. WAV inputs pass through untouched.
+    """
+    if src.suffix.lower() in (".wav", ".wave") and _is_pcm16_wav(src):
+        return src
+    try:
+        import miniaudio
+    except ImportError as e:
+        raise MusicError("miniaudio is not installed (uv sync --project harness); cannot decode "
+                         f"{src.suffix!r} to WAV") from e
+    import wave as wavmod
+    try:
+        decoded = miniaudio.decode_file(str(src))
+        frames = miniaudio.convert_frames(decoded.sample_format, decoded.nchannels, decoded.sample_rate,
+                                          bytes(decoded.samples.tobytes()),
+                                          miniaudio.SampleFormat.SIGNED16,
+                                          decoded.nchannels, decoded.sample_rate)
+    except Exception as e:
+        raise MusicError(f"could not decode {src} to WAV: {type(e).__name__}: {e}") from e
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with wavmod.open(str(dst), "wb") as w:
+        w.setnchannels(decoded.nchannels)
+        w.setsampwidth(2)
+        w.setframerate(decoded.sample_rate)
+        w.writeframes(frames)
+    return dst
+
+
+def audio_duration_s(path: Path) -> float | None:
+    """Duration via the WAV header or miniaudio; None when it cannot be read cheaply."""
+    if path.suffix.lower() in (".wav", ".wave"):
+        import wave as wavmod
+        try:
+            with wavmod.open(str(path), "rb") as w:
+                return w.getnframes() / float(w.getframerate() or 1)
+        except (wavmod.Error, OSError):
+            return None
+    try:
+        import miniaudio
+        info = miniaudio.get_file_info(str(path))
+        return info.duration if info.duration and info.duration > 0 else None
+    except Exception:
+        return None
+
+
 def piece_from_transcription(title: str, track_name: str, notes: list[dict], cc_lanes: list[dict],
                              tempo_bpm: float, s: Settings) -> dict:
     """A piece from transcribed notes (already absolute beats): one track, settings resolved by caller."""
