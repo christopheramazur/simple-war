@@ -69,11 +69,6 @@ const AI_SWITCH_INTO_PCT := 60
 ## up when a foe is this close (m).
 const LOW_HP_PCT := 40
 const FIELD_WITHIN_M := 45.0
-## Features a breaker's sweep clears (traps), and the roles the "casters"
-## preference picks out.
-const TRAP_FEATURES: Array[String] = ["scree", "rime", "bramble", "cinder_bed", "static_ground", "dust_drift",
-	"murk", "caltrops", "rot_mire", "mirage", "glass_field"]
-const CASTER_ROLES: Array[String] = ["support", "controller", "disruptor"]
 ## The arena package's default AI handler (a controller_profile template
 ## whose battle process is "arena_handler").
 const DEFAULT_PROFILE := "arena_handler"
@@ -128,10 +123,11 @@ var error: String = ""
 ## Lines about the last turn: refused orders and switches, the AI's switch.
 var notes: PackedStringArray = PackedStringArray()
 ## Each creature's judgement of its order in the last turn played
-## (ArenaJudgement.judge readings, by squad key; sw-l1su.60).
+## (ArenaJudgement readings by squad key, sw-l1su.60, from each side's
+## ArenaHandler; kept by _apply).
 var readings: Dictionary = {}
 ## How many turns running each creature balked at the order its handler
-## keeps giving (insistence adds nerve), and that order (ArenaJudgement).
+## keeps giving (insistence adds nerve), and that order (ArenaHandler.remember).
 var insistence: Dictionary = {}
 var last_order: Dictionary = {}
 ## The human side plays itself (sw-l1su.72): its creatures fight freely and
@@ -145,6 +141,8 @@ var autoplay: bool = false
 ## human side's applies when it fights freely or plays itself.
 var profiles: Dictionary = {HUMAN: DEFAULT_PROFILE, AI: DEFAULT_PROFILE}
 var _tuning: Dictionary = {}
+## Each side's battle process (ArenaHandler, sw-4upn.4), made from its profile.
+var _handlers: Dictionary = {}
 ## Whether the battle plays through a BattleSession (SessionRun, sw-l1su.95.4:
 ## the Game API any battle uses; the default) rather than straight on a
 ## WorkshopRun. Both give the same battle.
@@ -265,8 +263,14 @@ func tuning(player: int) -> Dictionary:
 	return _tuning[player][1]
 
 
-func _tune(key: String, param: String) -> Variant:
-	return tuning(HUMAN if key.begins_with("p%d_" % HUMAN) else AI)[param]
+## Side `player`'s battle process (ArenaHandler), made from its profile:
+## its creatures' judgement and own ability calls, and when it plays itself
+## its handler's commands.
+func handler(player: int) -> ArenaHandler:
+	var id := String(profiles.get(player, DEFAULT_PROFILE))
+	if not _handlers.has(player) or (_handlers[player] as ArenaHandler).profile_id != id:
+		_handlers[player] = ArenaHandler.for_profile(id)
+	return _handlers[player]
 
 
 ## The AI's lineup: `size` creatures drawn from `pool` by `seed_value`
@@ -832,38 +836,13 @@ func _pos_in(st: BattleState, key: String) -> Vector2:
 ## then the AI's. Judging writes the readings, insistence and notes.
 func _entries(orders: Dictionary, switch: Dictionary, fills: Dictionary) -> Array:
 	var entries := []
-	# Each creature's judgement reads its own last reading (its target), so
-	# readings are replaced in place and the stale ones dropped after.
-	var judged := {}
 	if autoplay:
 		entries.append_array(_handler_commands(HUMAN))
 		entries.append_array(_handler_commands(AI))
 		return entries
-	var seat := view(HUMAN)
-	for c: Dictionary in lineup(HUMAN):
-		if c["on_field"]:
-			var want: Dictionary = orders.get(c["key"], {"type": AUTO})
-			# The creature judges its order (ArenaJudgement): obedience, its
-			# archetype's intent and how its SIMPL pools fuzz it.
-			var rd := ArenaJudgement.judge(seat, c["key"], want)
-			readings[c["key"]] = rd
-			judged[c["key"]] = true
-			_remember(c["key"], want, rd)
-			if not String(rd["say"]).is_empty():
-				notes.append(String(rd["say"]))
-			var o: Dictionary = rd["entry"]
-			if o.is_empty():
-				continue
-			# The reading keeps the order alone; the ability rides on a copy.
-			o = o.duplicate(true)
-			# An ability chosen for it (or held back with "none"); a creature
-			# fighting freely makes its own call (sw-l1su.70).
-			if want.has("ability") and want["ability"] is Dictionary:
-				if not (want["ability"] as Dictionary).get("none", false):
-					_with_ability(HUMAN, o, want["ability"])
-			elif String(want.get("type", AUTO)) == AUTO:
-				_free_ability(HUMAN, o)
-			entries.append(o)
+	# Each creature judges its order and makes its own ability calls (the
+	# side's battle process, ArenaHandler).
+	entries.append_array(_apply(HUMAN, handler(HUMAN).orders(view(HUMAN), orders)))
 	var sent := {}
 	for slot: int in forced_slots(HUMAN):
 		var into := String(fills.get(slot, ""))
@@ -876,9 +855,6 @@ func _entries(orders: Dictionary, switch: Dictionary, fills: Dictionary) -> Arra
 		entries.append(_landing({"handler": HUMAN, "type": "switch", "slot": int(switch["slot"]), "in": String(switch["in"])},
 			switch.get("at")))
 	entries.append_array(_handler_commands(AI))
-	for k: String in readings.keys():
-		if not judged.has(k) and not k.begins_with("p%d_" % AI):
-			readings.erase(k)
 	return entries
 
 
@@ -921,7 +897,8 @@ func _order(player: int, key: String, o: Dictionary) -> Dictionary:
 	var target := String(o.get("target", ""))
 	if kind == AUTO or not creature(target).get("on_field", false):
 		# Its own call: its preferred foe (sw-l1su.71), else the nearest.
-		target = preferred_foe(key) if not prefers(key).is_empty() else _nearest_foe(player, key)
+		var seat := view(player)
+		target = ArenaHandler.preferred_foe(seat, key) if not ArenaHandler.prefers(seat, key).is_empty() else _nearest_foe(player, key)
 	if target.is_empty():
 		return _checked(player, {"squad": key, "type": HOLD})
 	# Engage (BattleIntents): an attack, or an attack-move on a foe not seen yet.
@@ -976,16 +953,28 @@ func view(player: int) -> BattleView:
 	return BattleView.of(self, player)
 
 
-## Keeps a creature's insistence after its judgement `rd` of order `want`: a
-## creature that balked counts up while its handler repeats the order; any
-## other outcome, or a new order, starts again from 0.
-func _remember(key: String, want: Dictionary, rd: Dictionary) -> void:
-	var k := ArenaJudgement.order_key(want)
-	if String(rd.get("obey", "")) == "balks":
-		insistence[key] = (int(insistence.get(key, 0)) + 1) if String(last_order.get(key, "")) == k else 1
-	else:
-		insistence.erase(key)
-	last_order[key] = k
+## Keeps what side `player`'s battle process decided (ArenaHandler.orders or
+## commands, `res`): each judged creature's reading and memory (insistence
+## counts up while its handler repeats an order it balked at; anything else
+## starts again), and the turn's notes; the readings of its creatures not
+## judged this turn are dropped. Returns its script entries.
+func _apply(player: int, res: Dictionary) -> Array:
+	var judged: Dictionary = res["readings"]
+	for k: String in readings.keys():
+		if k.begins_with("p%d_" % player) and not judged.has(k):
+			readings.erase(k)
+	for k: String in judged:
+		readings[k] = judged[k]
+	for k: String in res["memory"]:
+		var mem: Dictionary = res["memory"][k]
+		if int(mem["insistence"]) > 0:
+			insistence[k] = int(mem["insistence"])
+		else:
+			insistence.erase(k)
+		last_order[k] = String(mem["last_order"])
+	for line: String in res["notes"]:
+		notes.append(line)
+	return res["entries"]
 
 
 ## The squad key of squad ID `sid` ("" none).
@@ -1269,7 +1258,7 @@ func reading(key: String, want: Dictionary) -> Dictionary:
 		return {}
 	var kept := notes.duplicate()
 	var p := HUMAN if key.begins_with("p1_") else AI
-	var rd := ArenaJudgement.judge(view(p), key, want)
+	var rd := handler(p).judge(view(p), key, want)
 	notes = kept
 	# Whether the ability it is told to use can go where it is aimed
 	# (sw-l1su.100): use_check, for the intent line.
@@ -1285,43 +1274,35 @@ func sq_ready(row: int) -> bool:
 	return row >= sq.act_tick.size() or sq.act_tick[row] < 0 or sq.act_tick[row] <= run.state.tick
 
 
-## Adds the creature's ability use to its order entry `o` when it can go:
-## `use` is {"target": key}, with "id" naming one of its abilities (none: its
-## first, the older single-ability form) and, for a point ability, "x", "y"
-## (m) to aim at a spot rather than a creature; true when added. A use that
-## cannot go (not ready, its pools cannot pay, out of range, no target) is
-## dropped, with a note unless `quiet`.
-func _with_ability(player: int, o: Dictionary, use: Dictionary, quiet: bool = false) -> bool:
+## Creature entry `o` (of `player`'s) with ability use `use` added, as the
+## battle would take it: `use` is {"target": key}, with "id" naming one of
+## its abilities (none: its first, the older single-ability form) and, for a
+## point ability, "x", "y" (m) to aim at a spot rather than a creature.
+## {"info": the ability (abilities()), "why": why it cannot go ("" when it
+## goes: not ready, no target in range, or the battle's refusal),
+## "abilities": the entry's uses with it}. Changes nothing (ArenaHandler
+## adds it).
+func _ability_use(player: int, o: Dictionary, use: Dictionary) -> Dictionary:
 	var key := String(o["squad"])
 	var info := ability(key, String(use.get("id", "")))
-	var who := _name(key)
-	var say := func(why: String) -> void:
-		if player == HUMAN and not quiet:
-			notes.append("%s: %s not used (%s)" % [who, String(info.get("name", use.get("id", "ability"))), why])
+	var out := {"info": info, "why": "", "abilities": []}
 	if info.is_empty():
-		say.call("it has none")
-		return false
+		out["why"] = "it has none"
+		return out
 	if not info["ready"]:
-		say.call(String(info["why"]))
-		return false
+		out["why"] = String(info["why"])
+		return out
 	var entry := _ability_entry(player, key, info, String(use.get("target", "")), use)
 	if entry.is_empty():
-		say.call("no target in range")
-		return false
+		out["why"] = "no target in range"
+		return out
 	var with := o.duplicate(true)
 	var list: Array = (with.get("abilities", []) as Array).duplicate(true)
 	list.append(entry)
 	with["abilities"] = list
-	var err := _refusal(player, with)
-	if not err.is_empty():
-		say.call(err)
-		return false
-	o["abilities"] = list
-	var on := String(use.get("target", ""))
-	var line := "%s %s uses %s%s." % ["Your" if player == HUMAN else "The opponent's", who, info["name"],
-		"" if on.is_empty() or on == key or info["aim"] == "self" else " on %s" % _name(on)]
-	notes.append(line)
-	return true
+	out["why"] = _refusal(player, with)
+	out["abilities"] = list
+	return out
 
 
 ## The ability entry for an order: {"id"} for self, {"id", "target": key} for
@@ -1417,300 +1398,37 @@ func high_ground(key: String) -> Vector2:
 	return Vector2(-1, -1) if top.is_empty() else Vector2(top[0], top[1]) / float(Fixed.ONE)
 
 
-## The ability uses of `player`'s handler for its order entries `out`
-## (sw-l1su.55): each of its creatures makes its own call (_free_ability).
-func _auto_abilities(player: int, out: Array) -> void:
-	for o: Dictionary in out:
-		if not o.has("handler"):
-			_free_ability(player, o)
-
-
-## A creature fighting freely uses one of its active abilities when it sees
-## a use and its pools allow (spends_freely; sw-l1su.70). Its abilities are
-## tried in its template's order, its priority (sw-l1su.71), and the first
-## with a use goes (_free_use). One tagged low_hp waits until it is under
-## LOW_HP_PCT of its HP; a field it already holds is not cast again.
-func _free_ability(player: int, o: Dictionary) -> void:
-	var key := String(o["squad"])
-	for info: Dictionary in abilities(key):
-		if not info["ready"] or not spends_freely(key, info):
-			continue
-		if (info["tags"] as PackedStringArray).has("low_hp") and _hp_pct(key) >= int(_tune(key, "low_hp_pct")):
-			continue
-		if info["field"] and info["held"]:
-			continue
-		var use := _free_use(player, key, info)
-		if use.is_empty():
-			continue
-		use["id"] = info["id"]
-		if _with_ability(player, o, use, true):
-			return
-
-
-## What a creature's own call does with ability `info` now ({} no use, else a
-## _with_ability use): heal the most hurt ally under AI_HEAL_BELOW_PCT; buff
-## when a foe is near (a field or a buff centred on itself when one is within
-## FIELD_WITHIN_M; a taunt or howl centred on itself when one is within its
-## radius); a trap on the foes' landing ground when they have a creature on
-## the bench and it is in reach; a breaker on the foe holding a field (then a
-## buff) in reach, or a trap near it; else strike, burst or place terrain on
-## its preferred foe in reach (rank_foes), or with no preferences the foe it
-## would hurt most (the element chart).
-func _free_use(player: int, key: String, info: Dictionary) -> Dictionary:
-	var tags: PackedStringArray = info["tags"]
-	var seat := view(player)
-	# A follow-up strike from a state it is in (Burrow Strike from underground,
-	# sw-l1su.119) is cast on approach at the nearest foe: it goes off when the
-	# creature, closing in (ArenaAI.closing_reach), comes in reach.
-	if ArenaAI.closing_reach(seat, key) > 0.0 and not String((loader().templates.values_of(String(info["id"])).get("activation", {}) as Dictionary).get("requires_tag", "")).is_empty():
-		var prey := _nearest_foe(player, key)
-		return {} if prey.is_empty() else {"target": prey, "approach": true}
-	var targeting := String((loader().templates.values_of(String(info["id"])).get("activation", {}) as Dictionary).get("targeting", "self"))
-	var reach := float(info["range"]) + float(info["radius"])
-	match String(info["aim"]):
-		"ally":
-			var target := _most_hurt_ally(player, key)
-			if target.is_empty() and _nearest_foe_m(player, key) <= float(_tune(key, "buff_within_m")):
-				target = key
-			if target.is_empty() or _is_heal(String(info["id"])) and target == key and _hp_pct(key) >= int(_tune(key, "heal_below_pct")):
-				return {}
-			return {"target": target}
-		"self":
-			var near := _nearest_foe_m(player, key)
-			if targeting == "point":
-				var affects := String((loader().templates.values_of(String(info["id"])).get("activation", {}) as Dictionary).get("affects", "all"))
-				if near > (float(info["radius"]) if affects == "enemies" else float(_tune(key, "field_within_m"))):
-					return {}
-			elif info["field"]:
-				if near > float(_tune(key, "field_within_m")):
-					return {}
-				if not ArenaAI.field_worth(seat, key, String(info["id"])):
-					return {}
-			elif not tags.has("low_hp") and near > maxf(float(_tune(key, "buff_within_m")), _reach_m(key) + 4.0):
-				return {}
-			return {"target": key}
-	if tags.has("aim_landing"):
-		var p := landing_point(player, key)
-		if p.x < 0.0 or _first_bench(AI if player == HUMAN else HUMAN).is_empty() or _pos(key).distance_to(p) > float(info["range"]):
-			return {}
-		return {"x": roundi(p.x), "y": roundi(p.y)}
-	if tags.has("breaker"):
-		var holder := _field_holder(player, key, reach)
-		if not holder.is_empty():
-			return {"target": holder}
-		if targeting == "point":
-			var trap := _trap_near(key, float(info["range"]))
-			return {} if trap.x < 0.0 else {"x": roundi(trap.x), "y": roundi(trap.y)}
-	# Terrain and walls only once the fight is close (ArenaAI.ground_now,
-	# sw-l1su.79): two creatures walling a standoff never meet.
-	if String(info["aim"]) == "ground" and not ArenaAI.ground_now(seat, key):
-		return {}
-	var target := ArenaAI.landing_target(seat, key)
-	if not target.is_empty() and _pos(key).distance_to(_pos(target)) <= reach:
-		return {"target": target}
-	target = ""
-	if not prefers(key).is_empty():
-		var ranked := rank_foes(player, key, _ability_element(String(info["id"])), reach)
-		target = ranked[0] if not ranked.is_empty() else ""
-	else:
-		target = _best_foe(player, key, String(info["id"]))
-		if not target.is_empty() and _pos(key).distance_to(_pos(target)) > reach:
-			target = ""
-	if target.is_empty():
-		return {}
-	# A burst is centred to catch more than one foe, by the creature's own
-	# judgement of its size (ArenaAI.burst_point, sw-l1su.117).
-	if targeting == "point" and String(info["aim"]) == "foe" and float(info["radius"]) > 0.0:
-		var p := ArenaAI.burst_point(seat, key, target, float(info["radius"]), float(info["range"]))
-		if p != _pos(target):
-			return {"target": target, "x": roundi(p.x), "y": roundi(p.y)}
-	return {"target": target}
-
-
 ## The creature's weapon reach (m).
 func _reach_m(key: String) -> float:
 	var row := run.state.squads.row_of(run.sids[key])
 	return float(run.state.squads.reach[row]) / Fixed.ONE if row >= 0 else 0.0
 
 
-## The element of ability `id`'s strikes ("" none).
-func _ability_element(id: String) -> String:
-	var t := loader().templates
-	var el := ""
-	for e: Dictionary in t.values_of(String(t.values_of(id)["bundle"])).get("effects", []):
-		el = String(e.get("element", el))
-	return el
-
-
-## The foe on the field within `within` m of `key` holding a field (else a
-## buff), nearest first, then by key; "" none.
-func _field_holder(player: int, key: String, within: float) -> String:
-	var best := ""
-	var best_score := 0
-	var best_d := INF
-	for c: Dictionary in lineup(AI if player == HUMAN else HUMAN):
-		if not c["on_field"]:
-			continue
-		var d := _pos(key).distance_to(_pos(c["key"]))
-		if d > within:
-			continue
-		var score := _holds(String(c["key"]), "field") * 2 + _holds(String(c["key"]), "buff")
-		if score > best_score or (score == best_score and score > 0 and d < best_d):
-			best = c["key"]
-			best_score = score
-			best_d = d
-	return best
-
-
-## 1 when creature `key` holds an effect whose bundle carries `tag`, else 0.
-func _holds(key: String, tag: String) -> int:
-	var st := run.state
-	var sid: int = run.sids[key]
-	for f in st.effects.count():
-		if st.effects.holder_squad[f] == sid and (st.rules.fx.bundles[st.effects.bundle[f]]["tags"] as PackedStringArray).has(tag):
-			return 1
-	return 0
-
-
-## The centre (m) of the trap cell (TRAP_FEATURES) nearest `key` within
-## `within` m, lowest cell on a tie; (-1, -1) none.
-func _trap_near(key: String, within: float) -> Vector2:
-	var r := run.rules
-	var me := _pos(key)
-	var best := Vector2(-1, -1)
-	var best_d := INF
-	var cells := run.state.terrain_overlay.keys()
-	cells.sort()
-	for cell: int in cells:
-		var f: int = (run.state.terrain_overlay[cell] as Array)[1]
-		if not String(r.feature_ids[f]) in TRAP_FEATURES:
-			continue
-		var p := Vector2(cell % r.width + 0.5, cell / r.width + 0.5)
-		var d := me.distance_to(p)
-		if d <= within and d < best_d:
-			best = p
-			best_d = d
-	return best
-
-
 # --- targeting preferences (sw-l1su.71) --------------------------------------------
 
-## Creature `key`'s targeting preferences, most important first ([] none).
+## Creature `key`'s targeting preferences, most important first ([] none;
+## ArenaHandler.prefers).
 func prefers(key: String) -> Array:
-	var t := loader().templates
-	return t.values_of(String(creature(key)["creature"])).get("prefers", [])
+	return ArenaHandler.prefers(view(_side_of(key)), key)
 
 
 ## The foes on the field (within `within` m of `key`; -1 any distance) ranked
-## by `key`'s preferences, best first (DataSchema.PREFERENCES); ties go to the
-## next preference, then to the squad key, so the order is deterministic.
-## `element` is the element it hits with (an ability's; "" its own).
+## by `key`'s preferences, best first (ArenaHandler.rank_foes on `player`'s
+## view). `element` is the element it hits with (an ability's; "" its own).
 func rank_foes(player: int, key: String, element: String = "", within: float = -1.0) -> PackedStringArray:
-	var t := loader().templates
-	var mine := t.values_of(String(creature(key)["creature"]))
-	var my_el := String(mine.get("element", ""))
-	var hit_el := element if not element.is_empty() else my_el
-	var chart := run.rules.arena_chart
-	var me := _pos(key)
-	var rows := []
-	for c: Dictionary in lineup(AI if player == HUMAN else HUMAN):
-		if not c["on_field"]:
-			continue
-		var d := me.distance_to(_pos(c["key"]))
-		if within >= 0.0 and d > within:
-			continue
-		var fv := t.values_of(String(c["creature"]))
-		var foe_el := String(fv.get("element", ""))
-		var s := []
-		for p: String in mine.get("prefers", []):
-			match p:
-				"wounded":
-					s.append(-1000 * int(c["hp"]) / maxi(int(c["hp_max"]), 1))
-				"element_edge":
-					s.append(ArenaFormula.type_multiplier(chart, hit_el, foe_el))
-				"nearest":
-					s.append(-roundi(d * 10.0))
-				"threat":
-					s.append(int(fv.get("attack", ArenaStrike.BASE_STAT)) * ArenaFormula.type_multiplier(chart, foe_el, my_el) / 1000)
-				"casters":
-					s.append(_holds(String(c["key"]), "field") * 2 + (1 if String(fv.get("role", "")) in CASTER_ROLES else 0))
-				_:
-					s.append(0)
-		rows.append([s, String(c["key"])])
-	rows.sort_custom(func(a: Array, b: Array) -> bool:
-		for i in (a[0] as Array).size():
-			if a[0][i] != b[0][i]:
-				return a[0][i] > b[0][i]
-		return a[1] < b[1])
-	var out := PackedStringArray()
-	for row: Array in rows:
-		out.append(row[1])
-	return out
+	return ArenaHandler.rank_foes(view(player), key, element, within)
 
 
-## The foe creature `key` would pick by its preferences (rank_foes), aiming
-## ability `ability_id` (its element) or fighting ("" ), within `within` m
-## (-1 any); "" none, or no preferences.
+## The foe creature `key` would pick by its preferences, aiming ability
+## `ability_id` or fighting (""), within `within` m (-1 any); "" none, or no
+## preferences (ArenaHandler.preferred_foe).
 func preferred_foe(key: String, ability_id: String = "", within: float = -1.0) -> String:
-	if prefers(key).is_empty():
-		return ""
-	var p := HUMAN if key.begins_with("p1_") else AI
-	var ranked := rank_foes(p, key, _ability_element(ability_id) if not ability_id.is_empty() else "", within)
-	return ranked[0] if not ranked.is_empty() else ""
+	return ArenaHandler.preferred_foe(view(_side_of(key)), key, ability_id, within)
 
 
-func _is_heal(id: String) -> bool:
-	var t := loader().templates
-	for e: Dictionary in t.values_of(String(t.values_of(id)["bundle"])).get("effects", []):
-		if String(e.get("op", "")) == "heal":
-			return true
-	return false
-
-
-func _hp_pct(key: String) -> int:
-	var c := creature(key)
-	return 100 * int(c["hp"]) / maxi(int(c["hp_max"]), 1)
-
-
-## `player`'s creature on the field with the lowest HP share under
-## AI_HEAL_BELOW_PCT (a heal goes there), or "".
-func _most_hurt_ally(player: int, key: String) -> String:
-	var best := ""
-	var low := int(tuning(player)["heal_below_pct"])
-	for c: Dictionary in lineup(player):
-		if c["on_field"] and _hp_pct(c["key"]) < low:
-			low = _hp_pct(c["key"])
-			best = c["key"]
-	return best
-
-
-func _nearest_foe_m(player: int, key: String) -> float:
-	var foe := _nearest_foe(player, key)
-	return _pos(key).distance_to(_pos(foe)) if not foe.is_empty() else INF
-
-
-## The foe on the field the ability's element hurts most (the chart), nearer
-## first on a tie, or "".
-func _best_foe(player: int, key: String, ability_id: String) -> String:
-	var t := loader().templates
-	var el := ""
-	for e: Dictionary in t.values_of(String(t.values_of(ability_id)["bundle"])).get("effects", []):
-		el = String(e.get("element", el))
-	var me := _pos(key)
-	var best := ""
-	var best_score := -INF
-	for c: Dictionary in lineup(AI if player == HUMAN else HUMAN):
-		if not c["on_field"]:
-			continue
-		var mult := 1000
-		if not el.is_empty():
-			var foe_el := String(t.values_of(c["creature"]).get("element", ""))
-			mult = int((run.rules.arena_chart.get(el, {}) as Dictionary).get(foe_el, 1000))
-		var score := float(mult) - me.distance_to(_pos(c["key"]))
-		if score > best_score:
-			best_score = score
-			best = c["key"]
-	return best
+## The side creature `key` is on.
+func _side_of(key: String) -> int:
+	return HUMAN if key.begins_with("p%d_" % HUMAN) else AI
 
 
 ## The squad's position in metres.
@@ -1735,50 +1453,11 @@ func _nearest_foe(player: int, key: String) -> String:
 
 
 ## The AI handler's commands for `player` next turn (the AI's side, or the
-## human's under autoplay): each creature on the field fights freely (its
-## judged AUTO order and its own ability call); forced slots take the
-## healthiest bench creature; and it makes at most one voluntary switch by
-## its doctrine (ArenaAI.plan_switch: badly hurt, or losing its matchup).
+## human's under autoplay): its battle process's (ArenaHandler.commands:
+## each creature fights freely, judged, with its own ability call; forced
+## fills; at most one switch by its doctrine).
 func _handler_commands(player: int) -> Array:
-	var out := []
-	var whose := "The opponent's " if player == AI else "Your "
-	var seat := view(player)
-	for c: Dictionary in lineup(player):
-		if not c["on_field"]:
-			readings.erase(c["key"])
-		else:
-			# Its order by its temperament (ArenaAI.order_for, sw-l1su.64):
-			# fight freely, or guard an ally after a balk.
-			var want := ArenaAI.order_for(seat, c["key"])
-			var rd := ArenaJudgement.judge(seat, c["key"], want)
-			readings[c["key"]] = rd
-			_remember(c["key"], want, rd)
-			if not String(rd["say"]).is_empty():
-				notes.append(whose + String(rd["say"]))
-			var o: Dictionary = rd["entry"]
-			if not o.is_empty():
-				out.append(o)
-	_auto_abilities(player, out)
-	var who := "The opponent" if player == AI else "You"
-	var sent := {}
-	for slot: int in forced_slots(player):
-		var into := _healthiest_bench(player, sent)
-		if not into.is_empty():
-			sent[into] = true
-			out.append(_landing({"handler": player, "type": "switch", "slot": slot, "in": into}, landing_spot(player)))
-			notes.append("%s send%s in %s." % [who, "s" if player == AI else "", _name(into)])
-	if not sent.is_empty():
-		return out
-	# A voluntary switch by the handler's doctrine (ArenaAI.plan_switch,
-	# sw-l1su.35): a badly hurt creature, or one losing its matchup.
-	var sw := ArenaAI.plan_switch(seat)
-	if sw.is_empty():
-		return out
-	var leaving := String(sw["out"])
-	notes.append("%s recall%s %s for %s." % [who, "s" if player == AI else "", _name(leaving), _name(sw["in"])])
-	out.append(_landing({"handler": player, "type": "switch", "slot": int(creature(leaving)["slot"]), "in": String(sw["in"])},
-		landing_spot(player, leaving)))
-	return out
+	return _apply(player, handler(player).commands(view(player)))
 
 
 ## Readies `player`'s side as an AI handler would at preview (sw-l1su.78,
@@ -1858,17 +1537,6 @@ func _first_bench(player: int, taken: Dictionary = {}) -> String:
 		if not c["on_field"] and not c["fainted"] and not taken.has(c["key"]):
 			return c["key"]
 	return ""
-
-
-## The bench creature with the most HP not in `taken`, or "".
-func _healthiest_bench(player: int, taken: Dictionary = {}) -> String:
-	var best := ""
-	var best_hp := -1
-	for c: Dictionary in lineup(player):
-		if not c["on_field"] and not c["fainted"] and not c.get("arriving", false) and not taken.has(c["key"]) and int(c["hp"]) > best_hp:
-			best_hp = int(c["hp"])
-			best = c["key"]
-	return best
 
 
 ## [creatures standing, HP left, HP in all] of `player`'s lineup.

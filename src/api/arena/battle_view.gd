@@ -148,7 +148,8 @@ func pos(key: String) -> Vector2:
 
 ## The creature's weapon reach (m).
 func reach_m(key: String) -> float:
-	return _m._reach_m(key)
+	var row := row_of(key)
+	return float(_m.run.state.squads.reach[row]) / Fixed.ONE if row >= 0 else 0.0
 
 
 ## Metres from creature `key` to the nearest foe on the field the seat knows
@@ -171,14 +172,65 @@ func abilities(key: String) -> Array:
 	return _m.abilities(key)
 
 
-## The creature's targeting preferences (ArenaMatch.prefers).
+## The creature's targeting preferences (ArenaHandler.prefers).
 func prefers(key: String) -> Array:
-	return _m.prefers(key)
+	return ArenaHandler.prefers(self, key)
 
 
-## The creature's foes ranked by its preferences (ArenaMatch.rank_foes).
+## The foes the seat knows of ranked by the creature's preferences
+## (ArenaHandler.rank_foes).
 func rank_foes(key: String) -> PackedStringArray:
-	return _m.rank_foes(player, key)
+	return ArenaHandler.rank_foes(self, key)
+
+
+## The content's templates (public data).
+func templates() -> TemplateTable:
+	return ArenaMatch.loader().templates
+
+
+## Creature `key`'s HP as a percent of its full HP.
+func hp_pct(key: String) -> int:
+	var c := _m.creature(key)
+	return 100 * int(c["hp"]) / maxi(int(c["hp_max"]), 1)
+
+
+## 1 when creature `key` (own, or a foe the seat knows of) holds an effect
+## whose bundle carries `tag`, else 0.
+func holds(key: String, tag: String) -> int:
+	var st := _m.run.state
+	var s := sid(key)
+	for f in st.effects.count():
+		if st.effects.holder_squad[f] == s and (st.rules.fx.bundles[st.effects.bundle[f]]["tags"] as PackedStringArray).has(tag):
+			return 1
+	return 0
+
+
+## Whether own creature `key` would pay for ability `info` of its own
+## accord (ArenaMatch.spends_freely).
+func spends_freely(key: String, info: Dictionary) -> bool:
+	return _m.spends_freely(key, info)
+
+
+## Where the foes land from the bench, nearest own creature `key` (m;
+## ArenaMatch.landing_point; x < 0 none).
+func landing_point(key: String) -> Vector2:
+	return _m.landing_point(player, key)
+
+
+## Whether the foe has a creature on its bench (team sheets are public).
+func foe_has_bench() -> bool:
+	return not _m._first_bench(foe).is_empty()
+
+
+## The seat's field slots that a faint emptied and the bench can fill.
+func forced_slots() -> PackedInt64Array:
+	return _m.forced_slots(player)
+
+
+## Where the seat's handler would land a switch-in for creature `out` ("":
+## a fill), or null (ArenaMatch.landing_spot).
+func landing_spot(out: String = "") -> Variant:
+	return _m.landing_spot(player, out)
 
 
 # --- what the handler and its creatures remember ------------------------------
@@ -215,6 +267,13 @@ func checked(e: Dictionary, say: bool = true) -> Dictionary:
 ## Why the battle would refuse entry `e`, or "".
 func refusal(e: Dictionary) -> String:
 	return _m._refusal(player, e)
+
+
+## Ability use `use` added to own creature entry `o` as the battle would
+## take it (ArenaMatch._ability_use): {"info", "why" ("" when it goes),
+## "abilities" (the entry's uses with it)}.
+func ability_use(o: Dictionary, use: Dictionary) -> Dictionary:
+	return _m._ability_use(player, o, use)
 
 
 ## Whether creature `key` can use ability `use` now, and where it would stand

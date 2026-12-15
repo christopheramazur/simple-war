@@ -37,7 +37,8 @@ extends RefCounted
 ## It decides from its seat's BattleView (sw-4upn.2), never the whole match:
 ## the foes it weighs, aims at and fears are the ones the seat knows of, so
 ## an unseen foe's true position cannot steer it (sw-5e4v). It changes
-## nothing: the match keeps the readings and insistence (ArenaMatch._remember).
+## nothing: the match keeps the readings and insistence (ArenaHandler.remember
+## says what they become, ArenaMatch._apply keeps them).
 
 const TURN_S := 3.0
 ## How far a foe can close in a turn, for danger and threat (m).

@@ -211,7 +211,7 @@ func test_a_breaker_ends_the_setters_field() -> void:
 		assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ADVANCE, "ability": {"none": true}}}), m.error)
 		guard += 1
 	assert_true(m.ability("p2_0", "undertime")["held"], "the AI set its field when Clearwing came near")
-	assert_eq(m._field_holder(ArenaMatch.HUMAN, "p1_0", 999.0), "p2_0", "the field's holder")
+	assert_eq(ArenaHandler.field_holder(m.view(ArenaMatch.HUMAN), "p1_0", 999.0), "p2_0", "the field's holder")
 	guard = 0
 	while m._pos("p1_0").distance_to(m._pos("p2_0")) > 28.0 and guard < 12:
 		assert_true(m.play_turn({"p1_0": {"type": ArenaMatch.ATTACK, "target": "p2_0", "ability": {"none": true}}}), m.error)

@@ -92,4 +92,4 @@ func test_a_view_changes_nothing() -> void:
 	ArenaAI.plan_switch(v)
 	ArenaAI.order_for(v, "p2_0")
 	assert_eq(m.run.state.state_hash_hex(), before, "judging from a view leaves the battle as it was")
-	assert_true(m.insistence.is_empty(), "the match keeps insistence itself (ArenaMatch._remember)")
+	assert_true(m.insistence.is_empty(), "the match keeps insistence itself (ArenaMatch._apply)")
