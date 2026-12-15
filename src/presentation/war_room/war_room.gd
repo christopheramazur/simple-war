@@ -760,7 +760,6 @@ func go_to_turn(n: int) -> void:
 	if replaced:
 		driver.follow(replay)
 		client = driver.client(player)
-		battle.seat = GameClientSeat.new(client)
 		_results_shown = false
 	_turn_seen = client.turns_resolved()
 	auto_play = false
@@ -779,6 +778,7 @@ func _reset_view() -> void:
 	contexts = ViewContexts.new(player)
 	contexts.changed.connect(_queue_refresh)
 	contexts.camera_changed.connect(_on_camera_changed)
+	battle.seat = GameClientSeat.new(client)  # the viewer or the client may have changed
 	battle.planning.reset()
 	_inspected = -1
 	_log_turn = -1

@@ -167,6 +167,11 @@ func is_over() -> bool:
 	return state.is_over()
 
 
+## Turns resolved so far (a change means a new turn began).
+func turns_resolved() -> int:
+	return state.turn
+
+
 func phase_name() -> String:
 	if state.previewing:
 		return "PREVIEW"

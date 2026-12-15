@@ -64,7 +64,7 @@ var replaying: Callable
 var observer: Callable = Callable()
 
 var _standalone: SessionSeat
-var _opponents: Dictionary = {}
+var _driver: BattleDriver
 var _status: Label
 var _turn_seen: int = -1
 
@@ -201,21 +201,16 @@ func _standalone_eid() -> int:
 	return _standalone.eid if _standalone != null else -1
 
 
-## A lone battle on a fresh BattleSession, the screen in its own layout.
+## A lone battle on a fresh BattleSession (BattleDriver: the other seats on
+## AI), the screen in its own layout.
 func _start_standalone() -> void:
-	var l := WorkshopRun.loader_for("core")
-	var session := BattleSession.create(l.templates, l.data_hash, scenario, seed_value)
-	if session == null:
+	_driver = BattleDriver.start(scenario, seed_value, player)
+	if _driver == null:
 		push_error("BattleScreen: cannot start scenario %s: %s" % [scenario, BattleSession.last_error])
 		return
-	_standalone = SessionSeat.new(session, player)
+	_standalone = SessionSeat.new(_driver.battle_session(), player)
 	seat = _standalone
-	glossary = Glossary.from_templates(l.templates)
-	for p: int in session.players():
-		if p != player:
-			var c := ProfileController.new(p, {}, seed_value)
-			c.set_battle_rules(session.rules)
-			_opponents[p] = c
+	glossary = Glossary.from_templates(WorkshopRun.loader_for("core").templates)
 	_turn_seen = seat.turns_resolved()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var row := HBoxContainer.new()
@@ -251,50 +246,22 @@ func _start_standalone() -> void:
 func _standalone_refresh() -> void:
 	if _standalone == null or not is_inside_tree():
 		return
-	var s := _standalone.session
 	if seat.turns_resolved() != _turn_seen:
 		_turn_seen = seat.turns_resolved()
 		new_turn()
 	sync_radial()
-	_status.text = "Turn %d · %s%s" % [s.state.turn + 1, seat.phase_name(), "  (battle over)" if s.is_over() else ""]
-	if seat.has_battle(_standalone.eid):
+	var over := not seat.has_battle(_standalone.eid)
+	_status.text = "Turn %d · %s%s" % [_turn_seen + 1, seat.phase_name(), "  (battle over)" if over else ""]
+	if not over:
 		show_battle(_standalone.eid)
 		refresh_panels()
 
 
-## Standalone: the player's turn is done. The opponents order and react,
-## everyone readies, and the battle runs to the next Planning (or its end).
+## Standalone: the player's window is done; the battle runs on to their next
+## decision (BattleDriver.end_turn).
 func end_turn() -> void:
-	if _standalone == null:
+	if _driver == null:
 		return
 	planning.wait_forecasts()
-	var s := _standalone.session
-	var start_turn := s.state.turn
-	var guard := 0
-	while not s.is_over() and guard < 8:
-		guard += 1
-		match s.clock.phase:
-			PulseClock.Phase.PLANNING:
-				for p: int in _opponents:
-					var c: ProfileController = _opponents[p]
-					if s.state.deploying and c.has_method("deploy"):
-						var placements: Array = c.call("deploy", s.observe(p))
-						if not placements.is_empty():
-							s.submit_deployment(p, placements)
-					s.submit_orders(p, (_opponents[p] as ProfileController).orders(s.observe(p)))
-			PulseClock.Phase.REACTION:
-				for p: int in _opponents:
-					for re: Dictionary in (_opponents[p] as ProfileController).reactions(s.reaction_opportunities(p)):
-						s.submit_reaction(p, re["squad"], re["reaction"], re["trigger"])
-			PulseClock.Phase.INTERMISSION:
-				pass
-			_:
-				break
-		for p: int in s.players():
-			s.ready(p)
-		# The player's own reaction window waits for them.
-		if s.clock.phase == PulseClock.Phase.REACTION and not seat.reaction_opportunities().is_empty():
-			break
-		if s.clock.phase == PulseClock.Phase.PLANNING and s.state.turn != start_turn:
-			break
+	_driver.end_turn()
 	_standalone_refresh()

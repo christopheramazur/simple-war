@@ -46,8 +46,7 @@ func test_end_turn_runs_the_battle_to_the_next_planning() -> void:
 	var b := await _screen()
 	var before := b.seat.turns_resolved()
 	b.end_turn()
-	var s := (b.seat as SessionSeat).session
-	assert_true(s.is_over() or b.seat.turns_resolved() > before or b.seat.is_reaction(),
+	assert_true(not b.seat.has_battle(0) or b.seat.turns_resolved() > before or b.seat.is_reaction(),
 		"the turn ran (or waits for the player's reactions)")
 
 
