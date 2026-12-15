@@ -91,6 +91,8 @@ def add_args(p) -> None:
                             help="muscriptor model size (default: config [muscriptor] model_size)")
             sp.add_argument("--beat-scale", type=float, default=1.0,
                             help="muscriptor detected-tempo scale: 2 or 0.5 fixes half/double-time detection")
+            sp.add_argument("--passes", type=int, default=1,
+                            help="muscriptor multi-pass count (1=single hinted greedy; >1 adds unhinted/beam/sampling passes and keeps the best-scoring 10 s segment per instrument)")
             sp.add_argument("--time-sig", metavar="N/D", help="time signature override, e.g. 3/4 (default: detected, else config)")
             sp.add_argument("--llm", metavar="TARGET", help="LLM for the similarity verdict (default: config [llm] profile / text)")
             sp.add_argument("--no-check", action="store_true", help="skip the similarity check")
@@ -409,6 +411,7 @@ def _mimic(args, config, r: Result) -> Result:
 def _mimic_muscriptor(args, config, r: Result, src, sent, detection, overrides) -> Result:
     import json as _json
     import shutil
+    import sys
     import tempfile
     from pathlib import Path
 
@@ -427,14 +430,41 @@ def _mimic_muscriptor(args, config, r: Result, src, sent, detection, overrides) 
         r.data["instruments"] = instruments
         r.checks.append(Check("preflight", OK, "muscriptor weights present; nothing was created"))
         return r
+    passes_n = max(1, int(getattr(args, "passes", 1) or 1))
     mid = Path(tempfile.gettempdir()) / "hx-music" / f"{src.stem}-muscriptor.mid"
+    pass_mids: list[Path] = []
+    pass_reports: list[dict] = []
+    choices: list[dict] = []
     try:
-        mx.transcribe(sent, mid, config, model_size=getattr(args, "model_size", None),
-                      instruments=instruments, beat_scale=getattr(args, "beat_scale", 1.0))
+        if passes_n > 1:
+            passes_tracks = []
+            for pi, preset in enumerate(mx.PASS_PRESETS[:passes_n]):
+                pmid = Path(tempfile.gettempdir()) / "hx-music" / f"{src.stem}-muscriptor-pass{pi}.mid"
+                inst = instruments if preset["instruments"] is None else preset["instruments"]
+                mx.transcribe(sent, pmid, config, model_size=getattr(args, "model_size", None),
+                              instruments=inst, beat_scale=getattr(args, "beat_scale", 1.0),
+                              sampling=preset["sampling"], beam_size=preset["beam_size"])
+                ptr, _ptm, pmed, _pbpb, _pbu = mx.midi_tracks(pmid)
+                passes_tracks.append(ptr)
+                pass_mids.append(pmid)
+                pass_reports.append({"label": preset["label"], "instruments": inst,
+                                     "median_bpm": round(pmed, 1),
+                                     "notes": sum(len(t["notes"]) for t in ptr)})
+                print(f"[mimic] pass {pi} ({preset['label']}) done: {pass_reports[-1]['notes']} notes",
+                      file=sys.stderr, flush=True)
+            selected, choices = mx.select_best_segments(passes_tracks, sent)
+            _t0, tempo_map, median_bpm, bpb, bu = mx.midi_tracks(pass_mids[0])
+            tracks = [{"name": t["name"], "instrument_hint": t["name"],
+                       "notes_s": t["notes_s"]} for t in selected]
+        else:
+            mx.transcribe(sent, mid, config, model_size=getattr(args, "model_size", None),
+                          instruments=instruments, beat_scale=getattr(args, "beat_scale", 1.0))
+            pass_mids = [mid]
+            tracks, tempo_map, median_bpm, bpb, bu = mx.midi_tracks(mid)
+            selected = None
     except mx.MuscriptorError as e:
         r.checks.append(Check("mimic", FAIL, str(e)))
         return r
-    tracks, tempo_map, median_bpm, bpb, bu = mx.midi_tracks(mid)
     if args.instrument:
         overrides["instrument_hint"] = args.instrument
         for t in tracks:
@@ -457,6 +487,22 @@ def _mimic_muscriptor(args, config, r: Result, src, sent, detection, overrides) 
     else:
         tempo_plan = float(median_bpm)
     title = src.stem
+    if passes_n > 1:
+        tracks = [{"name": t["name"], "instrument_hint": t.get("instrument_hint", t["name"]),
+                   "notes": [{"pitch": n["pitch"], "start": n["start_s"] * tempo_plan / 60.0,
+                              "length": max(0.05, n["length_s"] * tempo_plan / 60.0),
+                              "velocity": n["velocity"]} for n in t["notes_s"]],
+                   "cc_lanes": []} for t in tracks]
+    piece_extra: dict = {}
+    # Track cap semantics (sw-p8a1): the config max_tracks cap only applies when the user
+    # gave an explicit --instruments list, in which case detected tracks are vector-matched
+    # onto exactly that list. Without an explicit list there is no cap: keep every track
+    # the transcription produced (replace the cap with the actual count for validation).
+    if getattr(args, "instruments", None) is not None:
+        wanted = [w.strip() for w in instruments.split(",") if w.strip()]
+        tracks, match_report = mx.match_tracks_to_instruments(tracks, wanted)
+        piece_extra["instrument_match"] = match_report
+    s = s.merge({"max_tracks": max(1, len(tracks))})
     piece = music_core.piece_from_tracks(title, tracks, tempo_plan, s,
                                          beats_per_bar=sig[0] if sig else None,
                                          beat_unit=sig[1] if sig else None)
@@ -465,18 +511,23 @@ def _mimic_muscriptor(args, config, r: Result, src, sent, detection, overrides) 
     else:
         piece["tempo_map"] = tempo_map
     piece["prompt"] = (f"mimic: {src.name} engine=muscriptor instruments={instruments} "
-                       f"(median tempo {median_bpm:.1f} BPM from its tempo map)")
+                       f"passes={passes_n} (median tempo {median_bpm:.1f} BPM from its tempo map)")
     piece["source_analysis"] = {
         "tempo_detection": detection,
+        **piece_extra,
         "muscriptor": {"instruments": instruments, "median_bpm": round(median_bpm, 1),
+                       "passes": pass_reports, "segment_choices": choices,
                        "model_size": getattr(args, "model_size", None) or cfg.get("model_size", "large")}}
     directory = music_core.piece_dir(args.name or music_core.slugify(title), config, getattr(args, "out", None))
     if directory.exists() and (directory / "plan.json").exists():
         raise music_core.MusicError(f"{directory} already exists; edit it instead or pick --name")
     music_core.save_piece(piece, directory, piece["prompt"])
     shutil.copy2(src, directory / f"source{src.suffix.lower()}")
-    shutil.copy2(mid, directory / "muscriptor-raw.mid")
+    for pm in pass_mids:
+        dest_name = pm.name.replace(f"{src.stem}-", "") if passes_n > 1 else "muscriptor-raw.mid"
+        shutil.copy2(pm, directory / dest_name)
     r.data["engine"] = "muscriptor"
+    r.data["passes"] = pass_reports or None
     r.data["muscriptor_median_bpm"] = round(median_bpm, 1)
     if not args.no_check:
         metrics = music_core.similarity_metrics(sent, piece)
