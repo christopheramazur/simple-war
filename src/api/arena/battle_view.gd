@@ -6,9 +6,9 @@ extends RefCounted
 ## ArenaMatch.
 ##
 ## Its own side in full: lineup, HP, positions, abilities, readings and
-## insistence. Foes only as the seat knows them, by the rule
-## BattleSession.observe and the intent orders share (BattleIntents.knows):
-## a foe on the field its side sees, or every foe on the field when the
+## insistence. Foes only as the seat knows them, by the intent orders' rule
+## (BattleIntents.knows): a foe on the field its side sees (the squads'
+## seen_by, as BattleSession.observe shows them), or every foe on the field when the
 ## format lets handlers watch it (`handlers_see_field`, as the arena formats
 ## do: GDD 02 "What an intent may aim at"). A foe still landing from the
 ## bench is public (everyone sees a landing), so landing_foes lists those too.
