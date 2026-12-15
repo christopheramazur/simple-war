@@ -155,8 +155,22 @@ class NotaMcp:
         return [t.get("name", "") for t in result.get("tools", []) if isinstance(t, dict)]
 
 
+# Hint keyword -> preferred kind-name substrings, in order. Nota's built-ins are synths, not
+# orchestral instruments ("violin" -> the physical-modelling synth is the closest bowed-string
+# stand-in); --instrument-kind on `hx music drive` overrides all of this.
+_HINT_SYNONYMS = {
+    "violin": ["physical", "sampler"], "viola": ["physical", "sampler"],
+    "cello": ["physical", "sampler"], "string": ["physical", "sampler"],
+    "bowed": ["physical", "sampler"], "fiddle": ["physical", "sampler"],
+    "piano": ["keys", "physical"], "keyboard": ["keys"], "keys": ["keys"],
+    "drum": ["drum rack", "rhythm"], "percussion": ["drum rack", "rhythm"],
+    "choir": ["consort"], "voice": ["consort"], "vocal": ["consort"],
+    "pad": ["aurora", "volt"], "lead": ["volt", "operator"],
+}
+
+
 def choose_instrument_kind(kinds: list[dict], hint: str) -> tuple[int | None, str]:
-    """kinds: [{kind|id, name}]. Exact/substring match on the hint, else the first kind."""
+    """kinds: [{kind|id, name}]. Exact/substring match on the hint, then synonyms, else the first kind."""
     if not kinds:
         return None, "Nota returned no instrument kinds"
     want = (hint or "").strip().lower()
@@ -168,6 +182,13 @@ def choose_instrument_kind(kinds: list[dict], hint: str) -> tuple[int | None, st
             name = str(k.get("name", "")).lower()
             if want in name or name in want:
                 return int(k.get("kind", k.get("id"))), f"name contains {hint!r}"
+        for keyword, preferred in _HINT_SYNONYMS.items():
+            if keyword in want:
+                for pref in preferred:
+                    for k in kinds:
+                        if pref in str(k.get("name", "")).lower():
+                            return int(k.get("kind", k.get("id"))), \
+                                f"{hint!r} -> {k.get('name')!r} via synonym {keyword!r}"
     k0 = kinds[0]
     return int(k0.get("kind", k0.get("id"))), f"no kind matched {hint!r}; using first kind {k0.get('name')!r}"
 
@@ -218,7 +239,14 @@ def drive_piece(piece: dict, client: NotaMcp | None = None, export_path: str = "
     client.call_tool("set_time_signature", {"numerator": int(s["beats_per_bar"]), "denominator": int(s["beat_unit"])})
     tempo_map = piece.get("tempo_map") or []
     if len(tempo_map) > 1 and master_id is not None:
-        lane = client.call_tool("add_automation_lane", {"trackId": int(master_id), "target": "tempo"})
+        lane = None
+        existing = client.call_tool("list_automation", {"trackId": int(master_id)}) or []
+        for row in existing if isinstance(existing, list) else []:
+            if isinstance(row, dict) and row.get("target") == "tempo":
+                lane = int(row.get("index", -1))
+                break
+        if lane is None or lane < 0:
+            lane = client.call_tool("add_automation_lane", {"trackId": int(master_id), "target": "tempo"})
         if isinstance(lane, int) and lane >= 0:
             client.call_tool("set_automation_points",
                              {"trackId": int(master_id), "laneIndex": lane,

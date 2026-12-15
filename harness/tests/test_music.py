@@ -72,6 +72,19 @@ def test_accent_every_other_note_and_vibrato_lane():
         piece["tracks"][0]["notes"]                                  # idempotent
 
 
+def test_vibrato_lane_on_short_notes_still_generates():
+    # 8th notes (0.5 beats) with the default 0.5-beat delay: regression (sw-fgpa live drive) —
+    # the lane used to come out empty because vib_start >= note end for every note.
+    notes = [{"pitch": 60 + i, "start": i * 0.5, "length": 0.5, "velocity": 0.8} for i in range(8)]
+    plan = {"title": "t", "tracks": [{"name": "Lead", "notes": notes, "cc_lanes": []}]}
+    s = music.Settings(vibrato={"enabled": True, "controller": 1, "depth_cc": 64, "rate_hz": 5.0,
+                                "delay_beats": 0.5})
+    piece = music.validate_piece(plan, s)
+    lanes = piece["tracks"][0]["cc_lanes"]
+    assert len(lanes) == 1 and len(lanes[0]["points"]) >= 8
+    assert max(p["value"] for p in lanes[0]["points"]) == 64
+
+
 def test_tempo_shape_dip_middle_third():
     s = music.Settings(tempo_bpm=100.0)
     piece = music.validate_piece(_scale_plan(), s)
@@ -209,7 +222,7 @@ class _FakeNota:
             "list_instrument_kinds": [{"kind": 1, "name": "Synth"}, {"kind": 7, "name": "String Violin"}],
             "add_instrument_track": self._track(),
             "add_midi_clip": 0,
-            "set_tempo": None, "add_automation_lane": 0, "set_automation_points": None,
+            "set_tempo": None, "add_automation_lane": 0, "set_automation_points": None, "list_automation": [],
             "export_master": "Exported x.wav",
         }
         result = results.get(name)
@@ -262,6 +275,15 @@ def test_music_status_reports_install_and_unreachable_mcp(monkeypatch):
     monkeypatch.setattr(nm, "installed_exe", lambda configured="": nm.Path("D:/Program Files/Nota/Nota.App.exe"))
     monkeypatch.setattr(nm, "process_running", lambda: False)
     monkeypatch.setattr(nm, "settings_mcp_state", lambda p=None: (False, 3900))
+
+    class _Down:
+        def __init__(self, *a, **kw):
+            pass
+
+        def initialize(self):
+            raise nm.NotaMcpError("refused")
+
+    monkeypatch.setattr(nm, "NotaMcp", _Down)
     args = type("A", (), {"action": "status"})()
     result = music_cmd._status(args, _config(), music_cmd.Result("music status"))
     statuses = {c.name: c.status for c in result.checks}
@@ -273,3 +295,13 @@ def test_choose_instrument_kind_fallback():
     kinds = [{"kind": 3, "name": "Piano"}]
     assert nota_mcp.choose_instrument_kind(kinds, "violin")[0] == 3
     assert nota_mcp.choose_instrument_kind([], "violin")[0] is None
+
+
+def test_choose_instrument_kind_violin_synonym_prefers_physical():
+    kinds = [{"kind": 1, "name": "Nota Sampler"}, {"kind": 2, "name": "Nota Physical"},
+             {"kind": 6, "name": "Nota Volt"}]
+    kind, why = nota_mcp.choose_instrument_kind(kinds, "violin")
+    assert kind == 2 and "Physical" in why
+    kind, _why = nota_mcp.choose_instrument_kind(
+        [{"kind": 16, "name": "Nota Keys"}, {"kind": 2, "name": "Nota Physical"}], "piano")
+    assert kind == 16
