@@ -1,0 +1,796 @@
+"""hx music core: LLM plan -> validated piece -> Standard MIDI File in D:/ai-music/<name>/.
+
+    piece = music.create_piece("violin scale, accent every other note, steady vibrato",
+                               name="violin-scale", llm="text")     # llm=None -> default text profile
+    music.edit_piece("violin-scale", "slow it down a bit in the middle")
+
+The LLM (hx.llm.call: lease -> ensure server -> call -> log; GPU broker in hx/gpu.py) returns one
+JSON plan. The harness resolves settings (config/music.toml defaults <- prompt-derived <- --set/flags),
+validates and clamps the plan, then materialises the deterministic parts itself — accent pattern,
+vibrato CC lane, tempo-shape points — because a local 35B model should not be trusted to count
+"every other note". Edits come back as scoped ops (one track x beat-range x lane each) applied
+atomically over the stored plan; a snapshot of the previous plan/MIDI lands in history/ first.
+
+Pieces live outside the repo (piece_root). `promote()` is the separate, explicit step that copies a
+finished piece into data/music/<name>/ for the game; nothing promotes implicitly.
+
+MIDI in/out is pure Python (no new dependency): format-1 writer with a conductor track (tempo map,
+time signature, key signature) and one track per plan track (notes + CC lanes); a tolerant reader
+(running status, format 0/1) so an existing .mid can be edited the same way.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import math
+import re
+import struct
+import tomllib
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+from hx import paths
+
+CONFIG = paths.HARNESS_ROOT / "config" / "music.toml"
+PPQ = 480
+
+NOTE_NAMES = {"C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "F": 5, "F#": 6, "Gb": 6,
+              "G": 7, "G#": 8, "Ab": 8, "A": 9, "A#": 10, "Bb": 10, "B": 11}
+_MAJOR_FIFTHS = {"C": 0, "G": 1, "D": 2, "A": 3, "E": 4, "B": 5, "F#": 6, "Gb": -6, "F": -1, "Bb": -2,
+                 "Eb": -3, "Ab": -4, "Db": -5, "Cb": -7}
+_MINOR_FIFTHS = {"A": 0, "E": 1, "B": 2, "F#": 3, "C#": 4, "G#": 5, "D#": 6, "D": -1, "G": -2, "C": -3,
+                 "F": -4, "Bb": -5, "Eb": -6}
+
+
+class MusicError(ValueError):
+    pass
+
+
+@dataclass
+class Settings:
+    tempo_bpm: float = 120.0
+    beats_per_bar: int = 4
+    beat_unit: int = 4
+    key_root: str = "C"
+    key_mode: str = "major"
+    bars: float = 4.0
+    velocity: float = 0.8
+    accent_velocity: float = 1.0
+    accent_every: int = 0
+    instrument_hint: str = "violin"
+    max_tracks: int = 4
+    vibrato: dict = field(default_factory=lambda: {"enabled": False, "controller": 1, "depth_cc": 64,
+                                                    "rate_hz": 5.0, "delay_beats": 0.5})
+    tempo_shape: dict = field(default_factory=lambda: {"kind": "none", "percent": -20.0, "region": "middle"})
+
+    @classmethod
+    def from_dict(cls, d: dict | None) -> "Settings":
+        s = cls()
+        for k, v in (d or {}).items():
+            if k in ("vibrato", "tempo_shape") and isinstance(v, dict):
+                getattr(s, k).update(v)
+            elif hasattr(s, k):
+                setattr(s, k, v)
+        return s
+
+    def to_dict(self) -> dict:
+        return {"tempo_bpm": self.tempo_bpm, "beats_per_bar": self.beats_per_bar, "beat_unit": self.beat_unit,
+                "key_root": self.key_root, "key_mode": self.key_mode, "bars": self.bars,
+                "velocity": self.velocity, "accent_velocity": self.accent_velocity,
+                "accent_every": self.accent_every, "instrument_hint": self.instrument_hint,
+                "max_tracks": self.max_tracks, "vibrato": dict(self.vibrato), "tempo_shape": dict(self.tempo_shape)}
+
+    def merge(self, overrides: dict) -> "Settings":
+        """Settings with overrides applied (prompt-derived or --set); nested dicts merge key-wise."""
+        d = self.to_dict()
+        for k, v in (overrides or {}).items():
+            if k in ("vibrato", "tempo_shape") and isinstance(v, dict) and isinstance(d.get(k), dict):
+                d[k].update(v)
+            else:
+                d[k] = v
+        return Settings.from_dict(d)
+
+
+def load_config(path: Path = CONFIG) -> dict:
+    with path.open("rb") as f:
+        return tomllib.load(f)
+
+
+def resolved_settings(config: dict, prompt_settings: dict | None = None, overrides: dict | None = None) -> Settings:
+    """Precedence: config file defaults <- prompt-derived (LLM) <- explicit --set/flags."""
+    s = Settings.from_dict({**config.get("defaults", {}),
+                            "vibrato": {**Settings().vibrato, **config.get("defaults", {}).get("vibrato", {})},
+                            "tempo_shape": {**Settings().tempo_shape, **config.get("defaults", {}).get("tempo_shape", {})}})
+    if prompt_settings:
+        s = s.merge(prompt_settings)
+    if overrides:
+        s = s.merge(overrides)
+    return validate_settings(s)
+
+
+def parse_set_item(item: str) -> tuple[str, object]:
+    if "=" not in item:
+        raise MusicError(f"--set needs KEY=VALUE, got {item!r}")
+    key, raw = item.split("=", 1)
+    key = key.strip()
+    if key.startswith("vibrato."):
+        return "vibrato", {key.split(".", 1)[1]: _coerce(raw)}
+    if key.startswith("tempo_shape."):
+        return "tempo_shape", {key.split(".", 1)[1]: _coerce(raw)}
+    return key, _coerce(raw)
+
+
+def _coerce(raw: str):
+    raw = raw.strip()
+    for cast in (int, float):
+        try:
+            return cast(raw)
+        except ValueError:
+            pass
+    if raw.lower() in ("true", "false"):
+        return raw.lower() == "true"
+    return raw
+
+
+def parse_pitch(p) -> int:
+    if isinstance(p, (int, float)):
+        return int(round(p))
+    m = re.fullmatch(r"([A-Ga-g])([#b]?)(-?\d+)", str(p).strip())
+    if not m:
+        raise MusicError(f"bad pitch {p!r} (want a MIDI number or a name like C#4)")
+    letter, acc, octv = m.group(1).upper(), m.group(2), int(m.group(3))
+    name = letter + ("#" if acc == "#" else "b" if acc == "b" else "")
+    if name not in NOTE_NAMES:
+        raise MusicError(f"bad pitch name {p!r}")
+    return NOTE_NAMES[name] + (octv + 1) * 12
+
+
+# ---------------------------------------------------------------- plan validation / materialisation
+
+def validate_settings(s: Settings) -> Settings:
+    s.tempo_bpm = min(300.0, max(20.0, float(s.tempo_bpm)))
+    s.beats_per_bar = max(1, int(s.beats_per_bar))
+    s.beat_unit = int(s.beat_unit) if int(s.beat_unit) in (1, 2, 4, 8, 16, 32) else 4
+    s.key_mode = "minor" if str(s.key_mode).lower().startswith("min") else "major"
+    s.velocity = min(1.0, max(0.0, float(s.velocity)))
+    s.accent_velocity = min(1.0, max(0.0, float(s.accent_velocity)))
+    s.accent_every = max(0, int(s.accent_every))
+    s.bars = max(0.25, float(s.bars))
+    v = s.vibrato
+    v["enabled"] = bool(v.get("enabled", False))
+    v["controller"] = int(v.get("controller", 1))
+    v["depth_cc"] = min(127, max(0, int(v.get("depth_cc", 64))))
+    v["rate_hz"] = min(20.0, max(0.1, float(v.get("rate_hz", 5.0))))
+    v["delay_beats"] = max(0.0, float(v.get("delay_beats", 0.5)))
+    ts = s.tempo_shape
+    ts["kind"] = str(ts.get("kind", "none")).lower()
+    ts["percent"] = max(-90.0, min(200.0, float(ts.get("percent", -20.0))))
+    return s
+
+
+def validate_note(n: dict) -> dict:
+    if not isinstance(n, dict) or "pitch" not in n:
+        raise MusicError(f"bad note {n!r} (needs pitch)")
+    start = float(n.get("start", n.get("start_beat", 0.0)))
+    length = float(n.get("length", n.get("length_beats", n.get("duration", 1.0))))
+    vel = float(n.get("velocity", 0.8))
+    return {"pitch": min(127, max(0, parse_pitch(n["pitch"]))), "start": max(0.0, start),
+            "length": max(0.05, length), "velocity": min(1.0, max(0.0, vel))}
+
+
+def validate_point(p: dict, kind: str) -> dict:
+    beat = float(p.get("beat", 0.0))
+    if kind == "tempo":
+        return {"beat": max(0.0, beat), "bpm": min(300.0, max(20.0, float(p.get("bpm", p.get("value", 120)))))}
+    return {"beat": max(0.0, beat), "value": min(127, max(0, int(round(float(p.get("value", 0))))))}
+
+
+def validate_piece(plan: dict, s: Settings) -> dict:
+    """Normalise an LLM (or on-disk) plan into the stored piece shape; raises MusicError on nonsense."""
+    tracks_in = plan.get("tracks") or []
+    if not tracks_in:
+        raise MusicError("plan has no tracks")
+    if len(tracks_in) > int(s.max_tracks):
+        raise MusicError(f"plan has {len(tracks_in)} tracks, max_tracks is {s.max_tracks}")
+    tracks = []
+    for i, t in enumerate(tracks_in):
+        if not isinstance(t, dict):
+            raise MusicError(f"bad track {t!r}")
+        notes = sorted((validate_note(n) for n in t.get("notes", [])), key=lambda n: (n["start"], n["pitch"]))
+        lanes = []
+        for lane in t.get("cc_lanes", []):
+            ctl = int(lane.get("controller", 1))
+            pts = sorted((validate_point(p, "cc") for p in lane.get("points", [])), key=lambda p: p["beat"])
+            lanes.append({"controller": ctl, "points": pts, **({"generated": True} if lane.get("generated") else {})})
+        tracks.append({"name": str(t.get("name") or f"Track {i + 1}"),
+                       "instrument_hint": str(t.get("instrument_hint") or s.instrument_hint),
+                       "channel": int(t.get("channel", i % 16)), "notes": notes, "cc_lanes": lanes})
+    piece = {"title": str(plan.get("title") or "untitled"), "settings": s.to_dict(),
+             "tracks": tracks, "tempo_map": []}
+    if isinstance(plan.get("tempo_map"), list) and plan["tempo_map"]:
+        piece["tempo_map"] = sorted((validate_point(p, "tempo") for p in plan["tempo_map"]), key=lambda p: p["beat"])
+    materialise(piece)
+    return piece
+
+
+def piece_length_beats(piece: dict) -> float:
+    end = 0.0
+    for t in piece["tracks"]:
+        for n in t["notes"]:
+            end = max(end, n["start"] + n["length"])
+        for lane in t["cc_lanes"]:
+            for p in lane["points"]:
+                end = max(end, p["beat"])
+    return end or float(piece["settings"].get("bars", 4)) * int(piece["settings"]["beats_per_bar"])
+
+
+def materialise(piece: dict) -> dict:
+    """Deterministic transforms from settings: accents, generated vibrato lane, tempo shape.
+
+    Idempotent: re-running over an already materialised piece reproduces the same velocities/lanes
+    because accents overwrite velocities and generated lanes are rebuilt from scratch.
+    """
+    s = Settings.from_dict(piece["settings"])
+    for t in piece["tracks"]:
+        notes = sorted(t["notes"], key=lambda n: (n["start"], n["pitch"]))
+        if s.accent_every:
+            for i, n in enumerate(notes, start=1):
+                n["velocity"] = s.accent_velocity if i % s.accent_every == 0 else s.velocity
+        t["notes"] = notes
+        t["cc_lanes"] = [l for l in t["cc_lanes"] if not l.get("generated")]
+        if s.vibrato.get("enabled") and notes:
+            # The generated lane replaces any lane the LLM drew for the same controller.
+            t["cc_lanes"] = [l for l in t["cc_lanes"] if l["controller"] != int(s.vibrato["controller"])]
+            lane = vibrato_lane(notes, s)
+            if lane["points"]:
+                t["cc_lanes"].append(lane)
+    if not any(p.get("generated") for p in piece.get("tempo_map", [])) and s.tempo_shape.get("kind") == "dip":
+        piece["tempo_map"] = tempo_dip_points(s, piece_length_beats(piece))
+    return piece
+
+
+def vibrato_lane(notes: list[dict], s: Settings) -> dict:
+    v = s.vibrato
+    depth, rate, delay = int(v["depth_cc"]), float(v["rate_hz"]), float(v["delay_beats"])
+    spb = 60.0 / s.tempo_bpm                     # seconds per beat at base tempo (lane is beat-based)
+    period_beats = max(0.05, 1.0 / (rate * spb)) if spb else 0.25
+    points: list[dict] = []
+    for n in notes:
+        start, end = n["start"], n["start"] + n["length"]
+        # Ease-in scales down on short notes: a fixed 0.5-beat delay on an 8th note would
+        # otherwise skip vibrato entirely (live bug found via hx music drive, sw-fgpa).
+        vib_start = start + min(delay, n["length"] * 0.4)
+        if vib_start >= end:
+            continue
+        points.append({"beat": round(start, 4), "value": 0})
+        points.append({"beat": round(vib_start, 4), "value": 0})
+        t = vib_start
+        k = 0
+        while t < end:
+            k += 1
+            phase = (k % 2)
+            points.append({"beat": round(min(t + period_beats / 2, end), 4), "value": depth if phase else 0})
+            t += period_beats / 2
+        points.append({"beat": round(end, 4), "value": 0})
+    seen: dict[float, int] = {}
+    for p in points:
+        seen[p["beat"]] = p["value"]
+    return {"controller": int(v["controller"]), "generated": True,
+            "points": [{"beat": b, "value": val} for b, val in sorted(seen.items())]}
+
+
+def tempo_dip_points(s: Settings, total_beats: float, base_bpm: float | None = None) -> list[dict]:
+    base = float(base_bpm if base_bpm is not None else s.tempo_bpm)
+    region = s.tempo_shape.get("region", "middle")
+    if isinstance(region, (list, tuple)) and len(region) == 2:
+        start, end = float(region[0]), float(region[1])
+    else:
+        start, end = total_beats / 3.0, 2.0 * total_beats / 3.0
+    dipped = min(300.0, max(20.0, base * (1.0 + float(s.tempo_shape.get("percent", -20)) / 100.0)))
+    pts = [{"beat": 0.0, "bpm": round(base, 2)},
+           {"beat": round(start, 4), "bpm": round(dipped, 2)},
+           {"beat": round(end, 4), "bpm": round(base, 2)}]
+    for p in pts:
+        p["generated"] = True
+    return pts
+
+
+def apply_tempo_shape(piece: dict, percent: float, region="middle") -> dict:
+    s = Settings.from_dict(piece["settings"])
+    s.tempo_shape = {"kind": "dip", "percent": float(percent), "region": region}
+    piece["settings"] = s.to_dict()
+    piece["tempo_map"] = tempo_dip_points(s, piece_length_beats(piece))
+    return piece
+
+
+# ---------------------------------------------------------------- MIDI (SMF format 1)
+
+def _vlq(n: int) -> bytes:
+    out = bytearray([n & 0x7F])
+    n >>= 7
+    while n:
+        out.append(0x80 | (n & 0x7F))
+        n >>= 7
+    return bytes(reversed(out))
+
+
+def _track(events: list[tuple[int, int, bytes]]) -> bytes:
+    """events: (tick, order, payload-without-delta)."""
+    events.sort(key=lambda e: (e[0], e[1]))
+    body, last = bytearray(), 0
+    for tick, _order, payload in events:
+        body += _vlq(max(0, tick - last)) + payload
+        last = max(last, tick)
+    body += _vlq(0) + b"\xff\x2f\x00"
+    return b"MTrk" + struct.pack(">I", len(body)) + bytes(body)
+
+
+def _meta(kind: int, data: bytes) -> bytes:
+    return b"\xff" + bytes([kind]) + _vlq(len(data)) + data
+
+
+def write_midi(piece: dict) -> bytes:
+    s = piece["settings"]
+    tempo_map = piece.get("tempo_map") or [{"beat": 0.0, "bpm": float(s["tempo_bpm"])}]
+    conductor: list[tuple[int, int, bytes]] = [(0, 0, _meta(0x03, piece.get("title", "untitled").encode()[:64]))]
+    num, den = int(s["beats_per_bar"]), int(s["beat_unit"])
+    conductor.append((0, 1, _meta(0x58, bytes([num, int(math.log2(den)), 24, 8]))))
+    fifths = (_MAJOR_FIFTHS if s["key_mode"] == "major" else _MINOR_FIFTHS).get(str(s["key_root"]).upper())
+    if fifths is not None:
+        conductor.append((0, 2, _meta(0x59, struct.pack(">bB", fifths, 1 if s["key_mode"] == "minor" else 0))))
+    for p in tempo_map:
+        mpq = int(round(60_000_000 / float(p["bpm"])))
+        conductor.append((int(round(p["beat"] * PPQ)), 3, _meta(0x51, mpq.to_bytes(3, "big"))))
+    tracks = [conductor]
+    for t in piece["tracks"]:
+        ch = int(t["channel"]) % 16
+        events: list[tuple[int, int, bytes]] = [(0, 0, _meta(0x03, t["name"].encode()[:64]))]
+        for lane in t["cc_lanes"]:
+            for p in lane["points"]:
+                events.append((int(round(p["beat"] * PPQ)), 1, bytes([0xB0 | ch, int(lane["controller"]) & 0x7F, int(p["value"]) & 0x7F])))
+        for n in t["notes"]:
+            vel = max(1, min(127, int(round(float(n["velocity"]) * 127))))
+            on = int(round(n["start"] * PPQ))
+            off = int(round((n["start"] + n["length"]) * PPQ))
+            events.append((on, 2, bytes([0x90 | ch, n["pitch"] & 0x7F, vel])))
+            events.append((off, 1, bytes([0x80 | ch, n["pitch"] & 0x7F, 0])))
+        tracks.append(events)
+    out = bytearray(b"MThd" + struct.pack(">IHHH", 6, 1, len(tracks), PPQ))
+    for ev in tracks:
+        out += _track(ev)
+    return bytes(out)
+
+
+def _read_vlq(data: bytes, i: int) -> tuple[int, int]:
+    n = 0
+    while True:
+        b = data[i]
+        i += 1
+        n = (n << 7) | (b & 0x7F)
+        if not b & 0x80:
+            return n, i
+
+
+def read_midi(data: bytes) -> dict:
+    """Parse an SMF into a piece dict (settings default-filled; caller resolves against config)."""
+    if data[:4] != b"MThd":
+        raise MusicError("not a MIDI file (missing MThd)")
+    _hlen, fmt, ntrk, div = struct.unpack(">IHHH", data[4:14])
+    if div & 0x8000:
+        raise MusicError("SMPTE-division MIDI files are not supported")
+    i = 14
+    tempo_map: list[dict] = []
+    time_sig = (4, 4)
+    tracks: list[dict] = []
+    for _ in range(ntrk):
+        if data[i:i + 4] != b"MTrk":
+            raise MusicError("bad MIDI chunk (expected MTrk)")
+        length = struct.unpack(">I", data[i + 4:i + 8])[0]
+        end = i + 8 + length
+        j, tick, running = i + 8, 0, 0
+        open_notes: dict[tuple[int, int], tuple[int, int]] = {}
+        notes: list[dict] = []
+        lanes: dict[tuple[int, int], list[dict]] = {}
+        name = ""
+        while j < end:
+            delta, j = _read_vlq(data, j)
+            tick += delta
+            status = data[j]
+            if status == 0xFF:
+                kind = data[j + 1]
+                mlen, k = _read_vlq(data, j + 2)
+                payload = data[k:k + mlen]
+                if kind == 0x51 and len(payload) == 3:
+                    tempo_map.append({"beat": tick / PPQ, "bpm": round(60_000_000 / int.from_bytes(payload, "big"), 2)})
+                elif kind == 0x58 and len(payload) >= 2:
+                    time_sig = (payload[0], 1 << payload[1])
+                elif kind == 0x03:
+                    name = payload.decode("utf-8", "replace")
+                j = k + mlen
+                running = 0
+                continue
+            if status & 0x80:
+                running = status
+                j += 1
+            elif running == 0:
+                raise MusicError("MIDI data running status without a status byte")
+            st = running
+            hi, lo = st & 0xF0, st & 0x0F
+            if hi in (0xC0, 0xD0):
+                j += 1
+                continue
+            d1, d2 = data[j], data[j + 1]
+            j += 2
+            if hi == 0x90 and d2 > 0:
+                open_notes[(lo, d1)] = (tick, d2)
+            elif hi in (0x80, 0x90):
+                if (lo, d1) in open_notes:
+                    on_tick, vel = open_notes.pop((lo, d1))
+                    notes.append({"pitch": d1, "start": on_tick / PPQ,
+                                  "length": max(0.05, (tick - on_tick) / PPQ), "velocity": vel / 127})
+            elif hi == 0xB0:
+                lanes.setdefault((lo, d1), []).append({"beat": tick / PPQ, "value": d2})
+        for (ch, pitch), (on_tick, vel) in open_notes.items():
+            notes.append({"pitch": pitch, "start": on_tick / PPQ, "length": 1.0, "velocity": vel / 127})
+        if notes or lanes:
+            chs = sorted({c for c, _ in lanes} | {int(n["pitch"]) * 0 for n in notes})
+            channel = chs[0] if chs else len(tracks)
+            tracks.append({"name": name or f"Track {len(tracks) + 1}", "instrument_hint": "",
+                           "channel": channel, "notes": sorted(notes, key=lambda n: n["start"]),
+                           "cc_lanes": [{"controller": ctl, "points": sorted(pts, key=lambda p: p["beat"])}
+                                        for (_c, ctl), pts in sorted(lanes.items())]})
+        i = end
+    if not tracks:
+        raise MusicError("MIDI file has no notes")
+    tempo = tempo_map[0]["bpm"] if tempo_map else 120.0
+    s = Settings(tempo_bpm=float(tempo), beats_per_bar=time_sig[0], beat_unit=time_sig[1]).to_dict()
+    return {"title": "imported", "settings": s, "tracks": tracks,
+            "tempo_map": sorted(tempo_map, key=lambda p: p["beat"])}
+
+
+# ---------------------------------------------------------------- LLM planning
+
+CREATE_SYSTEM = """You compose short MIDI pieces as JSON only. No prose, no markdown fences.
+
+Output exactly this shape:
+{"title": str, "settings": {"tempo_bpm": number, "beats_per_bar": int, "beat_unit": int,
+  "key_root": str, "key_mode": "major"|"minor", "bars": number, "velocity": 0..1,
+  "accent_every": int (0 = none; N = emphasise every Nth note), "accent_velocity": 0..1,
+  "instrument_hint": str,
+  "vibrato": {"enabled": bool, "controller": 1, "depth_cc": 0..127, "rate_hz": number, "delay_beats": number},
+  "tempo_shape": {"kind": "dip"|"none", "percent": number (negative = slower), "region": "middle"}},
+ "tempo_map": [{"beat": number, "bpm": number}],
+ "tracks": [{"name": str, "instrument_hint": str, "notes": [{"pitch": MIDI number (60=C4),
+             "start": beats from 0, "length": beats, "velocity": 0..1}],
+             "cc_lanes": [{"controller": int, "points": [{"beat": number, "value": 0..127}]}]}]}
+
+Rules: pitches are MIDI numbers. Encode musical instructions in settings where the shape allows
+(accent pattern -> accent_every, vibrato -> vibrato settings, "slow down in the middle" ->
+tempo_shape percent/region) and write plain notes; the harness materialises those deterministically.
+Include only the settings the prompt actually implies; omit the rest. One track unless asked for more."""
+
+EDIT_SYSTEM = """You edit an existing MIDI piece as JSON only. No prose, no markdown fences.
+
+Output exactly: {"ops": [ ... ]} where each op touches ONE track, ONE beat range and ONE thing:
+ {"op":"replace_notes","track": name-or-index,"range":[startBeat,endBeat],"notes":[...absolute beats...]}
+ {"op":"add_notes","track":...,"range":[start,end],"notes":[...]}
+ {"op":"transpose","track":...,"range":[start,end],"semitones": int}
+ {"op":"set_velocities","track":...,"range":[start,end],"velocity": 0..1}        (or "accent_every": N, "accent_velocity": x)
+ {"op":"set_tempo_map","points":[{"beat":n,"bpm":n}]}                            (for "slow down in the middle": dip the middle third, e.g. -15..-25%)
+ {"op":"set_cc_lane","track":...,"controller":1,"points":[{"beat":n,"value":0..127}]}
+ {"op":"rename_track","track":...,"to": str}
+Never rewrite the whole piece in one op; never mix tracks or ranges in one op. Notes use absolute
+beats from 0 and MIDI pitch numbers (60 = C4). Order ops as they should be applied."""
+
+
+def _default_llm(target, messages, config) -> dict:
+    from hx import llm
+    llm_cfg = config.get("llm", {})
+    reply = llm.call(target, messages, purpose="hx music",
+                     max_tokens=int(llm_cfg.get("max_tokens", 8192)),
+                     temperature=float(llm_cfg.get("temperature", 0.3)),
+                     timeout=float(llm_cfg.get("timeout_s", 900)))
+    if reply.error:
+        raise MusicError(f"LLM call failed ({reply.profile or target}): {reply.error}")
+    return reply.json()
+
+
+def plan_from_prompt(prompt: str, config: dict, target: str | None,
+                     overrides: dict | None = None, call=None) -> dict:
+    call = call or (lambda messages: _default_llm(target, messages, config))
+    defaults = resolved_settings(config).to_dict()
+    messages = [{"role": "system", "content": CREATE_SYSTEM},
+                {"role": "user", "content": f"Defaults (override only what the prompt implies): {json.dumps(defaults)}\n\nPrompt: {prompt}"}]
+    raw = call(messages)
+    if not isinstance(raw, dict) or "tracks" not in raw:
+        raise MusicError("LLM reply was not a piece plan JSON object with tracks")
+    prompt_settings = raw.get("settings") if isinstance(raw.get("settings"), dict) else {}
+    s = resolved_settings(config, prompt_settings, overrides)
+    piece = validate_piece({**raw, "settings": s.to_dict()}, s)
+    piece["prompt"] = prompt
+    return piece
+
+
+def ops_from_prompt(prompt: str, piece: dict, config: dict, target: str | None,
+                    track_hint: str | None = None, range_hint: tuple[float, float] | None = None,
+                    call=None) -> list[dict]:
+    call = call or (lambda messages: _default_llm(target, messages, config))
+    summary = {"title": piece.get("title"), "settings": piece["settings"], "tempo_map": piece.get("tempo_map", []),
+               "length_beats": piece_length_beats(piece),
+               "tracks": [{"name": t["name"], "channel": t["channel"], "note_count": len(t["notes"]),
+                           "notes": t["notes"], "cc_lanes": t["cc_lanes"]} for t in piece["tracks"]]}
+    scope = []
+    if track_hint:
+        scope.append(f"Track scope given by the user: {track_hint}")
+    if range_hint:
+        scope.append(f"Beat range given by the user: [{range_hint[0]}, {range_hint[1]}]")
+    messages = [{"role": "system", "content": EDIT_SYSTEM},
+                {"role": "user", "content": ("Existing piece (notes are absolute beats):\n" + json.dumps(summary)
+                                              + ("\n" + "\n".join(scope) if scope else "")
+                                              + f"\n\nInstruction: {prompt}")}]
+    raw = call(messages)
+    if not isinstance(raw, dict) or not isinstance(raw.get("ops"), list) or not raw["ops"]:
+        raise MusicError("LLM reply was not an edit JSON object with a non-empty ops list")
+    return raw["ops"]
+
+
+def _track_index(piece: dict, ref) -> int:
+    tracks = piece["tracks"]
+    if isinstance(ref, int):
+        if 0 <= ref < len(tracks):
+            return ref
+    else:
+        for i, t in enumerate(tracks):
+            if t["name"].lower() == str(ref).lower():
+                return i
+    raise MusicError(f"no track {ref!r} (tracks: {[t['name'] for t in tracks]})")
+
+
+def _in_range(note: dict, rng) -> bool:
+    return rng is None or (note["start"] < rng[1] and note["start"] + note["length"] > rng[0])
+
+
+def apply_ops(piece: dict, ops: list[dict]) -> dict:
+    """Apply scoped ops atomically: validate every op first, then apply to a copy, then materialise."""
+    piece = copy.deepcopy(piece)
+    s = Settings.from_dict(piece["settings"])
+    prepared = []
+    for op in ops:
+        if not isinstance(op, dict) or "op" not in op:
+            raise MusicError(f"bad op {op!r}")
+        kind = op["op"]
+        if kind in ("replace_notes", "add_notes", "transpose", "set_velocities", "set_cc_lane", "rename_track"):
+            ti = _track_index(piece, op.get("track", 0))
+            rng = op.get("range")
+            rng = (float(rng[0]), float(rng[1])) if isinstance(rng, (list, tuple)) and len(rng) == 2 else None
+            if kind in ("replace_notes", "add_notes"):
+                notes = [validate_note(n) for n in op.get("notes", [])]
+                for n in notes:
+                    if not _in_range(n, rng):
+                        raise MusicError(f"{kind} note at beat {n['start']} is outside its op range {rng}")
+                prepared.append((kind, ti, rng, notes))
+            elif kind == "transpose":
+                prepared.append((kind, ti, rng, int(op.get("semitones", 0))))
+            elif kind == "set_velocities":
+                prepared.append((kind, ti, rng, op))
+            elif kind == "set_cc_lane":
+                ctl = int(op.get("controller", 1))
+                pts = sorted((validate_point(p, "cc") for p in op.get("points", [])), key=lambda p: p["beat"])
+                prepared.append((kind, ti, rng, (ctl, pts)))
+            else:
+                prepared.append((kind, ti, rng, str(op.get("to", ""))))
+        elif kind == "set_tempo_map":
+            pts = sorted((validate_point(p, "tempo") for p in op.get("points", [])), key=lambda p: p["beat"])
+            if not pts:
+                raise MusicError("set_tempo_map needs at least one point")
+            for p in pts:
+                p.pop("generated", None)
+            piece["tempo_map"] = pts
+            prepared.append((kind, None, None, pts))
+        else:
+            raise MusicError(f"unknown op {kind!r}")
+    for kind, ti, rng, payload in prepared:
+        if kind == "set_tempo_map":
+            continue
+        t = piece["tracks"][ti]
+        if kind == "replace_notes":
+            t["notes"] = [n for n in t["notes"] if not _in_range(n, rng)] + payload
+        elif kind == "add_notes":
+            t["notes"] = t["notes"] + payload
+        elif kind == "transpose":
+            for n in t["notes"]:
+                if _in_range(n, rng):
+                    n["pitch"] = min(127, max(0, n["pitch"] + payload))
+        elif kind == "set_velocities":
+            scoped = [n for n in t["notes"] if _in_range(n, rng)]
+            scoped.sort(key=lambda n: (n["start"], n["pitch"]))
+            every = int(payload.get("accent_every", 0) or 0)
+            for i, n in enumerate(scoped, start=1):
+                if every and i % every == 0:
+                    n["velocity"] = float(payload.get("accent_velocity", s.accent_velocity))
+                elif "velocity" in payload:
+                    n["velocity"] = min(1.0, max(0.0, float(payload["velocity"])))
+                elif every:
+                    n["velocity"] = s.velocity
+        elif kind == "set_cc_lane":
+            ctl, pts = payload
+            t["cc_lanes"] = [l for l in t["cc_lanes"] if l["controller"] != ctl]
+            if pts:
+                t["cc_lanes"].append({"controller": ctl, "points": pts})
+        elif kind == "rename_track":
+            if payload:
+                t["name"] = payload
+        t["notes"] = sorted(t["notes"], key=lambda n: (n["start"], n["pitch"]))
+    if not any(k == "set_tempo_map" for k, *_ in prepared):
+        materialise(piece)
+    else:
+        dedupe_cc_lanes(piece)
+    return piece
+
+
+def dedupe_cc_lanes(piece: dict) -> dict:
+    """One lane per controller per track: the generated vibrato lane wins when vibrato is
+    enabled, otherwise the last lane for that controller (e.g. an explicit set_cc_lane op)."""
+    s = Settings.from_dict(piece["settings"])
+    vib_ctl = int(s.vibrato.get("controller", 1)) if s.vibrato.get("enabled") else None
+    for t in piece["tracks"]:
+        by_ctl: dict[int, dict] = {}
+        for lane in t["cc_lanes"]:
+            ctl = lane["controller"]
+            if ctl == vib_ctl and lane.get("generated"):
+                by_ctl[ctl] = lane
+            elif ctl == vib_ctl and ctl in by_ctl and by_ctl[ctl].get("generated"):
+                continue
+            else:
+                by_ctl[ctl] = lane
+        t["cc_lanes"] = [by_ctl[c] for c in sorted(by_ctl)]
+    return piece
+
+
+# ---------------------------------------------------------------- piece folders
+
+def piece_root(config: dict | None = None, override: str | None = None) -> Path:
+    cfg = config if config is not None else load_config()
+    root = Path(override) if override else Path(str(cfg.get("piece_root", "D:/ai-music")))
+    return root
+
+
+def piece_dir(name: str, config: dict | None = None, override: str | None = None) -> Path:
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", name or ""):
+        raise MusicError(f"bad piece name {name!r} (letters, digits, -, _, .)")
+    return piece_root(config, override) / name
+
+
+def slugify(text: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:48] or "piece"
+    return slug
+
+
+def save_piece(piece: dict, directory: Path, prompt: str = "") -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "plan.json").write_text(json.dumps(piece, indent=1), encoding="utf-8")
+    (directory / "settings.json").write_text(json.dumps(piece["settings"], indent=1), encoding="utf-8")
+    (directory / f"{directory.name}.mid").write_bytes(write_midi(piece))
+    if prompt:
+        (directory / "prompt.txt").write_text(prompt + "\n", encoding="utf-8")
+    return directory
+
+
+def load_piece(directory: Path) -> dict:
+    plan = directory / "plan.json"
+    if plan.is_file():
+        return json.loads(plan.read_text(encoding="utf-8"))
+    mid = directory / f"{directory.name}.mid"
+    if not mid.is_file():
+        mids = sorted(directory.glob("*.mid"))
+        if not mids:
+            raise MusicError(f"no plan.json or .mid in {directory}")
+        mid = mids[0]
+    return read_midi(mid.read_bytes())
+
+
+def snapshot(directory: Path) -> Path:
+    """Copy current plan/MIDI into history/<timestamp>/ before an edit overwrites them."""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    dest = directory / "history" / stamp
+    dest.mkdir(parents=True, exist_ok=True)
+    for name in ("plan.json", "settings.json", "prompt.txt"):
+        src = directory / name
+        if src.is_file():
+            (dest / name).write_bytes(src.read_bytes())
+    for mid in directory.glob("*.mid"):
+        (dest / mid.name).write_bytes(mid.read_bytes())
+    return dest
+
+
+def create_piece(prompt: str, name: str | None = None, config: dict | None = None,
+                 target: str | None = None, overrides: dict | None = None,
+                 out_root: str | None = None, call=None, dry_run: bool = False) -> tuple[dict, Path]:
+    config = config if config is not None else load_config()
+    if not target:
+        target = config.get("llm", {}).get("profile") or None
+    piece = plan_from_prompt(prompt, config, target, overrides, call=call)
+    directory = piece_dir(name or slugify(piece.get("title") or prompt), config, out_root)
+    if directory.exists() and (directory / "plan.json").exists() and not dry_run:
+        raise MusicError(f"{directory} already exists; edit it instead (hx music edit {directory.name} \"…\") or pick --name")
+    if not dry_run:
+        save_piece(piece, directory, prompt)
+    return piece, directory
+
+
+def edit_piece(name: str, prompt: str, config: dict | None = None, target: str | None = None,
+               track_hint: str | None = None, range_hint: tuple[float, float] | None = None,
+               out_root: str | None = None, call=None, dry_run: bool = False) -> tuple[dict, Path, list[dict]]:
+    config = config if config is not None else load_config()
+    if not target:
+        target = config.get("llm", {}).get("profile") or None
+    directory = piece_dir(name, config, out_root)
+    if not directory.is_dir():
+        raise MusicError(f"no piece {name!r} at {directory} (hx music list)")
+    piece = load_piece(directory)
+    if piece.get("settings") is None:
+        piece["settings"] = resolved_settings(config).to_dict()
+    ops = ops_from_prompt(prompt, piece, config, target, track_hint, range_hint, call=call)
+    new_piece = apply_ops(piece, ops)
+    hist = None
+    if not dry_run:
+        hist = snapshot(directory)
+        save_piece(new_piece, directory, prompt)
+    return new_piece, directory, ops
+
+
+def promote(name: str, config: dict | None = None, force: bool = False) -> Path:
+    """Explicit opt-in copy of a finished piece into the game: data/music/<name>/ in this repo."""
+    import shutil
+    config = config if config is not None else load_config()
+    src = piece_dir(name, config)
+    if not src.is_dir():
+        raise MusicError(f"no piece {name!r} at {src}")
+    dest = paths.repo_root() / str(config.get("promote_root", "../data/music")) / name
+    dest = dest.resolve()
+    if dest.exists() and any(dest.iterdir()) and not force:
+        raise MusicError(f"{dest} already has files; pass --force to overwrite")
+    dest.mkdir(parents=True, exist_ok=True)
+    for f in sorted(src.iterdir()):
+        if f.is_file() and f.name not in ("prompt.txt",):
+            shutil.copy2(f, dest / f.name)
+    return dest
+
+
+def list_pieces(config: dict | None = None, override: str | None = None) -> list[dict]:
+    root = piece_root(config, override)
+    out = []
+    if not root.is_dir():
+        return out
+    for d in sorted(p for p in root.iterdir() if p.is_dir()):
+        try:
+            piece = load_piece(d)
+            out.append({"name": d.name, "title": piece.get("title", ""), "tracks": len(piece["tracks"]),
+                        "notes": sum(len(t["notes"]) for t in piece["tracks"]),
+                        "beats": round(piece_length_beats(piece), 2),
+                        "tempo_bpm": piece["settings"].get("tempo_bpm")})
+        except Exception as e:  # a half-written folder should not break listing
+            out.append({"name": d.name, "title": f"(unreadable: {e})", "tracks": 0, "notes": 0, "beats": 0, "tempo_bpm": ""})
+    return out
+
+
+def piece_from_transcription(title: str, track_name: str, notes: list[dict], cc_lanes: list[dict],
+                             tempo_bpm: float, s: Settings) -> dict:
+    """A piece from transcribed notes (already absolute beats): one track, settings resolved by caller."""
+    plan = {"title": title, "tracks": [{"name": track_name, "instrument_hint": s.instrument_hint,
+                                        "notes": notes, "cc_lanes": cc_lanes}]}
+    s2 = s.merge({"tempo_bpm": float(tempo_bpm)})
+    return validate_piece(plan, s2)
+
+
+def summarise(piece: dict) -> dict:
+    s = piece["settings"]
+    return {"title": piece.get("title"), "tempo_bpm": s.get("tempo_bpm"), "key": f"{s.get('key_root')} {s.get('key_mode')}",
+            "time_signature": f"{s.get('beats_per_bar')}/{s.get('beat_unit')}", "length_beats": round(piece_length_beats(piece), 2),
+            "tempo_map": piece.get("tempo_map", []),
+            "tracks": [{"name": t["name"], "instrument_hint": t.get("instrument_hint", ""), "notes": len(t["notes"]),
+                        "pitch_min": min((n["pitch"] for n in t["notes"]), default=None),
+                        "pitch_max": max((n["pitch"] for n in t["notes"]), default=None),
+                        "cc_lanes": [l["controller"] for l in t["cc_lanes"]]} for t in piece["tracks"]]}
