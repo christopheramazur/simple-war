@@ -66,6 +66,30 @@ func learnable(id: String) -> PackedStringArray:
 	return out
 
 
+## Creature template `id`'s default loadout: its own `abilities`, in order.
+func default_loadout(id: String) -> PackedStringArray:
+	var t := loader.templates
+	return PackedStringArray(t.values_of(id).get("abilities", [])) if t.has(id) else PackedStringArray()
+
+
+## Why loadout `ids` is not one creature template `id` can bring ("" when it
+## is, sw-l1su.99): at most DataSchema.LOADOUT_MAX abilities, each one it
+## can learn (learnable()), each once. The arena match and the editor's team
+## sheet check loadouts with this.
+func loadout_error(id: String, ids: PackedStringArray) -> String:
+	if ids.size() > DataSchema.LOADOUT_MAX:
+		return "a creature brings at most %d abilities" % DataSchema.LOADOUT_MAX
+	var known := learnable(id)
+	var seen := PackedStringArray()
+	for a in ids:
+		if not known.has(a):
+			return "%s cannot learn '%s'" % [id, a]
+		if seen.has(a):
+			return "'%s' is in the loadout twice" % a
+		seen.append(a)
+	return ""
+
+
 ## The formats a match can be played in: [{"id", "name", "active", "brought"}].
 func formats() -> Array:
 	var out := []

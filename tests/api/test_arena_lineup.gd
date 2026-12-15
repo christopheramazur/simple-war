@@ -185,9 +185,9 @@ func test_preferences_change_the_chosen_target() -> void:
 	for urow in Centroids.units_of(st, row):
 		hp[urow] = st.units.hp_max[urow] / 5
 	st.units.put_column(&"hp", hp)
-	assert_eq(m.prefers("p1_0"), ["wounded", "nearest"])
-	assert_eq(m.rank_foes(ArenaMatch.HUMAN, "p1_0")[0], far, "the wounded foe first, though farther")
-	assert_eq(m.preferred_foe("p1_0"), far)
+	assert_eq(ArenaHandler.prefers(m.view(ArenaMatch.HUMAN), "p1_0"), ["wounded", "nearest"])
+	assert_eq(ArenaHandler.rank_foes(m.view(ArenaMatch.HUMAN), "p1_0")[0], far, "the wounded foe first, though farther")
+	assert_eq(ArenaHandler.preferred_foe(m.view(ArenaMatch.HUMAN), "p1_0"), far)
 	var e := m.order_book().order(ArenaMatch.HUMAN, "p1_0", {"type": ArenaMatch.AUTO})
 	if e.has("target"):
 		assert_eq(String(e["target"]), far, "fighting freely it goes for the wounded one")
@@ -197,9 +197,9 @@ func test_preferences_change_the_chosen_target() -> void:
 	# Granitusk prefers its element's edge: Stone is strong against Frost
 	# (Glacierback) and resisted by Tide (Tidewisp), whatever their wounds.
 	var frost := "p2_1" if m.creature("p2_1")["creature"] == "glacierback" else "p2_0"
-	assert_eq(m.preferred_foe("p1_1"), frost)
+	assert_eq(ArenaHandler.preferred_foe(m.view(ArenaMatch.HUMAN), "p1_1"), frost)
 	# Ranking is the same every time it is asked.
-	assert_eq(m.rank_foes(ArenaMatch.HUMAN, "p1_0"), m.rank_foes(ArenaMatch.HUMAN, "p1_0"))
+	assert_eq(ArenaHandler.rank_foes(m.view(ArenaMatch.HUMAN), "p1_0"), ArenaHandler.rank_foes(m.view(ArenaMatch.HUMAN), "p1_0"))
 
 
 ## A field is held by its setter; a breaker that reaches it ends it (the

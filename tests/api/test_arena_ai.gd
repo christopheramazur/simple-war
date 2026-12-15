@@ -110,7 +110,7 @@ func test_prepare_ai_sets_leads_and_loadouts_and_the_match_replays() -> void:
 		assert_true(m.loadouts.has(k), "an AI loadout for %s" % k)
 	while not m.is_over():
 		assert_true(m.play_turn({}), m.error)
-	var once := WorkshopRun.execute(WorkshopScenario.from_dict(m.scenario()), WorkshopScenario.BASE, true)
+	var once := WorkshopRun.execute(WorkshopScenario.from_dict(ArenaScenario.of(m)), WorkshopScenario.BASE, true)
 	assert_eq(once.final_hash, m.run.final_hash, "a match with AI loadouts and leads replays from its scenario")
 
 

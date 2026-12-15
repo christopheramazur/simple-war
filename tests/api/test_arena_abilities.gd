@@ -136,7 +136,7 @@ func test_the_ai_uses_its_abilities_and_the_match_replays() -> void:
 		used = used or Array(m.notes).any(func(n: String) -> bool: return n.begins_with("The opponent's") and n.contains(" uses "))
 		guard += 1
 	assert_true(used, "the AI used an ability in twelve turns")
-	var sc := m.scenario()
+	var sc := ArenaScenario.of(m)
 	sc["turns"] = m.turn
 	var once := WorkshopRun.execute(WorkshopScenario.from_dict(sc), WorkshopScenario.BASE, true)
 	assert_true(once.is_ok(), "\n".join(once.errors))

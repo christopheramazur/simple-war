@@ -116,7 +116,7 @@ func test_a_loadout_picks_what_a_creature_brings() -> void:
 	var sid: int = m.run.sids["p1_0"]
 	assert_eq(Abilities.find(m.run.state, sid, Abilities.index_of(m.run.state, "quake_stomp")), -1, "an own ability left out is not spawned")
 	assert_gte(Abilities.find(m.run.state, sid, Abilities.index_of(m.run.state, "charge")), 0, "the archetype's maneuver stays")
-	assert_true((m.scenario()["squads"][0] as Dictionary).has("loadout"), "the scenario carries it")
+	assert_true((ArenaScenario.of(m)["squads"][0] as Dictionary).has("loadout"), "the scenario carries it")
 	assert_string_contains(m.set_loadout("p1_0", PackedStringArray(["mv_tide_bolt"])), "cannot learn")
 	assert_string_contains(m.set_loadout("p1_0", PackedStringArray([learn[0], learn[0]])), "twice")
 	assert_string_contains(m.set_loadout("p1_0", PackedStringArray(learn.slice(0, 5))), "at most 4")

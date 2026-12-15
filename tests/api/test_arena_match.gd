@@ -39,7 +39,7 @@ func test_turns_one_at_a_time_give_the_same_battle_as_one_run() -> void:
 	m.play_turn({"p1_0": {"type": ArenaMatch.HOLD}}, {"slot": 2, "in": "p1_2"})
 	while not m.is_over():
 		assert_true(m.play_turn({}), m.error)
-	var once := WorkshopRun.execute(WorkshopScenario.from_dict(m.scenario()), WorkshopScenario.BASE, true)
+	var once := WorkshopRun.execute(WorkshopScenario.from_dict(ArenaScenario.of(m)), WorkshopScenario.BASE, true)
 	assert_true(once.is_ok(), "
 ".join(once.errors))
 	assert_eq(once.final_hash, m.run.final_hash, "deterministic: one run of all commands gives the same battle")

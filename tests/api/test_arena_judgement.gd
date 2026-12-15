@@ -80,7 +80,7 @@ func test_the_preview_is_the_reading_the_turn_makes_and_replays_hash_alike() -> 
 		assert_true(m.play_turn({}), m.error)
 		for k: String in preview:
 			assert_eq(m.readings[k]["entry"], preview[k]["entry"], "turn %d %s: the preview is the order" % [m.turn, k])
-	var sc := m.scenario()
+	var sc := ArenaScenario.of(m)
 	sc["turns"] = m.turn
 	var again := WorkshopRun.execute(WorkshopScenario.from_dict(sc), WorkshopScenario.BASE, true)
 	assert_eq(again.final_hash, m.run.final_hash, "the match replays from its orders alone")

@@ -51,7 +51,7 @@ func test_autoplay_gives_both_sides_their_own_calls_and_replays_alike() -> void:
 					assert_ne(String(e.get("type", "")), ArenaMatch.HOLD, "autoplay ignores the orders given")
 	assert_gt(by_side[1], 0, "the human side's creatures act on their own")
 	assert_gt(by_side[2], 0)
-	var once := WorkshopRun.execute(WorkshopScenario.from_dict(m.scenario()), WorkshopScenario.BASE, true)
+	var once := WorkshopRun.execute(WorkshopScenario.from_dict(ArenaScenario.of(m)), WorkshopScenario.BASE, true)
 	assert_eq(once.final_hash, m.run.final_hash, "the match replays from its commands")
 
 

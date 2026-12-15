@@ -28,7 +28,7 @@ func test_the_session_plays_the_same_battle_as_the_workshop_run() -> void:
 		var m := _match(fmt)
 		assert_true(m.run is SessionRun)
 		_play(m, 12)
-		var w := WorkshopRun.execute(WorkshopScenario.from_dict(m.scenario(), "arena_match"))
+		var w := WorkshopRun.execute(WorkshopScenario.from_dict(ArenaScenario.of(m), "arena_match"))
 		assert_true(w.is_ok(), "
 ".join(w.errors))
 		var played := m.run.turn_hashes

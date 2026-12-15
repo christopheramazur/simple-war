@@ -151,7 +151,7 @@ func start() -> bool:
 		if (teams[p] as PackedStringArray).size() < active:
 			error = "a lineup needs at least %d creatures for this format" % active
 			return false
-	var sc := WorkshopScenario.from_dict(scenario(), "arena_match")
+	var sc := WorkshopScenario.from_dict(ArenaScenario.of(self), "arena_match")
 	if not sc.is_valid():
 		error = "\n".join(sc.errors)
 		return false
@@ -160,58 +160,6 @@ func start() -> bool:
 		error = "\n".join(run.errors)
 		return false
 	return true
-
-
-## The match as a workshop scenario: the format's turn limit, and every
-## command so far as its script.
-func scenario() -> Dictionary:
-	var t := BattleCatalog.arena().loader.templates
-	var stands: Array = t.values_of(format_id)["stands"]
-	var field := t.values_of(String(t.values_of(BattleCatalog.SCENARIO_OF[format_id])["map"]))
-	var w := int(field["width"])
-	var h := int(field["height"])
-	var squads := []
-	for p: int in [HUMAN, AI]:
-		var team: PackedStringArray = teams[p]
-		var bench_i := 0
-		for i in team.size():
-			var s := {"key": keys[p][i], "player": p, "squad": team[i], "facing": 0 if p == HUMAN else 180}
-			if i < active:
-				# On its format stand; the AI's is the stand's half-turn
-				# (ArenaPreview.stand), as a switch-in lands. A point chosen in
-				# the deploy arc overrides it (sw-l1su.68).
-				var x := int(stands[i]["x"]) if i < stands.size() else 4
-				var y := int(stands[i]["y"]) if i < stands.size() else 2 + 4 * i
-				s["at"] = [x, y] if p == HUMAN else [w - 1 - x, h - 1 - y]
-				if deploy.has(keys[p][i]):
-					var at: Vector2 = deploy[keys[p][i]]
-					s["at"] = [roundi(at.x), roundi(at.y)]
-				s["slot"] = i + 1
-			else:
-				s["at"] = [1 if p == HUMAN else w - 2, 2 + 3 * bench_i]
-				s["bench"] = true
-				bench_i += 1
-			if loadouts.has(keys[p][i]):
-				s["loadout"] = _spawn_list(team[i], loadouts[keys[p][i]])
-			squads.append(s)
-	var sc := commands.duplicate(true)
-	var hs := {}
-	for p: int in handlers:
-		hs[str(p)] = (handlers[p] as Dictionary).duplicate()
-	return {"id": "arena_match", "component": "arena", "doc": "A played Creature Arena match.", "status": "explore",
-		"package": BattleCatalog.PACKAGE, "map": BattleCatalog.SCENARIO_OF[format_id], "seed": seed_value, "turns": maxi(turn_limit, 1),
-		"squads": squads, "script": sc, "probes": [], "handlers": hs}
-
-
-## The abilities a creature spawns with for loadout `ids`: those, then its
-## archetype's maneuver and evolution, which every creature keeps.
-func _spawn_list(id: String, ids: PackedStringArray) -> Array:
-	var out := Array(ids)
-	var arch := ArenaCreatures.archetype_of(BattleCatalog.arena().loader.templates, BattleCatalog.arena().loader.templates.values_of(id))
-	for k: String in ["maneuver", "evolution"]:
-		if arch.has(k) and not out.has(arch[k]):
-			out.append(arch[k])
-	return out
 
 
 ## `player`'s deploy arc: {"centre": Vector2, "radius": float, "field":
@@ -244,20 +192,20 @@ func set_deploy(key: String, at: Vector2) -> bool:
 
 
 ## The active abilities creature `key` brings, in priority order: its chosen
-## loadout, else its template's `abilities`.
+## loadout, else its template's default (BattleCatalog.default_loadout).
 func loadout(key: String) -> PackedStringArray:
 	if loadouts.has(key):
 		return loadouts[key]
-	var p := HUMAN if key.begins_with("p%d_" % HUMAN) else AI
+	var p := side_of(key)
 	var i := int(key.get_slice("_", 1))
 	if not teams.has(p) or i >= (teams[p] as PackedStringArray).size():
 		return PackedStringArray()
-	return PackedStringArray(BattleCatalog.arena().loader.templates.values_of(teams[p][i]).get("abilities", []))
+	return BattleCatalog.arena().default_loadout(teams[p][i])
 
 
 ## Chooses the abilities creature `key` brings (sw-l1su.99, arena 02 R-M1):
-## one to DataSchema.LOADOUT_MAX IDs from its learnable() list, each once, in
-## priority order (fighting freely tries them in this order). An empty list
+## one to DataSchema.LOADOUT_MAX IDs it can learn (BattleCatalog.loadout_error),
+## in priority order (fighting freely tries them in this order). An empty list
 ## goes back to its default. Only before turn 1; a placed match restarts.
 ## Returns "" when set, else why not.
 func set_loadout(key: String, ids: PackedStringArray) -> String:
@@ -270,16 +218,9 @@ func set_loadout(key: String, ids: PackedStringArray) -> String:
 	if ids.is_empty():
 		loadouts.erase(key)
 	else:
-		if ids.size() > DataSchema.LOADOUT_MAX:
-			return "a creature brings at most %d abilities" % DataSchema.LOADOUT_MAX
-		var known := BattleCatalog.arena().learnable(teams[p][i])
-		var seen := PackedStringArray()
-		for id in ids:
-			if not known.has(id):
-				return "%s cannot learn '%s'" % [teams[p][i], id]
-			if seen.has(id):
-				return "'%s' is in the loadout twice" % id
-			seen.append(id)
+		var why := BattleCatalog.arena().loadout_error(teams[p][i], ids)
+		if not why.is_empty():
+			return why
 		loadouts[key] = ids.duplicate()
 	if run != null and not start():
 		return error
@@ -519,28 +460,6 @@ func reading(key: String, want: Dictionary) -> Dictionary:
 	if use is Dictionary and (use as Dictionary).has("id"):
 		rd["ability_check"] = moves().use_check(key, use)
 	return rd
-
-
-# --- targeting preferences (sw-l1su.71) --------------------------------------------
-
-## Creature `key`'s targeting preferences, most important first ([] none;
-## ArenaHandler.prefers).
-func prefers(key: String) -> Array:
-	return ArenaHandler.prefers(view(side_of(key)), key)
-
-
-## The foes on the field (within `within` m of `key`; -1 any distance) ranked
-## by `key`'s preferences, best first (ArenaHandler.rank_foes on `player`'s
-## view). `element` is the element it hits with (an ability's; "" its own).
-func rank_foes(player: int, key: String, element: String = "", within: float = -1.0) -> PackedStringArray:
-	return ArenaHandler.rank_foes(view(player), key, element, within)
-
-
-## The foe creature `key` would pick by its preferences, aiming ability
-## `ability_id` or fighting (""), within `within` m (-1 any); "" none, or no
-## preferences (ArenaHandler.preferred_foe).
-func preferred_foe(key: String, ability_id: String = "", within: float = -1.0) -> String:
-	return ArenaHandler.preferred_foe(view(side_of(key)), key, ability_id, within)
 
 
 ## The side creature `key` is on.
