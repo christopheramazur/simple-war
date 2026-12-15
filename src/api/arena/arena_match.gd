@@ -600,13 +600,8 @@ func creature(key: String) -> Dictionary:
 		return d
 	d["slot"] = maxi(int(sq.slot[row]), 0)
 	d["hp_max"] = maxi(int(sq.hp_max[row]) / Fixed.ONE, 1)
-	# HP left from its units' own HP: the squad's hp_lost only counts damage,
-	# so it would never show a heal (sw-l1su.72).
-	var left := 0
-	for urow in Centroids.units_of(run.state, row):
-		left += maxi(int(run.state.units.hp[urow]), 0)
 	d["fainted"] = sq.destroyed[row] == 1 or sq.alive[row] <= 0
-	d["hp"] = 0 if d["fainted"] else mini(ceili(float(left) / Fixed.ONE), d["hp_max"])
+	d["hp"] = 0 if d["fainted"] else _hp_in(run.state, row)
 	d["on_field"] = sq.is_active(row)
 	# Switched in and still in flight (sw-l1su.13): on the bench until it enters.
 	if sq.is_arriving(row):
@@ -616,6 +611,16 @@ func creature(key: String) -> Dictionary:
 	d["locked"] = d["on_field"] and MeleeContact.locked(run.state, row)
 	d["contact"] = _key_of(int(sq.lock_foe[row])) if d["locked"] else ""
 	return d
+
+
+## Squad row `row`'s whole HP left in `st`, as the UI shows it (creature,
+## forecast): its units' own HP (the squad's hp_lost only counts damage, so
+## it would never show a heal, sw-l1su.72), rounded up, at most its max.
+static func _hp_in(st: BattleState, row: int) -> int:
+	var left := 0
+	for urow in Centroids.units_of(st, row):
+		left += maxi(int(st.units.hp[urow]), 0)
+	return mini(ceili(float(left) / Fixed.ONE), maxi(int(st.squads.hp_max[row]) / Fixed.ONE, 1))
 
 
 ## Conditional orders (sw-l1su.83, .116): how many triggers creature `key`
@@ -768,11 +773,10 @@ func forecast(orders: Dictionary, switch: Dictionary = {}, fills: Dictionary = {
 	if start[0] < 0:
 		return {}
 	for k: String in out["paths"]:
+		# Rounded as creature() shows it, so the forecast reads as the turn
+		# then shows (sw-l1su.112: per-unit rounding was a point off).
 		var row := st.squads.row_of(run.sids[k])
-		var hp := 0
-		if row >= 0:
-			for urow in Centroids.units_of(st, row):
-				hp += maxi(Fixed.to_int_round(st.units.hp[urow]), 0)
+		var hp := _hp_in(st, row) if row >= 0 else 0
 		out["hp"][k] = [before[k], hp]
 		if hp <= 0:
 			(out["fainted"] as Array).append(k)
