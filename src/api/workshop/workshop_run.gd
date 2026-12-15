@@ -303,17 +303,6 @@ func apply_orders(list: Array) -> bool:
 	return _orders("forecast", list)
 
 
-## A run that is placed and recording but has played no turn yet: a played
-## match (ArenaMatch) adds turns one at a time with play_next, the same as
-## one execute of every turn's commands would play them.
-static func begin(sc: WorkshopScenario, with_playback: bool = true) -> WorkshopRun:
-	var run := execute(sc, WorkshopScenario.BASE, false, false, null, with_playback)
-	if run.is_ok() and run.state != null:
-		run._begin()
-		run.final_hash = run.state.state_hash_hex()
-	return run
-
-
 ## Plays the next turn of a begun run with `list` (orders and handler
 ## commands in WorkshopScenario's read form: squad keys, metres in fixed
 ## point). False when the battle is over or an order is refused (errors).

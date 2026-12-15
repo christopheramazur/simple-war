@@ -225,11 +225,13 @@ These are the defaults that beads build on; the owner can overturn any of them.
     - **What it sets:** a format; your team and the opponent's team, each a saved team sheet (the new `team_sheet` kind, `defs/teams.json`) or a random draw; and the opponent's AI handler profile. You can also recruit your team in the arena instead.
     - **Where it plays:** the Creature Arena screen (`CreatureArena.skirmish`, `MainMenu.battle_skirmish_screen`).
     - **Editing:** formats, team sheets and handlers are package templates, so the War Data editor edits them like any other.
-  - **On the Game API (.95.4):** a played match now runs on a `BattleSession` (`SessionRun`, `ArenaMatch.on_session`, on by default).
+  - **On the Game API (.95.4):** a played match runs on a `BattleSession` (`SessionRun`). The straight WorkshopRun path and its `on_session` switch are gone (sw-4upn.6).
     - **Setup:** the battle is built and placed as the workshop builds it. Then `BattleSession.adopt` takes it over.
     - **Each turn:** the orders and switches of both sides go through `submit_orders` and `submit_handler`, then every side readies, as in any battle.
     - **Recording:** the playback recording rides on the session's sim, so the arena screen, forecasts and `hx arena tourney` read it as before.
-    - **Same battle:** the battle is hash-equal to the old WorkshopRun path turn by turn. `tests/api/test_arena_session.gd` checks this for 1v1 and 2v2.
+    - **Same battle:** the match's commands run as one workshop scenario (`ArenaMatch.scenario()`) give the same battle turn by turn. `tests/api/test_arena_session.gd` checks this for 1v1 and 2v2.
+    - **Forecast (sw-4upn.6):** `ArenaMatch.forecast` plays the coming turn on a fork of the session (`BattleSession.fork`), through the same submit, Reveal, Reaction and Execute as the played turn. Its HP after the turn is rounded as `creature()` shows it; per-unit rounding had put a multi-unit creature a point off (sw-l1su.112).
+    - **Save (sw-4upn.6):** an arena save (version 2) carries the battle's own `BattleSession.save`. Loading with playback plays the commands again for the frames; without, the session loads from that save (`BattleSession.restore_save`, which keeps the adopted battle's rules).
     - **Decision:** `ArenaMatch` stays the battle's driver: it seats the AI handler and gives the turn's commands, as `MatchDriver` does for the overworld.
     - **Still in `ArenaMatch`:** judgement (obedience, bands), the creatures' own ability calls and the use walk-in. These belong to the arena's AI and behaviour work. A future step can move them into a battle controller profile process.
   - **Save, load and replay (.95.5):** `ArenaMatch.save_data` and `from_save` handle a match, and `save_to` and `load_from` write and read a file.

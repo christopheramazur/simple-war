@@ -16,7 +16,7 @@ var session: BattleSession
 
 
 ## A placed run on a session that has played no turn yet; add turns with
-## play_next. `with_playback` records playback frames, as WorkshopRun.begin.
+## play_next. `with_playback` records playback frames.
 static func begin_session(sc: WorkshopScenario, with_playback: bool = true) -> SessionRun:
 	var run := SessionRun.new()
 	run.record_playback = with_playback

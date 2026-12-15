@@ -1051,7 +1051,7 @@ func _entry_of(basic: Dictionary) -> Dictionary:
 
 
 ## A script entry as the run reads it: metres in fixed point, an ability's
-## aim too (keys stay keys: WorkshopRun maps them).
+## aim too (keys stay keys: SessionRun maps them).
 static func _read_form(e: Dictionary) -> Dictionary:
 	var r := e.duplicate(true)
 	for k: String in ["x", "y"]:
