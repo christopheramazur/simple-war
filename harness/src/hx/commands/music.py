@@ -11,6 +11,7 @@
   hx music promote <name> [--force]   explicit opt-in copy into data/music/<name>/ (off by default)
   hx music drive <name> [--export FILE.wav] [--instrument-kind N] [--url URL]
       replay the stored plan into the open Nota project over its MCP server
+  hx music status                       Nota install, running?, MCP reachable? (drive preflight)
 
 Defaults come from harness/config/music.toml; --set KEY=VALUE (dotted keys like vibrato.enabled=true
 work) and the prompt's own derived settings override them. The LLM defaults to the local text
@@ -26,7 +27,7 @@ from hx import music
 from hx.output import FAIL, OK, WARN, Check, Result
 
 HELP = "Compose/edit MIDI pieces with the local LLM (Nota workflow): create | edit | show | list | promote | drive"
-ACTIONS = ("create", "edit", "show", "list", "promote", "drive")
+ACTIONS = ("create", "edit", "show", "list", "promote", "drive", "status")
 
 
 def add_args(p) -> None:
@@ -188,4 +189,36 @@ def _summary_rows(piece: dict) -> list[dict]:
     return rows
 
 
-ACTION = {"create": _create, "edit": _edit, "show": _show, "list": _list, "promote": _promote, "drive": _drive}
+def _status(args, config, r: Result) -> Result:
+    from hx import nota_mcp
+    nota_cfg = config.get("nota", {})
+    exe = nota_mcp.installed_exe(str(nota_cfg.get("exe", "")))
+    r.data["exe"] = str(exe) if exe else f"not found (configured: {nota_cfg.get('exe', '-') or 'none'})"
+    r.checks.append(Check("install", OK if exe else FAIL,
+                          "found" if exe else "Nota.App.exe not found; set [nota] exe in config/music.toml"))
+    running = nota_mcp.process_running()
+    r.data["running"] = "yes" if running else "no"
+    r.checks.append(Check("app", OK if running else WARN, "" if running else "Nota is not running"))
+    enabled, port = nota_mcp.settings_mcp_state()
+    r.data["mcp_enabled_in_settings"] = "yes" if enabled else "no" if enabled is False else "unknown"
+    url = getattr(args, "url", None) or str(nota_cfg.get("mcp_url", "http://127.0.0.1:3900/"))
+    r.data["mcp_url"] = url
+    client = nota_mcp.NotaMcp(url, timeout=4.0)
+    try:
+        client.initialize()
+        tools = client.list_tools()
+        r.data["mcp_tools"] = len(tools)
+        r.checks.append(Check("mcp", OK, f"reachable ({len(tools)} tools)"))
+    except Exception as e:
+        hint = ("open Nota and enable AI control (Preferences -> Remote control; McpEnabled is currently off)"
+                if enabled is False else
+                "open Nota and enable AI control (Preferences -> Remote control)")
+        r.checks.append(Check("mcp", WARN, f"not reachable at {url} ({type(e).__name__}); {hint}"))
+    if port:
+        r.data["mcp_port_in_settings"] = port
+    r.data["piece_root"] = str(music.piece_root(config))
+    return r
+
+
+ACTION = {"create": _create, "edit": _edit, "show": _show, "list": _list, "promote": _promote, "drive": _drive,
+          "status": _status}

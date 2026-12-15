@@ -245,6 +245,30 @@ def test_drive_refuses_when_nota_is_down():
         client.initialize()
 
 
+def test_status_helpers_exe_and_settings(tmp_path):
+    exe = tmp_path / "Nota.App.exe"
+    assert nota_mcp.installed_exe(str(exe)) is None            # configured but absent
+    exe.write_bytes(b"")
+    assert nota_mcp.installed_exe(str(exe)) == exe
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({"McpEnabled": False, "McpPort": 3900}), encoding="utf-8")
+    assert nota_mcp.settings_mcp_state(settings) == (False, 3900)
+    assert nota_mcp.settings_mcp_state(tmp_path / "missing.json") == (None, None)
+
+
+def test_music_status_reports_install_and_unreachable_mcp(monkeypatch):
+    from hx.commands import music as music_cmd
+    import hx.nota_mcp as nm
+    monkeypatch.setattr(nm, "installed_exe", lambda configured="": nm.Path("D:/Program Files/Nota/Nota.App.exe"))
+    monkeypatch.setattr(nm, "process_running", lambda: False)
+    monkeypatch.setattr(nm, "settings_mcp_state", lambda p=None: (False, 3900))
+    args = type("A", (), {"action": "status"})()
+    result = music_cmd._status(args, _config(), music_cmd.Result("music status"))
+    statuses = {c.name: c.status for c in result.checks}
+    assert statuses["install"] == "ok" and statuses["app"] == "warn" and statuses["mcp"] == "warn"
+    assert result.data["mcp_enabled_in_settings"] == "no"
+
+
 def test_choose_instrument_kind_fallback():
     kinds = [{"kind": 3, "name": "Piano"}]
     assert nota_mcp.choose_instrument_kind(kinds, "violin")[0] == 3

@@ -47,6 +47,7 @@ max_tokens = 8192
 timeout_s = 900
 
 [nota]
+exe = "D:/Program Files/Nota/Nota.App.exe"   # installed app (not on PATH); `hx music status` checks it
 mcp_url = "http://127.0.0.1:3900/"
 export_format = "wav"
 export_bit_depth = "float32"

@@ -12,23 +12,61 @@ Transport is injectable for tests: transport(url, body_dict, headers) -> (header
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from hx import music
 
 PROTOCOL = "2024-11-05"
 
 
+def _urllib_transport_factory(timeout: float):
+    def transport(url, body, headers):
+        req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json",
+                                              "Accept": "application/json, text/event-stream", **headers})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return dict(r.headers), r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return dict(e.headers or {}), e.read().decode("utf-8", "replace")
+    return transport
+
+
 def _urllib_transport(url, body, headers):
-    req = urllib.request.Request(url, data=json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json",
-                                          "Accept": "application/json, text/event-stream", **headers})
+    return _urllib_transport_factory(60.0)(url, body, headers)
+
+
+def installed_exe(configured: str = "") -> Path | None:
+    """The Nota app: the configured path first, else Nota.App.exe on PATH."""
+    if configured and Path(configured).is_file():
+        return Path(configured)
+    found = shutil.which("Nota.App.exe") or shutil.which("Nota.exe") or shutil.which("nota")
+    return Path(found) if found else None
+
+
+def process_running() -> bool:
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return dict(r.headers), r.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as e:
-        return dict(e.headers or {}), e.read().decode("utf-8", "replace")
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Nota.App.exe", "/NH"],
+                             capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "Nota.App.exe" in out
+
+
+def settings_mcp_state(settings_path: Path | None = None) -> tuple[bool | None, int | None]:
+    """(McpEnabled, McpPort) peeked read-only from %APPDATA%/Nota/settings.json; (None, None) unreadable."""
+    path = settings_path or Path(os.environ.get("APPDATA", "")) / "Nota" / "settings.json"
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None, None
+    return (bool(d["McpEnabled"]) if "McpEnabled" in d else None,
+            int(d["McpPort"]) if "McpPort" in d else None)
 
 
 def _parse_rpc(text: str) -> dict:
@@ -62,9 +100,9 @@ class NotaMcpError(RuntimeError):
 
 
 class NotaMcp:
-    def __init__(self, url: str = "http://127.0.0.1:3900/", transport=None):
+    def __init__(self, url: str = "http://127.0.0.1:3900/", transport=None, timeout: float = 60.0):
         self.url = url.rstrip("/") + "/"
-        self.transport = transport or _urllib_transport
+        self.transport = transport or _urllib_transport_factory(timeout)
         self.session_id = ""
         self._next_id = 0
 
