@@ -693,6 +693,65 @@ def test_muscriptor_engine_saves_piece(tmp_path, monkeypatch):
     assert (tmp_path / "pieces" / "mx-test" / "muscriptor-raw.mid").is_file()
 
 
+def test_select_best_segments_picks_on_beat_pass(tmp_path):
+    from hx import muscriptor as mx
+    wav = _click_wav(tmp_path / "clicks.wav", bpm=120.0, seconds=21.0)
+    def mk_track(offset):
+        return [{"name": "acoustic piano", "notes": [
+            {"pitch": 60, "start": 0.0, "length": 1.0, "velocity": 0.9,
+             "start_s": i * 0.5 + offset, "length_s": 0.4} for i in range(42)]}]
+    selected, choices = mx.select_best_segments([mk_track(0.0), mk_track(0.25)], wav, segment_s=10.0)
+    assert len(selected) == 1 and selected[0]["name"] == "acoustic piano"
+    assert {c["pass"] for c in choices} == {0}          # on-beat pass wins every segment
+    assert len(selected[0]["notes_s"]) >= 30
+
+
+def test_match_tracks_to_instruments_vector():
+    from hx import muscriptor as mx
+    def tr(name, pitch):
+        return {"name": name, "notes": [{"pitch": pitch, "start": 0.0, "length": 1.0, "velocity": 0.8}],
+                "cc_lanes": []}
+    tracks = [tr("string ensemble", 69), tr("violin", 72), tr("electric bass", 31),
+              tr("french horn", 53), tr("kazoo", 80)]
+    out, report = mx.match_tracks_to_instruments(
+        tracks, ["violin", "acoustic_piano", "french_horn", "drums"])
+    by = {t["name"]: t["notes"] for t in out}
+    assert [n["pitch"] for n in by["violin"]] == [69, 72]          # string ensemble merged into violin
+    assert report["string ensemble"]["matched"] == "violin"
+    assert "french horn" in by and by["french horn"][0]["pitch"] == 53
+    assert report["kazoo"]["matched"] is None                     # no overlap -> dropped
+    assert len(out) <= 4                                          # cap = explicit list only
+
+
+def test_muscriptor_stops_idle_text_server_before_reserve(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+
+    from hx import muscriptor as mx
+
+    calls = []
+
+    class FakeBroker:
+        def stop(self, profile, purpose=None):
+            calls.append("stop")
+            return "stopped text"
+
+        @contextmanager
+        def lease(self, profile, purpose, **kw):
+            calls.append(("lease", kw.get("mode"), kw.get("exclusive")))
+            yield object()
+
+    monkeypatch.setattr(mx.gpu, "broker", lambda: FakeBroker())
+
+    def runner(cmd, env):
+        Path(cmd[cmd.index("--output") + 1]).write_bytes(b"MThd")
+        return 0, ""
+
+    out = mx.transcribe(Path("in.wav"), tmp_path / "o.mid", _config(tmp_path), runner=runner)
+    assert out.is_file()
+    assert calls[0] == "stop"                                    # idle llama stopped BEFORE reserve
+    assert calls[1] == ("lease", "reserve", True)
+
+
 def test_choose_instrument_kind_fallback():
     kinds = [{"kind": 3, "name": "Piano"}]
     assert nota_mcp.choose_instrument_kind(kinds, "violin")[0] == 3
