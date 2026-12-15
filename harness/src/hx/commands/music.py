@@ -439,6 +439,13 @@ def _mimic_muscriptor(args, config, r: Result, src, sent, detection, overrides) 
         if passes_n > 1:
             passes_tracks = []
             for pi, preset in enumerate(mx.PASS_PRESETS[:passes_n]):
+                if preset["beam_size"] > 1:
+                    dur = music_core.audio_duration_s(sent)
+                    if dur and dur > 60.0:
+                        # Beam-4 on a 144 s file ran 85+ min without finishing (measured
+                        # 2026-12-15, sw-tk2z) — greedy/sampling passes only for long audio.
+                        pass_reports.append({"label": preset["label"], "skipped": f"beam search on {dur:.0f}s audio (too slow; use --passes with greedy/sampling)"})
+                        continue
                 pmid = Path(tempfile.gettempdir()) / "hx-music" / f"{src.stem}-muscriptor-pass{pi}.mid"
                 inst = instruments if preset["instruments"] is None else preset["instruments"]
                 mx.transcribe(sent, pmid, config, model_size=getattr(args, "model_size", None),
