@@ -4,6 +4,7 @@ promote gating, and the Nota MCP replay against a fake transport (no LLM, no Not
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -284,6 +285,7 @@ def test_music_status_reports_install_and_unreachable_mcp(monkeypatch):
     import hx.nota_mcp as nm
     monkeypatch.setattr(nm, "installed_exe", lambda configured="": nm.Path("D:/Program Files/Nota/Nota.App.exe"))
     monkeypatch.setattr(nm, "process_running", lambda: False)
+    monkeypatch.setattr(nm, "process_memory_mib", lambda: 2100)
     monkeypatch.setattr(nm, "settings_mcp_state", lambda p=None: (False, 3900))
 
     class _Down:
@@ -298,7 +300,26 @@ def test_music_status_reports_install_and_unreachable_mcp(monkeypatch):
     result = music_cmd._status(args, _config(), music_cmd.Result("music status"))
     statuses = {c.name: c.status for c in result.checks}
     assert statuses["install"] == "ok" and statuses["app"] == "warn" and statuses["mcp"] == "warn"
+    assert statuses["memory"] == "warn" and result.data["memory_mib"] == 2100
     assert result.data["mcp_enabled_in_settings"] == "no"
+
+
+def test_choose_preset_per_stem_hints():
+    presets = [
+        {"id": "voltage/Drum Hit", "displayName": "Drum Hit", "isInstrument": True, "builtinKind": 1, "category": "Percussion"},
+        {"id": "sampler/Kit One", "displayName": "Kit One", "isInstrument": True, "builtinKind": 4, "category": "Percussion"},
+        {"id": "synth/Rubber Bass", "displayName": "Rubber Bass", "isInstrument": True, "builtinKind": 0, "category": "Bass"},
+        {"id": "grain/Frozen Choir", "displayName": "Frozen Choir", "isInstrument": True, "builtinKind": 10, "category": "Voices & Choirs"},
+        {"id": "grain/Warm Ensemble", "displayName": "Warm Ensemble", "isInstrument": True, "builtinKind": 10, "category": "Pads"}]
+    # drums: literal name hit wins; bass: name hit; vocals: choir relative in name/category
+    assert nota_mcp.choose_preset(presets, "drums")[0] == "voltage/Drum Hit"
+    assert nota_mcp.choose_preset(presets, "bass")[0] == "synth/Rubber Bass"
+    assert nota_mcp.choose_preset(presets, "vocals")[0] == "grain/Frozen Choir"
+    horn_fixture = presets + [{"id": "brass/Warm Horn", "displayName": "Warm Horn", "isInstrument": True,
+                                "builtinKind": 6, "category": "Brass"}]
+    assert nota_mcp.choose_preset(horn_fixture, "french horn")[0] == "brass/Warm Horn"
+    kind_id, _why, kind = nota_mcp.choose_preset(presets, "bass")
+    assert kind == 0
 
 
 def test_choose_preset_prefers_literal_violin_over_mallet():
@@ -308,7 +329,8 @@ def test_choose_preset_prefers_literal_violin_over_mallet():
         {"id": "twin/Solo Viola", "displayName": "Solo Viola", "isInstrument": True, "builtinKind": 18, "category": "Strings"},
         {"id": "fx/String Chorus", "displayName": "String Chorus", "isInstrument": False, "builtinKind": 25, "category": "Ensemble"}]
     assert nota_mcp.choose_preset(presets, "violin")[0] == "twin/Slow Violins"
-    assert nota_mcp.choose_preset(presets, "cello")[0] is None
+    assert nota_mcp.choose_preset(presets, "cello")[0] == "twin/Slow Violins"   # category Strings fallback
+    assert nota_mcp.choose_preset(presets, "tuba")[0] is None
     assert nota_mcp.choose_preset([], "violin")[0] is None
 
 
@@ -319,6 +341,8 @@ class _FakeMimicNota:
         self.installed = installed
         self.stems_installed = stems_installed
         self.calls = []
+        self._next_audio = 42
+        self._next_midi = 50
 
     def __call__(self, url, body, headers):
         method = body.get("method")
@@ -336,6 +360,7 @@ class _FakeMimicNota:
                                 "installed": self.stems_installed, "downloadMb": 166.2}],
             "separate_stems": {"groupTrackId": 90, "stemTrackIds": [91, 92, 93, 94]},
             "rename_track": None,
+            "group_tracks": 77,
             "get_overview": {"bpm": 132, "masterTrackId": 1000000, "tracks": [
                 {"id": 43, "name": "x", "type": "instrument", "clips": [
                     {"index": 0, "startBeat": 2.0, "lengthBeats": 8, "isMidi": True}]},
@@ -355,7 +380,34 @@ class _FakeMimicNota:
             "trim_clip": None,
             "set_clip_notes": None,
         }
-        result = results.get(name)
+        if name == "export_stems":
+            import wave as _wv
+            folder = args.get("folder", "")
+            import pathlib as _pl
+            _pl.Path(folder).mkdir(parents=True, exist_ok=True)
+            for i, sid in enumerate((91, 92, 93, 94), start=1):
+                with _wv.open(str(_pl.Path(folder) / f"{i:02d} Audio {sid}.wav"), "wb") as w:
+                    w.setnchannels(2)
+                    w.setsampwidth(2)
+                    w.setframerate(48000)
+                    w.writeframes(b"\x00\x00" * 48000 * 2 * 2 + b"\x00\x00" * 24000 * 2)  # 2.5 s
+            result = 4
+        elif name == "get_overview":
+            result = {"bpm": 132, "masterTrackId": 1000000, "tracks": [
+                *[{"id": sid, "name": nm, "type": "audio", "clips": [
+                    {"index": 0, "startBeat": 0.0, "lengthBeats": 8, "isMidi": False}]}
+                    for sid, nm in ((91, "Drums"), (92, "Bass"), (93, "Other"), (94, "Vocals"))],
+                *[{"id": mid, "name": "x", "type": "instrument", "clips": [
+                    {"index": 0, "startBeat": 2.0, "lengthBeats": 8, "isMidi": True}]}
+                    for mid in range(50, 90)]]}
+        elif name == "add_audio_track":
+            result = self._next_audio
+            self._next_audio += 1
+        elif name == "convert_audio_to_midi":
+            result = {"trackId": self._next_midi, "clipIndex": 0, "notes": 3}
+            self._next_midi += 1
+        else:
+            result = results.get(name)
         text = json.dumps(result) if not isinstance(result, str) else result
         return {}, json.dumps({"jsonrpc": "2.0", "id": body["id"],
                                 "result": {"content": [{"type": "text", "text": text}]}})
@@ -406,12 +458,19 @@ def test_mimic_stems_preflight_and_split():
     names = [n for n, _ in fake.calls]
     assert names.count("separate_stems") == 1 and names.count("convert_audio_to_midi") == 4
     modes = [a.get("mode") for n, a in fake.calls if n == "convert_audio_to_midi"]
-    assert modes[0] == "harmony" and modes[1:] == ["melody"] * 3        # drums always harmony
-    assert [t["name"] for t in out["tracks"]] == ["Drums", "Bass", "Other", "Vocals"]
-    assert all(len(t["notes"]) == 3 for t in out["tracks"])
-    assert [round(n["start"], 2) for n in out["tracks"][0]["notes"]] == [2.0, 2.5, 3.0]
-    assert names.count("rename_track") == 4
-    assert names.count("remove_track") == 6                              # 4 stem audio + group + carrier
+    assert modes == ["melody"] * 4                                       # mix melody + 3 pitched stems; drums NOT pitched (#1)
+    assert [t["name"] for t in out["tracks"]] == ["Melody (mix)", "Bass", "Other", "Vocals"]
+    # Fake notes are register-identical across stems (60/64/67): Bass gated out (>55),
+    # Melody(mix)+Other deduped against Vocals (priority 0) — only Vocals survives.
+    by = {t["name"]: t["notes"] for t in out["tracks"]}
+    assert by["Bass"] == [] and by["Other"] == [] and by["Melody (mix)"] == [] and len(by["Vocals"]) == 3
+    assert out["report"]["gate_stats"] == {"gated_out": 3, "deduped_out": 6}
+    assert [round(n["start"], 2) for n in by["Vocals"]] == [2.0, 2.5, 3.0]
+    assert names.count("export_stems") == 0                              # export_stems renders stem clips silent (verified live)
+    assert out["report"]["drums_audio_tracks"] == [91]
+    assert ("rename_track", {"trackId": 91, "name": "Drums (audio)"}) in fake.calls
+    assert names.count("rename_track") == 5                              # mix + 3 stems + drums audio
+    assert names.count("remove_track") == 5                              # 3 stem audio + sep group + carrier (per-chunk cleanup)
 
 
 def test_decode_to_wav_passthrough_and_duration(tmp_path):
@@ -457,11 +516,12 @@ def test_mimic_chunks_long_audio_and_merges(tmp_path):
     client = nota_mcp.NotaMcp("http://127.0.0.1:3900/", transport=fake)
     out = nota_mcp.mimic_audio(str(src), client=client, mode="harmony", stems=False)
     names = [n for n, _ in fake.calls]
-    assert out["report"]["chunks"] == 3
+    assert out["report"]["chunks"] == 3                                  # 25 s, 10 s chunks stepped 8 s (2 s overlap)
     assert names.count("convert_audio_to_midi") == 3
     assert len(out["notes"]) == 9                                        # 3 per chunk, offsets applied
     starts = [round(n["start"], 2) for n in out["notes"]]
-    assert starts == [2.0, 2.5, 3.0, 24.0, 24.5, 25.0, 46.0, 46.5, 47.0]  # 10 s at 132 bpm = 22 beats
+    assert starts == [2.0, 2.5, 3.0, 19.6, 20.1, 20.6,
+                      37.2, 37.7, 38.2]                                  # 8 s at 132 bpm = 17.6 beats
     merged = [a for n, a in fake.calls if n == "set_clip_notes"]
     assert len(merged) == 1 and len(merged[0]["notes"]) == 9             # rewritten onto first track
     assert names.count("remove_track") == 5                              # 3 carrier audio + 2 extra MIDI
@@ -478,6 +538,8 @@ def test_slice_wav_chunks(tmp_path):
     chunks = music.slice_wav(src, 10.0, tmp_path / "chunks")
     assert [o for o, _ in chunks] == [0.0, 10.0, 20.0]
     assert all(p.is_file() for _, p in chunks)
+    overlapped = music.slice_wav(src, 10.0, tmp_path / "chunks2", overlap_s=2.0)
+    assert [o for o, _ in overlapped] == [0.0, 8.0, 16.0]   # chunk at 16 covers to EOF; no sliver chunk
 
 
 def _click_wav(path, bpm=120.0, seconds=32.0, sr=22050, beats_per_bar=4, freq=261.63):
@@ -522,6 +584,8 @@ def test_similarity_metrics_and_verdict(tmp_path):
     m = music.similarity_metrics(wav, piece)
     assert m["notes"] == 64 and m["duration_ratio"] == pytest.approx(1.0, abs=0.1)
     assert m["onset_f1"] > 0.5                         # note onsets sit on the clicks
+    assert m["onset_coverage"] == m["onset_recall"]    # coverage is the primary timing metric
+    assert m["precision_ceiling"] == pytest.approx(min(1.0, m["audio_onsets"] / 64), abs=0.01)
     verdict = music.similarity_verdict(m, _config(),
                                        call=lambda msgs: {"verdict": "similar", "confidence": 0.9, "reasons": ["aligned"]})
     assert verdict["verdict"] == "similar" and verdict["metrics"] is m
@@ -529,6 +593,104 @@ def test_similarity_metrics_and_verdict(tmp_path):
     assert bad["verdict"] == "metrics-only"
     down = music.similarity_verdict(m, _config(), call=lambda msgs: (_ for _ in ()).throw(RuntimeError("gpu busy")))
     assert down["verdict"] == "metrics-only" and "gpu busy" in down["reasons"][0]
+
+
+def test_dedupe_and_gate_tracks():
+    tracks = [
+        {"name": "Bass", "notes": [{"pitch": 40, "start": 0.0, "length": 1.0, "velocity": 0.9},
+                                   {"pitch": 72, "start": 2.0, "length": 1.0, "velocity": 0.9}]},     # 72 gated out
+        {"name": "Vocals", "notes": [{"pitch": 40, "start": 0.05, "length": 1.0, "velocity": 0.5},   # dup of Bass@0 (vocals priority... 40ms at 120bpm = 0.08 beats)
+                                       {"pitch": 65, "start": 4.0, "length": 1.0, "velocity": 0.8}]},
+        {"name": "Other", "notes": [{"pitch": 40, "start": 0.02, "length": 1.0, "velocity": 0.99},
+                                     {"pitch": 52, "start": 6.0, "length": 1.0, "velocity": 0.7}]}]
+    out, stats = music.dedupe_and_gate_tracks(tracks, 120.0)
+    by = {t["name"]: t["notes"] for t in out}
+    assert stats["gated_out"] == 2                               # Bass 72 (hi) + Vocals 40 (lo)
+    assert [n["pitch"] for n in by["Bass"]] == []                # remaining 40 deduped vs Other (priority 2 < 3)
+    assert [n["pitch"] for n in by["Vocals"]] == [65]
+    assert [n["pitch"] for n in by["Other"]] == [40, 52]         # dup winner + distinct note kept
+    assert stats["deduped_out"] == 1
+
+
+def test_detect_tempo_from_onsets_and_retime():
+    import random
+    rng = random.Random(42)
+    onsets = [i * 0.5 + rng.uniform(-0.02, 0.02) for i in range(120)]
+    det = music.detect_tempo_from_onsets(onsets)
+    assert det["bpm"] == pytest.approx(120.0, abs=4.0)
+    assert det["confidence"] >= 0.5
+    piece = music.piece_from_transcription("t", "t",
+                                           [{"pitch": 60, "start": 4.0, "length": 1.0, "velocity": 0.8}],
+                                           [], 120.0, music.Settings())
+    out = music.retime_piece(piece, 60.0)
+    assert out["settings"]["tempo_bpm"] == 60.0
+    assert out["tracks"][0]["notes"][0]["start"] == 8.0      # 4 beats @120 = 8 beats @60 (same seconds)
+    assert out["tracks"][0]["notes"][0]["length"] == 2.0
+
+
+def test_muscriptor_command_and_midi_conversion(tmp_path):
+    from hx import muscriptor as mx
+    cmd = mx.build_command(Path("in.wav"), Path("out.mid"), "D:/muscriptor/large/model.safetensors",
+                           instruments="violin,drums", beat_scale=2.0)
+    assert cmd[:4] == ["uvx", "--torch-backend=cu128", "muscriptor", "transcribe"]
+    assert "--instruments" in cmd and "violin,drums" in cmd and "--beat-scale" in cmd
+
+    # Fixture: tempo map 60bpm for beats 0..4, then 120bpm. Note at beat 4 len 2 starts
+    # at 4.0 s ((4 beats @60) ) and lasts 1.0 s (2 beats @120).
+    piece = {"title": "t", "settings": music.Settings(tempo_bpm=60.0).to_dict(),
+             "tempo_map": [{"beat": 0.0, "bpm": 60.0}, {"beat": 4.0, "bpm": 120.0}],
+             "tracks": [{"name": "violin", "instrument_hint": "violin", "channel": 0,
+                         "notes": [{"pitch": 69, "start": 0.0, "length": 4.0, "velocity": 0.9},
+                                   {"pitch": 71, "start": 4.0, "length": 2.0, "velocity": 0.8}],
+                         "cc_lanes": []}]}
+    mid = tmp_path / "fx.mid"
+    mid.write_bytes(music.write_midi(piece))
+    tracks, tempo_map, median_bpm, bpb, bu = mx.midi_tracks(mid)
+    assert [t["name"] for t in tracks] == ["violin"]
+    assert median_bpm == pytest.approx(90.0)          # median of 60/120 tempo segments (2 points -> mean)
+    n0, n1 = tracks[0]["notes"]
+    # seconds: n0 0..4s, n1 4..5s -> beats @90bpm: x1.5
+    assert n1["start"] == pytest.approx(6.0) and n1["length"] == pytest.approx(1.5)
+    assert tempo_map == [{"beat": 0.0, "bpm": 60.0}, {"beat": 4.0, "bpm": 120.0}]
+
+
+def test_muscriptor_engine_saves_piece(tmp_path, monkeypatch):
+    from hx import muscriptor as mx
+    from hx.commands import music as music_cmd
+
+    def fake_transcribe(audio, output_mid, config, **kw):
+        fx = {"title": "t", "settings": music.Settings(tempo_bpm=120.0).to_dict(),
+              "tempo_map": [{"beat": 0.0, "bpm": 120.0}],
+              "tracks": [{"name": "violin", "instrument_hint": "violin", "channel": 0,
+                          "notes": [{"pitch": 69, "start": 0.0, "length": 1.0, "velocity": 0.9}],
+                          "cc_lanes": []},
+                         {"name": "drums", "instrument_hint": "drums", "channel": 9,
+                          "notes": [{"pitch": 36, "start": 0.0, "length": 0.25, "velocity": 1.0}],
+                          "cc_lanes": []}]}
+        Path(output_mid).write_bytes(music.write_midi(fx))
+        return Path(output_mid)
+
+    monkeypatch.setattr(mx, "transcribe", fake_transcribe)
+    src = tmp_path / "tone.wav"
+    import wave as wavmod
+    with wavmod.open(str(src), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(22050)
+        w.writeframes(b"\x00\x00" * 22050)
+    args = type("A", (), {"engine": "muscriptor", "no_check": True, "model_size": None,
+                          "instruments": None, "beat_scale": 1.0, "instrument": None,
+                          "time_sig": None, "tempo": None, "set": [], "name": "mx-test",
+                          "out": str(tmp_path / "pieces"), "dry_run": False,
+                          "no_stems": False, "drums_pitched": False, "no_mix_melody": False,
+                          "llm": None, "remove_tracks": False, "mode": "melody",
+                          "track": None, "range": None, "url": None})()
+    cfg = _config(tmp_path)
+    result = music_cmd._mimic_muscriptor(args, cfg, music_cmd.Result("music mimic"), src, src, {}, {})
+    assert result.checks[-1].status == "ok"
+    saved = music.load_piece(tmp_path / "pieces" / "mx-test")
+    assert [t["name"] for t in saved["tracks"]] == ["violin", "drums"]
+    assert (tmp_path / "pieces" / "mx-test" / "muscriptor-raw.mid").is_file()
 
 
 def test_choose_instrument_kind_fallback():

@@ -79,6 +79,18 @@ def add_args(p) -> None:
             sp.add_argument("--tempo", type=float, help="tempo for the saved piece (default: the Nota project's)")
             sp.add_argument("--instrument", metavar="HINT", help="instrument hint recorded on the track (default: config default)")
             sp.add_argument("--no-stems", action="store_true", help="single-track transcription instead of per-stem tracks")
+            sp.add_argument("--drums-pitched", action="store_true",
+                            help="also pitch-transcribe the drums stem (default: kept as grouped audio in Nota, no pitched notes)")
+            sp.add_argument("--no-mix-melody", action="store_true",
+                            help="skip the melody-from-full-mix primary track (stems only)")
+            sp.add_argument("--engine", choices=("muscriptor", "nota"), default=None,
+                            help="transcription engine (default: muscriptor when its weights are present, else nota)")
+            sp.add_argument("--instruments", metavar="LIST",
+                            help="muscriptor instrument groups expected, comma-separated (default: config [muscriptor] instruments)")
+            sp.add_argument("--model-size", choices=("small", "medium", "large"), default=None,
+                            help="muscriptor model size (default: config [muscriptor] model_size)")
+            sp.add_argument("--beat-scale", type=float, default=1.0,
+                            help="muscriptor detected-tempo scale: 2 or 0.5 fixes half/double-time detection")
             sp.add_argument("--time-sig", metavar="N/D", help="time signature override, e.g. 3/4 (default: detected, else config)")
             sp.add_argument("--llm", metavar="TARGET", help="LLM for the similarity verdict (default: config [llm] profile / text)")
             sp.add_argument("--no-check", action="store_true", help="skip the similarity check")
@@ -227,6 +239,13 @@ def _status(args, config, r: Result) -> Result:
     running = nota_mcp.process_running()
     r.data["running"] = "yes" if running else "no"
     r.checks.append(Check("app", OK if running else WARN, "" if running else "Nota is not running"))
+    mem = nota_mcp.process_memory_mib()
+    if mem is not None:
+        r.data["memory_mib"] = mem
+        # separate_stems leaks ~15-25 MB per call in Nota's process (measured, sw-hw72);
+        # a bloated instance eventually crashes mid-mimic. Restart Nota between long runs.
+        r.checks.append(Check("memory", WARN if mem > 1200 else OK,
+                              f"{mem} MiB" + ("; restart Nota before a long mimic run (AI-model leak accumulates)" if mem > 1200 else "")))
     enabled, port = nota_mcp.settings_mcp_state()
     r.data["mcp_enabled_in_settings"] = "yes" if enabled else "no" if enabled is False else "unknown"
     url = getattr(args, "url", None) or str(nota_cfg.get("mcp_url", "http://127.0.0.1:3900/"))
@@ -284,17 +303,26 @@ def _mimic(args, config, r: Result) -> Result:
     elif detection.get("bpm") and detection.get("time_sig_confidence", 0) >= 0.25:
         detected_sig = (int(detection["beats_per_bar"]), int(detection["beat_unit"]))
     tempo_for_mimic = args.tempo
+    tempo_from_detection = False
     if tempo_for_mimic is None and "tempo_bpm" in overrides:
         tempo_for_mimic = float(overrides["tempo_bpm"])
     if tempo_for_mimic is None and detection.get("bpm") and detection.get("confidence", 0) >= 0.3:
         tempo_for_mimic = float(detection["bpm"])
+        tempo_from_detection = True
+    from hx import muscriptor as _mx
+    engine = args.engine or ("muscriptor" if _mx.model_path(config, args.model_size) else "nota")
+    if engine == "muscriptor":
+        return _mimic_muscriptor(args, config, r, src, sent, detection, overrides)
     url = args.url or str(config.get("nota", {}).get("mcp_url", "http://127.0.0.1:3900/"))
     client = nota_mcp.NotaMcp(url, timeout=1800.0)
     try:
         result = nota_mcp.mimic_audio(str(sent.resolve()), client=client, mode=args.mode,
                                       tempo_bpm=tempo_for_mimic, dry_run=args.dry_run,
                                       remove_tracks=args.remove_tracks,
-                                      stems=not args.no_stems)
+                                      stems=not args.no_stems,
+                                      drums_pitched=args.drums_pitched,
+                                      apply_tempo_to_project=tempo_from_detection,
+                                      mix_melody=not args.no_mix_melody)
     except nota_mcp.NotaMcpError as e:
         r.checks.append(Check("mimic", FAIL, str(e)))
         return r
@@ -321,7 +349,34 @@ def _mimic(args, config, r: Result) -> Result:
                                          beat_unit=detected_sig[1] if detected_sig else None)
     piece["prompt"] = (f"mimic: {src.name} mode={args.mode} stems={not args.no_stems} "
                        f"(Nota basic-pitch/htdemucs via MCP, tempo {result['tempo_bpm']})")
-    piece["source_analysis"] = {"tempo_detection": detection, "mimic_report": rep}
+    # Second opinion: tempo from the transcribed note onsets themselves. When the audio
+    # estimate was not confident enough to apply, a confident note tempogram retimes the
+    # piece (seconds-domain timing is unchanged; beats rescale to the new tempo).
+    note_tempo = music_core.detect_tempo_from_onsets(
+        sorted(n["start"] * 60.0 / float(piece["settings"]["tempo_bpm"])
+               for t in piece["tracks"] for n in t["notes"]))
+    piece["source_analysis"] = {"tempo_detection": detection, "note_tempo": note_tempo,
+                                "mimic_report": rep}
+    # Consensus: two independent estimates (audio tempogram, note tempogram) agreeing
+    # within 6% is strong evidence even when each is individually low-confidence.
+    consensus_bpm = None
+    if (detection.get("bpm") and note_tempo.get("bpm")
+            and detection.get("confidence", 0) >= 0.15 and note_tempo.get("confidence", 0) >= 0.15):
+        a, b = float(detection["bpm"]), float(note_tempo["bpm"])
+        if abs(a - b) <= 0.06 * (a + b) / 2:
+            wa, wb = detection["confidence"], note_tempo["confidence"]
+            consensus_bpm = (a * wa + b * wb) / (wa + wb)
+    piece["source_analysis"]["tempo_consensus_bpm"] = round(consensus_bpm, 1) if consensus_bpm else None
+    retime_to = consensus_bpm
+    if retime_to is None and note_tempo.get("bpm") and note_tempo.get("confidence", 0) >= 0.5:
+        retime_to = float(note_tempo["bpm"])
+    if (not tempo_from_detection and args.tempo is None and "tempo_bpm" not in overrides
+            and retime_to
+            and abs(retime_to - float(piece["settings"]["tempo_bpm"]))
+            > 0.02 * float(piece["settings"]["tempo_bpm"])):
+        piece = music_core.retime_piece(piece, float(retime_to))
+        piece["source_analysis"]["retimed_to_bpm"] = round(float(retime_to), 1)
+        r.data["retimed_to_bpm"] = round(float(retime_to), 1)
     directory = music_core.piece_dir(args.name or music_core.slugify(title), config, getattr(args, "out", None))
     if directory.exists() and (directory / "plan.json").exists():
         raise music_core.MusicError(
@@ -348,6 +403,96 @@ def _mimic(args, config, r: Result) -> Result:
     r.checks.append(Check("mimic", OK, f"transcribed {len(result['notes'])} note(s) -> {directory.name}.mid "
                                       f"(editable via hx music edit / in Nota; tracks "
                                       f"{'removed from' if args.remove_tracks else 'left lined up in'} Nota)"))
+    return r
+
+
+def _mimic_muscriptor(args, config, r: Result, src, sent, detection, overrides) -> Result:
+    import json as _json
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    from hx import music as music_core
+    from hx import muscriptor as mx
+
+    cfg = config.get("muscriptor", {})
+    instruments = args.instruments if getattr(args, "instruments", None) is not None \
+        else str(cfg.get("instruments", mx.DEFAULT_INSTRUMENTS))
+    if args.dry_run:
+        if mx.model_path(config, getattr(args, "model_size", None)) is None and getattr(args, "model_size", None):
+            r.checks.append(Check("preflight", FAIL, "muscriptor weights not found for that size (see config [muscriptor])"))
+            return r
+        r.data["audio"] = str(src)
+        r.data["engine"] = "muscriptor"
+        r.data["instruments"] = instruments
+        r.checks.append(Check("preflight", OK, "muscriptor weights present; nothing was created"))
+        return r
+    mid = Path(tempfile.gettempdir()) / "hx-music" / f"{src.stem}-muscriptor.mid"
+    try:
+        mx.transcribe(sent, mid, config, model_size=getattr(args, "model_size", None),
+                      instruments=instruments, beat_scale=getattr(args, "beat_scale", 1.0))
+    except mx.MuscriptorError as e:
+        r.checks.append(Check("mimic", FAIL, str(e)))
+        return r
+    tracks, tempo_map, median_bpm, bpb, bu = mx.midi_tracks(mid)
+    if args.instrument:
+        overrides["instrument_hint"] = args.instrument
+        for t in tracks:
+            t["instrument_hint"] = args.instrument
+    s = music_core.resolved_settings(config, None, overrides or None)
+    # Time signature: explicit --time-sig / --set wins, else MuScriptor's detected meter.
+    sig = None
+    if getattr(args, "time_sig", None):
+        try:
+            num, den = args.time_sig.split("/", 1)
+            sig = (int(num), int(den))
+        except ValueError as e:
+            raise music_core.MusicError(f"--time-sig wants N/D, got {args.time_sig!r}") from e
+    elif "beats_per_bar" not in overrides and "beat_unit" not in overrides:
+        sig = (bpb, bu)
+    if args.tempo is None and "tempo_bpm" in overrides:
+        tempo_plan = float(overrides["tempo_bpm"])
+    elif args.tempo is not None:
+        tempo_plan = float(args.tempo)
+    else:
+        tempo_plan = float(median_bpm)
+    title = src.stem
+    piece = music_core.piece_from_tracks(title, tracks, tempo_plan, s,
+                                         beats_per_bar=sig[0] if sig else None,
+                                         beat_unit=sig[1] if sig else None)
+    if abs(tempo_plan - median_bpm) > 0.01:
+        piece = music_core.retime_piece(piece, tempo_plan)
+    else:
+        piece["tempo_map"] = tempo_map
+    piece["prompt"] = (f"mimic: {src.name} engine=muscriptor instruments={instruments} "
+                       f"(median tempo {median_bpm:.1f} BPM from its tempo map)")
+    piece["source_analysis"] = {
+        "tempo_detection": detection,
+        "muscriptor": {"instruments": instruments, "median_bpm": round(median_bpm, 1),
+                       "model_size": getattr(args, "model_size", None) or cfg.get("model_size", "large")}}
+    directory = music_core.piece_dir(args.name or music_core.slugify(title), config, getattr(args, "out", None))
+    if directory.exists() and (directory / "plan.json").exists():
+        raise music_core.MusicError(f"{directory} already exists; edit it instead or pick --name")
+    music_core.save_piece(piece, directory, piece["prompt"])
+    shutil.copy2(src, directory / f"source{src.suffix.lower()}")
+    shutil.copy2(mid, directory / "muscriptor-raw.mid")
+    r.data["engine"] = "muscriptor"
+    r.data["muscriptor_median_bpm"] = round(median_bpm, 1)
+    if not args.no_check:
+        metrics = music_core.similarity_metrics(sent, piece)
+        verdict = music_core.similarity_verdict(metrics, config, target=_llm_target(args, config))
+        (directory / "similarity.json").write_text(_json.dumps(verdict, indent=1), encoding="utf-8")
+        r.data["similarity_verdict"] = verdict.get("verdict")
+        r.data["similarity"] = metrics
+        r.checks.append(Check("similarity", OK if verdict.get("verdict") == "similar" else WARN,
+                              f"{verdict.get('verdict')} (chroma {metrics['chroma_cosine']}, "
+                              f"coverage {metrics['onset_coverage']}); details in similarity.json"))
+    r.data["piece"] = directory.name
+    r.data["directory"] = str(directory)
+    r.data["source_audio"] = str(directory / f"source{src.suffix.lower()}")
+    r.tables["summary"] = _summary_rows(piece)
+    r.checks.append(Check("mimic", OK, f"muscriptor transcribed {len(piece['tracks'])} instrument track(s) "
+                                      f"({sum(len(t['notes']) for t in piece['tracks'])} notes) -> {directory.name}.mid"))
     return r
 
 

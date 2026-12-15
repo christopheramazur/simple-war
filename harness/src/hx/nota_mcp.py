@@ -15,6 +15,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -47,6 +48,25 @@ def installed_exe(configured: str = "") -> Path | None:
         return Path(configured)
     found = shutil.which("Nota.App.exe") or shutil.which("Nota.exe") or shutil.which("nota")
     return Path(found) if found else None
+
+
+def process_memory_mib() -> int | None:
+    """Largest Nota.App.exe working set (MiB), or None when not running."""
+    try:
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Nota.App.exe", "/NH"],
+                             capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    best = None
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[-1] == "K":
+            try:
+                mib = int(parts[-2].replace(",", "")) // 1024
+            except ValueError:
+                continue
+            best = mib if best is None else max(best, mib)
+    return best
 
 
 def process_running() -> bool:
@@ -211,7 +231,12 @@ def choose_preset(presets: list[dict], hint: str) -> tuple[str | None, str, int 
     relatives = {"violin": ["viola", "bowed", "string ensemble", "strings"],
                  "viola": ["violin", "bowed", "string ensemble", "strings"],
                  "cello": ["bowed", "strings"], "fiddle": ["violin", "viola", "bowed"],
-                 "string": ["strings", "ensemble"], "strings": ["ensemble"]}
+                 "string": ["strings", "ensemble"], "strings": ["ensemble"],
+                 "drums": ["percussion", "drum"], "drum": ["percussion", "drum"],
+                 "bass": ["bass"], "vocals": ["choir", "voices", "vocal"],
+                 "vocal": ["choir", "voices"], "voice": ["choir", "voices"],
+                 "french horn": ["horn", "brass"], "horn": ["horn", "brass"],
+                 "acoustic piano": ["piano", "keys"], "piano": ["keys", "piano"]}
     wanted = relatives.get(want, [want])
 
     def name_score(p: dict) -> int:
@@ -222,6 +247,15 @@ def choose_preset(presets: list[dict], hint: str) -> tuple[str | None, str, int 
         for i, rel in enumerate(wanted):
             if rel in name:
                 s = max(s, 60 - i * 10)
+        # Category match (e.g. hint "drums" -> category "Percussion", "bass" -> "Bass"):
+        # weaker than a name hit, stronger than nothing.
+        cat = str(p.get("category", "")).lower()
+        if stem and stem in cat:
+            s = max(s, 50)
+        else:
+            for i, rel in enumerate(wanted):
+                if rel in cat:
+                    s = max(s, 45 - i * 5)
         return s
 
     def score(p: dict) -> tuple[int, int, int]:
@@ -287,19 +321,28 @@ def _transcribe_chunk(client: NotaMcp, path: Path, mode: str) -> dict:
     return _convert_clip(client, audio_track, clip_index, mode)
 
 
-def _accumulate(group: dict, got: dict, offset_s: float, sec_per_beat: float) -> None:
+def _accumulate(group: dict, got: dict, offset_s: float, sec_per_beat: float,
+                skip_from_s: float | None = None, stats: dict | None = None) -> None:
+    """Add one chunk's notes in seconds; notes starting at/after skip_from_s (the next
+    chunk's overlap region, where that chunk has full context) are dropped and counted."""
     base_s = offset_s + got["offset_beats"] * sec_per_beat
     for n in got["notes"]:
-        group["notes_s"].append({"pitch": int(n["pitch"]),
-                                 "start_s": base_s + float(n.get("start", 0.0)) * sec_per_beat,
+        start_s = base_s + float(n.get("start", 0.0)) * sec_per_beat
+        if skip_from_s is not None and start_s >= skip_from_s - 1e-6:
+            if stats is not None:
+                stats["boundary_dropped"] = stats.get("boundary_dropped", 0) + 1
+            continue
+        group["notes_s"].append({"pitch": int(n["pitch"]), "start_s": start_s,
                                  "length_s": float(n.get("length", 1.0)) * sec_per_beat,
                                  "velocity": float(n.get("velocity", 0.8))})
     for lane in got["lanes"]:
         ctl = int(lane.get("ctl", 1))
-        group["lanes_s"].setdefault(ctl, []).extend(
-            {"beat_s": base_s + float(p.get("beat", 0.0)) * sec_per_beat,
-             "value": int(round(float(p.get("value", 0.0)) * 127))}
-            for p in lane["points"] if isinstance(p, dict))
+        pts = [{"beat_s": base_s + float(p.get("beat", 0.0)) * sec_per_beat,
+                "value": int(round(float(p.get("value", 0.0)) * 127))}
+               for p in lane["points"] if isinstance(p, dict)
+               and (skip_from_s is None or base_s + float(p.get("beat", 0.0)) * sec_per_beat < skip_from_s - 1e-6)]
+        if pts:
+            group["lanes_s"].setdefault(ctl, []).extend(pts)
 
 
 def _new_group() -> dict:
@@ -309,7 +352,8 @@ def _new_group() -> dict:
 def mimic_audio(audio_path: str, client: NotaMcp | None = None, mode: str = "melody",
                 tempo_bpm: float | None = None, dry_run: bool = False,
                 remove_tracks: bool = False, chunk_s: float = MIMIC_CHUNK_S,
-                stems: bool = True) -> dict:
+                stems: bool = True, drums_pitched: bool = False, overlap_s: float = 2.0,
+                apply_tempo_to_project: bool = False, mix_melody: bool = True) -> dict:
     """Transcribe an audio file to editable notes via Nota's AI models.
 
     Preflights (fail before touching the project): basic-pitch always; htdemucs when
@@ -353,11 +397,19 @@ def mimic_audio(audio_path: str, client: NotaMcp | None = None, mode: str = "mel
         report["dry_run"] = True
         return {"notes": [], "cc_lanes": [], "tracks": [], "tempo_bpm": effective_bpm,
                 "offset_beats": 0.0, "report": report}
+    if apply_tempo_to_project and abs(effective_bpm - project_bpm) > 0.01:
+        try:
+            client.call_tool("set_tempo", {"bpm": effective_bpm})
+            report["project_tempo_set"] = effective_bpm
+            project_bpm = effective_bpm
+        except NotaMcpError:
+            report["project_tempo_set"] = None    # tempo automated/refused; seconds-domain math still holds
     src = Path(audio_path)
     try:
-        chunks = music.slice_wav(src, chunk_s)
+        chunks = music.slice_wav(src, chunk_s, overlap_s=overlap_s if chunk_s > overlap_s else 0.0)
     except music.MusicError:
         chunks = [(0.0, src)]
+        overlap_s = 0.0
     report["chunks"] = len(chunks)
     sec_per_beat = 60.0 / project_bpm
     groups: dict[str, dict] = {}
@@ -365,8 +417,14 @@ def mimic_audio(audio_path: str, client: NotaMcp | None = None, mode: str = "mel
     stem_audio_tracks: list[int] = []
     group_tracks: list[int] = []
     total_s = 0.0
+    # Stems run per chunk (separate_stems on each chunk clip, as originally shipped):
+    # the separate-once + export_stems route was tried 2026-12-15 and abandoned —
+    # export_stems renders those stem clips silent (verified: RMS 0 on every stem
+    # file). Per-chunk separation leaks ~14 MB/call in Nota's process, so a mimic run
+    # wants a reasonably fresh Nota instance (see hx music status memory hint).
     return _mimic_chunks(client, chunks, mode, stems, effective_bpm, project_bpm,
-                         sec_per_beat, report, remove_tracks, src)
+                         sec_per_beat, report, remove_tracks, src, drums_pitched,
+                         chunk_s, overlap_s, mix_melody)
 
 
 def _cleanup_tracks(client, track_ids: list[int]) -> None:
@@ -378,38 +436,77 @@ def _cleanup_tracks(client, track_ids: list[int]) -> None:
 
 
 def _mimic_chunks(client, chunks, mode, stems, effective_bpm, project_bpm,
-                  sec_per_beat, report, remove_tracks, src) -> dict:
+                  sec_per_beat, report, remove_tracks, src, drums_pitched=False,
+                  chunk_s=MIMIC_CHUNK_S, overlap_s=0.0, mix_melody=True) -> dict:
     groups: dict[str, dict] = {}
     audio_tracks: list[int] = []
     stem_audio_tracks: list[int] = []
     group_tracks: list[int] = []
+    drums_audio_tracks: list[int] = []
     total_s = 0.0
     try:
         return _mimic_chunks_inner(client, chunks, mode, stems, effective_bpm, project_bpm,
-                                   sec_per_beat, report, remove_tracks, src,
-                                   groups, audio_tracks, stem_audio_tracks, group_tracks)
+                                   sec_per_beat, report, remove_tracks, src, drums_pitched,
+                                   groups, audio_tracks, stem_audio_tracks, group_tracks,
+                                   drums_audio_tracks, chunk_s, overlap_s, mix_melody)
     except Exception:
         created = (list(audio_tracks) + list(stem_audio_tracks) + list(group_tracks)
+                   + list(drums_audio_tracks)
                    + [tid for g in groups.values() for tid, _ in g["midi_tracks"]])
         _cleanup_tracks(client, created)
         raise
 
 
 def _mimic_chunks_inner(client, chunks, mode, stems, effective_bpm, project_bpm,
-                        sec_per_beat, report, remove_tracks, src,
-                        groups, audio_tracks, stem_audio_tracks, group_tracks) -> dict:
+                        sec_per_beat, report, remove_tracks, src, drums_pitched,
+                        groups, audio_tracks, stem_audio_tracks, group_tracks,
+                        drums_audio_tracks, chunk_s=MIMIC_CHUNK_S, overlap_s=0.0,
+                        mix_melody=True) -> dict:
     total_s = 0.0
-    for offset_s, chunk_path in chunks:
+    removed: set[int] = set()
+
+    def drop(tid: int) -> None:
+        # Per-chunk cleanup: a full run otherwise accumulates ~90 MIDI + ~70 audio
+        # tracks before merge-back (the 16:44 final-run crash had exactly that shape).
+        if tid not in removed:
+            removed.add(tid)
+            try:
+                client.call_tool("remove_track", {"trackId": tid})
+            except Exception:
+                pass
+
+    for ci, (offset_s, chunk_path) in enumerate(chunks):
         total_s = offset_s
+        print(f"[mimic] chunk {ci + 1}/{len(chunks)} at {offset_s:.0f}s stems={stems}", file=sys.stderr, flush=True)
+        skip_from = (offset_s + (chunk_s - overlap_s)
+                     if overlap_s > 0 and ci < len(chunks) - 1 else None)
         if not stems:
             got = _transcribe_chunk(client, chunk_path, mode)
             audio_tracks.append(got["audio_track"])
             g = groups.setdefault("", _new_group())
+            first = not g["midi_tracks"]
             g["midi_tracks"].append((got["midi_track"], got["midi_clip"]))
-            _accumulate(g, got, offset_s, sec_per_beat)
+            _accumulate(g, got, offset_s, sec_per_beat, skip_from, report)
+            drop(got["audio_track"])
+            if not first:
+                drop(got["midi_track"])
             continue
         audio_track, clip_index = _chunk_audio_clip(client, chunk_path)
         audio_tracks.append(audio_track)
+        if mix_melody:
+            # Primary line from the full mix (measured cleaner than any single stem on
+            # LoM: chroma .754 with 201 notes vs .655/708 for all stems pitched).
+            try:
+                got_mix = _convert_clip(client, audio_track, clip_index, "melody")
+                g = groups.setdefault("Melody (mix)", _new_group())
+                first_mix = not g["midi_tracks"]
+                g["midi_tracks"].append((got_mix["midi_track"], got_mix["midi_clip"]))
+                _accumulate(g, got_mix, offset_s, sec_per_beat, skip_from, report)
+                if not first_mix:
+                    drop(got_mix["midi_track"])
+            except NotaMcpError as e:
+                report.setdefault("stem_errors", []).append(
+                    {"chunk_offset_s": offset_s, "stem": "Melody (mix)", "error": str(e)[:200]})
         sep = client.call_tool("separate_stems",
                                {"trackId": audio_track, "clipIndex": clip_index}) or {}
         if not isinstance(sep, dict):
@@ -422,14 +519,21 @@ def _mimic_chunks_inner(client, chunks, mode, stems, effective_bpm, project_bpm,
             raise NotaMcpError(f"separate_stems returned no stem tracks: {sep!r}")
         ov = client.call_tool("get_overview", {}) or {}
         by_track = {t.get("id"): t for t in ov.get("tracks", []) if isinstance(ov, dict) and isinstance(t, dict)}
+        chunk_stem_ids: list[int] = []
         for idx, stem_id in enumerate(stem_ids):
             stem_id = int(stem_id)
-            stem_audio_tracks.append(stem_id)
             info = by_track.get(stem_id) or {}
             sname = str(info.get("name") or (STEM_NAMES[idx] if idx < len(STEM_NAMES) else f"Stem {idx + 1}"))
             clips = info.get("clips") or []
             if not clips:
                 continue
+            if sname.lower().startswith("drum") and not drums_pitched:
+                # Pitched transcription of a drum stem is mostly artefacts (LoM: chroma
+                # .49/F1 .19, sw-hw72). Keep the stem audio (grouped at the end) instead.
+                drums_audio_tracks.append(stem_id)
+                continue
+            stem_audio_tracks.append(stem_id)
+            chunk_stem_ids.append(stem_id)
             stem_clip = int(clips[0].get("index", 0))
             smode = "harmony" if sname.lower().startswith("drum") else mode
             try:
@@ -441,8 +545,28 @@ def _mimic_chunks_inner(client, chunks, mode, stems, effective_bpm, project_bpm,
                     {"chunk_offset_s": offset_s, "stem": sname, "error": str(e)[:200]})
                 continue
             g = groups.setdefault(sname, _new_group())
+            first_stem = not g["midi_tracks"]
             g["midi_tracks"].append((got["midi_track"], got["midi_clip"]))
-            _accumulate(g, got, offset_s, sec_per_beat)
+            _accumulate(g, got, offset_s, sec_per_beat, skip_from, report)
+            if not first_stem:
+                drop(got["midi_track"])
+        for tid in chunk_stem_ids:
+            drop(tid)
+        if group_id is not None:
+            drop(int(group_id))
+        drop(audio_track)
+    return _finalize_mimic(client, groups, stems=stems, effective_bpm=effective_bpm,
+                           total_s=total_s, src=src, report=report, remove_tracks=remove_tracks,
+                           drums_audio_tracks=drums_audio_tracks,
+                           stem_audio_tracks=stem_audio_tracks, group_tracks=group_tracks,
+                           audio_tracks=audio_tracks, drop=drop)
+
+
+def _finalize_mimic(client, groups, *, stems, effective_bpm, total_s, src, report,
+                    remove_tracks, drums_audio_tracks, stem_audio_tracks, group_tracks,
+                    audio_tracks, drop) -> dict:
+    """Merge accumulated seconds-domain groups into beat tracks, rewrite kept Nota
+    tracks with the merged notes, group kept drums audio, remove carriers."""
     dur = music.audio_duration_s(src)
     if dur:
         total_s = dur
@@ -460,11 +584,17 @@ def _mimic_chunks_inner(client, chunks, mode, stems, effective_bpm, project_bpm,
         return notes, lanes
 
     tracks_out = []
-    all_notes: list[dict] = []
     for sname, g in groups.items():
         notes, lanes = beats_of(g)
-        all_notes.extend(notes)
         tracks_out.append({"name": sname, "notes": notes, "cc_lanes": lanes})
+    if stems and len(tracks_out) > 1:
+        tracks_out, gate_stats = music.dedupe_and_gate_tracks(tracks_out, effective_bpm)
+        report["gate_stats"] = gate_stats
+    by_name = {t["name"]: t["notes"] for t in tracks_out}
+    all_notes: list[dict] = []
+    for sname, g in groups.items():
+        notes = by_name.get(sname, [])
+        all_notes.extend(notes)
         report[f"notes_{sname or 'mimic'}"] = len(notes)
         if g["midi_tracks"]:
             keep_track, keep_clip = g["midi_tracks"][0]
@@ -484,11 +614,26 @@ def _mimic_chunks_inner(client, chunks, mode, stems, effective_bpm, project_bpm,
                 except NotaMcpError:
                     pass
             for tid, _clip in g["midi_tracks"][1:]:
-                client.call_tool("remove_track", {"trackId": tid})
+                drop(tid)
             if remove_tracks:
-                client.call_tool("remove_track", {"trackId": keep_track})
+                drop(keep_track)
+    if drums_audio_tracks:
+        report["drums_audio_tracks"] = list(drums_audio_tracks)
+        if remove_tracks:
+            _cleanup_tracks(client, drums_audio_tracks)
+        else:
+            try:
+                if len(drums_audio_tracks) == 1:
+                    client.call_tool("rename_track", {"trackId": drums_audio_tracks[0], "name": "Drums (audio)"})
+                else:
+                    gid = client.call_tool("group_tracks", {"trackIds": list(drums_audio_tracks)})
+                    if isinstance(gid, int) and gid >= 0:
+                        report["drums_group_track"] = gid
+                        client.call_tool("rename_track", {"trackId": gid, "name": "Drums (audio)"})
+            except NotaMcpError:
+                pass     # grouping is cosmetic; the tracks stay readable either way
     for tid in stem_audio_tracks + group_tracks + audio_tracks:
-        client.call_tool("remove_track", {"trackId": tid})
+        drop(tid)
     first = next((g for g in groups.values() if g["midi_tracks"]), None)
     report["audio_track_id"] = audio_tracks[0] if audio_tracks else None
     report["midi_track_id"] = first["midi_tracks"][0][0] if first else None

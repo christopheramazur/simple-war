@@ -46,6 +46,15 @@ temperature = 0.3
 max_tokens = 8192
 timeout_s = 900
 
+[muscriptor]
+# MuScriptor multi-instrument transcription (default mimic engine when present).
+# Weights: accept the CC BY-NC license on huggingface.co/MuScriptor/muscriptor-large, then
+# `hf download MuScriptor/muscriptor-large --local-dir D:/muscriptor/large`.
+model_path = "D:/muscriptor/large/model.safetensors"
+model_size = "large"
+device = "cuda"
+instruments = "violin,acoustic_piano,french_horn,drums"
+
 [nota]
 exe = "D:/Program Files/Nota/Nota.App.exe"   # installed app (not on PATH); `hx music status` checks it
 mcp_url = "http://127.0.0.1:3900/"
