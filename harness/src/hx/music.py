@@ -785,38 +785,48 @@ def _is_pcm16_wav(src: Path) -> bool:
         return False
 
 
-def slice_wav(src: Path, chunk_s: float = 10.0, out_dir: Path | None = None) -> list[tuple[float, Path]]:
-    """Slice a PCM16 WAV into <=chunk_s pieces: [(offset_seconds, path), ...].
+def slice_wav(src: Path, chunk_s: float = 10.0, out_dir: Path | None = None,
+              overlap_s: float = 0.0) -> list[tuple[float, Path]]:
+    """Slice a PCM16 WAV into chunk_s pieces stepped by (chunk_s - overlap_s).
 
     Nota 0.62.3 crashes coreclr (deterministic AV, reproduced) when one transcription
     reads a long clip (144 s crashed even arrangement-trimmed; 10 s stereo is fine).
-    Chunking at the file level is the workaround; notes crossing a boundary may be
-    cut/duplicated — acceptable for v1, the result is meant to be edited.
+    Chunking at the file level is the workaround. With overlap_s > 0 consecutive
+    chunks share audio so boundary notes get context from both sides; the caller
+    drops notes starting in a chunk's overlap tail (keeping the next chunk's version).
     """
     import tempfile
     import wave as wavmod
     if not _is_pcm16_wav(src):
         raise MusicError(f"{src} is not a PCM16 WAV; decode it first (decode_to_wav)")
+    if not (0.0 <= overlap_s < chunk_s):
+        raise MusicError(f"overlap_s must be in [0, chunk_s), got {overlap_s} for chunk {chunk_s}")
     out_dir = out_dir or (Path(tempfile.gettempdir()) / "hx-music" / "chunks" / src.stem)
     out_dir.mkdir(parents=True, exist_ok=True)
-    params = None
     chunks: list[tuple[float, Path]] = []
     with wavmod.open(str(src), "rb") as r:
         params = r.getparams()
+        sr = r.getframerate()
         frame_bytes = r.getnchannels() * r.getsampwidth()
-        per_chunk = int(chunk_s * r.getframerate())
-        offset_frames = 0
+        per_chunk = int(chunk_s * sr)
+        step = int((chunk_s - overlap_s) * sr)
+        total = r.getnframes()
+        offset = 0
         i = 0
-        while True:
-            frames = r.readframes(per_chunk)
+        while offset < total:
+            r.setpos(offset)
+            frames = r.readframes(min(per_chunk, total - offset))
             if not frames:
                 break
             dst = out_dir / f"{src.stem}-{i:03d}.wav"
             with wavmod.open(str(dst), "wb") as w:
                 w.setparams(params)
                 w.writeframes(frames)
-            chunks.append((offset_frames / r.getframerate(), dst))
-            offset_frames += len(frames) // frame_bytes
+            chunks.append((offset / sr, dst))
+            frames_read = len(frames) // frame_bytes
+            if offset + frames_read >= total:
+                break
+            offset += step
             i += 1
     if not chunks:
         raise MusicError(f"{src} has no audio frames")
@@ -1113,8 +1123,14 @@ def similarity_metrics(audio_path: Path, piece: dict) -> dict:
     dur_audio = audio_duration_s(Path(audio_path))
     dur_piece = piece_length_beats(piece) * sec_per_beat
     pitches = sorted(n["pitch"] for t in piece["tracks"] for n in t["notes"])
+    # Multi-stem transcriptions legitimately stack several notes on one audio onset, so
+    # per-note precision has a structural ceiling of audio_onsets/notes (708 notes vs
+    # 287 onsets caps it at 0.405). Onset *coverage* (fraction of audio onsets explained
+    # by >=1 note; equals recall under the 1:1 greedy match) is the primary metric.
     return {"chroma_cosine": round(chroma_cos, 3),
-            "onset_precision": round(precision, 3), "onset_recall": round(recall, 3),
+            "onset_coverage": round(recall, 3), "onset_recall": round(recall, 3),
+            "onset_precision": round(precision, 3),
+            "precision_ceiling": round(min(1.0, len(audio_onsets) / len(note_onsets)), 3) if note_onsets else 0.0,
             "onset_f1": round(f1, 3),
             "duration_audio_s": round(dur_audio, 2) if dur_audio else None,
             "duration_piece_s": round(dur_piece, 2),
@@ -1131,7 +1147,9 @@ def similarity_verdict(metrics: dict, config: dict, target: str | None = None, c
               "computed metrics only (you cannot hear the audio). Output JSON only: "
               "{\"verdict\": \"similar\"|\"divergent\"|\"uncertain\", \"confidence\": 0..1, "
               "\"reasons\": [short strings]}. chroma_cosine near 1 = same pitch classes; "
-              "onset_f1 near 1 = note timings align with audio onsets; duration_ratio near 1 = same length.")
+              "onset_coverage near 1 = nearly every audio onset is explained by a note (primary timing metric); "
+              "onset_precision is capped by precision_ceiling on multi-stem pieces — judge it relative to that cap, "
+              "not against 1; duration_ratio near 1 = same length.")
     try:
         raw = call([{"role": "system", "content": system},
                     {"role": "user", "content": f"Metrics: {json.dumps(metrics)}"}])
@@ -1142,6 +1160,114 @@ def similarity_verdict(metrics: dict, config: dict, target: str | None = None, c
         return {**raw, "metrics": metrics}
     return {"verdict": "metrics-only", "confidence": 0.0,
             "reasons": ["LLM reply was not a verdict object"], "metrics": metrics}
+
+
+_STEM_PRIORITY = {"vocals": 0, "melody (mix)": 1, "other": 2, "bass": 3, "drums": 9}
+_REGISTER_GATES = {"bass": (None, 55), "vocals": (50, None)}   # (min_pitch, max_pitch) inclusive
+
+
+def dedupe_and_gate_tracks(tracks: list[dict], bpm: float) -> tuple[list[dict], dict]:
+    """Post-transcription cleanup (sw-hw72 #2), measured on LoM: register-gate per stem
+    (Bass notes above 55 and Vocals below 50 are usually leakage) and drop cross-stem
+    duplicates (same pitch, onsets within 0.12 s — htdemucs leakage/doubling; keep the
+    highest-priority stem's note, tie-break higher velocity). Returns (tracks, stats)."""
+    stats = {"gated_out": 0, "deduped_out": 0}
+    sec_per_beat = 60.0 / float(bpm or 120.0)
+    gated = []
+    for t in tracks:
+        name = str(t.get("name", ""))
+        lo_hi = _REGISTER_GATES.get(name.lower())
+        notes = []
+        for n in t["notes"]:
+            if lo_hi:
+                lo, hi = lo_hi
+                if (lo is not None and n["pitch"] < lo) or (hi is not None and n["pitch"] > hi):
+                    stats["gated_out"] += 1
+                    continue
+            notes.append(n)
+        gated.append({**t, "notes": notes})
+    flat = []
+    for ti, t in enumerate(gated):
+        prio = _STEM_PRIORITY.get(t["name"].lower(), 5)
+        for n in t["notes"]:
+            flat.append((n["start"] * sec_per_beat, n["pitch"], prio, -float(n.get("velocity", 0.8)), ti, id(n)))
+    flat.sort()
+    keep_ids: set[int] = set()
+    i = 0
+    while i < len(flat):
+        j = i
+        cluster = []
+        while j < len(flat) and flat[j][0] - flat[i][0] <= 0.12:
+            cluster.append(flat[j])
+            j += 1
+        by_pitch: dict[int, list] = {}
+        for item in cluster:
+            by_pitch.setdefault(item[1], []).append(item)
+        for pitch, items in by_pitch.items():
+            items.sort(key=lambda x: (x[2], x[3]))
+            keep_ids.add(items[0][5])
+            stats["deduped_out"] += len(items) - 1
+        i = j
+    out = []
+    for t in gated:
+        out.append({**t, "notes": [n for n in t["notes"] if id(n) in keep_ids]})
+    return out, stats
+
+
+def detect_tempo_from_onsets(onset_times_s: list[float]) -> dict:
+    """Tempo from transcribed note onsets (impulse-train tempogram) — the second opinion
+    to the audio onset tempogram (sw-hw72 #5). Onsets are already segmented per-note, so
+    this is sharper than the raw-audio estimate on clean material."""
+    result = {"bpm": None, "confidence": 0.0, "method": "note-onset-tempogram"}
+    if len(onset_times_s) < 16:
+        return result
+    dur = max(onset_times_s)
+    fps = 100.0
+    env = [0.0] * int(dur * fps) + [1]
+    for t in onset_times_s:
+        env[min(len(env) - 1, int(round(t * fps)))] = 1.0
+    # Smooth: basic-pitch timings jitter by tens of ms, which destroys bin-exact
+    # autocorrelation at the true period (measured: 0.195 at lag 0.5 s vs 0.274 at 1.0 s).
+    for _ in range(3):
+        env = [(env[max(0, i - 1)] + 2 * env[i] + env[min(len(env) - 1, i + 1)]) / 4.0
+               for i in range(len(env))]
+    best = (0.0, None)
+    bpm = 40.0
+    while bpm <= 240.0:
+        lag = int(round(60.0 * fps / bpm))
+        if lag >= 2:
+            v = _autocorr_at(env, lag)
+            w = v * (1.12 if 80.0 <= bpm <= 170.0 else 1.0)
+            if w > best[0]:
+                best = (w, bpm)
+        bpm += 0.5
+    if best[1] is None:
+        return result
+    result["bpm"] = round(best[1], 1)
+    result["confidence"] = round(min(1.0, best[0]), 3)
+    return result
+
+
+def retime_piece(piece: dict, new_bpm: float) -> dict:
+    """Rescale a piece's beat positions from its current tempo to new_bpm (timing in
+    seconds is preserved; note lengths/starts scale by old/new). Tempo map is dropped."""
+    import copy as _copy
+    piece = _copy.deepcopy(piece)
+    old = float(piece["settings"]["tempo_bpm"])
+    if old == float(new_bpm):
+        return piece
+    scale = old / float(new_bpm)
+    for t in piece["tracks"]:
+        for n in t["notes"]:
+            n["start"] *= scale
+            n["length"] *= scale
+        for lane in t.get("cc_lanes", []):
+            for p in lane["points"]:
+                p["beat"] *= scale
+    piece["tempo_map"] = []
+    s = Settings.from_dict(piece["settings"]).merge({"tempo_bpm": float(new_bpm)})
+    piece["settings"] = s.to_dict()
+    return piece
 
 
 def piece_from_tracks(title: str, tracks: list[dict], tempo_bpm: float, s: Settings,

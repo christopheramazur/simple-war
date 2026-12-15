@@ -79,6 +79,10 @@ def add_args(p) -> None:
             sp.add_argument("--tempo", type=float, help="tempo for the saved piece (default: the Nota project's)")
             sp.add_argument("--instrument", metavar="HINT", help="instrument hint recorded on the track (default: config default)")
             sp.add_argument("--no-stems", action="store_true", help="single-track transcription instead of per-stem tracks")
+            sp.add_argument("--drums-pitched", action="store_true",
+                            help="also pitch-transcribe the drums stem (default: kept as grouped audio in Nota, no pitched notes)")
+            sp.add_argument("--no-mix-melody", action="store_true",
+                            help="skip the melody-from-full-mix primary track (stems only)")
             sp.add_argument("--time-sig", metavar="N/D", help="time signature override, e.g. 3/4 (default: detected, else config)")
             sp.add_argument("--llm", metavar="TARGET", help="LLM for the similarity verdict (default: config [llm] profile / text)")
             sp.add_argument("--no-check", action="store_true", help="skip the similarity check")
@@ -227,6 +231,13 @@ def _status(args, config, r: Result) -> Result:
     running = nota_mcp.process_running()
     r.data["running"] = "yes" if running else "no"
     r.checks.append(Check("app", OK if running else WARN, "" if running else "Nota is not running"))
+    mem = nota_mcp.process_memory_mib()
+    if mem is not None:
+        r.data["memory_mib"] = mem
+        # separate_stems leaks ~15-25 MB per call in Nota's process (measured, sw-hw72);
+        # a bloated instance eventually crashes mid-mimic. Restart Nota between long runs.
+        r.checks.append(Check("memory", WARN if mem > 1200 else OK,
+                              f"{mem} MiB" + ("; restart Nota before a long mimic run (AI-model leak accumulates)" if mem > 1200 else "")))
     enabled, port = nota_mcp.settings_mcp_state()
     r.data["mcp_enabled_in_settings"] = "yes" if enabled else "no" if enabled is False else "unknown"
     url = getattr(args, "url", None) or str(nota_cfg.get("mcp_url", "http://127.0.0.1:3900/"))
@@ -284,17 +295,22 @@ def _mimic(args, config, r: Result) -> Result:
     elif detection.get("bpm") and detection.get("time_sig_confidence", 0) >= 0.25:
         detected_sig = (int(detection["beats_per_bar"]), int(detection["beat_unit"]))
     tempo_for_mimic = args.tempo
+    tempo_from_detection = False
     if tempo_for_mimic is None and "tempo_bpm" in overrides:
         tempo_for_mimic = float(overrides["tempo_bpm"])
     if tempo_for_mimic is None and detection.get("bpm") and detection.get("confidence", 0) >= 0.3:
         tempo_for_mimic = float(detection["bpm"])
+        tempo_from_detection = True
     url = args.url or str(config.get("nota", {}).get("mcp_url", "http://127.0.0.1:3900/"))
     client = nota_mcp.NotaMcp(url, timeout=1800.0)
     try:
         result = nota_mcp.mimic_audio(str(sent.resolve()), client=client, mode=args.mode,
                                       tempo_bpm=tempo_for_mimic, dry_run=args.dry_run,
                                       remove_tracks=args.remove_tracks,
-                                      stems=not args.no_stems)
+                                      stems=not args.no_stems,
+                                      drums_pitched=args.drums_pitched,
+                                      apply_tempo_to_project=tempo_from_detection,
+                                      mix_melody=not args.no_mix_melody)
     except nota_mcp.NotaMcpError as e:
         r.checks.append(Check("mimic", FAIL, str(e)))
         return r
@@ -321,7 +337,34 @@ def _mimic(args, config, r: Result) -> Result:
                                          beat_unit=detected_sig[1] if detected_sig else None)
     piece["prompt"] = (f"mimic: {src.name} mode={args.mode} stems={not args.no_stems} "
                        f"(Nota basic-pitch/htdemucs via MCP, tempo {result['tempo_bpm']})")
-    piece["source_analysis"] = {"tempo_detection": detection, "mimic_report": rep}
+    # Second opinion: tempo from the transcribed note onsets themselves. When the audio
+    # estimate was not confident enough to apply, a confident note tempogram retimes the
+    # piece (seconds-domain timing is unchanged; beats rescale to the new tempo).
+    note_tempo = music_core.detect_tempo_from_onsets(
+        sorted(n["start"] * 60.0 / float(piece["settings"]["tempo_bpm"])
+               for t in piece["tracks"] for n in t["notes"]))
+    piece["source_analysis"] = {"tempo_detection": detection, "note_tempo": note_tempo,
+                                "mimic_report": rep}
+    # Consensus: two independent estimates (audio tempogram, note tempogram) agreeing
+    # within 6% is strong evidence even when each is individually low-confidence.
+    consensus_bpm = None
+    if (detection.get("bpm") and note_tempo.get("bpm")
+            and detection.get("confidence", 0) >= 0.15 and note_tempo.get("confidence", 0) >= 0.15):
+        a, b = float(detection["bpm"]), float(note_tempo["bpm"])
+        if abs(a - b) <= 0.06 * (a + b) / 2:
+            wa, wb = detection["confidence"], note_tempo["confidence"]
+            consensus_bpm = (a * wa + b * wb) / (wa + wb)
+    piece["source_analysis"]["tempo_consensus_bpm"] = round(consensus_bpm, 1) if consensus_bpm else None
+    retime_to = consensus_bpm
+    if retime_to is None and note_tempo.get("bpm") and note_tempo.get("confidence", 0) >= 0.5:
+        retime_to = float(note_tempo["bpm"])
+    if (not tempo_from_detection and args.tempo is None and "tempo_bpm" not in overrides
+            and retime_to
+            and abs(retime_to - float(piece["settings"]["tempo_bpm"]))
+            > 0.02 * float(piece["settings"]["tempo_bpm"])):
+        piece = music_core.retime_piece(piece, float(retime_to))
+        piece["source_analysis"]["retimed_to_bpm"] = round(float(retime_to), 1)
+        r.data["retimed_to_bpm"] = round(float(retime_to), 1)
     directory = music_core.piece_dir(args.name or music_core.slugify(title), config, getattr(args, "out", None))
     if directory.exists() and (directory / "plan.json").exists():
         raise music_core.MusicError(
