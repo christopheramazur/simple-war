@@ -4,7 +4,7 @@ extends RefCounted
 ## R8Q10). Terms are package data (kind "term"), so mods add their own.
 ## Every string goes through a translation key: "term.<id>.name",
 ## "term.<id>.text" and "glossary.<key>" for value phrases, with the data's
-## (or EN's) English as the fallback until translation tables exist.
+## English lives in locales/en.csv; an untranslated key shows its own name.
 ##
 ## Context-aware values: a term's `context` says where its live value comes
 ## from, read from what the UI already holds for the hovered squad:
@@ -17,37 +17,28 @@ extends RefCounted
 ##   - "bad_hit": the Bad Hit threshold, half the unit's effective base HP
 ##     (temporary HP never counts): "(5 HP)", or "(Any Hit)" under 2 HP.
 ##   - "units": living units out of the starting count.
+##   - "fire": the squad's fire discipline (Inspection.fire, owner only):
+##     "focus K of N, coordination c%" (sw-pd2l.8).
 ## `change` is 1 when the value is modified for the better (shown green with
 ## ▲), -1 for the worse (red, ▼): never colour alone.
 
-const EN: Dictionary = {
-	"glossary.value.bad_hit": "({hp} HP)",
-	"glossary.value.any_hit": "(Any Hit)",
-	"glossary.value.modified": "{value} (base {base})",
-	"glossary.value.pool": "{band} · {value} / {capacity}",
-	"glossary.value.units": "{alive} of {start} units",
-	"glossary.see": "See also: {terms}",
-	# Squad activity and hold-fire reasons (sw-ll4.27.2, BattleActivity codes).
-	"activity.idle": "Standing by",
-	"activity.moving": "Moving to a point",
-	"activity.closing_in": "Closing in on the target",
-	"activity.engaged": "Firing at {target}",
-	"activity.ready": "In position, weapons cycling",
-	"activity.holding": "Holding position",
-	"activity.falling_back": "Falling back (holds fire)",
-	"activity.withdrawing": "Withdrawing (holds fire)",
-	"hold.none": "Ready to fire",
-	"hold.unarmed": "No weapon",
-	"hold.falling_back": "Holds fire while falling back",
-	"hold.reloading": "Reloading ({n} ticks left)",
-	"hold.cooldown": "Cooling down ({n} ticks left)",
-	"hold.no_moving_fire": "Cannot fire while moving",
-	"hold.min_range": "Target inside minimum range",
-	"hold.out_of_range": "Target beyond range",
-	"hold.no_los": "No line of fire",
-	"hold.not_spotted": "Target not spotted by our side",
-	"hold.no_target": "No target in reach",
-}
+## Pressure-ledger source tags resolve through "ledger.source.<tag>" in
+## locales/en.csv; prefixed sources ("legend_*", "ability_*", "effect:*") fall
+## back to "ledger.prefix.<kind>" with the name filled in.
+const LEDGER_PREFIX_KEYS: Dictionary = {"legend_": "ledger.prefix.legend", "ability_": "ledger.prefix.ability", "effect:": "ledger.prefix.effect"}
+
+
+## The display text of a ledger source tag, through the translation table
+## ("ledger.source.<tag>") with a fallback for untranslated tags.
+static func ledger_source_text(source: String) -> String:
+	var key := "ledger.source." + source
+	var s := String(TranslationServer.translate(key))
+	if s != key:
+		return s
+	for pre: String in LEDGER_PREFIX_KEYS:
+		if source.begins_with(pre):
+			return _f(LEDGER_PREFIX_KEYS[pre], {"name": source.substr(pre.length()).replace("_", " ").capitalize()})
+	return source.replace("_", " ").capitalize()
 
 
 ## Pressure-ledger sources in words (sw-1jy.6); prefixed sources
@@ -129,8 +120,21 @@ static func from_templates(t: TemplateTable) -> Glossary:
 	return g
 
 
+## The fire-discipline readout (sw-pd2l.8) of an Inspection "fire" entry:
+## "nearest target", "focus K of N, coordination c%" while engaged (K to a
+## tenth: the sim's fixed focus width), else "focus q%, coordination c%".
+## Every number is the simulation's.
+static func fire_text(fire: Dictionary) -> String:
+	if String(fire.get("policy", "nearest")) == "nearest":
+		return _w("glossary.value.fire_nearest")
+	var c := Fixed.to_display(int(fire["coord"]))
+	if int(fire.get("n", 0)) > 0:
+		return _f("glossary.value.fire_focus", {"k": Fixed.to_display(int(fire["k"])), "n": int(fire["n"]), "c": c})
+	return _f("glossary.value.fire_idle", {"q": Fixed.to_display(int(fire["q"]) * 100), "c": c})
+
+
 static func _valid_context(ctx: String) -> bool:
-	return ctx in ["", "bad_hit", "band", "units"] or ctx.begins_with("stat:") \
+	return ctx in ["", "bad_hit", "band", "units", "fire"] or ctx.begins_with("stat:") \
 		or (ctx.begins_with("pool:") and DataSchema.SIMPL.has(ctx.get_slice(":", 1)))
 
 
@@ -245,6 +249,10 @@ func tooltip(id: String, ctx: Dictionary = {}) -> Dictionary:
 		if not st.is_empty():
 			out["value"] = _f("glossary.value.units", {"alive": st["alive"], "start": st["start"]})
 			out["change"] = -1 if st["alive"] < st["start"] else 0
+	elif ctx_name == "fire":
+		var fire: Dictionary = (ctx.get("inspection", {}) as Dictionary).get("fire", {})
+		if not fire.is_empty():
+			out["value"] = fire_text(fire)
 	return out
 
 
@@ -281,11 +289,11 @@ static func _word_char(c: String) -> bool:
 
 
 static func _f(key: String, args: Dictionary) -> String:
-	return _t(key, EN.get(key, key)).format(args)
+	return _t(key, key).format(args)
 
 
 static func _w(key: String) -> String:
-	return _t(key, EN.get(key, key))
+	return _t(key, key)
 
 
 static func _t(key: String, fallback: String) -> String:

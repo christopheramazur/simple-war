@@ -30,8 +30,7 @@ static var save_dir: String = "user://saves"
 const SAVE_VERSION: int = 1
 const AUTOSAVE := "autosave"
 ## Every save file starts with this, so other files are never decoded.
-const MAGIC := "SIMPLEWAR-SAVE
-"
+const MAGIC := "SIMPLEWAR-SAVE\n"
 ## Why the last save_game / load_game failed ("" on success).
 static var last_error: String = ""
 
@@ -39,6 +38,47 @@ static var last_error: String = ""
 func _init(of_session: OverworldSession, human_player: int = 1) -> void:
 	session = of_session
 	human = human_player
+
+
+## The client handle (GameClient) a UI plays `player` through: the war room
+## reads and orders only through it (GDD 04 §4.5).
+func client(player: int) -> GameClient:
+	return GameClient.new(session, player)
+
+
+## Drives the match a replay is showing (MatchReplay.seek may replace its
+## session); the tallies start again.
+func follow(replay: MatchReplay) -> void:
+	session = replay.session
+	stats = {"turns": 0, "battles": 0, "players": {}}
+
+
+## Adds the last resolved turn's events to the tallies (a replay step).
+func tally_last() -> void:
+	tally(session.last_events)
+
+
+## Starts a match log of this match (MatchLog.start), or null.
+func start_log(info: Dictionary) -> MatchLog:
+	match_log = MatchLog.start(session, info)
+	return match_log
+
+
+## A demo: test_vale with player 1 fighting the bandit camp and player 2's
+## commander at once (the war room's F6 view, its mock and benchmarks).
+static func demo_session() -> OverworldSession:
+	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
+	var s := OverworldSession.create(l.templates, l.data_hash, "test_vale", 7)
+	var w := s.rules.width
+	var a := Commanders.spawn(s.state, 1, "field_commander", Hex.plot(12, 4, w))
+	s.set_route(1, a, PackedInt64Array([Hex.plot(11, 3, w)]))
+	var b := Commanders.spawn(s.state, 1, "field_commander", Hex.plot(5, 5, w))
+	Commanders.spawn(s.state, 2, "field_commander", Hex.plot(6, 5, w))
+	s.set_route(1, b, PackedInt64Array([Hex.plot(6, 5, w)]))
+	for i in 2:  # planning -> intermission -> planning: the battles begin
+		for p in s.players():
+			s.ready(p)
+	return s
 
 
 ## A session on a map from the core package, at turn 1.
@@ -58,6 +98,19 @@ static func opponents(s: OverworldSession, human_player: int, profile: String, s
 		if p != human_player:
 			out[p] = ProfileController.new(p, values, seed_value)
 	return out
+
+
+## Seats `profile` (opponents) on every player but the human.
+func seat_opponents(profile: String, seed_value: int) -> Dictionary:
+	ai = opponents(session, human, profile, seed_value)
+	return ai
+
+
+## Seats `profile` on every player, the human's too, so the match plays
+## itself (the UI tour, sw-5s7q; demos).
+func seat_everyone(profile: String, seed_value: int) -> Dictionary:
+	ai = opponents(session, -1, profile, seed_value)
+	return ai
 
 
 ## A UI action for the match log.
@@ -141,9 +194,57 @@ func save_game(slot: String = "") -> String:
 		last_error = "could not write " + path
 		return ""
 	f.store_buffer(MAGIC.to_utf8_buffer())
-	f.store_buffer(var_to_bytes({"version": SAVE_VERSION, "meta": info, "session": session.save()}))
+	f.store_buffer(var_to_bytes({"version": SAVE_VERSION, "meta": info, "session": session.save(), "ai": ai_memory()}))
 	f.close()
 	return path
+
+
+## The AI controllers' memory by player, for the save file.
+func ai_memory() -> Dictionary:
+	var out := {"step": _ai_step, "players": {}}
+	for p: int in ai:
+		if ai[p] is ProfileController:
+			out["players"][p] = (ai[p] as ProfileController).save_state()
+	return out
+
+
+func restore_ai_memory(memory: Dictionary) -> void:
+	_ai_step = String(memory.get("step", ""))
+	var players: Dictionary = memory.get("players", {})
+	for p: int in players:
+		if ai.get(p) is ProfileController:
+			(ai[p] as ProfileController).load_state(players[p])
+
+
+## Deletes a saved game. Returns whether the file is gone.
+static func delete_save(path: String) -> bool:
+	last_error = ""
+	if path.get_extension() != "sav" or path.get_base_dir() != save_dir or _read(path) == null:
+		last_error = "not a saved game"
+		return false
+	if DirAccess.remove_absolute(path) != OK:
+		last_error = "could not delete " + path
+		return false
+	return true
+
+
+## Renames a saved game's slot. Returns the new path, or "" (see last_error).
+static func rename_save(path: String, new_slot: String) -> String:
+	last_error = ""
+	var slot := new_slot.strip_edges().validate_filename()
+	if slot.is_empty() or path.get_extension() != "sav" or path.get_base_dir() != save_dir or _read(path) == null:
+		last_error = "not a saved game or no name"
+		return ""
+	var to := "%s/%s.sav" % [save_dir, slot]
+	if to == path:
+		return path
+	if FileAccess.file_exists(to):
+		last_error = "a save named %s already exists" % slot
+		return ""
+	if DirAccess.rename_absolute(path, to) != OK:
+		last_error = "could not rename"
+		return ""
+	return to
 
 
 ## The saved games, newest first: [{"path", "slot", "map", "turn",
@@ -185,7 +286,8 @@ static func _read(path: String) -> Variant:
 ## Loads a saved game with the core package: the session where it was
 ## left, the same AI profile in the other seats, the tallies so far. Null
 ## if the file is unreadable or the content has changed (see last_error).
-## The AI's own memory is not saved: it plans afresh from the loaded state.
+## The AI's memory is saved too (ProfileController.save_state), so the
+## loaded game goes on as the saved one would have.
 static func load_game(path: String) -> MatchDriver:
 	last_error = ""
 	var data: Variant = _read(path)
@@ -204,6 +306,9 @@ static func load_game(path: String) -> MatchDriver:
 		m.stats = (info["stats"] as Dictionary).duplicate(true)
 	if not String(m.meta["profile"]).is_empty():
 		m.ai = opponents(s, m.human, m.meta["profile"], s.seed_value)
+		var memory: Variant = data.get("ai", {})
+		if memory is Dictionary:
+			m.restore_ai_memory(memory)
 	return m
 
 

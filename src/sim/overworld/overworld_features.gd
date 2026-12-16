@@ -3,6 +3,8 @@ extends SoaTable
 ## One row per feature on a plot (GDD 02 §2.9). Features come from map
 ## generation, player activity and natural events, so they spawn and despawn
 ## during play. A plot holds at most one of each feature template.
+## Files that write its columns (linted by tests/sim/test_column_writers.gd):
+## Writers: convoys.gd, overworld_battles.gd, overworld_movement.gd, overworld_turn.gd, triggers.gd
 
 var plot := PackedInt64Array()   ## plot index (row * width + col)
 var tmpl := PackedInt64Array()   ## OverworldRules feature index

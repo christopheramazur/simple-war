@@ -21,6 +21,11 @@ var convoy_routes: Dictionary = {}
 ## Planned activities: commander ID -> {"activity": String, "plot": int}.
 ## Set during planning; performed if the commander ends the turn there.
 var activities: Dictionary = {}
+## Planned owner actions (U1Q24): feature ID -> {"player", "buys":
+## PackedStringArray of recruits squad / sells item IDs, in planned order}.
+## Set during planning by OverworldOrders.set_owner_action; resolved and
+## cleared by OverworldOwnerActions.
+var owner_orders: Dictionary = {}
 ## Planned drop-offs (R4Q13): commander ID -> {"step" (route index the
 ## drop follows, -1 = before moving), "plot"}. Cleared when the turn resolves.
 var drops: Dictionary = {}
@@ -35,6 +40,8 @@ var vars: Dictionary = {}
 ## built-in win condition (OverworldVictory, which adds "winner").
 var outcome: Dictionary = {}
 var fired: Dictionary = {}
+## Dialogue progress: dialogue template ID -> the node the player is at (Dialogue.END once it has ended). Saved, hashed.
+var dialogues: Dictionary = {}
 ## Value per player, the sole resource (R5Q11).
 var value: Dictionary = {}
 ## Uncertain-outcome interactions presented this turn (R6Q14): [{"plot",
@@ -195,12 +202,12 @@ func _snapshot_extra(snap: Dictionary) -> void:
 	var cr := {}
 	for did: int in convoy_routes:
 		cr[did] = (convoy_routes[did] as PackedInt64Array).duplicate()
-	snap["overworld"] = {"turn": turn, "routes": r, "convoy_routes": cr, "activities": activities.duplicate(true), "drops": drops.duplicate(true),
+	snap["overworld"] = {"turn": turn, "routes": r, "convoy_routes": cr, "activities": activities.duplicate(true), "owner_orders": owner_orders.duplicate(true), "drops": drops.duplicate(true),
 		"supply_lines": supply_lines.duplicate(true),
 		"value": value.duplicate(), "offers": offers.duplicate(true),
 		"memory": memory.duplicate(true), "teams": teams.duplicate(),
 		"battleforces": battleforces.duplicate(true), "presets": presets.duplicate(true),
-		"vars": vars.duplicate(), "fired": fired.duplicate(), "outcome": outcome.duplicate()}
+		"vars": vars.duplicate(), "dialogues": dialogues.duplicate(), "fired": fired.duplicate(), "outcome": outcome.duplicate()}
 
 
 func _restore_extra(snap: Dictionary) -> void:
@@ -214,6 +221,7 @@ func _restore_extra(snap: Dictionary) -> void:
 	for did: int in cr:
 		convoy_routes[did] = (cr[did] as PackedInt64Array).duplicate()
 	activities = (snap["overworld"].get("activities", {}) as Dictionary).duplicate(true)
+	owner_orders = (snap["overworld"].get("owner_orders", {}) as Dictionary).duplicate(true)
 	drops = (snap["overworld"].get("drops", {}) as Dictionary).duplicate(true)
 	supply_lines = (snap["overworld"].get("supply_lines", {}) as Dictionary).duplicate(true)
 	value = (snap["overworld"].get("value", {}) as Dictionary).duplicate()
@@ -224,6 +232,7 @@ func _restore_extra(snap: Dictionary) -> void:
 	presets = (snap["overworld"].get("presets", {}) as Dictionary).duplicate(true)
 	vars = (snap["overworld"].get("vars", {}) as Dictionary).duplicate()
 	fired = (snap["overworld"].get("fired", {}) as Dictionary).duplicate()
+	dialogues = (snap["overworld"].get("dialogues", {}) as Dictionary).duplicate()
 	outcome = (snap["overworld"].get("outcome", {}) as Dictionary).duplicate()
 	reindex()
 
@@ -248,6 +257,10 @@ func state_hash() -> PackedByteArray:
 	ids.sort()
 	for cid: int in ids:
 		text += "A%d:%s:%s@%d;" % [cid, activities[cid]["activity"], activities[cid].get("option", ""), activities[cid]["plot"]]
+	ids = owner_orders.keys()
+	ids.sort()
+	for fid: int in ids:
+		text += "W%d:%d:%s;" % [fid, owner_orders[fid]["player"], ",".join(owner_orders[fid]["buys"])]
 	ids = drops.keys()
 	ids.sort()
 	for cid: int in ids:
@@ -264,6 +277,10 @@ func state_hash() -> PackedByteArray:
 	for o in offers:
 		text += "O%d:%d:%d;" % [o["plot"], o["feature"], o["player"]]
 	text += TriggerRules.hash_text(vars, fired)
+	var dkeys: Array = dialogues.keys()
+	dkeys.sort()
+	for k: String in dkeys:
+		text += "D%s:%s;" % [k, dialogues[k]]
 	if not outcome.is_empty():
 		text += "M%s@%d;" % [outcome["outcome"], outcome["turn"]]
 	players = teams.keys()

@@ -23,9 +23,11 @@ func _init() -> void:
 	add_child(col)
 	_title = _label(col, "")
 	_value = _label(col, "ValueLabel")
-	_text = _label(col, "SmallDimLabel")
+	# sw-wqc: the definition is the read channel, so body size in the soft tone
+	# (8.8:1 on the panel); the related line is 13px dim (5.2:1, AA), not 12px.
+	_text = _label(col, "SoftLabel")
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_see = _label(col, "CaptionDimLabel")
+	_see = _label(col, "SmallDimLabel")
 	_see.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
@@ -42,6 +44,21 @@ func show_tip(tip: Dictionary) -> void:
 	_see.visible = not see.is_empty()
 	_see.text = Glossary._f("glossary.see", {"terms": ", ".join(PackedStringArray(see))})
 	reset_size()
+
+
+## Where a `box`-sized tip goes for the pointer at `cursor` (global): beside
+## `target`, the object it describes (UiTooltip.beside: below, else above,
+## else right, else left; never over it, sw-o0oz), or beside the pointer when
+## no target is given; inside `win`.
+static func at_cursor(cursor: Vector2, box: Vector2, win: Rect2, target: Rect2 = Rect2()) -> Vector2:
+	return UiTooltip.beside(UiTooltip.hovered(target, cursor, win), box, win, cursor)["position"]
+
+
+## `pos` moved as little as needed to keep a `box`-sized tooltip inside `win`.
+static func inside_window(pos: Vector2, box: Vector2, win: Rect2) -> Vector2:
+	return Vector2(
+		clampf(pos.x, win.position.x, maxf(win.position.x, win.end.x - box.x)),
+		clampf(pos.y, win.position.y, maxf(win.position.y, win.end.y - box.y)))
 
 
 static func _label(parent: Node, style: String) -> Label:

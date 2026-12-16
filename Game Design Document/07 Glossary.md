@@ -31,7 +31,8 @@ Format: **Term**: definition. *(decision IDs; former names)*
 - **Army**: everything a Commander leads on the overworld. *(R2Q1)*
 - **Battleforce**: the part of an army committed to one battle. *(R2Q1)*
 - **Drop-off**: committing a battleforce without the Commander staying. *(R2Q1, R5Q9)*
-- **Detachment / Convoy**: forces or items moving on the overworld without a Commander. Convoys on the same hex and supply line merge. *(R6Q13, R8Q3)*
+- **Caravan**: a band sent somewhere on the overworld (also Detachment, Convoy), with its own sight (3 hexes) and movement. Convoys on the same hex and supply line merge. *(R6Q13, R8Q3, U1Q27)*
+- **Garrison**: a band holding a hex; it sees 1 hex. *(U1Q27)*
 - **War Chest**: an army's item inventory. *(R4Q10)*
 - **Archetype**: a content template (parent plus overrides, at most 3 deep), flattened at load. *(R6Q18)*
 
@@ -40,7 +41,7 @@ Format: **Term**: definition. *(decision IDs; former names)*
 - **Stamina**: exertion capacity. *(R4Q5; formerly Endurance)*
 - **Instinct**: reaction and precision. It pays for Detection and Concealment. *(R4Q6, R7Q4; formerly Reflex)*
 - **Morale**: the governor. The only channel between the other systems. *(R4Q4)*
-- **Prowess**: battlefield presence. *(R6Q1)*
+- **Prowess**: battlefield presence, including fire discipline. *(R6Q1, U1Q15)*
 - **Legend**: a squad's story pressure. Its Surges and Breaks leave persistent consequences. *(R5Q6; formerly Mythos)*
 - **Float / Sink**: add pressure to, or remove pressure from, a pool. *(R6Q2)*
 - **Vacuum**: a pending sink, shown in forecasts. Also a zone's influence decay. *(R6Q2, R6Q10)*
@@ -54,6 +55,8 @@ Format: **Term**: definition. *(decision IDs; former names)*
 - **FPDR**: Fixed Point Defined Rounding, the deterministic arithmetic rule. *(R4Q8)*
 - **Accumulator**: a deterministic counter that replaces chance: it counts an event (seconds, hits, distance, health lost, ...) and fires at a threshold. *(R2Q6, R5Q5, E2Q9)*
 - **Defensive Profile**: the defence layers: Evasion, Block, Resistance, Flat, Percentage, Floor, Temporary HP, Absorption. *(R5Q7, R7Q1)*
+- **Contact forecast**: the planning preview of a coming engagement: who comes out ahead, and at higher verbosity the exact damage dealt and taken. Computed by the same combat code the turn runs, and it assumes the enemy keeps its current orders and shows nothing the player can't see. *(R1Q3, R4Q3, R6Q2)*
+- **Relation**: One fact about what a squad is doing about another (in range, targeting, under fire, fleeing...), shown on hover and in the comparison menu. *(U1Q8)*
 - **Evasion**: avoids a hit entirely. *(R7Q1)*
 - **Block**: a percentage chance to block a percentage of a hit. *(R6Q7)*
 - **Floor**: the minimum damage a hit can deal after reductions, per damage type. 0 means immunity is possible. *(R7Q1)*
@@ -66,8 +69,14 @@ Format: **Term**: definition. *(decision IDs; former names)*
 - **Concealment**: an ability that hides a squad from enemies without Detection. *(R7Q4)*
 - **Ambush**: an attack begun while the target hasn't detected the attacker. *(R6Q1)*
 - **Intercept**: a charge against an enemy squad that is itself charging one of yours. *(R6Q1)*
+- **Firing position**: The nearest point within its squad's coherency radius from which a unit has a shot; under attack orders each armed unit walks to its own and fires on arrival. *(U1Q29)*
+- **Closing to fire**: The default for Attack-move and Attack: the anchor advances until every armed unit has a firing position, and each unit opens fire on its own as it comes into range. *(U1Q1, U1Q11, U1Q28, U1Q29)*
 - **Keyword**: a static squad property. *(R6Q9)*
 - **Status**: a transient bundle of effects on a unit or squad. *(R6Q9, E1Q2)*
+- **Fire discipline**: how well a squad focuses its fire (discipline) and avoids piling onto units already covered (coordination), scaled by Prowess. Read as focus K of N: each shooter takes the nearest of the K best targets in kill priority out of the N in reach. *(U1Q15, U1Q17, U1Q18)*
+- **Kill priority**: the order a focusing shooter considers enemy units in: hits that would finish a unit first (least overshoot first), then lowest remaining HP, then lowest unit ID. *(U1Q14)*
+- **Overkill**: damage spent on a unit beyond what killed it, including hits on a unit already killed that tick. *(U1Q16)*
+- **Covered**: a unit whose damage already queued this tick is expected to kill it; coordinated shooters skip it. *(U1Q16)*
 
 ## Effects
 - **Effect**: one change described in the effect language: operation, target, magnitude, condition, duration, stacking, tags, source. *(E1Q2)*
@@ -114,3 +123,18 @@ Format: **Term**: definition. *(decision IDs; former names)*
 - **Angelfall**: the planetary collapse Angels bring. *(R2Q10)*
 - **Lawbringer**: an agent of the organisation sustaining the Law. *(R3Q16)*
 - **EoAT**: The End of All Things, the era of the story. *(R1Q13)*
+
+## Proposed terms (Round U1, awaiting review)
+Not yet terms: each moves into the lists above, and into `glossary.json`, with the U1 task named here (U1 synthesis §4.5), so the glossary test keeps passing.
+
+| Term | Definition | Decisions | Moves in with |
+|---|---|---|---|
+| Behaviour (squad) | What an order runs: an ordered list of components from a closed vocabulary, each with data parameters. | U1Q12 | A9a |
+| Separation | The push that keeps units of different squads from standing in one another, without blocking movement. | U1Q10 | A11 |
+| Coherency radius | How far a unit may stray from its squad's anchor before it heads back and the anchor slows; it bounds firing positions. Data per formation. | U1Q10, U1Q29 | A12b |
+| Deployment | The step before a battle's first turn where each side places its squads, hidden, inside its deployment area. | U1Q9, U1Q30 | C11 |
+| Deployment area | The part of a battlefield where a side places its squads and where its reinforcements arrive. | U1Q9 | C11 |
+| Band | A squad group on the overworld without a commander: a garrison or a caravan. | U1Q27 | E2 |
+| Caravan | A band made to travel, with its own sight and movement; the name for today's convoy, with "convoy" as an alias. | U1Q27 | E2 |
+| Owner action | Something a feature's owner does with it without a commander: buy, set its rally point, choose its output. | U1Q24 | E8 |
+| Line of sight | Clear between two points unless more than two sight-blocking cells (forest, ruins, walls) lie strictly between their cells; always clear within 8 m. Sight and direct fire need it; indirect fire doesn't. | R3Q8, R8Q1 | sw-arse (review) |

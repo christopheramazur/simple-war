@@ -87,6 +87,13 @@ class Tracker:
         else:
             self.month[pid]["usd"] += usd or 0.0
 
+    def advance(self, now: float) -> None:
+        """Move every provider's day and month windows to `now`, so a snapshot shows today's numbers. Without it
+        a provider with no call today still shows the day of its last call (gateway status said "163 nous calls
+        today" from 2026-11-23; enforcement was right, check() rolls first)."""
+        for pid in list(self.roster):
+            self._roll(pid, now)
+
     def snapshot(self) -> dict:
         return {pid: {"day": dict(self.day[pid]), "month": dict(self.month[pid]), "last_minute": len(self.minute[pid])}
                 for pid in self.roster if pid in self.day or pid in self.month}

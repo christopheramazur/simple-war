@@ -21,6 +21,12 @@ var dir: String = ""
 var diverged_turn: int = -1
 
 var _inputs: Array = []
+## What a fresh session is built from (rewind).
+var _templates: Variant
+var _data_hash: Variant
+var _map: Variant
+var _seed: Variant
+var _clock_config: Variant
 var _next: int = 0
 var _hashes: PackedStringArray = PackedStringArray()
 
@@ -67,9 +73,15 @@ static func open(folder: String) -> MatchReplay:
 	if s == null:
 		last_error = OverworldSession.last_error
 		return null
+	s.keep_playback = true  # the relations at a frame need the turn's record (sw-bafi.5)
 	var r := MatchReplay.new()
 	r.session = s
 	r.dir = folder
+	r._templates = l.templates
+	r._data_hash = l.data_hash
+	r._map = data["map"]
+	r._seed = data["seed"]
+	r._clock_config = data["clock_config"]
 	r._inputs = data["inputs"]
 	r._hashes = data["hashes"]
 	var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(folder + "/match.json"))
@@ -87,6 +99,36 @@ func turns() -> int:
 ## Whether every recorded turn has been played.
 func at_end() -> bool:
 	return session.turns_resolved() >= _hashes.size()
+
+
+## Goes to the start of the given turn (turns already played: 0 = the
+## beginning; clamped to the recording). Going back starts a fresh session
+## (`session` is then a new object: hosts re-read it) and plays it forward
+## again, so every turn on the way is checked against its recorded hash.
+## Returns whether `session` was replaced.
+func seek(played: int) -> bool:
+	played = clampi(played, 0, turns())
+	var replaced := false
+	if played < session.turns_resolved():
+		var s := OverworldSession.create(_templates, _data_hash, _map, _seed, OverworldSession._config_from(_clock_config))
+		if s == null:
+			return false
+		session = s
+		s.locked = true
+		s.keep_playback = true
+		_next = 0
+		diverged_turn = -1
+		replaced = true
+	while session.turns_resolved() < played and step():
+		pass
+	return replaced
+
+
+## SquadRelation.facts(a, b) at playback frame `frame` of battle `eid` in the
+## last turn played, as `player` sees it (0: all-seeing). See
+## OverworldSession.playback_relation; [] when there is nothing to show.
+func playback_relation(player: int, eid: int, frame: int, a: int, b: int) -> Array:
+	return session.playback_relation(player, eid, frame, a, b)
 
 
 ## Plays the next recorded turn: feeds the session its inputs until the

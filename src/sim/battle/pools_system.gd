@@ -35,10 +35,14 @@ func run(ctx: SimContext) -> void:
 
 
 func _drift(state: BattleState, row: int, pool: int) -> void:
-	var rate := Pools.drift(state, row, pool)
+	# Drift and neutral scale with the same capacity, read once (Pools.drift
+	# and Pools.neutral read it themselves, a dynamic property lookup each).
+	var cap := Pools.capacity(state, row, pool)
+	var i := state.squads.tmpl[row] * 5 + pool
+	var rate := Pools.scaled(state.rules.sq_pool_drift[i], cap, state.rules.sq_pool_cap[i])
 	if rate <= 0:
 		return
-	var diff := Pools.neutral(state, row, pool) - Pools.value(state, row, pool)
+	var diff := Pools.scaled(state.rules.sq_pool_neutral[i], cap, state.rules.sq_pool_cap[i]) - Pools.value(state, row, pool)
 	if diff == 0:
 		return
 	var step := clampi(diff, -rate, rate)

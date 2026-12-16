@@ -46,7 +46,7 @@ func _select_in_tree(panel: WarDataPanel, id: String) -> void:
 func _pick_on_maps_tab(panel: WarDataPanel, id: String) -> void:
 	var mp := panel.painter()
 	for i in mp._maps.item_count:
-		if mp._maps.get_item_text(i) == id:
+		if ToolUi.id_at(mp._maps, i) == id:  # items show names; the id is the metadata
 			mp._maps.select(i)
 			mp._maps.item_selected.emit(i)
 			return
@@ -62,8 +62,8 @@ func _assert_battle_on(screen: Control, panel: WarDataPanel, why: String) -> voi
 	if over == null:
 		return
 	var w: WarRoom = over.get_child(1)
-	assert_eq(w.session.battles.size(), 1, "one battle began")
-	var b: OverworldBattle = w.session.battles.values()[0]
+	assert_eq(w.driver.session.battles.size(), 1, "one battle began")
+	var b: OverworldBattle = w.driver.session.battles.values()[0]
 	assert_eq([b.rules.width, b.rules.height], [panel.painter().canvas.width, panel.painter().canvas.height],
 		"the battle is on the selected map")
 

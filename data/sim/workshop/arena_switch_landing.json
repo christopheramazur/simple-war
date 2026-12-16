@@ -1,0 +1,112 @@
+{
+	"id": "arena_switch_landing",
+	"component": "arena",
+	"doc": "Arena 01 \u00a77.1 A1 (switch timing), with tick-exact entry (sw-l1su.13). Turn 2's switch recalls the lead at the start of turn 2 (global tick 30); the bench creature is placed but stays off the field during its flight and enters at global tick 38. The incoming squad (not a creature: no Instinct or training) is in flight for 8 ticks (deploy 6 + 1 per 10 m from its deploy arc centre to its stand, sw-l1su.69) and recovers for 10 (landing): it cannot act, and it cannot fire, until global tick 48, inside turn 2. A probe at turn t, tick k reads the state after tick k of that turn has run, so t2:16 is global tick 47 (still landing) and t2:17 is global tick 48 (can act).",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_format_2v2",
+	"seed": 1,
+	"turns": 3,
+	"probe_stride": 5,
+	"squads": [
+		{
+			"key": "lead",
+			"player": 2,
+			"squad": "rifle_squad",
+			"at": [
+				3,
+				6
+			],
+			"facing": 0,
+			"slot": 1
+		},
+		{
+			"key": "second",
+			"player": 2,
+			"squad": "rifle_squad",
+			"at": [
+				3,
+				10
+			],
+			"facing": 0,
+			"slot": 2
+		},
+		{
+			"key": "bench",
+			"player": 2,
+			"squad": "rifle_squad",
+			"at": [
+				3,
+				14
+			],
+			"facing": 0,
+			"bench": true
+		},
+		{
+			"key": "dummy",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				20,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 1000,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"2": [
+			{
+				"handler": 2,
+				"type": "switch",
+				"slot": 1,
+				"in": "bench"
+			}
+		]
+	},
+	"probes": [
+		{
+			"id": "landing_starts",
+			"at": "t2:8",
+			"squad": "bench",
+			"hold": [
+				"LANDING"
+			],
+			"doc": "In flight it is off the field (tick-exact entry, sw-l1su.13); it enters at global tick 38 (t2:8) and every unit of it is landing."
+		},
+		{
+			"id": "landing_still_on",
+			"at": "t2:16",
+			"squad": "bench",
+			"hold": [
+				"LANDING"
+			],
+			"doc": "Global tick 47: still inside the 18-tick window."
+		},
+		{
+			"id": "can_act_at_window_end",
+			"at": "t2:17",
+			"squad": "bench",
+			"hold": [
+				"NONE",
+				"RELOADING",
+				"COOLDOWN",
+				"OUT_OF_RANGE",
+				"NO_TARGET",
+				"NOT_SPOTTED",
+				"NO_LOS",
+				"MOVING_TO_FIRE",
+				"MIN_RANGE",
+				"NO_MOVING_FIRE",
+				"FALLING_BACK",
+				"UNARMED"
+			],
+			"doc": "Global tick 48: the window is over, so no unit reports LANDING."
+		}
+	],
+	"compare": []
+}

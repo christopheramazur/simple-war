@@ -13,7 +13,7 @@ import duckdb
 
 from hx.paths import data_dir
 
-SCHEMA_VERSION = 3  # bump on any table change; a mismatch triggers a full rebuild from raw
+SCHEMA_VERSION = 4  # bump on any table change; a mismatch triggers a full rebuild from raw
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS tool_use (
 CREATE TABLE IF NOT EXISTS tool_result (
     tool_use_id TEXT PRIMARY KEY,
     session_id TEXT, ts TIMESTAMP,
-    result_chars BIGINT, is_error BOOLEAN, denied TEXT
+    result_chars BIGINT, is_error BOOLEAN, denied TEXT, error_line TEXT
 );
 
 -- Point events: prompt, interrupt, api_error, turn (value = ms), compaction, ...
@@ -65,6 +65,32 @@ CREATE TABLE IF NOT EXISTS session_task (
 CREATE TABLE IF NOT EXISTS quota_snapshot (
     provider TEXT, window_name TEXT, ts TIMESTAMP, used_pct DOUBLE, resets_at TIMESTAMP, session_id TEXT,
     PRIMARY KEY (provider, window_name, ts)
+);
+
+-- Cohort experiments (sw-vh75.1): one row per session and experiment, from data/raw/experiment/.
+-- reason: rolled (compared in reports) / forced / env / paused / concluded / not-enrolled / legacy.
+CREATE TABLE IF NOT EXISTS exp_assignment (
+    session_id TEXT, experiment TEXT, cohort TEXT, reason TEXT, client TEXT, ts TIMESTAMP,
+    roll DOUBLE, total_weight DOUBLE, design TEXT, kind TEXT,
+    PRIMARY KEY (session_id, experiment)
+);
+-- kind: "work", or "rater" for a session run by hx experiment evaluate (sw-vh75.4); added after the table
+ALTER TABLE exp_assignment ADD COLUMN IF NOT EXISTS kind TEXT;
+
+-- The context catalog (sw-vh75.3): every source of agent context, from harness/context/catalog.json.
+CREATE TABLE IF NOT EXISTS ctx_unit (
+    id TEXT PRIMARY KEY, kind TEXT, path TEXT, sha TEXT, chars BIGINT, experiment TEXT, fixed BOOLEAN,
+    loads TEXT, summary TEXT, category TEXT, guardrail BOOLEAN, meta_stale BOOLEAN
+);
+-- What a tool call opened (Read: file path; Skill: skill name), so reads of a skill or doc can be counted.
+-- Filled from 2026-12-14 on (older rows after hx ingest --rebuild).
+ALTER TABLE tool_use ADD COLUMN IF NOT EXISTS target TEXT;
+
+-- Quality ratings of sessions, by people (via prompt/cli) or models (via evaluate).
+CREATE TABLE IF NOT EXISTS exp_rating (
+    rating_id TEXT PRIMARY KEY,
+    session_id TEXT, ts TIMESTAMP, rating TEXT, via TEXT, rater TEXT, model TEXT,
+    confidence DOUBLE, reason TEXT, rater_session TEXT
 );
 
 CREATE TABLE IF NOT EXISTS import_state (
@@ -90,7 +116,7 @@ LEFT JOIN (
 """
 
 TABLES = ["session", "call", "tool_use", "tool_result", "event", "session_task", "quota_snapshot",
-          "import_state", "meta"]
+          "exp_assignment", "exp_rating", "ctx_unit", "import_state", "meta"]
 
 
 def path() -> Path:
@@ -111,10 +137,24 @@ def read_only(db: Path | None = None, wait: float = 120) -> duckdb.DuckDBPyConne
             time.sleep(1)
 
 
-def connect(db: Path | None = None, rebuild: bool = False) -> duckdb.DuckDBPyConnection:
+def connect(db: Path | None = None, rebuild: bool = False, wait: float = 120) -> duckdb.DuckDBPyConnection:
+    """Writable connection. DuckDB holds an exclusive file lock (on Windows even readers fail), so
+    a concurrent hook, worker ingest or reader makes this raise IOException: retry with backoff
+    until `wait` seconds pass (sw-um9)."""
+    import time
     db = db or path()
     db.parent.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect(str(db))
+    deadline = time.time() + wait
+    delay = 0.25
+    while True:
+        try:
+            con = duckdb.connect(str(db))
+            break
+        except duckdb.IOException:
+            if time.time() > deadline:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 5)
     if rebuild or _version(con) not in (None, SCHEMA_VERSION):
         con.execute("DROP VIEW IF EXISTS session_summary")
         for t in TABLES:

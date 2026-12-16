@@ -30,7 +30,7 @@ const hx = (args) => new Promise((resolve) => {
 const rtkRewrite = (sessionID, command) => {
   try {
     const p = spawnSync(GIT_BASH, [join(REPO, "harness", "bin", "rtk-hook")], {
-      input: JSON.stringify({ session_id: sessionID, tool_name: "Bash", tool_input: { command } }),
+      input: JSON.stringify({ session_id: sessionID, client: "opencode", tool_name: "Bash", tool_input: { command } }),
       encoding: "utf8", timeout: 10000, windowsHide: true,
     })
     const out = (p.stdout || "").trim()

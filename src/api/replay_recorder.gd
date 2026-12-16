@@ -38,7 +38,7 @@ static func from_save(bytes: PackedByteArray, templates: TemplateTable, hash_hex
 	var data: Variant = bytes_to_var(raw) if not raw.is_empty() else null
 	if typeof(data) != TYPE_DICTIONARY or data.get("data_hash") != hash_hex:
 		return null
-	var session := BattleSession.create(templates, hash_hex, data["scenario"], data["seed"], BattleSession._config_from(data["clock_config"]))
+	var session := BattleSession.create(templates, hash_hex, data["scenario"], data["seed"], BattleSession._config_from(data["clock_config"]), int(data.get("jitter", 0)))
 	var rec := ReplayRecorder.new()
 	rec._attach(session)
 	session.replay_inputs(data["inputs"])
@@ -64,11 +64,13 @@ var save_bytes: PackedByteArray = PackedByteArray()
 func _attach(session: BattleSession) -> void:
 	rules = session.rules
 	players = session.players()
-	_capture(session.state)
-	session.sim.tick_hook = _capture
+	capture(session.state)
+	session.sim.tick_hook = capture
 
 
-func _capture(state: BattleState) -> void:
+## Records one frame of `state` (a read-only tick hook). Also used by
+## WorkshopRun, which drives the sim without a session.
+func capture(state: BattleState) -> void:
 	var u := state.units
 	var sq := state.squads
 	var f := PackedInt64Array()

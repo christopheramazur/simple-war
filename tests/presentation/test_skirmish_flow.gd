@@ -93,19 +93,19 @@ func test_a_loaded_game_plays_on_with_the_same_opponent_and_autosaves() -> void:
 	var path := w.save_game()
 	assert_ne(path, "")
 	assert_string_contains(w._hud_note, "saved as skirmish_mirror-turn2-")
-	var turn := w.session.turns_resolved()
+	var turn := w.driver.session.turns_resolved()
 	var loaded := MainMenu.load_room(path)
 	assert_not_null(loaded, MatchDriver.last_error)
 	loaded.record_match = false
 	loaded.autosave = true
 	add_child_autofree(loaded)
-	assert_eq(loaded.session.state_hash_hex(), w.session.state_hash_hex())
+	assert_eq(loaded.driver.session.state_hash_hex(), w.driver.session.state_hash_hex())
 	assert_eq(loaded.ai.keys(), [2])
 	assert_eq(String(loaded.ai[2].profile.get("name", "")), "Turtle", "the saved opponent plays on")
 	assert_eq(loaded.driver.stats["turns"], turn, "the tallies came with it")
 	assert_null(loaded.match_log)
 	loaded.end_turn_requested.emit()
-	assert_eq(loaded.session.turns_resolved(), turn + 1)
+	assert_eq(loaded.driver.session.turns_resolved(), turn + 1)
 	var auto := MatchDriver.saves().filter(func(sv: Dictionary) -> bool: return sv["slot"] == MatchDriver.AUTOSAVE)
 	assert_eq(auto.size(), 1)
 	assert_eq(auto[0]["turn"], turn + 2, "saved at the start of the next turn")
@@ -125,25 +125,63 @@ func test_the_main_menu_lists_saved_games() -> void:
 	var over := m.open_saves()
 	var list := over.find_child("List", true, false)
 	assert_eq(list.get_child_count(), 1)
-	var text: String = (list.get_child(0) as Button).text
-	assert_string_contains(text, "Autosave")
-	assert_string_contains(text, "turn 1 vs Turtle")
+	var text: String = (list.get_child(0).get_child(0) as Button).text
+	assert_true(text.begins_with("Autosave  ·  Mirror skirmish, turn 1 vs Turtle  ·  Today, "), text)
+
+
+func test_saves_can_be_renamed_and_deleted() -> void:
+	var d := MatchDriver.new(MatchDriver.play_session("skirmish_mirror", 3), 1)
+	d.meta = {"map": "skirmish_mirror", "seed": 3, "profile": "profile_turtle", "human": 1}
+	var a := d.save_game("first")
+	var b := d.save_game("second")
+	assert_eq(MatchDriver.rename_save(a, "second"), "", "a taken name is refused")
+	assert_eq(MatchDriver.rename_save(a, "  fresh  "), SAVES + "/fresh.sav")
+	assert_false(FileAccess.file_exists(a))
+	assert_false(MatchDriver.delete_save(SAVES + "/../escape.sav"))
+	assert_true(MatchDriver.delete_save(b))
+	assert_eq(MatchDriver.saves().map(func(x: Dictionary) -> String: return x["slot"]), ["fresh"])
+
+
+func test_the_ai_memory_is_saved_so_a_loaded_game_plays_on_the_same() -> void:
+	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
+	var s := MatchDriver.play_session("skirmish_mirror", 3)
+	var d := MatchDriver.new(s, 1)
+	d.meta = {"map": "skirmish_mirror", "seed": 3, "profile": "profile_utility", "human": 1}
+	d.ai = MatchDriver.opponents(s, 1, "profile_utility", 3)
+	for i in 3:
+		d.end_turn()
+	var pc: ProfileController = d.ai[2]
+	pc._rng.next_u32()
+	pc.fault = "crash"
+	var back := MatchDriver.load_game(d.save_game("mem"))
+	var bc: ProfileController = back.ai[2]
+	assert_eq(bc._rng.get_state(), pc._rng.get_state(), "the random stream carries on")
+	assert_eq(bc.fault, "crash")
+	assert_eq(back._ai_step, d._ai_step)
+	for i in 3:
+		d.end_turn()
+		back.end_turn()
+	assert_eq(back.session.state_hash_hex(), d.session.state_hash_hex())
+	assert_not_null(l)
 
 
 func test_the_results_screen_opens_when_the_match_ends() -> void:
 	var w := _room()
 	var guard := 0
-	while w.session.state.outcome.is_empty() and guard < 40:
+	while w.driver.session.state.outcome.is_empty() and guard < 40:
 		guard += 1
 		w.end_turn_requested.emit()
-	assert_false(w.session.state.outcome.is_empty(), "the AI beats an idle player")
+	assert_false(w.driver.session.state.outcome.is_empty(), "the AI beats an idle player")
 	assert_null(w.results)
 	await get_tree().process_frame
 	assert_not_null(w.results, "the results open once the end is shown")
 	assert_eq((w.results.find_child("Title", true, false) as Label).text, "Defeat")
-	assert_ne((w.results.find_child("Reason", true, false) as Label).text, "")
+	assert_eq((w.results.find_child("Reason", true, false) as Label).text, "Enemy (P2) wins: you have no commanders left.",
+		"the reason names the side (R2)")
+	assert_false(w._banner.visible, "the banner does not repeat the dialog behind it")
+	assert_eq((w.results.find_child("Again", true, false) as Button).theme_type_variation, &"PrimaryButton")
 	var stats: Dictionary = w.driver.stats
-	assert_eq(stats["turns"], w.session.turns_resolved())
+	assert_eq(stats["turns"], w.driver.session.turns_resolved())
 	assert_gt(int(stats["battles"]), 0)
 	assert_gt(int(stats["players"][1]["squads_lost"]) + int(stats["players"][1]["commanders_lost"]), 0)
 	var grid := w.results.find_child("Stats", true, false)
@@ -158,3 +196,15 @@ func test_the_results_screen_opens_when_the_match_ends() -> void:
 	w._queue_refresh()
 	await get_tree().process_frame
 	assert_false(is_instance_valid(w.results) and w.results.is_inside_tree())
+	assert_true(w._banner.visible, "the banner says the result once the dialog is closed")
+
+
+func test_the_results_reason_names_the_sides() -> void:
+	var o := {"key": "elimination", "winner": 1, "losers": [2], "text": "x"}
+	assert_eq(ResultsScreen.reason_for(o, 1, "x"), "You win: Enemy (P2) has no commanders left.")
+	assert_eq(ResultsScreen.reason_for(o, 2, "x"), "Enemy (P1) wins: you have no commanders left.")
+	o = {"key": "elimination", "winner": 0, "losers": [1, 2], "text": "x"}
+	assert_eq(ResultsScreen.reason_for(o, 1, "x"), "No one wins: every side lost its last commander at once.")
+	o = {"key": "elimination", "winner": 3, "losers": [2, 4], "text": "x"}
+	assert_eq(ResultsScreen.reason_for(o, 1, "x"), "Your side wins: every other side has no commanders left.")
+	assert_eq(ResultsScreen.reason_for({"key": "escaped", "text": "Out."}, 1, "Out."), "Out.", "a story's own text stays")

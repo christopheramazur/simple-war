@@ -13,6 +13,7 @@ No candidate left = escalate: the caller does the task itself.
 from __future__ import annotations
 
 import json
+import re
 import time
 import tomllib
 from dataclasses import dataclass, field
@@ -26,6 +27,10 @@ from hx.bench.routing import ROUTING_FILE
 SIZES = ["s", "m", "l"]
 MAX_TOKENS = 16384
 SYSTEM = "You are a precise assistant. Do exactly what the task asks and output only the result."
+RETRIES_429 = 3  # extra tries on an upstream 429 before the next candidate (sw-etl)
+BACKOFF_429 = (2.0, 5.0, 10.0)  # seconds, used when the 429 carries no Retry-After
+# Our own gate's refusals that won't clear within a call's wait: monthly budget, free-tier day caps (gateway/budget.py)
+GATE_REFUSAL = re.compile(r"monthly budget|free-tier (?:rpd|tpd)", re.I)
 
 
 @dataclass
@@ -83,6 +88,24 @@ def lookup(table: dict, level: str, task_class: str | None, size: str) -> tuple[
     return (f"{level}/*", "level", cands) if cands else (None, "none", [])
 
 
+def pin(table: dict, cands: list[dict], route: str | None, match: str, level: str,
+        model: str) -> tuple[str | None, str, list[dict]]:
+    """Keep only `model`: from the looked-up candidates, else its best usable entry on any route of
+    the level, else on any route (the caller chose the model and reviews its work)."""
+    hit = [c for c in cands if c["model"] == model]
+    if hit:
+        return route, match, hit
+    routes = table.get("route", {})
+    for want_level in (True, False):
+        for key, r in routes.items():
+            if want_level and r.get("level") != level:
+                continue
+            for c in r.get("candidates", []):
+                if c["model"] == model and c.get("verdict") in ("auto", "review"):
+                    return key, "pinned", [c]
+    return None, "none", []
+
+
 def _call_target(cand: dict, roster: dict[str, providers.Provider]) -> dict:
     """An adapters target for a routing candidate: gateway for api/local, claude CLI for the subscription."""
     p = roster.get(cand.get("provider", ""))
@@ -90,11 +113,13 @@ def _call_target(cand: dict, roster: dict[str, providers.Provider]) -> dict:
         return {"adapter": "claude-cli", "model": cand["model"]}
     from hx.gateway import process
     return {"adapter": "openai", "base_url": process.base_url() + "/v1", "model": cand["model"],
-            "api_key_secret": "HX_GATEWAY_KEY", "params": {"temperature": 0.0, "max_tokens": MAX_TOKENS}}
+            "api_key_secret": "HX_GATEWAY_KEY", "params": {"temperature": 0.0, "max_tokens": MAX_TOKENS},
+            "retries": 0}  # no adapter-level retry: _call_retrying owns the 429 policy (deadline-capped)
 
 
 def _ready(cand: dict, roster: dict[str, providers.Provider], start_local: bool) -> str | None:
-    """None if the candidate can take a call now (starting servers if allowed), else why not."""
+    """None if the candidate can take a call now (starting servers if allowed), else why not. A local one gets a GPU
+    lease (hx.gpu) held in _LEASES until _release after the call."""
     p = roster.get(cand.get("provider", ""))
     if p is None:
         return "provider not in roster"
@@ -108,59 +133,79 @@ def _ready(cand: dict, roster: dict[str, providers.Provider], start_local: bool)
         if not ok:
             return f"gateway down: {msg}"
     if p.kind == "local" and p.server:
-        from hx import localmodel
-        if localmodel.alive(p.id):
-            return None
-        if not start_local:
-            return "local server not running"
-        why = localmodel.can_start(p.id)
-        if why:
-            return why
-        ok, msg = localmodel.start(p.id)
-        if not ok:
-            return f"{p.id} failed to start: {msg}"
-        _hand_to_worker(p.id)
+        from hx import gpu
+        b = gpu.broker()
+        prof = gpu.profile_for_provider(p.id, b.profiles)
+        if prof is None:
+            return f"no GPU profile serves {p.id} (config/llm.toml)"
+        try:
+            lease = b.acquire(prof.name, "hx delegate", mode="start" if start_local else "running", idle_stop=True)
+        except gpu.Refused as e:  # one stable reason per kind, so fallback_reasons groups instead of splitting on MiB figures
+            return {"vram": "skipped_local: vram", "down": "local server not running"}.get(e.code, f"skipped_local: {e.reason}")
+        _LEASES[p.id] = lease
+        if lease.action == "started":
+            _hand_to_worker()
     return None
 
 
-def _hand_to_worker(pid: str) -> None:
-    """We started the local model: mark it so the worker stops it when idle, and make sure a worker runs."""
+_LEASES: dict[str, object] = {}  # provider -> the GPU lease _ready took for this call; released after it
+
+
+def _release(provider: str) -> None:
+    lease = _LEASES.pop(provider, None)
+    if lease is not None:
+        from hx import gpu
+        gpu.broker().release(lease)
+
+
+def _hand_to_worker() -> None:
+    """We started the local model (the broker recorded it as stop-when-idle): make sure a worker runs to idle it."""
     import argparse
 
-    from hx import worker
     from hx.commands import worker as worker_cmd
-    (worker.state_dir() / f"{pid}.started").write_text(worker._now())
     worker_cmd.run(argparse.Namespace(action="start"))
+
+
+def _call_retrying(target: dict, call, system: str, prompt: str, timeout: float, deadline: float) -> adapters.Reply:
+    """One candidate's call. An upstream 429 is retried after its Retry-After (else backoff) while the wait
+    still ends before `deadline` (the --timeout budget); the next candidate is tried after that."""
+    attempt = 0
+    while True:
+        reply = call(target, system, prompt, timeout)
+        if reply.status != 429 or attempt == RETRIES_429 or GATE_REFUSAL.search(reply.body or ""):
+            return reply
+        wait = reply.retry_after if reply.retry_after is not None else BACKOFF_429[attempt]
+        if time.perf_counter() + wait >= deadline:
+            return reply
+        time.sleep(wait)
+        attempt += 1
 
 
 def run(prompt: str, level: str, task_class: str | None = None, size: str | None = None,
         system: str = SYSTEM, start_local: bool = True, timeout: float = 900,
-        table: dict | None = None, roster: dict | None = None, call=adapters.call) -> Outcome:
+        table: dict | None = None, roster: dict | None = None, call=adapters.call,
+        model: str | None = None) -> Outcome:
     table = load_table() if table is None else table
     roster = providers.load() if roster is None else roster
     size = size or guess_size(prompt)
     out = Outcome()
     out.route, out.match, cands = lookup(table, level, task_class, size)
+    if model:
+        out.route, out.match, cands = pin(table, cands, out.route, out.match, level, model)
     t0 = time.perf_counter()
     down: dict[str, str] = {}  # provider -> why it can't serve; checked once per call, not per target
     for c in cands:
-        why = down.get(c["provider"]) or _ready(c, roster, start_local)
+        if c["provider"] in down:  # already recorded once for this call; no second skip entry
+            continue
+        why = _ready(c, roster, start_local)
         if why:
             down[c["provider"]] = why
             out.tried.append({"target": c["target"], "skipped": why})
             continue
-        local = roster[c["provider"]].kind == "local"
-        if local:  # tell the worker to keep its local jobs off the GPU meanwhile
-            from hx import worker
-            worker.delegate_lock().write_text(c["target"])
-        try:
-            reply = call(_call_target(c, roster), system, prompt, timeout)
+        try:  # a local candidate holds its GPU lease (taken in _ready) for the call: the worker keeps off meanwhile
+            reply = _call_retrying(_call_target(c, roster), call, system, prompt, timeout, t0 + timeout)
         finally:
-            if local:
-                worker.delegate_lock().unlink(missing_ok=True)
-                marker = worker.state_dir() / f"{c['provider']}.started"
-                if marker.exists():  # harness-owned model was just used: restart its idle clock
-                    marker.touch()
+            _release(c["provider"])  # also restarts the idle clock of a server the harness started
         if reply.error:
             out.tried.append({"target": c["target"], "error": reply.error[:200]})
             continue
@@ -185,7 +230,7 @@ def opencode_models(path: Path | None = None) -> set[str]:
 
 def run_agent(prompt: str, level: str, task_class: str | None = None, size: str | None = None,
               start_local: bool = True, timeout: float = 1800, table: dict | None = None,
-              roster: dict | None = None) -> Outcome:
+              roster: dict | None = None, model: str | None = None) -> Outcome:
     """Tool-using handoff: headless `opencode run` on the first routed model OpenCode can drive.
     It edits the working tree; the caller reviews the diff."""
     import subprocess
@@ -194,6 +239,8 @@ def run_agent(prompt: str, level: str, task_class: str | None = None, size: str 
     size = size or guess_size(prompt)
     out = Outcome()
     out.route, out.match, cands = lookup(table, level, task_class, size)
+    if model:
+        out.route, out.match, cands = pin(table, cands, out.route, out.match, level, model)
     allowed = opencode_models()
     oc = roster.get("opencode-zen")
     exe = providers.find_cli(oc) if oc else None
@@ -210,10 +257,13 @@ def run_agent(prompt: str, level: str, task_class: str | None = None, size: str 
 
         from hx import keystore
         env = dict(os.environ, HX_GATEWAY_KEY=keystore.get("HX_GATEWAY_KEY") or "")  # opencode.json reads it
-        p = subprocess.run([exe, "run", "--standalone", "--auto", "-m", f"hx/{c['model']}", prompt], capture_output=True,
-                           stdin=subprocess.DEVNULL,  # `opencode run` otherwise waits on a piped stdin
-                           text=True, encoding="utf-8", errors="replace", timeout=timeout,
-                           cwd=paths.repo_root(), env=env)
+        try:
+            p = subprocess.run([exe, "run", "--standalone", "--auto", "-m", f"hx/{c['model']}", prompt], capture_output=True,
+                               stdin=subprocess.DEVNULL,  # `opencode run` otherwise waits on a piped stdin
+                               text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                               cwd=paths.repo_root(), env=env)
+        finally:
+            _release(c["provider"])
         if p.returncode != 0:
             out.tried.append({"target": c["target"], "error": (p.stderr or p.stdout).strip()[-200:]})
             continue

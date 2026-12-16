@@ -1,0 +1,247 @@
+{
+	"id": "fire_range_rifle_rifle",
+	"component": "targeting",
+	"doc": "Rifle squad on HOLD, line formation, 30 m from eight passive no_armour riflemen: today's nearest picker (U1 04 §1.3). First kill, mean kill, wipe and waste (raw queued damage that did not reduce HP, as a share). The attack_move variant starts the shooters 50 m out and attacks in, so units open fire as each reaches range (movement-driven stagger, U1Q28).",
+	"status": "gate",
+	"package": "rules-fixture",
+	"map": "duel_crossroads",
+	"open": true,
+	"seed": 1,
+	"turns": 3,
+	"squads": [
+		{
+			"key": "shooters",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				50,
+				80
+			],
+			"facing": 0
+		},
+		{
+			"key": "targets",
+			"player": 2,
+			"squad": "bare_rifle_squad",
+			"at": [
+				80,
+				80
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "shooters",
+				"type": "hold"
+			}
+		]
+	},
+	"probes": [
+		{
+			"id": "first_kill",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"first_kill": 60
+		},
+		{
+			"id": "mean_kill",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"mean_kill": 60
+		},
+		{
+			"id": "wipe",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"wipe": 60
+		},
+		{
+			"id": "waste",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"waste": 0.146
+		},
+		{
+			"id": "am_first_kill",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"first_kill": null,
+			"variants": [
+				"attack_move"
+			]
+		},
+		{
+			"id": "am_mean_kill",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"mean_kill": null,
+			"variants": [
+				"attack_move"
+			]
+		},
+		{
+			"id": "am_wipe",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"wipe": null,
+			"variants": [
+				"attack_move"
+			]
+		},
+		{
+			"id": "am_waste",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"waste": null,
+			"variants": [
+				"attack_move"
+			]
+		},
+		{
+			"id": "am_first_shot_ticks",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"first_shot_ticks": null,
+			"variants": [
+				"attack_move"
+			],
+			"doc": "Distinct ticks on which a unit fired its first shot: 1 is a lockstep opening, more is the movement-driven stagger (U1Q28)."
+		},
+		{
+			"id": "focus_first_kill",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"first_kill": 10,
+			"variants": [
+				"focus"
+			]
+		},
+		{
+			"id": "focus_mean_kill",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"mean_kill": 35,
+			"variants": [
+				"focus"
+			]
+		},
+		{
+			"id": "focus_wipe",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"wipe": 60,
+			"variants": [
+				"focus"
+			]
+		},
+		{
+			"id": "focus_waste",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"waste": 0.146,
+			"variants": [
+				"focus"
+			]
+		},
+		{
+			"id": "prowess_surging_first_kill",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"first_kill": 10,
+			"variants": [
+				"prowess_surging"
+			]
+		},
+		{
+			"id": "prowess_surging_mean_kill",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"mean_kill": 35,
+			"variants": [
+				"prowess_surging"
+			]
+		},
+		{
+			"id": "prowess_surging_wipe",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"wipe": 60,
+			"variants": [
+				"prowess_surging"
+			]
+		},
+		{
+			"id": "prowess_surging_waste",
+			"over": "all",
+			"squad": "shooters",
+			"target": "targets",
+			"waste": 0.146,
+			"variants": [
+				"prowess_surging"
+			]
+		}
+	],
+	"variants": {
+		"attack_move": {
+			"doc": "Shooters start 30 m west (50 m from the targets, outside 40 m rifle range) and attack-move to the targets' line: each unit fires as it reaches range. Report only (pins follow once A3 lands).",
+			"place": {
+				"shooters": [
+					30,
+					80
+				]
+			},
+			"script": {
+				"1": [
+					{
+						"squad": "shooters",
+						"type": "attack_move",
+						"x": 80,
+						"y": 80
+					}
+				]
+			}
+		},
+		"focus": {
+			"doc": "The shooters use the focus targeting policy (kill priority, best fit, AoE scoring; sw-pd2l.4).",
+			"patch": {
+				"shooters": {
+					"fire_policy": "focus"
+				}
+			}
+		},
+		"prowess_surging": {
+			"doc": "The shooters use the prowess policy with Prowess pinned at Surging (95): focus quality 1 and coordination 100%, so every number equals the focus variant's (sw-pd2l.5).",
+			"patch": {
+				"shooters": {
+					"fire_policy": "prowess",
+					"prowess": 95,
+					"pin": [
+						"prowess"
+					]
+				}
+			}
+		}
+	}
+}

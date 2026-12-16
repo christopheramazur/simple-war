@@ -23,7 +23,11 @@ func system_name() -> StringName:
 func run(ctx: SimContext) -> void:
 	var state := ctx as BattleState
 	var fx := state.effects
-	if fx.count() == 0 and not state.fx_had_mods:
+	# The field (weather, standing bundles; sw-l1su.23, .24) first: what it
+	# applies takes effect this tick.
+	if state.rules.weather_start >= 0 or not state.field.is_empty() or state.rules.f_bundles_any:
+		ArenaField.tick(state)
+	if fx.count() == 0 and not state.fx_had_mods and not ArenaStages.drives_any(state):
 		return
 	_end_and_expire(state)
 	_time(state)
@@ -63,16 +67,19 @@ func _time(state: BattleState) -> void:
 			continue
 		var bd: Dictionary = bundles[fx.bundle[row]]
 		var age := state.tick - fx.applied[row]
+		var acc: Dictionary = bd["acc"]
+		# A "second" accumulator counts whole seconds, on the tick a second ends,
+		# before the periodic effects of that tick read it (sw-l1su.6, G9). Toxic's
+		# first tick then reads 1, not 0.
+		if not acc.is_empty() and acc["event"] == "second" and age > 0 and age % state.rules.tps == 0:
+			Effects.count(state, eid, acc["step"])
 		for e: Dictionary in bd["effects"]:
 			if e["when"] == "every" and age > 0 and age % int(e["every"]) == 0:
 				Effects.run_effect(state, eid, e)
 		row = fx.row_of(eid)
-		var acc: Dictionary = bd["acc"]
 		if row < 0 or acc.is_empty():
 			continue
-		if acc["event"] == "second":
-			Effects.count(state, eid, Fixed.round_div(acc["step"], state.rules.tps))
-		elif acc["reset_after"] > 0 and fx.acc[row] != acc["start"] and state.tick - fx.acc_last[row] >= acc["reset_after"]:
+		if acc["event"] != "second" and acc["reset_after"] > 0 and fx.acc[row] != acc["start"] and state.tick - fx.acc_last[row] >= acc["reset_after"]:
 			fx.set_value(eid, &"acc", acc["start"])
 
 
@@ -82,7 +89,9 @@ func _rebuild(state: BattleState) -> void:
 	state.squad_mods = {}
 	state.unit_mods = {}
 	state.mod_restores = {}
+	state.mod_stats = {}
 	state.fx_listening = {}
+	state.locks = {}
 	for row in fx.count():
 		var bd: Dictionary = bundles[fx.bundle[row]]
 		for ev: String in bd["listens"]:
@@ -91,10 +100,26 @@ func _rebuild(state: BattleState) -> void:
 		for e: Dictionary in bd["effects"]:
 			if e["when"] != "while" or not Effects.condition_holds(state, srow, e["cond"], fx.holder_unit[row]):
 				continue
+			if e["op"] == "lock":
+				# sw-l1su.22: a lock is a flag, not a modifier. "act" also stops
+				# movement, as an override of the speeds to 0.
+				for tgt: Array in Effects.targets(state, row, e["target"]):
+					state.locks[tgt[0]] = int(state.locks.get(tgt[0], 0)) | (1 << int(e["what"]))
+					if DataSchema.LOCKS[e["what"]] == "act":
+						for st: String in ["movement.walk", "movement.run"]:
+							_add(state, tgt[0], -1, StatModifier.make(st, StatModifier.Kind.OVERRIDE, 0, e["source"]), false)
+				continue
 			var amount: int = e["amount"] * Effects.stacks_for(state, row, e)
 			var m := StatModifier.make(String(e["stat"]), e["mod"], amount, e["source"])
 			for tgt: Array in Effects.targets(state, row, e["target"]):
 				_add(state, tgt[0], tgt[1], m, e["restores"])
+	# Stat stages drive the sim's own stats as "more" modifiers (sw-l1su.18).
+	if ArenaStages.drives_any(state):
+		var sq := state.squads
+		for srow in sq.count():
+			if sq.is_active(srow):
+				for m: StatModifier in ArenaStages.modifiers(state, srow):
+					_add(state, sq.id_at(srow), -1, m, false)
 
 
 func _add(state: BattleState, squad_id: int, unit_id: int, m: StatModifier, restores: bool) -> void:
@@ -102,19 +127,27 @@ func _add(state: BattleState, squad_id: int, unit_id: int, m: StatModifier, rest
 	var key := unit_id if unit_id >= 0 else squad_id
 	var by_stat: Dictionary = store.get(key, {})
 	var stat := StringName(m.stat)
+	state.mod_stats[stat] = true
 	var list: Array = by_stat.get(stat, [])
 	list.append(m)
 	by_stat[stat] = list
 	store[key] = by_stat
 	if restores:
-		state.mod_restores["%s|%d|%d" % [stat, squad_id, unit_id]] = true
+		var by_squad: Dictionary = state.mod_restores.get(stat, {})
+		var units: Dictionary = by_squad.get(squad_id, {})
+		units[unit_id] = true
+		by_squad[squad_id] = units
+		state.mod_restores[stat] = by_squad
 
 
 func _push_maxima(state: BattleState) -> void:
 	var r := state.rules
 	var u := state.units
 	for urow in u.count():
-		var want := Stats.unit(state, urow, HP_STAT, r.ut_hp[u.tmpl[urow]])
+		var want: int = r.ut_hp[u.tmpl[urow]]
+		# Without a modifier on the stat, unit() is its base: skip the lookup.
+		if Stats.unit_has_mods(state, urow, HP_STAT):
+			want = Stats.unit(state, urow, HP_STAT, want)
 		if want != u.hp_max[urow]:
 			Health.set_max(state, urow, want, Stats.restores(state, u.squad[urow], u.id_at(urow), HP_STAT))
 	var sq := state.squads
@@ -122,6 +155,9 @@ func _push_maxima(state: BattleState) -> void:
 		if not sq.is_active(srow):
 			continue
 		for p in 5:
-			var want := Stats.squad(state, srow, POOL_CAP_STATS[p], r.sq_pool_cap[sq.tmpl[srow] * 5 + p])
+			var base: int = r.sq_pool_cap[sq.tmpl[srow] * 5 + p]
+			var want := base
+			if Stats.squad_has_mods(state, srow, POOL_CAP_STATS[p]):
+				want = Stats.squad(state, srow, POOL_CAP_STATS[p], base)
 			if want != Pools.capacity(state, srow, p):
 				Pools.set_capacity(state, srow, p, maxi(want, Fixed.ONE), Stats.restores(state, sq.id_at(srow), -1, POOL_CAP_STATS[p]), &"effect_capacity")

@@ -6,20 +6,35 @@ extends RefCounted
 ## are taken out of the copy, so the forecast never reveals them; other
 ## players' drafts are secret, so their squads keep their current orders.
 ## Read-only: the real state is never touched.
+##
+## Deployment (sw-bafi.17): while the battle deploys, the player's own draft
+## of placements (`deploys`: BattleDeploy's kept list) is applied to the copy
+## before the turn runs, so the ghosts start where the player placed the
+## squads. Only the player's placements are used; the copy stays deploying,
+## so orders are checked as they were at submit time.
 
 ## Ghost positions per squad over the turn (the last one is its end).
 const SAMPLES: int = 5
 
+## Shown wherever a contact forecast is, not only in a tooltip (sw-abk). The
+## Game API's contact fact carries it too (RelationFacts, sw-bafi.4).
+const CAVEAT := "Forecast assumes the enemy keeps its current orders."
+
 
 ## {"ghosts": own squad ID -> PackedInt64Array [x0, y0, x1, y1, ...] (fixed,
 ## SAMPLES points), "contacts": [{"squad" (own), "target", "tick",
-## "reactions" (names the own squad could react with)}] in canonical order
-## (tick, squad, target), "errors": the drafted orders' errors}.
-static func run(state: BattleState, sim: BattleSim, player: int, orders: Array) -> Dictionary:
+## "reactions" (names the own squad could react with), "dealt" / "taken"
+## (fixed damage the own squad deals to / takes from that target over the
+## turn), "kills_dealt" / "kills_taken"}] in canonical order (tick, squad,
+## target), "errors": the drafted orders' errors}. The damage numbers are the
+## `squad_damaged` totals the real HealthSystem emits on the scratch run, so
+## they equal what the turn executes when orders and enemy orders hold
+## (sw-abk, R1Q3). They assume the enemy keeps its current orders.
+static func run(state: BattleState, sim: BattleSim, player: int, orders: Array, deploys: Array = []) -> Dictionary:
 	Stats.warm(state.rules)
 	Fixed.warm()
 	state.rules.routes.warm(state.rules)
-	return _forecast(_copy(state), sim, player, orders)
+	return _forecast(_prepared(state, player, deploys), sim, player, orders)
 
 
 ## The same forecast as a job for a worker thread (sw-j4u): the copy is
@@ -28,13 +43,21 @@ static func run(state: BattleState, sim: BattleSim, player: int, orders: Array) 
 ## only reads what is shared (the compiled rules data), so it may run while
 ## the caller carries on. The caller must not run the real battle until it
 ## is done.
-static func job(state: BattleState, player: int, orders: Array) -> Callable:
+static func job(state: BattleState, player: int, orders: Array, deploys: Array = []) -> Callable:
 	Stats.warm(state.rules)
 	Fixed.warm()
 	state.rules.routes.warm(state.rules)
-	var scratch := _copy(state)
+	var scratch := _prepared(state, player, deploys)
 	var o := orders.duplicate(true)
 	return func() -> Dictionary: return _forecast(scratch, BattleSim.new(), player, o)
+
+
+## A scratch copy with the player's deployment draft applied (sw-bafi.17).
+static func _prepared(state: BattleState, player: int, deploys: Array) -> BattleState:
+	var scratch := _copy(state)
+	if not deploys.is_empty():
+		BattleDeploy.apply(scratch, player, deploys)
+	return scratch
 
 
 static func _copy(state: BattleState) -> BattleState:
@@ -50,7 +73,7 @@ static func _forecast(scratch: BattleState, sim: BattleSim, player: int, orders:
 	var me := BattleSquads.bit(player)
 	var withdrawn: PackedByteArray = sq.take_column(&"withdrawn")
 	for row in sq.count():
-		if sq.player[row] != player and sq.seen_by[row] & me == 0:
+		if sq.player[row] != player and (sq.seen_by[row] & me == 0 or BattleDeploy.hides(scratch, player, row)):
 			withdrawn[row] = 1
 	sq.put_column(&"withdrawn", withdrawn)
 	Centroids.update(scratch)
@@ -58,12 +81,17 @@ static func _forecast(scratch: BattleState, sim: BattleSim, player: int, orders:
 	var ghosts := {}
 	var contacts := []
 	var seen := {}
+	# "own,target" -> [dealt, taken, kills_dealt, kills_taken]
+	var dmg := {}
 	var n: int = scratch.rules.ticks_per_turn
 	var every := maxi(n / SAMPLES, 1)
 	scratch.begin_turn()
 	for t in n:
 		sim.runner.step(scratch)
 		for e in scratch.turn_log:
+			if e.type == &"squad_damaged":
+				_tally(dmg, sq, player, e)
+				continue
 			if e.type != &"engagement":
 				continue
 			for pair in [[e.data["squad"], e.data["target"]], [e.data["target"], e.data["squad"]]]:
@@ -87,6 +115,12 @@ static func _forecast(scratch: BattleState, sim: BattleSim, player: int, orders:
 					pts[pts.size() - 2] = sq.cx[row]
 					pts[pts.size() - 1] = sq.cy[row]
 				ghosts[id] = pts
+	for ct in contacts:
+		var d: Array = dmg.get("%d,%d" % [ct["squad"], ct["target"]], [0, 0, 0, 0])
+		ct["dealt"] = d[0]
+		ct["taken"] = d[1]
+		ct["kills_dealt"] = d[2]
+		ct["kills_taken"] = d[3]
 	contacts.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
 		if x["tick"] != y["tick"]:
 			return x["tick"] < y["tick"]
@@ -94,3 +128,27 @@ static func _forecast(scratch: BattleState, sim: BattleSim, player: int, orders:
 			return x["squad"] < y["squad"]
 		return x["target"] < y["target"])
 	return {"ghosts": ghosts, "contacts": contacts, "errors": errors}
+
+
+## Adds one squad_damaged event to the per-contact totals, from the view of
+## the player's own squad (either side of the exchange).
+static func _tally(dmg: Dictionary, sq: BattleSquads, player: int, e: SimEvent) -> void:
+	var a: int = e.data["squad"]
+	var b: int = e.data["target"]
+	var arow := sq.row_of(a)
+	var brow := sq.row_of(b)
+	if arow < 0 or brow < 0:
+		return
+	var key := ""
+	var i := 0
+	if sq.player[arow] == player and sq.player[brow] != player:
+		key = "%d,%d" % [a, b]
+	elif sq.player[brow] == player and sq.player[arow] != player:
+		key = "%d,%d" % [b, a]
+		i = 1
+	else:
+		return
+	var d: Array = dmg.get(key, [0, 0, 0, 0])
+	d[i] += int(e.data["damage"])
+	d[2 + i] += int(e.data["kills"])
+	dmg[key] = d

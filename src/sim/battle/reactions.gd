@@ -23,7 +23,8 @@ func run(ctx: SimContext) -> void:
 	var sq := state.squads
 	for row in sq.count():
 		var re := sq.reaction[row]
-		if re < 0 or not sq.is_active(row):
+		# A landing creature cannot respond (arena 01 §2.10 rule 3, sw-l1su.46).
+		if re < 0 or not sq.is_active(row) or BattleSwitch.landing(state, row):
 			continue
 		var trow := sq.row_of(sq.reaction_trigger[row])
 		if trow < 0 or not sq.is_active(trow):
@@ -104,6 +105,16 @@ static func sees_at_reveal(state: BattleState, player: int, trigger: int) -> boo
 	return row >= 0 and state.squads.seen_by[row] & BattleSquads.bit(player) != 0
 
 
+## Whether any squad owns a reaction ability (else a forecast finds no
+## opportunity, and only the telegraphs would need its run).
+static func any_reactions(state: BattleState) -> bool:
+	var t := state.abilities
+	for row in t.count():
+		if state.rules.ab_reaction[t.ability[row]] == 1:
+			return true
+	return false
+
+
 ## Runs the coming turn on a scratch copy and returns opportunities (only
 ## against triggers the reacting player sees at Reveal, sees_at_reveal):
 ## [{"squad", "player", "trigger", "tick", "reactions": [names]}] in
@@ -120,20 +131,56 @@ static func forecast(state: BattleState, sim: BattleSim) -> Array:
 ## committed attacks on a squad whose attacker its player sees at Reveal
 ## (sees_at_reveal): hidden attackers and drafts never show. It assumes
 ## the orders stay as committed; a reaction changes the real result.
-static func forecast_all(state: BattleState, sim: BattleSim) -> Dictionary:
-	var scratch := BattleState.new(state.id, state.rules)
-	scratch.restore(state.snapshot())
-	Centroids.update(scratch)
+static func forecast_all(state: BattleState, sim: BattleSim, telegraphs_wanted: bool = true) -> Dictionary:
+	if not telegraphs_wanted and not any_reactions(state):
+		return {"opportunities": [], "telegraphs": []}  # nothing to react with: skip the scratch turn (sw-kd5)
+	return forecast_run(state, sim)["forecast"]
+
+
+## The forecast's run itself (sw-kd5): the coming turn, resolved, on an exact
+## copy of `state` (BattleState.clone), through `turn` (Callable(sim, state)
+## that runs one turn and may return a record; default BattleSim.execute_turn).
+## {"forecast": forecast_all's result, "state": the copy after the turn,
+## "record": what `turn` returned}. With orders unchanged since, the copy is
+## the real turn's result (same inputs, same result), so a caller may keep it
+## instead of running the turn again. The sim's own tick hook does not run.
+static func forecast_run(state: BattleState, sim: BattleSim, turn: Callable = Callable()) -> Dictionary:
+	var scratch := state.clone()
+	var scan := Scan.new(state)
+	var was := sim.tick_hook
+	sim.tick_hook = scan.tick
+	var rec: Variant = null
+	if turn.is_valid():
+		rec = turn.call(sim, scratch)
+	else:
+		sim.execute_turn(scratch)
+	sim.tick_hook = was
+	return {"forecast": scan.result(), "state": scratch, "record": rec}
+
+
+## Collects opportunities and telegraphs tick by tick from a turn's log
+## (only the turn's ticks, not its resolution).
+class Scan:
+	var state: BattleState
 	var seen := {}
 	var out := []
 	var hits := {}
-	scratch.begin_turn()
-	for _t in state.rules.ticks_per_turn:
-		sim.runner.step(scratch)
-		var sq := scratch.squads
-		for e in scratch.turn_log:
+	var _from := 0
+	var _ticks := 0
+
+	func _init(pre_turn: BattleState) -> void:
+		state = pre_turn
+
+	func tick(st: BattleState) -> void:
+		if _ticks >= state.rules.ticks_per_turn:
+			return
+		_ticks += 1
+		var sq := st.squads
+		var log := st.turn_log
+		for i in range(_from, log.size()):
+			var e: SimEvent = log[i]
 			if e.type == &"squad_damaged":
-				_tally(state, hits, e)
+				Reactions._tally(state, hits, e)
 			if e.type != &"engagement" or seen.has("%d,%d" % [e.data["squad"], e.data["target"]]):
 				continue
 			var a: int = e.data["squad"]
@@ -142,27 +189,29 @@ static func forecast_all(state: BattleState, sim: BattleSim) -> Dictionary:
 			seen["%d,%d" % [b, a]] = true
 			for pair in [[a, b], [b, a]]:
 				var row := sq.row_of(pair[0])
-				if row < 0 or not sees_at_reveal(state, sq.player[row], pair[1]):
+				if row < 0 or not Reactions.sees_at_reveal(state, sq.player[row], pair[1]):
 					continue
-				var names := available(state, row)
+				var names := Reactions.available(state, row)
 				if names.is_empty():
 					continue
 				out.append({"squad": pair[0], "player": sq.player[row], "trigger": pair[1], "tick": e.tick, "reactions": names})
-		scratch.turn_log = []
-	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
-		if x["tick"] != y["tick"]:
-			return x["tick"] < y["tick"]
-		if x["squad"] != y["squad"]:
-			return x["squad"] < y["squad"]
-		return x["trigger"] < y["trigger"])
-	var telegraphs := hits.values()
-	telegraphs.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
-		if x["tick"] != y["tick"]:
-			return x["tick"] < y["tick"]
-		if x["attacker"] != y["attacker"]:
-			return x["attacker"] < y["attacker"]
-		return x["target"] < y["target"])
-	return {"opportunities": out, "telegraphs": telegraphs}
+		_from = log.size()
+
+	func result() -> Dictionary:
+		out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
+			if x["tick"] != y["tick"]:
+				return x["tick"] < y["tick"]
+			if x["squad"] != y["squad"]:
+				return x["squad"] < y["squad"]
+			return x["trigger"] < y["trigger"])
+		var telegraphs := hits.values()
+		telegraphs.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
+			if x["tick"] != y["tick"]:
+				return x["tick"] < y["tick"]
+			if x["attacker"] != y["attacker"]:
+				return x["attacker"] < y["attacker"]
+			return x["target"] < y["target"])
+		return {"opportunities": out, "telegraphs": telegraphs}
 
 
 static func _tally(state: BattleState, hits: Dictionary, e: Variant) -> void:

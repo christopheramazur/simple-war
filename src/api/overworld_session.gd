@@ -7,7 +7,7 @@ extends RefCounted
 ## Inputs:   set_route, set_drop_off, set_activity, transfer_squad (also picks up
 ##           from a detachment), set_battleforce, set_output,
 ##           set_supply_line, rally, equip, unequip, give_item,
-##           take_items, answer_offer
+##           take_items, answer_offer, set_owner_action
 ##           (Planning only), save_preset, ready, advance(ms);
 ##           submit_reaction (Reaction only).
 ## Queries:  observe(player) - fog-filtered state plus last turn's visible
@@ -15,8 +15,11 @@ extends RefCounted
 ##           cheapest affordable route as the player knows the map.
 ## Battles:  every engagement becomes a battle at the start of the next
 ##           turn (OverworldBattles) and runs one battle turn per overworld
-##           turn on the same pulse: submit_battle_orders, reinforce and
-##           leave_battle in Planning; observe_battle shows one;
+##           turn on the same pulse: submit_battle_orders, reinforce,
+##           submit_battle_deployment (while the battle is deploying),
+##           submit_arrival (placing squads that arrive at the next Reveal,
+##           a joining side's included; arrival shows that player its area)
+##           and leave_battle in Planning; observe_battle shows one;
 ##           forecast_battle previews drafted orders (intent ghosts).
 ## Clock:    the shared PulseClock (R2Q3). Reveal sends reinforcements in
 ##           and applies every battle's orders. While any battle runs (and
@@ -66,6 +69,10 @@ var _reactions_allowed: bool = true
 var _opportunities: Dictionary = {}
 ## Reaction window: engagement ID -> Reactions.forecast_all telegraphs (sw-7o7).
 var _telegraphs: Dictionary = {}
+## Planning: engagement ID -> {player: the last forecast_battle result} (sw-bafi.4).
+## battle_relation joins the contacts from it; cleared on a draft change in the
+## battle and at Reveal.
+var _forecasts: Dictionary = {}
 ## Set on entering the reaction window: ready the players with nothing to
 ## react to (done in _pump, outside the clock's call stack).
 var _auto_ready: bool = false
@@ -75,7 +82,23 @@ var locked: bool = false
 ## Presentation opt-in: keep every battle's last turn tick by tick
 ## (`playback`). Read-only; it never changes a result.
 var keep_playback: bool = false
-## Engagement ID -> {"rules", "players", "frames", "shots"} of the last turn.
+## Whether the reaction window forecasts enemy attack telegraphs (UI only).
+## Off for headless runs: a battle with no reaction ability then skips the
+## forecast's scratch turn (sw-kd5).
+var want_telegraphs: bool = true
+## Whether a battle turn the reaction forecast already ran is kept as the
+## real turn when nothing changed since (sw-kd5). Off only to test that the
+## kept turn matches a fresh one.
+var reuse_forecast_turn: bool = true
+## Reaction window: engagement ID -> {"hash" (the battle's state_hash when
+## forecast), "state" (the turn's result on a copy), "record" (its playback
+## or null), "playback" (keep_playback then)}. Dropped once the turn runs.
+var _turn_ahead: Dictionary = {}
+## Battle turns taken from the reaction forecast instead of run again
+## (sw-kd5). A count for tests and profiling; not state.
+var kept_turns: int = 0
+## Engagement ID -> {"rules", "players", "frames", "shots", "volleys",
+## "hits", "start" (BattleCursor.capture)} of the last turn.
 var _playback: Dictionary = {}
 ## Engagement ID -> player -> worst own SIMPL band index last recorded (at
 ## the battle's start and after each of its turns): the glance summary's
@@ -149,6 +172,79 @@ func turns_resolved() -> int:
 
 # --- inputs ----------------------------------------------------------------
 
+## Where a dialogue stands (sw-62i): {"dialogue", "node", "speaker", "key",
+## "text", "choices" [{"index", "key", "text"} of the available ones], "ended"}.
+## {} for an
+## unknown dialogue. A dialogue not yet begun shows its start node. Progress
+## lives in the state, so it is saved and hashed.
+func dialogue_view(id: String) -> Dictionary:
+	if not templates.has(id) or templates.kind_of(id) != "dialogue":
+		return {}
+	var v := templates.values_of(id)
+	var at: String = state.dialogues.get(id, String(v["start"]))
+	var out := {"dialogue": id, "node": at, "ended": at == Dialogue.END, "speaker": "", "key": "", "text": "", "choices": []}
+	if out["ended"]:
+		return out
+	var node: Dictionary = (v["nodes"] as Dictionary)[at]
+	out["speaker"] = String(node.get("speaker", ""))
+	out["key"] = String(node.get("key", ""))
+	out["text"] = String(node.get("text", ""))
+	var list: Array = node.get("choices", [])
+	for i in Dialogue.available(state, v, at):
+		var c: Dictionary = list[i]
+		out["choices"].append({"index": i, "key": String(c.get("key", "")), "text": String(c.get("text", ""))})
+	return out
+
+
+## Begins a dialogue at its start node (its `do` runs). A no-op once begun.
+## "" or why not.
+func dialogue_begin(player: int, id: String) -> String:
+	var err := _planning(player)
+	if not err.is_empty():
+		return err
+	if not templates.has(id) or templates.kind_of(id) != "dialogue":
+		return "unknown dialogue"
+	if not state.dialogues.has(id):
+		var v := templates.values_of(id)
+		state.dialogues[id] = String(v["start"])
+		Dialogue.enter(state, v, String(v["start"]))
+		_log(player, "dialogue_begin", id)
+	return ""
+
+
+## Moves a dialogue on: picks choice `choice` of its node, or (-1) follows a
+## node without choices. "" or why not.
+func dialogue_pick(player: int, id: String, choice: int) -> String:
+	var err := _planning(player)
+	if not err.is_empty():
+		return err
+	var view := dialogue_view(id)
+	if view.is_empty():
+		return "unknown dialogue"
+	if not state.dialogues.has(id):
+		return "the dialogue has not begun"
+	if view["ended"]:
+		return "the dialogue has ended"
+	var v := templates.values_of(id)
+	var node: Dictionary = (v["nodes"] as Dictionary)[view["node"]]
+	var nxt := ""
+	if node.has("choices"):
+		if choice < 0 or not view["choices"].any(func(c: Dictionary) -> bool: return c["index"] == choice):
+			return "that choice is not available"
+		nxt = Dialogue.choose(state, v, view["node"], choice)
+	elif choice != -1:
+		return "this line has no choices"
+	else:
+		nxt = String(node.get("next", ""))
+	if nxt.is_empty():
+		state.dialogues[id] = Dialogue.END
+	else:
+		state.dialogues[id] = nxt
+		Dialogue.enter(state, v, nxt)
+	_log(player, "dialogue", {"dialogue": id, "choice": choice})
+	return ""
+
+
 ## Sets (or, with an empty route, clears) a commander's route. "" or why not.
 func set_route(player: int, commander_id: int, plots: PackedInt64Array) -> String:
 	var err := _planning(player)
@@ -204,15 +300,15 @@ func set_convoy_route(player: int, detachment_id: int, plots: PackedInt64Array) 
 	return err
 
 
-## What a detachment of `player` can enter this turn: {"budget" (the map's
-## convoy movement points), "reach" (plot -> cost)}; {} if not its own or
-## in a battle.
+## What a detachment of `player` can enter this turn: {"budget" (its
+## movement points as a caravan, which sending it makes it), "reach"
+## (plot -> cost)}; {} if not its own or in a battle.
 func convoy_reach(player: int, detachment_id: int) -> Dictionary:
 	var row := state.detachments.row_of(detachment_id)
 	if row < 0 or state.detachments.player[row] != player or state.detachments.engagement[row] >= 0:
 		return {}
-	return {"budget": rules.convoy_mp,
-		"reach": OverworldPath.reach(state, state.detachments.plot[row], rules.convoy_mp, player)}
+	var mp := OverworldStats.movement_of(state, OverworldStats.BAND, detachment_id, rules.band_caravan)
+	return {"budget": mp, "reach": OverworldPath.reach(state, state.detachments.plot[row], mp, player)}
 
 
 ## The cheapest way for a detachment to plot `to`, as the player knows the
@@ -295,6 +391,37 @@ func answer_offer(player: int, feature_id: int, choice: String) -> String:
 	return err
 
 
+## Plans an owner action on one of the player's features, from anywhere
+## (U1Q24): "buy" adds one buy of a recruits squad or sells item named by
+## `option` ("" clears them), "output" selects a produces option by index,
+## "" as the action clears the feature's planned buys. "" or why not.
+func set_owner_action(player: int, feature_id: int, action: String, option: String = "") -> String:
+	var err := _planning(player)
+	if err.is_empty():
+		err = OverworldOrders.set_owner_action(state, player, feature_id, action, option)
+	if err.is_empty():
+		_log(player, "owner_action", {"feature": feature_id, "action": action, "option": option})
+	return err
+
+
+## Cancels one planned buy of the player's feature (index in its "buys",
+## from inspect_feature); the others stay, re-planned in order. "" or why not.
+func cancel_owner_buy(player: int, feature_id: int, index: int) -> String:
+	var err := _planning(player)
+	var order: Dictionary = state.owner_orders.get(feature_id, {})
+	var buys: PackedStringArray = order.get("buys", PackedStringArray())
+	if err.is_empty() and (order.get("player", -1) != player or index < 0 or index >= buys.size()):
+		err = "no such buy"
+	if err.is_empty():
+		var keep := buys.duplicate()
+		keep.remove_at(index)
+		err = set_owner_action(player, feature_id, "buy", "")
+		for opt in keep:
+			if err.is_empty():
+				err = set_owner_action(player, feature_id, "buy", opt)
+	return err
+
+
 ## Plans (or, with "", clears) a commander's activity; recruit names the
 ## squad in `option`. "" or why not.
 func set_activity(player: int, commander_id: int, activity: String, option: String = "") -> String:
@@ -345,19 +472,79 @@ func submit_battle_orders(player: int, engagement_id: int, orders: Array) -> Pac
 			kept.append((orders[i] as Dictionary).duplicate(true))
 		else:
 			errs.append("order %d: %s" % [i, e])
+	var plan_err := BattleOrders.validate_plan(b.state, player, kept)
+	if not plan_err.is_empty():
+		errs.append("plan: " + plan_err)
+		kept = []
 	b.orders[player] = kept
+	_drafts_changed(engagement_id)
 	_log(player, "battle_orders", {"engagement": engagement_id, "orders": kept})
 	return errs
 
 
+## Deployment placements for one of the player's battles while it is
+## deploying (BattleDeploy): [{squad, x, y, facing}]. Replaces the player's
+## earlier draft for that battle; valid placements are kept and apply at the
+## Reveal (squads not placed keep their automatic places, so an empty draft
+## at the timeout is automatic deployment). Returns errors. Planning only.
+func submit_battle_deployment(player: int, engagement_id: int, placements: Array) -> PackedStringArray:
+	var errs := PackedStringArray()
+	var err := _planning(player)
+	var b: OverworldBattle = battles.get(engagement_id)
+	if err.is_empty() and (b == null or not b.state.players.has(player)):
+		err = "not in that battle"
+	if err.is_empty() and not b.state.deploying:
+		err = "the battle is not deploying"
+	if not err.is_empty():
+		errs.append(err)
+		return errs
+	var c := BattleDeploy.check(b.state, player, placements)
+	b.deploys[player] = c["kept"]
+	_deploy_draft_changed(engagement_id)
+	_sync_deploying()
+	_log(player, "battle_deploy", {"engagement": engagement_id, "placements": c["kept"]})
+	return c["errors"]
+
+
+## Tells the clock how many battles each player deploys in this Planning
+## (a non-empty draft), for the deployment bonus (GDD 02 §2.2 Time).
+func _sync_deploying() -> void:
+	for p in _players:
+		var n := 0
+		for eid: int in battles:
+			var b: OverworldBattle = battles[eid]
+			if b.state.players.has(p) and not (b.deploys.get(p, []) as Array).is_empty():
+				n += 1
+		clock.set_deploying(p, n)
+
+
+## A deployment draft changed: the battle's cached reaction-window forecasts
+## are stale. (C4's forecast_battle cache clears here too once it lands.)
+func _deploy_draft_changed(engagement_id: int) -> void:
+	_opportunities.erase(engagement_id)
+	_telegraphs.erase(engagement_id)
+	_drafts_changed(engagement_id)
+
+
+## A draft of one battle changed (orders, deployment, arrivals): its cached
+## forecasts no longer describe what the player would submit (sw-bafi.4).
+func _drafts_changed(engagement_id: int) -> void:
+	_forecasts.erase(engagement_id)
+
+
 ## The planning forecast for one of the player's battles (IntentForecast):
 ## the coming battle turn with these drafted orders, as the player knows
-## it. Nothing is submitted or changed. Planning only ({} otherwise).
+## it. Nothing is submitted or changed. Planning only ({} otherwise). The
+## result is kept as the player's forecast for this battle (battle_relation).
 func forecast_battle(player: int, engagement_id: int, orders: Array) -> Dictionary:
 	var b: OverworldBattle = battles.get(engagement_id)
 	if clock.phase != PulseClock.Phase.PLANNING or b == null or not b.state.players.has(player):
 		return {}
-	return IntentForecast.run(b.state, _battle_sim, player, orders)
+	var fc := IntentForecast.run(b.state, _battle_sim, player, orders, b.deploys.get(player, []))
+	var per: Dictionary = _forecasts.get(engagement_id, {})
+	per[player] = fc
+	_forecasts[engagement_id] = per
+	return fc
 
 
 ## forecast_battle as a job for a worker thread (IntentForecast.job): an
@@ -367,22 +554,128 @@ func forecast_job(player: int, engagement_id: int, orders: Array) -> Callable:
 	var b: OverworldBattle = battles.get(engagement_id)
 	if clock.phase != PulseClock.Phase.PLANNING or b == null or not b.state.players.has(player):
 		return Callable()
-	return IntentForecast.job(b.state, player, orders)
+	return IntentForecast.job(b.state, player, orders, b.deploys.get(player, []))
 
 
-## Sends a squad from a staying commander's army into its battle.
-func reinforce(player: int, commander_id: int, squad_id: int) -> String:
+## Facts between two squads of one battle, as `player` sees them (sw-bafi.4,
+## U1 C4): SquadRelation.facts, plus in Planning the `contact` fact from the
+## player's last forecast_battle for this battle (cleared on a draft change;
+## carries IntentForecast.CAVEAT), and in the reaction window the `reaction`
+## fact (RelationFacts). [] in Execute, for a player not in the battle, or
+## when either squad is unseen.
+func battle_relation(player: int, engagement_id: int, a: int, other: int) -> Array:
+	var bt: OverworldBattle = battles.get(engagement_id)
+	if bt == null or clock.phase == PulseClock.Phase.EXECUTE or not bt.state.players.has(player):
+		return []
+	var fc: Dictionary = _forecasts.get(engagement_id, {}).get(player, {})
+	var opps := reaction_opportunities(player).filter(
+		func(o: Dictionary) -> bool: return o["engagement"] == engagement_id)
+	return RelationFacts.facts(bt.state, player, a, other, clock.phase, fc.get("contacts", []), opps)
+
+
+## Sends a squad from a staying commander's army into its battle. `place`
+## ({x, y, facing}, optional) is where it arrives, inside the player's area
+## (OverworldBattles.place_error); without one it arrives at the automatic
+## place. A bad place refuses the whole order.
+func reinforce(player: int, commander_id: int, squad_id: int, place: Dictionary = {}) -> String:
 	var err := _planning(player)
+	var b: OverworldBattle = null
 	if err.is_empty():
 		var eid := state.commanders.get_value(commander_id, &"engagement") if state.commanders.is_alive(commander_id) else -1
-		var b: OverworldBattle = battles.get(eid)
+		b = battles.get(eid)
 		if b == null:
 			err = "is not in a battle"
-		else:
+		elif not place.is_empty():
+			err = OverworldBattles.place_error(state, b, player, squad_id, place)
+		if err.is_empty():
 			err = OverworldOrders.reinforce(state, player, commander_id, squad_id, _in_field(b, commander_id))
+			if err.is_empty():
+				_drafts_changed(state.commanders.get_value(commander_id, &"engagement"))
 	if err.is_empty():
-		_log(player, "reinforce", {"commander": commander_id, "squad": squad_id})
+		var payload := {"commander": commander_id, "squad": squad_id}
+		if not place.is_empty():
+			b.places[squad_id] = {"x": place["x"], "y": place["y"], "facing": place["facing"]}
+			payload["place"] = b.places[squad_id].duplicate()
+		_log(player, "reinforce", payload)
 	return err
+
+
+## Places the player's squads arriving in a battle at the next Reveal (a
+## joining side's battleforce, reinforcements on the way):
+## [{squad (overworld ID), x, y, facing}], inside the player's area
+## (arrival). Replaces the player's earlier placements there; valid ones
+## are kept and squads not placed arrive at their automatic places. Returns
+## errors. Planning only.
+func submit_arrival(player: int, engagement_id: int, placements: Array) -> PackedStringArray:
+	var errs := PackedStringArray()
+	var err := _planning(player)
+	var b: OverworldBattle = battles.get(engagement_id)
+	var mine := {}
+	if err.is_empty() and b != null:
+		for id: int in OverworldBattles.arriving(state, b):
+			if OverworldArmies.player_of(state, id) == player:
+				mine[id] = true
+	if err.is_empty() and mine.is_empty():
+		err = "nothing of yours arrives in that battle"
+	if not err.is_empty():
+		errs.append(err)
+		return errs
+	for id: int in mine:
+		b.places.erase(id)
+	var kept := []
+	for i in placements.size():
+		var pc: Variant = placements[i]
+		var e := ""
+		if typeof(pc) != TYPE_DICTIONARY or typeof((pc as Dictionary).get("squad")) != TYPE_INT:
+			e = "squad must be an int"
+		elif not mine.has(pc["squad"]):
+			e = "not a squad of yours arriving there"
+		elif b.places.has(pc["squad"]):
+			e = "squad placed twice"
+		else:
+			e = OverworldBattles.place_error(state, b, player, pc["squad"], pc)
+		if not e.is_empty():
+			errs.append("placement %d: %s" % [i, e])
+			continue
+		var d := {"x": pc["x"], "y": pc["y"], "facing": pc["facing"]}
+		b.places[pc["squad"]] = d
+		var k := d.duplicate()
+		k["squad"] = pc["squad"]
+		kept.append(k)
+	_drafts_changed(engagement_id)
+	_log(player, "arrival", {"engagement": engagement_id, "placements": kept})
+	return errs
+
+
+## Where the player's squads arrive in a battle at the next Reveal, for that
+## player only ({} if nothing of theirs arrives): {"facing", "area" [x, y,
+## w, h] (fixed), "joining" (the player becomes a new side), "squads":
+## [{"squad" (overworld ID), "tmpl" (battle squad template), "x", "y",
+## "facing", "placed"}]} with each squad's placement or automatic place.
+func arrival(player: int, engagement_id: int) -> Dictionary:
+	var b: OverworldBattle = battles.get(engagement_id)
+	if b == null or player <= 0:
+		return {}
+	var ids := []
+	for id: int in OverworldBattles.arriving(state, b):
+		if OverworldArmies.player_of(state, id) == player:
+			ids.append(id)
+	if ids.is_empty():
+		return {}
+	var a := OverworldBattles.arrival_area_of(state, b, player)
+	var d: PackedInt64Array = a["deploy"]
+	var joining := not b.state.players.has(player)
+	var squads := []
+	for i in ids.size():
+		var id: int = ids[i]
+		var st := b.rules.squad_index(rules.squad_ids[state.squads.get_value(id, &"tmpl")])
+		var spot := OverworldBattles.default_spot(d, i, ids.size() if joining else 0)
+		var e := {"squad": id, "tmpl": st, "x": spot[0], "y": spot[1], "facing": a["facing"], "placed": false}
+		var pc: Dictionary = b.places.get(id, {})
+		if not pc.is_empty():
+			e.merge({"x": pc["x"], "y": pc["y"], "facing": pc["facing"], "placed": true}, true)
+		squads.append(e)
+	return {"facing": a["facing"], "area": Array(d), "joining": joining, "squads": squads}
 
 
 ## Reaction opportunities for the player during the reaction window, across
@@ -409,6 +702,10 @@ func reaction_opportunities(player: int) -> Array:
 func telegraphs(player: int, engagement_id: int) -> Array:
 	if clock.phase != PulseClock.Phase.REACTION:
 		return []
+	if want_telegraphs and not _telegraphs.has(engagement_id) and battles.has(engagement_id):
+		# Lazy (sw-pcl): the scratch turn runs only for a battle someone asks about
+		# (the focused one), not for every battle at REACTION.
+		_telegraphs[engagement_id] = _forecast(engagement_id)["telegraphs"]
 	return (_telegraphs.get(engagement_id, []) as Array).filter(
 		func(t: Dictionary) -> bool: return t["player"] == player)
 
@@ -542,15 +839,20 @@ func _on_pulse(point: StringName, _turn: int) -> void:
 func _on_phase(phase: PulseClock.Phase, _turn: int) -> void:
 	match phase:
 		PulseClock.Phase.REVEAL:
+			_forecasts.clear()
 			_reveal_battles()
 			clock.config.reaction_enabled = _reactions_allowed and not battles.is_empty()
 		PulseClock.Phase.REACTION:
 			_opportunities = {}
 			_telegraphs = {}
+			_turn_ahead = {}
 			var ids: Array = battles.keys()
 			ids.sort()
 			for eid: int in ids:
-				var fc := Reactions.forecast_all((battles[eid] as OverworldBattle).state, _battle_sim)
+				if not Reactions.any_reactions((battles[eid] as OverworldBattle).state):
+					_opportunities[eid] = []  # nothing to react with: no forecast turn (sw-kd5)
+					continue  # telegraphs() forecasts lazily for a battle that is looked at (sw-pcl)
+				var fc := _forecast(eid)
 				_opportunities[eid] = fc["opportunities"]
 				_telegraphs[eid] = fc["telegraphs"]
 			_auto_ready = true
@@ -572,11 +874,13 @@ func _pump() -> void:
 		_telegraphs = {}
 		PerfRecorder.begin(&"sim_battles")
 		_run_battles()
+		_turn_ahead = {}
 		PerfRecorder.end(&"sim_battles")
 		PerfRecorder.begin(&"sim_overworld")
 		last_events = OverworldTurn.resolve(state)
 		PerfRecorder.end(&"sim_overworld")
 		_start_battles()
+		_plan_arrivals()
 		if rules.triggers != null:
 			rules.triggers.run(state, state.events.all(), false)  # battles starting, guards dispersed
 		_count_battles()
@@ -597,6 +901,8 @@ func _reveal_battles() -> void:
 	ids.sort()
 	for eid: int in ids:
 		var b: OverworldBattle = battles[eid]
+		BattleDeploy.reveal(b.state, b.deploys)
+		b.deploys = {}
 		OverworldBattles.reinforce(state, b)
 		var n := OverworldBattles.NEUTRAL
 		if b.state.players.has(n):
@@ -604,6 +910,14 @@ func _reveal_battles() -> void:
 		for p in b.state.players:
 			BattleOrders.apply(b.state, p, b.orders.get(p, []))
 		b.orders = {}
+
+
+## Planning starts: fix where each joining side arrives (C12).
+func _plan_arrivals() -> void:
+	var ids: Array = battles.keys()
+	ids.sort()
+	for eid: int in ids:
+		OverworldBattles.plan_arrivals(state, battles[eid])
 
 
 ## Each player's battle count drives its bonus time (R3Q1).
@@ -624,7 +938,13 @@ func _run_battles() -> void:
 	_playback = {}
 	for eid: int in ids:
 		var b: OverworldBattle = battles[eid]
-		if keep_playback:
+		var ahead: Dictionary = _turn_ahead.get(eid, {})
+		if _turn_kept(b, ahead):
+			kept_turns += 1
+			b.state.copy_from(ahead["state"])  # the forecast already ran this turn (sw-kd5)
+			if keep_playback:
+				_playback[eid] = ahead["record"]
+		elif keep_playback:
 			_record_turn(eid, b)
 		else:
 			_battle_sim.execute_turn(b.state)
@@ -639,45 +959,134 @@ func _run_battles() -> void:
 		_band_history.erase(eid)
 
 
+## Reaction forecast for battle `eid` (Reactions.forecast_all's result). Its
+## run is the coming turn on a copy, kept in _turn_ahead so Execute can use
+## it instead of running the turn again (sw-kd5). Not kept while a tick hook
+## watches the sim: the hook must see the real turn.
+func _forecast(eid: int) -> Dictionary:
+	var b: OverworldBattle = battles[eid]
+	if not reuse_forecast_turn or _battle_sim.tick_hook.is_valid():
+		return Reactions.forecast_all(b.state, _battle_sim)
+	var turn := Callable()
+	if keep_playback:
+		turn = func(sim: BattleSim, st: BattleState) -> Dictionary: return record_turn(sim, st)
+	var run := Reactions.forecast_run(b.state, _battle_sim, turn)
+	_turn_ahead[eid] = {"hash": b.state.state_hash(), "state": run["state"], "record": run["record"], "playback": keep_playback}
+	return run["forecast"]
+
+
+## Whether the forecast's turn `ahead` is this battle's real turn: forecast
+## with the same playback setting, no tick hook now, and the battle unchanged
+## since (no reaction queued: same state hash).
+func _turn_kept(b: OverworldBattle, ahead: Dictionary) -> bool:
+	return not ahead.is_empty() and ahead["playback"] == keep_playback and not _battle_sim.tick_hook.is_valid() 		and ahead["hash"] == b.state.state_hash()
+
+
 ## Runs one battle turn, keeping a frame per tick (and one before the
 ## first): PLAYBACK_STRIDE ints per unit, and the turn's shot and hit traces
 ## (BattleState.trace_shots). Whatever hook the sim already has still runs.
 func _record_turn(eid: int, b: OverworldBattle) -> void:
+	_playback[eid] = record_turn(_battle_sim, b.state)
+
+
+## Runs one turn of `state` on `sim` and returns its playback record (the
+## format `playback_entry` reads): {"rules", "players", "frames", "shots",
+## "volleys", "hits", "start" (BattleCursor.capture)}. The sim's own tick
+## hook still runs, before each frame is taken. Also the capture runner's
+## recorder (sw-tho3.9), for battles outside an overworld.
+static func record_turn(sim: BattleSim, state: BattleState) -> Dictionary:
 	var frames: Array[PackedInt64Array] = []
-	var first_tick := b.state.tick
-	var was := _battle_sim.tick_hook
+	# What lasts, per frame (sw-l1su.94, .114, .116): BattleOngoing samples.
+	var lasting := {}
+	var first_tick := state.tick
+	var ticks := state.rules.ticks_per_turn
+	var was := sim.tick_hook
+	# The turn's start, orders applied, and keyframes, for BattleCursor
+	# (sw-tho3.7).
+	var start := BattleCursor.capture(state)
 	var capture := func(st: BattleState) -> void:
 		if was.is_valid():
 			was.call(st)
-		if frames.size() <= b.rules.ticks_per_turn:
+		if frames.size() <= ticks:
 			frames.append(_frame(st))
-	frames.append(_frame(b.state))
-	_battle_sim.tick_hook = capture
-	b.state.trace_shots = true
-	b.state.shot_trace = PackedInt64Array()
-	b.state.hit_trace = PackedInt64Array()
-	_battle_sim.execute_turn(b.state)
-	b.state.trace_shots = false
-	_battle_sim.tick_hook = was
+			BattleOngoing.sample_frame(st, lasting)
+			BattleCursor.keyframe(start, st, frames.size() - 1)
+	frames.append(_frame(state))
+	BattleOngoing.sample_frame(state, lasting)
+	sim.tick_hook = capture
+	state.trace_shots = true
+	state.shot_trace = PackedInt64Array()
+	state.hit_trace = PackedInt64Array()
+	sim.execute_turn(state)
+	state.trace_shots = false
+	sim.tick_hook = was
+	BattleCursor.seal(start, state)
 	var last := frames.size() - 1
 	var shots := []
-	for e in b.state.turn_log:
+	for e in state.turn_log:
 		if e.type == &"squad_fired":
 			shots.append([clampi(e.tick - first_tick + 1, 0, last), int(e.data["squad"]), int(e.data["target"])])
 	# Frame i holds the state after tick first_tick + i - 1, so what happened
 	# in a tick shows from the frame after it.
 	var volleys := []
-	var st := b.state.shot_trace
+	var st := state.shot_trace
 	for o in range(0, st.size(), BattleState.SHOT_STRIDE):
 		volleys.append([clampi(st[o] - first_tick + 1, 0, last), st[o + 1], st[o + 2], st[o + 3] == 1])
 	var hits := []
-	var ht := b.state.hit_trace
+	var ht := state.hit_trace
 	for o in range(0, ht.size(), BattleState.HIT_STRIDE):
 		hits.append([clampi(ht[o] - first_tick + 1, 0, last), ht[o + 1], ht[o + 2], ht[o + 3]])
-	b.state.shot_trace = PackedInt64Array()
-	b.state.hit_trace = PackedInt64Array()
-	_playback[eid] = {"rules": b.rules, "players": b.state.players.duplicate(), "frames": frames,
-		"shots": shots, "volleys": volleys, "hits": hits}
+	state.shot_trace = PackedInt64Array()
+	state.hit_trace = PackedInt64Array()
+	var out := {"rules": state.rules, "players": state.players.duplicate(), "frames": frames,
+		"shots": shots, "volleys": volleys, "hits": hits, "start": start,
+		"marks": BattleOngoing.marks_of_log(state.turn_log, first_tick, last)}
+	out.merge(lasting)
+	return out
+
+
+## A BattleCursor over the last recorded turn of battle `eid` (needs
+## keep_playback): the full, all-seeing state at any tick of that turn. Its
+## seek(i) matches playback frame i. Unavailable (never null) when nothing
+## was recorded. Tooling and the all-seeing replay only: it shows hidden
+## squads, so callers filter by what a player saw. One cursor per recorded
+## turn, kept with the record (so it is dropped when the playback is).
+func turn_cursor(eid: int) -> BattleCursor:
+	var rec: Dictionary = _playback.get(eid, {})
+	if not rec.has("cursor"):
+		rec["cursor"] = BattleCursor.new(rec.get("start", {}), rec.get("rules"))
+	return rec["cursor"]
+
+
+## The battle tick a playback frame shows (sw-bafi.5). Frame i is the state
+## after i ticks of the turn, before the turn resolves (frame 0 the turn's
+## start, frame `ticks` the last tick): the recorder's tick hook captures.
+## Frames index the playback, so any pacing of it (sw-ll4.26.6) reaches the
+## same tick.
+static func tick_of_frame(frame: int, ticks: int) -> int:
+	return clampi(frame, 0, ticks)
+
+
+## SquadRelation.facts(a, b) at playback frame `frame` of battle `eid`'s last
+## turn, as `player` sees it (0 or less: all-seeing). The state is the
+## turn's BattleCursor at that frame's tick, so it is exactly the state the
+## live battle had then. [] when the battle has no playback this turn, the
+## player did not fight in it, the frame is out of range, or the turn has no
+## usable snapshot (an old record): never an error.
+func playback_relation(player: int, eid: int, frame: int, a: int, b: int) -> Array:
+	var rec: Dictionary = _playback.get(eid, {})
+	if rec.is_empty():
+		return []
+	var viewer := maxi(player, 0)
+	if viewer != 0 and not (rec["players"] as PackedInt64Array).has(viewer):
+		return []
+	if frame < 0 or frame >= (rec["frames"] as Array).size():
+		return []
+	var c := turn_cursor(eid)
+	var st := c.seek_unresolved(tick_of_frame(frame, c.ticks))
+	if st == null:
+		return []
+	return SquadRelation.facts(st, viewer, a, b)
 
 
 ## Ints per unit in a playback frame: ID, squad, player, x, y, squad facing,
@@ -685,6 +1094,11 @@ func _record_turn(eid: int, b: OverworldBattle) -> void:
 ## hold-fire reason (BattleActivity.Hold), squad activity (BattleActivity.
 ## Squad, raw), reload left, cooldown left, ammo (sw-ll4.27.2).
 const PLAYBACK_STRIDE: int = 16
+## One playback frame of `state` (PLAYBACK_STRIDE ints per unit); read-only.
+static func playback_frame(st: BattleState) -> PackedInt64Array:
+	return _frame(st)
+
+
 static func _frame(st: BattleState) -> PackedInt64Array:
 	var u := st.units
 	var sq := st.squads
@@ -704,7 +1118,7 @@ static func _frame(st: BattleState) -> PackedInt64Array:
 ## {"rules" (BattleRules), "width", "height", "frames": one Dictionary per
 ## tick (the first is the turn's start), squad ID -> {"player", "facing",
 ## "ids": unit IDs, "units": their points in metres, "tmpls": unit template
-## IDs, "hp": HP fractions (0..1), "acts": activity bits (ACT_*), "activity":
+## IDs, "body": their body sizes in metres (BattleRules.ut_body), "hp": HP fractions (0..1), "acts": activity bits (ACT_*), "activity":
 ## BattleActivity.Squad code (enemy squads: behaviour only)}, own squads
 ## also per unit "holds" (BattleActivity.Hold), "reload", "cooldown", "ammo"
 ## (sw-ll4.27.2), "shots":
@@ -716,65 +1130,107 @@ static func _frame(st: BattleState) -> PackedInt64Array:
 func playback(player: int) -> Dictionary:
 	PerfRecorder.begin(&"playback_build")
 	var out := {}
-	var me := BattleSquads.bit(player)
 	for eid: int in _playback:
 		var rec: Dictionary = _playback[eid]
-		if not (rec["players"] as PackedInt64Array).has(player):
+		if player > 0 and not (rec["players"] as PackedInt64Array).has(player):
 			continue
-		var r: BattleRules = rec["rules"]
-		var frames := []
-		# Per frame, the unit IDs the player saw.
-		var seen := []
-		for f: PackedInt64Array in rec["frames"]:
-			var squads := {}
-			var units := {}
-			for o in range(0, f.size(), PLAYBACK_STRIDE):
-				if f[o + 2] != player and f[o + 6] & me == 0:
-					continue
-				var own_unit := f[o + 2] == player
-				if not squads.has(f[o + 1]):
-					squads[f[o + 1]] = {"player": f[o + 2], "facing": f[o + 5], "ids": [], "units": [], "tmpls": [], "hp": [], "acts": [],
-						"activity": f[o + 12] if own_unit else BattleActivity.squad_public(f[o + 12], f[o + 10] & BattleSession.ACT_MOVING != 0)}
-					if own_unit:
-						squads[f[o + 1]]["holds"] = []
-						squads[f[o + 1]]["reload"] = []
-						squads[f[o + 1]]["cooldown"] = []
-						squads[f[o + 1]]["ammo"] = []
-				var d: Dictionary = squads[f[o + 1]]
-				(d["ids"] as Array).append(f[o])
-				(d["units"] as Array).append(Vector2(f[o + 3], f[o + 4]) / float(Fixed.ONE))
-				var t := f[o + 7]
-				(d["tmpls"] as Array).append(r.unit_ids[t] if t >= 0 and t < r.unit_ids.size() else "")
-				(d["hp"] as Array).append(clampf(float(f[o + 8]) / maxf(float(f[o + 9]), 1.0), 0.0, 1.0))
-				(d["acts"] as Array).append(f[o + 10])
-				if own_unit:
-					(d["holds"] as Array).append(f[o + 11])
-					(d["reload"] as Array).append(f[o + 13])
-					(d["cooldown"] as Array).append(f[o + 14])
-					(d["ammo"] as Array).append(f[o + 15])
-				units[f[o]] = true
-			frames.append(squads)
-			seen.append(units)
-		var shots := []
-		for sh: Array in rec["shots"]:
-			var at: Dictionary = frames[sh[0]]
-			if at.has(sh[1]) and at.has(sh[2]):
-				shots.append(sh)
-		# A shot is shown when the player saw both units the tick before it
-		# (a victim it killed is gone from the frame it lands in).
-		var volleys := []
-		for v: Array in rec.get("volleys", []):
-			var at: Dictionary = seen[maxi(v[0] - 1, 0)]
-			if at.has(v[1]) and at.has(v[2]):
-				volleys.append(v)
-		var hits := []
-		for h: Array in rec.get("hits", []):
-			if (seen[maxi(h[0] - 1, 0)] as Dictionary).has(h[1]):
-				hits.append(h)
-		out[eid] = {"rules": r, "width": r.width, "height": r.height, "frames": frames, "shots": shots,
-			"volleys": volleys, "hits": hits}
+		out[eid] = playback_entry(rec, player)
 	PerfRecorder.end(&"playback_build")
 	return out
+
+
+## One recorded battle as `player` saw it (0 or less: all-seeing), in
+## playback's entry format. `rec` holds "rules", "frames" (playback_frame
+## per tick), "shots", "volleys" and "hits" as _record_turn keeps them; the
+## behaviour workshop (WorkshopRun.playback) builds one for a whole run.
+static func playback_entry(rec: Dictionary, player: int) -> Dictionary:
+	var all_seeing := player <= 0  # the replay's all-seeing view
+	var me := 0 if all_seeing else BattleSquads.bit(player)
+	var r: BattleRules = rec["rules"]
+	var frames := []
+	# Per frame, the unit IDs the player saw.
+	var seen := []
+	for f: PackedInt64Array in rec["frames"]:
+		var squads := {}
+		var units := {}
+		for o in range(0, f.size(), PLAYBACK_STRIDE):
+			if f[o + 2] != player and not all_seeing and f[o + 6] & me == 0:
+				continue
+			var own_unit := f[o + 2] == player
+			if not squads.has(f[o + 1]):
+				squads[f[o + 1]] = {"player": f[o + 2], "facing": f[o + 5], "ids": [], "units": [], "tmpls": [], "body": [], "hp": [], "acts": [],
+					"activity": f[o + 12] if own_unit else BattleActivity.squad_public(f[o + 12], f[o + 10] & BattleSession.ACT_MOVING != 0)}
+				if own_unit:
+					squads[f[o + 1]]["holds"] = []
+					squads[f[o + 1]]["reload"] = []
+					squads[f[o + 1]]["cooldown"] = []
+					squads[f[o + 1]]["ammo"] = []
+			var d: Dictionary = squads[f[o + 1]]
+			(d["ids"] as Array).append(f[o])
+			(d["units"] as Array).append(Vector2(f[o + 3], f[o + 4]) / float(Fixed.ONE))
+			var t := f[o + 7]
+			(d["tmpls"] as Array).append(r.unit_ids[t] if t >= 0 and t < r.unit_ids.size() else "")
+			(d["body"] as Array).append(float(r.ut_body[t]) / Fixed.ONE if t >= 0 and t < r.ut_body.size() else 0.0)
+			(d["hp"] as Array).append(clampf(float(f[o + 8]) / maxf(float(f[o + 9]), 1.0), 0.0, 1.0))
+			(d["acts"] as Array).append(f[o + 10])
+			if own_unit:
+				(d["holds"] as Array).append(f[o + 11])
+				(d["reload"] as Array).append(f[o + 13])
+				(d["cooldown"] as Array).append(f[o + 14])
+				(d["ammo"] as Array).append(f[o + 15])
+			units[f[o]] = true
+		frames.append(squads)
+		seen.append(units)
+	var shots := []
+	for sh: Array in rec["shots"]:
+		var at: Dictionary = frames[sh[0]]
+		if at.has(sh[1]) and at.has(sh[2]):
+			shots.append(sh)
+	# A shot is shown when the player saw both units the tick before it
+	# (a victim it killed is gone from the frame it lands in).
+	var volleys := []
+	for v: Array in rec.get("volleys", []):
+		var at: Dictionary = seen[maxi(v[0] - 1, 0)]
+		if at.has(v[1]) and at.has(v[2]):
+			volleys.append(v)
+	var hits := []
+	for h: Array in rec.get("hits", []):
+		if (seen[maxi(h[0] - 1, 0)] as Dictionary).has(h[1]):
+			hits.append(h)
+	# Flights (simulated projectiles): shown when the player saw the shooter
+	# the tick before launch. Abilities used: shown as they are (sw-l1su.67).
+	var flights := []
+	for fl: Array in rec.get("flights", []):
+		if all_seeing or (seen[maxi(int(fl[0]) - 1, 0)] as Dictionary).has(fl[2]):
+			flights.append(fl)
+	# What lasts (sw-l1su.94): effects only on squads the player saw that
+	# frame; runtime terrain is public.
+	var ongoing := []
+	var raw_ongoing: Array = rec.get("ongoing", [])
+	for i in raw_ongoing.size():
+		ongoing.append(raw_ongoing[i] if all_seeing or i >= frames.size() else BattleOngoing.filter_effects(raw_ongoing[i], frames[i]))
+	# Wind-ups and melee holds of squads seen that frame; marks naming one
+	# (sw-l1su.108, .113, .114, .116).
+	var rows := {"readying": BattleOngoing.READY_STRIDE, "melee": BattleOngoing.MELEE_STRIDE}
+	var cut := {}
+	for k: String in rows:
+		var raw: Array = rec.get(k, [])
+		var list := []
+		for i in raw.size():
+			list.append(raw[i] if all_seeing or i >= frames.size() else BattleOngoing.filter_rows(raw[i], rows[k], frames[i]))
+		cut[k] = list
+	var arriving := []
+	for smp: PackedInt64Array in rec.get("arriving", []):
+		arriving.append(smp if all_seeing else BattleOngoing.own_arriving(smp, player))
+	var marks := []
+	for m: Array in rec.get("marks", []):
+		if all_seeing or (int(m[0]) < frames.size() and BattleOngoing.mark_seen(m, frames[int(m[0])])):
+			marks.append(m)
+	return {"rules": r, "width": r.width, "height": r.height, "frames": frames, "shots": shots,
+		"volleys": volleys, "hits": hits, "flights": flights, "abilities": rec.get("abilities", []),
+		"ongoing": ongoing, "ground": rec.get("ground", []), "all_seeing": all_seeing,
+		"readying": cut["readying"], "melee": cut["melee"], "marks": marks, "arriving": arriving,
+		"weather": rec.get("weather", [])}
 
 
 ## Battles begin at the start of a turn (R2Q1): every engagement without one
@@ -836,9 +1292,9 @@ func observe(player: int) -> Dictionary:
 ## overworld squad ID, own squads only).
 func observe_battle(player: int, engagement_id: int) -> Dictionary:
 	var b: OverworldBattle = battles.get(engagement_id)
-	if b == null or not b.state.players.has(player):
+	if b == null or (player > 0 and not b.state.players.has(player)):
 		return {}
-	var o := BattleSession.observe_state(b.state, player)
+	var o := BattleSession.observe_state(b.state, player, _allies(b, player))
 	o["engagement"] = engagement_id
 	o["phase"] = phase_name()
 	var mine := {}
@@ -911,9 +1367,39 @@ func inspect_battle(player: int, engagement_id: int, squad_id: int) -> Dictionar
 	if row < 0:
 		return {}
 	var own := b.state.squads.player[row] == player
-	if not own and (b.state.squads.seen_by[row] & BattleSquads.bit(player) == 0 or not b.state.squads.is_active(row)):
+	if not own and (b.state.squads.seen_by[row] & BattleSquads.bit(player) == 0 or not b.state.squads.is_active(row)
+			or BattleDeploy.hides(b.state, player, row, _allies(b, player))):
 		return {}
-	return Inspection.squad(b.state, squad_id, player)
+	var out := Inspection.squad(b.state, squad_id, player)
+	if own:
+		out["visibility"] = _visibility(b, player, row)
+	return out
+
+
+## The owner's view of its own squad's visibility (the inspection window's
+## Visibility block): "spotted" = an enemy sees it; "inspectable" = an enemy
+## can open it (the same gate inspect_battle applies to them).
+func _visibility(b: OverworldBattle, player: int, row: int) -> Dictionary:
+	var spotted := false
+	var inspectable := false
+	for p in b.state.players:
+		if p == player or not state.hostile(p, player):
+			continue
+		if b.state.squads.seen_by[row] & BattleSquads.bit(p) == 0:
+			continue
+		spotted = true
+		if b.state.squads.is_active(row) and not BattleDeploy.hides(b.state, p, row, _allies(b, p)):
+			inspectable = true
+	return {"spotted": spotted, "inspectable": inspectable}
+
+
+## The other players in battle b on the player's team (OverworldState.teams).
+func _allies(b: OverworldBattle, player: int) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	for p in b.state.players:
+		if p != player and not state.hostile(p, player):
+			out.append(p)
+	return out
 
 
 ## What `player` knows about one hex, for inspecting it (hover cards, the
@@ -926,7 +1412,8 @@ func inspect_battle(player: int, engagement_id: int, squad_id: int) -> Dictionar
 ## its output goes: {"plot", "commander"} or {})}], "commanders": [{"id",
 ## "player", "squads" (own: army size, else -1), "engagement"}],
 ## "detachments": [{"id", "player", "convoy", "squads" (own: names)}],
-## "battle" (an engagement there)}. Read-only, any phase.
+## "battle" (an engagement there)}. Read-only, any phase. Each feature is
+## inspect_feature's facts without its plot, visible and turn keys.
 func inspect_plot(player: int, plot: int) -> Dictionary:
 	var out := {"plot": plot, "known": false, "visible": false, "cost": -1, "features": [], "commanders": [], "detachments": [], "battle": false}
 	if plot < 0 or plot >= rules.plot_count() or not _players.has(player):
@@ -938,42 +1425,10 @@ func inspect_plot(player: int, plot: int) -> Dictionary:
 	out["known"] = true
 	out["visible"] = bool(entry.get("visible", false))
 	out["cost"] = OverworldVision.known_costs(state, player)[plot]
-	var production: Dictionary = obs.get("production", {})
-	var lines: Dictionary = obs.get("supply_lines", {})
 	for f: Dictionary in entry.get("features", []):
-		var t := int(f["tmpl"])
-		if t < 0 or t >= rules.hf_names.size():
-			continue
-		var fid := int(f["id"])
-		var guard := PackedStringArray()
-		for g in rules.hf_guard[t]:
-			var gi := rules.squad_index(g)
-			guard.append(rules.sq_names[gi] if gi >= 0 else g)
-		var acts := PackedStringArray()
-		for i in OverworldRules.ACTIVITIES.size():
-			if rules.hf_activities[t] & (1 << i) != 0:
-				acts.append(OverworldRules.ACTIVITIES[i])
-		var recruits := []
-		for i in range(0, rules.hf_recruits[t].size(), 2):
-			recruits.append({"id": rules.squad_ids[rules.hf_recruits[t][i]], "name": rules.sq_names[rules.hf_recruits[t][i]], "cost": rules.hf_recruits[t][i + 1]})
-		var hires := []
-		for i in range(0, rules.hf_hires[t].size(), 2):
-			var cm := rules.hf_hires[t][i]
-			hires.append({"id": rules.commander_ids[cm], "name": rules.cm_names[cm], "cost": rules.hf_hires[t][i + 1]})
-		var produces := []
-		var opts := rules.hf_produces[t]
-		var made: Dictionary = production.get(fid, {})
-		@warning_ignore("integer_division")
-		for i in opts.size() / OverworldRules.PRODUCTION_STRIDE:
-			var o := i * OverworldRules.PRODUCTION_STRIDE
-			var what := rules.sq_names[opts[o]] if opts[o] >= 0 else "%d × %s" % [opts[o + 4], rules.it_names[opts[o + 3]] if opts[o + 3] >= 0 else "item"]
-			var chosen: bool = not made.is_empty() and int(made["output"]) == i
-			produces.append({"name": what, "turns": opts[o + 1], "cost": opts[o + 2], "selected": chosen,
-				"progress": int(made["progress"]) if chosen else -1})
-		out["features"].append({"id": fid, "name": rules.hf_names[t], "owner": int(f.get("owner", 0)),
-			"controllable": rules.hf_controllable[t] == 1, "guard": guard, "value_per_turn": rules.hf_value_per_turn[t],
-			"cache_value": rules.hf_cache_value[t], "activities": acts, "recruits": recruits, "hires": hires, "produces": produces,
-			"line": (lines.get(fid, {}) as Dictionary).duplicate()})
+		var fact := _feature_facts(obs, int(f["id"]), int(f["tmpl"]), int(f.get("owner", 0)))
+		if not fact.is_empty():
+			out["features"].append(fact)
 	for c: Dictionary in obs.get("commanders", []):
 		if int(c["plot"]) == plot:
 			out["commanders"].append({"id": c["id"], "player": c["player"], "engagement": c["engagement"],
@@ -988,6 +1443,149 @@ func inspect_plot(player: int, plot: int) -> Dictionary:
 		if int(b["plot"]) == plot:
 			out["battle"] = true
 	return out
+
+
+## One feature as `player` knows it (feature_id, from its observation `obs`):
+## the facts inspect_plot lists, plus "plot", "visible" (in sight now) and
+## "turn" (now if visible, else the turn it was last seen, from memory).
+## Dead features (despawned), unknown IDs and features the player never saw
+## give {}. Enemy features carry no progress, selected output or supply line:
+## those come only from the owner's own production and lines. Own features
+## also carry "actions" (_owner_actions: each owner action with its price
+## and why not) and "buys" (the planned ones); enemy features carry none.
+func inspect_feature(player: int, feature_id: int) -> Dictionary:
+	if not _players.has(player):
+		return {}
+	var row := state.features.row_of(feature_id)
+	if row < 0:
+		return {}
+	var plot := state.features.plot[row]
+	var obs := OverworldVision.observe(state, player)
+	var entry: Dictionary = (obs["plots"] as Dictionary).get(plot, {})
+	for f: Dictionary in entry.get("features", []):
+		if int(f["id"]) != feature_id:
+			continue
+		var out := _feature_facts(obs, feature_id, int(f["tmpl"]), int(f.get("owner", 0)))
+		if out.is_empty():
+			return {}
+		out["plot"] = plot
+		out["visible"] = bool(entry.get("visible", false))
+		out["turn"] = int(entry.get("turn", -1))
+		return out
+	return {}
+
+
+## One feature's facts (see inspect_plot), from the observation `obs` of the
+## player: its template `t` and the owner it is known to have. {} if the
+## template is unknown.
+func _feature_facts(obs: Dictionary, fid: int, t: int, owner: int) -> Dictionary:
+	if t < 0 or t >= rules.hf_names.size():
+		return {}
+	var production: Dictionary = obs.get("production", {})
+	var lines: Dictionary = obs.get("supply_lines", {})
+	var guard := PackedStringArray()
+	for g in rules.hf_guard[t]:
+		var gi := rules.squad_index(g)
+		guard.append(rules.sq_names[gi] if gi >= 0 else g)
+	var acts := PackedStringArray()
+	for i in OverworldRules.ACTIVITIES.size():
+		if rules.hf_activities[t] & (1 << i) != 0:
+			acts.append(OverworldRules.ACTIVITIES[i])
+	var recruits := []
+	for i in range(0, rules.hf_recruits[t].size(), 2):
+		recruits.append({"id": rules.squad_ids[rules.hf_recruits[t][i]], "name": rules.sq_names[rules.hf_recruits[t][i]], "cost": rules.hf_recruits[t][i + 1]})
+	var hires := []
+	for i in range(0, rules.hf_hires[t].size(), 2):
+		var cm := rules.hf_hires[t][i]
+		hires.append({"id": rules.commander_ids[cm], "name": rules.cm_names[cm], "cost": rules.hf_hires[t][i + 1]})
+	var produces := []
+	var opts := rules.hf_produces[t]
+	var made: Dictionary = production.get(fid, {})
+	@warning_ignore("integer_division")
+	for i in opts.size() / OverworldRules.PRODUCTION_STRIDE:
+		var o := i * OverworldRules.PRODUCTION_STRIDE
+		var what := rules.sq_names[opts[o]] if opts[o] >= 0 else "%d × %s" % [opts[o + 4], rules.it_names[opts[o + 3]] if opts[o + 3] >= 0 else "item"]
+		var chosen: bool = not made.is_empty() and int(made["output"]) == i
+		produces.append({"name": what, "turns": opts[o + 1], "cost": opts[o + 2], "selected": chosen,
+			"progress": int(made["progress"]) if chosen else -1})
+	var own := owner == int(obs.get("player", -1))
+	return {"id": fid, "name": rules.hf_names[t], "owner": owner,
+		"controllable": rules.hf_controllable[t] == 1, "guard": guard, "value_per_turn": rules.hf_value_per_turn[t],
+		"cache_value": rules.hf_cache_value[t], "activities": acts, "recruits": recruits, "hires": hires, "produces": produces,
+		"line": (lines.get(fid, {}) as Dictionary).duplicate(),
+		"actions": _owner_actions(obs, fid, t, produces) if own else [],
+		"buys": _planned_buys(obs, fid, t) if own else []}
+
+
+## The owner actions a feature offers its owner (U1Q24, GDD 04 §4.4): a buy
+## per recruits squad or sells item ({"action": "buy", "option" (its ID),
+## "name", "cost" (plain), "price" (with the remote markup), "markup"}),
+## an output per production option ({"action": "output", "option" (its
+## index), "name", "turns", "cost", "selected"}) and "rally" when the
+## feature allows it. Every action has a "reason": "" if it can be planned
+## now, else why not (engaged, contested, the buy limit, or the Value).
+func _owner_actions(obs: Dictionary, fid: int, t: int, produces: Array) -> Array:
+	var out := []
+	var plot := state.features.plot[state.features.row_of(fid)]
+	var value := int(obs.get("value", 0))
+	var planned := _planned_buys(obs, fid, t)
+	var blocked := ""
+	if state.engagement_at(plot) >= 0:
+		blocked = OverworldOwnerActions.ENGAGED
+	elif OverworldOwnerActions.contested(state, int(obs.get("player", -1)), plot):
+		blocked = OverworldOwnerActions.CONTESTED
+	if rules.has_owner_action(t, "buy"):
+		var ids := []
+		for i in range(0, rules.hf_recruits[t].size(), 2):
+			ids.append(rules.squad_ids[rules.hf_recruits[t][i]])
+		for i in range(0, rules.hf_sells[t].size(), 3):
+			ids.append(rules.item_ids[rules.hf_sells[t][i]])
+		for id: String in ids:
+			var buy := rules.buy_option(t, id)
+			var plain := rules.recruit_cost(t, buy[0]) if buy[0] >= 0 else _sell_cost(t, buy[1])
+			var why := blocked
+			if why.is_empty() and planned.size() >= rules.hf_buys[t]:
+				why = OverworldOwnerActions.LIMIT
+			if why.is_empty() and value < buy[3]:
+				why = "not enough Value (costs %d, you have %d)" % [buy[3], value]
+			out.append({"action": "buy", "option": id, "name": _option_name(buy), "cost": plain, "price": buy[3],
+				"markup": rules.hf_markup[t], "reason": why})
+	if rules.has_owner_action(t, "output"):
+		for i in produces.size():
+			var p: Dictionary = produces[i]
+			out.append({"action": "output", "option": str(i), "name": p["name"], "turns": p["turns"], "cost": p["cost"],
+				"selected": p["selected"], "reason": ""})
+	if rules.has_owner_action(t, "rally"):
+		out.append({"action": "rally", "option": "", "name": "Rally point", "reason": ""})
+	return out
+
+
+## The buys planned at feature fid, in order: [{"option", "name", "price"}]
+## (own features only; the observation's owner_orders).
+func _planned_buys(obs: Dictionary, fid: int, t: int) -> Array:
+	var order: Dictionary = (obs.get("owner_orders", {}) as Dictionary).get(fid, {})
+	var out := []
+	for opt: String in order.get("buys", PackedStringArray()):
+		var buy := rules.buy_option(t, opt)
+		if not buy.is_empty():
+			out.append({"option": opt, "name": _option_name(buy), "price": buy[3]})
+	return out
+
+
+## A buy's name: a squad, or an item with its count.
+func _option_name(buy: PackedInt64Array) -> String:
+	if buy[0] >= 0:
+		return rules.sq_names[buy[0]]
+	return rules.it_names[buy[1]] if buy[2] == 1 else "%d × %s" % [buy[2], rules.it_names[buy[1]]]
+
+
+## An item's plain (markup-free) cost at feature t's sells.
+func _sell_cost(t: int, item: int) -> int:
+	var opts := rules.hf_sells[t]
+	for i in range(0, opts.size(), 3):
+		if opts[i] == item:
+			return opts[i + 2]
+	return -1
 
 
 ## A commander's movement this turn, as the player knows the map:
@@ -1079,6 +1677,8 @@ static func load_save(bytes: PackedByteArray, templates: TemplateTable, hash_hex
 	var bd: Dictionary = data.get("battles", {})
 	for eid: int in bd:
 		var b := OverworldBattles.from_dict(templates, hash_hex, bd[eid])
+		if not (bd[eid] as Dictionary).has("arrivals") and s.clock.phase == PulseClock.Phase.PLANNING:
+			OverworldBattles.plan_arrivals(s.state, b)  # a save from before C12
 		s.battles[eid] = b
 		s.bus.register_context(b.state)
 	s._next_context = data.get("next_context", 100)
@@ -1146,6 +1746,8 @@ func _replay(inputs: Array) -> void:
 				set_route(i["player"], p["commander"], p["plots"])
 			"activity":
 				set_activity(i["player"], p["commander"], p["activity"], p.get("option", ""))
+			"owner_action":
+				set_owner_action(i["player"], p["feature"], p["action"], p.get("option", ""))
 			"answer":
 				answer_offer(i["player"], p["feature"], p["choice"])
 			"drop":
@@ -1172,14 +1774,24 @@ func _replay(inputs: Array) -> void:
 				set_battleforce(i["player"], p["commander"], p["preset"], p["squads"], p["lead"])
 			"battle_orders":
 				submit_battle_orders(i["player"], p["engagement"], p["orders"])
+			"battle_deploy":
+				# A draft for a battle that is gone by now is refused here and
+				# never logged, so it leaves no effect on replay.
+				submit_battle_deployment(i["player"], p["engagement"], p["placements"])
 			"reinforce":
-				reinforce(i["player"], p["commander"], p["squad"])
+				reinforce(i["player"], p["commander"], p["squad"], p.get("place", {}))
+			"arrival":
+				submit_arrival(i["player"], p["engagement"], p["placements"])
 			"leave":
 				leave_battle(i["player"], p["commander"])
 			"reaction":
 				submit_reaction(i["player"], p["engagement"], p["squad"], p["reaction"], p["trigger"])
 			"preset":
 				save_preset(i["player"], p["name"], p["prefer"], p["avoid"])
+			"dialogue_begin":
+				dialogue_begin(i["player"], p)
+			"dialogue":
+				dialogue_pick(i["player"], p["dialogue"], p["choice"])
 			"ready":
 				ready(i["player"])
 			"advance":

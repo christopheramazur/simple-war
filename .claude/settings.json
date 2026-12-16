@@ -6,21 +6,42 @@
   "hooks": {
     "SessionStart": [
       {
-        "hooks": [
-          {
-            "command": "bd prime --hook-json",
-            "type": "command"
-          }
-        ],
-        "matcher": ""
-      },
-      {
         "matcher": "",
         "hooks": [
           {
             "type": "command",
             "async": true,
             "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" otel start >/dev/null 2>&1"
+          }
+        ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 90,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 1/5"
+          },
+          {
+            "type": "command",
+            "timeout": 90,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 2/5"
+          },
+          {
+            "type": "command",
+            "timeout": 90,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 3/5"
+          },
+          {
+            "type": "command",
+            "timeout": 90,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 4/5"
+          },
+          {
+            "type": "command",
+            "timeout": 90,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 5/5"
           }
         ]
       }
@@ -60,6 +81,56 @@
           }
         ]
       }
+    ],
+    "SubagentStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 60,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --event SubagentStart --part 1/4"
+          },
+          {
+            "type": "command",
+            "timeout": 60,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --event SubagentStart --part 2/4"
+          },
+          {
+            "type": "command",
+            "timeout": 60,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --event SubagentStart --part 3/4"
+          },
+          {
+            "type": "command",
+            "timeout": 60,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --event SubagentStart --part 4/4"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 30,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/rate-hook\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/budget-hook\"",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "env": {
@@ -84,12 +155,6 @@
       "Bash(hx worker status *)",
       "Bash(harness/bin/hx gateway status *)",
       "Bash(hx gateway status *)",
-      "Bash(harness/bin/hx swarm status *)",
-      "Bash(hx swarm status *)",
-      "Bash(harness/bin/hx swarm workers *)",
-      "Bash(hx swarm workers *)",
-      "Bash(harness/bin/hx swarm usage *)",
-      "Bash(hx swarm usage *)",
       "Bash(harness/bin/hx bonsai status *)",
       "Bash(hx bonsai status *)",
       "Bash(harness/bin/hx doctor *)",

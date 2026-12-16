@@ -2,12 +2,20 @@ extends GutTest
 ## Game API, saves, replays and the headless Duel. Tasks sw-lgj.1, sw-qio.8, sw-lgj.2.
 
 static var _loader: PackageLoader
+## Finished seed-5 duel, played once and shared (full Duels dominate the suite time).
+static var _finished5: BattleSession
 
 
 func _l() -> PackageLoader:
 	if _loader == null:
 		_loader = PackageLoader.load_dirs(PackedStringArray(["res://tests/fixtures/rules"]))
 	return _loader
+
+
+func _finished_seed5() -> BattleSession:
+	if _finished5 == null:
+		_finished5 = HeadlessDuel.play(_session(5), _controllers())
+	return _finished5
 
 
 func _session(seed_value: int = 11) -> BattleSession:
@@ -69,7 +77,7 @@ func test_timeouts_drive_the_clock() -> void:
 
 
 func test_headless_duel_finishes_deterministically() -> void:
-	var a := HeadlessDuel.play(_session(5), _controllers())
+	var a := _finished_seed5()
 	var b := HeadlessDuel.play(_session(5), _controllers())
 	assert_true(a.is_over())
 	assert_eq(a.state.state_hash().hex_encode(), b.state.state_hash().hex_encode())
@@ -116,17 +124,14 @@ func test_observation_hides_unseen_enemies() -> void:
 
 
 func test_save_load_continues_identically() -> void:
-	var full := _session(9)
-	var c := _controllers()
-	HeadlessDuel.play(full, c, 3)
-	# Play 3 turns, save in planning, load, finish; compare with uninterrupted.
-	var part := _session(9)
+	# Play 3 turns, save in planning, load, finish; compare with the shared uninterrupted duel.
+	var full := _finished_seed5()
+	var part := _session(5)
 	HeadlessDuel.play(part, _controllers(), 3)
 	var bytes := part.save()
 	var loaded := BattleSession.load_save(bytes, _l().templates, _l().data_hash)
 	assert_not_null(loaded)
 	assert_eq(loaded.state.state_hash().hex_encode(), part.state.state_hash().hex_encode())
-	HeadlessDuel.play(full, c)
 	HeadlessDuel.play(loaded, _controllers())
 	assert_eq(loaded.state.state_hash().hex_encode(), full.state.state_hash().hex_encode())
 	assert_eq(loaded.state.result, full.state.result)
@@ -170,3 +175,34 @@ func test_reaction_through_api() -> void:
 		s.ready(1)
 		s.ready(2)
 	assert_true(reacted, "an opportunity arose within 6 turns")
+
+
+## The reaction forecast's turn is kept as the real turn when nothing
+## changed (sw-kd5): a twin whose sim has a tick hook (which turns keeping
+## off) reaches the same hash every turn, with a reaction queued once.
+func test_kept_forecast_turn_matches_a_fresh_turn() -> void:
+	var kept := _session(21)
+	var fresh := _session(21)
+	fresh.sim.tick_hook = func(_st: BattleState) -> void: pass
+	var c := _controllers()
+	var reacted := false
+	for _t in 8:
+		if kept.is_over():
+			break
+		var react := {}
+		for s: BattleSession in [kept, fresh]:
+			for p in s.players():
+				s.submit_orders(p, c[p].orders(s.observe(p)))
+			for p in s.players():
+				s.ready(p)
+			var ops := s.reaction_opportunities(2)
+			if not ops.is_empty() and not reacted:
+				react = ops[0]
+				assert_eq(s.submit_reaction(2, react["squad"], "halt", react["trigger"]), "")
+			for _i in 2:
+				s.ready(1)
+				s.ready(2)
+		if not react.is_empty():
+			reacted = true
+		assert_eq(kept.state.state_hash_hex(), fresh.state.state_hash_hex())
+	assert_true(reacted, "a reaction was queued")

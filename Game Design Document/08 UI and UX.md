@@ -1,0 +1,120 @@
+# 8. UI and UX
+
+How every screen should present information and take input. Vision and Pillars ("Input and UI", R1Q4, R8Q10) sets the goals: input-agnostic controls, a configurable HUD, scalable text, colour-blind-safe palettes, never colour alone, the untimed option. Systems Architecture §4.8 records what the war room does today. This document turns those goals into rules a screen can be checked against.
+
+**Status: settled (sw-nlv4.16, 2026-12-04; decision log, "Decision: UI and UX rules").** Numbers marked "our call" are starting values to tune in playtests. The rules come from three research notes in `docs/design/ui-ux/` (information hierarchy, layout and scaling, menus/input/accessibility). Where a number is "our call" rather than a published figure, it says so. The first audit against these rules, with screenshots, is `docs/design/ui-ux/audit-2026-12-04.md`. UI aesthetics (art direction) remain a separate pass (Vision, Presentation direction; R4Q22, R8Q11): this document covers layout, hierarchy, input and feedback, not style.
+
+## 8.1 Disclosure tiers
+Every datum on a screen belongs to one tier. Mixing tiers is what overfills screens.
+
+| Tier | Holds | Test |
+|---|---|---|
+| **Rest** (always shown) | State the player needs to choose the next action | Would a wrong decision follow if this were hidden? |
+| **Hover / focus** | The why behind a number or icon | "What is this?" or "Why this value?" |
+| **Click / select** | Managing one thing (a squad, a feature, a battle) | Does the player need to change something? |
+| **Own screen or submenu** | Setup, comparison, reference, history, tools | Rarely used, or needs more than one panel of room |
+
+- **Rest shows one to three values per object**, chosen by how often they decide something. A squad at rest: strength, health, current order and one alert flag. SIMPL pools, fire modes, sight and effects are hover or card content.
+- **Prefer a bar, glyph or count at rest; put the exact number in the tooltip.**
+- **At most two levels of disclosure** below rest (tooltip, then nested tooltip or card tab). Deeper than that, players get lost.
+- **Never hide what happened.** Losses, captures and refusals always reach the event feed with a reason; disclosure only hides secondary detail.
+- **Nothing essential lives only in a hover.** Controller and touch have no hover: the same content is reachable by focus or an inspect button.
+- **Per-stat rule:** acted on every turn → rest; checked when something looks wrong → hover; edited → click; compared across many objects → its own screen.
+- **Developer and debug information** (file paths, template ids, seeds, profile internals, match-log locations) is never at rest on a player screen. It goes behind a debug toggle, the War Data tools, or an "Advanced" disclosure.
+
+## 8.2 Layout and scaling
+- **Base resolution 1280×720** (Steam Deck 1280×800 is the design target). Stretch `canvas_items`, aspect `expand` (already the project settings). `Window.min_size` is the base size.
+- **Every screen fits 1280×720 at 100% UI scale with no horizontal scrolling and nothing clipped.** Vertical scrolling is allowed inside a bounded region (a list, a feed, a card body), never for the screen as a whole.
+- **UI scale** (`content_scale_factor`) may not shrink the logical viewport below 853×480 (our call: that is 150% at 1280×720, the largest supported combination). Choices that would are greyed out with the reason. 200% needs a window of at least 1920×1080.
+- **Text:** 12 px is the smallest size at the 1280×720 base (Valve's recommended size at 1280×800; its hard floor is 9 px). Body text 14 px, headings 16 px and up. Measured as rendered height, not the font-size number.
+- **Hit targets:** at least 24 px on a side for mouse (WCAG 2.2); buttons 36 px tall, list rows 32 px, icon buttons a 32 px hit area even if the art is 16 px (our call). Touch-first screens 44 px.
+- **Contrast:** 4.5:1 for normal text, 3:1 for large and disabled text, 7:1 in the high-contrast theme. Text drawn over the map or battle view has a solid or semi-opaque backing.
+- **Lines** of prose at most about 80 characters. Left-aligned, sentence case.
+- **Menus and dialogs** are centred columns 440–640 px wide at base (our call). A dialog's body scrolls inside a bounded region; its action buttons (Back, Apply, Close, Start) are **pinned outside the scroll** and always visible.
+- **Side panels** (menus, editors; the war room uses floating panels, §8.3a) have a fixed width (300–380 px at base) and scroll inside. They never resize with their content and never scroll horizontally: long text wraps or ends in an ellipsis with the full text in a tooltip.
+- **On wide screens**, extra width goes to the map or battle view; menus and dialogs stay centred at their maximum width; HUD clusters anchor to the window edges.
+- **Godot:** containers, size flags and `custom_minimum_size` decide layout; code never sets `size` or `position` on a container's child. Autowrapped labels always have a width. `clip_text` is replaced by `OVERRUN_TRIM_ELLIPSIS` plus a tooltip. One `ScrollContainer` per panel.
+
+## 8.3 Screen structure
+- **One contextual panel for the current selection.** It changes content with the selection and the context (overworld, battle, playback); it does not stack every section at once. A battle in focus shows battle content, not overworld movement or battleforce settings.
+- **Tabs** for peer views of one object (at most five, the common one first, on one row). **Collapsible sections** for optional detail inside one view, closed by default, remembering the player's last state.
+- **A persistent top bar** in the war room holds what is true all game: turn and phase, the player's side and resources or score, and End turn with a count of things still unordered. End turn is always visible and never covered by a tooltip, alert or dialogue.
+- **The event feed is its own region**, not the bottom of the selection panel. It is a list of one-line entries, newest first, grouped when the same thing happens several times in a turn ("Frontier town produced 3 Civilian Groups"), with place names rather than coordinates, and a click on an entry jumps to it. Severity is shown by icon and weight, with one type size for every entry.
+- **No modal over a modal.** Modals are for destructive confirmations and end-of-match results. Help, options and lists open as single overlays with one Back.
+- **Detail by zoom in the battle view** (sw-iqil): what a unit gets depends on how many pixels a 2.6 m soldier has at the current zoom. Under 11 px (a whole field in view), a squad is one team-framed counter with its icon over a dot per unit, its name and its health. From 11 px, each unit is its still icon with its own health bar and status tray. From 26 px, units with animated art are drawn animated, facing their way, with their kit. Sprite sheets carry mipmaps and filter linearly, so a shrunken soldier does not shimmer.
+- **Floating text in the views** (squad names, area labels, zone names) never overlaps other floating text: labels yield by priority (selected > hovered > own > enemy > area) and the rest fade or collapse to glyphs.
+
+## 8.3a Floating panels (war room)
+Owner direction 2026-12-04 (decision log, "Floating panels"): in the war room the overworld or battlefield **is the screen**. Panels float over it, small and single-purpose, where the player puts them. The model is the widget layouts of RTS games such as Beyond All Reason (Spring's tweak mode): fixed during play, arranged on purpose.
+- **The view fills the window.** No column takes width from it. Panels are drawn over the view with a solid backing (§8.2 contrast), and the battle camera fits the field to the whole window.
+- **Small panels, one job each:** Turn (the top bar), Battles, Commanders, Selection (the selected commander, convoy or site), Orders (battle orders and deployment), Events (feed and alerts), Battle (the focused battle's score and zone). Each declares the contexts it shows in (overworld, battle, playback). A panel with nothing to show folds to its title.
+- **Pinned by default.** During play a panel cannot be moved or resized, so a misclick on its frame does nothing. Its title bar only folds and unfolds it.
+- **Arrange mode** unlocks every panel: hold **F10** (panels unlock while it is held) or tap it to toggle; the game menu has "Arrange panels" for players who cannot hold a key. In arrange mode each panel shows an outline, a drag title and a resize corner; panels snap to the window edges and to each other (8 px); a hint line says how to finish. Esc or F10 ends it. Game input on the view is paused while arranging.
+- **Grouping (nesting):** in arrange mode, dropping a panel's title on another panel's title makes them tabs of one panel; dragging a tab out makes it a panel again. At most five tabs in a group (§8.3).
+- **Placement survives resizing:** a panel is stored by the window corner it is nearest to and its offset from that corner, and is kept inside the window when the window shrinks. The arrangement is saved per player (`user://ui_layouts/war_room.json`, the same layout file) and "Reset panels" in the game menu and Options restores the shipped one.
+- **Detail lives in hover cards, not panels** (§8.1 tiers): hovering a squad shows its card; hovering a site or hex shows what it is and what can be done there (buy, make, rally, supply). A card **stays while the pointer is on it or on its way to it** (a short grace path), **while Alt is held**, or when locked with a middle click, so its buttons can be used. "Pin" on a card turns it into a panel the player can place like any other. Controller and keyboard reach the same card through focus and an inspect button (§8.1).
+- **As built (sw-vwye, 2026-12-05):**
+  - The shipped arrangement at base size: Commanders or Squad (by view) top-left, Events bottom-left, Battles and Selection top-right, Orders and Replay bottom-right. A panel fits its content up to the height it was given, and never runs past the window or into a panel below it on the same side; it scrolls inside instead.
+  - The grid snap is 8 px. Edge-to-panel snapping is not built yet.
+  - A player's saved arrangement that leaves out a panel added since it was saved is not used; the shipped one is, so no panel is lost. Reset is in arrange mode's hint bar.
+  - The hex card sits beside the hex. For each of the player's own sites it adds an "Orders for <site>" button, which selects the site so its buy, make and rally orders show in Selection.
+  - The squad hover card is the short card (strength, activity, health, pools, reach); a click opens the whole card in the Squad panel. With a squad selected, hovering another shows the pair-relation tip instead of a card.
+  - A pinned card becomes a panel titled with what it shows and the turn. It is a snapshot with a close button, lasts for the session, is never saved, and does not group.
+- **Key reminders (sw-af41, owner 2026-12-05):** the keys for pinning and arranging are written small and faint where they apply, from the live bindings, so they are learnt in passing:
+  - **P** pins the hover card that shows, as its Pin button does. The key sits in the Pin button's corner, with "hold Alt · middle-click: lock" beside it ("middle-click: unlock" while locked).
+  - Each floating panel shows the arrange key (**F10**) just before its fold button, and the fold button's tooltip says what the key does. The reminder hides while arranging, when the hint bar's "Done (F10)" names the key.
+  - A reminder never takes the pointer.
+
+## 8.4 Tooltips
+- **Delay about 400 ms for mouse** (our call from design-system defaults of 300–500 ms), 150 ms when moving to a neighbouring tooltip, **0 ms on keyboard or controller focus**. The delay is a setting.
+- **Fixed shape:** header (name and icon), value (large, one line), breakdown (signed rows, largest first: base 60, cover −15 = 45%), source of each row, then a dim hint line ("Click to open"). About six to eight lines; more goes behind a lock or a click.
+- **Maximum width about 420 px at base (our call), text wraps.** A tooltip never spans the window.
+- **Placed beside the target, clamped to the window**, never covering the target or End turn.
+  - **The rule (sw-o0oz, owner 2026-12-05): a tooltip never covers what it describes.**
+  - **What is hovered:**
+    - an ordinary control;
+    - one row of a list or tree, or one tab;
+    - a glossary term in a line of text;
+    - a status mark;
+    - everything a squad draws: its units' art at their size, the bars over them, its counter and its name plate.
+  - **Too big to be one object:** a control wider or taller than 40% of the window, such as the map or a whole panel, is not treated as the object. A box around the pointer stands in for it.
+  - **The cursor's arrow** is kept clear too.
+  - **Where it goes:** the tooltip tries below the object, then above, then right, then left, and takes the first side where it fits whole inside the window. Along that side it lines up with the pointer.
+  - **Hover cards** use their own order (right, left, below, above), so a squad's card and its relation tip do not land on each other.
+  - **Godot's own tooltips** are moved to that place as they open (UiTooltip.beside).
+- **Nested tooltips** for glossary terms inside tooltips (GDD 07), depth at most three, lockable by a click (middle click or a controller button) as well as by a timer. Any click outside closes them.
+- **Show the number the simulation uses.** The simulation is deterministic; a displayed figure never differs from the one resolved.
+- **Never colour alone:** a beneficial modification is green *and* signed (+), a harmful one red *and* signed (−).
+- **Disabled controls say why.** Every disabled button keeps hover and focus and shows its reason (as the owner actions already do: "not enough Value (costs n, you have m)").
+
+## 8.5 Menus and flow
+- **Main menu:** five to seven entries. **Continue** first and focused when an autosave exists; then Story, Skirmish, Load game, Replays, Tools (Map editor, Creature Arena, behaviour workshop), Options, Quit. Authoring and test tools sit behind Tools.
+- **Skirmish setup is its own screen**, reached from the menu, with defaults filled in: opponent (a one-line player-facing description at rest, the profile's details on hover), map (with a preview), and the seed under "Advanced". One large Start button, pinned.
+  - **Kind** (sw-l1su.95.3): a campaign on a world map, or **battle only**: one battle of two teams on one field, as in the Creature Arena. Battle only sets a format, your team (a saved team sheet, a random draw, or recruit in the arena), the opponent's AI handler and its team (saved, random, or drawn by its handler). Teams and handlers are package data (`team_sheet` and `controller_profile` templates), editable in the War Data editor.
+- **Esc or controller B goes back one level** everywhere. At the main menu it focuses Quit rather than quitting.
+- **Confirm only destructive or costly actions** (delete or overwrite a save, abandon a match, quit with unsaved progress). The default focus is Cancel; the buttons name the action ("Delete save"), not "Yes".
+- **Options** are grouped into tabs: Gameplay, Controls, Display, Interface, Accessibility, Language. A fixed help area shows a one-line description of the focused setting. Risky display changes (window mode, size, UI scale) apply with a "Keep these settings?" revert prompt (default Revert, the countdown can be turned off for the untimed option); safe settings apply at once.
+- **Lists** (saves, replays, maps) show readable names and friendly dates. Per-item actions (rename, delete) appear for the selected row or behind a "…" button, not on every row.
+- **Empty states** say what is missing and what to do ("No saves yet. A skirmish saves every turn." with a Skirmish button). An empty heading is never shown alone.
+- **Errors** say what failed, why, and what to do, and keep the player's input.
+
+## 8.6 Input, focus and controls help
+- **Every screen works with mouse, keyboard and controller;** touch on the Deck follows (Vision). Focus always exists and is visible; opening a screen focuses its primary control; returning from a submenu restores the last focus.
+- **Distinct states:** normal, hover, focus, pressed, toggled on, disabled and selected look different by more than colour (border weight, check mark, bracket). Focus and toggled-on are never the same outline.
+- **The hint line** shows three to five controls for the present context, read from the live GUIDE bindings, on one line, with "More (F1)" opening the full list.
+- **The Controls screen** groups actions by task (Camera, Select and order, Battle, Turn, Interface) as action/binding rows, in columns, with its own Back. It is the same screen from the war room, Story and Options, and it leads to rebinding.
+- **No key does two unrelated things in one context.** If Space ends the turn, it does not also advance dialogue while a dialogue choice is open; a dialogue takes the input until it is answered.
+
+## 8.7 Accessibility checklist
+From the Game Accessibility Guidelines tiers, the items that apply to Simple War. A screen passes when every Basic item holds.
+- **Basic:** remappable controls; readable default text and high contrast; no information by colour alone (teams, ownership, status, damage); large, well-spaced targets; every UI reachable with the gameplay input; interactive tutorial; adjustable game speed (turn playback) and the untimed option.
+- **Intermediate:** contrast option (the high-contrast theme); resizable UI; colour-blind-safe team palette with alternatives (already in Options); difficulty changeable between matches; key actions on digital controls.
+- **Advanced:** separate text-size scale; screen reader for menus and the selected squad or hex; reduce motion; no flashing above three per second.
+- **Strategy-specific:** a persistent turn log and a "since your last turn" summary, so memory is never required; playback skippable.
+
+## 8.8 Testing: the UI tour
+- **`src/presentation/capture/ui_tour.gd`** plays through the real screens (menu, options, lists, editor, arena, story, a skirmish played by the AI on both sides to its result) and writes a PNG plus a layout lint per stop: controls outside the window or a clipping parent (scrolled content excepted, per axis), text cut short, text under 12 physical pixels, targets under 24.
+  `harness/bin/hx ui tour [--variants 720,720@1.5,800] [--only menu,options] [--baseline DIR]` runs it per variant into `docs/design/ui-ux/shots/latest/<variant>/`, prints the lint counts per shot and exits non-zero on the pass rule below (or, with `--baseline`, on regressions only). One variant by hand: `harness/bin/hx godot run res://src/presentation/capture/ui_tour.gd --windowed -- --out <dir> --size 1280x720 --scale 1.0`
+  It uses a temporary settings file and writes no save, autosave or match log.
+- **Matrix:** 1280×720 at 100% and 150%; 1280×800; 1920×1080 at 100% and 200%; 2560×1080. A change to a screen's layout reruns the tour on the first three.
+- **A screen passes** with zero `outside` and `cut_text` findings at 1280×720 and 1280×800, no `small_text` anywhere, and a look at the PNG for overlap the lint cannot see (floating labels, banners over the view).

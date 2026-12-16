@@ -3,8 +3,9 @@ extends SoaTable
 ## One row per stack of identical items on the overworld (GDD 02 §2.9,
 ## R4Q10). A stack is in exactly one place: a commander's War Chest
 ## (`holder`), a detachment's or convoy's War Chest (`detachment`), or
-## equipped to a squad (`squad`); the other two are -1. Written only
-## through WarChest.
+## equipped to a squad (`squad`); the other two are -1.
+## Files that write its columns (linted by tests/sim/test_column_writers.gd):
+## Writers: war_chest.gd
 
 var tmpl := PackedInt64Array()        ## OverworldRules item index
 var qty := PackedInt64Array()         ## items in the stack, >= 1
