@@ -167,7 +167,8 @@ func _show_cell() -> void:
 		v.add_child(o)
 		o.attach(v)
 		o.set_layer("labels", true)
-		o.show_frame(t.get("debug", {}))
+		# the overlay is the debug frame taken for this shot's viewer (sw-tho3.20)
+		o.show_frame((t.get("debug", {}) as Dictionary).get(viewer, {}))
 	_view = v
 	_frames = 0
 

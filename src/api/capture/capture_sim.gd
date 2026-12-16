@@ -21,11 +21,12 @@ var want: Dictionary = {}
 ## Viewers to take truth for (0 = all-seeing; a player not in the battle is
 ## skipped).
 var viewers: PackedInt64Array = PackedInt64Array([0])
-## Also take a WorkshopDebug frame (the control render's overlay).
+## Also take WorkshopDebug frames (the control render's overlay), one per
+## viewer: a player's overlay shows only what that player sees (sw-tho3.20).
 var debug: bool = false
 ## Battle -> {Vector2i(turn index, frame): {"probe": {viewer: BattleProbe
 ## snapshot}, "obs": {viewer: BattleSession.observe_state}, "debug":
-## WorkshopDebug frame (when debug)}}.
+## {viewer: WorkshopDebug frame as that viewer sees it} (when debug)}}.
 var truth: Dictionary = {}
 
 var _inside: bool = false
@@ -77,7 +78,10 @@ func _take(st: BattleState, frame: int) -> void:
 	if debug:
 		if _routes == null:
 			_routes = BattleRoute.new()
-		entry["debug"] = WorkshopDebug.capture(st, _routes)
+		var dbg := {}
+		for v: int in probes:
+			dbg[v] = WorkshopDebug.capture(st, _routes, v)
+		entry["debug"] = dbg
 	var per: Dictionary = truth.get(_bid, {})
 	per[key] = entry
 	truth[_bid] = per
