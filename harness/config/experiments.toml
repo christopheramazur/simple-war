@@ -16,6 +16,7 @@
 # metric: what `hx experiment report` compares besides the general session metrics.
 # clients: which clients take part (others get `default`, logged as not-enrolled).
 # legacy: an older log this experiment continues, so its report keeps the history.
+# launch = "env": only sessions hx launches itself (autopilot) are enrolled; cohorts carry `env` (sw-ydt3.4).
 
 [global]
 status = "running"   # "paused" here pauses every experiment
@@ -31,6 +32,48 @@ legacy = { event = "ab_rtk", cohorts = { "1" = "on", "0" = "off" } }
 cohorts = [
   { id = "on", weight = 50 },
   { id = "off", weight = 50 },
+]
+
+# Behaviour experiments (sw-ydt3): hooks and launch settings aimed at cache reads, which were 97% of tokens
+# and 48% of API-price cost in the 30 days to 2026-12-16, mostly from threads that grew past 200k tokens.
+# A cohort's extra fields (first, step, env, ...) are copied into the session state file under `params`,
+# where hooks read them (harness/bin/lib/hook-lib.sh). metric = "cache_reads" adds cache reads per prompt,
+# prompt p90 and peak, tools per response and the hook's effect count to the report.
+
+[experiment.budget]
+description = "Context-budget nudge: bin/budget-hook (PostToolUse) tells a thread, once its prompt passes `first` tokens and again every `step`, to wrap up: subagents return to the parent, main threads checkpoint and delegate (sw-ydt3.3)"
+varies = "hook:budget"
+clients = ["claude-code"]
+default = "off"
+metric = "cache_reads"
+cohorts = [
+  { id = "off", weight = 50 },
+  { id = "on", weight = 50, first = 150000, step = 100000 },
+]
+
+# launch = "env": the cohort sets environment variables Claude Code reads at start-up, so only sessions hx
+# launches (autopilot) take part; others are logged not-enrolled. Autopilot sessions peak at 75-119k (p50)
+# and 163-182k (p90); 66-84% of their cache reads are in sessions that pass 120k.
+[experiment.autopilot-compact]
+description = "Auto-compact window for autopilot runs: compact against a 120k window instead of the model's full one (sw-ydt3.4)"
+varies = "env:CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+launch = "env"
+default = "default"
+metric = "cache_reads"
+cohorts = [
+  { id = "default", weight = 50 },
+  { id = "120k", weight = 50, env = { CLAUDE_CODE_AUTO_COMPACT_WINDOW = "120000" } },
+]
+
+[experiment.autopilot-cache-ttl]
+description = "Prompt cache TTL for autopilot's main thread: 5m instead of the subscription default 1h; nobody is waiting between turns, and 1h writes cost 1.6x 5m writes (sw-ydt3.4)"
+varies = "env:CLAUDE_CODE_PROMPT_CACHE_TTL"
+launch = "env"
+default = "default"
+metric = "cache_reads"
+cohorts = [
+  { id = "default", weight = 50 },
+  { id = "5m", weight = 50, env = { CLAUDE_CODE_PROMPT_CACHE_TTL = "5m" } },
 ]
 
 # Context units (sw-vh75.2): every unit in harness/context/units/ that is not fixed is the experiment

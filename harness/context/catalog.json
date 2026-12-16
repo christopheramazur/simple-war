@@ -105,9 +105,9 @@
    "id": "tools-over-tokens",
    "kind": "rule",
    "path": "harness/context/units/tools-over-tokens.md",
-   "sha": "67f964ded3e9",
+   "sha": "ece7aee15d92",
    "chars": 244,
-   "alt": false,
+   "alt": true,
    "fixed": false,
    "experiment": "ctx.tools-over-tokens",
    "loads": "Claude Code: SessionStart hook build; others: AGENTS.md"

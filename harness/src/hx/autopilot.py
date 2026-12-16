@@ -24,6 +24,7 @@ import tempfile
 import threading
 import time
 import tomllib
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -334,24 +335,43 @@ RESULT: blocked - <one sentence: what a person must do>""" + ("""
 RESULT: escalate - <one sentence: why this needs the planning model>""" if t == "default" and c["claude"].get("tiered") else "") + "\n"
 
 
-def claude_cmd(cl: dict) -> list[str]:
+def claude_cmd(cl: dict, session_id: str | None = None) -> list[str]:
     if cl["permission_mode"] == "bypassPermissions":
         raise ValueError("autopilot never runs with bypassPermissions; use auto")
     effort = ["--effort", cl["effort"]] if cl.get("effort") else []
+    sid = ["--session-id", session_id] if session_id else []
     return [claude_exe(), "-p", "--model", cl["model"], *effort, "--permission-mode", cl["permission_mode"],
-            "--max-turns", str(cl["max_turns"]), "--output-format", "stream-json", "--verbose"]
+            "--max-turns", str(cl["max_turns"]), *sid, "--output-format", "stream-json", "--verbose"]
+
+
+def launch_cohorts() -> tuple[str | None, dict[str, str]]:
+    """(session id, env) for the next headless session (sw-ydt3.4). The id is picked here, so its cohorts are
+    rolled before the launch, including launch = "env" experiments (start-up settings such as the auto-compact
+    window, which no hook can change later); the SessionStart hook then finds them assigned. A project
+    settings.json `env` with the same variable would win over these, so `hx settings apply` must leave them
+    unset while such an experiment runs. Any failure launches as before: no id, no extra env."""
+    from hx import experiment as ex
+    sid = str(uuid.uuid4())
+    try:
+        ex.assign(sid, "claude-code", launcher="autopilot")
+        return sid, ex.launch_env(sid)
+    except Exception as e:  # never let an experiment stop a run
+        log(f"experiment cohorts not rolled before launch ({e}); launching without them")
+        return None, {}
 
 
 def run_claude(c: dict, prompt: str, wt: Path, logf: Path, stop_flag) -> dict:
     """One headless session. Returns {"end": "exit"|stopped|limit|timeout, "rc", "result", "summary", "turns",
     "cost_usd"}. Records every rate-limit reading; ends the session when the 5-hour window passes the stop line."""
     cl, lim = c["claude"], c["limits"]
-    cmd = claude_cmd(cl)
+    sid, exp_env = launch_cohorts()
+    cmd = claude_cmd(cl, sid)
     logf.parent.mkdir(parents=True, exist_ok=True)
     logf.with_suffix(".prompt.md").write_text(prompt, encoding="utf-8", newline="")
-    out: dict = {"end": "exit", "rc": None, "result": None, "summary": "", "turns": None, "cost_usd": None}
+    out: dict = {"end": "exit", "rc": None, "result": None, "summary": "", "turns": None, "cost_usd": None,
+                 "session_id": sid}
     over = threading.Event()
-    p = subprocess.Popen(cmd, cwd=wt, env=_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    p = subprocess.Popen(cmd, cwd=wt, env={**_env(), **exp_env}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", **_kw())
 
     def read() -> None:

@@ -102,6 +102,9 @@ def test_never_bypass_permissions():
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(ap, "STATE", tmp_path / "state")
     monkeypatch.setattr(quota, "log_path", lambda provider="claude-pro": tmp_path / "quota.jsonl")
+    # run_claude rolls experiment cohorts before launch (sw-ydt3.4): keep them out of the real data dir
+    monkeypatch.setenv("HX_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(ap, "launch_cohorts", lambda: (None, {}))
     return tmp_path
 
 
@@ -115,7 +118,7 @@ def fake_claude(monkeypatch, tmp_path, lines, sleep=0.0):
             time.sleep({sleep})
         time.sleep({sleep} * 20)
     """), encoding="utf-8")
-    monkeypatch.setattr(ap, "claude_cmd", lambda cl: [sys.executable, str(script)])
+    monkeypatch.setattr(ap, "claude_cmd", lambda cl, sid=None: [sys.executable, str(script)])
 
 
 def test_session_reads_result_and_records_limits(env, monkeypatch):

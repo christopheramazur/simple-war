@@ -255,9 +255,12 @@ def session_metrics(con, ids: list[str]) -> dict[str, dict]:
     vals = ",".join("(?)" for _ in ids)
     q = f"""
     WITH s(session_id) AS (VALUES {vals}),
-    c AS (SELECT session_id, sum(input_tokens + cache_read_tokens + cache_write_5m_tokens + cache_write_1h_tokens) tin,
-                 sum(output_tokens) tout, sum(est_usd) usd
-          FROM call WHERE source IS DISTINCT FROM 'gateway-dup' GROUP BY 1),
+    k AS (SELECT session_id, input_tokens + cache_read_tokens + cache_write_5m_tokens + cache_write_1h_tokens prompt,
+                 output_tokens, cache_read_tokens, est_usd
+          FROM call WHERE source IS DISTINCT FROM 'gateway-dup'),
+    c AS (SELECT session_id, sum(prompt) tin, sum(output_tokens) tout, sum(est_usd) usd, sum(cache_read_tokens) cr,
+                 count(*) responses, max(prompt) peak, quantile_cont(prompt, 0.9) p90
+          FROM k GROUP BY 1),
     t AS (SELECT u.session_id, count(*) calls,
                  count(*) FILTER (WHERE r.is_error OR r.denied IS NOT NULL) errs,
                  count(*) FILTER (WHERE u.tool = 'Bash') bash_calls,
@@ -265,10 +268,26 @@ def session_metrics(con, ids: list[str]) -> dict[str, dict]:
           FROM tool_use u LEFT JOIN tool_result r USING (tool_use_id) GROUP BY 1),
     ev AS (SELECT session_id, count(*) FILTER (WHERE kind = 'interrupt') interrupts,
                   count(*) FILTER (WHERE kind = 'prompt') prompts FROM event GROUP BY 1)
-    SELECT s.session_id, c.tin, c.tout, c.usd, t.calls, t.errs, t.bash_calls, t.bash_tokens, ev.interrupts, ev.prompts
+    SELECT s.session_id, c.tin, c.tout, c.usd, t.calls, t.errs, t.bash_calls, t.bash_tokens, ev.interrupts, ev.prompts,
+           c.cr, c.responses, c.peak, c.p90
     FROM s LEFT JOIN c USING (session_id) LEFT JOIN t USING (session_id) LEFT JOIN ev USING (session_id)"""
-    cols = ["tokens_in", "tokens_out", "usd", "tool_calls", "tool_errors", "bash_calls", "bash_tokens", "interrupts", "prompts"]
+    cols = ["tokens_in", "tokens_out", "usd", "tool_calls", "tool_errors", "bash_calls", "bash_tokens", "interrupts", "prompts",
+            "cache_read", "responses", "peak_prompt", "p90_prompt"]
     return {row[0]: dict(zip(cols, row[1:])) for row in con.execute(q, ids).fetchall()}
+
+
+def effects(con, experiment: str, ids: list[str]) -> dict[str, int]:
+    """Effects a hook of `experiment` applied, per session (event exp_effect, detail '<experiment>:<cohort>:<effect>')."""
+    if not ids:
+        return {}
+    return dict(con.execute(f"""SELECT session_id, count(*) FROM event WHERE kind = 'exp_effect'
+                               AND starts_with(detail, ?) AND session_id IN ({",".join("?" for _ in ids)})
+                               GROUP BY 1""", [experiment + ":", *ids]).fetchall())
+
+
+def _per_prompt(x: dict):
+    """Cache reads per human prompt: what one request costs in re-read context (sw-ydt3.1)."""
+    return (x.get("cache_read") or 0) / x["prompts"] if x.get("prompts") else None
 
 
 def _tags() -> dict[str, dict]:
@@ -297,7 +316,9 @@ def _pct(n, d):
     return f"{100 * n / d:.0f}%" if d else "-"
 
 
-def compare(e: ex.Experiment, rows: list[tuple[str, str, str]], m: dict, tags: dict, ratings: dict) -> list[dict]:
+def compare(e: ex.Experiment, rows: list[tuple[str, str, str]], m: dict, tags: dict, ratings: dict,
+            fx: dict[str, int] | None = None) -> list[dict]:
+    fx = fx or {}
     out = []
     for c in e.cohorts:
         ids = [s for s, coh, _ in rows if coh == c.id]
@@ -314,10 +335,17 @@ def compare(e: ex.Experiment, rows: list[tuple[str, str, str]], m: dict, tags: d
                "completed": _pct(sum(1 for t in tg if t.get("outcome") == "completed"), len(tg)),
                "friction": round(statistics.mean([t["friction"]["score"] for t in tg if isinstance(t.get("friction"), dict)]), 3) if tg else None,
                "rated": f"{len(hum)}/{len(mod)}",
-               "good_h/m": f"{_pct(hum.count('good'), len(hum))}/{_pct(mod.count('good'), len(mod))}"}
+               "good_h/m": f"{_pct(hum.count('good'), len(hum))}/{_pct(mod.count('good'), len(mod))}",
+               "cr/prompt_p50": _med(_per_prompt(x) for x in ms)}
         if e.metric == "bash_tokens":
             bc = sum(x.get("bash_calls") or 0 for x in ms)
             row["bash_tok/call"] = round(sum(x.get("bash_tokens") or 0 for x in ms) / bc, 1) if bc else None
+        if e.metric == "cache_reads":  # sw-ydt3.1: medians over sessions, so one huge session cannot carry a cohort
+            resp = sum(x.get("responses") or 0 for x in ms)
+            row["p90_prompt_p50"] = _med(x.get("p90_prompt") for x in ms)
+            row["peak_p50"] = _med(x.get("peak_prompt") for x in ms)
+            row["tools/resp"] = round(calls / resp, 2) if resp else None
+            row["acted"] = _pct(sum(1 for s in ids if fx.get(s)), len(ids))
         out.append(row)
     return out
 
@@ -338,7 +366,8 @@ def _report(args) -> Result:
             rows = members(con, e, since)
             m = session_metrics(con, [s for s, _, _ in rows])
             ratings = _ratings(con, [s for s, _, _ in rows])
-            r.tables[e.id] = compare(e, rows, m, tags, ratings)
+            fx = effects(con, e.id, [s for s, _, _ in rows]) if e.metric == "cache_reads" else {}
+            r.tables[e.id] = compare(e, rows, m, tags, ratings, fx)
             low = min((sum(1 for _, coh, _ in rows if coh == c.id) for c in e.cohorts if c.weight > 0), default=0)
             need = glob["min_sessions"]
             status = OK if low >= need else WARN
@@ -351,7 +380,10 @@ def _report(args) -> Result:
     finally:
         con.close()
     r.data["since"] = args.since
-    r.data["columns"] = "* = default cohort; rated = human/model; good_h/m = good share by humans/models"
+    r.data["columns"] = ("* = default cohort; rated = human/model; good_h/m = good share by humans/models; "
+                         "cr/prompt_p50 = median cache reads per human prompt; cache_reads experiments add the median "
+                         "session p90 and peak prompt, tool calls per model response and the share of sessions the "
+                         "experiment's hook acted in")
     return r
 
 
