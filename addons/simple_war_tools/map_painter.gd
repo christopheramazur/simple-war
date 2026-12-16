@@ -18,15 +18,17 @@ extends HSplitContainer
 ## with the Stamp tool), middle drags the view, the wheel zooms. Paint lands
 ## on top of stamps: a stamp painted on becomes painted cells (undo brings
 ## it back), and Fill and Pick go by what the map shows.
-## Keys (over the map): B R L F I S O pick a tool, arrows set the facing,
+## Elevation (the Elevation tool): a brush that raises the cells under it to
+## the chosen level (Flat to Level 3); right-click sets them back to flat.
+## Keys (over the map): B R L F I S O M E pick a tool, arrows set the facing,
 ## Backspace clears it, Delete removes the selected object, Ctrl+Z /
 ## Ctrl+Y undo and redo (of the scenario while the Objects tool is on).
 
 signal saved(map_id: String)
 
-enum Tool { BRUSH, RECT, LINE, FILL, PICK, STAMP, OBJECT, SELECT }
+enum Tool { BRUSH, RECT, LINE, FILL, PICK, STAMP, OBJECT, SELECT, LEVEL }
 
-const TOOL_NAMES: PackedStringArray = ["Brush (B)", "Rectangle (R)", "Line (L)", "Fill (F)", "Pick (I)", "Stamp (S)", "Objects (O)", "Select (M)"]
+const TOOL_NAMES: PackedStringArray = ["Brush (B)", "Rectangle (R)", "Line (L)", "Fill (F)", "Pick (I)", "Stamp (S)", "Objects (O)", "Select (M)", "Elevation (E)"]
 const TOOL_TIPS: PackedStringArray = [
 	"Left paints the feature, right paints the base. Paint lands on top of stamps.",
 	"Drag a rectangle of the feature (right button: the base)",
@@ -36,9 +38,11 @@ const TOOL_TIPS: PackedStringArray = [
 	"Left places the chosen map as a stamp; right-click a stamp to remove it",
 	"Select, move and resize the scenario's zones and deployment areas",
 	"Drag a marquee over cells, or pick up a stamp to move it (Delete removes it)",
+	"Left raises the cells under the brush to the chosen level, right clears them to flat. Paint lands on top of stamps.",
 ]
 const MIRROR_NAMES: PackedStringArray = ["No mirror", "Left and right", "Top and bottom", "Four ways", "Half turn"]
 const FACING_NAMES: PackedStringArray = ["No facing", "North", "East", "South", "West"]
+const LEVEL_NAMES: PackedStringArray = ["Flat", "Level 1", "Level 2", "Level 3"]
 const SCENARIO_TIP := "A scenario played on this map: its zones and deployment areas are drawn over the terrain"
 
 var model: PackageEditor
@@ -53,6 +57,8 @@ var tool: int = Tool.BRUSH
 var feature: int = 0
 var facing: int = 0
 var brush: int = 1
+## The level the Elevation tool paints, 1 to 3 (right button: flat).
+var level: int = 1
 var stamp_id: String = ""
 var stamp_rotate: int = 0
 ## The Select tool's marquee in cells (size zero when there is none) and the
@@ -78,6 +84,7 @@ var _tools: Array[Button] = []
 var _brush: SpinBox
 var _features: ItemList
 var _facing: OptionButton
+var _level: OptionButton
 var _mirror: OptionButton
 var _stamps: ToolUi.IdPicker
 var _rotate: OptionButton
@@ -429,6 +436,9 @@ func show_cell(cell: Vector2i) -> void:
 	var fc: int = comp["facing"][i]
 	if fc > 0:
 		text += "  ·  facing " + FACING_NAMES[fc].to_lower()
+	var lv: int = comp["elev"][i]
+	if lv > 0:
+		text += "  ·  level %d" % lv
 	var s := canvas.stamp_at(cell.x, cell.y)
 	if s >= 0:
 		text += "  ·  stamp " + str(canvas.stamps[s]["stamp"])
@@ -535,6 +545,12 @@ func _build() -> void:
 	_facing = _options(FACING_NAMES, func(i: int) -> void: facing = i)
 	_facing.tooltip_text = "The facing painted cells get (arrows over the map)"
 	side.add_child(_field("Facing", _facing))
+
+	side.add_child(_heading("Elevation"))
+	_level = _options(LEVEL_NAMES, func(i: int) -> void: level = i)
+	_level.select(level)
+	_level.tooltip_text = "The level the Elevation tool raises cells to (right button: flat)"
+	side.add_child(_field("Level", _level))
 
 	side.add_child(_heading("Stamp"))
 	_stamps = ToolUi.picker("The map the Stamp tool places. Right-click a stamp with the Stamp tool to remove it.", "No maps")
@@ -973,6 +989,8 @@ class MapView:
 	const ARROWS_FROM := 9.0
 	## Wall pieces (ConnectShape) are drawn from the zoom the arrows are.
 	const SHAPES_FROM := 9.0
+	## Elevation digits are drawn from the zoom they can be read at.
+	const LEVELS_FROM := 10.0
 
 	var painter: MapPainter
 	## Pixels per cell, and where the map's top-left corner is drawn.
@@ -995,6 +1013,8 @@ class MapView:
 	var _last: Vector2i
 	var _f: int = 0
 	var _fc: int = 0
+	## The level the Elevation stroke paints (0 for flat).
+	var _lv: int = 0
 	## An object being dragged: the selection, where the drag began, the
 	## object's place (or size, for "resize") then, and whether it has moved.
 	var _held: Dictionary = {}
@@ -1038,6 +1058,7 @@ class MapView:
 			return
 		_f = c.base if erase else painter.feature
 		_fc = 0 if erase else painter.facing
+		_lv = 0 if erase else painter.level
 		if painter.tool == MapPainter.Tool.OBJECT:
 			_press_object(cell, erase)
 			return
@@ -1048,6 +1069,11 @@ class MapView:
 			MapPainter.Tool.BRUSH:
 				c.begin()
 				c.paint(cell.x, cell.y, _f, _fc, painter.brush)
+				_stroke = true
+				_last = cell
+			MapPainter.Tool.LEVEL:
+				c.begin()
+				c.paint_level(cell.x, cell.y, _lv, painter.brush)
 				_stroke = true
 				_last = cell
 			MapPainter.Tool.RECT, MapPainter.Tool.LINE:
@@ -1183,6 +1209,10 @@ class MapView:
 			painter.canvas.line(_last.x, _last.y, cell.x, cell.y, _f, _fc, painter.brush)
 			_last = cell
 			painter.changed()
+		elif _stroke and painter.tool == MapPainter.Tool.LEVEL and cell != _last:
+			painter.canvas.line_level(_last.x, _last.y, cell.x, cell.y, _lv, painter.brush)
+			_last = cell
+			painter.changed()
 
 	func release(cell: Vector2i) -> void:
 		var c := painter.canvas
@@ -1268,6 +1298,7 @@ class MapView:
 			KEY_S: painter.set_tool(MapPainter.Tool.STAMP)
 			KEY_O: painter.set_tool(MapPainter.Tool.OBJECT)
 			KEY_M: painter.set_tool(MapPainter.Tool.SELECT)
+			KEY_E: painter.set_tool(MapPainter.Tool.LEVEL)
 			KEY_DELETE: painter.remove_selected()
 			KEY_UP: painter.set_facing(1)
 			KEY_RIGHT: painter.set_facing(2)
@@ -1292,6 +1323,7 @@ class MapView:
 		var x1 := clampi(int(ceilf((size.x - origin.x) / zoom)), 0, c.width)
 		var y0 := clampi(int(floorf(-origin.y / zoom)), 0, c.height)
 		var y1 := clampi(int(ceilf((size.y - origin.y) / zoom)), 0, c.height)
+		_draw_levels(c, x0, y0, x1, y1)
 		if zoom >= GRID_FROM:
 			for x in range(x0, x1 + 1):
 				draw_line(origin + Vector2(x, y0) * zoom, origin + Vector2(x, y1) * zoom, GRID)
@@ -1334,6 +1366,22 @@ class MapView:
 			draw_dashed_line(box.position + Vector2(box.size.x, 0), box.end, INK, 1.0, 4.0)
 		if painter.tool != MapPainter.Tool.OBJECT:
 			_draw_cursor(c)
+
+	## The raised cells in view: a lightening that grows with the level, and the
+	## level's digit once the cells are big enough to read.
+	func _draw_levels(c: MapCanvas, x0: int, y0: int, x1: int, y1: int) -> void:
+		var elev: PackedInt32Array = c.composite()["elev"]
+		var font := get_theme_default_font()
+		var fs := clampi(int(zoom * 0.6), 9, 16)
+		for y in range(y0, y1):
+			for x in range(x0, x1):
+				var lv := elev[y * c.width + x]
+				if lv <= 0:
+					continue
+				var box := Rect2(origin + Vector2(x, y) * zoom, Vector2.ONE * zoom)
+				draw_rect(box, Color(1, 1, 1, 0.07 * lv))
+				if zoom >= LEVELS_FROM:
+					draw_string(font, box.position + Vector2(0, zoom * 0.5 + fs * 0.35), str(lv), HORIZONTAL_ALIGNMENT_CENTER, zoom, fs, Color(1, 1, 1, 0.8))
 
 	## The open scenario's deployment areas and zones, over the terrain.
 	func _draw_objects(s: ScenarioCanvas) -> void:
@@ -1393,7 +1441,7 @@ class MapView:
 					draw_line(origin + (Vector2(_start) + Vector2(0.5, 0.5)) * zoom, origin + (Vector2(hover) + Vector2(0.5, 0.5)) * zoom, INK, 2.0)
 			MapPainter.Tool.STAMP:
 				to = hover + c.stamp_size(painter.stamp_id, painter.stamp_rotate) - Vector2i.ONE
-			MapPainter.Tool.BRUSH:
+			MapPainter.Tool.BRUSH, MapPainter.Tool.LEVEL:
 				from = hover - Vector2i.ONE * ((painter.brush - 1) / 2)
 				to = from + Vector2i.ONE * (painter.brush - 1)
 		var lo := Vector2(mini(from.x, to.x), mini(from.y, to.y))
