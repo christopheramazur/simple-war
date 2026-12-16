@@ -34,7 +34,7 @@ from hx.repo import ROOT, file_lock, git
 CFG = ROOT / "harness" / "config" / "autopilot.toml"
 STATE = ROOT / "harness" / "data" / "autopilot"
 WEEK = 7 * 86400
-RESULT = re.compile(r"^\s*\**RESULT:?\**:?\s*(done|partial|blocked|escalate)\b[\s\-—–:]*(.*)$", re.I | re.M)
+RESULT = re.compile(r"^\s*\**RESULT:?\**:?\s*(done|verified|partial|blocked|escalate)\b[\s\-—–:]*(.*)$", re.I | re.M)
 STOPPED, LIMITED, TIMED_OUT = "stopped", "limit", "timeout"
 # The API could not be reached: claude exhausted its retries and answered with a synthetic, zero-usage message
 # (2026-11-24: 14 beads were each charged two attempts and labelled autopilot-failed during one outage).
@@ -323,6 +323,8 @@ so never ask one. Decide the way AGENTS.md §6 says, and record the decision in 
   for game code, `uv run --project harness pytest -q` for harness code.
 - Never run `bd close`. Record decisions and anything left over with `bd update {bead} --append-notes "..."` (never
   --notes, which replaces the notes). File a new bead (`bd create`) for out-of-scope work instead of widening this one.
+- If the bead's work is already on main (an earlier attempt or another bead did it), check that with the tests and
+  finish with `RESULT: verified`: the autopilot closes the bead. Do not commit something just to have a commit.
 - If the bead needs the user (a design decision the GDD and harness/DESIGN.md don't settle, an account, a login),
   append a note saying exactly what is needed and stop.
 - You have about {c['claude']['max_turns']} turns. Commit each working step, so a run that is cut off keeps its work.
@@ -330,6 +332,7 @@ so never ask one. Decide the way AGENTS.md §6 says, and record the decision in 
 
 # The last line of your final reply must be exactly one of
 RESULT: done - <one sentence: what changed and which tests passed>
+RESULT: verified - <one sentence: where on main the work already is (commit or file) and which tests passed>
 RESULT: partial - <one sentence: what is left>
 RESULT: blocked - <one sentence: what a person must do>""" + ("""
 RESULT: escalate - <one sentence: why this needs the planning model>""" if t == "default" and c["claude"].get("tiered") else "") + "\n"
@@ -564,6 +567,8 @@ def run_bead(c: dict, b: dict, stop_flag=lambda: False) -> dict:
     res = run_claude(cs, prompt_for(bead, show, branch, wt, j, cs, t, clash), wt, STATE / "logs" / bead / f"{stamp}.jsonl", stop_flag)
     save_wip(wt, bead, f"autopilot session ended ({res['end']}, rc={res['rc']})")
     commits = int(git("rev-list", "--count", f"main..{branch}").stdout.strip() or 0)
+    if res["result"] == "verified" and commits:
+        res["result"] = "done"  # it said verified but left commits: those go through the gate like any done work
     if t == "default" and "large" in c["claude"] and (res["result"] == "escalate" or res["end"] == TIMED_OUT):
         j["tier"] = "large"  # the next attempt runs on the planning model
     # not the bead's fault (stop, plan limit) or a hand-up to the planning model: does not use up an attempt
@@ -590,7 +595,11 @@ def run_bead(c: dict, b: dict, stop_flag=lambda: False) -> dict:
                     j["attempts"] -= 1 if counts else 0
     elif res["result"] == "done" and not commits:
         outcome, detail = "no_commits", "reported done but committed nothing"
-    if merged and res["result"] == "done":
+    if res["result"] == "verified" and res["end"] == "exit":
+        # already on main: before sw-zrnl these ran out their attempts as no_commits (10 beads by 2026-12-16)
+        repo._bd("close", bead, f"--reason=already on main, verified by hx autopilot: {detail}"[:900])
+        outcome, j["status"] = "verified", "merged"
+    elif merged and res["result"] == "done":
         repo._bd("close", bead, f"--reason=merged to main by hx autopilot ({', '.join(names) or 'docs only'} green): {detail}"[:900])
         outcome, j["status"] = "merged", "merged"
     elif merged:

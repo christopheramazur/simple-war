@@ -243,3 +243,10 @@ def test_test_does_not_import_when_the_class_cache_is_current(monkeypatch, tmp_p
     r = godot_cmd._test(_parse("test", "--file", "tests/t.gd"))
     assert all("--import" not in c for c in calls)
     assert "class_cache" not in r.data
+
+
+def test_errors_skip_the_first_import_signal_noise():
+    lines = ["ERROR: Signal 'script_classes_updated' is already connected to given callable 'GDScript::_mark_dirty' in that object.",
+             "   at: connect (core/object/object.cpp:1562)",
+             "SCRIPT ERROR: Parse Error: real one"]
+    assert godot_cmd.errors(lines) == ["SCRIPT ERROR: Parse Error: real one"]

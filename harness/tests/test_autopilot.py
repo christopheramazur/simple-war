@@ -250,6 +250,24 @@ def test_done_without_commits_is_not_merged(bead):
     assert ap.run_bead(C, {"id": "sw-x"})["outcome"] == "no_commits" and bead["merges"] == []
 
 
+def test_verified_without_commits_closes_the_bead(bead):
+    bead["st"]["commits"] = "0"
+    bead["st"]["session"].update(result="verified", summary="on main since abc123; godot test green")
+    j = ap.run_bead(C, {"id": "sw-x"})
+    assert j["outcome"] == "verified" and bead["merges"] == [] and labels(bead["calls"]) == []
+    assert [c for c in bead["calls"] if c[0] == "close"]
+
+
+def test_verified_with_commits_goes_through_the_gate(bead):
+    bead["st"]["session"].update(result="verified", summary="ok")
+    j = ap.run_bead(C, {"id": "sw-x"})
+    assert j["outcome"] == "merged" and bead["merges"] == ["autopilot/sw-x"]
+
+
+def test_result_line_reads_verified():
+    assert list(ap.RESULT.finditer("RESULT: verified - on main"))[-1].group(1) == "verified"
+
+
 def test_api_down_does_not_use_up_an_attempt_or_label(bead):
     bead["st"]["session"].update(end=ap.API_DOWN, result=None, rc=1, cost_usd=0)
     bead["st"]["commits"] = "0"
