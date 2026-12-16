@@ -1,7 +1,7 @@
 {
 	"id": "dps_retarget",
 	"component": "targeting",
-	"doc": "A rifle squad 44 m from two unarmed, unkillable dummies stacked 8 m apart. Constant: attack dummy A for two turns. Retarget: attack A, then switch to B at the start of turn 2. Measures what the switch costs in turn 2: total damage, and the seconds to the first shot at B. Orders only land at turn starts in this format, so this is the turn-boundary retarget; a mid-turn retarget needs the Retarget reaction, which this runner does not play.",
+	"doc": "A rifle squad 44 m from two unarmed, unkillable dummies stacked 8 m apart. Constant: attack dummy A for two turns. Retarget: attack A, then switch to B at the start of turn 2. Measures what the switch costs in turn 2: total damage, and the seconds to the first shot at B. The turn-boundary switch is the `retarget` variant; `retarget_mid` switches 5 s into turn 1 with a mid-turn script key (`1@50`, applied through the same validated order path as a turn-start order).",
 	"status": "gate",
 	"package": "rules-fixture",
 	"map": "duel_crossroads",
