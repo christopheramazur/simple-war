@@ -181,3 +181,81 @@ def test_cache_reads_metric_columns():
     off, on = compare(e, rows, m, {}, {}, {"a": 2})
     assert off["cr/prompt_p50"] == 4750 and off["tools/resp"] == 1.33 and off["peak_p50"] == 600 and off["acted"] == "50%"
     assert on["cr/prompt_p50"] is None and on["acted"] == "0%"  # no human prompt: no per-prompt figure
+
+
+# ---------------------------------------------------------------- autopilot on the local model (sw-ydt3.9)
+
+LOCAL = """
+[experiment.autopilot-local]
+launch = "env"
+default = "claude"
+cohorts = [{ id = "claude", weight = 0 }, { id = "local", weight = 1, ctx = 100000, compact_window = 90000, lease_wait_s = 0 }]
+"""
+
+
+class _Broker:
+    def __init__(self, refuse=None):
+        self.refuse, self.calls, self.released = refuse, [], []
+
+    def acquire(self, profile, purpose, **kw):
+        from hx import gpu
+        self.calls.append(kw)
+        if self.refuse:
+            raise gpu.Refused("leased", self.refuse)
+        return gpu.Lease(id="L1", profile="text", purpose=purpose, pid=1, ctime=None, exclusive=True, since=0,
+                         action="started", displaced=[], restore=True)
+
+    def profile(self, name):
+        from hx.gpu import Profile
+        return Profile("text", port=8081)
+
+    def release(self, le):
+        self.released.append(le.id)
+
+
+def test_local_cohort_leases_the_gpu_and_points_claude_code_at_it(cfg, monkeypatch):
+    from hx import gpu
+    cfg.write_text(DESIGN + LOCAL, encoding="utf-8")
+    fake = _Broker()
+    monkeypatch.setattr(gpu, "broker", lambda: fake)
+    ex.assign("sL", "claude-code", launcher="autopilot")
+    le, env = ap.local_model_lease("sL", lambda: False)
+    assert le.id == "L1" and fake.calls == [{"exclusive": True, "ctx": 100000, "idle_stop": True, "restore": True}]
+    assert env["ANTHROPIC_BASE_URL"] == "http://127.0.0.1:8081" and env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] == "90000"
+    assert env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] == "8192" and env["ANTHROPIC_AUTH_TOKEN"] == "local"
+    fx = [json.loads(x) for x in (ex.raw_dir() / "effects.jsonl").read_text().splitlines()]
+    assert [(f["effect"], f["value"]) for f in fx] == [("local", 100000)]
+    # a session of the other cohort, or without an id, never touches the GPU
+    assert ap.local_model_lease(None, lambda: False) == (None, {}) and len(fake.calls) == 1
+
+
+def test_local_cohort_falls_back_to_claude_when_the_gpu_stays_taken(cfg, tmp_path, monkeypatch):
+    from hx import gpu
+    from hx.commands.experiment import effects
+    cfg.write_text(DESIGN + LOCAL, encoding="utf-8")
+    monkeypatch.setattr(gpu, "broker", lambda: _Broker(refuse="hx art walk holds it"))
+    ex.assign("sF", "claude-code", launcher="autopilot")
+    assert ap.local_model_lease("sF", lambda: False) == (None, {})
+    fx = json.loads((ex.raw_dir() / "effects.jsonl").read_text().splitlines()[0])
+    assert fx["effect"] == "fallback" and "art walk" in fx["detail"]
+    con = ledger.connect(tmp_path / "l.duckdb")
+    _import_experiments(con)
+    assert effects(con, "autopilot-local", ["sF"]) == {}  # a fallback is not counted as acted
+
+
+def test_run_claude_releases_the_lease_and_merges_the_local_env(cfg, tmp_path, monkeypatch):
+    released = []
+    monkeypatch.setattr(ap, "launch_cohorts", lambda: ("sid1", {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "120000", "A": "1"}))
+    monkeypatch.setattr(ap, "local_model_lease", lambda sid, stop: ("LEASE", {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "90000"}))
+    seen = {}
+
+    def session(c, prompt, wt, logf, stop_flag, sid, env):
+        seen.update(sid=sid, env=env)
+        return {"end": "exit"}
+
+    monkeypatch.setattr(ap, "_run_session", session)
+    from hx import gpu
+    monkeypatch.setattr(gpu, "broker", lambda: type("B", (), {"release": lambda self, le: released.append(le)})())
+    out = ap.run_claude({}, "p", tmp_path, tmp_path / "log.jsonl", lambda: False)
+    assert out["local"] is True and released == ["LEASE"]
+    assert seen["env"] == {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "90000", "A": "1"}  # the local window wins

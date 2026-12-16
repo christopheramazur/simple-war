@@ -360,11 +360,65 @@ def launch_cohorts() -> tuple[str | None, dict[str, str]]:
         return None, {}
 
 
+LOCAL_EXP = "autopilot-local"
+
+
+def local_model_lease(sid: str | None, stop_flag) -> tuple[object | None, dict[str, str]]:
+    """(GPU lease, env) when this session's autopilot-local cohort is `local` (sw-ydt3.9), else (None, {}).
+
+    The session runs Claude Code against the local llama-server (Anthropic Messages API at /v1/messages). The lease
+    is exclusive for the whole session: the server has one slot, so any other request would evict the session's
+    cached prefix and cost a full re-read of up to `ctx` tokens at about 170 tokens/s. The broker restarts the server
+    when it runs with a smaller context. While the GPU is taken (hx art, another lease) it retries every 30 s for
+    `lease_wait_s`, then the session runs on Claude instead (logged as a `fallback` effect, not counted as acted)."""
+    from hx import experiment as ex, gpu
+    if not sid or ex.read_state(sid).get("cohorts", {}).get(LOCAL_EXP) != "local":
+        return None, {}
+    prm = ex.params(sid, LOCAL_EXP)
+    ctx = int(prm.get("ctx", 100000))
+    b = gpu.broker()
+    deadline = time.time() + float(prm.get("lease_wait_s", 900))
+    while True:
+        try:
+            le = b.acquire(prm.get("profile"), f"autopilot local session {sid[:8]}", exclusive=True, ctx=ctx,
+                           idle_stop=True, restore=True)
+            break
+        except gpu.Refused as e:
+            if time.time() >= deadline or stop_flag():
+                log(f"local model not available ({e.reason}); this session runs on Claude")
+                ex.log_effect(sid, LOCAL_EXP, "local", "fallback", detail=e.reason[:200])
+                return None, {}
+            time.sleep(30)
+    log(f"session {sid[:8]} runs on the local model ({b.profile(le.profile).url}, ctx {ctx})")
+    ex.log_effect(sid, LOCAL_EXP, "local", "local", value=ctx)
+    # Claude Code assumes a 200k window for the model name it sends, so compaction is moved inside the server's ctx
+    # (this wins over autopilot-compact's window); output is capped so a long reply cannot run past the context.
+    return le, {"ANTHROPIC_BASE_URL": b.profile(le.profile).url, "ANTHROPIC_AUTH_TOKEN": "local",
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+                "CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(prm.get("compact_window", int(ctx * 0.9))),
+                "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(prm.get("max_output_tokens", 8192))}
+
+
 def run_claude(c: dict, prompt: str, wt: Path, logf: Path, stop_flag) -> dict:
     """One headless session. Returns {"end": "exit"|stopped|limit|timeout, "rc", "result", "summary", "turns",
-    "cost_usd"}. Records every rate-limit reading; ends the session when the 5-hour window passes the stop line."""
-    cl, lim = c["claude"], c["limits"]
+    "cost_usd", "session_id", "local"}. Rolls the session's cohorts before launch; a local-model cohort holds its
+    GPU lease for the whole session."""
     sid, exp_env = launch_cohorts()
+    lease, local_env = local_model_lease(sid, stop_flag)
+    try:
+        out = _run_session(c, prompt, wt, logf, stop_flag, sid, {**exp_env, **local_env})
+    finally:
+        if lease is not None:
+            from hx import gpu
+            gpu.broker().release(lease)
+    out["local"] = lease is not None
+    return out
+
+
+def _run_session(c: dict, prompt: str, wt: Path, logf: Path, stop_flag, sid: str | None, exp_env: dict) -> dict:
+    """The headless session itself. Records every rate-limit reading; ends the session when the 5-hour window
+    passes the stop line."""
+    cl, lim = c["claude"], c["limits"]
     cmd = claude_cmd(cl, sid)
     logf.parent.mkdir(parents=True, exist_ok=True)
     logf.with_suffix(".prompt.md").write_text(prompt, encoding="utf-8", newline="")

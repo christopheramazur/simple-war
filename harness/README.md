@@ -85,6 +85,12 @@ Hooks and launch settings are experiments like the context units. Each running e
 - **Launch settings:** `launch = "env"` marks an experiment whose cohorts set environment variables Claude Code reads at start-up (`autopilot-compact`, `autopilot-cache-ttl`).
   - Only sessions hx launches take part. Autopilot picks the session id itself (`claude -p --session-id`), rolls the cohorts with `launcher="autopilot"` and passes the cohort's `env`. Every other session is logged `not-enrolled`.
   - Leave those variables out of `.claude/settings.json` `env` while such an experiment runs: the settings file would override them.
+- **Local model (`autopilot-local`, sw-ydt3.9):** 10% of autopilot sessions run Claude Code against the local llama-server (its Anthropic Messages API at `/v1/messages`).
+  - The run holds an exclusive GPU lease on `text` for the whole session, because the server has one slot and any other request would evict the session's cached prefix. The broker restarts the server when it runs with a smaller context than the lease asks for (`ctx`, recorded per start in `data/gpu/servers`).
+  - Claude Code compacts at 90k and caps output at 8,192 tokens, so a session stays inside the server's 100k context.
+  - If the GPU stays taken for `lease_wait_s`, the session runs on Claude. That is logged as a `fallback` effect and not counted in `acted`.
+  - Measured on the RTX 3060: prompt processing about 170 tokens/s warm, generation about 21 tokens/s.
+  - Nested `claude -p` runs must drop the calling session's `CLAUDE_CODE_*` variables, as autopilot's `_env()` does. Otherwise the Bash tool hangs.
 - **Report:** `metric = "cache_reads"` (also as a context unit's front matter `metric`) adds these columns to `hx experiment report`, each a median over sessions so one huge session cannot carry a cohort:
   - `p90_prompt_p50`: the session's 90th-percentile prompt size
   - `peak_p50`: the session's largest prompt
