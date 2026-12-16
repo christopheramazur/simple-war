@@ -768,6 +768,11 @@ const KINDS: Dictionary = {
 		"fuzz": {"type": "int", "min": 0, "max": 100},
 		"fuzz_seed": {"type": "int"},
 		"think_ms": {"type": "int", "min": 1},
+		## Creature Arena (sw-l1su.33, arena 03 §3.8): the handler_trait
+		## template the seat's handler plays with, and its strength dial
+		## (percent: 0 plays as if there were none, 100 as written, up to 150).
+		"handler_trait": {"type": "string"},
+		"assist": {"type": "int", "min": 0, "max": 150},
 	},
 	"tag": {
 		"name": {"type": "string"},
@@ -1443,6 +1448,22 @@ const KINDS: Dictionary = {
 		"low_hp_pct": {"type": "int", "min": 0, "max": 100, "stat": false},
 		"field_within_m": {"type": "fixed", "min": 0, "stat": false},
 		"repeat_max": {"type": "int", "min": 1, "stat": false},
+	},
+	## A handler trait (sw-l1su.33, arena 03 §3.7): a block laid over a
+	## handler's play, scaled by the profile's assist dial (ArenaHandler).
+	## params: overrides of the handler params (ArenaHandler.DEFAULTS);
+	## doctrine: overrides of the handler_ai blocks (ArenaAI.doctrine);
+	## stats: what its creatures are placed with (hp_pm, bundle, fire_policy;
+	## ArenaScenario); mult and rules are the spec's utility weights and
+	## reactive rules, kept as data for the utility scorer (not played yet).
+	"handler_trait": {
+		"name": {"type": "string", "required": true},
+		"text": {"type": "string"},
+		"mult": {"type": "dict"},
+		"params": {"type": "dict"},
+		"doctrine": {"type": "dict"},
+		"stats": {"type": "dict"},
+		"rules": {"type": "list:dict"},
 	},
 	## A creature move (02 §2.2 shape, without bundles): its element, class,
 	## power, accuracy and reach. Compiled by _check_move. Moves are not

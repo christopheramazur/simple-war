@@ -38,6 +38,7 @@
 		"defs/roster_new_types.json",
 		"defs/formats.json",
 		"defs/profiles.json",
+		"defs/handler_traits.json",
 		"defs/teams.json",
 		"defs/maps.json",
 		"defs/scenarios.json"

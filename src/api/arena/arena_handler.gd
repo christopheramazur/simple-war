@@ -46,18 +46,132 @@ const DEFAULTS: Dictionary = {"heal_below_pct": 60, "buff_within_m": 18.0,
 	"switch_below_pct": 35, "switch_into_pct": 60, "low_hp_pct": 40,
 	"field_within_m": 45.0, "repeat_max": 2}
 
+## The trait dial's range (percent): 0 plays as if there were no trait, 100
+## as written; up to 150 pushes past it (arena 03 §3.8, assist).
+const ASSIST_MAX := 150
+## At or above this strength a trait's switches (bools, names: burst_centre,
+## a placement bundle, a fire policy) are on; below it they are off.
+const ASSIST_SWITCH := 50
+const _PCT_KEYS: Array[String] = ["heal_below_pct", "switch_below_pct", "switch_into_pct", "low_hp_pct"]
+
 ## The controller_profile template this process was made from.
 var profile_id: String = ""
-## Its battle params (DEFAULTS's keys).
+## Its battle params (DEFAULTS's keys), its trait's over them by the dial.
 var params: Dictionary = {}
+## Its handler trait (sw-l1su.33): the handler_trait template ID ("" none),
+## its values, and the strength dial (assist, percent).
+var trait_id: String = ""
+var trait_values: Dictionary = {}
+var assist: int = 100
 
 
 ## A process playing by battle `params_in` (a controller profile's battle
 ## section params; DEFAULTS's keys, the rest ignored) over the
-## defaults. ProfileController.arena_handler makes it for a seat's profile.
-func _init(params_in: Dictionary = {}, id: String = "") -> void:
+## defaults, with handler trait `trait_in` (a handler_trait template ID;
+## "" or unknown: none) laid over them at strength `assist_in` (percent).
+## ProfileController.arena_handler makes it for a seat's profile.
+func _init(params_in: Dictionary = {}, id: String = "", trait_in: String = "", assist_in: int = 100) -> void:
 	profile_id = id
 	params = tuning_from(params_in)
+	var t := BattleCatalog.arena().loader.templates
+	if not trait_in.is_empty() and t.has(trait_in) and t.kind_of(trait_in) == "handler_trait":
+		trait_id = trait_in
+		trait_values = t.values_of(trait_in)
+		assist = clampi(assist_in, 0, ASSIST_MAX)
+		params = with_trait(params, trait_values.get("params", {}), assist)
+
+
+## Whether this handler plays a trait (at a strength above 0).
+func has_trait() -> bool:
+	return not trait_id.is_empty() and assist > 0
+
+
+## The trait's doctrine overrides (handler_ai blocks; ArenaAI.doctrine scales
+## them by assist over the format's doctrine), or {} without a trait.
+func trait_doctrine() -> Dictionary:
+	return trait_values.get("doctrine", {}) if has_trait() else {}
+
+
+## The trait's utility weights (arena 03 §3.7 mult) at this strength
+## (CreatureUtility.trait_multiplier), or {} without a trait. Kept for the
+## utility scorer; the threshold AI plays by params and doctrine.
+func trait_mults() -> Dictionary:
+	var out := {}
+	if has_trait():
+		var m: Dictionary = trait_values.get("mult", {})
+		for k: String in m:
+			out[k] = CreatureUtility.trait_multiplier(int(m[k]), assist)
+	return out
+
+
+## What this seat's creatures are placed with (a workshop squad patch:
+## bundle, fire_policy; ArenaScenario), or {} without a trait or below
+## ASSIST_SWITCH on the dial (a stat bundle is all or nothing).
+func placement_patch() -> Dictionary:
+	var out := {}
+	if not has_trait():
+		return out
+	var st: Dictionary = trait_values.get("stats", {})
+	if assist >= ASSIST_SWITCH:
+		for k: String in ["bundle", "fire_policy"]:
+			if st.has(k):
+				out[k] = String(st[k])
+	return out
+
+
+## Handler params `base` with a trait's `over` laid on at strength `strength`
+## (dial per key; percents clamped to 0..100, distances to >= 0,
+## repeat_max to >= 1). Keys not in DEFAULTS are ignored.
+static func with_trait(base: Dictionary, over: Dictionary, strength: int) -> Dictionary:
+	var out := base.duplicate()
+	for k: String in over:
+		if not out.has(k):
+			continue
+		var v: Variant = dial(out[k], over[k], strength)
+		if out[k] is float:
+			out[k] = maxf(float(v), 0.0)
+		elif k in _PCT_KEYS:
+			out[k] = clampi(int(v), 0, 100)
+		else:
+			out[k] = maxi(int(v), 1 if k == "repeat_max" else 0)
+	return out
+
+
+## Value `to` at strength `strength` (percent) from `from`: from + (to -
+## from) * strength / 100, in whole numbers (a float in thousandths, so the
+## result is the same everywhere); the type follows `from` (an int stays an
+## int). A bool, a string or anything else is `to` at ASSIST_SWITCH and up.
+static func dial(from: Variant, to: Variant, strength: int) -> Variant:
+	var num := func(x: Variant) -> bool: return x is int or x is float
+	if not (num.call(from) and num.call(to)):
+		return to if strength >= ASSIST_SWITCH else from
+	if from is int and (to is int or float(to) == float(int(to))):
+		return int(from) + CreatureUtility.div_round((int(to) - int(from)) * strength, 100)
+	var a := roundi(float(from) * 1000.0)
+	var b := roundi(float(to) * 1000.0)
+	var r := a + CreatureUtility.div_round((b - a) * strength, 100)
+	return float(r) / 1000.0 if from is float else roundi(float(r) / 1000.0)
+
+
+## Doctrine block `base` with a trait's `over` laid on by the dial, key by key
+## (nested blocks such as loadout.roles in turn; a key `base` lacks counts
+## from 0, or is set at ASSIST_SWITCH when not a number).
+static func dial_block(base: Dictionary, over: Dictionary, strength: int) -> Dictionary:
+	var out := base.duplicate(true)
+	for k: String in over:
+		var b: Variant = base.get(k)
+		if over[k] is Dictionary:
+			out[k] = dial_block(b if b is Dictionary else {}, over[k], strength)
+		elif b == null:
+			var zero: Variant = 0 if over[k] is int else (0.0 if over[k] is float else null)
+			if zero == null:
+				if strength >= ASSIST_SWITCH:
+					out[k] = over[k]
+			else:
+				out[k] = dial(zero, over[k], strength)
+		else:
+			out[k] = dial(b, over[k], strength)
+	return out
 
 
 ## The handler params the package plays by when a profile sets none: DEFAULTS,
@@ -193,13 +307,13 @@ static func prepare(v: BattleView, loadout_mode: String = ArenaAI.PICK, leads: b
 	var foe_sheet := v.foe_sheet()
 	var team := v.own_team()
 	if leads:
-		team = ArenaAI.pick_leads(team, foe_sheet, v.active(), v.format_id)
+		team = ArenaAI.pick_leads(team, foe_sheet, v.active(), v.format_id, v.handler())
 	var keys := v.own_keys()
 	var loadouts := {}
 	for i in team.size():
 		match loadout_mode:
 			ArenaAI.PICK:
-				loadouts[keys[i]] = ArenaAI.pick_loadout(team[i], foe_sheet, v.active(), v.format_id)
+				loadouts[keys[i]] = ArenaAI.pick_loadout(team[i], foe_sheet, v.active(), v.format_id, v.handler())
 			ArenaAI.RANDOM:
 				loadouts[keys[i]] = ArenaAI.random_loadout(team[i], v.seed_value, keys[i])
 	return {"team": team, "loadouts": loadouts}

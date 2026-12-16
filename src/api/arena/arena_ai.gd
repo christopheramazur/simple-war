@@ -64,8 +64,22 @@ static func handler_values(t: TemplateTable) -> Dictionary:
 
 
 ## The doctrine for format `fmt`: the package's first handler_ai template
-## by ID over DEFAULTS, with its `formats[fmt]` overrides on top.
-static func doctrine(fmt: String = "") -> Dictionary:
+## by ID over DEFAULTS, with its `formats[fmt]` overrides on top, and handler
+## `h`'s trait doctrine laid over that by its dial (sw-l1su.33,
+## ArenaHandler.dial_block). Without a trait it is the plain doctrine.
+static func doctrine(fmt: String = "", h: ArenaHandler = null) -> Dictionary:
+	if h != null and not h.trait_doctrine().is_empty():
+		var tk := "%d|%s|%s|%d" % [BattleCatalog.arena().loader.templates.get_instance_id(), fmt, h.trait_id, h.assist]
+		if _doc_cache.has(tk):
+			return _doc_cache[tk]
+		var plain := doctrine(fmt)
+		var over: Dictionary = h.trait_doctrine()
+		var traited := plain.duplicate(true)
+		for block: String in over:
+			if plain.has(block) and over[block] is Dictionary:
+				traited[block] = ArenaHandler.dial_block(plain[block], over[block], h.assist)
+		_doc_cache[tk] = traited
+		return traited
 	var t := BattleCatalog.arena().loader.templates
 	var ck := "%d|%s" % [t.get_instance_id(), fmt]
 	if _doc_cache.has(ck):
@@ -240,8 +254,8 @@ static func fight_distance(cid: String) -> float:
 ## ability_value with each class discounted by repeat_pm per earlier pick,
 ## then its own abilities first in their order and library moves in the
 ## doctrine's cast order. Deterministic.
-static func pick_loadout(cid: String, foes: PackedStringArray, active: int, fmt: String = "") -> PackedStringArray:
-	var doc := doctrine(fmt)
+static func pick_loadout(cid: String, foes: PackedStringArray, active: int, fmt: String = "", h: ArenaHandler = null) -> PackedStringArray:
+	var doc := doctrine(fmt, h)
 	var ch := chart()
 	var pool := BattleCatalog.arena().learnable(cid)
 	var scored := []
@@ -396,11 +410,11 @@ static func lead_score(leads: PackedStringArray, foes: PackedStringArray, active
 ## leads against the foe sheet `foes` come first (lead_score over every
 ## choice of `active`; ties to the earliest in roster order), the rest after
 ## in roster order.
-static func pick_leads(team: PackedStringArray, foes: PackedStringArray, active: int, fmt: String = "") -> PackedStringArray:
+static func pick_leads(team: PackedStringArray, foes: PackedStringArray, active: int, fmt: String = "", h: ArenaHandler = null) -> PackedStringArray:
 	var n := team.size()
 	if active <= 0 or n <= active:
 		return team.duplicate()
-	var doc := doctrine(fmt)
+	var doc := doctrine(fmt, h)
 	var ch := chart()
 	var set := foes.duplicate()
 	set.sort()
@@ -455,7 +469,7 @@ static func _choose(n: int, k: int) -> Array:
 ## rather than falling back to its edge). Its own ability calls go on.
 static func order_for(v: BattleView, key: String) -> Dictionary:
 	var auto := {"type": ArenaMatch.AUTO}
-	var cap := int(doctrine(v.format_id)["temperament"]["guard_max_training"])
+	var cap := int(doctrine(v.format_id, v.handler())["temperament"]["guard_max_training"])
 	if cap < 1 or String(v.reading(key).get("obey", "")) != "balks":
 		return auto
 	var t := BattleCatalog.arena().loader.templates
@@ -479,7 +493,7 @@ static func order_for(v: BattleView, key: String) -> Dictionary:
 ## first ticks are the window to catch it (the landing-window kills of
 ## 09-tournament-workshop.md). A landing is public: everyone sees it.
 static func landing_target(v: BattleView, key: String) -> String:
-	var within := float(doctrine(v.format_id)["targeting"]["landing_within_m"])
+	var within := float(doctrine(v.format_id, v.handler())["targeting"]["landing_within_m"])
 	if within < 0.0:
 		return ""
 	var me := v.pos(key)
@@ -500,7 +514,7 @@ static func landing_target(v: BattleView, key: String) -> String:
 ## fields.min_fit_pm. A time-bending field that would speed the foe's slow
 ## creatures and slow its own fast partner is held.
 static func field_worth(v: BattleView, key: String, id: String) -> bool:
-	var floor_pm := int(doctrine(v.format_id)["fields"]["min_fit_pm"])
+	var floor_pm := int(doctrine(v.format_id, v.handler())["fields"]["min_fit_pm"])
 	if floor_pm <= -99000:
 		return true
 	var mine := PackedStringArray()
@@ -518,7 +532,7 @@ static func field_worth(v: BattleView, key: String, id: String) -> bool:
 ## A 1v1 mirror whose creatures walled the space between them stood off to
 ## the turn limit.
 static func ground_now(v: BattleView, key: String) -> bool:
-	var within := float(doctrine(v.format_id)["targeting"]["ground_within_m"])
+	var within := float(doctrine(v.format_id, v.handler())["targeting"]["ground_within_m"])
 	if within < 0.0:
 		return true
 	return v.nearest_foe_m(key) <= v.reach_m(key) + within
@@ -554,7 +568,7 @@ static func burst_error_pct(v: BattleView, key: String) -> int:
 	var g := clampi(int((info.get("simpl", {}) as Dictionary).get("instinct", ArenaCreatures.MID_GRADE)), 1, r.lead_error_pct.size())
 	var pat := ProjectileSystem.PATTERN
 	var aim: int = clampi(pat[posmod(st.turn * 7 + sid * 5 + 3, pat.size())], -2000, 2000)
-	var scale := int(doctrine(v.format_id)["targeting"]["burst_error_pm"])
+	var scale := int(doctrine(v.format_id, v.handler())["targeting"]["burst_error_pm"])
 	return r.lead_error_pct[g - 1] * aim / 2000 * scale / 1000
 
 
@@ -567,7 +581,7 @@ static func burst_error_pct(v: BattleView, key: String) -> int:
 ## `reach` m of the creature, else the target's position.
 static func burst_point(v: BattleView, key: String, target: String, radius: float, reach: float) -> Vector2:
 	var at := v.pos(target)
-	if radius <= 0.0 or not bool(doctrine(v.format_id)["targeting"]["burst_centre"]):
+	if radius <= 0.0 or not bool(doctrine(v.format_id, v.handler())["targeting"]["burst_centre"]):
 		return at
 	var judged := radius * float(100 + burst_error_pct(v, key)) / 100.0
 	var foes: Array[Vector2] = []
@@ -620,7 +634,7 @@ static func _kinds(cs: Array) -> PackedStringArray:
 ## matchup_below_pm for the bench creature (at or over matchup_min_hp_pct) with
 ## the best matchup, at least matchup_gain_pm better.
 static func plan_switch(v: BattleView) -> Dictionary:
-	var sw: Dictionary = doctrine(v.format_id)["switch"]
+	var sw: Dictionary = doctrine(v.format_id, v.handler())["switch"]
 	var tune := v.tuning()
 	var below := int(tune["switch_below_pct"]) + int(sw["below_pct_delta"])
 	var into_pct := int(tune["switch_into_pct"])

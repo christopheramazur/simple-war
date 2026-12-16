@@ -81,6 +81,12 @@ func tuning() -> Dictionary:
 	return _m.tuning(player)
 
 
+## The seat's battle process (ArenaMatch.handler): its handler trait and dial
+## shape the doctrine it plays by (ArenaAI.doctrine).
+func handler() -> ArenaHandler:
+	return _m.handler(player)
+
+
 # --- creatures ----------------------------------------------------------------
 
 ## Whether creature `key` belongs to this seat.

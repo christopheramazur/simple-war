@@ -268,7 +268,7 @@ func creature(key: String) -> Dictionary:
 	if row < 0:
 		return d
 	d["slot"] = maxi(int(sq.slot[row]), 0)
-	d["hp_max"] = maxi(int(sq.hp_max[row]) / Fixed.ONE, 1)
+	d["hp_max"] = hp_max_in(run.state, row)
 	d["fainted"] = sq.destroyed[row] == 1 or sq.alive[row] <= 0
 	d["hp"] = 0 if d["fainted"] else hp_in(run.state, row)
 	d["on_field"] = sq.is_active(row)
@@ -289,7 +289,20 @@ static func hp_in(st: BattleState, row: int) -> int:
 	var left := 0
 	for urow in Centroids.units_of(st, row):
 		left += maxi(int(st.units.hp[urow]), 0)
-	return mini(ceili(float(left) / Fixed.ONE), maxi(int(st.squads.hp_max[row]) / Fixed.ONE, 1))
+	return mini(ceili(float(left) / Fixed.ONE), hp_max_in(st, row))
+
+
+## Squad row `row`'s whole max HP in `st` (at least 1): its units' own max
+## HP, which effects on unit.hp change (a Glass Cannon handler's creatures,
+## sw-l1su.33), where the squad's hp_max stays what it was placed with. The
+## two agree while nothing modifies unit.hp.
+static func hp_max_in(st: BattleState, row: int) -> int:
+	var total := 0
+	for urow in Centroids.units_of(st, row):
+		total += int(st.units.hp_max[urow])
+	if total <= 0:
+		total = int(st.squads.hp_max[row])
+	return maxi(total / Fixed.ONE, 1)
 
 
 ## Conditional orders (sw-l1su.83, .116): how many triggers creature `key`

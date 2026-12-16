@@ -44,7 +44,7 @@ const VICTIM_KEYS: Array[String] = ["distinct", "max_per_victim", "overkill"]
 const FIRE_CODES: Array[String] = ["out_of_range", "shot", "blocked", "min_range", "no_target"]
 const RELS: Array[String] = [">=", "<=", ">", "<", "=="]
 ## Patch stats: per unit (hp fixed, ammo whole) or a squad pool (fixed).
-const PATCH_STATS: Array[String] = ["hp", "ammo", "stamina", "instinct", "morale", "prowess", "legend", "fire_policy", "pin"]
+const PATCH_STATS: Array[String] = ["hp", "ammo", "stamina", "instinct", "morale", "prowess", "legend", "fire_policy", "pin", "bundle"]
 const ORDER_KEYS: Array[String] = ["squad", "type", "x", "y", "target", "run", "keep", "abilities", "unchecked", "dodge", "when"]
 const VARIANT_KEYS: Array[String] = ["script", "patch", "place", "doc"]
 
@@ -389,6 +389,13 @@ func _read_patch(v: Variant, f: String) -> Dictionary:
 					else:
 						mask |= 1 << pi
 			out[k] = mask
+		elif k == "bundle":
+			# A standing effect bundle the squad is placed holding (a handler
+			# trait's stats, sw-l1su.33); checked against the package at run.
+			if typeof(v[k]) != TYPE_STRING or str(v[k]).is_empty():
+				_err("%s.%s" % [f, k], "must be a bundle id")
+			else:
+				out[k] = str(v[k])
 		elif k == "ammo":
 			if not _is_whole(v[k]) or int(v[k]) < 0:
 				_err("%s.%s" % [f, k], "must be a whole number >= 0")

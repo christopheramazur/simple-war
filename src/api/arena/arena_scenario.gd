@@ -18,6 +18,9 @@ static func of(m: ArenaMatch) -> Dictionary:
 	var squads := []
 	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
 		var team: PackedStringArray = m.teams[p]
+		# The seat's handler trait stats (sw-l1su.33): {} without a trait, so
+		# a plain match's scenario is unchanged.
+		var patch := m.handler(p).placement_patch()
 		var bench_i := 0
 		for i in team.size():
 			var s := {"key": m.keys[p][i], "player": p, "squad": team[i], "facing": 0 if p == ArenaMatch.HUMAN else 180}
@@ -38,6 +41,8 @@ static func of(m: ArenaMatch) -> Dictionary:
 				bench_i += 1
 			if m.loadouts.has(m.keys[p][i]):
 				s["loadout"] = _spawn_list(team[i], m.loadouts[m.keys[p][i]])
+			if not patch.is_empty():
+				s["patch"] = patch.duplicate()
 			squads.append(s)
 	var sc := m.commands.duplicate(true)
 	var hs := {}

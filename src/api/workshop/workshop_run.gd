@@ -208,11 +208,19 @@ func _build(squads: Array) -> bool:
 
 ## Patch stats: hp (every unit, and its maximum), ammo (every armed unit),
 ## fire_policy (the squad's targeting policy override), pin (pools that
-## ignore every flow, a bitmask), pools (raises the cap
-## when the value is above it).
+## ignore every flow, a bitmask), bundle (an effect bundle the squad holds
+## from the start, without a duration), pools (raises the cap when the value
+## is above it).
 func _patch(sid: int, patch: Dictionary) -> void:
 	var row := state.squads.row_of(sid)
 	for k: String in patch:
+		if k == "bundle":
+			var bi := state.rules.fx.index_of(String(patch[k]))
+			if bi < 0:
+				_err("patch.bundle: no bundle '%s' in package '%s'" % [patch[k], scenario.package])
+			else:
+				Effects.apply(state, bi, sid)
+			continue
 		var v: int = patch[k]
 		match k:
 			"hp":

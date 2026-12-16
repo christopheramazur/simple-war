@@ -187,7 +187,9 @@ func set_battle_rules(rules: BattleRules) -> void:
 ## battle plays the utility battle process there (_make_battle).
 func arena_handler() -> ArenaHandler:
 	if _arena == null:
-		_arena = ArenaHandler.new(_battle_section.get("params", {}), String(profile.get("id", "")))
+		# The profile's handler trait and its dial (sw-l1su.33, arena 03 §3.8).
+		_arena = ArenaHandler.new(_battle_section.get("params", {}), String(profile.get("id", "")),
+			String(profile.get("handler_trait", "")), int(profile.get("assist", 100)))
 	return _arena
 
 
