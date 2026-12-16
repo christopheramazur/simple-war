@@ -76,7 +76,7 @@ cohorts = [
   { id = "5m", weight = 50, env = { CLAUDE_CODE_PROMPT_CACHE_TTL = "5m" } },
 ]
 
-# A tenth of autopilot runs Claude Code on the local model (Qwen4 35B-A3B through llama-server's Anthropic
+# A tenth of the Haiku-tier autopilot runs (never Opus) run Claude Code on the local model (Qwen4 35B-A3B through llama-server's Anthropic
 # Messages API), at 100k context under an exclusive GPU lease for the whole session (sw-ydt3.9). Measured
 # 2026-12-16 on the RTX 3060: prompt ~170 tokens/s warm, generation ~21 tokens/s, prefix cache reused between turns.
 # Params: profile (llm.toml; empty = default_text), ctx, compact_window (Claude Code's auto-compact window, inside
@@ -88,6 +88,7 @@ varies = "env:ANTHROPIC_BASE_URL"
 launch = "env"
 default = "claude"
 metric = "cache_reads"
+models = ["haiku"]  # a tenth of the Haiku-tier runs; large beads on Opus are never enrolled (sw-ydt3.10)
 cohorts = [
   { id = "claude", weight = 90 },
   { id = "local", weight = 10, profile = "text", ctx = 100000, compact_window = 90000, max_output_tokens = 8192, lease_wait_s = 900 },

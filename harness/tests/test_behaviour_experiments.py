@@ -189,6 +189,7 @@ LOCAL = """
 [experiment.autopilot-local]
 launch = "env"
 default = "claude"
+models = ["haiku"]
 cohorts = [{ id = "claude", weight = 0 }, { id = "local", weight = 1, ctx = 100000, compact_window = 90000, lease_wait_s = 0 }]
 """
 
@@ -218,7 +219,7 @@ def test_local_cohort_leases_the_gpu_and_points_claude_code_at_it(cfg, monkeypat
     cfg.write_text(DESIGN + LOCAL, encoding="utf-8")
     fake = _Broker()
     monkeypatch.setattr(gpu, "broker", lambda: fake)
-    ex.assign("sL", "claude-code", launcher="autopilot")
+    ex.assign("sL", "claude-code", launcher="autopilot", model="haiku")
     le, env = ap.local_model_lease("sL", lambda: False)
     assert le.id == "L1" and fake.calls == [{"exclusive": True, "ctx": 100000, "idle_stop": True, "restore": True}]
     assert env["ANTHROPIC_BASE_URL"] == "http://127.0.0.1:8081" and env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] == "90000"
@@ -229,12 +230,35 @@ def test_local_cohort_leases_the_gpu_and_points_claude_code_at_it(cfg, monkeypat
     assert ap.local_model_lease(None, lambda: False) == (None, {}) and len(fake.calls) == 1
 
 
+def test_local_cohort_enrols_haiku_tier_sessions_only(cfg, monkeypatch):
+    """The local model stands in for Haiku, never for Opus (sw-ydt3.10): other models are not rolled at all."""
+    from hx import gpu
+    cfg.write_text(DESIGN + LOCAL, encoding="utf-8")
+    fake = _Broker()
+    monkeypatch.setattr(gpu, "broker", lambda: fake)
+    assert ex.assign("sO", "claude-code", launcher="autopilot", model="opus")["autopilot-local"] == "claude"
+    assert ex.assign("sU", "claude-code", launcher="autopilot")["autopilot-local"] == "claude"  # model unknown
+    assert ex.assign("sH", "claude-code", launcher="autopilot", model="haiku")["autopilot-local"] == "local"
+    assert ap.local_model_lease("sO", lambda: False) == (None, {}) and fake.calls == []
+    rows = [json.loads(x) for x in (ex.raw_dir() / "assignments.jsonl").read_text().splitlines()]
+    local = {r["session_id"]: (r["reason"], r.get("model")) for r in rows if r["experiment"] == "autopilot-local"}
+    assert local["sO"] == (ex.NOT_ENROLLED, "opus") and local["sH"] == (ex.ROLLED, "haiku")
+
+
+def test_run_claude_rolls_cohorts_for_the_launch_model(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(ap, "launch_cohorts", lambda model=None: seen.append(model) or (None, {}))
+    monkeypatch.setattr(ap, "_run_session", lambda *a: {"end": "exit"})
+    ap.run_claude({"claude": {"model": "opus"}}, "p", tmp_path, tmp_path / "log.jsonl", lambda: False)
+    assert seen == ["opus"]
+
+
 def test_local_cohort_falls_back_to_claude_when_the_gpu_stays_taken(cfg, tmp_path, monkeypatch):
     from hx import gpu
     from hx.commands.experiment import effects
     cfg.write_text(DESIGN + LOCAL, encoding="utf-8")
     monkeypatch.setattr(gpu, "broker", lambda: _Broker(refuse="hx art walk holds it"))
-    ex.assign("sF", "claude-code", launcher="autopilot")
+    ex.assign("sF", "claude-code", launcher="autopilot", model="haiku")
     assert ap.local_model_lease("sF", lambda: False) == (None, {})
     fx = json.loads((ex.raw_dir() / "effects.jsonl").read_text().splitlines()[0])
     assert fx["effect"] == "fallback" and "art walk" in fx["detail"]
@@ -245,7 +269,7 @@ def test_local_cohort_falls_back_to_claude_when_the_gpu_stays_taken(cfg, tmp_pat
 
 def test_run_claude_releases_the_lease_and_merges_the_local_env(cfg, tmp_path, monkeypatch):
     released = []
-    monkeypatch.setattr(ap, "launch_cohorts", lambda: ("sid1", {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "120000", "A": "1"}))
+    monkeypatch.setattr(ap, "launch_cohorts", lambda model=None: ("sid1", {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "120000", "A": "1"}))
     monkeypatch.setattr(ap, "local_model_lease", lambda sid, stop: ("LEASE", {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "90000"}))
     seen = {}
 

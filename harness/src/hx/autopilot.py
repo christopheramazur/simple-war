@@ -344,16 +344,17 @@ def claude_cmd(cl: dict, session_id: str | None = None) -> list[str]:
             "--max-turns", str(cl["max_turns"]), *sid, "--output-format", "stream-json", "--verbose"]
 
 
-def launch_cohorts() -> tuple[str | None, dict[str, str]]:
+def launch_cohorts(model: str | None = None) -> tuple[str | None, dict[str, str]]:
     """(session id, env) for the next headless session (sw-ydt3.4). The id is picked here, so its cohorts are
     rolled before the launch, including launch = "env" experiments (start-up settings such as the auto-compact
     window, which no hook can change later); the SessionStart hook then finds them assigned. A project
     settings.json `env` with the same variable would win over these, so `hx settings apply` must leave them
-    unset while such an experiment runs. Any failure launches as before: no id, no extra env."""
+    unset while such an experiment runs. `model` is the launch model, for experiments limited to some models
+    (autopilot-local enrols Haiku-tier sessions only). Any failure launches as before: no id, no extra env."""
     from hx import experiment as ex
     sid = str(uuid.uuid4())
     try:
-        ex.assign(sid, "claude-code", launcher="autopilot")
+        ex.assign(sid, "claude-code", launcher="autopilot", model=model)
         return sid, ex.launch_env(sid)
     except Exception as e:  # never let an experiment stop a run
         log(f"experiment cohorts not rolled before launch ({e}); launching without them")
@@ -365,6 +366,9 @@ LOCAL_EXP = "autopilot-local"
 
 def local_model_lease(sid: str | None, stop_flag) -> tuple[object | None, dict[str, str]]:
     """(GPU lease, env) when this session's autopilot-local cohort is `local` (sw-ydt3.9), else (None, {}).
+
+    Only Haiku-tier sessions are enrolled (the experiment's `models`, sw-ydt3.10): the local model stands in for
+    Haiku, never for the planning model of large beads.
 
     The session runs Claude Code against the local llama-server (Anthropic Messages API at /v1/messages). The lease
     is exclusive for the whole session: the server has one slot, so any other request would evict the session's
@@ -403,7 +407,7 @@ def run_claude(c: dict, prompt: str, wt: Path, logf: Path, stop_flag) -> dict:
     """One headless session. Returns {"end": "exit"|stopped|limit|timeout, "rc", "result", "summary", "turns",
     "cost_usd", "session_id", "local"}. Rolls the session's cohorts before launch; a local-model cohort holds its
     GPU lease for the whole session."""
-    sid, exp_env = launch_cohorts()
+    sid, exp_env = launch_cohorts((c.get("claude") or {}).get("model"))
     lease, local_env = local_model_lease(sid, stop_flag)
     try:
         out = _run_session(c, prompt, wt, logf, stop_flag, sid, {**exp_env, **local_env})

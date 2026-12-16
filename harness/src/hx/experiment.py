@@ -49,6 +49,7 @@ class Experiment:
     metric: str = ""
     legacy: dict | None = None
     launch: str = ""  # "env": only sessions hx launches (assign(..., launcher=...)) are enrolled
+    models: list[str] | None = None  # only sessions launched on one of these models (assign(..., model=...)) are enrolled
     sources: dict = field(default_factory=dict)  # setting -> where it came from (file / overrides)
 
     @property
@@ -96,7 +97,8 @@ def load(config: Path | None = None, overrides: Path | None = None) -> tuple[dic
             id=eid, cohorts=cohorts, default=o.get("default", d.get("default", cohorts[0].id if cohorts else "")),
             status=o.get("status", d.get("status", "running")), force=o.get("force", d.get("force")),
             clients=d.get("clients"), description=d.get("description", ""), varies=d.get("varies", ""),
-            metric=d.get("metric", ""), legacy=d.get("legacy"), launch=d.get("launch", ""), sources=sources)
+            metric=d.get("metric", ""), legacy=d.get("legacy"), launch=d.get("launch", ""), models=d.get("models"),
+            sources=sources)
         _validate(e)
         exps[eid] = e
     return glob, exps
@@ -145,7 +147,7 @@ def pick(e: Experiment, roll: float | None = None) -> tuple[str, float]:
 
 
 def decide(e: Experiment, glob: dict, client: str | None, env: dict[str, str],
-           launcher: str | None = None) -> tuple[str, str, float | None]:
+           launcher: str | None = None, model: str | None = None) -> tuple[str, str, float | None]:
     """(cohort, reason, roll) for one session, before any roll is spent."""
     forced_env = env.get(e.id, env.get("*"))
     if forced_env:
@@ -159,6 +161,8 @@ def decide(e: Experiment, glob: dict, client: str | None, env: dict[str, str],
     if e.clients and client and client not in e.clients:
         return e.default, NOT_ENROLLED, None
     if e.launch == "env" and not launcher:
+        return e.default, NOT_ENROLLED, None
+    if e.models and model not in e.models:  # a session on another model (or of unknown model) is never rolled
         return e.default, NOT_ENROLLED, None
     cohort, roll = pick(e)
     return cohort, ROLLED, roll
@@ -227,7 +231,7 @@ def now_iso() -> str:
 
 def assign(session_id: str, client: str | None = None, env: dict[str, str] | None = None,
            glob: dict | None = None, exps: dict[str, Experiment] | None = None,
-           launcher: str | None = None) -> dict[str, str]:
+           launcher: str | None = None, model: str | None = None) -> dict[str, str]:
     """Cohorts for a session, rolling only experiments it has no cohort for yet. Idempotent.
 
     The state file also keeps each picked cohort's extra fields under `params` (sw-ydt3.2), so a hook reads
@@ -246,7 +250,7 @@ def assign(session_id: str, client: str | None = None, env: dict[str, str] | Non
         for e in exps.values():
             if e.id in cohorts:
                 continue
-            cohort, reason, roll = decide(e, glob, client, env, launcher)
+            cohort, reason, roll = decide(e, glob, client, env, launcher, model)
             cohorts[e.id] = cohort
             c = e.cohort(cohort)
             if c and c.extra:
@@ -254,7 +258,8 @@ def assign(session_id: str, client: str | None = None, env: dict[str, str] | Non
             new.append({"ts": now_iso(), "session_id": session_id, "client": client, "experiment": e.id,
                         "cohort": cohort, "reason": reason, "roll": roll, "total_weight": e.total,
                         "weights": {c.id: c.weight for c in e.cohorts}, "design": e.sha(), "kind": kind,
-                        **({"rates": rates} if rates else {}), **({"launcher": launcher} if launcher else {})})
+                        **({"rates": rates} if rates else {}), **({"launcher": launcher} if launcher else {}),
+                        **({"model": model} if model else {})})
         if new or not state:
             state = {"session_id": session_id, "client": state.get("client") or client,
                      "kind": state.get("kind") or kind, "created": state.get("created") or now_iso(),

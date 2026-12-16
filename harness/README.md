@@ -82,10 +82,10 @@ Hooks and launch settings are experiments like the context units. Each running e
   - `hx_context_tokens` prints the thread's current prompt size.
   - `hx_effect` logs an applied effect to `raw/experiment/effects.jsonl`, which is ingested as event `exp_effect`.
 - **No rolls mid-session:** a hook never rolls a cohort. A session without one is left alone.
-- **Launch settings:** `launch = "env"` marks an experiment whose cohorts set environment variables Claude Code reads at start-up (`autopilot-compact`, `autopilot-cache-ttl`).
+- **Launch settings:** `launch = "env"` marks an experiment whose cohorts set environment variables Claude Code reads at start-up (`autopilot-compact`, `autopilot-cache-ttl`). `models = [...]` enrols only sessions launched on those models (autopilot passes its tier's model); others get the default cohort as `not-enrolled`.
   - Only sessions hx launches take part. Autopilot picks the session id itself (`claude -p --session-id`), rolls the cohorts with `launcher="autopilot"` and passes the cohort's `env`. Every other session is logged `not-enrolled`.
   - Leave those variables out of `.claude/settings.json` `env` while such an experiment runs: the settings file would override them.
-- **Local model (`autopilot-local`, sw-ydt3.9):** 10% of autopilot sessions run Claude Code against the local llama-server (its Anthropic Messages API at `/v1/messages`).
+- **Local model (`autopilot-local`, sw-ydt3.9):** 10% of the Haiku-tier autopilot sessions (never the Opus sessions of large beads: `models = ["haiku"]`, sw-ydt3.10) run Claude Code against the local llama-server (its Anthropic Messages API at `/v1/messages`).
   - The run holds an exclusive GPU lease on `text` for the whole session, because the server has one slot and any other request would evict the session's cached prefix. The broker restarts the server when it runs with a smaller context than the lease asks for (`ctx`, recorded per start in `data/gpu/servers`).
   - Claude Code compacts at 90k and caps output at 8,192 tokens, so a session stays inside the server's 100k context.
   - If the GPU stays taken for `lease_wait_s`, the session runs on Claude. That is logged as a `fallback` effect and not counted in `acted`.

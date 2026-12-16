@@ -104,7 +104,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(quota, "log_path", lambda provider="claude-pro": tmp_path / "quota.jsonl")
     # run_claude rolls experiment cohorts before launch (sw-ydt3.4): keep them out of the real data dir
     monkeypatch.setenv("HX_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setattr(ap, "launch_cohorts", lambda: (None, {}))  # also means no local-model lease
+    monkeypatch.setattr(ap, "launch_cohorts", lambda model=None: (None, {}))  # also means no local-model lease
     return tmp_path
 
 
