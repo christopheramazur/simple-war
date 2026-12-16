@@ -392,3 +392,31 @@ def test_no_scale_knob_still_refuses_as_before(fake_gpu):
     be.extra = 12288 - 600 - 9200
     with pytest.raises(Refused, match="not enough free VRAM"):
         b.acquire("text", "test")
+
+
+def test_a_lease_needing_more_context_restarts_a_smaller_server(fake_gpu):
+    """sw-ydt3.9: text up at its configured 64k; a 100k lease restarts it (alone), joins when it is big enough."""
+    b, be = fake_gpu
+    harness_server(b)                                      # no ctx in the record: the configured 65536 is assumed
+    assert b.profiles["text"].ctx == 65536
+    le = b.acquire("text", "autopilot local", exclusive=True, ctx=100000)
+    assert be.log == ["stop", "start"] and le.action == "started"
+    assert b.record(b.profiles["text"])["ctx"] == 100000
+    b.release(le)
+    be.log.clear()
+    again = b.acquire("text", "hx delegate", ctx=100000)   # big enough now: joined, nothing restarted
+    assert again.action == "running" and be.log == []
+    small = b.acquire("text", "hx tag", ctx=32768)
+    assert small.action == "running" and be.log == []
+    b.release(again), b.release(small)
+
+
+def test_context_restart_refuses_while_someone_uses_the_server(fake_gpu):
+    b, be = fake_gpu
+    harness_server(b)
+    other = _broker(be, pid=2000)
+    held = other.acquire("text", "hx worker")
+    with pytest.raises(gpu.Refused, match="smaller one"):
+        b.acquire("text", "autopilot local", ctx=100000)
+    assert be.log == []
+    other.release(held)

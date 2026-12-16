@@ -277,11 +277,13 @@ def session_metrics(con, ids: list[str]) -> dict[str, dict]:
 
 
 def effects(con, experiment: str, ids: list[str]) -> dict[str, int]:
-    """Effects a hook of `experiment` applied, per session (event exp_effect, detail '<experiment>:<cohort>:<effect>')."""
+    """Effects a hook of `experiment` applied, per session (event exp_effect, detail '<experiment>:<cohort>:<effect>').
+    A `fallback` (the effect could not be applied, e.g. no GPU for a local-model session) does not count."""
     if not ids:
         return {}
     return dict(con.execute(f"""SELECT session_id, count(*) FROM event WHERE kind = 'exp_effect'
-                               AND starts_with(detail, ?) AND session_id IN ({",".join("?" for _ in ids)})
+                               AND starts_with(detail, ?) AND split_part(detail, ':', 3) NOT LIKE 'fallback%'
+                               AND session_id IN ({",".join("?" for _ in ids)})
                                GROUP BY 1""", [experiment + ":", *ids]).fetchall())
 
 
