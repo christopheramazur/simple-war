@@ -1,0 +1,22 @@
+{
+"templates": [
+	{"id": "arena_handler", "kind": "controller_profile", "values": {
+		"name": "Arena handler",
+		"difficulty": "Standard",
+		"text": "Lets its creatures fight freely, fills a fainted slot with its healthiest creature and recalls one that is badly hurt.",
+		"battle": {"process": "arena_handler", "params": {"switch_below_pct": 35, "switch_into_pct": 60, "heal_below_pct": 60,
+			"buff_within_m": 18, "field_within_m": 45, "low_hp_pct": 40, "repeat_max": 2}}}},
+	{"id": "arena_handler_careful", "kind": "controller_profile", "values": {
+		"name": "Careful handler",
+		"difficulty": "Standard",
+		"text": "Recalls a creature early and heals sooner; brings a varied lineup.",
+		"battle": {"process": "arena_handler", "params": {"switch_below_pct": 50, "switch_into_pct": 70, "heal_below_pct": 75,
+			"buff_within_m": 24, "field_within_m": 45, "low_hp_pct": 50, "repeat_max": 1}}}},
+	{"id": "arena_handler_brawler", "kind": "controller_profile", "values": {
+		"name": "Brawler handler",
+		"difficulty": "Standard",
+		"text": "Leaves its creatures in the fight until they are nearly down and saves its heals for the last moment.",
+		"battle": {"process": "arena_handler", "params": {"switch_below_pct": 15, "switch_into_pct": 50, "heal_below_pct": 40,
+			"buff_within_m": 14, "field_within_m": 35, "low_hp_pct": 30, "repeat_max": 3}}}}
+]
+}

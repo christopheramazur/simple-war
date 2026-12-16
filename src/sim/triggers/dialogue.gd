@@ -1,7 +1,8 @@
 class_name Dialogue
 extends RefCounted
-## The dialogue data model (GDD 03 §3.5, 04 §4.9, R3Q18). Dialogic is
-## presentation only: a dialogue is data, and what it changes (dispositions,
+## The dialogue data model (GDD 03 §3.5, 04 §4.9, R3Q18). The presentation
+## is the plain-Controls DialoguePanel, not Dialogic (decision log, sw-62i):
+## a dialogue is data, and what it changes (dispositions,
 ## relationships) lives in the sim as state variables, saved, hashed and
 ## replayed with the rest. By convention a disposition is the variable
 ## "disp.<speaker>" (or "rel.<a>.<b>"), moved with add_var / set_var.

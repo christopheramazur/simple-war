@@ -1,7 +1,7 @@
 import pytest
 
 from hx import localmodel, providers
-from hx.commands.bonsai import _size
+from hx.commands.llm import _size
 from hx.localmodel import ProbeResult as R
 
 CFG = """
@@ -90,3 +90,49 @@ def test_required_free_uses_measured_footprint(cfg, tmp_path, monkeypatch):
     assert localmodel.can_start("bonsai") is None
     monkeypatch.setattr(localmodel, "vram_used_mib", lambda: 3000)
     assert "need 9912" in localmodel.can_start("bonsai")
+
+
+def test_bonsai_verb_takes_another_local_provider(cfg, monkeypatch, tmp_path):
+    """hx bonsai --provider ID (now hx llm) drives any local provider (sw-ajgw: Qwen4 beside Bonsai), through the broker."""
+    import argparse
+
+    from hx import gpu
+    from hx.commands import bonsai
+
+    class NoGPU(gpu.Backend):
+        def healthy(self, p):
+            return False
+
+        def vram(self):
+            return 0, 12288
+
+    monkeypatch.setenv("HX_DATA_DIR", str(tmp_path / "data"))
+    p = argparse.ArgumentParser()
+    bonsai.add_args(p)
+    started = []
+    monkeypatch.setattr(localmodel, "start", lambda pid, ctx=None, overrides=None: (started.append(pid), (True, "ok"))[1])
+    b = gpu.Broker(backend=NoGPU(), log=lambda m: None)
+    r = bonsai.run(p.parse_args(["start", "--provider", "other"]), b)
+    assert started == ["other"] and r.data["url"] == "http://127.0.0.1:8080/v1"
+    bonsai.run(p.parse_args(["start"]), b)
+    assert started[-1] == "bonsai", "without --provider: the text profile = local_model (unset here, so Bonsai)"
+
+
+def test_local_model_setting_picks_the_default(cfg):
+    """sw-0rao: one top-level setting says which local model everything uses."""
+    assert providers.local_model() == "bonsai", "unset: Bonsai, as before"
+    cfg.write_text('local_model = "other"\n' + CFG)
+    assert localmodel.default() == "other"
+    assert localmodel.state_dir().name == "other"
+
+
+def test_routing_skips_disabled_providers():
+    from hx.bench import routing
+    from hx.providers import Provider
+    roster = {"old": Provider(id="old", name="o", kind="local", enabled=False),
+              "new": Provider(id="new", name="n", kind="local")}
+    targets = {"o": {"provider": "old", "model": "o"}, "n": {"provider": "new", "model": "n"}}
+    rows = [{"suite_version": routing.SUITE_VERSION, "target": t, "task_class": "c", "size": "s", "level": "L1",
+             "passed": True, "latency_s": lat} for t, lat in (("o", 1.0), ("n", 9.0))]
+    (route,) = routing.build(rows, targets, roster)
+    assert route["target"] == "n" and [c["target"] for c in route["candidates"]] == ["n"]

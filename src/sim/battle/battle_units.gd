@@ -1,7 +1,8 @@
 class_name BattleUnits
 extends SoaTable
 ## One row per simulated model (Unit). GDD 02 §2.1, 03 §3.2.
-## Owner: the battle systems; only systems write these columns.
+## Files that write its columns (linted by tests/sim/test_column_writers.gd):
+## Writers: arena_shield.gd, arena_strike.gd, arena_terrain.gd, battle_deploy.gd, combat_system.gd, damage_pipeline.gd, firing_positions.gd, health.gd, health_system.gd, movement_system.gd, projectile_system.gd, melee_contact.gd, separation.gd, sidestep.gd, target_policy.gd
 
 var squad := PackedInt64Array()        ## owning squad ID
 var tmpl := PackedInt64Array()         ## BattleRules unit template index
@@ -24,6 +25,10 @@ var reload := PackedInt64Array()       ## ticks of reload left
 var acc_hit := PackedInt64Array()      ## accuracy accumulator, fixed (R2Q6)
 var acc_evade := PackedInt64Array()    ## evasion accumulator, percent points
 var acc_block := PackedInt64Array()    ## block accumulator, percent points
+## Prowess fire policy accumulators (TargetPolicy, sw-pd2l.5), fixed: the
+## carried fraction of the focus width K, and coordination percent points.
+var acc_focus := PackedInt64Array()
+var acc_coord := PackedInt64Array()
 var hits := PackedInt64Array()         ## hits landed, for "every Nth" crits
 var fired_tick := PackedInt64Array()   ## last tick it fired, -1 never
 ## Firing position under attack orders (FiringPositions, sw-txnj.5): fpos is
@@ -32,12 +37,15 @@ var fired_tick := PackedInt64Array()   ## last tick it fired, -1 never
 var fpos := PackedByteArray()
 var fx := PackedInt64Array()
 var fy := PackedInt64Array()
+## 1 while a unit of another squad stands within 1.5 x their separation
+## distance (Separation, sw-txnj.12; set by each tick's separation pass).
+var crowded := PackedByteArray()
 
 
 func _init() -> void:
 	super(&"unit")
 	for c: StringName in [&"squad", &"tmpl", &"weapon", &"defense", &"slot", &"x", &"y", &"facing", &"speed", &"moving",
 			&"hp", &"hp_max", &"temp_hp", &"cooldown", &"ammo", &"reload", &"acc_hit", &"acc_evade",
-			&"acc_block", &"hits", &"fpos", &"fx", &"fy"]:
+			&"acc_block", &"acc_focus", &"acc_coord", &"hits", &"fpos", &"fx", &"fy", &"crowded"]:
 		declare(c, 0)
 	declare(&"fired_tick", -1)

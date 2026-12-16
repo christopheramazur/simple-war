@@ -17,11 +17,13 @@ static func empty(rules: BattleRules, seed_value: int, context_id: int = 1) -> B
 
 ## Spawns squad template `squad` (its ID) for `player` with its anchor at
 ## (x, y) fixed. Returns the squad ID, or -1 for an unknown template.
-static func place(state: BattleState, player: int, squad: String, x: int, y: int, facing: int = 0) -> int:
+## `loadout` names the abilities it brings (Abilities.spawn_for); empty: its
+## template's default list.
+static func place(state: BattleState, player: int, squad: String, x: int, y: int, facing: int = 0, loadout: PackedStringArray = PackedStringArray()) -> int:
 	var st := state.rules.squad_index(squad)
 	if st < 0:
 		return -1
-	var sid := BattleSetup.spawn_squad(state, player, st, x, y, facing)
+	var sid := BattleSetup.spawn_squad(state, player, st, x, y, facing, -1, [], loadout)
 	Centroids.update(state)
 	return sid
 

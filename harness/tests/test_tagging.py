@@ -116,3 +116,99 @@ def test_worker_tag_session_job_puts_a_kind_tag_in_the_ledger(env, monkeypatch):
     assert "feature/completed" in out
     assert ("s1", "tagger") in tagging.tagged_ids()
     assert [r["kind"] for r in tagging.read_rows()] == ["feature"]
+
+
+def _claude_session(path, blocks_by_turn, human=("fix the thing",)):
+    """A claude-code transcript: one human prompt per entry in `human`, then one assistant record per entry in
+    blocks_by_turn (a list of content blocks)."""
+    lines = [{"type": "user", "origin": {"kind": "human"}, "message": {"content": h}} for h in human]
+    lines += [{"type": "assistant", "message": {"content": blocks}} for blocks in blocks_by_turn]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
+    return path
+
+
+def test_activity_counts_turns_replies_files_and_commands(tmp_path):
+    f = _claude_session(tmp_path / "raw" / "claude-code" / "p" / "s.jsonl", [
+        [{"type": "tool_use", "name": "Edit", "input": {"file_path": "C:\\Users\\chris\\Documents\\simple-war\\harness\\src\\hx\\x.py"}},
+         {"type": "tool_use", "name": "Bash", "input": {"command": "cd /x && git add -A && git commit -m hi"}}],
+        [{"type": "tool_use", "name": "Write", "input": {"file_path": "/repo/src/game/unit.gd"}},
+         {"type": "tool_use", "name": "Read", "input": {"file_path": "/repo/src/game/other.gd"}},
+         {"type": "text", "text": "Done."}],
+    ])
+    act = tagging.activity(f)
+    assert act == {"human_turns": 1, "assistant_replies": 1,
+                   "files": ["harness/src/hx/x.py", "src/game/unit.gd"],
+                   "commands": {"git add": 1, "git commit": 1}}
+
+
+def test_chat_with_one_turn_and_no_reply_is_abandoned():
+    one_turn = {"human_turns": 1, "assistant_replies": 0, "files": [], "commands": {}}
+    tag = {"kind": "chat", "outcome": "completed"}
+    assert tagging.apply_rules(tag, one_turn) == {"kind": "chat", "outcome": "abandoned", "rule": "chat-abandoned"}
+    replied = {**one_turn, "assistant_replies": 1}
+    assert tagging.apply_rules(tag, replied) == tag
+    assert tagging.apply_rules({"kind": "feature", "outcome": "completed"}, one_turn) == {"kind": "feature", "outcome": "completed"}
+
+
+def test_digest_states_the_activity_facts_and_prompt_carries_the_rules():
+    act = {"human_turns": 2, "assistant_replies": 3, "files": ["harness/x.py"], "commands": {"git commit": 2}}
+    m = {"minutes": 1, "calls": 2, "tools": {}, "tool_errors": 0, "interrupts": 0, "tasks": []}
+    d = tagging.digest(["a", "b"], m, "", act)
+    assert "2 human turn(s), 3 assistant text repl(ies), 1 file(s) edited." in d
+    assert "Files edited: harness/x.py." in d and "Shell commands: git commit x2." in d
+    assert "Activity:" not in tagging.digest(["a"], m)  # no act, no lines
+    p = tagging.prompt(TAX, d)
+    for rule in ("- harness: only if every file edited", "- ops:", "- research: reading and investigating",
+                 "- chat:", "- abandoned (outcome)"):
+        assert rule in p
+
+
+def test_tag_session_applies_the_chat_rule_to_the_tagger_only(env, monkeypatch, tmp_path):
+    _claude_session(tmp_path / "raw" / "claude-code" / "proj" / "s1.jsonl", [], human=("hello?",))  # no reply
+    monkeypatch.setattr(tagging, "metrics", lambda con, sid: {
+        "calls": 1, "minutes": 0, "tools": {}, "tool_calls": 0, "tool_errors": 0, "denied": 0, "interrupts": 0,
+        "api_errors": 0, "compactions": 0, "prompts": 1, "tasks": []})
+    chat = '{"kind": "chat", "area": "q", "complexity": 1, "outcome": "completed", "confidence": 0.9}'
+    rows = tagging.tag_session("s1", con=object(), tax={**TAX, "audit_share": 1.0},
+                               delegate_run=lambda *a: Outcome(target="b", model="m", text=chat),
+                               audit_call=lambda *a: Reply(text=chat))
+    tagger, audit = rows
+    assert tagger["outcome"] == "abandoned" and tagger["rule"] == "chat-abandoned"
+    assert audit["outcome"] == "completed" and "rule" not in audit
+
+
+def test_headless_prompts_count_and_sidechain_prompts_do_not(tmp_path):
+    """sw-jljn: a claude -p / autopilot prompt has no origin and is a human prompt; a sub-agent prompt is not."""
+    f = tmp_path / "raw" / "claude-code" / "p" / "h.jsonl"
+    f.parent.mkdir(parents=True)
+    lines = [
+        {"type": "user", "message": {"content": "You are the hx autopilot"}},                     # no origin
+        {"type": "user", "origin": {"kind": "task-notification"}, "message": {"content": "<task>"}},
+        {"type": "user", "isSidechain": True, "message": {"content": "sub-agent brief"}},
+        {"type": "user", "isMeta": True, "message": {"content": "<meta>"}},
+    ]
+    f.write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
+    assert tagging.human_prompts(f) == ["You are the hx autopilot"]
+
+
+def test_harness_probe_is_detected_and_never_tagged(env, tmp_path, monkeypatch):
+    raw = tmp_path / "raw" / "claude-code" / "proj" / "p1.jsonl"
+    raw.write_text(json.dumps({"type": "user", "message": {"content": "Reply with the single word ok."}}) + "\n"
+                   + json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "ok"}]}}))
+    assert tagging.is_probe(raw)
+    assert not tagging.is_probe(tmp_path / "raw" / "claude-code" / "proj" / "s1.jsonl")  # a real session
+    calls = []
+    rows = tagging.tag_session("p1", con=object(), tax={**TAX, "audit_share": 1.0},
+                               delegate_run=lambda *a: calls.append(a), audit_call=lambda *a: calls.append(a))
+    assert rows == [] and calls == []
+
+
+def test_accuracy_leaves_out_excluded_sessions():
+    def row(sid, role, kind):
+        return {"session_id": sid, "role": role, "valid": True, "kind": kind, "outcome": "completed", "complexity": 2}
+    rows = [row("a", "tagger", "feature"), row("a", "audit", "feature"),
+            row("b", "tagger", "ops"), row("b", "audit", "feature")]
+    assert tagging.accuracy(rows)["kind_agree"] == 0.5
+    excluded = tagging.accuracy(rows, exclude={"b"})
+    assert excluded["pairs"] == 1 and excluded["kind_agree"] == 1.0

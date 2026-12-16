@@ -18,13 +18,13 @@ static func build() -> Control:
 	holder.add_child(w)
 	w.ready.connect(func() -> void:
 		var me: Dictionary = {}
-		for c: Dictionary in w.session.observe(1)["commanders"]:
+		for c: Dictionary in w.driver.session.observe(1)["commanders"]:
 			if c["player"] == 1:
 				me = c
 		var at: int = me["plot"]
-		Detachments.drop(w.session.state, int(me["id"]), at)
+		Detachments.drop(w.driver.session.state, int(me["id"]), at)
 		w._on_hex_clicked(at, MOUSE_BUTTON_LEFT)
 		w._on_hex_clicked(at, MOUSE_BUTTON_LEFT)
-		w._on_hex_clicked(Hex.plot(9, 4, w.session.rules.width), MOUSE_BUTTON_RIGHT)
-		w._on_hex_clicked(Hex.plot(9, 7, w.session.rules.width), MOUSE_BUTTON_RIGHT, true))
+		w._on_hex_clicked(Hex.plot(9, 4, w.driver.session.rules.width), MOUSE_BUTTON_RIGHT)
+		w._on_hex_clicked(Hex.plot(9, 7, w.driver.session.rules.width), MOUSE_BUTTON_RIGHT, true))
 	return root

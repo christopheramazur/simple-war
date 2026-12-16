@@ -17,7 +17,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from hx.importers.claude_code import Parsed
+from hx.importers.claude_code import Parsed, task_events
 from hx.paths import data_dir
 
 CLIENT = "opencode"
@@ -136,9 +136,12 @@ def _assistant(out: Parsed, sid: str, mid: str, ts, d: dict) -> None:
         inp = st.get("input") or {}
         meta = st.get("metadata") or {}
         tts = _ts((b.get("time") or {}).get("created")) or ts
+        cmd = inp.get("command") if isinstance(inp.get("command"), str) else None
         out.tool_uses.append({"tool_use_id": b.get("id"), "call_id": mid, "session_id": sid, "agent_id": None,
                               "ts": tts, "tool": b.get("name"), "input_chars": len(json.dumps(inp)),
-                              "command": inp.get("command") if isinstance(inp.get("command"), str) else None})
+                              "command": cmd})
+        if cmd:
+            out.tasks += task_events(cmd, sid, tts)
         if st.get("status") in ("completed", "error", "denied"):
             is_err = st.get("status") == "error" or (meta.get("exit") not in (None, 0))
             out.tool_results.append({

@@ -1,0 +1,322 @@
+keys,en
+glossary.value.bad_hit,({hp} HP)
+glossary.value.any_hit,(Any Hit)
+glossary.value.modified,{value} (base {base})
+glossary.value.pool,{band} · {value} / {capacity}
+glossary.value.units,{alive} of {start} units
+glossary.value.fire_nearest,nearest target
+glossary.value.fire_focus,"focus {k} of {n}, coordination {c}%"
+glossary.value.fire_idle,"focus {q}%, coordination {c}%"
+glossary.see,See also: {terms}
+activity.idle,Standing by
+activity.moving,Moving to a point
+activity.closing_in,Closing in on the target
+activity.engaged,Firing at {target}
+activity.ready,"In position, weapons cycling"
+activity.holding,Holding position
+activity.falling_back,Falling back (holds fire)
+activity.withdrawing,Withdrawing (holds fire)
+hold.none,Ready to fire
+hold.unarmed,No weapon
+hold.falling_back,Holds fire while falling back
+hold.reloading,Reloading ({n} ticks left)
+hold.cooldown,Cooling down ({n} ticks left)
+hold.no_moving_fire,Cannot fire while moving
+hold.min_range,Target inside minimum range
+hold.out_of_range,Target beyond range
+hold.no_los,No line of fire
+hold.not_spotted,Target not spotted by our side
+hold.no_target,No target in reach
+hold.moving_to_fire,Moving to its firing position
+hold.landing,Landing: cannot act yet
+fx.flat,{sign}{amount}{unit} {stat}
+fx.increased,{amount}% increased {stat}
+fx.reduced,{amount}% reduced {stat}
+fx.more,{amount}% more {stat}
+fx.less,{amount}% less {stat}
+fx.override,{stat} is {amount}{unit}
+fx.damage,Deals {amount} {damage_type} damage
+fx.heal,Restores {amount} HP
+fx.place_terrain,Places a {size} by {size} {feature}
+fx.place_terrain_line,Lays a {length} cell wall of {feature}
+fx.pool_flow,{sign}{amount} {pool}
+fx.apply_bundle,Applies {bundle}
+fx.dispel,Ends every {tags} effect on it
+fx.order.hold,Halts
+fx.order.fall_back,Falls back
+fx.order.attack,Attacks {who}
+fx.order.who.other,them
+fx.order.who.source,the source
+fx.order.who.allies,the nearest ally
+fx.order.who.enemies,the nearest enemy
+fx.order.who.squads,the nearest squad
+ab.toggle,Toggle.
+ab.reaction,Reaction.
+ab.cost,Costs {amount} {pool}.
+ab.upkeep,Sinks {amount} {pool} per second while on; switches off at {band} {pool}.
+ab.cooldown,Cooldown {seconds} s.
+ab.charges,{n} uses per battle.
+ab.ready,"Readies for {seconds} s (sinks {prowess} Prowess per second), then:"
+ab.lose_on,Lost on {events}.
+ab.lose.move,moving
+ab.lose.attack,attacking
+ab.lose.damaged,taking damage
+ab.lose.casualty,a casualty
+ab.lose.recalled,being recalled
+ab.range,Range {range} m.
+ab.radius,Area: radius {radius} m around the target point.
+ab.or, or 
+fx.when.apply,On application: {text}
+fx.when.expire,When it ends: {text}
+fx.when.every,Every {seconds} s: {text}
+fx.when.attack,On attack: {text}
+fx.when.hit,On hit: {text}
+fx.when.damaged,When damaged: {text}
+fx.when.kill,On kill: {text}
+fx.when.casualty,When the squad takes a casualty: {text}
+fx.when.accumulator,Every {threshold} {event}: {text}
+fx.target.source,{text} to the source
+fx.target.other,{text} to them
+fx.target.allies,{text} to allies{within}
+fx.target.enemies,{text} to enemies{within}
+fx.target.squads,{text} to squads{within}
+fx.within, within {range} m
+fx.per.selector,{text} per {who}{within}
+fx.per.pool,{text} per {each} {pool}
+fx.per.accumulator,{text} per {each} counted
+fx.who.allies,ally
+fx.who.enemies,enemy
+fx.who.squads,squad
+fx.cond.band_at_least,{text} while {pool} is at least {band}
+fx.cond.band_at_most,{text} while {pool} is at most {band}
+fx.cond.moving,{text} while moving
+fx.cond.not_moving,{text} while stationary
+fx.cond.firing,{text} while firing
+fx.cond.not_firing,{text} while not firing
+fx.cond.hp_below,{text} below {pct}% HP
+fx.cond.on_feature,{text} in {features}
+fx.cooldown,{text} (at most once every {seconds} s)
+fx.duration.seconds,Lasts {seconds} s.
+fx.duration.turns,Lasts {turns} turns.
+fx.duration.until_left,Ends when it leaves the field.
+fx.ward_block,"A ward {radius} m round it stops foes' shots, absorbing {hp} weight"
+fx.ward_reflect,"A ward {radius} m round it sends foes' shots back, absorbing {hp} weight"
+fx.pierce,"Shrugs off shots lighter than {weight}: they deal {cut}% less"
+fx.stacks,Stacks up to {n} times.
+fx.event.second,seconds
+fx.event.attack,shots
+fx.event.hit,hits
+fx.event.damaged,HP lost
+fx.event.casualty,casualties
+fx.event.distance,metres
+fx.event_one.second,second
+fx.event_one.attack,shot
+fx.event_one.hit,hit
+fx.event_one.damaged,HP lost
+fx.event_one.casualty,casualty
+fx.event_one.distance,metre
+fx.next_in,Next in {n} {event}
+stat.unit.hp,Max HP
+stat.unit.proficiency_pct,Proficiency
+stat.weapon.modes.*.accuracy,Accuracy
+stat.weapon.modes.*.damage,Damage
+stat.weapon.range,Range
+stat.defense.evasion_pct,Evasion
+stat.defense.flat,Flat Reduction
+stat.defense.resist_pct.kinetic,Kinetic Resistance
+stat.defense.resist_pct.energy,Energy Resistance
+stat.defense.resist_pct.explosive,Explosive Resistance
+stat.defense.resist_pct.magic,Magic Resistance
+stat.movement.walk,Walk Speed
+stat.movement.run,Run Speed
+stat.squad.sight,Sight
+stat.squad.capture_rate,Capture Rate
+stat.squad.concealment_pct,Concealment
+stat.squad.detection_radius,Detection Radius
+ledger.source.drift,Drift toward rest
+ledger.source.morale_base,Morale upkeep
+ledger.source.morale_leech,Morale leeched
+ledger.source.morale_pay,Morale paid to other pools
+ledger.source.hp_lost,Wounds
+ledger.source.running,Running
+ledger.source.fire_moving,Firing on the move
+ledger.source.interrupt,Interrupting an enemy
+ledger.source.readying,Readying an ability
+ledger.source.ambush,Ambush
+ledger.source.intercept,Intercept
+ledger.source.reacted_to,Reacted to
+ledger.source.scout_reveal,Scouting
+ledger.source.effect_capacity,Capacity change
+ledger.prefix.legend,Legend: {name}
+ledger.prefix.ability,Ability: {name}
+ledger.prefix.effect,Effect: {name}
+mark.moving,Moving
+mark.engaged,Firing
+mark.reloading,Reloading
+mark.holding,Holding fire
+mark.cooldown,Cooling down
+mark.health,Health
+mark.reaction,Reaction
+mark.spotted,Spotted
+mark.in_range,In range
+mark.no_los,Blocked
+mark.range,Weapon range
+mark.reloading_enemy,Its weapon is reloading
+mark.health_text,Share of its hit points left
+mark.reaction_text,"It can react once orders are revealed. The glyph is its queued reaction; ! means none is queued yet."
+mark.spotted_text,Seen through an ally's spotting, not by this squad's own sight.
+mark.in_range_text,One of our units has a shot at it: in range with a line of fire.
+mark.range_text,The reach of this squad's longest weapon.
+menu.title,Simple War
+menu.continue,"Continue: {map}, turn {turn}"
+menu.continue.tip,"Your last game{versus}, saved {when}"
+menu.continue.cannot,The last game can not be continued: {error}
+menu.story,Story: Angelfall
+menu.skirmish,Skirmish
+menu.creature_arena,Creature Arena
+menu.opponent,Opponent
+menu.opponent.tip,How this opponent plays:
+menu.profile.fallback,{difficulty} opponent.
+menu.profile.profile_utility,Balanced: takes ground and fights when the odds favour it.
+menu.profile.profile_aggressor,Aggressive: hunts your forces and keeps up the pressure.
+menu.profile.profile_turtle,Defensive: builds up and fights only with a clear edge.
+menu.map,Map
+menu.map.factory_tip,The map the AI factory trains on. The seed scatters its terrain.
+menu.seed,Seed
+menu.advanced,Advanced
+menu.seed.tip,"The same seed, map and opponent give the same match."
+menu.random,Random
+menu.random.tip,Pick a random seed
+menu.skirmish.kind,Kind
+menu.skirmish.kind.tip,"A campaign on a world map, or one battle: two teams on one field, as in the Creature Arena."
+menu.skirmish.campaign,Campaign map
+menu.skirmish.battle,Battle only
+menu.format,Format
+menu.your_team,Your team
+menu.their_team,Their team
+menu.team.recruit,Recruit in the arena
+menu.team.random,Random draw
+menu.team.drawn,Drawn by its handler
+menu.start,Start skirmish
+menu.start.none,Nothing to play: no opponent or no skirmish map loaded.
+menu.load_game,Load game
+menu.replays,Replays
+menu.tools,Tools
+menu.tools.title,Tools
+menu.map_editor,Map editor
+menu.map_editor.line,"Paint battle and world maps, then fight a battle on one against the AI."
+menu.arena,Arena workshop (test)
+menu.arena.tip,"Watch the Creature Arena test scenarios: switching, landing and creature duels."
+menu.workshop,Behaviour workshop
+menu.workshop.line,Step through a test scenario to see why units act as they do.
+menu.options,Options
+menu.quit,Quit
+menu.back,Back
+menu.cancel,Cancel
+menu.back_to_menu,Back to menu
+menu.error.content,Content failed to load: {errors}
+menu.replays.empty,No recorded matches yet. Every skirmish you play is recorded here.
+menu.replay.row,{map}{versus}  ·  {when}
+menu.replay.tip,"{map}{versus}, seed {seed}, started {when}"
+menu.replay.watch,Watch
+menu.replay.cannot,This match can not be replayed: {error}
+menu.versus, vs {name}
+menu.saves.empty,No saved games yet. A skirmish saves itself every turn.
+menu.empty.skirmish,Start a skirmish
+menu.save.row,"{name}{map}, turn {turn}{versus}  ·  {when}"
+menu.save.autosave,Autosave
+menu.save.load,Load
+menu.save.cannot,This save can not be loaded: {error}
+menu.save.rename_hint,new name
+menu.save.rename,Rename
+menu.save.rename_ok,Save name
+menu.save.rename_failed,Could not rename: {error}
+menu.save.delete,Delete…
+menu.save.delete_title,Delete this save?
+menu.save.what,"{map}, turn {turn}"
+menu.save.delete_text,"""{name}"" will be deleted. This can't be undone."
+menu.save.delete_confirm,Delete save
+menu.save.delete_failed,Could not delete: {error}
+menu.editor.opponent_tip,The AI that plays player 2 in a playtest
+menu.editor.play,Play this map
+menu.editor.play_tip,"Fight a battle on the open map as it is painted now, saved or not"
+menu.editor.back,Back to the editor
+menu.editor.no_map,"No map is open. Select a battle map in the list on the left, or pick one in the Maps tab."
+menu.editor.cannot_play,Can't play this map: {error}
+menu.playtest.title,Playtest: {name}{scenario}{unsaved}
+menu.playtest.scenario,  ·  scenario {id}
+menu.playtest.unsaved,  (unsaved changes)
+menu.date.today,"Today, {time}"
+menu.date.yesterday,"Yesterday, {time}"
+menu.date.this_year,"{day} {month}, {time}"
+menu.date.other_year,"{day} {month} {year}, {time}"
+menu.date.months,Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec
+options.title,Options
+options.heading.privacy,Privacy
+options.on,On
+options.row.window_mode,Window mode
+options.row.window_size,Window size
+options.row.vsync,VSync
+options.row.frame_limit,Frame rate limit
+options.row.theme,Theme
+options.row.team_colours,Team colours
+options.row.ui_scale,UI scale
+options.row.turn,A turn plays out over
+options.row.alerts,Battle alerts stay new for
+options.row.forecast,Forecast detail
+options.row.telemetry,Telemetry
+options.fps.unlimited,Unlimited
+options.fps.value,{fps} fps
+options.size.value,{w} × {h}
+options.scale.value,{percent}%
+options.turn.instant,Instant
+options.seconds,{n} seconds
+options.alert.until_dismissed,Until dismissed
+options.said.fullscreen,Fullscreen uses the screen's own resolution. Window size applies in Windowed mode.
+options.telemetry.share,Share anonymous usage data
+options.telemetry.tip,"Off by default. Sends only allowlisted match statistics, never a player id."
+options.close,Close (Esc)
+options.tab.gameplay,Gameplay
+options.tab.controls,Controls
+options.tab.display,Display
+options.tab.interface,Interface
+options.tab.accessibility,Accessibility
+options.tab.language,Language
+options.row.own_themes,Your own themes
+options.row.tooltip_delay,Tooltips show after
+options.row.revert,Display changes revert after
+options.themes.open,Open themes folder
+options.delay.none,No delay
+options.ms,{n} ms
+options.revert.untimed,"Never (wait for an answer)"
+options.keep.question,Keep these display settings?
+options.keep.countdown,Keep these display settings? Reverting in {n} seconds.
+options.keep.keep,Keep settings
+options.keep.revert,Revert
+options.scale.too_small,"{percent}% in a {w} × {h} window leaves less than {min_w} × {min_h} of room, so screens would not fit."
+options.controls.note,"The war room's controls. Changing the keys is not available yet."
+options.help.default,Point at a setting or move to it to see what it does.
+options.help.turn,How long a turn takes to play out after you end it. Instant skips the playback.
+options.help.alerts,How long a battle alert stays marked new.
+options.help.forecast,"How much a forecast marker says: a summary, or the numbers (tick and reactions)."
+options.help.telemetry,"Off by default. Sends only allowlisted match statistics, never a player id."
+options.help.window_mode,"Windowed, borderless fullscreen or exclusive fullscreen. Asks you to keep the change."
+options.help.window_size,The window's size in Windowed mode. Asks you to keep the change.
+options.help.vsync,"Waits for the screen to refresh before drawing, so the picture does not tear."
+options.help.frame_limit,The most frames drawn each second. A lower limit keeps the computer cooler while you plan.
+options.help.ui_scale,Makes every menu and panel larger or smaller. Asks you to keep the change.
+options.help.theme,The colours and text size of every screen. High contrast is the easiest to read.
+options.help.own_themes,"Opens the folder for your own themes: put a .json file like the ones in data/ui/themes there."
+options.help.tooltip_delay,How long the pointer rests on something before its tooltip shows.
+options.help.team_colours,The colours that tell the sides apart. Okabe-Ito is safe for colour-blind players.
+options.help.revert,"How long ""Keep these display settings?"" waits before it puts the display back. Never waits for your answer."
+tooltip.more_rows,+{n} more
+options.mode.windowed,Windowed
+options.mode.borderless,Borderless fullscreen
+options.mode.fullscreen,Exclusive fullscreen
+options.forecast.summary,Summary
+options.forecast.numbers,"Numbers (tick, reactions)"
+options.err.no_such_setting,no such setting
+options.err.could_not_write,could not write {path}
+planner.close,Close
+event.one_volley_kill,{by} dropped a unit of {of} in one volley.

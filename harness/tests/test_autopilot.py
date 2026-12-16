@@ -102,6 +102,9 @@ def test_never_bypass_permissions():
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(ap, "STATE", tmp_path / "state")
     monkeypatch.setattr(quota, "log_path", lambda provider="claude-pro": tmp_path / "quota.jsonl")
+    # run_claude rolls experiment cohorts before launch (sw-ydt3.4): keep them out of the real data dir
+    monkeypatch.setenv("HX_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(ap, "launch_cohorts", lambda model=None: (None, {}))  # also means no local-model lease
     return tmp_path
 
 
@@ -115,7 +118,7 @@ def fake_claude(monkeypatch, tmp_path, lines, sleep=0.0):
             time.sleep({sleep})
         time.sleep({sleep} * 20)
     """), encoding="utf-8")
-    monkeypatch.setattr(ap, "claude_cmd", lambda cl: [sys.executable, str(script)])
+    monkeypatch.setattr(ap, "claude_cmd", lambda cl, sid=None: [sys.executable, str(script)])
 
 
 def test_session_reads_result_and_records_limits(env, monkeypatch):
@@ -142,6 +145,20 @@ def test_unreachable_api_is_api_down(env, monkeypatch):
     assert ap.run_claude(C, "p", env, env / "log.jsonl", lambda: False)["end"] == ap.API_DOWN
 
 
+def test_expired_sign_in_is_signed_out(env, monkeypatch):
+    fake_claude(monkeypatch, env, [{"type": "result", "num_turns": 1, "total_cost_usd": 0, "is_error": True,
+                                    "result": "Failed to authenticate: OAuth session expired and could not be refreshed"}])
+    assert ap.run_claude(C, "p", env, env / "log.jsonl", lambda: False)["end"] == ap.SIGNED_OUT
+
+
+def test_signed_out_does_not_use_up_an_attempt_or_label(bead):
+    bead["st"]["session"].update(end=ap.SIGNED_OUT, result=None, rc=1, cost_usd=0)
+    bead["st"]["commits"] = "0"
+    for _ in range(3):
+        j = ap.run_bead(C, {"id": "sw-x"})
+    assert j["outcome"] == ap.SIGNED_OUT and j["attempts"] == 0 and labels(bead["calls"]) == []
+
+
 def test_a_retry_that_recovers_is_not_api_down(env, monkeypatch):
     retry = {"type": "system", "subtype": "api_retry", "attempt": 2, "max_retries": 10}
     fake_claude(monkeypatch, env, [retry, {"type": "result", "num_turns": 3, "total_cost_usd": 0.2,
@@ -161,7 +178,7 @@ def bead(env, monkeypatch):
     calls, merges = [], []
     st = {"session": {"end": "exit", "rc": 0, "result": "done", "summary": "fixed", "turns": 9, "cost_usd": 1.0},
           "commits": "2", "merge_error": None}
-    monkeypatch.setattr(ap.swarm, "_bd", lambda *a: calls.append(a) or subprocess.CompletedProcess(a, 0, "bead text", ""))
+    monkeypatch.setattr(ap.repo, "_bd", lambda *a: calls.append(a) or subprocess.CompletedProcess(a, 0, "bead text", ""))
     monkeypatch.setattr(ap, "prepare_worktree", lambda b: (env, f"autopilot/{b}", False))
     monkeypatch.setattr(ap, "run_claude", lambda *a, **k: dict(st["session"]))
     monkeypatch.setattr(ap, "save_wip", lambda *a: False)
@@ -172,7 +189,7 @@ def bead(env, monkeypatch):
             raise ValueError(st["merge_error"])
         merges.append(branch)
         return ["godot check", "godot test"], ""
-    monkeypatch.setattr(ap.swarm, "merge_branch", merge)
+    monkeypatch.setattr(ap.repo, "merge_branch", merge)
     return {"calls": calls, "merges": merges, "st": st}
 
 
@@ -233,6 +250,38 @@ def test_done_without_commits_is_not_merged(bead):
     assert ap.run_bead(C, {"id": "sw-x"})["outcome"] == "no_commits" and bead["merges"] == []
 
 
+def test_verified_without_commits_closes_the_bead(bead):
+    bead["st"]["commits"] = "0"
+    bead["st"]["session"].update(result="verified", summary="on main since abc123; godot test green")
+    j = ap.run_bead(C, {"id": "sw-x"})
+    assert j["outcome"] == "verified" and bead["merges"] == [] and labels(bead["calls"]) == []
+    assert [c for c in bead["calls"] if c[0] == "close"]
+
+
+def test_verified_with_commits_goes_through_the_gate(bead):
+    bead["st"]["session"].update(result="verified", summary="ok")
+    j = ap.run_bead(C, {"id": "sw-x"})
+    assert j["outcome"] == "merged" and bead["merges"] == ["autopilot/sw-x"]
+
+
+def test_no_result_line_with_commits_is_gated_as_partial(bead):
+    bead["st"]["session"].update(result=None, summary="stopped the loop; work is committed")
+    j = ap.run_bead(C, {"id": "sw-x"})
+    assert j["outcome"] == "merged_partial" and bead["merges"] == ["autopilot/sw-x"]
+    assert labels(bead["calls"]) == ["--add-label=autopilot-partial"]
+    assert not [c for c in bead["calls"] if c[0] == "close"]
+
+
+def test_no_result_line_without_commits_stays_no_result(bead):
+    bead["st"]["commits"] = "0"
+    bead["st"]["session"].update(result=None, summary="nothing")
+    assert ap.run_bead(C, {"id": "sw-x"})["outcome"] == "no_result" and bead["merges"] == []
+
+
+def test_result_line_reads_verified():
+    assert list(ap.RESULT.finditer("RESULT: verified - on main"))[-1].group(1) == "verified"
+
+
 def test_api_down_does_not_use_up_an_attempt_or_label(bead):
     bead["st"]["session"].update(end=ap.API_DOWN, result=None, rc=1, cost_usd=0)
     bead["st"]["commits"] = "0"
@@ -248,7 +297,7 @@ def test_a_limit_cut_does_not_use_up_an_attempt(bead):
 
 
 def test_claim_failure_skips(bead, monkeypatch):
-    monkeypatch.setattr(ap.swarm, "_bd", lambda *a: subprocess.CompletedProcess(a, 1, "", "already claimed"))
+    monkeypatch.setattr(ap.repo, "_bd", lambda *a: subprocess.CompletedProcess(a, 1, "", "already claimed"))
     assert ap.run_bead(C, {"id": "sw-x"})["outcome"] == "claim_failed"
 
 
@@ -259,19 +308,17 @@ def b(id, labels=None, parent=None, priority=2):
             "description": "", "created_at": "2026-11-01"}
 
 
-def test_pick_skips_exclusions_tried_beads_and_swarm_paths(env, monkeypatch):
+def test_pick_skips_exclusions_and_tried_beads(env, monkeypatch):
     ready = [b("sw-fail", ["autopilot-failed"], priority=0), b("sw-int", parent="sw-p2q", priority=0),
-             b("sw-tried", priority=0), {**b("sw-swarm", priority=0), "description": "edit src/ui/card.gd"}, b("sw-ok")]
-    monkeypatch.setattr(ap.swarm, "_bd_json", lambda *a: ready)
-    monkeypatch.setattr(ap.swarm, "jobs", lambda: [{"status": "running", "bead_text": "worker on src/ui"}])
+             b("sw-tried", priority=0), b("sw-ok")]
+    monkeypatch.setattr(ap.repo, "_bd_json", lambda *a: ready)
     ap.save_job({"bead": "sw-tried", "attempts": 2})
     assert ap.pick(C, set())["id"] == "sw-ok"
 
 
 def test_pick_keeps_to_include_labels(env, monkeypatch):
     ready = [b("sw-other", priority=0), b("sw-u1", ["u1", "u1-orders"], priority=2)]
-    monkeypatch.setattr(ap.swarm, "_bd_json", lambda *a: ready)
-    monkeypatch.setattr(ap.swarm, "jobs", lambda: [])
+    monkeypatch.setattr(ap.repo, "_bd_json", lambda *a: ready)
     focus = {**C, "beads": {**C["beads"], "include_labels": ["u1"]}}
     assert ap.pick(focus, set())["id"] == "sw-u1"
     assert ap.pick(C, set())["id"] == "sw-other"
@@ -301,9 +348,9 @@ def test_stop_file_stops_the_loop(env, monkeypatch):
 
 
 def test_godot_tooling_changes_run_the_godot_check():
-    names = [" ".join(c[-2:]) for c in ap.swarm._checks_for(["harness/godot/native_method_lint.gd"])]
+    names = [" ".join(c[-2:]) for c in ap.repo._checks_for(["harness/godot/native_method_lint.gd"])]
     assert "godot check" in names and "-q -x" in names
-    assert "godot check" not in [" ".join(c[-2:]) for c in ap.swarm._checks_for(["harness/src/hx/report.py"])]
+    assert "godot check" not in [" ".join(c[-2:]) for c in ap.repo._checks_for(["harness/src/hx/report.py"])]
 
 
 # ---------------------------------------------------------------- model tiers
@@ -361,3 +408,56 @@ def test_drain_finishes_the_running_bead_then_stops(env, monkeypatch):
     monkeypatch.setattr(ap, "run_bead", run)
     assert ap.run_loop() == [{"bead": "sw-ok", "outcome": "merged"}]  # one bead, then the loop ends
     assert not (ap.STATE / "DRAIN").exists()
+
+
+def test_conflict_after_the_session_gets_one_free_retry(bead):
+    bead["st"]["merge_error"] = "main does not merge cleanly into the branch. CONFLICT (content): a.gd"
+    j = ap.run_bead(C, {"id": "sw-x"})
+    assert j["outcome"] == ap.MERGE_CONFLICT and j["attempts"] == 0 and labels(bead["calls"]) == []
+    j = ap.run_bead(C, {"id": "sw-x"})  # the free retry is spent: this one counts
+    assert j["attempts"] == 1
+
+
+def _repo(tmp_path):
+    def g(*a):
+        return subprocess.run(["git", *a], cwd=tmp_path, capture_output=True, text=True, check=True)
+    g("init", "-q", "-b", "main")
+    g("config", "user.email", "t@t"), g("config", "user.name", "t")
+    (tmp_path / "a.txt").write_text("one\n")
+    g("add", "."), g("commit", "-qm", "base")
+    g("checkout", "-qb", "work")
+    (tmp_path / "a.txt").write_text("branch\n")
+    g("commit", "-qam", "branch")
+    return g
+
+
+def test_conflicts_names_the_files_main_clashes_on(tmp_path):
+    g = _repo(tmp_path)
+    assert ap.conflicts(tmp_path) == []  # main has nothing new
+    g("checkout", "-q", "main")
+    (tmp_path / "a.txt").write_text("main\n")
+    g("commit", "-qam", "main")
+    g("checkout", "-q", "work")
+    assert ap.conflicts(tmp_path) == ["a.txt"]
+    assert g("status", "--porcelain").stdout == ""  # nothing touched
+
+
+def test_prompt_puts_the_merge_first_and_allows_merging_main(tmp_path):
+    _repo(tmp_path)
+    p = ap.prompt_for("sw-x", "show", "work", tmp_path, {}, C, clash=["a.txt"])
+    assert "# First: main does not merge cleanly" in p and "a.txt" in p and "You may\n  `git merge main`" in p
+    assert "# First:" not in ap.prompt_for("sw-x", "show", "work", tmp_path, {}, C)
+
+
+def test_env_drops_endpoint_and_model_overrides(monkeypatch):
+    # sw-zzcm: a PowerShell profile that routes Claude Code to a local model must not reach autopilot's claude.
+    for k, v in {"ANTHROPIC_BASE_URL": "http://localhost:8080/v1", "ANTHROPIC_AUTH_TOKEN": "x",
+                 "ANTHROPIC_API_KEY": "x", "ANTHROPIC_MODEL": "m.gguf", "ANTHROPIC_DEFAULT_HAIKU_MODEL": "m.gguf",
+                 "ANTHROPIC_DEFAULT_OPUS_MODEL": "m.gguf", "ANTHROPIC_DEFAULT_MODEL": "m.gguf",
+                 "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT": "1", "KEEP_ME": "1"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(ap, "log", lambda *_: None)
+    env = ap._env()
+    assert not [k for k in env if k.upper().startswith("ANTHROPIC_")]
+    assert "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT" not in env
+    assert env["KEEP_ME"] == "1" and env["HX_AUTOPILOT"] == "1"

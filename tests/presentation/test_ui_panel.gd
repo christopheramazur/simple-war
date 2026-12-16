@@ -78,3 +78,16 @@ func test_meter_draws_segments_and_ticks() -> void:
 	assert_eq(row.tooltip_text, "ledger")
 	var bands := row.find_children("*", "Panel", true, false).filter(func(n: Node) -> bool: return n.has_meta(&"band"))
 	assert_eq(bands.size(), 5)
+
+
+func test_a_long_title_never_widens_a_narrow_column() -> void:
+	# sw-nlv4.2: "Commander 0: reserves (room for 1 more)" once made the whole
+	# side panel 24 px wider than its column, cutting every row's right edge.
+	var col := VBoxContainer.new()
+	col.custom_minimum_size = Vector2(160, 0)
+	add_child_autofree(col)
+	var p := UiPanel.build("reserves", {"groups": [{"title": "Commander 0: reserves (room for 1 more squads than before)",
+		"squads": [{"text": "Send in a squad with a very long name indeed", "disabled": false, "commander": 1, "squad": 2}]}]})
+	col.add_child(p)
+	await wait_process_frames(2)
+	assert_lte(p.get_combined_minimum_size().x, 160.0)

@@ -27,7 +27,7 @@ extends RefCounted
 
 const TABLE_PATH := "res://data/ui/hex_layout.json"
 ## Centre-to-side-midpoint distance, in thousandths of the circumradius.
-const APOTHEM: int = 866
+const APOTHEM: int = Hex.APOTHEM
 const SIDES: int = 6
 ## Push and containment passes per site before giving up (dense hexes).
 const SETTLE_PASSES: int = 12

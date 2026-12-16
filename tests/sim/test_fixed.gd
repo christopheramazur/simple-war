@@ -58,6 +58,14 @@ func test_sqrt_and_length() -> void:
 	assert_eq(Fixed.isqrt(0), 0)
 	assert_eq(Fixed.isqrt(15), 3)
 	assert_eq(Fixed.isqrt(16), 4)
+	# sw-7mjd: isqrt is the floor root for every n (sw-1515 had pinned isqrt(2) == 2).
+	assert_eq(Fixed.isqrt(1), 1)
+	assert_eq(Fixed.isqrt(2), 1)
+	assert_eq(Fixed.isqrt(3), 1)
+	assert_eq(Fixed.isqrt(4), 2)
+	assert_eq(Fixed.length(1, 1), 1)
+	assert_eq(Fixed.isqrt(1 << 40), 1 << 20)
+	assert_eq(Fixed.isqrt((1 << 20) * (1 << 20) - 1), (1 << 20) - 1)
 	assert_eq(Fixed.isqrt_round(20), 4)
 	assert_eq(Fixed.isqrt_round(21), 5)
 	assert_eq(Fixed.fsqrt(4 * ONE), 2 * ONE)
@@ -66,28 +74,52 @@ func test_sqrt_and_length() -> void:
 	assert_eq(Fixed.distance(ONE, ONE, 4 * ONE, 5 * ONE), 5 * ONE)
 
 
-## sw-txnj.15: length_within is the squared form of length <= r. Checked on a
-## grid that includes the rounding boundary r*r + r (where isqrt_round steps up).
-func test_length_within_matches_length() -> void:
-	# Reference: round(sqrt(n)) in floats, since Fixed.isqrt is off at n = 2.
-	for r in [0, 1, 2, 3, 7, 8 * ONE, 15 * ONE]:
-		for x in range(-40, 41):
-			for y in range(-40, 41):
-				for dv in [-1, 0, 1]:
-					var xx: int = x * 97 + dv
-					var yy: int = y * 89
-					var n: int = xx * xx + yy * yy
-					var want: bool = int(floor(sqrt(float(n)) + 0.5)) <= r
-					assert_eq(Fixed.length_within(xx, yy, r), want, "x %d y %d r %d" % [xx, yy, r])
-	# Around the rounding boundary n = r*r + r: every lattice point with x*x + y*y = n.
-	for r in [1, 2, 5, 20]:
-		for n in [r * r + r - 1, r * r + r, r * r + r + 1]:
-			for x in range(0, int(floor(sqrt(float(n)))) + 1):
-				var rem: int = n - x * x
-				var y: int = int(floor(sqrt(float(rem))))
-				if y * y == rem:
-					var want2: bool = int(floor(sqrt(float(n)) + 0.5)) <= r
-					assert_eq(Fixed.length_within(x, y, r), want2, "x %d y %d r %d" % [x, y, r])
+## sw-g0pq: Fixed.isqrt (float-guess seed) must equal the plain Newton loop
+## from x = n (the reference), over edge and random inputs.
+func test_isqrt_matches_newton_from_n() -> void:
+	var inputs: Array[int] = [0, 1, 2, 3, 4, 5, 8, 9, 15, 16, 17, 99, 100, 101]
+	for k in range(1, 300):
+		inputs.append(k * k - 1)
+		inputs.append(k * k)
+		inputs.append(k * k + 1)
+	for e in [20, 31, 32, 40, 52, 61]:
+		var p: int = 1 << e
+		inputs.append_array([p - 1, p, p + 1])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261125
+	for i in 3000:
+		inputs.append(rng.randi() % (1 << 31))
+		inputs.append(((rng.randi() << 30) ^ rng.randi()) & ((1 << 62) - 1))
+	var mismatches := 0
+	var first := -1
+	for n in inputs:
+		if Fixed.isqrt(n) != _isqrt_newton_from_n(n):
+			mismatches += 1
+			if first < 0:
+				first = n
+	assert_eq(mismatches, 0, "first mismatch at n=%d" % first)
+
+
+## sw-g0pq: for n near the int64 limit the reference loop would overflow, so
+## check the floor-root invariant directly: r*r <= n < (r+1)^2.
+func test_isqrt_floor_invariant_near_int64_limit() -> void:
+	var big: Array[int] = [1 << 62, (1 << 62) - 1, (1 << 62) + 1, 9223372036854775807, 9223372030926249001, 9223372036854775806]
+	for n in big:
+		var r := Fixed.isqrt(n)
+		assert_true(r * r <= n, "r*r <= n for n=%d" % n)
+		assert_true(n - r * r < 2 * r + 1, "n < (r+1)^2 for n=%d" % n)
+
+
+## The loop Fixed.isqrt was before sw-1515: Newton from x = n. Valid while n + 1 fits in int64.
+func _isqrt_newton_from_n(n: int) -> int:
+	if n < 2:
+		return n
+	var x := n
+	var y := (x + n / x) >> 1
+	while y < x:
+		x = y
+		y = (x + n / x) >> 1
+	return x
 
 
 func test_sin_cos_exact_points() -> void:

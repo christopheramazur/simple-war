@@ -63,3 +63,18 @@ def test_tagging_reads_opencode_raw(tmp_path):
     f = raw / "ses_1.jsonl"
     assert tagging.human_prompts(f) == ["make the tests pass"]
     assert tagging.last_reply(f) == "Running tests."
+
+
+def test_opencode_shell_claim_is_a_task_event(tmp_path):
+    db = tmp_path / "opencode.db"
+    make_db(db)
+    con = sqlite3.connect(db)
+    msg = json.loads(con.execute("SELECT data FROM session_message WHERE id='m2'").fetchone()[0])
+    msg["content"][1]["state"]["input"]["command"] = "bd update sw-9 --claim -q"
+    con.execute("UPDATE session_message SET data=? WHERE id='m2'", [json.dumps(msg)])
+    con.commit()
+    con.close()
+    raw = tmp_path / "raw" / "opencode"
+    opencode.export(db, raw)
+    p = opencode.parse_file(raw / "ses_1.jsonl")
+    assert [(t["source"], t["task_id"], t["session_id"]) for t in p.tasks] == [("claim", "sw-9", "ses_1")]

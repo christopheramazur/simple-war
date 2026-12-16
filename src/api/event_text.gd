@@ -56,6 +56,14 @@ static func describe(e: Dictionary, rules: OverworldRules, viewer: int = 0) -> S
 				if d.has("tmpl") else "%s produced a squad %s." % [who, at]
 		&"item_produced":
 			return "%s produced supplies %s." % [_feature(d, rules, who), at]
+		&"squad_bought":
+			return "%s bought a %s %s." % [who, squad_name(_tmpl(d, rules)), at] if d.has("tmpl") else "%s bought a squad %s." % [who, at]
+		&"item_bought":
+			return "%s bought supplies %s." % [who, at]
+		&"owner_action_cancelled":
+			var what := squad_name(String(d.get("option", "")))
+			return "%s buy of %s %s was cancelled (%s)." % [_possessive(who), what, at, String(d.get("reason", ""))] if d.has("reason") \
+				else "%s buy of %s %s was cancelled." % [_possessive(who), what, at]
 		&"squad_picked_up":
 			return "%s picked up a squad %s." % [commander(int(d["commander"])) if d.has("commander") else who, at]
 		&"squad_transferred":
@@ -219,3 +227,65 @@ static func battle_summary(sum: Dictionary) -> String:
 static func _t(key: String, fallback: String) -> String:
 	var s := String(TranslationServer.translate(key))
 	return fallback if s == key else s
+
+
+# --- battle lines (sw-pd2l.8) -------------------------------------------------
+
+## A line for one battle event ({"type", "data"} as BattleSession.observe
+## returns them), or "" for events with nothing to say. `names`: squad ID ->
+## display name (the caller resolves them; unknown IDs read "A squad").
+## Today: a unit killed by the first volley that landed on it (unit_killed
+## with one_volley), fire discipline at work.
+static func battle_line(e: Dictionary, names: Dictionary = {}) -> String:
+	var d: Dictionary = e.get("data", {})
+	match StringName(e.get("type", "")):
+		&"unit_killed":
+			if not bool(d.get("one_volley", false)):
+				return ""
+			var by := String(names.get(int(d.get("by", -1)), "A squad"))
+			var of := String(names.get(int(d.get("squad", -1)), "the enemy"))
+			return _t("event.one_volley_kill", "{by} dropped a unit of {of} in one volley.").format({"by": by, "of": of})
+	# The arena's moves and melee (sw-l1su.108, .113, .114, .116). An
+	# ability's name comes from `names` by its ID when given.
+	var who := String(names.get(int(d.get("squad", -1)), "A squad"))
+	var by_name := String(names.get(int(d.get("by", -1)), "a foe"))
+	var ab := String(names.get(String(d.get("ability", "")), String(d.get("ability", "")).replace("_", " ").capitalize()))
+	var f := {"who": who, "by": by_name, "ability": ab, "target": String(names.get(int(d.get("target", -1)), "its target")),
+		"foe": String(names.get(int(d.get("foe", -1)), "a foe")), "reason": String(d.get("reason", "")).replace("_", " "),
+		"if": String(d.get("if", "")).replace("_", " "), "then": String(d.get("then", "")).replace("_", " "),
+		"a": String(names.get(int(d.get("a", -1)), "A shot")), "b": String(names.get(int(d.get("b", -1)), "another")),
+		"hit": int(d.get("hit", 0)), "m": "%.1f" % (Vector2(float(d.get("dx", 0)), float(d.get("dy", 0))).length() / Fixed.ONE)}
+	match StringName(e.get("type", "")):
+		&"entry":
+			return _t("event.entry", "{who} entered the field.").format(f)
+		&"target_lost":
+			return _t("event.target_lost", "{who} lost its target: {target} was recalled.").format(f)
+		&"ability_hit":
+			return _t("event.ability_hit", "{who}'s {ability} reached {target}.").format(f)
+		&"ability_missed":
+			return _t("event.ability_missed", "{who}'s {ability} missed.").format(f)
+		&"ability_landed":
+			return _t("event.ability_landed", "{who}'s {ability} came down ({hit} hit).").format(f)
+		&"sidestep":
+			return _t("event.sidestep", "{who} sidestepped.").format(f)
+		&"shots_met":
+			return _t("event.shots_met", "Shots of {a} and {b} met in the air.").format(f)
+		&"shot_warded":
+			return _t("event.shot_warded", "{who}'s ward stopped a shot from {by}.").format(f)
+		&"shot_reflected":
+			return _t("event.shot_reflected", "{who}'s ward threw a shot back at {by}.").format(f)
+		&"ward_broken":
+			return _t("event.ward_broken", "{who}'s ward broke ({reason}).").format(f)
+		&"shot_pierced":
+			return _t("event.shot_pierced", "{by} pierced {who}'s guard.").format(f)
+		&"melee_contact":
+			return _t("event.melee_contact", "{who} closed with {foe}.").format(f)
+		&"pushed":
+			return _t("event.pushed", "{by} pushed {who} back {m} m.").format(f)
+		&"push_held":
+			return _t("event.push_held", "{who} held against {by}'s push ({reason}).").format(f)
+		&"trigger":
+			return _t("event.trigger", "{who} reacted: {if}, so {then}.").format(f)
+		&"trigger_failed":
+			return _t("event.trigger_failed", "{who}'s reaction failed: {reason}.").format(f)
+	return ""

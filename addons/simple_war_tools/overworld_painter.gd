@@ -30,9 +30,9 @@ extends HSplitContainer
 
 signal saved(map_id: String)
 
-enum Tool { BRUSH, RECT, LINE, FILL, PICK, PLACE, START }
+enum Tool { BRUSH, RECT, LINE, FILL, PICK, PLACE, START, LAYOUT }
 
-const TOOL_NAMES: PackedStringArray = ["Brush (B)", "Rectangle (R)", "Line (L)", "Fill (F)", "Pick (I)", "Place (P)", "Start (T)"]
+const TOOL_NAMES: PackedStringArray = ["Brush (B)", "Rectangle (R)", "Line (L)", "Fill (F)", "Pick (I)", "Place (P)", "Start (T)", "Layout (Y)"]
 const TOOL_TIPS: PackedStringArray = [
 	"Left paints the feature on a hex and its neighbours out to the radius; right clears the painted feature",
 	"Drag a block of rows and columns of the feature (right button: clear)",
@@ -41,6 +41,7 @@ const TOOL_TIPS: PackedStringArray = [
 	"Pick the feature under the cursor",
 	"Place the feature as an object with the owner; click one to select or drag it, right-click to remove",
 	"Add the player's starting commander; click one to select or drag it, right-click to remove",
+	"Drag an object inside its hex to set where it stands (its layout point); right-click resets it to its slot",
 ]
 const OWNER_NAMES: PackedStringArray = ["Neutral", "Player 1", "Player 2", "Player 3", "Player 4"]
 
@@ -60,7 +61,7 @@ var colors: Array[Color] = []
 var commander_ids: PackedStringArray = PackedStringArray()
 
 var view: HexView
-var _maps: OptionButton
+var _maps: ToolUi.IdPicker
 var _new_id: LineEdit
 var _new_w: SpinBox
 var _new_h: SpinBox
@@ -71,9 +72,9 @@ var _tools: Array[Button] = []
 var _radius: SpinBox
 var _features: ItemList
 var _owner: OptionButton
-var _commanders: OptionButton
+var _commanders: ToolUi.IdPicker
 var _object_box: VBoxContainer
-var _file: OptionButton
+var _file: ToolUi.IdPicker
 var _result: Label
 var _status: Label
 var _undo: Button
@@ -159,7 +160,7 @@ func new_map(id: String, w: int, h: int) -> bool:
 		return false
 	canvas = OverworldCanvas.create(model.templates, id, w, h, feature_ids[feature])
 	_opened()
-	_say("New map '%s'. It is added to %s when you save." % [id, _file.get_item_text(_file.selected)])
+	_say("New map '%s'. It is added to %s when you save." % [id, ToolUi.selected_id(_file)])
 	return true
 
 
@@ -169,7 +170,7 @@ func save() -> PackedStringArray:
 		return PackedStringArray(["no map is open"])
 	var id := canvas.id
 	var text := canvas.definition_text()
-	var errs := model.add(text, _file.get_item_text(_file.selected)) if model.file_of(id) == "" else model.replace(id, text)
+	var errs := model.add(text, ToolUi.selected_id(_file)) if model.file_of(id) == "" else model.replace(id, text)
 	if not errs.is_empty():
 		_say("Not saved:\n" + "\n".join(errs))
 		return errs
@@ -274,11 +275,13 @@ func remove_selected() -> void:
 # --- the tools, by hex (the view turns the mouse into these) -----------------
 
 ## A press on a hex with the current tool; `erase` is the right button.
-func press(hex: Vector2i, erase: bool) -> void:
+## `pos` is the cursor in hex units (the view's pixels over the hex radius,
+## origin at hex (0, 0)); only the Layout tool reads it.
+func press(hex: Vector2i, erase: bool, pos: Vector2 = Vector2.ZERO) -> void:
 	var c := canvas
 	if c == null:
 		return
-	_f = -1 if erase else feature
+	_f = _erase_of(feature) if erase else feature
 	match tool:
 		Tool.BRUSH:
 			c.begin()
@@ -297,7 +300,8 @@ func press(hex: Vector2i, erase: bool) -> void:
 					c.fill(p.x, p.y, _f)
 		Tool.PICK:
 			var o := c.object_at(hex.x, hex.y)
-			var f := c.ground_at(hex.x, hex.y) if o < 0 else c.features.find(c.objects[o]["feature"])
+			var pa := c.path_at(hex.x, hex.y)
+			var f := c.features.find(c.objects[o]["feature"]) if o >= 0 else (pa if pa >= 0 else c.ground_at(hex.x, hex.y))
 			if f < 0 and c.in_bounds(hex.x, hex.y) and not c.fills.is_empty():
 				f = c.features.find(c.fills[c.fills.size() - 1])
 			if f >= 0:
@@ -306,11 +310,24 @@ func press(hex: Vector2i, erase: bool) -> void:
 			_press_place(hex, erase)
 		Tool.START:
 			_press_start(hex, erase)
+		Tool.LAYOUT:
+			_press_layout(hex, pos, erase)
 	changed()
 
 
-func drag(hex: Vector2i) -> void:
+## What an erase clears: a path feature clears only the hex's path, any other
+## feature only its ground (CLEAR_PATH, else -1).
+func _erase_of(f: int) -> int:
+	return OverworldCanvas.CLEAR_PATH if canvas.is_path(f) else -1
+
+
+func drag(hex: Vector2i, pos: Vector2 = Vector2.ZERO) -> void:
 	if canvas == null:
+		return
+	if tool == Tool.LAYOUT:
+		if _holding:
+			_lay(pos)
+			changed()
 		return
 	if _holding and hex != _last and canvas.in_bounds(hex.x, hex.y):
 		var why := canvas.move_object(selected["index"], hex.x, hex.y) if selected["kind"] == "object" else canvas.move_start(selected["index"], hex.x, hex.y)
@@ -350,6 +367,42 @@ func release(hex: Vector2i) -> void:
 	_stroke = false
 	_holding = false
 	changed()
+
+
+## Layout (Y): a press on an object takes its layout point where the cursor
+## is, and a drag moves it (kept inside the hex). Right-click clears it.
+func _press_layout(hex: Vector2i, pos: Vector2, erase: bool) -> void:
+	var c := canvas
+	var at := c.object_at(hex.x, hex.y)
+	if at < 0:
+		_say("Layout works on an object: place one on this hex first.")
+		return
+	_select({"kind": "object", "index": at})
+	c.begin()
+	if erase:
+		c.clear_at(at)
+		return
+	_holding = true
+	_last = hex
+	_lay(pos)
+
+
+## Sets the selected object's layout point from a cursor position, relative
+## to the hex the object stands on (not the hex under the cursor).
+func _lay(pos: Vector2) -> void:
+	var local := (pos - hex_units(_last.x, _last.y)) * 1000.0
+	canvas.set_at(selected["index"], Hex.point_into_hex(local))
+
+
+## A hex's centre in hex units: the view's pixels over the hex radius, with
+## hex (0, 0)'s centre at the origin. Pointy-top, odd rows shifted right.
+static func hex_units(col: int, row: int) -> Vector2:
+	return Vector2(sqrt(3.0) * (col + 0.5 * (row & 1)), 1.5 * row)
+
+
+## A hex feature's layout_priority: which object of a hex takes the first slot.
+func priority_of(fid: String) -> int:
+	return int(model.templates.values_of(fid).get("layout_priority", 0))
 
 
 func _paint(hex: Vector2i) -> void:
@@ -488,21 +541,24 @@ func _build() -> void:
 	scroll.add_child(side)
 
 	side.add_child(_heading("World map"))
-	_maps = OptionButton.new()
-	_maps.item_selected.connect(func(i: int) -> void: open_map(_maps.get_item_text(i)))
-	side.add_child(_maps)
-	var new_row := HBoxContainer.new()
-	side.add_child(new_row)
+	_maps = ToolUi.picker("The overworld map being painted", "Choose a world map")
+	_maps.item_selected.connect(func(i: int) -> void: open_map(ToolUi.id_at(_maps, i)))
+	side.add_child(_field("Open", _maps))
 	_new_id = LineEdit.new()
-	_new_id.placeholder_text = "new_map_id"
-	_new_id.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	new_row.add_child(_new_id)
+	_new_id.placeholder_text = "id for a new map"
+	_new_id.tooltip_text = "The id a new map gets: lower case, words joined by _"
+	side.add_child(_field("New id", _new_id))
 	_new_w = _spin(2, 200, 16)
 	_new_w.tooltip_text = "Width in hexes"
-	new_row.add_child(_new_w)
 	_new_h = _spin(2, 200, 12)
 	_new_h.tooltip_text = "Height in hexes (even for a mirror map)"
-	new_row.add_child(_new_h)
+	var dims := _field("Size", _new_w)
+	var by := Label.new()
+	by.text = "×"
+	dims.add_child(by)
+	_new_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dims.add_child(_new_h)
+	side.add_child(dims)
 	var size_row := HBoxContainer.new()
 	side.add_child(size_row)
 	size_row.add_child(_button("New", func() -> void: new_map(_new_id.text.strip_edges(), int(_new_w.value), int(_new_h.value)),
@@ -510,12 +566,12 @@ func _build() -> void:
 	size_row.add_child(_button("Resize", func() -> void: resize(int(_new_w.value), int(_new_h.value)),
 		"Change the open map to the size above, keeping its top-left corner"))
 	_name = LineEdit.new()
-	_name.placeholder_text = "Map name"
+	_name.placeholder_text = "the name players see"
 	_name.text_submitted.connect(func(t: String) -> void: set_map_value("name", t.strip_edges()))
 	_name.focus_exited.connect(func() -> void:
 		if canvas != null and _name.text.strip_edges() != canvas.name:
 			set_map_value("name", _name.text.strip_edges()))
-	side.add_child(_name)
+	side.add_child(_field("Name", _name))
 	_elimination = CheckBox.new()
 	_elimination.text = "Elimination (skirmish)"
 	_elimination.tooltip_text = "The game is won by the team whose commanders outlast every other team's. Story maps leave this off and end through their triggers."
@@ -541,14 +597,9 @@ func _build() -> void:
 		b.pressed.connect(set_tool.bind(i))
 		grid.add_child(b)
 		_tools.append(b)
-	var radius_row := HBoxContainer.new()
-	side.add_child(radius_row)
-	var rl := Label.new()
-	rl.text = "Brush radius"
-	radius_row.add_child(rl)
 	_radius = _spin(0, 8, 0)
 	_radius.value_changed.connect(func(v: float) -> void: radius = int(v))
-	radius_row.add_child(_radius)
+	side.add_child(_field("Brush radius", _radius))
 
 	side.add_child(_heading("Feature"))
 	_features = ItemList.new()
@@ -565,10 +616,9 @@ func _build() -> void:
 		owner_player = i
 		_apply_owner())
 	side.add_child(_field("Owner", _owner))
-	_commanders = OptionButton.new()
-	_commanders.tooltip_text = "The commander the Start tool adds"
+	_commanders = ToolUi.picker("The commander the Start tool adds", "No commanders")
 	_commanders.item_selected.connect(func(i: int) -> void:
-		commander = _commanders.get_item_text(i)
+		commander = ToolUi.id_at(_commanders, i)
 		_apply_commander())
 	side.add_child(_field("Commander", _commanders))
 	_object_box = VBoxContainer.new()
@@ -582,14 +632,9 @@ func _build() -> void:
 	_redo = _button("Redo", redo, "Ctrl+Y")
 	undo_row.add_child(_redo)
 	undo_row.add_child(_button("Revert", revert, "Throw away unsaved changes"))
-	var save_row := HBoxContainer.new()
-	side.add_child(save_row)
-	save_row.add_child(_button("Save map", save, "Checks the whole package with this map, then writes it"))
-	_file = OptionButton.new()
-	_file.tooltip_text = "The data file a new map is added to"
-	_file.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_file.clip_text = true
-	save_row.add_child(_file)
+	_file = ToolUi.picker("The data file a new map is added to")
+	side.add_child(_field("File", _file))
+	side.add_child(_button("Save map", save, "Checks the whole package with this map, then writes it"))
 	_result = Label.new()
 	_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	side.add_child(_result)
@@ -603,6 +648,7 @@ func _build() -> void:
 	right.add_child(view)
 	_status = Label.new()
 	right.add_child(_status)
+	_select_map("")
 	changed()
 
 
@@ -643,44 +689,31 @@ func _field(text: String, control: Control) -> HBoxContainer:
 func _fill_lists() -> void:
 	_maps.clear()
 	for id in map_ids():
-		_maps.add_item(id)
-	if canvas != null:
-		_select_map(canvas.id)
-	else:
-		_maps.select(-1)
+		ToolUi.add_template(_maps, model, id)
+	_select_map(canvas.id if canvas != null else "")
 	_features.clear()
 	for i in feature_ids.size():
 		var img := Image.create(14, 14, false, Image.FORMAT_RGB8)
 		img.fill(colors[i])
-		var label := str(model.templates.values_of(feature_ids[i]).get("name", feature_ids[i]))
-		_features.add_item("%s  (%s)" % [label, feature_ids[i]], ImageTexture.create_from_image(img))
+		_features.add_item(ToolUi.name_of(model, feature_ids[i]), ImageTexture.create_from_image(img))
+		_features.set_item_tooltip(i, "Id: %s" % feature_ids[i])
 	set_feature(feature)
 	_commanders.clear()
 	for id in commander_ids:
-		_commanders.add_item(id)
-	var ci := commander_ids.find(commander)
-	if ci >= 0:
-		_commanders.select(ci)
-	var keep := _file.get_item_text(_file.selected) if _file.selected >= 0 else ""
+		ToolUi.add_template(_commanders, model, id)
+	ToolUi.select_id(_commanders, commander)
+	var keep := ToolUi.selected_id(_file)
 	if keep.is_empty() and _maps.item_count > 0:
-		keep = model.file_of(_maps.get_item_text(0))
+		keep = model.file_of(ToolUi.id_at(_maps, 0))
 	_file.clear()
 	for f in model.files:
-		_file.add_item(f)
+		ToolUi.add_file(_file, f)
 	if _file.item_count > 0:
-		var at := 0
-		for i in _file.item_count:
-			if _file.get_item_text(i) == keep:
-				at = i
-		_file.select(at)
+		_file.select(maxi(ToolUi.index_of(_file, keep), 0))
 
 
 func _select_map(id: String) -> void:
-	for i in _maps.item_count:
-		if _maps.get_item_text(i) == id:
-			_maps.select(i)
-			return
-	_maps.select(-1)
+	ToolUi.select_id(_maps, id)
 
 
 func _opened() -> void:
@@ -750,12 +783,12 @@ func _fill_object_box() -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if selected["kind"] == "object":
 		var o: Dictionary = canvas.objects[selected["index"]]
-		l.text = "%s at %d, %d, %s" % [o["feature"], o["col"], o["row"], OWNER_NAMES[clampi(int(o["owner"]), 0, OWNER_NAMES.size() - 1)].to_lower()]
+		l.text = "%s at %d, %d, %s" % [ToolUi.name_of(model, str(o["feature"])), o["col"], o["row"], OWNER_NAMES[clampi(int(o["owner"]), 0, OWNER_NAMES.size() - 1)].to_lower()]
 		_owner.select(clampi(int(o["owner"]), 0, OWNER_NAMES.size() - 1))
 		owner_player = _owner.selected
 	else:
 		var s: Dictionary = canvas.starts[selected["index"]]
-		l.text = "Start of player %d: %s at %d, %d" % [s["player"], s["commander"], s["col"], s["row"]]
+		l.text = "Start of player %d: %s at %d, %d" % [s["player"], ToolUi.name_of(model, str(s["commander"])), s["col"], s["row"]]
 		_owner.select(clampi(int(s["player"]), 0, OWNER_NAMES.size() - 1))
 		owner_player = _owner.selected
 		var ci := commander_ids.find(str(s["commander"]))
@@ -812,7 +845,7 @@ class HexView:
 		queue_redraw()
 
 	func centre(col: int, row: int) -> Vector2:
-		return origin + Vector2(SQRT3 * (col + 0.5 * (row & 1)), 1.5 * row) * zoom
+		return origin + OverworldPainter.hex_units(col, row) * zoom
 
 	## The hex (col, row) under a point.
 	func hex_at(pos: Vector2) -> Vector2i:
@@ -857,7 +890,7 @@ class HexView:
 				MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT:
 					if mb.pressed:
 						grab_focus()
-						painter.press(hex_at(mb.position), mb.button_index == MOUSE_BUTTON_RIGHT)
+						painter.press(hex_at(mb.position), mb.button_index == MOUSE_BUTTON_RIGHT, (mb.position - origin) / zoom)
 					else:
 						painter.release(hex_at(mb.position))
 			accept_event()
@@ -867,7 +900,7 @@ class HexView:
 				origin += mm.relative
 				_auto_fit = false
 			hover = hex_at(mm.position)
-			painter.drag(hover)
+			painter.drag(hover, (mm.position - origin) / zoom)
 			painter.show_hex(hover)
 			queue_redraw()
 		elif e is InputEventKey and (e as InputEventKey).pressed:
@@ -895,6 +928,7 @@ class HexView:
 			KEY_I: painter.set_tool(OverworldPainter.Tool.PICK)
 			KEY_P: painter.set_tool(OverworldPainter.Tool.PLACE)
 			KEY_T: painter.set_tool(OverworldPainter.Tool.START)
+			KEY_Y: painter.set_tool(OverworldPainter.Tool.LAYOUT)
 			KEY_DELETE: painter.remove_selected()
 			_:
 				return false
@@ -904,6 +938,9 @@ class HexView:
 		draw_rect(Rect2(Vector2.ZERO, size), BG)
 		var c := painter.canvas
 		if c == null:
+			# The empty state says what to do (GDD 08 §8.5), as the Maps tab does.
+			draw_multiline_string(get_theme_default_font(), Vector2(16, 28), "Pick a world map on the left, or give a new one an id and press New.",
+				HORIZONTAL_ALIGNMENT_LEFT, maxf(size.x - 32, 80), 14, -1, Color("9aa3af"))
 			return
 		for row in c.height:
 			for col in c.width:
@@ -912,22 +949,72 @@ class HexView:
 				if zoom >= 6.0:
 					pts.append(pts[0])
 					draw_polyline(pts, EDGE, 1.0)
+		# Wall and road pieces: a bar from the hex centre toward each joined neighbour (ConnectShape's idea, drawing only).
+		for row in c.height:
+			for col in c.width:
+				var joined := c.joined_neighbours(col, row)
+				if joined.is_empty():
+					continue
+				var at := centre(col, row)
+				var ink := painter.color_of(c.features[c.ground_at(col, row)]).darkened(0.4)
+				for n in joined:
+					draw_line(at, at.lerp(centre(n.x, n.y), 0.5), ink, maxf(2.0, zoom * 0.2))
 		if c.mirror:
 			var mid := origin + Vector2(SQRT3 * (c.width - 0.5) / 2.0 + SQRT3 / 4.0, 1.5 * (c.height - 1) / 2.0) * zoom
 			draw_arc(mid, 6.0, 0.0, TAU, 16, INK, 1.0)
+		# Roads (the path layer) over the ground: a bar toward each joined road, and a dot on every road hex.
+		for row in c.height:
+			for col in c.width:
+				var pa := c.path_at(col, row)
+				if pa < 0:
+					continue
+				var road := painter.color_of(c.features[pa]).darkened(0.1)
+				var at := centre(col, row)
+				for n in c.joined_path_neighbours(col, row):
+					draw_line(at, at.lerp(centre(n.x, n.y), 0.5), road, maxf(3.0, zoom * 0.3))
+				draw_circle(at, maxf(2.0, zoom * 0.2), road)
 		var g := c.ghosts()
-		for o: Dictionary in g["objects"]:
-			_draw_object(o, 0.35, false)
+		var gobjs: Array = g["objects"]
+		var gspots := _spots(gobjs, c)
+		for i in gobjs.size():
+			_draw_object(gobjs[i], gspots[i], 0.35, false)
 		for s: Dictionary in g["starts"]:
 			_draw_start(s, 0.35, false)
+		var spots := _spots(c.objects, c)
 		for i in c.objects.size():
-			_draw_object(c.objects[i], 1.0, painter.selected.get("kind", "") == "object" and painter.selected["index"] == i)
+			_draw_object(c.objects[i], spots[i], 1.0, painter.selected.get("kind", "") == "object" and painter.selected["index"] == i)
 		for i in c.starts.size():
 			_draw_start(c.starts[i], 1.0, painter.selected.get("kind", "") == "start" and painter.selected["index"] == i)
 		_draw_cursor(c)
 
-	func _draw_object(o: Dictionary, alpha: float, chosen: bool) -> void:
-		var at := centre(o["col"], o["row"])
+	## Where each object stands, in pixels, through HexLayout: its layout point
+	## when it has one, else its slot among the hex's objects (roads reshape the
+	## slots, as they do in the war room).
+	func _spots(objs: Array, c: OverworldCanvas) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		out.resize(objs.size())
+		var by_hex := {}
+		for i in objs.size():
+			var plot := Hex.plot(objs[i]["col"], objs[i]["row"], c.width)
+			if not by_hex.has(plot):
+				by_hex[plot] = []
+			by_hex[plot].append(i)
+		for plot: int in by_hex:
+			var idx: Array = by_hex[plot]
+			var col := plot % c.width
+			var row := plot / c.width
+			var sites: Array = []
+			for i: int in idx:
+				var site := {"id": objs[i]["feature"], "priority": painter.priority_of(objs[i]["feature"])}
+				if objs[i].has("at"):
+					site["at"] = objs[i]["at"]
+				sites.append(site)
+			var pts: Array = HexLayout.compute(sites, c.path_sides(col, row))["points"]
+			for k in idx.size():
+				out[idx[k]] = centre(col, row) + Vector2(pts[k]) / 1000.0 * zoom
+		return out
+
+	func _draw_object(o: Dictionary, at: Vector2, alpha: float, chosen: bool) -> void:
 		var pts := corners(at, 0.55)
 		draw_colored_polygon(pts, Color(painter.color_of(o["feature"]).lightened(0.15), alpha))
 		var own := int(o["owner"])

@@ -1,0 +1,20 @@
+{
+	"id": "creature_arena",
+	"row": [
+		{
+			"id": "stage",
+			"kind": "stage",
+			"layers": [
+				{"id": "map", "anchor": "full_rect", "offsets": [0, 40, 0, 0]},
+				{"id": "top_bar", "anchor": "top_wide", "offsets": [8, 4, -8, 0]}
+			]
+		}
+	],
+	"frames": [
+		{"id": "lineup", "title": "Your lineup", "panels": ["lineup"], "corner": "top_left", "at": [8, 48], "size": [300, 300]},
+		{"id": "orders", "title": "Orders", "panels": ["orders"], "corner": "bottom_left", "at": [8, 8], "size": [352, 320]},
+		{"id": "opponent", "title": "Opponent", "panels": ["opponent"], "corner": "top_right", "at": [8, 48], "size": [300, 220]},
+		{"id": "notes", "title": "Turn notes", "panels": ["notes"], "corner": "top_right", "at": [8, 276], "size": [300, 120]},
+		{"id": "squad", "title": "Selected creature", "panels": ["squad"], "corner": "bottom_right", "at": [8, 8], "size": [300, 320]}
+	]
+}

@@ -201,3 +201,76 @@ func test_the_panel_opens_an_overworld_map_in_the_world_tab() -> void:
 	p.world_painter().set_map_value("elimination", false)
 	assert_eq(p.world_painter().save(), PackedStringArray())
 	assert_eq(p.model.templates.values_of("test_vale")["elimination"], false)
+
+
+## The Layout tool (Y, sw-63wt.8): a drag sets the selected object's point
+## from where the cursor is, relative to the object's own hex; a drag outside
+## the hex is pulled back in; right-click resets the point (one undo step).
+func test_the_layout_tool_sets_an_objects_point_and_resets_it() -> void:
+	var p := _painter()
+	p.open_map("test_vale")
+	p.set_tool(OverworldPainter.Tool.PLACE)
+	p.set_feature(p.feature_ids.find("hex_village"))
+	_click(p, Vector2i(5, 4))
+	p.set_tool(OverworldPainter.Tool.LAYOUT)
+	var u := OverworldPainter.hex_units(5, 4)
+	p.press(Vector2i(5, 4), false, u + Vector2(0.2, -0.3))
+	p.drag(Vector2i(6, 4), u + Vector2(0.1, 0.4))
+	var o := p.canvas.object_at(5, 4)
+	assert_eq(p.canvas.objects[o]["at"], Vector2i(100, 400), "the point is relative to the object's hex, not the cursor's")
+	assert_eq(p.canvas.objects[o]["col"], 5, "the object did not move")
+	p.drag(Vector2i(5, 4), u + Vector2(0.9, 0.0))
+	p.release(Vector2i(5, 4))
+	assert_eq(p.canvas.objects[o]["at"], Vector2i(866, 0), "a point beyond the hex edge is pulled onto it")
+	p.press(Vector2i(5, 4), true, u)
+	assert_false(p.canvas.objects[o].has("at"), "right-click resets the layout point")
+	p.undo()
+	assert_eq(p.canvas.objects[o]["at"], Vector2i(866, 0), "resetting is one undo step")
+
+
+## Objects stand where HexLayout puts them: a layout point is where the view
+## draws it, and an object without one takes its slot.
+func test_objects_are_drawn_at_their_layout_point_or_slot() -> void:
+	var p := _painter()
+	p.open_map("test_vale")
+	p.set_tool(OverworldPainter.Tool.PLACE)
+	p.set_feature(p.feature_ids.find("hex_village"))
+	_click(p, Vector2i(5, 4))
+	_click(p, Vector2i(9, 9))
+	p.canvas.objects[p.canvas.object_at(5, 4)]["at"] = Vector2i(0, -600)
+	var v := p.view
+	var spots := v._spots(p.canvas.objects, p.canvas)
+	var z := v.zoom
+	assert_true(spots[p.canvas.object_at(5, 4)].distance_to(v.centre(5, 4) + Vector2(0, -0.6) * z) < 0.01, "the point, drawn")
+	assert_true(spots[p.canvas.object_at(9, 9)].distance_to(v.centre(9, 9) + Vector2(0, -0.08) * z) < 0.01, "the slot of a lone object")
+
+
+## A road over a lake is refused by the brush; a lake painted over a road
+## takes the road away; the path brush leaves the forest under a road alone.
+func test_roads_are_painted_as_a_layer_over_ground() -> void:
+	var p := _painter()
+	p.open_map("test_vale")
+	var forest := p.feature_ids.find("hex_forest")
+	var road := p.feature_ids.find("hex_road")
+	var lake := p.feature_ids.find("hex_lake")
+	p.set_tool(OverworldPainter.Tool.BRUSH)
+	p.radius = 0
+	p.set_feature(forest)
+	_click(p, Vector2i(3, 3))
+	p.set_feature(road)
+	_click(p, Vector2i(3, 3))
+	assert_eq(p.canvas.features[p.canvas.ground_at(3, 3)], "hex_forest")
+	assert_eq(p.canvas.features[p.canvas.path_at(3, 3)], "hex_road", "a road over forest")
+	_click(p, Vector2i(3, 3), true)
+	assert_eq(p.canvas.path_at(3, 3), -1, "erasing a road clears only the road")
+	assert_eq(p.canvas.features[p.canvas.ground_at(3, 3)], "hex_forest")
+	p.set_feature(lake)
+	_click(p, Vector2i(4, 4))
+	p.set_feature(road)
+	_click(p, Vector2i(4, 4))
+	assert_eq(p.canvas.path_at(4, 4), -1, "a road is refused on a lake")
+	p.set_feature(road)
+	_click(p, Vector2i(2, 2))
+	p.set_feature(lake)
+	_click(p, Vector2i(2, 2))
+	assert_eq(p.canvas.path_at(2, 2), -1, "a lake painted over a road takes the road away")

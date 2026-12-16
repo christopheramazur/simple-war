@@ -29,14 +29,14 @@ func test_hire_from_the_commander_panel() -> void:
 	w.record_match = false
 	add_child_autofree(w)
 	var me := {}
-	for c: Dictionary in w.session.observe(1)["commanders"]:
+	for c: Dictionary in w.driver.session.observe(1)["commanders"]:
 		if c["player"] == 1:
 			me = c
 	var cid: int = me["id"]
-	var village := Hex.plot(1, 4, w.session.rules.width)
+	var village := Hex.plot(1, 4, w.driver.session.rules.width)
 	w.contexts.select_commander(cid)
 	assert_eq(w.route_to(village), "")
-	w.session.state.value[1] = 30
+	w.driver.session.state.value[1] = 30
 	await wait_process_frames(2)
 	var hire: Button = null
 	var recruit_engineers := false
@@ -50,8 +50,8 @@ func test_hire_from_the_commander_panel() -> void:
 	if hire == null:
 		return
 	hire.pressed.emit()
-	assert_eq(w.session.observe(1)["activities"][cid]["activity"], "hire")
-	assert_eq(w.session.observe(1)["activities"][cid]["option"], "field_commander")
+	assert_eq(w.driver.session.observe(1)["activities"][cid]["activity"], "hire")
+	assert_eq(w.driver.session.observe(1)["activities"][cid]["option"], "field_commander")
 
 
 func _labels(node: Node, out: PackedStringArray = PackedStringArray()) -> PackedStringArray:
@@ -69,7 +69,7 @@ func test_steer_a_garrison_like_a_commander() -> void:
 	var w := MainMenu.skirmish_room("profile_utility", "skirmish_mirror", 3)
 	w.record_match = false
 	add_child_autofree(w)
-	var s := w.session
+	var s := w.driver.session
 	var me := {}
 	for c: Dictionary in s.observe(1)["commanders"]:
 		if c["player"] == 1:

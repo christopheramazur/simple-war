@@ -1,0 +1,113 @@
+# Owner answers
+
+Written by `hx human`: each answer the owner gave a bead that was waiting on them, newest last. The bead notes hold the same text.
+
+## 2026-11-28 21:20 AEST · sw-7vh · close
+**Swarm spawn/merge env forces PYTHONPATH=main/harness/src, shadowing worktree hx code** (decision, P3)
+
+> please close out this bead
+
+## 2026-11-28 21:23 AEST · sw-swo · close
+**Add a cooldown circuit breaker for nous rate-limit errors in the gateway** (blocked, P3)
+
+> can be closed
+
+## 2026-11-28 22:05 AEST · sw-5x6.2 · release
+**GodotSteam transport behind a transport interface (lobbies, Sockets/SDR)** (blocked, P3)
+
+> determine if still needed, close off if not
+
+## 2026-11-28 22:09 AEST · sw-l4d · release
+**Code-health review: data-oriented convergence** (blocked, P4)
+
+> have an opus5.5 high thinking /delegate act in place of the user for decisions against it to unblock
+
+## 2026-11-28 22:22 AEST · sw-lonr · release
+**Owner decision: flip same_squad_separation default (sw-txnj.20)** (decision, P2)
+
+> flip it on, body_size and separation radius should be separate, though body_size can be used to derive a default for separation radius if one isnt supplied
+
+## 2026-11-30 22:07 AEST · sw-68h · release
+**Decide: retire or repair delegation (gateway, bonsai, delegate MCP)** (decision, P3)
+
+> repair -- we can drop nous and swarm for now, it was intended to take advantage of a free offer. investigate bonsai options as it's a fantastic tool for summaries and analysis that can offload many tokens from claude for simple image, code, and research.
+
+## 2026-11-30 22:11 AEST · sw-7mjd · release
+**Fixed.isqrt(2) returns 2 (floor sqrt is 1)** (decision, P3)
+
+> fix only if it's performant to do so. happy to add a short-circuit for problematic values.
+
+## 2026-11-30 22:13 AEST · sw-pmkr · release
+**Recalibrate the SSIM diff threshold on a second machine's captures (U1 B13b follow-up)** (decision, P3)
+
+> treat as if it works for now. we don't have access to another machine at this time.
+
+## 2026-11-30 22:16 AEST · sw-5x6.2 · release
+**GodotSteam transport behind a transport interface (lobbies, Sockets/SDR)** (blocked, P3)
+
+> "use App ID 480 via steam_appid.txt; vendor the GodotSteam 4.7 GDExtension build; I'll do the two-machine live test"
+
+## 2026-11-30 23:30 AEST · sw-lonr · release
+**Owner decision: flip same_squad_separation default (sw-txnj.20)** (blocked, P2)
+
+> check again if still blocked
+
+## 2026-11-30 23:31 AEST · sw-7mjd · release
+**Fixed.isqrt(2) returns 2 (floor sqrt is 1)** (decision, P3)
+
+> b
+
+## 2026-12-01 20:34 AEST · sw-jljn · release
+**Tighten tagger rules for harness/feature/ops boundaries and chat outcomes** (decision, P3)
+
+> keep tagging model as bonsai. have a haiku 5.5 high thinking session review the prompt and results to find an appropriate prompt update, which may include adding more examples. exclude probes, rewrite v2 tags.
+
+## 2026-12-01 22:09 AEST · sw-pcl · release
+**War room: take Reactions.forecast_all scratch turn off the main thread or reuse it (sw-kd5 follow-up)** (blocked, P3)
+
+> good suggestion, yes
+
+## 2026-12-01 22:16 AEST · sw-ryx · release
+**Make unknown billing visible instead of showing $0 in spend** (blocked, P3)
+
+> confirming, updated
+
+## 2026-12-01 23:31 AEST · sw-l1su.1 · close
+**Creature Arena: owner decisions (damage spread, elevation, runtime terrain in main battles)** (decision, P3)
+
+> 1) No damage spread and no random draws. Damage varies only through stats and the pressure systems: how well a creature is doing at that moment (pools, stages, statuses, momentum) modulates its moves, on top of its inherent traits. 2) Build elevation now. Main track: behind a toggle (off) for now. Creature Arena tests and scenarios use elevation ON, in the sim and in the graphics. 3) Yes: add and improve whatever terrain the work needs, including runtime terrain in Simple War battles, and update or retire old tests so they keep up with the new terrain behaviour. sw-l1su.16 sw-l1su.30 sw-l1su.31 sw-l1su.40 sw-l1su.5
+
+## 2026-12-02 14:48 AEST · sw-62i · release
+**Dialogue playback: present dialogue_started via Dialogic and save dialogue progress** (blocked, P3)
+
+> delegate an opus5.5 medium to review and determine if replacing dialogic works better for us
+
+## 2026-12-02 14:49 AEST · sw-jljn · release
+**Tighten tagger rules for harness/feature/ops boundaries and chat outcomes** (blocked, P3)
+
+> delegate a haiku5.5 high agent to do this, it's approved
+
+## 2026-12-02 14:51 AEST · sw-ryx · release
+**Make unknown billing visible instead of showing $0 in spend** (blocked, P3)
+
+> these should be set and good to go
+
+## 2026-12-04 22:15 AEST · sw-ryx · close
+**Make unknown billing visible instead of showing $0 in spend** (blocked, P3)
+
+> Owner-authorised agent (2026-12-04, standing authorisation to unblock needs-human beads): applied the 2026-12-02 values at top level of harness/config/providers.toml: bonsai=none, openrouter=card, mistral=card (unconfirmed, conservative; provider disabled). No budget changed. claude-pro/opencode-zen/antigravity stay unknown (outside this bead).
+
+## 2026-12-14 17:23 AEST · sw-l1su.63 · release
+**Owner: should Morale obedience (balk, wilful, beyond) reach the main game?** (decision, P2)
+
+> behaviour driven, if a squad has low morale but no behaviours attached to it, they will continue to function just with whatever penalties are the results of their low SIMPL pressure. We will introduce more behaviours and SIMPL integration into the game to flesh this out later.
+
+## 2026-12-14 17:24 AEST · sw-l1su.105 · release
+**Own sprites for the ten new-element arena creatures** (decision, P3)
+
+> the harness and art flows should have been regenerated recently with more allowance for lower gpu. try again now.
+
+## 2026-12-14 17:24 AEST · sw-l1su.75 · release
+**Paint sprites for the 28 competitive-lineup arena creatures** (decision, P3)
+
+> the harness and art flows should have been regenerated recently with more allowance for lower gpu. try again now.

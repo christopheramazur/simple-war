@@ -69,8 +69,13 @@ func test_mortar_team_backs_out_of_its_minimum_range() -> void:
 	for i in 300:
 		sim.runner.step(s)
 		Centroids.update(s)
+	# The anchor backs out to the band; the crew stand where they can fire
+	# (firing positions), so their centre may sit a little ahead of it
+	# (squad-mates keep their separation since sw-txnj.20).
+	var a := Fixed.distance(s.squads.ax[row], s.squads.ay[row], s.squads.cx[frow], s.squads.cy[frow])
 	var d := Fixed.distance(s.squads.cx[row], s.squads.cy[row], s.squads.cx[frow], s.squads.cy[frow])
-	assert_true(d >= 24 * ONE, "backed out to the 25 m band: %d" % d)
+	assert_true(a >= 24 * ONE, "backed out to the 25 m band: %d" % a)
+	assert_true(d >= 22 * ONE, "the crew with it: %d" % d)
 	assert_true(d <= 27 * ONE, "and no farther: %d" % d)
 
 

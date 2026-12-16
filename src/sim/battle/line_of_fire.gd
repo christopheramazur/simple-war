@@ -31,7 +31,8 @@ static func check(state: BattleState, row: int, trow: int) -> int:
 ## seen_by, is the authority; this only tells own sight from allies').
 static func own_sight(state: BattleState, row: int, t: int) -> bool:
 	var sq := state.squads
-	var sight := Stats.squad(state, row, &"squad.sight", state.rules.sq_sight[sq.tmpl[row]])
+	var sight := Stats.squad(state, row, &"squad.sight", state.rules.sq_sight[sq.tmpl[row]]) \
+		+ Elevation.sight_bonus(state.rules, sq.cx[row], sq.cy[row], sq.cx[t], sq.cy[t])
 	return Fixed.distance(sq.cx[row], sq.cy[row], sq.cx[t], sq.cy[t]) <= sight \
 		and state.rules.los(sq.cx[row], sq.cy[row], sq.cx[t], sq.cy[t])
 

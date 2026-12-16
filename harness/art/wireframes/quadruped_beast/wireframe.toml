@@ -1,0 +1,19 @@
+# Defaults for this body. Pictures: <anim>/<frame>_<facing>.png. Drawn by harness/art/wireframes.py.
+subject = "an original four-legged predator beast with thick rust-brown hide, a dark striped back and a heavy jaw, all four legs clearly separate"
+key_facing = "southeast"
+
+[anim.move]
+fps = 6
+
+[anim.attack]
+fps = 4
+
+[notes.move]
+"1_contact" = "Trotting"
+"2_pass" = "Trotting, legs passing under the body"
+"3_contact" = "Trotting"
+"4_pass" = "Trotting, legs passing under the body"
+
+[notes.attack]
+"1_crouch" = "Crouched low, about to pounce"
+"2_lunge" = "Lunging forward, front legs reaching, jaws open"

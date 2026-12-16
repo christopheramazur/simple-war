@@ -10,10 +10,10 @@ var tick_hook: Callable = Callable()
 
 
 func _init() -> void:
-	runner.add_phase(&"effects", [AbilitySystem.new(), EffectSystem.new()] as Array[SimSystem])
-	runner.add_phase(&"move", [Centroids.new(), MovementSystem.new()] as Array[SimSystem])
+	runner.add_phase(&"effects", [ArenaEntry.new(), TerrainSystem.new(), AbilitySystem.new(), EffectSystem.new()] as Array[SimSystem])
+	runner.add_phase(&"move", [Altitude.new(), ArenaRetask.new(), ArenaTriggers.new(), Centroids.new(), MeleeContact.new(), MovementSystem.new(), Sidestep.new()] as Array[SimSystem])
 	runner.add_phase(&"sense", [Centroids.new(), VisionSystem.new(), Reactions.new()] as Array[SimSystem])
-	runner.add_phase(&"fight", [CombatSystem.new(), HealthSystem.new()] as Array[SimSystem])
+	runner.add_phase(&"fight", [CombatSystem.new(), ProjectileSystem.new(), HealthSystem.new()] as Array[SimSystem])
 	runner.add_phase(&"pressure", [Centroids.new(), PoolsSystem.new()] as Array[SimSystem])
 
 

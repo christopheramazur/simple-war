@@ -166,8 +166,9 @@ func _scenario(n: int) -> void:
 		for x in a_extra:
 			if x is FiringSearch:
 				stats += (x as FiringSearch).stats() + "; "
-			if x is Separation:
-				stats += (x as Separation).stats()
+			var o: Object = x
+			if o is Separation:
+				stats += (o as Separation).stats()
 		print("%s | %.3f | %.3f | %.3f | %.3f | %.1f | %d | %s | %s" % [v[0], _ms(p, "MovementSystem"), _ms(p, "CombatSystem"), a["proto_us"] / 1000.0 / TICKS,
 			a["total_us"] / 1000.0 / TICKS, fc, a["alive"],
 			"same %s" % a["hash"] if a["hash"] == b["hash"] else "DIFF %s %s" % [a["hash"], b["hash"]], stats])

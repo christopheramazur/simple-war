@@ -17,24 +17,39 @@ const STATUSES: Array[String] = ["gate", "pending", "explore"]
 const PACKAGES: Dictionary = {
 	"rules-fixture": "res://tests/fixtures/rules",
 	"core": "res://data/packages/core",
+	"arena": "res://data/packages/arena",
+}
+## Packages a package needs loaded beside it (its manifest's dependencies),
+## so the workshop can run it: arena builds on core (sw-l1su.2).
+const PACKAGE_NEEDS: Dictionary = {
+	"arena": ["core"],
 }
 ## The variant every scenario has: the file's own script and patches.
 const BASE := "base"
 ## Probe kinds read from one snapshot (`at`) and over a window (`over`);
 ## spacing works both ways.
-const AT_KINDS: Array[String] = ["activity", "hold", "fire", "distance", "within", "spacing"]
+const AT_KINDS: Array[String] = ["activity", "hold", "fire", "distance", "within", "spacing", "pool"]
 const OVER_KINDS: Array[String] = ["damage", "dps", "dps_engaged", "first_shot", "shooters", "first_shot_ticks",
-		"shots", "duty", "victims", "kills", "spacing", "moved"]
-const NEEDS_TARGET: Array[String] = ["fire", "distance", "within"]
+		"shots", "duty", "victims", "kills", "spacing", "moved", "first_kill", "mean_kill", "wipe", "waste",
+		"events", "refusals"]
+## Run-wide counts (sw-l1su.45): they name no squad. `events` counts the
+## events of type `event` in the window whose data equals every `match` entry
+## (a string naming a squad key reads as that squad's ID); `refusals` counts
+## the handler commands the run refused, filtered by `reason` (a substring)
+## and `player`.
+const RUN_KINDS: Array[String] = ["events", "refusals"]
+const NEEDS_TARGET: Array[String] = ["fire", "distance", "within", "first_kill", "mean_kill", "wipe", "waste"]
 const VICTIM_KEYS: Array[String] = ["distinct", "max_per_victim", "overkill"]
 ## LineOfFire.check codes by name.
 const FIRE_CODES: Array[String] = ["out_of_range", "shot", "blocked", "min_range", "no_target"]
 const RELS: Array[String] = [">=", "<=", ">", "<", "=="]
 ## Patch stats: per unit (hp fixed, ammo whole) or a squad pool (fixed).
-const PATCH_STATS: Array[String] = ["hp", "ammo", "stamina", "instinct", "morale", "prowess", "legend"]
-const ORDER_KEYS: Array[String] = ["squad", "type", "x", "y", "target", "run", "abilities", "unchecked"]
+const PATCH_STATS: Array[String] = ["hp", "ammo", "stamina", "instinct", "morale", "prowess", "legend", "fire_policy", "pin", "bundle"]
+const ORDER_KEYS: Array[String] = ["squad", "type", "x", "y", "target", "run", "keep", "abilities", "unchecked", "dodge", "when"]
 const VARIANT_KEYS: Array[String] = ["script", "patch", "place", "doc"]
 
+## Handlers (sw-l1su.68): player -> {"command": 1-5}.
+var handlers: Dictionary = {}
 var path: String = ""
 var id: String = ""
 var component: String = ""
@@ -190,7 +205,7 @@ func _read(d: Variant) -> void:
 		_err("(root)", "must be an object")
 		return
 	var known := ["id", "component", "doc", "status", "package", "map", "open", "seed", "turns",
-		"probe_stride", "squads", "script", "variants", "probes", "compare"]
+		"probe_stride", "squads", "script", "variants", "probes", "compare", "handlers"]
 	for k: String in d:
 		if not k in known:
 			_err(k, "unknown field (known: %s)" % ", ".join(known))
@@ -202,6 +217,17 @@ func _read(d: Variant) -> void:
 	status = _str(d, "status", "gate", false)
 	if not status in STATUSES:
 		_err("status", "'%s' is not one of %s" % [status, ", ".join(STATUSES)])
+	# Handlers (sw-l1su.68): player -> {"command": 1-5}, the deploy arc's size.
+	var hd: Variant = d.get("handlers", {})
+	if typeof(hd) != TYPE_DICTIONARY:
+		_err("handlers", "must be an object: player -> {command}")
+	else:
+		for k: Variant in hd:
+			var hv: Variant = hd[k]
+			if not str(k).is_valid_int() or typeof(hv) != TYPE_DICTIONARY or not _is_whole((hv as Dictionary).get("command", 3)):
+				_err("handlers.%s" % str(k), "must be a player number -> {\"command\": 1-5}")
+				continue
+			handlers[int(str(k))] = {"command": clampi(int((hv as Dictionary).get("command", 3)), 1, 5)}
 	package = _str(d, "package", "rules-fixture", false)
 	if not PACKAGES.has(package):
 		_err("package", "'%s' is not one of %s" % [package, ", ".join(PACKAGES.keys())])
@@ -256,7 +282,7 @@ func _read_squads(v: Variant) -> void:
 			_err(f, "must be an object")
 			continue
 		for k: String in s:
-			if not k in ["key", "player", "squad", "at", "facing", "dummy", "patch"]:
+			if not k in ["key", "player", "squad", "at", "facing", "dummy", "patch", "bench", "slot", "loadout"]:
 				_err("%s.%s" % [f, k], "unknown field")
 		var key: Variant = s.get("key")
 		if typeof(key) != TYPE_STRING or (key as String).is_empty():
@@ -267,7 +293,8 @@ func _read_squads(v: Variant) -> void:
 			continue
 		seen[key] = true
 		var out := {"key": key, "player": 1, "squad": "", "x": 0, "y": 0, "facing": 0,
-			"dummy": {"armed": true, "hp": -1, "stationary": false}, "patch": {}}
+			"dummy": {"armed": true, "hp": -1, "stationary": false}, "patch": {}, "bench": false, "slot": 0,
+			"loadout": PackedStringArray()}
 		if not s.has("player") or not _is_whole(s["player"]) or int(s["player"]) < 1:
 			_err(f + ".player", "must be a player number (1, 2, ...)")
 		else:
@@ -290,6 +317,25 @@ func _read_squads(v: Variant) -> void:
 		if s.has("dummy"):
 			_read_dummy(s["dummy"], f + ".dummy", out["dummy"])
 		out["patch"] = _read_patch(s.get("patch", {}), f + ".patch")
+		# Arena (sw-l1su.10): a bench creature (alive, not fielded) or a field slot (1 and up).
+		if s.has("bench"):
+			if typeof(s["bench"]) != TYPE_BOOL:
+				_err(f + ".bench", "must be true or false")
+			else:
+				out["bench"] = s["bench"]
+		if s.has("slot"):
+			if not _is_whole(s["slot"]) or int(s["slot"]) < 1:
+				_err(f + ".slot", "must be a field slot (1 and up)")
+			else:
+				out["slot"] = int(s["slot"])
+		# The abilities it brings (sw-l1su.99): names from its template's list,
+		# a creature's learnable ones included; absent or empty, its default.
+		if s.has("loadout"):
+			var lo: Variant = s["loadout"]
+			if typeof(lo) != TYPE_ARRAY or (lo as Array).any(func(x: Variant) -> bool: return typeof(x) != TYPE_STRING):
+				_err(f + ".loadout", "must be a list of ability IDs")
+			else:
+				out["loadout"] = PackedStringArray(lo)
 		squads.append(out)
 
 
@@ -321,6 +367,35 @@ func _read_patch(v: Variant, f: String) -> Dictionary:
 	for k: String in v:
 		if not k in PATCH_STATS:
 			_err("%s.%s" % [f, k], "unknown stat (known: %s)" % ", ".join(PATCH_STATS))
+		elif k == "fire_policy":
+			# The squad's targeting policy (TargetPolicy, sw-pd2l.4), stored
+			# as its index in DataSchema.FIRE_POLICIES.
+			var i := DataSchema.FIRE_POLICIES.find(str(v[k])) if typeof(v[k]) == TYPE_STRING else -1
+			if i < 0:
+				_err("%s.%s" % [f, k], "must be one of %s" % ", ".join(DataSchema.FIRE_POLICIES))
+			else:
+				out[k] = i
+		elif k == "pin":
+			# Pools that ignore every flow (BattleSquads.pinned, sw-pd2l.5):
+			# a list of pool names, stored as a bitmask.
+			var mask := 0
+			if typeof(v[k]) != TYPE_ARRAY:
+				_err("%s.%s" % [f, k], "must be a list of pools (%s)" % ", ".join(DataSchema.SIMPL))
+			else:
+				for pn: Variant in v[k]:
+					var pi := DataSchema.SIMPL.find(str(pn))
+					if pi < 0:
+						_err("%s.%s" % [f, k], "unknown pool '%s' (known: %s)" % [str(pn), ", ".join(DataSchema.SIMPL)])
+					else:
+						mask |= 1 << pi
+			out[k] = mask
+		elif k == "bundle":
+			# A standing effect bundle the squad is placed holding (a handler
+			# trait's stats, sw-l1su.33); checked against the package at run.
+			if typeof(v[k]) != TYPE_STRING or str(v[k]).is_empty():
+				_err("%s.%s" % [f, k], "must be a bundle id")
+			else:
+				out[k] = str(v[k])
 		elif k == "ammo":
 			if not _is_whole(v[k]) or int(v[k]) < 0:
 				_err("%s.%s" % [f, k], "must be a whole number >= 0")
@@ -370,6 +445,8 @@ func _read_order(o: Variant, f: String, keys: Dictionary) -> Variant:
 	if typeof(o) != TYPE_DICTIONARY:
 		_err(f, "must be an order object")
 		return null
+	if (o as Dictionary).has("handler"):
+		return _read_handler(o, f, keys)
 	var out := {}
 	for k: String in o:
 		if not k in ORDER_KEYS:
@@ -399,14 +476,78 @@ func _read_order(o: Variant, f: String, keys: Dictionary) -> Variant:
 			_err(f + ".target", "must be a squad key from squads")
 			return null
 		out["target"] = o["target"]
-	for k: String in ["run", "abilities"]:
-		if o.has(k):
-			out[k] = o[k]
+	if o.has("run"):
+		out["run"] = o["run"]
+	# Leave to sidestep shots it reads (sw-l1su.81).
+	if o.has("dodge"):
+		if typeof(o["dodge"]) != TYPE_BOOL:
+			_err(f + ".dodge", "must be true or false")
+			return null
+		out["dodge"] = o["dodge"]
+	# Conditional triggers (sw-l1su.83), checked by BattleOrders.
+	if o.has("when"):
+		out["when"] = o["when"]
+	# A judged engagement band, [min, max] metres (sw-l1su.59).
+	if o.has("keep"):
+		var k: Variant = o["keep"]
+		if typeof(k) != TYPE_ARRAY or (k as Array).size() != 2 or not _is_num(k[0]) or not _is_num(k[1]):
+			_err(f + ".keep", "must be [min, max] metres")
+			return null
+		out["keep"] = [to_fixed(k[0]) if float(k[0]) >= 0.0 else -1, to_fixed(k[1])]
+	if o.has("abilities"):
+		if typeof(o["abilities"]) != TYPE_ARRAY:
+			_err(f + ".abilities", "must be a list")
+			return null
+		# A point ability's aim is metres here, fixed in the order (sw-l1su.25).
+		var abl := []
+		for a: Variant in o["abilities"]:
+			if typeof(a) == TYPE_DICTIONARY:
+				var d := (a as Dictionary).duplicate()
+				if d.has("target") and (typeof(d["target"]) != TYPE_STRING or not keys.has(d["target"])):
+					_err(f + ".abilities.target", "must be a squad key from squads")
+					return null
+				for k: String in ["x", "y"]:
+					if d.has(k) and _is_num(d[k]):
+						d[k] = to_fixed(d[k])
+				abl.append(d)
+			else:
+				abl.append(a)
+		out["abilities"] = abl
 	if o.has("unchecked"):
 		if typeof(o["unchecked"]) != TYPE_BOOL:
 			_err(f + ".unchecked", "must be true or false")
 			return null
 		out["unchecked"] = o["unchecked"]
+	return out
+
+
+## A handler command (sw-l1su.10, the arena switch): {"handler": player,
+## "type": "switch", "slot": field slot, "in": squad key of a bench squad}.
+## Checked and executed after the turn's orders, as the battle's Reveal does.
+func _read_handler(o: Dictionary, f: String, keys: Dictionary) -> Variant:
+	for k: String in o:
+		if not k in ["handler", "type", "slot", "in", "x", "y"]:
+			_err("%s.%s" % [f, k], "unknown field (handler: handler, type, slot, in, x, y)")
+			return null
+	if not _is_whole(o["handler"]) or int(o["handler"]) < 1:
+		_err(f + ".handler", "must be a player number (1, 2, ...)")
+		return null
+	if o.get("type") != "switch":
+		_err(f + ".type", "must be \"switch\" (the only handler command the workshop plays)")
+		return null
+	if not _is_whole(o.get("slot", null)) or int(o["slot"]) < 1:
+		_err(f + ".slot", "must be a field slot (1 and up)")
+		return null
+	if typeof(o.get("in")) != TYPE_STRING or not keys.has(o["in"]):
+		_err(f + ".in", "must be a squad key from squads")
+		return null
+	var out := {"handler": int(o["handler"]), "type": "switch", "slot": int(o["slot"]), "in": o["in"]}
+	if o.has("x") or o.has("y"):
+		if not _is_num(o.get("x")) or not _is_num(o.get("y")):
+			_err(f + ".x", "a landing point needs x and y in metres")
+			return null
+		out["x"] = to_fixed(o["x"])
+		out["y"] = to_fixed(o["y"])
 	return out
 
 
@@ -532,7 +673,7 @@ func _read_probes(v: Variant, keys: Dictionary) -> void:
 				if kind != "":
 					_err(f, "has two kinds ('%s' and '%s'); one per probe" % [kind, k])
 				kind = k
-			elif not k in ["id", "at", "over", "squad", "target", "pending", "variants", "doc"]:
+			elif not k in ["id", "at", "over", "squad", "target", "pending", "variants", "doc", "event", "match", "reason", "player", "pool_id"]:
 				_err("%s.%s" % [f, k], "unknown field (kinds: %s)" % ", ".join(kinds))
 		if kind == "":
 			_err(f, "needs one kind: %s" % ", ".join(kinds))
@@ -569,12 +710,40 @@ func _read_probes(v: Variant, keys: Dictionary) -> void:
 					_err("%s.%s" % [f, k], "must be a squad key from squads")
 				else:
 					out[k] = p[k]
-		if out["squad"] == "":
+		if kind in RUN_KINDS:
+			_read_run_probe(p, kind, out, f, keys)
+		elif kind == "pool":
+			# A registry pool's value (sw-l1su.42): `pool_id` names it; a handler
+			# pool is read with `player`, a squad pool with `squad`.
+			if typeof(p.get("pool_id")) != TYPE_STRING or (p["pool_id"] as String).is_empty():
+				_err(f + ".pool_id", "'pool' needs the registry pool's ID, e.g. \"arena_energy\"")
+			out["pool_id"] = String(p.get("pool_id", ""))
+			out["player"] = int(p["player"]) if _is_whole(p.get("player")) else -1
+			if out["player"] < 0 and out["squad"] == "":
+				_err(f, "'pool' needs a player (handler pool) or a squad (squad pool)")
+		elif out["squad"] == "":
 			_err(f + ".squad", "missing")
 		if kind in NEEDS_TARGET and out["target"] == "":
 			_err(f + ".target", "'%s' needs a target squad key" % kind)
 		out["expect"] = _read_expect(kind, p[kind], "%s.%s" % [f, kind])
 		probes.append(out)
+
+
+func _read_run_probe(p: Dictionary, kind: String, out: Dictionary, f: String, keys: Dictionary) -> void:
+	if kind == "events":
+		if typeof(p.get("event")) != TYPE_STRING or (p["event"] as String).is_empty():
+			_err(f + ".event", "'events' needs the event type, e.g. \"switch\"")
+		out["event"] = String(p.get("event", ""))
+		var m: Variant = p.get("match", {})
+		if typeof(m) != TYPE_DICTIONARY:
+			_err(f + ".match", "must be an object {data field: value}")
+			m = {}
+		out["match"] = (m as Dictionary).duplicate()
+	else:
+		out["reason"] = String(p.get("reason", ""))
+		if p.has("player") and not _is_whole(p["player"]):
+			_err(f + ".player", "must be a player number")
+		out["player"] = int(p["player"]) if _is_whole(p.get("player")) else -1
 
 
 ## Expectations: null = report only; for numbers a number (equal after

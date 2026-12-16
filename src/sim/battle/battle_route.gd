@@ -29,6 +29,9 @@ const DIAGONAL: int = 14
 ## Over 100 because 14 understates a diagonal step (14.14).
 const SHORTCUT_PCT: int = 103
 const CACHE_MAX: int = 8192
+## Goal-side sector searches kept (sw-fop9). A squad replans from each new
+## waypoint to the same destination, so its goal search repeats.
+const GOAL_MAX: int = 512
 
 const _DX: Array[int] = [1, -1, 0, 0, 1, 1, -1, -1]
 const _DY: Array[int] = [0, 0, 1, -1, 1, -1, 1, -1]
@@ -37,6 +40,9 @@ const _DY: Array[int] = [0, 0, 1, -1, 1, -1, 1, -1]
 ## + (1 if it is the goal). Cells are in the planning frame, so a flipped
 ## plan never reuses an unflipped one.
 var _cache: Dictionary = {}
+## (frame, class, goal cell) -> RouteGates.search from that goal: a pure
+## function of the costs, so a hit answers exactly what a search would.
+var _goal_trees: Dictionary = {}
 ## Per route class: cost per cell (0 impassable), and connected region per cell.
 var _costs: Dictionary = {}
 var _regions: Dictionary = {}
@@ -115,6 +121,12 @@ func straight_clear(r: BattleRules, route_class: int, from_x: int, from_y: int, 
 	return _straight_ok(costs, r.width, a, b, 1 << 40)
 
 
+## True if the route class can stand on the cell under (x, y), which must lie
+## on the battlefield (sw-txnj.13: spread points must be enterable).
+func passable(r: BattleRules, route_class: int, x: int, y: int) -> bool:
+	return _costs_of(r, route_class)[_cell(r, x, y)] > 0
+
+
 static func _cell(r: BattleRules, x: int, y: int) -> int:
 	return clampi(Fixed.to_int_floor(y), 0, r.height - 1) * r.width + clampi(Fixed.to_int_floor(x), 0, r.width - 1)
 
@@ -136,6 +148,32 @@ func warm(r: BattleRules) -> void:
 		_gates_of(r, cls, true)
 
 
+## Route replans a battle may spend per tick on squads whose legs a terrain
+## change has cut (sw-l1su.5, arena 05 R9.5). The same budget as the firing
+## position search.
+const REPLAN_BUDGET: int = 2
+
+
+## Drops the cached costs, regions, gate graphs and plans of the route
+## classes whose costs a terrain change altered (sw-l1su.5, G1). Plans and
+## goal searches are keyed by class in part and are cheap to rebuild, so
+## they are cleared whole when any class is dropped. A cache: answers after
+## the call equal a fresh planner's on the same terrain (test T16).
+func invalidate(route_classes: PackedInt64Array) -> void:
+	if route_classes.is_empty():
+		return
+	for cls in route_classes:
+		_costs.erase(cls)
+		_regions.erase(cls)
+		_min_costs.erase(cls)
+		_costs_flipped.erase(cls)
+		_regions_flipped.erase(cls)
+		_gates.erase(cls * 2)
+		_gates.erase(cls * 2 + 1)
+	_cache.clear()
+	_goal_trees.clear()
+
+
 ## A copy that starts from this cache's answers (they depend only on the
 ## rules and cells, so a copy answers the same) but writes its own: for a
 ## re-simulation on the caller's thread (BattleCursor). Gate graphs are
@@ -143,6 +181,7 @@ func warm(r: BattleRules) -> void:
 func fork() -> BattleRoute:
 	var c := BattleRoute.new()
 	c._cache = _cache.duplicate()
+	c._goal_trees = _goal_trees.duplicate()
 	c._costs = _costs.duplicate()
 	c._regions = _regions.duplicate()
 	c._min_costs = _min_costs.duplicate()
@@ -166,7 +205,15 @@ func _gates_of(r: BattleRules, route_class: int, flip: bool = false) -> RouteGat
 ## (same sector, or no gate path). Returns waypoint cell * 2 + (1 if it is
 ## the goal), or -1 if the goal cannot be reached.
 func _plan_hierarchical(r: BattleRules, route_class: int, flip: bool, costs: PackedInt32Array, start: int, goal: int) -> int:
-	var path := _gates_of(r, route_class, flip).plan(costs, start, goal)
+	var gates := _gates_of(r, route_class, flip)
+	var key := ((1 if flip else 0) * r.rt_cost.size() + route_class) * r.width * r.height + goal
+	var goal_search: Array = _goal_trees.get(key, [])
+	if goal_search.is_empty():
+		if _goal_trees.size() >= GOAL_MAX:
+			_goal_trees.clear()
+		goal_search = gates.search(costs, goal)
+		_goal_trees[key] = goal_search
+	var path := gates.plan(costs, start, goal, goal_search)
 	if not path.is_empty():
 		return _waypoint(costs, r.width, start, path)
 	return _plan(costs, r.width, r.height, start, goal, _min_costs[route_class])
