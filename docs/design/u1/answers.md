@@ -13,6 +13,7 @@ The owner answered the six blocking questions of `00-synthesis.md` §3a. Their w
 | U1Q34 | E2/E3 caravan sight when halted; payload stats | "caravan sight radius should not be considering whether it's parked/halted" | Base sight plus payload, halted or not; two stats are enough for now |
 | U1Q35 | E8 remote buy markup and per-turn cap | dwelling growth like HoMM; remote-buy any available squads at 25% if no commander to join, else invest at the buy-over-turns price; purchases data-driven | Cap removed, 25% kept; build sw-673l |
 | U1Q36 | Joining late: seat order for two joiners | deployment zones from the commanders' entry direction; simultaneous placement; flank reserves; forward-deploy units | Seat order replaced; build sw-2080 |
+| U1Q37 | Eleven built rules still marked proposed (listed in the decision log) | "Accept all eleven" | Accepted as written; tags replaced with U1Q37 |
 
 ## Readings
 
