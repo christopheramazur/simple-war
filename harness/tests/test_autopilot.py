@@ -264,6 +264,20 @@ def test_verified_with_commits_goes_through_the_gate(bead):
     assert j["outcome"] == "merged" and bead["merges"] == ["autopilot/sw-x"]
 
 
+def test_no_result_line_with_commits_is_gated_as_partial(bead):
+    bead["st"]["session"].update(result=None, summary="stopped the loop; work is committed")
+    j = ap.run_bead(C, {"id": "sw-x"})
+    assert j["outcome"] == "merged_partial" and bead["merges"] == ["autopilot/sw-x"]
+    assert labels(bead["calls"]) == ["--add-label=autopilot-partial"]
+    assert not [c for c in bead["calls"] if c[0] == "close"]
+
+
+def test_no_result_line_without_commits_stays_no_result(bead):
+    bead["st"]["commits"] = "0"
+    bead["st"]["session"].update(result=None, summary="nothing")
+    assert ap.run_bead(C, {"id": "sw-x"})["outcome"] == "no_result" and bead["merges"] == []
+
+
 def test_result_line_reads_verified():
     assert list(ap.RESULT.finditer("RESULT: verified - on main"))[-1].group(1) == "verified"
 

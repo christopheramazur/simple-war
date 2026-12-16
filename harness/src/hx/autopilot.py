@@ -569,6 +569,11 @@ def run_bead(c: dict, b: dict, stop_flag=lambda: False) -> dict:
     commits = int(git("rev-list", "--count", f"main..{branch}").stdout.strip() or 0)
     if res["result"] == "verified" and commits:
         res["result"] = "done"  # it said verified but left commits: those go through the gate like any done work
+    if res["result"] is None and res["end"] == "exit" and commits:
+        # a clean exit that forgot its RESULT line: gate the commits as partial work and leave the bead open for a
+        # look, rather than losing them on the branch (sw-pd2l.11, sw-63wt.13 ran out their attempts as no_result)
+        res["result"] = "partial"
+        res["summary"] = f"no RESULT line; its {commits} commit(s) went through the gate as partial work. {res['summary'] or ''}".strip()
     if t == "default" and "large" in c["claude"] and (res["result"] == "escalate" or res["end"] == TIMED_OUT):
         j["tier"] = "large"  # the next attempt runs on the planning model
     # not the bead's fault (stop, plan limit) or a hand-up to the planning model: does not use up an attempt
