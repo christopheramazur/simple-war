@@ -113,3 +113,14 @@ cache_write_5m = 0.0
 cache_write_1h = 0.0
 cache_read = 0.0
 output = 0.0
+
+# The local model as Claude Code reports it when autopilot runs it through llama-server (sw-ydt3.9): no money,
+# no plan quota. Priced so ingest does not list it as unpriced.
+[[model]]
+prefix = "Qwen4-35B"
+provider = "local"
+input = 0.0
+cache_write_5m = 0.0
+cache_write_1h = 0.0
+cache_read = 0.0
+output = 0.0

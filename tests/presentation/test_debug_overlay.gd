@@ -7,7 +7,7 @@ const SCENARIO := "res://data/sim/workshop/rifle_vs_dummy.json"
 
 
 func _run(variant: String = WorkshopScenario.BASE, debug: bool = true, play: bool = true, viewer: int = 0) -> WorkshopRun:
-	var run := WorkshopRun.execute(WorkshopScenario.load_file(SCENARIO), variant, play, debug, viewer)
+	var run := WorkshopRun.execute(WorkshopScenario.load_file(SCENARIO), variant, play, debug, null, false, viewer)
 	assert_true(run.is_ok(), "\n".join(run.errors))
 	return run
 

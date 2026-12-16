@@ -118,7 +118,8 @@ def _call_target(cand: dict, roster: dict[str, providers.Provider]) -> dict:
 
 
 def _ready(cand: dict, roster: dict[str, providers.Provider], start_local: bool) -> str | None:
-    """None if the candidate can take a call now (starting servers if allowed), else why not."""
+    """None if the candidate can take a call now (starting servers if allowed), else why not. A local one gets a GPU
+    lease (hx.gpu) held in _LEASES until _release after the call."""
     p = roster.get(cand.get("provider", ""))
     if p is None:
         return "provider not in roster"
@@ -132,28 +133,36 @@ def _ready(cand: dict, roster: dict[str, providers.Provider], start_local: bool)
         if not ok:
             return f"gateway down: {msg}"
     if p.kind == "local" and p.server:
-        from hx import localmodel
-        if localmodel.alive(p.id):
-            return None
-        if not start_local:
-            return "local server not running"
-        why = localmodel.can_start(p.id)
-        if why:  # one stable reason, so fallback_reasons groups instead of splitting on MiB figures
-            return "skipped_local: vram" if why.startswith("not enough free VRAM") else why
-        ok, msg = localmodel.start(p.id)
-        if not ok:
-            return f"{p.id} failed to start: {msg}"
-        _hand_to_worker(p.id)
+        from hx import gpu
+        b = gpu.broker()
+        prof = gpu.profile_for_provider(p.id, b.profiles)
+        if prof is None:
+            return f"no GPU profile serves {p.id} (config/llm.toml)"
+        try:
+            lease = b.acquire(prof.name, "hx delegate", mode="start" if start_local else "running", idle_stop=True)
+        except gpu.Refused as e:  # one stable reason per kind, so fallback_reasons groups instead of splitting on MiB figures
+            return {"vram": "skipped_local: vram", "down": "local server not running"}.get(e.code, f"skipped_local: {e.reason}")
+        _LEASES[p.id] = lease
+        if lease.action == "started":
+            _hand_to_worker()
     return None
 
 
-def _hand_to_worker(pid: str) -> None:
-    """We started the local model: mark it so the worker stops it when idle, and make sure a worker runs."""
+_LEASES: dict[str, object] = {}  # provider -> the GPU lease _ready took for this call; released after it
+
+
+def _release(provider: str) -> None:
+    lease = _LEASES.pop(provider, None)
+    if lease is not None:
+        from hx import gpu
+        gpu.broker().release(lease)
+
+
+def _hand_to_worker() -> None:
+    """We started the local model (the broker recorded it as stop-when-idle): make sure a worker runs to idle it."""
     import argparse
 
-    from hx import worker
     from hx.commands import worker as worker_cmd
-    (worker.state_dir() / f"{pid}.started").write_text(worker._now())
     worker_cmd.run(argparse.Namespace(action="start"))
 
 
@@ -193,18 +202,10 @@ def run(prompt: str, level: str, task_class: str | None = None, size: str | None
             down[c["provider"]] = why
             out.tried.append({"target": c["target"], "skipped": why})
             continue
-        local = roster[c["provider"]].kind == "local"
-        if local:  # tell the worker to keep its local jobs off the GPU meanwhile
-            from hx import worker
-            worker.delegate_lock().write_text(c["target"])
-        try:
+        try:  # a local candidate holds its GPU lease (taken in _ready) for the call: the worker keeps off meanwhile
             reply = _call_retrying(_call_target(c, roster), call, system, prompt, timeout, t0 + timeout)
         finally:
-            if local:
-                worker.delegate_lock().unlink(missing_ok=True)
-                marker = worker.state_dir() / f"{c['provider']}.started"
-                if marker.exists():  # harness-owned model was just used: restart its idle clock
-                    marker.touch()
+            _release(c["provider"])  # also restarts the idle clock of a server the harness started
         if reply.error:
             out.tried.append({"target": c["target"], "error": reply.error[:200]})
             continue
@@ -256,10 +257,13 @@ def run_agent(prompt: str, level: str, task_class: str | None = None, size: str 
 
         from hx import keystore
         env = dict(os.environ, HX_GATEWAY_KEY=keystore.get("HX_GATEWAY_KEY") or "")  # opencode.json reads it
-        p = subprocess.run([exe, "run", "--standalone", "--auto", "-m", f"hx/{c['model']}", prompt], capture_output=True,
-                           stdin=subprocess.DEVNULL,  # `opencode run` otherwise waits on a piped stdin
-                           text=True, encoding="utf-8", errors="replace", timeout=timeout,
-                           cwd=paths.repo_root(), env=env)
+        try:
+            p = subprocess.run([exe, "run", "--standalone", "--auto", "-m", f"hx/{c['model']}", prompt], capture_output=True,
+                               stdin=subprocess.DEVNULL,  # `opencode run` otherwise waits on a piped stdin
+                               text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                               cwd=paths.repo_root(), env=env)
+        finally:
+            _release(c["provider"])
         if p.returncode != 0:
             out.tried.append({"target": c["target"], "error": (p.stderr or p.stdout).strip()[-200:]})
             continue

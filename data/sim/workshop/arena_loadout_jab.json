@@ -1,0 +1,29 @@
+{
+	"id": "arena_loadout_jab",
+	"component": "arena",
+	"doc": "Arena 13 §13.5 loadouts (sw-l1su.19), as far as they run in the sim today. A Cindermole carries a loadout of one learnable move (Cinder Jab, which is not among its own abilities) and is ordered to use it on a foe 4 m away: the order is accepted (the loadout put the move on the squad) and the move is used once. Variant 'no_order': the same loadout with no ability order uses nothing. The fizzle rule is covered by tests/sim/test_ability_points_loadout.gd (the order check refuses a target out of reach up front, so a workshop order cannot reach a fizzle). Move points per move (W-P1, W-P2) are not covered: arena moves do not run as abilities yet.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_format_1v1",
+	"seed": 1,
+	"turns": 1,
+	"probe_stride": 5,
+	"squads": [
+		{"key": "mole", "player": 1, "squad": "cindermole", "at": [20, 40], "facing": 0, "slot": 1, "loadout": ["mv_ember_jab"]},
+		{"key": "foe", "player": 2, "squad": "rifle_squad", "at": [24, 40], "facing": 180, "slot": 1, "dummy": {"armed": false, "hp": 1000, "stationary": true}}
+	],
+	"script": {
+		"1": [{"squad": "mole", "type": "hold", "abilities": [{"id": "mv_ember_jab", "target": "foe"}]}]
+	},
+	"variants": {
+		"no_order": {
+			"doc": "The loadout stands but nothing is ordered.",
+			"script": {"1": [{"squad": "mole", "type": "hold"}]}
+		}
+	},
+	"probes": [
+		{"id": "jab_used", "over": "t1", "events": 1, "event": "ability_used", "match": {"ability": "mv_ember_jab"}, "doc": "The loadout move is used once."},
+		{"id": "no_order_no_use", "over": "t1", "events": 0, "event": "ability_used", "variants": ["no_order"], "doc": "Not ordered: no use."}
+	],
+	"compare": []
+}

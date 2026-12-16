@@ -125,3 +125,46 @@ func test_anchor_runs_at_half_speed_while_a_unit_is_out_of_coherency() -> void:
 	var step_b := b.squads.ax[brow] - b0
 	assert_true(step_a > 0, "the coherent squad moves")
 	assert_eq(step_b, step_a / 2, "half speed while a unit is out of coherency")
+
+
+## sw-txnj.18: a 14 m rifle line sent through a 6 m doorway in a 4 m thick
+## wall, to a point off the door's axis. Its edge units used to pin against
+## the wall face heading straight for the anchor (25 m behind after 12
+## turns); now a unit whose way is blocked follows a route to its goal.
+func test_squad_through_a_narrow_doorway_leaves_no_one_behind() -> void:
+	for dest: Vector2i in [Vector2i(55, 10), Vector2i(45, 34)]:
+		_through_door(dest)
+
+
+func _door() -> BattleRules:
+	return _rules([{"feature": "wall", "x": 30, "y": 0, "w": 4, "h": 17}, {"feature": "wall", "x": 30, "y": 23, "w": 4, "h": 17}])
+
+
+func _through_door(dest: Vector2i) -> void:
+	var r := _door()
+	var made := _squad(r, 20, 20)
+	var s: BattleState = made[0]
+	var sid: int = made[1]
+	var row := s.squads.row_of(sid)
+	var radius := MovementSystem.coherency_m(s, row)
+	assert_eq(BattleOrders.apply(s, 1, [{"squad": sid, "type": "move", "x": dest.x * ONE, "y": dest.y * ONE}]).size(), 0)
+	var sim := BattleSim.new()
+	for _t in 12:
+		sim.execute_turn(s)
+	assert_true(Fixed.distance(s.squads.ax[row], s.squads.ay[row], dest.x * ONE, dest.y * ONE) <= MovementSystem.ARRIVE, "arrived")
+	for urow in Centroids.units_of(s, row):
+		assert_true(s.units.x[urow] > 30 * ONE, "%s: unit %d got through the doorway (x %.1f)" % [dest, urow, s.units.x[urow] / float(ONE)])
+	assert_true(_worst(s, sid) <= radius, "%s: every unit within coherency: worst %.1f m" % [dest, _worst(s, sid) / float(ONE)])
+
+
+func test_doorway_run_is_deterministic() -> void:
+	var hashes := []
+	for _i in 2:
+		var made := _squad(_door(), 20, 20)
+		var s: BattleState = made[0]
+		BattleOrders.apply(s, 1, [{"squad": made[1], "type": "move", "x": 55 * ONE, "y": 10 * ONE}])
+		var sim := BattleSim.new()
+		for _t in 4:
+			sim.execute_turn(s)
+		hashes.append(s.state_hash())
+	assert_eq(hashes[0], hashes[1])

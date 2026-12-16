@@ -7,7 +7,7 @@ extends RefCounted
 
 const SECTION := "settings"
 const MODES: Array[String] = ["windowed", "borderless", "fullscreen"]
-const MODE_NAMES: Dictionary = {"windowed": "Windowed", "borderless": "Borderless fullscreen", "fullscreen": "Exclusive fullscreen"}
+const MODE_NAMES: Dictionary = {"windowed": "options.mode.windowed", "borderless": "options.mode.borderless", "fullscreen": "options.mode.fullscreen"}
 const SIZES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(1366, 768), Vector2i(1600, 900), Vector2i(1920, 1080),
 	Vector2i(2560, 1440), Vector2i(3840, 2160)]
 const UI_SCALES: Array[float] = [0.75, 1.0, 1.25, 1.5, 2.0]
@@ -19,11 +19,22 @@ const MAX_FPS: Array[int] = [30, 60, 120, 144, 240, 0]
 const DEFAULTS: Dictionary = {
 	"window_mode": "windowed", "width": 1280, "height": 720, "vsync": true, "max_fps": 144, "ui_scale": 1.0, "turn_seconds": 5.0,
 	"ui_theme": "default", "side_width": 300, "team_palette": "okabe_ito", "alert_seconds": 6.0,
-	"forecast_detail": "summary", "telemetry_opt_in": false,
+	"forecast_detail": "summary", "telemetry_opt_in": false, "tooltip_delay": 0.4, "display_revert_seconds": 15.0,
 }
+## How long the pointer rests before a tooltip shows (GDD 08 §8.4, sw-nlv4.11).
+const TOOLTIP_DELAYS: Array[float] = [0.0, 0.2, 0.4, 0.7, 1.0, 1.5]
+## How long "Keep these settings?" waits before it reverts a display change;
+## 0 = it waits for an answer (the untimed option, GDD 08 §8.5, sw-nlv4.8).
+const REVERT_SECONDS: Array[float] = [10.0, 15.0, 30.0, 0.0]
+## Display settings that apply with a revert prompt (the rest apply at once).
+const RISKY: Array[String] = ["window_mode", "width", "height", "ui_scale"]
+## The smallest logical view a UI scale may leave (GDD 08 §8.2: "about
+## 960x540", while 150% at 1280x720 stays allowed, so the floor is that
+## combination's 853x480; 200% then needs a 1920x1080 window).
+const MIN_VIEW := Vector2(853, 480)
 ## How much a forecast contact marker says (sw-czg).
 const FORECAST_DETAILS: Array[String] = ["summary", "numbers"]
-const FORECAST_DETAIL_NAMES: Dictionary = {"summary": "Summary", "numbers": "Numbers (tick, reactions)"}
+const FORECAST_DETAIL_NAMES: Dictionary = {"summary": "options.forecast.summary", "numbers": "options.forecast.numbers"}
 
 ## Where the settings are kept (tests point this elsewhere).
 static var path: String = "user://settings.cfg"
@@ -60,12 +71,12 @@ static func value(key: String) -> Variant:
 static func set_value(key: String, v: Variant) -> String:
 	_load()
 	if not DEFAULTS.has(key):
-		return "no such setting"
+		return String(TranslationServer.translate("options.err.no_such_setting"))
 	_values[key] = v
 	var cfg := ConfigFile.new()
 	for k: String in _values:
 		cfg.set_value(SECTION, k, _values[k])
-	return "" if cfg.save(path) == OK else "could not write " + path
+	return "" if cfg.save(path) == OK else String(TranslationServer.translate("options.err.could_not_write")).format({"path": path})
 
 
 ## Window sizes that fit the screen the window is on (always at least one).
@@ -77,6 +88,12 @@ static func sizes_for(screen: Vector2i) -> Array[Vector2i]:
 	if out.is_empty():
 		out.append(SIZES[0])
 	return out
+
+
+## Whether `scale` leaves at least MIN_VIEW of logical view in a window of
+## `window_px` physical pixels.
+static func scale_fits(scale: float, window_px: Vector2i) -> bool:
+	return window_px.x / scale >= MIN_VIEW.x - 0.5 and window_px.y / scale >= MIN_VIEW.y - 0.5
 
 
 ## Applies the display settings to a window. Does nothing without a real

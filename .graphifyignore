@@ -1,0 +1,31 @@
+# What graphify (hx graph) leaves out of the code knowledge graph. Same syntax as .gitignore, which it also reads.
+# The graph covers our code and design docs: src/, tests/, harness/, addons/simple_war_tools/, the GDD and docs/.
+
+# Agent worktrees are full copies of the repo
+.claude/
+.codex/
+.cursor/
+.agents/
+# Third-party addons (ours stays in)
+addons/*
+!addons/simple_war_tools/
+# Godot skill library: reference material, not this game's code
+GD-Agentic-Skills/
+# Content packages: JSON data, not code (GDD 03 describes the schema)
+data/
+locales/
+# Superseded design history
+Game Design Document/History/
+# Harness data, caches and the pinned npm build
+harness/data/
+harness/tests/fixtures/
+harness/tools/forma/node_modules/
+# Godot sidecar files and generated output
+*.uid
+*.import
+*.translation
+docs/design/ui-ux/shots/
+assets/
+builds/
+exports/
+graphify-out/

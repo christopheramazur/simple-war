@@ -33,7 +33,7 @@ func _skirmish() -> WarRoom:
 
 
 func _own_commander(w: WarRoom) -> Dictionary:
-	for c: Dictionary in w.session.observe(1)["commanders"]:
+	for c: Dictionary in w.driver.session.observe(1)["commanders"]:
 		if c["player"] == 1 and c["engagement"] < 0:
 			return c
 	return {}
@@ -53,7 +53,7 @@ func test_a_battle_observation_says_how_to_draw_a_squad() -> void:
 	var w := _demo()
 	assert_true(w.contexts.tab_in())
 	var eid := w.contexts.focus
-	var obs := w.session.observe_battle(1, eid)
+	var obs := w.driver.session.observe_battle(1, eid)
 	var mine: Array = obs["squads"].filter(func(q: Dictionary) -> bool: return q["player"] == 1)
 	assert_gt(mine.size(), 0)
 	var sq: Dictionary = mine[0]
@@ -70,10 +70,10 @@ func test_the_squad_card_shows_strength_weapons_and_range() -> void:
 	var w := _demo()
 	w.contexts.tab_in()
 	var eid := w.contexts.focus
-	var sq: Dictionary = w.session.observe_battle(1, eid)["squads"][0]
-	var insp := w.session.inspect_battle(1, eid, sq["id"])
+	var sq: Dictionary = w.driver.session.observe_battle(1, eid)["squads"][0]
+	var insp := w.driver.session.inspect_battle(1, eid, sq["id"])
 	assert_eq(insp["units"].size(), 8)
-	assert_eq(w.session.inspect_battle(2, eid, sq["id"]), {}, "not for a player who is not in the battle")
+	assert_eq(w.driver.session.inspect_battle(2, eid, sq["id"]), {}, "not for a player who is not in the battle")
 	var card := SquadCard.build(sq, insp, 1)
 	autofree(card)
 	var text := "\n".join(_texts(card))
@@ -88,7 +88,7 @@ func test_the_squad_card_shows_strength_weapons_and_range() -> void:
 	w._on_battle_pressed(Vector2(sq["x"], sq["y"]) / float(Fixed.ONE), MOUSE_BUTTON_LEFT, false, false, false, false)
 	assert_eq(w.card_squad(), sq["id"])
 	await get_tree().process_frame
-	assert_true(w.layout.regions["battle"].visible)
+	assert_true(w.layout.frames.frame("squad").visible, "the squad panel shows the card")
 	assert_string_contains("\n".join(_texts(w._battle_box)), "Weapon range 40 m")
 	assert_eq(w._main.squad_at(Vector2(sq["x"], sq["y"]) / float(Fixed.ONE)), sq["id"])
 
@@ -112,8 +112,8 @@ func test_the_squad_card_marks_changed_stats_in_text_under_every_theme() -> void
 	var w := _demo()
 	w.contexts.tab_in()
 	var eid := w.contexts.focus
-	var sq: Dictionary = w.session.observe_battle(1, eid)["squads"][0]
-	var insp := w.session.inspect_battle(1, eid, sq["id"])
+	var sq: Dictionary = w.driver.session.observe_battle(1, eid)["squads"][0]
+	var insp := w.driver.session.inspect_battle(1, eid, sq["id"])
 	for id: String in UiTheme.ids():
 		UiTheme.apply(get_window(), id)
 		for dir: int in [1, -1]:
@@ -153,27 +153,27 @@ func test_a_turn_plays_out_before_the_next_planning_is_shown() -> void:
 	pl.select(pl.own_squads())
 	var squad: int = pl.selection[0]
 	pl.move_to(pl.selection_centre() + Vector2(30, 0))
-	var turn := w.session.turns_resolved()
+	var turn := w.driver.session.turns_resolved()
 	var guard := 0
-	while w.session.turns_resolved() == turn and guard < 4:
+	while w.driver.session.turns_resolved() == turn and guard < 4:
 		guard += 1
 		w.end_turn_requested.emit()
-	assert_eq(w.session.turns_resolved(), turn + 1, "the game has resolved the turn")
+	assert_eq(w.driver.session.turns_resolved(), turn + 1, "the game has resolved the turn")
 	assert_true(w.playing(), "and the room is playing it back")
 	assert_string_contains(w.hints(), "playing out")
-	var rec: Dictionary = w.session.playback(1)[eid]
+	var rec: Dictionary = w.driver.session.playback(1)[eid]
 	var frames: Array = rec["frames"]
 	assert_eq(frames.size(), (rec["rules"] as BattleRules).ticks_per_turn + 1, "the start and every tick")
 	var first: Vector2 = frames[0][squad]["units"][0]
 	var last: Vector2 = frames[frames.size() - 1][squad]["units"][0]
 	assert_gt(last.x, first.x + 5.0, "the squad walks across the turn")
-	assert_false(w.session.playback(2).has(eid) and w.session.playback(2)[eid]["frames"][0].has(squad),
+	assert_false(w.driver.session.playback(2).has(eid) and w.driver.session.playback(2)[eid]["frames"][0].has(squad),
 		"a player who cannot see the squad gets no frames of it")
 	assert_false(w._main._play.is_empty(), "the view shows the playback")
 	# Ending the turn again only skips the playback.
 	w.end_turn_requested.emit()
 	assert_false(w.playing())
-	assert_eq(w.session.turns_resolved(), turn + 1)
+	assert_eq(w.driver.session.turns_resolved(), turn + 1)
 	await get_tree().process_frame
 	assert_true(w._main._play.is_empty(), "the view shows the present again")
 
@@ -187,9 +187,9 @@ func _play_a_moving_turn(w: WarRoom) -> int:
 	pl.select(pl.own_squads())
 	var squad: int = pl.selection[0]
 	pl.move_to(pl.selection_centre() + Vector2(30, 0))
-	var turn := w.session.turns_resolved()
+	var turn := w.driver.session.turns_resolved()
 	var guard := 0
-	while w.session.turns_resolved() == turn and guard < 4:
+	while w.driver.session.turns_resolved() == turn and guard < 4:
 		guard += 1
 		w.end_turn_requested.emit()
 	assert_true(w.playing(), "the room plays the resolved turn back")
@@ -230,7 +230,7 @@ func test_playback_clicks_inspect_but_never_skip_or_order() -> void:
 	assert_eq(w._inspected, squad, "the click inspected the squad under it")
 	assert_eq(w.card_squad(), squad)
 	var squad_name := ""
-	for sq: Dictionary in w.session.observe_battle(1, eid)["squads"]:
+	for sq: Dictionary in w.driver.session.observe_battle(1, eid)["squads"]:
 		if sq["id"] == squad:
 			squad_name = String(sq["name"])
 	assert_string_contains("
@@ -273,7 +273,7 @@ func test_playback_selection_never_drafts_and_survives_the_skip() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var drafts_before := pl.drafts.duplicate(true)
-	var orders_before: Array = (w.session.battles[eid] as OverworldBattle).orders.get(1, []).duplicate(true)
+	var orders_before: Array = (w.driver.session.battles[eid] as OverworldBattle).orders.get(1, []).duplicate(true)
 	var centre := _drawn_centre(w, squad)
 	var mb := InputEventMouseButton.new()
 	mb.button_index = MOUSE_BUTTON_LEFT
@@ -293,16 +293,21 @@ func test_playback_selection_never_drafts_and_survives_the_skip() -> void:
 	w._cycle_squad(1)
 	assert_eq(pl.selection.size(), 1, "next squad selects one squad")
 	var sel_before := pl.selection.duplicate()
-	# Orders are refused, with the reason in the status line.
+	# A right click is the comparison menu (sw-bafi.8), not an order: no refusal,
+	# nothing drafted. The menu is closed again so the keys below reach the view.
 	w._on_battle_pressed(centre, MOUSE_BUTTON_RIGHT, false, false, false, false)
-	assert_eq(w._hud_note, "Orders open in Planning", "a right click says why")
+	assert_ne(w._hud_note, "Orders open in Planning", "a right click is not a refused order")
+	assert_eq(pl.drafts, drafts_before, "a right click drafts nothing during playback")
+	if w.ui.find(&"relation") != null:
+		w.ui.find(&"relation").close()
+	# Orders from the keys are refused, with the reason in the status line.
 	w._on_command(&"hold", 0)
 	w._on_command(&"assign_group", 2)
 	await get_tree().process_frame
 	assert_true(w._hud.text.contains("Orders open in Planning"), "the status line shows the reason")
 	assert_true(w.playing(), "none of them skipped the playback")
 	assert_eq(pl.drafts, drafts_before, "nothing drafted during playback")
-	assert_eq((w.session.battles[eid] as OverworldBattle).orders.get(1, []), orders_before, "submit_battle_orders was not called")
+	assert_eq((w.driver.session.battles[eid] as OverworldBattle).orders.get(1, []), orders_before, "submit_battle_orders was not called")
 	assert_eq(pl.selection, sel_before, "the selection is untouched by the refused orders")
 	# The skip keeps the selection and the drafts, and clears the refusal.
 	w.skip_playback()
@@ -326,7 +331,7 @@ func test_selection_from_playback_carries_into_planning_and_drops_the_dead() -> 
 	await get_tree().process_frame
 	assert_eq(pl.selection, [squad] as Array[int], "still selected in the next Planning")
 	# The squad dies: the next Planning's observation no longer has it.
-	var obs: Dictionary = w.session.observe_battle(1, eid).duplicate(true)
+	var obs: Dictionary = w.driver.session.observe_battle(1, eid).duplicate(true)
 	for sq: Dictionary in obs["squads"]:
 		if sq["id"] == squad:
 			sq["destroyed"] = true
@@ -380,7 +385,7 @@ func test_playback_camera_and_hover_reach_the_battle_view() -> void:
 	motion.position = w._main.to_view(centre)
 	w._main._gui_input(motion)
 	assert_eq(w._hovered, squad, "hovering a squad during playback marks it")
-	assert_eq(w.card_squad(), squad, "its card shows")
+	assert_eq(w._squad_key, "squad:%d:%d" % [w.contexts.focus, squad], "its hover card is asked for (GDD 08 §8.3a)")
 	# A repeat over the same squad leaves the card as it is.
 	var card_before := w._battle_box.get_children().map(func(c: Node) -> int: return c.get_instance_id())
 	w._on_squad_hovered(squad)
@@ -395,10 +400,10 @@ func test_playback_blocker_leaves_the_battle_stage_open() -> void:
 	_play_a_moving_turn(w)
 	await get_tree().process_frame
 	var inv := w._blocker.get_global_transform().affine_inverse()
-	var side: Control = w.layout.regions["side"]
-	var stage: Control = w.layout.regions["stage"]
-	assert_true(w._blocker._has_point(inv * side.get_global_rect().get_center()), "the side panels stay blocked")
-	assert_false(w._blocker._has_point(inv * stage.get_global_rect().get_center()), "the battle stage is open")
+	var orders: Control = w.layout.frames.frame("orders")
+	orders.show()  # whatever it holds now, it is covered while the turn plays
+	assert_true(w._blocker._has_point(inv * orders.get_global_rect().get_center()), "the orders panel stays blocked")
+	assert_false(w._blocker._has_point(inv * w._main.get_global_rect().get_center()), "the battle view is open")
 
 
 ## Space and Esc still skip the playback to its end (sw-ll4.27.4).
@@ -420,13 +425,13 @@ func test_the_overworld_turn_plays_out_too() -> void:
 	var me := _own_commander(w)
 	var cid: int = me["id"]
 	w.contexts.select_commander(cid)
-	var reach: Dictionary = w.session.reach(1, cid)["reach"]
+	var reach: Dictionary = w.driver.session.reach(1, cid)["reach"]
 	var far: int = me["plot"]
 	for p: int in reach:
 		if not reach.has(far) or int(reach[p]) > int(reach[far]):
 			far = p
 	assert_eq(w.route_to(far), "")
-	var route: PackedInt64Array = w.session.state.routes[cid]
+	var route: PackedInt64Array = w.driver.session.state.routes[cid]
 	w.end_turn_requested.emit()
 	assert_true(w.playing())
 	var walk: Dictionary = w._play["walks"]["commanders"][cid]
@@ -457,13 +462,40 @@ func test_the_overworld_turn_plays_out_too() -> void:
 	assert_false(w.playing(), "the playback ends by itself")
 
 
+func test_a_move_is_paced_by_its_own_length_not_the_biggest_allowance() -> void:
+	# sw-ll4.26.6: the timeline's span is a fixed pace, so a move of N points
+	# takes N / span of the turn, whatever the rules' largest allowance is.
+	var w := _skirmish()
+	w.turn_seconds = 5.0
+	var me := _own_commander(w)
+	var cid: int = me["id"]
+	w.contexts.select_commander(cid)
+	var reach: Dictionary = w.driver.session.reach(1, cid)["reach"]
+	var far: int = me["plot"]
+	for p: int in reach:
+		if not reach.has(far) or int(reach[p]) > int(reach[far]):
+			far = p
+	assert_eq(w.route_to(far), "")
+	w.end_turn_requested.emit()
+	assert_true(w.playing())
+	var walk: Dictionary = w._play["walks"]["commanders"][cid]
+	var times: Array = walk["times"]
+	var span := int(w._play["walks"]["span"])
+	assert_eq(span, w.PLAY_SPAN_MP, "a short turn is paced by the fixed span, not by the Outrider's 80 points")
+	var first_hex_seconds := float(times[1]) / float(span) * w.turn_seconds
+	assert_almost_eq(first_hex_seconds, float(times[1]) * 5.0 / float(w.PLAY_SPAN_MP), 0.0001, "a move's time is its points at the one pace")
+	# Playback option scales the pace: at 10 seconds the same first hex takes twice as long.
+	w.turn_seconds = 10.0
+	assert_almost_eq(float(times[1]) / float(span) * w.turn_seconds, first_hex_seconds * 2.0, 0.0001)
+
+
 func test_a_convoy_that_delivers_is_still_seen_walking() -> void:
 	var w := _skirmish()
 	w.turn_seconds = 5.0
 	var me := _own_commander(w)
 	var cid: int = me["id"]
-	var s := w.session.state
-	var reach: Dictionary = w.session.reach(1, cid)["reach"]
+	var s := w.driver.session.state
+	var reach: Dictionary = w.driver.session.reach(1, cid)["reach"]
 	var from := -1
 	for p: int in reach:
 		if int(reach[p]) > 0 and int(reach[p]) <= s.rules.convoy_mp and from < 0:
@@ -484,7 +516,7 @@ func test_a_convoy_that_delivers_is_still_seen_walking() -> void:
 
 func test_hovering_a_hex_says_what_is_there() -> void:
 	var w := _skirmish()
-	var s := w.session
+	var s := w.driver.session
 	var obs := s.observe(1)
 	# A feature the player knows that produces something.
 	var found := -1
@@ -510,11 +542,14 @@ func test_hovering_a_hex_says_what_is_there() -> void:
 	assert_eq(s.inspect_plot(1, -1)["known"], false)
 	assert_eq(s.inspect_plot(9, found)["known"], false, "not for someone who is not playing")
 	# The hover card shows it, and hides over a battle view or unknown ground.
+	w._hex_card.auto_tick = false
 	w._on_hex_hovered(found)
-	assert_true(w._hover_card.is_visible_in_tree())
-	assert_string_contains("\n".join(_texts(w._hover_card)), str(feat["name"]))
+	w._hex_card.tick(5.0, w._main.plot_rect(found).get_center())
+	assert_true(w._hex_card.is_visible_in_tree())
+	assert_string_contains("\n".join(_texts(w._hex_card.content())), str(feat["name"]))
 	w._on_hex_hovered(-1)
-	assert_false(w._hover_card.is_visible_in_tree())
+	w._hex_card.tick(1.0, Vector2(-500, -500))
+	assert_false(w._hex_card.is_shown())
 	# The player's own commander's hex names the commander and its army.
 	var mine := _own_commander(w)
 	var here := "\n".join(HexCard.lines(s.inspect_plot(1, mine["plot"]), s.rules, 1).map(func(l: Array) -> String: return l[0]))
@@ -552,6 +587,8 @@ func test_themes_are_data_and_fields_differ_from_buttons() -> void:
 	UiTheme.apply(get_window())
 
 
+## 1280x720 at 150% UI scale is 853x480: the one-column menu fits it with no
+## scrolling (sw-nlv4.7); a smaller window scrolls instead of cutting it off.
 func test_the_main_menu_fits_a_short_window() -> void:
 	var holder := Control.new()
 	holder.size = Vector2(853, 480)
@@ -563,17 +600,20 @@ func test_the_main_menu_fits_a_short_window() -> void:
 	var scroll: ScrollContainer = m.find_child("Scroll", true, false)
 	var menu: Control = m.find_child("Menu", true, false)
 	assert_almost_eq(scroll.size.y, 480.0, 1.0, "the menu's scroll area is the window")
-	assert_gt(menu.size.y, 480.0, "the menu is taller than this window")
+	assert_lt(menu.size.y, 480.0, "the menu fits 1280x720 at 150%")
+	holder.size = Vector2(853, 300)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_gt(menu.size.y, scroll.size.y, "the menu is taller than a tiny window")
 	assert_gt(scroll.get_v_scroll_bar().max_value, scroll.size.y, "so it scrolls instead of being cut off")
-	assert_lt(menu.size.y, 700.0, "and it fits a 720-pixel window without scrolling")
 
 
 func test_without_playback_time_the_result_shows_at_once() -> void:
 	var w := _demo()
 	w.end_turn_requested.emit()
 	assert_false(w.playing())
-	assert_false(w.session.keep_playback)
-	assert_eq(w.session.playback(1), {})
+	assert_false(w.driver.session.keep_playback)
+	assert_eq(w.driver.session.playback(1), {})
 
 
 func test_battle_tabs_and_tiles_show_the_worst_band_and_trend() -> void:
@@ -581,7 +621,7 @@ func test_battle_tabs_and_tiles_show_the_worst_band_and_trend() -> void:
 	var eids := w.contexts.battles()
 	assert_eq(eids.size(), 2, "the demo has two battles")
 	# Break one own squad's morale in the first battle.
-	var b: OverworldBattle = w.session.battles[eids[0]]
+	var b: OverworldBattle = w.driver.session.battles[eids[0]]
 	var row := -1
 	for r in b.state.squads.count():
 		if b.state.squads.player[r] == 1 and b.state.squads.is_active(r):
@@ -592,7 +632,7 @@ func test_battle_tabs_and_tiles_show_the_worst_band_and_trend() -> void:
 	Pools.flow(b.state, row, morale, -Pools.value(b.state, row, morale), &"test")
 	w._queue_refresh()
 	await get_tree().process_frame
-	var sum := w.session.battle_summary(1, eids[0])
+	var sum := w.driver.session.battle_summary(1, eids[0])
 	assert_eq(sum["band"], "broken")
 	var texts := "\n".join(_texts(w._menu))
 	assert_string_contains(texts, EventText.band_word("broken"), "the tab says the band as a word")
@@ -601,7 +641,7 @@ func test_battle_tabs_and_tiles_show_the_worst_band_and_trend() -> void:
 	var sums: Dictionary = w._main._extra["summaries"]
 	assert_eq(sums.size(), 2, "both battle tiles carry a summary")
 	assert_eq(sums[eids[0]]["band"], "broken")
-	assert_eq(sums[eids[1]], w.session.battle_summary(1, eids[1]))
+	assert_eq(sums[eids[1]], w.driver.session.battle_summary(1, eids[1]))
 
 
 func test_reach_and_waypoints() -> void:
@@ -610,35 +650,35 @@ func test_reach_and_waypoints() -> void:
 	var cid: int = me["id"]
 	var here: int = me["plot"]
 	w.contexts.select_commander(cid)
-	var r := w.session.reach(1, cid)
+	var r := w.driver.session.reach(1, cid)
 	var reach: Dictionary = r["reach"]
 	assert_gt(int(r["budget"]), 0)
 	assert_gt(reach.size(), 6)
 	assert_false(reach.has(here))
 	for p: int in reach:
 		assert_true(int(reach[p]) <= int(r["budget"]))
-	assert_eq(w.session.reach(2, cid), {}, "not for another player")
+	assert_eq(w.driver.session.reach(2, cid), {}, "not for another player")
 	# Two legs: next door, then on to a hex beside that one.
-	var width := w.session.rules.width
+	var width := w.driver.session.rules.width
 	var a := -1
 	var b := -1
-	for p in Hex.neighbours(here, width, w.session.rules.height):
+	for p in Hex.neighbours(here, width, w.driver.session.rules.height):
 		if not reach.has(p):
 			continue
-		for q in Hex.neighbours(p, width, w.session.rules.height):
+		for q in Hex.neighbours(p, width, w.driver.session.rules.height):
 			if q != here and reach.has(q) and not Hex.adjacent(here, q, width) and a < 0:
 				a = p
 				b = q
 	assert_ne(a, -1)
 	assert_eq(w.route_to(a), "")
-	assert_eq(w.session.state.routes[cid], PackedInt64Array([a]))
+	assert_eq(w.driver.session.state.routes[cid], PackedInt64Array([a]))
 	assert_eq(w.route_to(b, true), "")
-	assert_eq(w.session.state.routes[cid], PackedInt64Array([a, b]), "the waypoint continues the route")
-	assert_eq(w.session.reach(1, cid)["spent"], reach[a] + w.session.state.move_cost(b))
+	assert_eq(w.driver.session.state.routes[cid], PackedInt64Array([a, b]), "the waypoint continues the route")
+	assert_eq(w.driver.session.reach(1, cid)["spent"], reach[a] + w.driver.session.state.move_cost(b))
 	assert_string_contains(w.hints(), "Shift+right click: add a waypoint")
 	# A right click on the commander clears the route.
 	w._on_hex_clicked(here, MOUSE_BUTTON_RIGHT, false)
-	assert_false(w.session.state.routes.has(cid))
+	assert_false(w.driver.session.state.routes.has(cid))
 	# The view is told what is in reach.
 	assert_eq(w._overworld_extra()["reach"], reach)
 
@@ -648,10 +688,10 @@ func test_a_garrison_is_sent_to_a_hex_or_called_to_a_commander() -> void:
 	var me := _own_commander(w)
 	var cid: int = me["id"]
 	var here: int = me["plot"]
-	var s := w.session.state
+	var s := w.driver.session.state
 	var did := s.detachments.spawn({&"player": 1, &"plot": here})
 	s.squads.spawn({&"holder": -1, &"detachment": did, &"tmpl": s.rules.squad_index("rifle_squad"), &"alive": 8, &"size": 8})
-	var to: int = (w.session.reach(1, cid)["reach"] as Dictionary).keys()[0]
+	var to: int = (w.driver.session.reach(1, cid)["reach"] as Dictionary).keys()[0]
 	w.arm_target("rally", did, "the garrison")
 	assert_string_contains(w.hints(), "Click the hex")
 	w._on_hex_clicked(to, MOUSE_BUTTON_LEFT, false)

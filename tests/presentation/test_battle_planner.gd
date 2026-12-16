@@ -68,8 +68,13 @@ func test_moves_keep_or_make_formations() -> void:
 	p.move_to(Vector2(100, 10))
 	var o := p.orders()
 	assert_eq(o.size(), 2)
-	assert_eq(o[0], {"squad": 1, "type": "move", "x": 95 * ONE, "y": 10 * ONE})
+	assert_eq(o[0], {"squad": 1, "type": "move", "x": 95 * ONE, "y": 10 * ONE, "cluster": o[0]["cluster"]})
 	assert_eq(o[1]["x"], 105 * ONE, "kept their places around the centre")
+	assert_eq(o[1]["cluster"], o[0]["cluster"], "one shared order: one cluster key (sw-txnj.14)")
+	p.select([1])
+	p.move_to(Vector2(60, 10))
+	assert_false(p.orders()[0].has("cluster"), "a single squad's move is no cluster")
+	p.select([1, 2])
 	p.move_to(Vector2(100, 50), true, true)
 	o = p.orders()
 	assert_eq(o[0]["type"], "attack_move")
@@ -113,7 +118,7 @@ func test_one_ability_menu_across_the_selection() -> void:
 func test_intent_forecast_is_read_only_and_fog_safe() -> void:
 	var w: WarRoom = load("res://src/presentation/war_room/war_room.tscn").instantiate()
 	add_child_autofree(w)
-	var s := w.session
+	var s := w.driver.session
 	var eid: int = w.contexts.battles()[0]
 	var obs := s.observe_battle(1, eid)
 	var mine: Array = (obs["squads"] as Array).filter(func(q: Dictionary) -> bool: return q["player"] == 1)
@@ -134,7 +139,7 @@ func test_intent_forecast_is_read_only_and_fog_safe() -> void:
 func test_a_forecast_on_a_worker_thread_matches_the_main_thread_one() -> void:
 	var w: WarRoom = load("res://src/presentation/war_room/war_room.tscn").instantiate()
 	add_child_autofree(w)
-	var s := w.session
+	var s := w.driver.session
 	var eid: int = w.contexts.battles()[0]
 	var mine: Array = (s.observe_battle(1, eid)["squads"] as Array).filter(func(q: Dictionary) -> bool: return q["player"] == 1)
 	var o := [{"squad": mine[0]["id"], "type": "move", "x": mine[0]["x"] + 30 * ONE, "y": mine[0]["y"]}]
@@ -154,7 +159,7 @@ func test_a_forecast_on_a_worker_thread_matches_the_main_thread_one() -> void:
 func test_concurrent_forecasts_keep_their_route_plans_private() -> void:
 	var w: WarRoom = load("res://src/presentation/war_room/war_room.tscn").instantiate()
 	add_child_autofree(w)
-	var s := w.session
+	var s := w.driver.session
 	var eid: int = w.contexts.battles()[0]
 	var mine: Array = (s.observe_battle(1, eid)["squads"] as Array).filter(func(q: Dictionary) -> bool: return q["player"] == 1)
 	var o := [{"squad": mine[0]["id"], "type": "move", "x": mine[0]["x"] + 30 * ONE, "y": mine[0]["y"]}]
@@ -205,7 +210,7 @@ func test_war_room_planning_submits_drafts() -> void:
 	var id: int = pl.own_squads()[0]
 	pl.select([id])
 	w._on_command(&"hold", 0)
-	assert_eq((w.session.battles[eid] as OverworldBattle).orders[1], [{"squad": id, "type": "hold"}], "submitted at once")
+	assert_eq((w.driver.session.battles[eid] as OverworldBattle).orders[1], [{"squad": id, "type": "hold"}], "submitted at once")
 	w.wait_forecasts()
 	assert_true(w._forecasts.has(eid), "and forecast (on a worker thread)")
 	w._on_command(&"assign_group", 4)
@@ -237,7 +242,7 @@ func test_war_room_reaction_window() -> void:
 	add_child_autofree(w)
 	var eid := w.contexts.focus
 	# Bring player 1's squads to 20 m from the enemy so the turn has contacts.
-	var st: BattleState = (w.session.battles[eid] as OverworldBattle).state
+	var st: BattleState = (w.driver.session.battles[eid] as OverworldBattle).state
 	var sq := st.squads
 	var g := -1
 	for row in sq.count():
@@ -257,8 +262,8 @@ func test_war_room_reaction_window() -> void:
 	VisionSystem.new().run(st)  # sight at Reveal: reactions need it (sw-tz1)
 	st.events.drain()
 	w.end_turn_requested.emit()
-	assert_eq(w.session.clock.phase, PulseClock.Phase.REACTION, "stopped at the window")
-	var opps := w.session.reaction_opportunities(1)
+	assert_eq(w.driver.session.clock.phase, PulseClock.Phase.REACTION, "stopped at the window")
+	var opps := w.driver.session.reaction_opportunities(1)
 	assert_gt(opps.size(), 0)
 	await get_tree().process_frame
 	assert_gt(w._reactions_box.get_child_count(), 1, "the queue lists the opportunities")
@@ -266,4 +271,31 @@ func test_war_room_reaction_window() -> void:
 	assert_eq(w._reactable(o["engagement"]).get(o["squad"]), "")
 	w._react(o, o["reactions"][0])
 	assert_eq(w._reactable(o["engagement"])[o["squad"]], o["reactions"][0], "marked as queued")
-	assert_true(w.session.input_log.any(func(i: Dictionary) -> bool: return i["kind"] == "reaction"))
+	assert_true(w.driver.session.input_log.any(func(i: Dictionary) -> bool: return i["kind"] == "reaction"))
+
+
+## After deployment the rotate key and the facing handle turn the facing
+## squads' orders end on (BattleOrders "facing").
+func test_turning_squads_in_battle_sets_the_facing_their_orders_end_on() -> void:
+	var p := _planner()
+	var step := BattlePlanner.FACING_STEP
+	assert_false(p.can_deploy())
+	watch_signals(p)
+	p.rotate([1], 2)
+	assert_signal_emitted(p, "changed")
+	assert_eq(p.drafts[1], {"type": "hold", "facing": 2 * step, "squad": 1}, "a squad with no order holds and turns")
+	p.rotate([1], 1)
+	assert_eq(int(p.drafts[1]["facing"]), 3 * step, "turns on from its planned facing")
+	p.select([2])
+	p.move_to(Vector2(60, 10))
+	p.face([2], Vector2(60, 0))
+	assert_eq(String(p.drafts[2]["type"]), "move", "the move keeps going")
+	assert_eq(int(p.drafts[2]["facing"]), 6 * step, "it faces north once it gets there")
+	p.attack(9)
+	p.rotate([2], 1)
+	assert_false(p.drafts[2].has("facing"), "an attack faces its target")
+	p.rotate([9], 1)
+	assert_false(p.drafts.has(9), "only own squads")
+	for o: Dictionary in p.orders():
+		if o.has("facing"):
+			assert_true(o["facing"] >= 0 and o["facing"] < Fixed.ANGLE_FULL)

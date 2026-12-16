@@ -30,7 +30,7 @@ static func build() -> Control:
 
 
 static func _jeff(w: WarRoom) -> int:
-	return w.session.state.commanders.ids()[0]
+	return w.driver.session.state.commanders.ids()[0]
 
 
 static func _overworld(w: WarRoom) -> void:
@@ -47,19 +47,19 @@ static func _battle(w: WarRoom) -> void:
 	w.contexts.select_commander(j)
 	w.set_battleforce(OverworldBattleforce.NONE, false)
 	for i in 6:
-		if not w.session.battles.is_empty():
+		if not w.driver.session.battles.is_empty():
 			break
-		var at: int = w.session.state.commanders.get_value(j, &"plot")
+		var at: int = w.driver.session.state.commanders.get_value(j, &"plot")
 		if at == Hex.plot(7, 3, W) or at == Hex.plot(8, 3, W):
 			w.set_battleforce("", true)
-		var goal := Hex.plot(7, 3, W) if w.session.state.vars.get("angels_dispersed", 0) == 0 else Hex.plot(10, 3, W)
+		var goal := Hex.plot(7, 3, W) if w.driver.session.state.vars.get("angels_dispersed", 0) == 0 else Hex.plot(10, 3, W)
 		w.contexts.select_commander(j)
 		w.route_to(goal)
 		w.end_turn_requested.emit()
 	if w.contexts.tab_in():
 		var pl := w.planner(w.contexts.focus)
 		var ctl := EvacuationController.new(1)
-		for o: Dictionary in ctl.orders(w.session.observe_battle(1, w.contexts.focus)):
+		for o: Dictionary in ctl.orders(w.driver.session.observe_battle(1, w.contexts.focus)):
 			pl.select([o["squad"]])
 			if o.has("x"):
 				pl.move_to(Vector2(float(o["x"]) / Fixed.ONE, float(o["y"]) / Fixed.ONE), false, o["type"] == "attack_move")

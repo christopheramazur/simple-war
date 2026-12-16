@@ -48,12 +48,12 @@ func test_a_scenario_opens_with_its_zones_and_sides() -> void:
 	var m := PackageEditor.open(COPY)
 	var c := ScenarioCanvas.open(m.templates, JSON.parse_string(m.definition_text("duel_crossroads")))
 	assert_eq([c.id, c.map_id, c.zones.size(), c.sides.size()], ["duel_crossroads", "crossroads_map", 3, 2])
-	assert_eq(c.zones[1], {"id": "centre", "x": 100, "y": 50, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 2})
-	assert_eq(c.area_rect(1), Rect2i(170, 15, 25, 70))
+	assert_eq(c.zones[1], {"id": "centre", "x": 150, "y": 75, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 2})
+	assert_eq(c.area_rect(1), Rect2i(254, 22, 38, 105))
 	assert_eq((c.sides[0]["squads"] as Array).size(), 5)
-	assert_eq(c.object_at(100, 55), {"kind": "zone", "index": 1})
-	assert_eq(c.object_at(10, 20), {"kind": "side", "index": 0})
-	assert_eq(c.object_at(100, 5), {})
+	assert_eq(c.object_at(150, 80), {"kind": "zone", "index": 1})
+	assert_eq(c.object_at(15, 30), {"kind": "side", "index": 0})
+	assert_eq(c.object_at(150, 5), {})
 	# Saving it untouched changes nothing the game reads.
 	var before := BattleRules.compile(m.templates, "duel_crossroads")
 	assert_eq(m.replace("duel_crossroads", c.definition_text()), PackedStringArray())
@@ -118,14 +118,14 @@ func test_the_objects_tool_moves_resizes_and_saves() -> void:
 	assert_eq(mp.scenarios_of("crossroads_map"), PackedStringArray(["duel_crossroads", "hangar_drill"]))
 	mp.set_tool(MapPainter.Tool.OBJECT)
 	# Drag the centre zone 10 cells right and 5 up.
-	mp.view.press(Vector2i(60, 40), false)
+	mp.view.press(Vector2i(90, 60), false)
 	assert_eq(mp.selected, {"kind": "zone", "index": 0})
 	assert_not_null(mp._object_box.find_child("ZoneId", true, false))
-	mp.view.drag(Vector2i(70, 35))
-	mp.view.release(Vector2i(70, 35))
-	assert_eq([mp.scenario.zones[0]["x"], mp.scenario.zones[0]["y"]], [70, 35])
+	mp.view.drag(Vector2i(100, 55))
+	mp.view.release(Vector2i(100, 55))
+	assert_eq([mp.scenario.zones[0]["x"], mp.scenario.zones[0]["y"]], [100, 55])
 	# Select player 1's area, then drag its corner handle.
-	mp.view.press(Vector2i(10, 30), false)
+	mp.view.press(Vector2i(15, 45), false)
 	assert_eq(mp.selected, {"kind": "side", "index": 0})
 	assert_not_null(mp._object_box.find_child("SquadPick", true, false))
 	var r := mp.scenario.area_rect(0)
@@ -134,9 +134,9 @@ func test_the_objects_tool_moves_resizes_and_saves() -> void:
 	mp.view.release(r.end)
 	assert_eq(mp.scenario.area_rect(0), Rect2i(r.position, r.size + Vector2i(6, -10)))
 	# Dragging the area itself moves it, and it stays on the map.
-	mp.view.press(Vector2i(10, 30), false)
-	mp.view.drag(Vector2i(-50, 30))
-	mp.view.release(Vector2i(-50, 30))
+	mp.view.press(Vector2i(15, 45), false)
+	mp.view.drag(Vector2i(-50, 45))
+	mp.view.release(Vector2i(-50, 45))
 	assert_eq(mp.scenario.area_rect(0).position, Vector2i(0, r.position.y))
 	# Undo acts on the scenario while the Objects tool is on.
 	mp.undo()
@@ -151,7 +151,7 @@ func test_the_objects_tool_moves_resizes_and_saves() -> void:
 	assert_eq(mp.save(), PackedStringArray())
 	assert_false(mp.scenario.dirty)
 	var saved: Dictionary = PackageEditor.open(COPY).templates.values_of("ow_field")
-	assert_eq([int(saved["zones"][0]["x"]), int(saved["zones"][0]["y"])], [70, 35])
+	assert_eq([int(saved["zones"][0]["x"]), int(saved["zones"][0]["y"])], [100, 55])
 	assert_eq(int(saved["sides"][0]["deploy"]["w"]), r.size.x + 6)
 	assert_true(mp.open_map("crossroads_map"))
 	assert_eq(mp.scenario.id, "duel_crossroads")
@@ -212,7 +212,7 @@ func test_play_this_map_uses_the_open_scenario() -> void:
 	assert_eq(mine, ["scout_team", "scout_team"], "the side fields exactly the squads it lists")
 	assert_gt(theirs, 0, "a side that lists none fields its commander's force")
 	assert_false(PackageEditor.open(COPY).templates.has(MapPlaytest.SCENARIO), "nothing was written")
-	assert_eq(PackageEditor.open(COPY).templates.values_of("ow_field")["zones"][0]["x"], 60)
+	assert_eq(PackageEditor.open(COPY).templates.values_of("ow_field")["zones"][0]["x"], 90)
 
 
 ## Playtest feedback (sw-ll4.26): a battle map or scenario selected in the
@@ -351,6 +351,106 @@ func test_the_painter_repeats_the_selected_zone_and_undoes_it() -> void:
 	assert_eq(mp.selected, {"kind": "zone", "index": n}, "the copy is selected")
 	var z0: Dictionary = mp.scenario.zones[0]
 	var z1: Dictionary = mp.scenario.zones[n]
-	assert_eq([z1["x"], z1["y"]], [119 - int(z0["x"]), 79 - int(z0["y"])])
+	assert_eq([z1["x"], z1["y"]], [179 - int(z0["x"]), 119 - int(z0["y"])])
 	mp.undo()
 	assert_eq(mp.scenario.zones.size(), n, "undo takes the copy back")
+
+
+func _crossroads() -> ScenarioCanvas:
+	var m := PackageEditor.open(COPY)
+	return ScenarioCanvas.open(m.templates, JSON.parse_string(m.definition_text("duel_crossroads")))
+
+
+func test_placed_squads_place_move_lock_and_unplace() -> void:
+	var c := _crossroads()
+	var r := c.area_rect(0)
+	var first: String = c.sides[0]["squads"][0]
+	var second: String = c.sides[0]["squads"][2]  # rifle_squad is listed twice; a placement is per squad
+	assert_eq(c.place_squad(0, first, r.position.x, r.position.y), "")
+	assert_eq(c.placed.size(), 1)
+	assert_eq(c.object_at(r.position.x, r.position.y), {"kind": "placed", "index": 0}, "a placed squad is picked first")
+	assert_eq(c.place_squad(0, first, r.position.x + 1, r.position.y), "", "placing it again moves it")
+	assert_eq(c.placed.size(), 1)
+	assert_false(c.place_squad(0, first, r.end.x, r.position.y).is_empty(), "outside the side's area")
+	assert_false(c.place_squad(0, "not_fielded", r.position.x, r.position.y).is_empty(), "a squad the side does not field")
+	assert_false(c.place_squad(0, second, r.position.x + 1, r.position.y).is_empty(), "a cell another squad holds")
+	assert_eq(c.place_squad(0, second, r.position.x + 2, r.position.y), "")
+	# A move is kept inside the area and refused onto a taken cell.
+	assert_eq(c.move_placed(0, 999, 999), "")
+	assert_eq([c.placed[0]["x"], c.placed[0]["y"]], [r.end.x - 1, r.end.y - 1], "clamped into the area")
+	assert_false(c.move_placed(0, r.position.x + 2, r.position.y).is_empty(), "onto the second squad's cell")
+	c.set_placed_locked(0, true)
+	assert_true(bool(c.placed[0]["locked"]))
+	c.unplace(0)
+	assert_eq(c.placed.size(), 1, "unplace takes back one squad")
+	assert_eq(c.placed[0]["squad"], second)
+	var free := c.free_cell(0)
+	assert_true(r.has_point(free), "the free cell is inside the area")
+	assert_eq(c.placed_at(free.x, free.y), -1, "and no squad is on it")
+	c.begin()
+	c.unplace(0)
+	c.undo()
+	assert_eq(c.placed.size(), 1, "undo brings the placement back")
+
+
+func test_removing_a_squad_side_or_player_moves_its_placements() -> void:
+	var c := _crossroads()
+	var r := c.area_rect(0)
+	var first: String = c.sides[0]["squads"][0]
+	c.place_squad(0, first, r.position.x, r.position.y)
+	c.remove_squad(0, 0)
+	assert_eq(c.placed.size(), 0, "a squad taken off its side is no longer placed")
+	c.add_squad(0, first)
+	c.place_squad(0, first, r.position.x, r.position.y)
+	assert_eq(c.set_side(0, "player", 3), "")
+	assert_eq(c.placed[0]["side"], 3, "a side's player change moves its placements")
+	c.remove_side(0)
+	assert_eq(c.placed.size(), 0, "a removed side takes its placements")
+
+
+func test_placed_squads_are_checked_and_saved_as_the_loader_reads_them() -> void:
+	var m := PackageEditor.open(COPY)
+	var c := ScenarioCanvas.open(m.templates, JSON.parse_string(m.definition_text("duel_crossroads")))
+	var r := c.area_rect(0)
+	var sq: String = c.sides[0]["squads"][0]
+	c.place_squad(0, sq, r.position.x, r.position.y)
+	assert_eq(c.problems(300, 150), PackedStringArray(), "inside the map and its area")
+	c.placed[0]["x"] = r.end.x + 5
+	assert_false(c.problems(300, 150).is_empty(), "outside its side's area")
+	c.placed[0]["x"] = r.position.x
+	assert_eq(m.replace("duel_crossroads", c.definition_text()), PackedStringArray())
+	var rules := BattleRules.compile(m.templates, "duel_crossroads")
+	assert_eq(rules.errors, PackedStringArray())
+	var found := 0
+	for side: Dictionary in rules.sides:
+		found += (side["placed"] as Array).size()
+	assert_eq(found, 1, "the loader reads the placed squad")
+	var reopened := ScenarioCanvas.open(m.templates, JSON.parse_string(m.definition_text("duel_crossroads")))
+	assert_eq(reopened.placed.size(), 1)
+	assert_eq([reopened.placed[0]["x"], reopened.placed[0]["y"]], [r.position.x, r.position.y])
+
+
+func test_the_painter_places_drags_and_unplaces_a_squad() -> void:
+	var p := _panel()
+	var mp := p.painter()
+	assert_true(mp.open_map("crossroads_map"))
+	assert_eq(mp.scenario.id, "duel_crossroads")
+	mp.set_tool(MapPainter.Tool.OBJECT)
+	mp.select_object({"kind": "side", "index": 0})
+	mp._place_squad(0, mp.scenario.sides[0]["squads"][0])
+	assert_eq(mp.scenario.placed.size(), 1, "the Place button puts the squad in the side's area")
+	var at := Vector2i(int(mp.scenario.placed[0]["x"]), int(mp.scenario.placed[0]["y"]))
+	mp.view.press(at, false)
+	assert_eq(mp.selected, {"kind": "placed", "index": 0})
+	assert_not_null(mp._object_box.find_child("PlacedLocked", true, false))
+	mp.view.drag(at + Vector2i(1, 0))
+	mp.view.release(at + Vector2i(1, 0))
+	assert_eq(int(mp.scenario.placed[0]["x"]), at.x + 1, "dragging moves the placed squad")
+	mp.undo()
+	assert_eq(int(mp.scenario.placed[0]["x"]), at.x, "undo puts it back")
+	mp.view.press(at, false)
+	mp.remove_selected()
+	assert_eq(mp.scenario.placed.size(), 0, "Unplace takes it back to its automatic place")
+	assert_eq(mp.save(), PackedStringArray(), "the scenario saves")
+	var saved := PackageEditor.open(COPY).templates.values_of("duel_crossroads")
+	assert_false(saved.has("placed") and not (saved["placed"] as Array).is_empty())

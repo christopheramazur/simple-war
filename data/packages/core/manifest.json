@@ -63,6 +63,12 @@
 		"kn_hex_shrine": "art/kenney/hex/shrine.png",
 		"kn_hex_bandit_camp": "art/kenney/hex/bandit_camp.png",
 		"kn_ground_open": "art/kenney/ground/open.png",
-		"kn_ground_water": "art/kenney/ground/water.png"
+		"kn_ground_water": "art/kenney/ground/water.png",
+		"sprite_soldier_idle": "art/sprites/soldier_idle.png",
+		"sprite_soldier_move": "art/sprites/soldier_move.png",
+		"sprite_soldier_attack": "art/sprites/soldier_attack.png",
+		"sprite_soldier_weapon_idle": "art/sprites/soldier_weapon_idle.png",
+		"sprite_soldier_weapon_move": "art/sprites/soldier_weapon_move.png",
+		"sprite_soldier_weapon_attack": "art/sprites/soldier_weapon_attack.png"
 	}
 }

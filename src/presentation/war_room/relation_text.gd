@@ -66,18 +66,25 @@ const EN: Dictionary = {
 }
 
 
+## Every fact's line, in the same priority order, with no cap and no folding
+## of the hold reason into the first line: the comparison menu lists all of
+## them (sw-bafi.8). Duplicates are dropped; a hold reason that no fact's line
+## already says is appended. No facts give [].
+static func all_lines(facts: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	for it: Dictionary in _sorted(facts):
+		if not out.has(it["text"]):
+			out.append(it["text"])
+	var reason := hold_reason(facts)
+	if reason != "" and not out.has(reason):
+		out.append(reason)
+	return out
+
+
 ## The lines for a pair's facts (SquadRelation.facts, either direction), at
 ## most MAX_LINES. Unknown kinds are skipped; no facts give [].
 static func lines(facts: Array) -> PackedStringArray:
-	var items: Array = []
-	for i in facts.size():
-		var d: Dictionary = facts[i]
-		var kind := str(d.get("kind", ""))
-		if not RANK.has(kind):
-			continue
-		items.append({"i": i, "kind": kind, "rank": RANK[kind], "text": text_of(d),
-			"range_reason": kind == "range" and REASON_RANGE_VALUES.has(str(d.get("value", "")))})
-	items.sort_custom(_before)
+	var items := _sorted(facts)
 	var out := PackedStringArray()
 	var reason := hold_reason(facts)
 	var head := _head(items)
@@ -132,6 +139,21 @@ static func _hold_text(h: int) -> String:
 	if h <= 0 or h >= names.size():
 		return ""
 	return _t("relation.hold.%s" % String(names[h]).to_lower())
+
+
+## The known facts as items ({i, kind, rank, text, range_reason}), in
+## priority order (_before).
+static func _sorted(facts: Array) -> Array:
+	var items: Array = []
+	for i in facts.size():
+		var d: Dictionary = facts[i]
+		var kind := str(d.get("kind", ""))
+		if not RANK.has(kind):
+			continue
+		items.append({"i": i, "kind": kind, "rank": RANK[kind], "text": text_of(d),
+			"range_reason": kind == "range" and REASON_RANGE_VALUES.has(str(d.get("value", "")))})
+	items.sort_custom(_before)
+	return items
 
 
 ## Index into items of the first line: the first rank-0 fact, else the first

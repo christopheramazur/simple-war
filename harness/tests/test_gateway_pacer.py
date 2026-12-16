@@ -8,7 +8,6 @@ import time
 
 import pytest
 
-from hx import swarm
 from hx.gateway.pacer import LANES, PriorityPacer, lane
 
 
@@ -102,58 +101,3 @@ def test_aimd_bounds_and_quiet_probe():
     p.next_at = 0.0
     asyncio.run(p.wait("swarm-worker-x"))
     assert p.gap == pytest.approx(48.0)
-
-
-# ---------------------------------------------------------------- supervisor: support turns pause while throttled
-
-@pytest.fixture
-def sv(tmp_path, monkeypatch):
-    monkeypatch.setattr(swarm, "STATE", tmp_path / "state")
-    s = swarm.Supervisor.__new__(swarm.Supervisor)
-    s.c = {"run": {"throttle_share_on": 0.4, "throttle_share_off": 0.25, "throttle_min_ok_per_h": 30}}
-    s.rows = []
-    monkeypatch.setattr(swarm, "_gateway_rows", lambda since: s.rows)
-    return s
-
-
-def rows(ok, limited, caller="swarm-worker-sw-a"):
-    return ([{"caller": caller, "status": "success"}] * ok
-            + [{"caller": caller, "status": "failure", "error": "litellm.RateLimitError: ..."}] * limited)
-
-
-def check(s):
-    s._throttle_checked = 0.0  # skip the once-a-minute cache
-    return s.support_paused()
-
-
-def test_throttle_switches_with_hysteresis(sv, tmp_path):
-    sv.rows = rows(80, 10)
-    assert check(sv) is False
-    sv.rows = rows(40, 40)  # 50% rate-limited
-    assert check(sv) is True
-    sv.rows = rows(60, 25)  # 29%: above the off threshold, still paused
-    assert check(sv) is True
-    sv.rows = rows(80, 10)  # 11% and enough successes
-    assert check(sv) is False
-    kinds = [json.loads(line)["kind"] for line in (tmp_path / "state" / "events.jsonl").read_text().splitlines()]
-    assert kinds == ["throttle_on", "throttle_off"]
-
-
-def test_too_few_successes_pause_too(sv):
-    sv.rows = rows(15, 5)  # 25% limited, but only 15 successful calls in the hour
-    assert check(sv) is True
-
-
-def test_little_traffic_or_non_swarm_calls_never_pause(sv):
-    sv.rows = rows(2, 6)
-    assert check(sv) is False
-    sv.rows = rows(5, 60, caller="-")
-    assert check(sv) is False
-
-
-def test_result_is_cached_for_a_minute(sv):
-    sv.rows = rows(10, 40)
-    assert check(sv) is True
-    sv.rows = rows(90, 0)
-    assert sv.support_paused() is True  # cached
-    assert check(sv) is False

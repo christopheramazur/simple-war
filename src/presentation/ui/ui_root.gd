@@ -108,7 +108,8 @@ func forget(w: UiWindow) -> void:
 	_open.erase(w)
 	var back: Variant = _focus_before.get(w)
 	_focus_before.erase(w)
-	if back is Control and is_instance_valid(back) and (back as Control).is_visible_in_tree():
+	# Validity first: `is` on a freed instance is a script error.
+	if is_instance_valid(back) and back is Control and (back as Control).is_visible_in_tree():
 		(back as Control).grab_focus()
 	window_closed.emit(w)
 

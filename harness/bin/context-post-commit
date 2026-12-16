@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# git post-commit (sw-vh75.3; installed by `hx context hooks`): after a commit that changed the context catalog,
+# queue the local model's metadata drafts (worker job catalog_draft; review: hx context catalog; accept: hx context accept).
+if git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null | grep -q '^harness/context/catalog\.json$'; then
+  hx="$(git rev-parse --show-toplevel)/harness/bin/hx"
+  ( bash "$hx" worker enqueue catalog_draft >/dev/null 2>&1; bash "$hx" worker start >/dev/null 2>&1 ) &
+fi
+exit 0

@@ -65,10 +65,13 @@ def run(args) -> Result:
 def _report(r: Result) -> Result:
     from hx import tagging
     rows = tagging.read_rows()
+    probes = tagging.probe_session_ids({x["session_id"] for x in rows})  # sw-jljn: probes are not counted
+    rows = [x for x in rows if x["session_id"] not in probes]
     tagger = [x for x in rows if x["role"] == "tagger"]
     valid = [x for x in tagger if x["valid"]]
     r.data["tagged_sessions"] = len({x["session_id"] for x in valid})
     r.data["invalid"] = len(tagger) - len(valid)
+    r.data["probes_excluded"] = len(probes)
     r.data["accuracy"] = tagging.accuracy(rows)
     r.tables["by kind"] = [{"kind": k, "sessions": n,
                             "avg_friction": round(sum(x["friction"]["score"] for x in valid if x["kind"] == k) / n, 3)}

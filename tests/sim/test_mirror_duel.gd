@@ -93,3 +93,51 @@ func test_zone_controller_reads_its_side_facing() -> void:
 	z2.set_battle_rules(r)
 	assert_eq(z1.facing, 0)
 	assert_eq(z2.facing, Fixed.ANGLE_HALF)
+
+
+func test_zone_claims_do_not_follow_the_squad_list() -> void:
+	# Two squads attack-move to the same zone. The nearer one is ordered first
+	# (it claims the zone point, BattleOrders._spread_points), whatever order
+	# the squads are listed in. sw-763l: list order gave one seat the point.
+	var obs := {
+		"zones": [{"owner": 0, "amount": 0, "threshold": 10, "x": 55 * ONE, "y": 70 * ONE}],
+		"squads": [
+			{"id": 1, "player": 1, "destroyed": false, "withdrawn": false, "hp_lost": 0, "hp_max": 100,
+				"order": "hold", "x": 40 * ONE, "y": 70 * ONE},
+			{"id": 2, "player": 1, "destroyed": false, "withdrawn": false, "hp_lost": 0, "hp_max": 100,
+				"order": "hold", "x": 20 * ONE, "y": 70 * ONE},
+		],
+	}
+	var z := ZoneController.new(1)
+	var first := []
+	for o: Dictionary in z.orders(obs):
+		first.append(o["squad"])
+	assert_eq(first, [1, 2], "the nearer squad is ordered first")
+	obs["squads"].reverse()
+	var second := []
+	for o: Dictionary in z.orders(obs):
+		second.append(o["squad"])
+	assert_eq(second, first, "the order of the squad list does not change the claims")
+
+
+func test_duel_winner_is_not_decided_by_seat() -> void:
+	# sw-763l: on the shipped duel (both seats on the baseline profile) the
+	# winner must not always be the same seat. Before the claim-order and
+	# half-turn deployment fixes, seat 2 won every run. The seed only varies
+	# the deployment jitter, as in hx sim run (sim_runner DEPLOY_JITTER = 2).
+	var loader := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
+	assert_true(loader.is_valid(), "\n".join(loader.errors))
+	var t := TemplateTable.build(loader.defs)
+	assert_true(t.is_valid(), "\n".join(t.errors))
+	var winners := {}
+	for seed_value in range(1, 9):
+		var s := BattleSession.create(t, PackageLoader._hash(t), "duel_crossroads", seed_value, null, 2)
+		assert_not_null(s)
+		var controllers := {
+			1: ProfileController.new(1, SimVariant.builtin("zone"), seed_value),
+			2: ProfileController.new(2, SimVariant.builtin("zone"), seed_value),
+		}
+		HeadlessDuel.play(s, controllers, 50)
+		assert_true(s.is_over(), "the duel ran to its end (seed %d)" % seed_value)
+		winners[int(s.state.result.get("winner", 0))] = true
+	assert_true(winners.has(1) and winners.has(2), "both seats win some duels: %s" % str(winners.keys()))

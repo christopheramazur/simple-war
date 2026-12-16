@@ -1,0 +1,12 @@
+{
+	"name": "fire_retune_nearest",
+	"text": "Nearest baseline for fire_retune (sw-8aek): the nearest policy ignores discipline and coordination, so one setting over four seeds and both scenarios is the reference.",
+	"scenarios": ["duel_crossroads", "hangar_drill"],
+	"seeds": 4,
+	"axes": {
+		"standard.fire.policy": ["nearest"],
+		"standard.pool_defaults.prowess.start_pct": [52],
+		"standard.fire.discipline_pct": [58],
+		"standard.fire.coordination_pct": [70]
+	}
+}

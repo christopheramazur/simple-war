@@ -30,6 +30,7 @@ import subprocess
 from datetime import datetime, timezone
 
 from hx import fitness, lab, paths, sim
+from hx.commands import godot as godot_cmd
 from hx.output import FAIL, OK, WARN, Check, Result
 
 HELP = "Game harness runs: run scenario x variant x seed headless (DuckDB results) | report | list | variants | lab | tropes | fitness"
@@ -89,7 +90,10 @@ def _run(args) -> Result:
     batch_id = sim.new_batch_id()
     jobs = sim.matrix(batch_id, args.scenarios, files, seeds)
     started = datetime.now(timezone.utc)
+    note = godot_cmd.import_if_stale(exe, root, args.timeout)
     reports, wall = sim.launch(exe, root, jobs, args.jobs, args.timeout)
+    if sim.launch_failed(reports):
+        return _launch_failed(r, reports, note)
     con = sim.connect()
     sim.ingest(con, {"batch_id": batch_id, "started_at": started, "scenarios": args.scenarios, "variants": names,
                      "seeds": args.seeds, "jobs": args.jobs, "wall_s": wall, "git_rev": _git_rev(root)}, reports)
@@ -97,6 +101,8 @@ def _run(args) -> Result:
     r.data["runs"] = len(jobs)
     r.data["wall_s"] = round(wall, 1)
     r.data["results"] = str(sim.db_path())
+    if note:
+        r.data["class_cache"] = note
     r.tables["summary"] = sim.summary(con, batch_id)
     _score(con, root, batch_id)
     errors = [f"{rep['run']['run_id']}: {rep['run'].get('error')}" for rep in reports if rep["run"].get("status") != "ok"]
@@ -105,6 +111,15 @@ def _run(args) -> Result:
         r.data["errors"] = "\n  " + "\n  ".join(errors[:10])
     r.checks.append(Check("runs", FAIL if len(errors) == len(jobs) else (WARN if errors else OK),
                           f"{len(jobs) - len(errors)}/{len(jobs)} ok"))
+    return r
+
+
+def _launch_failed(r: Result, reports: list[dict], note: str | None) -> Result:
+    """Godot wrote no report for any run: nothing is ingested, so the failed launch leaves no rows behind."""
+    if note:
+        r.data["class_cache"] = note
+    why = reports[0]["run"].get("error", "")
+    r.checks.append(Check("runs", FAIL, f"0/{len(reports)} ran, nothing stored: {why}"))
     return r
 
 
@@ -159,7 +174,10 @@ def _lab(args) -> Result:
     made = lab.write_variants(spec, sim.runs_dir() / batch_id / "variants")
     jobs = sim.matrix(batch_id, spec["scenarios"], {v: f for v, (f, _) in made.items()}, seeds)
     started = datetime.now(timezone.utc)
+    note = godot_cmd.import_if_stale(exe, root, args.timeout)
     reports, wall = sim.launch(exe, root, jobs, args.jobs, args.timeout)
+    if sim.launch_failed(reports):
+        return _launch_failed(r, reports, note)
     con = sim.connect()
     sim.ingest(con, {"batch_id": batch_id, "started_at": started, "scenarios": spec["scenarios"],
                      "variants": list(made), "seeds": ",".join(map(str, seeds)), "jobs": args.jobs, "wall_s": wall,

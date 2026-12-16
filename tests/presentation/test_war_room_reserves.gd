@@ -56,24 +56,24 @@ func test_a_reserve_is_sent_from_the_battle_view() -> void:
 	assert_eq(send.size(), 1)
 	send[0].pressed.emit()
 	w._refresh()
-	assert_true(w.session.reserves(1, eid)[0]["squads"][0]["sent"])
+	assert_true(w.driver.session.reserves(1, eid)[0]["squads"][0]["sent"])
 	assert_eq(w.reserves_ready(eid), 0)
 	assert_eq(_menu_text(w).count("can join"), flagged - 1, "this battle is no longer flagged")
 	assert_eq(_send_buttons(w).size(), 0)
 	assert_true(_buttons(w).any(func(b: Button) -> bool: return b.disabled and b.text.contains("joins next battle turn")))
-	assert_eq(w.session.input_log.filter(func(i: Dictionary) -> bool: return i["kind"] == "reinforce").size(), 1,
+	assert_eq(w.driver.session.input_log.filter(func(i: Dictionary) -> bool: return i["kind"] == "reinforce").size(), 1,
 		"logged, so replays have it")
 
 
 func test_a_full_battleforce_says_why() -> void:
 	var w := _in_battle()
 	var eid := w.contexts.focus
-	var cap := w.session.rules.bf_cap_squads
-	w.session.rules.bf_cap_squads = 2
+	var cap := w.driver.session.rules.bf_cap_squads
+	w.driver.session.rules.bf_cap_squads = 2
 	w._refresh()
-	var g: Dictionary = w.session.reserves(1, eid)[0]
+	var g: Dictionary = w.driver.session.reserves(1, eid)[0]
 	var labels := _buttons(w).map(func(b: Button) -> String: return b.text if b.disabled else "")
-	w.session.rules.bf_cap_squads = cap
+	w.driver.session.rules.bf_cap_squads = cap
 	assert_eq(int(g["open"]), 0)
 	assert_eq(g["squads"][0]["why"], "the battleforce cap is 2 squads")
 	assert_true(labels.any(func(t: String) -> bool: return t.contains("the battleforce cap is 2 squads")))
@@ -82,9 +82,9 @@ func test_a_full_battleforce_says_why() -> void:
 func test_checking_a_reserve_changes_nothing() -> void:
 	var w := _in_battle()
 	var eid := w.contexts.focus
-	var g: Dictionary = w.session.reserves(1, eid)[0]
+	var g: Dictionary = w.driver.session.reserves(1, eid)[0]
 	var spare: int = g["squads"][0]["squad"]
-	assert_eq(OverworldOrders.reinforce_error(w.session.state, 1, int(g["commander"]), spare, 0), "")
-	assert_eq(w.session.state.squads.get_value(spare, &"deployed"), -1)
-	assert_false(w.session.reserves(2, eid).any(func(r: Dictionary) -> bool: return r["commander"] == g["commander"]),
+	assert_eq(OverworldOrders.reinforce_error(w.driver.session.state, 1, int(g["commander"]), spare, 0), "")
+	assert_eq(w.driver.session.state.squads.get_value(spare, &"deployed"), -1)
+	assert_false(w.driver.session.reserves(2, eid).any(func(r: Dictionary) -> bool: return r["commander"] == g["commander"]),
 		"another player is not told about them")

@@ -27,6 +27,10 @@ var map_id: String = ""
 var zones: Array[Dictionary] = []
 ## [{"player", "facing", "deploy": {"x", "y", "w", "h"}, "squads": [ids]}].
 var sides: Array[Dictionary] = []
+## Squads placed at their own cells (sw-bafi.15, U1Q31): [{"side" (player),
+## "squad", "x", "y", "facing"?, "locked"?}]. Each is its squad's automatic
+## place; the player may move it in deployment unless it is locked.
+var placed: Array[Dictionary] = []
 ## The victory keys this scenario writes itself. Keys it inherits stay in
 ## `flat_victory` (what the template gives once flattened) and are not written.
 var victory: Dictionary = {}
@@ -57,6 +61,9 @@ static func open(t: TemplateTable, def: Dictionary) -> ScenarioCanvas:
 	for s: Variant in flat.get("sides", []):
 		if s is Dictionary:
 			c.sides.append(_side((s as Dictionary).duplicate(true)))
+	for p: Variant in flat.get("placed", []):
+		if p is Dictionary:
+			c.placed.append(_ints((p as Dictionary).duplicate(true)))
 	if own.get("victory") is Dictionary:
 		c.victory = _ints((own["victory"] as Dictionary).duplicate(true))
 	if flat.get("victory") is Dictionary:
@@ -134,7 +141,7 @@ func redo() -> void:
 
 
 func _snapshot() -> Array:
-	return [zones.duplicate(true), sides.duplicate(true), name, victory.duplicate(true)]
+	return [zones.duplicate(true), sides.duplicate(true), name, victory.duplicate(true), placed.duplicate(true)]
 
 
 func _restore(snap: Array) -> void:
@@ -142,6 +149,7 @@ func _restore(snap: Array) -> void:
 	sides.assign((snap[1] as Array).duplicate(true))
 	name = snap[2]
 	victory = (snap[3] as Dictionary).duplicate(true)
+	placed.assign((snap[4] as Array).duplicate(true))
 	_touch()
 
 
@@ -251,6 +259,10 @@ func set_side(i: int, key: String, value: int) -> String:
 			if j != i and sides[j]["player"] == value:
 				return "player %d already has a side" % value
 	if sides[i].get(key) != value:
+		if key == "player":
+			for p in placed:
+				if int(p["side"]) == int(sides[i]["player"]):
+					p["side"] = value
 		sides[i][key] = value
 		_touch()
 	return ""
@@ -258,7 +270,11 @@ func set_side(i: int, key: String, value: int) -> String:
 
 func remove_side(i: int) -> void:
 	if i >= 0 and i < sides.size():
+		var player := int(sides[i]["player"])
 		sides.remove_at(i)
+		for j in range(placed.size() - 1, -1, -1):
+			if int(placed[j]["side"]) == player:
+				placed.remove_at(j)
 		_touch()
 
 
@@ -268,10 +284,116 @@ func add_squad(i: int, squad: String) -> void:
 		_touch()
 
 
+## Takes a squad off a side; its placement goes with it.
 func remove_squad(i: int, at: int) -> void:
 	if i >= 0 and i < sides.size() and at >= 0 and at < (sides[i]["squads"] as Array).size():
+		var squad: String = (sides[i]["squads"] as Array)[at]
 		(sides[i]["squads"] as Array).remove_at(at)
+		var k := placed_index(i, squad)
+		if k >= 0:
+			placed.remove_at(k)
 		_touch()
+
+
+# --- placed squads ---------------------------------------------------------------
+
+## The index in `placed` of side `i`'s squad `squad`, or -1.
+func placed_index(i: int, squad: String) -> int:
+	if i < 0 or i >= sides.size():
+		return -1
+	var player := int(sides[i]["player"])
+	for k in placed.size():
+		if int(placed[k]["side"]) == player and str(placed[k]["squad"]) == squad:
+			return k
+	return -1
+
+
+## The index in `placed` of the squad on a cell, or -1.
+func placed_at(x: int, y: int) -> int:
+	for k in placed.size():
+		if int(placed[k]["x"]) == x and int(placed[k]["y"]) == y:
+			return k
+	return -1
+
+
+## Puts side `i`'s squad `squad` on a cell of its deployment area, or moves
+## its placement there. Returns "" or why not.
+func place_squad(i: int, squad: String, x: int, y: int) -> String:
+	if i < 0 or i >= sides.size():
+		return "no such side"
+	if not (sides[i]["squads"] as Array).has(squad):
+		return "the side does not field %s: add it to the side first" % squad
+	if not area_rect(i).has_point(Vector2i(x, y)):
+		return "a placed squad stands inside its side's deployment area"
+	var other := placed_at(x, y)
+	if other >= 0 and other != placed_index(i, squad):
+		return "another squad is placed on that cell"
+	var k := placed_index(i, squad)
+	if k < 0:
+		placed.append({"side": int(sides[i]["player"]), "squad": squad, "x": x, "y": y})
+	elif placed[k]["x"] != x or placed[k]["y"] != y:
+		placed[k]["x"] = x
+		placed[k]["y"] = y
+	else:
+		return ""
+	_touch()
+	return ""
+
+
+## Moves a placed squad to a cell, kept inside its side's area. Returns ""
+## or why not (another squad is on that cell).
+func move_placed(k: int, x: int, y: int) -> String:
+	if k < 0 or k >= placed.size():
+		return "no such placed squad"
+	var r := area_rect(side_index_of(int(placed[k]["side"])))
+	var at := Vector2i(clampi(x, r.position.x, r.end.x - 1), clampi(y, r.position.y, r.end.y - 1))
+	var other := placed_at(at.x, at.y)
+	if other >= 0 and other != k:
+		return "another squad is placed on that cell"
+	if placed[k]["x"] != at.x or placed[k]["y"] != at.y:
+		placed[k]["x"] = at.x
+		placed[k]["y"] = at.y
+		_touch()
+	return ""
+
+
+## Takes a placed squad back to its automatic place.
+func unplace(k: int) -> void:
+	if k >= 0 and k < placed.size():
+		placed.remove_at(k)
+		_touch()
+
+
+func set_placed_locked(k: int, locked: bool) -> void:
+	if k >= 0 and k < placed.size() and bool(placed[k].get("locked", false)) != locked:
+		placed[k]["locked"] = locked
+		_touch()
+
+
+## The index of the side whose player is `player`, or -1.
+func side_index_of(player: int) -> int:
+	for i in sides.size():
+		if int(sides[i]["player"]) == player:
+			return i
+	return -1
+
+
+## The cell of side `i`'s area nearest its middle that no placed squad is on
+## (the spot "Place" uses), or (-1, -1) if the area is full.
+func free_cell(i: int) -> Vector2i:
+	if i < 0 or i >= sides.size():
+		return Vector2i(-1, -1)
+	var r := area_rect(i)
+	var mid := Vector2(r.position) + Vector2(r.size) / 2.0 - Vector2(0.5, 0.5)
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			var d := Vector2(x, y).distance_squared_to(mid)
+			if d < best_d and placed_at(x, y) < 0:
+				best = Vector2i(x, y)
+				best_d = d
+	return best
 
 
 ## Repeats a zone or a side on the mirrored side of a battle map (GDD 04 §4.9,
@@ -412,6 +534,9 @@ func area_rect(i: int) -> Rect2i:
 ## What is at a cell: {"kind": "zone" | "side", "index"}, or {}. A zone wins
 ## over an area under it; among zones, the one whose centre is nearest.
 func object_at(x: int, y: int) -> Dictionary:
+	var k := placed_at(x, y)
+	if k >= 0:
+		return {"kind": "placed", "index": k}
 	var best := -1
 	var best_d := 0
 	for i in zones.size():
@@ -430,8 +555,9 @@ func object_at(x: int, y: int) -> Dictionary:
 	return {}
 
 
-## What does not fit a map of w x h cells: zones centred off it and
-## deployment areas not wholly inside it. Empty if all is well.
+## What does not fit a map of w x h cells: zones centred off it, deployment
+## areas not wholly inside it, and placed squads outside their side's area or
+## on a cell another one holds. Empty if all is well.
 func problems(w: int, h: int) -> PackedStringArray:
 	var out := PackedStringArray()
 	for z in zones:
@@ -441,6 +567,17 @@ func problems(w: int, h: int) -> PackedStringArray:
 		var r := area_rect(i)
 		if r.position.x < 0 or r.position.y < 0 or r.size.x < 1 or r.size.y < 1 or r.end.x > w or r.end.y > h:
 			out.append("scenario '%s': player %d's deployment area is not inside the map (%d x %d)" % [id, int(sides[i]["player"]), w, h])
+	var cells := {}
+	for p in placed:
+		var at := "%d,%d" % [int(p["x"]), int(p["y"])]
+		var i := side_index_of(int(p["side"]))
+		if i < 0:
+			out.append("scenario '%s': placed squad '%s' has no side of player %d" % [id, p["squad"], int(p["side"])])
+		elif not area_rect(i).has_point(Vector2i(int(p["x"]), int(p["y"]))):
+			out.append("scenario '%s': placed squad '%s' is outside its side's deployment area" % [id, p["squad"]])
+		if cells.has(at):
+			out.append("scenario '%s': two placed squads on cell %s" % [id, at])
+		cells[at] = true
 	return out
 
 
@@ -453,6 +590,8 @@ func values() -> Dictionary:
 	v["map"] = map_id
 	v["zones"] = zones.duplicate(true)
 	v["sides"] = sides.duplicate(true)
+	if not placed.is_empty() or v.has("placed"):
+		v["placed"] = placed.duplicate(true)
 	if not victory.is_empty() or v.has("victory"):
 		v["victory"] = victory.duplicate(true)
 	return v
@@ -473,6 +612,8 @@ func definition_text() -> String:
 				lines.append(_block("zones", zones.map(func(z: Dictionary) -> String: return MapCanvas._json(z))))
 			"sides":
 				lines.append(_block("sides", sides.map(func(s: Dictionary) -> String: return MapCanvas._json(s))))
+			"placed":
+				lines.append(_block("placed", placed.map(func(p: Dictionary) -> String: return MapCanvas._json(p))))
 			_:
 				lines.append("\t\t\t%s: %s" % [JSON.stringify(k), MapCanvas._json(v[k])])
 	return "{" + ", ".join(head) + ", \"values\": {\n" + ",\n".join(lines) + "}}"

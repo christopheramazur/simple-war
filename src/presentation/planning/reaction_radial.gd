@@ -40,7 +40,7 @@ func open(at: Vector2, names: Array, current: String = "") -> void:
 		add_child(b)
 	var skip := Button.new()
 	skip.text = "✕"
-	skip.tooltip_text = "Close"
+	skip.tooltip_text = tr("planner.close")
 	skip.position = Vector2(-14, -14)
 	skip.custom_minimum_size = Vector2(28, 28)
 	skip.pressed.connect(_close)

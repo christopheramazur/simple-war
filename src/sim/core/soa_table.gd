@@ -37,6 +37,7 @@ var _slot_row: PackedInt32Array = PackedInt32Array()
 var _slot_gen: PackedInt32Array = PackedInt32Array()
 var _row_slot: PackedInt32Array = PackedInt32Array()
 var _free_slots: PackedInt32Array = PackedInt32Array()
+var _sparse: Array[StringName] = []  ## declare_sparse columns, hashed only when set
 
 
 func _init(kind_name: StringName = &"") -> void:
@@ -52,6 +53,15 @@ func declare(column: StringName, default_value: int = 0) -> void:
 	assert(_row_slot.size() == 0, "SoaTable: declare columns before spawning")
 	_column_names.append(column)
 	_defaults.append(default_value)
+
+
+## Like declare, for a column that most tables never set (sw-l1su.8, the
+## arena bench slot). Its values are hashed only while some row differs from
+## the default, so a table that never sets it hashes exactly as before the
+## column existed (core battles stay hash-equal).
+func declare_sparse(column: StringName, default_value: int = 0) -> void:
+	declare(column, default_value)
+	_sparse.append(column)
 
 
 func columns() -> Array[StringName]:
@@ -84,6 +94,23 @@ func is_alive(id: int) -> bool:
 ## Row index of a live entity, or -1.
 func row_of(id: int) -> int:
 	return _slot_row[slot_of(id)] if is_alive(id) else -1
+
+
+## row_of for every ID of `ids` (-1 for none or dead), in one call
+## (sw-0jm5: a pass over every row resolves its references at once).
+func rows_of(ids: PackedInt64Array) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	out.resize(ids.size())
+	var n := _slot_row.size()
+	for i in ids.size():
+		var id := ids[i]
+		var row := -1
+		if id >= 0:
+			var slot := id & SLOT_MASK
+			if slot < n and _slot_gen[slot] == id >> 32 and _slot_row[slot] >= 0:
+				row = _slot_row[slot]
+		out[i] = row
+	return out
 
 
 ## ID of the entity in a row.
@@ -185,7 +212,6 @@ func export_row(id: int) -> Dictionary:
 	return out
 
 
-## Feeds the table's full state (ID mapping and columns) into a hash.
 ## Full state as plain data (Packed arrays copied), for saves and forecasts.
 func snapshot() -> Dictionary:
 	var cols := {}
@@ -222,16 +248,27 @@ func restore(snap: Dictionary) -> void:
 	_free_slots = (snap["free"] as PackedInt32Array).duplicate()
 
 
+## Feeds the table's full state (ID mapping and columns) into a hash.
 ## Every section is length-prefixed, so empty arrays still hash distinctly.
 func hash_into(ctx: HashingContext) -> void:
 	_feed(ctx, String(kind).to_utf8_buffer())
 	_feed(ctx, _row_slot.to_byte_array())
 	_feed(ctx, _slot_gen.to_byte_array())
 	_feed(ctx, _free_slots.to_byte_array())
-	for name in _column_names:
-		_feed(ctx, String(name).to_utf8_buffer())
+	for i in _column_names.size():
+		var name := _column_names[i]
 		var col: Variant = get(name)
+		if _sparse.has(name) and not _differs_from_default(col, _defaults[i]):
+			continue
+		_feed(ctx, String(name).to_utf8_buffer())
 		_feed(ctx, col if typeof(col) == TYPE_PACKED_BYTE_ARRAY else col.to_byte_array())
+
+
+static func _differs_from_default(col: Variant, default_value: int) -> bool:
+	for v in col:
+		if int(v) != default_value:
+			return true
+	return false
 
 
 static func _feed(ctx: HashingContext, bytes: PackedByteArray) -> void:

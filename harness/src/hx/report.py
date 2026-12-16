@@ -17,16 +17,23 @@ _SUBCOMMAND_TOOLS = {"git", "bd", "uv", "npm", "npx", "pnpm", "cargo", "go", "do
                      "pip", "dotnet", "winget", "wsl", "rtk", "opencode", "claude", "codex"}
 
 # A call belongs to the task claimed most recently before it in its session; a close
-# ends that attribution (ASOF join over claim/close events).
+# ends that attribution (ASOF join over claim/close events). Autopilot sessions run on
+# branch autopilot/<bead>; the harness claims that bead outside the transcript, so a call
+# with no claim row before it falls back to the bead named by the branch (sw-e0a).
 CALL_TASK = """
-SELECT c.*, CASE WHEN st.source = 'claim' THEN st.task_id END AS task_id
+SELECT c.*, coalesce(CASE WHEN st.source = 'claim' THEN st.task_id END,
+                     CASE WHEN st.session_id IS NULL THEN ab.task_id END) AS task_id
 FROM (SELECT * FROM call WHERE ts >= TIMESTAMP '{since}' AND source IS DISTINCT FROM 'gateway-dup') c
 ASOF LEFT JOIN session_task st ON c.session_id = st.session_id AND c.ts >= st.ts
+LEFT JOIN (SELECT session_id, regexp_extract(git_branch, '^autopilot/(.+)$', 1) AS task_id
+           FROM session WHERE git_branch LIKE 'autopilot/%') ab ON ab.session_id = c.session_id
 """
 
 
 def local_offset() -> timedelta:
-    return datetime.now().astimezone().utcoffset() or timedelta(0)
+    from hx import clock
+
+    return clock.AEST.utcoffset(None)  # report days and times are AEST (hx.clock)
 
 
 def parse_since(spec: str | None, now: datetime | None = None) -> datetime:

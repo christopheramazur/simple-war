@@ -68,3 +68,18 @@ Two smaller items do not need a decision and could be filed later as separate be
 4. **Benchmark target** for F3: which battle size (the research notes cite 600 units a side) should decide whether the stats path is worth a column rewrite.
 
 No design decision here is settled by the GDD or `harness/DESIGN.md`; E4Q1 defers all four candidates.
+
+## 5. Decisions (2026-12-01)
+
+The owner delegated these decisions to an Opus 5.5 agent (owner answer, 2026-11-28, `docs/owner-answers.md`). Made on the autopilot run of sw-l4d.
+
+1. **Which candidates, in what order.**
+   - **Writers (F1): done, at table level.** Each `SoaTable` header has a `## Writers:` line naming the files that write its columns. `tests/sim/test_column_writers.gd` resolves every `take_column`/`set_value` call to its table and fails on a write from an unlisted file, a listed file that no longer writes, a call it cannot resolve (type the receiver), or a file with fewer `put_column` than `take_column` calls. One writer *per column* is not adopted: some columns have several writers by design (for example `BattleUnits.hp` is written by `damage_pipeline.gd`, `health.gd` and `health_system.gd`). Narrow a table's list when a bug shows the need.
+   - **OverworldState fields (F2): guarded, not moved.** `tests/sim/test_overworld_state_fields.gd` ties the four places together: every declared field needs a sample (or a place in `NOT_SAVED`), must be in the snapshot, must restore to an equal value and an equal hash, must change the hash, and its snapshot must be a copy. This removes F2's risk without a save-format change. Moving `value`, `teams` and the other Dictionaries into `SoaTable`s is deferred until a feature changes those fields anyway.
+   - **Stats system (F3): gated on a benchmark** (sw-4sc0, decision 4).
+   - **Typed event inboxes (F7): deferred** until a feature needs a per-owner drain point. No bead.
+2. **Naming (F4): keep the triplet, as a convention.** `<Domain><Plural>` is the table (`BattleAbilities`), `<Plural>` is the static logic (`Abilities`), and `<Thing>System` is the `SimSystem` runner adapter that `BattleSim`'s phases hold (`AbilitySystem`). A short `*System` is not dead weight: the runner needs a `SimSystem` instance. No renames.
+3. **Save format.** A migration step for each change is acceptable: when a field moves into a table, `restore` fills what an older save lacks (as `SoaTable.restore` does for missing columns, sw-uyv). No save version bump is needed for that. Nothing in this change alters the save format.
+4. **Benchmark (F3).** Use 600 units a side, with a modifier on every squad. Rewrite the stat read path only if `Stats` reads take more than 10% of tick time. Otherwise keep it.
+
+The F5 split of `battle_rules.gd` is filed as sw-4ymk. F6 is fixed (the doc line moved to `hash_into`).

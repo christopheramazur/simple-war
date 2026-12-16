@@ -13,7 +13,14 @@ extends RefCounted
 ## Column keys: id, kind "column", style (a panel style), gap (a gap
 ## style), width, min_width, max_width, width_setting (a GameSettings key
 ## that remembers it), grip (a drag handle on its left), views (the view
-## contexts it shows in; empty for all), scroll and footer (panel ids).
+## contexts it shows in; empty for all), scroll and footer (panel ids),
+## feed (panel ids in a second bounded scroll between them, under a
+## heading that collapses it: the event feed's own region, GDD 08 §8.3),
+## feed_title and feed_height (its height at base resolution),
+## collapse (a strip on the column's edge that folds it away, so the stage
+## gets its width: GDD 08 §8.2), collapse_title (what the strip names) and
+## collapse_below (start folded when the window is narrower than this, in
+## logical px).
 ## Stage keys: id, kind "stage", layers (panel ids, or {id, anchor,
 ## offsets [left, top, right, bottom], grow "up"}). A panel registered as
 ## null is not on this screen and is skipped; a panel the layout leaves out
@@ -29,12 +36,18 @@ const ANCHORS: Dictionary = {
 	"top_left": Control.PRESET_TOP_LEFT, "top_right": Control.PRESET_TOP_RIGHT,
 	"bottom_left": Control.PRESET_BOTTOM_LEFT, "bottom_right": Control.PRESET_BOTTOM_RIGHT,
 }
-const COLUMN_KEYS: Array[String] = ["id", "kind", "style", "gap", "width", "min_width", "max_width", "width_setting", "grip", "views", "scroll", "footer"]
+const COLUMN_KEYS: Array[String] = ["id", "kind", "style", "gap", "width", "min_width", "max_width", "width_setting", "grip", "views", "scroll", "footer", "feed", "feed_title", "feed_height", "collapse", "collapse_title", "collapse_below"]
 const STAGE_KEYS: Array[String] = ["id", "kind", "layers"]
 const LAYER_KEYS: Array[String] = ["id", "anchor", "offsets", "grow"]
 
 ## Which layout file was used, for the record.
 var source: String = ""
+## The layout as loaded (its "frames" follow the player's arrangement).
+var data: Dictionary = {}
+## The floating panels over the stage (null when the layout has no "frames").
+var frames: UiFrames
+## Whether arranging the frames is saved to the player's layout file.
+var persist: bool = false
 ## Each region's Control by id.
 var regions: Dictionary = {}
 var _views: Dictionary = {}
@@ -49,6 +62,8 @@ static func spec(id: String, panel_ids: Array) -> Dictionary:
 			continue
 		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 		var errors := validate(data, panel_ids)
+		if errors.is_empty() and dir == user_dir:
+			errors = _missing_panels(data, id, panel_ids)
 		if errors.is_empty():
 			(data as Dictionary)["source"] = path
 			return data
@@ -68,6 +83,11 @@ static func validate(data: Variant, panel_ids: Array) -> PackedStringArray:
 		return out
 	var placed := {}
 	var region_ids := {}
+	for k: String in data:
+		if not ["id", "row", "frames", "source"].has(k):
+			out.append("unknown key '%s'" % k)
+	if (data as Dictionary).has("frames"):
+		out.append_array(UiFrames.validate(data["frames"], panel_ids, placed))
 	for r: Variant in data["row"]:
 		if not r is Dictionary:
 			out.append("a region must be an object")
@@ -87,13 +107,13 @@ static func validate(data: Variant, panel_ids: Array) -> PackedStringArray:
 				out.append("region %s: unknown key '%s'" % [rid, k])
 		var ids: Array = []
 		if kind == "column":
-			for k: String in ["scroll", "footer", "views"]:
+			for k: String in ["scroll", "footer", "views", "feed"]:
 				if reg.has(k) and not reg[k] is Array:
 					out.append("region %s: %s must be a list" % [rid, k])
-			for k: String in ["width", "min_width", "max_width"]:
+			for k: String in ["width", "min_width", "max_width", "feed_height", "collapse_below"]:
 				if reg.has(k) and not (reg[k] is float or reg[k] is int):
 					out.append("region %s: %s must be a number" % [rid, k])
-			ids = Array(reg.get("scroll", [])) + Array(reg.get("footer", []))
+			ids = Array(reg.get("scroll", [])) + Array(reg.get("feed", [])) + Array(reg.get("footer", []))
 		else:
 			for layer: Variant in reg.get("layers", []):
 				if layer is Dictionary:
@@ -123,6 +143,8 @@ static func validate(data: Variant, panel_ids: Array) -> PackedStringArray:
 static func build(data: Dictionary, panels: Dictionary, host: Control, use_settings: bool = false) -> UiLayout:
 	var lay := UiLayout.new()
 	lay.source = str(data.get("source", ""))
+	lay.data = data
+	lay.persist = use_settings
 	var row := HBoxContainer.new()
 	row.name = "Layout"
 	row.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -135,6 +157,10 @@ static func build(data: Dictionary, panels: Dictionary, host: Control, use_setti
 		lay.regions[str(reg["id"])] = region
 		if not (reg.get("views", []) as Array).is_empty():
 			lay._views[region] = PackedStringArray(reg["views"])
+		if reg["kind"] == "column" and bool(reg.get("collapse", false)):
+			lay._add_collapse(reg, region, row, host)
+	if data.get("frames") is Array:
+		lay._build_frames(panels, placed)
 	# What the layout leaves out stays hidden but alive, so the screen can
 	# still fill it.
 	var spare := Control.new()
@@ -147,10 +173,166 @@ static func build(data: Dictionary, panels: Dictionary, host: Control, use_setti
 	return lay
 
 
-## Shows each region that belongs to view `v` ("overworld", "battle").
+## Shows each region that belongs to view `v` ("overworld", "battle"); a
+## folded column shows only its strip.
 func set_view(v: String) -> void:
+	_view = v
+	if frames != null:
+		frames.set_view(v)
 	for region: Control in _views:
-		region.visible = (_views[region] as PackedStringArray).has(v)
+		_show_region(region)
+	for region: Control in _strips:
+		if not _views.has(region):
+			_show_region(region)
+
+
+## Whether each collapsible column is folded, by column id: the player's
+## last choice, for this run of the game.
+static var folded: Dictionary = {}
+var _view: String = ""
+## Collapsible column -> [its strip button, its id, its title].
+var _strips: Dictionary = {}
+
+
+## Folds or unfolds a collapsible column by id.
+func set_folded(column_id: String, on: bool) -> void:
+	folded[column_id] = on
+	var region: Control = regions.get(column_id)
+	if region != null and _strips.has(region):
+		_show_region(region)
+
+
+## Unfolds a column the layout folded for a narrow window, unless the
+## player folded it themself (their choice stands).
+func reveal(column_id: String) -> void:
+	if is_folded(column_id) and not bool(chosen.get(column_id, false)):
+		set_folded(column_id, false)
+
+
+## Columns the player folded or unfolded by hand, by id.
+static var chosen: Dictionary = {}
+
+
+func is_folded(column_id: String) -> bool:
+	return bool(folded.get(column_id, false))
+
+
+func _show_region(region: Control) -> void:
+	var in_view := not _views.has(region) or (_views[region] as PackedStringArray).has(_view)
+	if not _strips.has(region):
+		region.visible = in_view
+		return
+	var strip: Button = _strips[region][0]
+	var fold := is_folded(String(_strips[region][1]))
+	var title := String(_strips[region][2])
+	region.visible = in_view and not fold
+	strip.visible = in_view
+	strip.set_pressed_no_signal(not fold)
+	strip.text = "▸" if fold else "◂"
+	strip.tooltip_text = ("Show the %s" if fold else "Hide the %s (more room for the view)") % title
+
+
+func _add_collapse(reg: Dictionary, region: Control, row: HBoxContainer, host: Control) -> void:
+	var cid := str(reg["id"])
+	var strip := Button.new()
+	strip.name = "%sFold" % region.name
+	strip.toggle_mode = true
+	strip.focus_mode = Control.FOCUS_NONE  # Space stays the screen's
+	strip.custom_minimum_size = Vector2(18, 0)
+	strip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(strip)
+	_strips[region] = [strip, cid, str(reg.get("collapse_title", "panel"))]
+	if not folded.has(cid):
+		var below := float(reg.get("collapse_below", 0))
+		var wide := host.get_viewport_rect().size.x if host.is_inside_tree() else 1280.0
+		folded[cid] = below > 0.0 and wide < below
+	strip.toggled.connect(func(on: bool) -> void:
+		chosen[cid] = true
+		set_folded(cid, not on))
+	_show_region(region)
+
+
+## The shipped layout `id` (the Reset of arrange mode), or {}.
+static func shipped(id: String) -> Dictionary:
+	var path := "%s/%s.json" % [SHIPPED_DIR, id]
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	return d if d is Dictionary else {}
+
+
+## A player's layout that leaves out a panel the shipped one places (a
+## panel added since it was saved) is not used: the panel would be lost.
+static func _missing_panels(d: Dictionary, id: String, panel_ids: Array) -> PackedStringArray:
+	var ship := shipped(id)
+	var theirs := {}
+	var mine := {}
+	UiFrames.validate(d.get("frames", []), panel_ids, theirs)
+	for r: Variant in d.get("row", []):
+		_collect(r, theirs)
+	UiFrames.validate(ship.get("frames", []), panel_ids, mine)
+	for r: Variant in ship.get("row", []):
+		_collect(r, mine)
+	var out := PackedStringArray()
+	for pid: String in mine:
+		if not theirs.has(pid):
+			out.append("it has no place for panel '%s'" % pid)
+	return out
+
+
+static func _collect(r: Variant, into: Dictionary) -> void:
+	if not r is Dictionary:
+		return
+	for k: String in ["scroll", "footer", "feed"]:
+		for pid: Variant in (r as Dictionary).get(k, []):
+			into[str(pid)] = true
+	for layer: Variant in (r as Dictionary).get("layers", []):
+		into[str(layer.get("id", "") if layer is Dictionary else layer)] = true
+
+
+## Puts the frames over the stage region (or the host).
+func _build_frames(panels: Dictionary, placed: Dictionary) -> void:
+	var stage: Control = null
+	for reg: Dictionary in data.get("row", []):
+		if reg["kind"] == "stage":
+			stage = regions.get(str(reg["id"]))
+	if stage == null:
+		return
+	frames = UiFrames.new()
+	stage.add_child(frames)
+	var list: Array = data["frames"]
+	for fd: Variant in list:
+		for page: Dictionary in UiFrames.normal_pages(fd):
+			for pid: Variant in page.get("panels", []):
+				placed[str(pid)] = true
+	frames.load_frames(list, panels)
+	frames.changed.connect(save)
+	frames.reset_requested.connect(reset_frames)
+
+
+## Writes the player's arrangement to their layout file (if `persist`).
+func save() -> void:
+	if not persist or frames == null:
+		return
+	var out := data.duplicate(true)
+	out.erase("source")
+	out["frames"] = frames.to_data()
+	DirAccess.make_dir_recursive_absolute(user_dir)
+	var path := "%s/%s.json" % [user_dir, str(data.get("id", "layout"))]
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		push_warning("UiLayout: could not save %s" % path)
+		return
+	f.store_string(JSON.stringify(out, "	"))
+
+
+## Puts the frames back as shipped and forgets the player's arrangement.
+func reset_frames() -> void:
+	if frames == null:
+		return
+	var ship := shipped(str(data.get("id", "")))
+	frames.reset_to(ship.get("frames", []))
+	var path := "%s/%s.json" % [user_dir, str(data.get("id", "layout"))]
+	if persist and FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
 
 
 static func _node_name(reg: Dictionary) -> String:
@@ -178,6 +360,9 @@ static func _stage(reg: Dictionary, panels: Dictionary, placed: Dictionary) -> C
 			c.offset_bottom = o[3]
 		if str(d.get("grow", "")) == "up":
 			c.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		# A centred layer grows both ways, so it stays centred as it widens.
+		if is_equal_approx(c.anchor_left, c.anchor_right) and is_equal_approx(c.anchor_left, 0.5):
+			c.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		stage.add_child(c)
 	return stage
 
@@ -210,13 +395,112 @@ static func _column(reg: Dictionary, panels: Dictionary, placed: Dictionary, row
 	list.theme_type_variation = box.theme_type_variation
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
-	for part: Array in [[reg.get("scroll", []), list], [reg.get("footer", []), box]]:
-		for pid: Variant in part[0]:
-			placed[str(pid)] = true
-			var c: Control = panels.get(str(pid))
-			if c != null:
-				(part[1] as Control).add_child(c)
+	_place(reg.get("scroll", []), list, panels, placed)
+	if not (reg.get("feed", []) as Array).is_empty():
+		_feed(reg, col, box, panels, placed)
+	_place(reg.get("footer", []), box, panels, placed)
+	_fit_rows(col)
 	return col
+
+
+## A column never widens for a long button (GDD 08 §8.2): every button
+## that enters it, now or later, ends in an ellipsis and shows its full text
+## as a tooltip (a dropdown no longer sizes to its longest item). A button
+## in a row keeps its width unless it expands, so short row buttons ("PiP",
+## "Halt") and flowing tabs stay whole.
+static func _fit_rows(col: Control) -> void:
+	var fit := func(n: Node) -> void:
+		var b := n as Button
+		if b == null or not col.is_ancestor_of(b) or b.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING:
+			return
+		var row := b.get_parent()
+		if not (row is VBoxContainer or row is HBoxContainer and (b.size_flags_horizontal & Control.SIZE_EXPAND)):
+			return  # flow rows (tabs) and fixed row buttons keep their width
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if b is OptionButton:
+			(b as OptionButton).fit_to_longest_item = false
+		_tip_full_text.call_deferred(b)
+	col.tree_entered.connect(func() -> void:
+		if not col.get_tree().node_added.is_connected(fit):
+			col.get_tree().node_added.connect(fit))
+	col.tree_exiting.connect(func() -> void:
+		if col.get_tree().node_added.is_connected(fit):
+			col.get_tree().node_added.disconnect(fit))
+
+
+static func _tip_full_text(b: Variant) -> void:  # untyped: the button may be freed by then
+	if not (is_instance_valid(b) and b is Button):
+		return
+	var btn := b as Button
+	if not btn.resized.is_connected(_tip_full_text.bind(btn)):
+		btn.resized.connect(_tip_full_text.bind(btn))
+	# The tooltip the button's owner set, without any label we added.
+	var own := String(btn.get_meta(&"own_tip", btn.tooltip_text))
+	if btn.has_meta(&"own_tip") and btn.tooltip_text != String(btn.get_meta(&"shown_tip", "")):
+		own = btn.tooltip_text  # the owner changed it since
+	var cut := false
+	if not btn.text.is_empty() and btn.size.x > 0.0:
+		var font := btn.get_theme_font("font")
+		var sb := btn.get_theme_stylebox("normal")
+		var room := btn.size.x - (sb.get_margin(SIDE_LEFT) + sb.get_margin(SIDE_RIGHT) if sb != null else 0.0)
+		if btn.icon != null:
+			room -= btn.icon.get_width()
+		cut = font != null and font.get_string_size(btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, btn.get_theme_font_size("font_size")).x > room + 1.0
+	# Only a cut label adds its whole text, first (GDD 08 §8.2).
+	var tip := own
+	if cut and not own.contains(btn.text):
+		tip = btn.text if own.is_empty() else "%s
+%s" % [btn.text, own]
+	btn.set_meta(&"own_tip", own)
+	btn.set_meta(&"shown_tip", tip)
+	btn.tooltip_text = tip
+
+
+static func _place(ids: Array, into: Control, panels: Dictionary, placed: Dictionary) -> void:
+	for pid: Variant in ids:
+		placed[str(pid)] = true
+		var c: Control = panels.get(str(pid))
+		if c != null:
+			into.add_child(c)
+
+
+## Whether each column's feed is open, by column id: the player's last
+## choice, for this run of the game.
+static var feed_open: Dictionary = {}
+
+
+## A column's feed: a heading that opens and closes it, then its own
+## bounded scroll, so a long log never pushes the selection off the column.
+static func _feed(reg: Dictionary, col: Control, box: VBoxContainer, panels: Dictionary, placed: Dictionary) -> void:
+	var cid := str(reg["id"])
+	var title := str(reg.get("feed_title", "Events"))
+	var head := Button.new()
+	head.name = "%sFeedToggle" % col.name
+	head.toggle_mode = true
+	head.flat = true
+	head.focus_mode = Control.FOCUS_NONE  # Space stays the screen's
+	head.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	head.custom_minimum_size.y = 28
+	head.tooltip_text = "Show or hide the %s" % title.to_lower()
+	box.add_child(head)
+	var scroll := ScrollContainer.new()
+	scroll.name = "%sFeed" % col.name
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroll.custom_minimum_size.y = float(reg.get("feed_height", 180))
+	box.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.theme_type_variation = box.theme_type_variation
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	_place(reg.get("feed", []), list, panels, placed)
+	var show := func(on: bool) -> void:
+		feed_open[cid] = on
+		scroll.visible = on
+		head.text = ("▾ " if on else "▸ ") + title
+	head.toggled.connect(show)
+	var open := bool(feed_open.get(cid, true))
+	head.set_pressed_no_signal(open)
+	show.call(open)
 
 
 ## A handle on the column's left edge: drag to resize, remembered in

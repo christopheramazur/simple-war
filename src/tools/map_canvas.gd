@@ -8,10 +8,16 @@ extends RefCounted
 ##
 ## Stamps always draw above painted cells here. A hand-written map that fills
 ## over a stamp loads with a note and saves with the stamp on top.
+##
+## Elevation (05 §3.2) is a second painted layer, one level 0 to 3 per cell
+## (-1 where no level is set: flat). It is saved as `elevation` entries, after
+## the feature shapes and before the stamps, so a stamp's levels win over the
+## map's own, as BattleTerrains draws them in file order.
 
 enum Mirror { NONE, LEFT_RIGHT, TOP_BOTTOM, FOUR, TURN }
 
 const UNDO_MAX := 64
+const LEVEL_MAX := 3
 
 var id: String = ""
 var name: String = ""
@@ -24,6 +30,8 @@ var features: PackedStringArray = PackedStringArray()
 ## 4 w) per cell. A cell left as the base with no facing is not saved.
 var feat: PackedInt32Array = PackedInt32Array()
 var face: PackedByteArray = PackedByteArray()
+## The elevation layer: a level per cell, -1 where none is set.
+var elev: PackedInt32Array = PackedInt32Array()
 ## Stamp entries in file order: {"stamp", "x", "y", "rotate"}.
 var stamps: Array[Dictionary] = []
 var mirror: int = Mirror.NONE
@@ -65,15 +73,17 @@ static func open(t: TemplateTable, def: Dictionary) -> MapCanvas:
 		if e.has("stamp"):
 			stamped = true
 			c.stamps.append({"stamp": str(e["stamp"]), "x": int(e["x"]), "y": int(e["y"]), "rotate": int(e.get("rotate", 0))})
-		elif e.has("feature"):
+		elif e.has("feature") or e.has("elevation"):
 			if stamped and c.notes.is_empty():
 				c.notes.append("This map paints over a stamp; the editor draws stamps on top and will save it that way.")
-			var f := c.features.find(str(e["feature"]))
-			var fc := DataSchema.FACINGS.find(str(e.get("facing", ""))) + 1
-			for y in range(int(e["y"]), mini(int(e["y"]) + int(e.get("h", 1)), c.height)):
-				for x in range(int(e["x"]), mini(int(e["x"]) + int(e.get("w", 1)), c.width)):
+			if e.has("elevation") and not e.has("feature"):
+				c._fill_rect(e, func(x: int, y: int) -> void: c.elev[y * c.width + x] = int(e["elevation"]))
+			else:
+				var f := c.features.find(str(e["feature"]))
+				var fc := DataSchema.FACINGS.find(str(e.get("facing", ""))) + 1
+				c._fill_rect(e, func(x: int, y: int) -> void:
 					c.feat[y * c.width + x] = f
-					c.face[y * c.width + x] = fc
+					c.face[y * c.width + x] = fc)
 	return c
 
 
@@ -125,6 +135,16 @@ func paint(x: int, y: int, feature: int, facing: int, size: int = 1) -> void:
 			_mark(x0 + xx, y0 + yy, feature, facing)
 
 
+## A square brush of elevation `level` around x, y. Level 0 is flat: it
+## clears the level (stored as -1, as an unset cell is).
+func paint_level(x: int, y: int, level: int, size: int = 1) -> void:
+	var x0 := x - (size - 1) / 2
+	var y0 := y - (size - 1) / 2
+	for yy in size:
+		for xx in size:
+			_mark_level(x0 + xx, y0 + yy, level)
+
+
 func rect(x0: int, y0: int, x1: int, y1: int, feature: int, facing: int) -> void:
 	for y in range(maxi(mini(y0, y1), 0), mini(maxi(y0, y1), height - 1) + 1):
 		for x in range(maxi(mini(x0, x1), 0), mini(maxi(x0, x1), width - 1) + 1):
@@ -133,6 +153,16 @@ func rect(x0: int, y0: int, x1: int, y1: int, feature: int, facing: int) -> void
 
 ## A line of brush marks from one cell to another.
 func line(x0: int, y0: int, x1: int, y1: int, feature: int, facing: int, size: int = 1) -> void:
+	_walk_line(x0, y0, x1, y1, func(x: int, y: int) -> void: paint(x, y, feature, facing, size))
+
+
+## A line of elevation brush marks from one cell to another (see paint_level).
+func line_level(x0: int, y0: int, x1: int, y1: int, level: int, size: int = 1) -> void:
+	_walk_line(x0, y0, x1, y1, func(x: int, y: int) -> void: paint_level(x, y, level, size))
+
+
+## Calls `step` for each cell on the line from x0, y0 to x1, y1.
+func _walk_line(x0: int, y0: int, x1: int, y1: int, step: Callable) -> void:
 	var dx := absi(x1 - x0)
 	var dy := -absi(y1 - y0)
 	var sx := 1 if x0 < x1 else -1
@@ -142,7 +172,7 @@ func line(x0: int, y0: int, x1: int, y1: int, feature: int, facing: int, size: i
 	var y := y0
 	# A line dragged far off the map still ends: it is at most this long.
 	for _i in dx - dy + 1:
-		paint(x, y, feature, facing, size)
+		step.call(x, y)
 		if x == x1 and y == y1:
 			break
 		var e2 := 2 * err
@@ -192,14 +222,19 @@ func resize(w: int, h: int) -> void:
 	nfeat.fill(base)
 	var nface := PackedByteArray()
 	nface.resize(w * h)
+	var nelev := PackedInt32Array()
+	nelev.resize(w * h)
+	nelev.fill(-1)
 	for y in mini(h, height):
 		for x in mini(w, width):
 			nfeat[y * w + x] = feat[y * width + x]
 			nface[y * w + x] = face[y * width + x]
+			nelev[y * w + x] = elev[y * width + x]
 	width = w
 	height = h
 	feat = nfeat
 	face = nface
+	elev = nelev
 	_changed()
 
 
@@ -288,12 +323,14 @@ func redo() -> void:
 # --- reading ---------------------------------------------------------------------
 
 ## What the game will see: the painted layer with the stamps on top.
-## {"feature": PackedInt32Array, "facing": PackedByteArray}. Don't change it.
+## {"feature": PackedInt32Array, "facing": PackedByteArray, "elev":
+## PackedInt32Array (-1: flat)}. Don't change it.
 func composite() -> Dictionary:
 	if _composite_rev == revision:
 		return _composite
 	var cf := feat.duplicate()
 	var cface := face.duplicate()
+	var ce := elev.duplicate()
 	for s in stamps:
 		var grid := _stamp_grid(s)
 		if grid.is_empty():
@@ -301,50 +338,49 @@ func composite() -> Dictionary:
 		var sw: int = grid["w"]
 		var sfeat: PackedInt32Array = grid["feature"]
 		var sface: PackedByteArray = grid["facing"]
+		var selev: PackedInt32Array = grid["elev"]
 		for sy in int(grid["h"]):
 			var y := int(s["y"]) + sy
 			if y < 0 or y >= height:
 				continue
 			for sx in sw:
 				var x := int(s["x"]) + sx
-				if x >= 0 and x < width and sfeat[sy * sw + sx] >= 0:
-					cf[y * width + x] = sfeat[sy * sw + sx]
-					cface[y * width + x] = sface[sy * sw + sx]
-	_composite = {"feature": cf, "facing": cface}
+				if x >= 0 and x < width:
+					if sfeat[sy * sw + sx] >= 0:
+						cf[y * width + x] = sfeat[sy * sw + sx]
+						cface[y * width + x] = sface[sy * sw + sx]
+					if selev[sy * sw + sx] >= 0:
+						ce[y * width + x] = selev[sy * sw + sx]
+	_composite = {"feature": cf, "facing": cface, "elev": ce}
 	_composite_rev = revision
 	return _composite
 
 
 ## The map's shape list: painted cells merged into rectangles in row order,
-## then the stamps.
+## then the elevation entries, then the stamps (so a stamp's levels win).
 func cells() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var done := PackedByteArray()
-	done.resize(width * height)
-	for y in height:
-		for x in width:
-			var i := y * width + x
-			if done[i] == 1 or (feat[i] == base and face[i] == 0):
-				continue
-			var f := feat[i]
-			var fc := face[i]
-			var w := 1
-			while x + w < width and done[i + w] == 0 and feat[i + w] == f and face[i + w] == fc:
-				w += 1
-			var h := 1
-			while y + h < height and _row_is(x, y + h, w, f, fc, done):
-				h += 1
-			for yy in h:
-				for xx in w:
-					done[(y + yy) * width + x + xx] = 1
-			var e := {"feature": features[f], "x": x, "y": y}
-			if w > 1:
-				e["w"] = w
-			if h > 1:
-				e["h"] = h
-			if fc > 0:
-				e["facing"] = DataSchema.FACINGS[fc - 1]
-			out.append(e)
+	var keys := PackedInt32Array()
+	keys.resize(width * height)
+	for i in keys.size():
+		keys[i] = feat[i] * 5 + face[i]  # feature and facing in one number
+	for r in _rects(keys, base * 5):
+		var key: int = r["key"]
+		var e := {"feature": features[key / 5], "x": r["x"], "y": r["y"]}
+		_add_size(e, r)
+		if key % 5 > 0:
+			e["facing"] = DataSchema.FACINGS[key % 5 - 1]
+		out.append(e)
+	# Keys are level + 1, so an unset cell (-1) is key 0 and is left out. A
+	# level 0 that a loaded map wrote is key 1 and is kept.
+	var levels := PackedInt32Array()
+	levels.resize(width * height)
+	for i in levels.size():
+		levels[i] = elev[i] + 1
+	for r in _rects(levels, 0):
+		var e := {"elevation": int(r["key"]) - 1, "x": r["x"], "y": r["y"]}
+		_add_size(e, r)
+		out.append(e)
 	for s in stamps:
 		var e := {"stamp": s["stamp"], "x": s["x"], "y": s["y"]}
 		if int(s["rotate"]) != 0:
@@ -364,10 +400,12 @@ func selection_text(area: Rect2i, new_id: String) -> String:
 	var comp := composite()
 	var cf: PackedInt32Array = comp["feature"]
 	var cface: PackedByteArray = comp["facing"]
+	var celev: PackedInt32Array = comp["elev"]
 	for y in r.size.y:
 		for x in r.size.x:
 			c.feat[y * r.size.x + x] = cf[(r.position.y + y) * width + r.position.x + x]
 			c.face[y * r.size.x + x] = cface[(r.position.y + y) * width + r.position.x + x]
+			c.elev[y * r.size.x + x] = celev[(r.position.y + y) * width + r.position.x + x]
 	return c.definition_text()
 
 
@@ -432,7 +470,25 @@ func _clear() -> void:
 	feat.fill(base)
 	face = PackedByteArray()
 	face.resize(width * height)
+	elev = PackedInt32Array()
+	elev.resize(width * height)
+	elev.fill(-1)
 	stamps = []
+
+
+## Runs `fn` on each cell of an entry's rectangle (x, y, w, h), clipped to the map.
+func _fill_rect(e: Dictionary, fn: Callable) -> void:
+	for y in range(int(e["y"]), mini(int(e["y"]) + int(e.get("h", 1)), height)):
+		for x in range(int(e["x"]), mini(int(e["x"]) + int(e.get("w", 1)), width)):
+			fn.call(x, y)
+
+
+## Sets w and h on a shape entry when they are more than one cell.
+static func _add_size(e: Dictionary, r: Dictionary) -> void:
+	if r["w"] > 1:
+		e["w"] = r["w"]
+	if r["h"] > 1:
+		e["h"] = r["h"]
 
 
 func _changed() -> void:
@@ -440,19 +496,77 @@ func _changed() -> void:
 	revision += 1
 
 
+## The rectangles covering `keys`' cells, merged greedily in row order: a
+## run of one key, grown down while each row matches. Cells whose key is
+## `skip` are left out. Each: {"key", "x", "y", "w", "h"}.
+func _rects(keys: PackedInt32Array, skip: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var done := PackedByteArray()
+	done.resize(width * height)
+	for y in height:
+		for x in width:
+			var i := y * width + x
+			if done[i] == 1 or keys[i] == skip:
+				continue
+			var k := keys[i]
+			var w := 1
+			while x + w < width and done[i + w] == 0 and keys[i + w] == k:
+				w += 1
+			var h := 1
+			while y + h < height and _row_is(x, y + h, w, k, keys, done):
+				h += 1
+			for yy in h:
+				for xx in w:
+					done[(y + yy) * width + x + xx] = 1
+			out.append({"key": k, "x": x, "y": y, "w": w, "h": h})
+	return out
+
+
+func _row_is(x: int, y: int, w: int, k: int, keys: PackedInt32Array, done: PackedByteArray) -> bool:
+	for xx in w:
+		var i := y * width + x + xx
+		if done[i] == 1 or keys[i] != k:
+			return false
+	return true
+
+
 func _mark(x: int, y: int, feature: int, facing: int) -> void:
-	_put(x, y, feature, facing)
+	for m in _mirror_images(x, y):
+		_put(m.x, m.y, feature, _turned_facing(facing, m.z))
+
+
+func _mark_level(x: int, y: int, level: int) -> void:
+	for m in _mirror_images(x, y):
+		_put_level(m.x, m.y, level)
+
+
+## Where a mark at x, y lands under the mirror: each cell as (x, y, how its
+## facing turns: 0 none, 1 across x, 2 across y, 3 both).
+func _mirror_images(x: int, y: int) -> Array[Vector3i]:
+	var out: Array[Vector3i] = [Vector3i(x, y, 0)]
 	match mirror:
 		Mirror.LEFT_RIGHT:
-			_put(width - 1 - x, y, feature, _flip_x(facing))
+			out.append(Vector3i(width - 1 - x, y, 1))
 		Mirror.TOP_BOTTOM:
-			_put(x, height - 1 - y, feature, _flip_y(facing))
+			out.append(Vector3i(x, height - 1 - y, 2))
 		Mirror.FOUR:
-			_put(width - 1 - x, y, feature, _flip_x(facing))
-			_put(x, height - 1 - y, feature, _flip_y(facing))
-			_put(width - 1 - x, height - 1 - y, feature, _flip_x(_flip_y(facing)))
+			out.append(Vector3i(width - 1 - x, y, 1))
+			out.append(Vector3i(x, height - 1 - y, 2))
+			out.append(Vector3i(width - 1 - x, height - 1 - y, 3))
 		Mirror.TURN:
-			_put(width - 1 - x, height - 1 - y, feature, _flip_x(_flip_y(facing)))
+			out.append(Vector3i(width - 1 - x, height - 1 - y, 3))
+	return out
+
+
+func _turned_facing(facing: int, turn: int) -> int:
+	match turn:
+		1:
+			return _flip_x(facing)
+		2:
+			return _flip_y(facing)
+		3:
+			return _flip_x(_flip_y(facing))
+	return facing
 
 
 func _put(x: int, y: int, feature: int, facing: int) -> void:
@@ -468,6 +582,20 @@ func _put(x: int, y: int, feature: int, facing: int) -> void:
 	_changed()
 
 
+## Sets the painted level of one cell (level 0 stores -1: flat).
+func _put_level(x: int, y: int, level: int) -> void:
+	if x < 0 or y < 0 or x >= width or y >= height:
+		return
+	if not stamps.is_empty():
+		_flatten_at(x, y)
+	var stored := -1 if level <= 0 else mini(level, LEVEL_MAX)
+	var i := y * width + x
+	if elev[i] == stored:
+		return
+	elev[i] = stored
+	_changed()
+
+
 static func _flip_x(facing: int) -> int:
 	return 4 if facing == 2 else 2 if facing == 4 else facing
 
@@ -476,22 +604,15 @@ static func _flip_y(facing: int) -> int:
 	return 3 if facing == 1 else 1 if facing == 3 else facing
 
 
-func _row_is(x: int, y: int, w: int, f: int, fc: int, done: PackedByteArray) -> bool:
-	for xx in w:
-		var i := y * width + x + xx
-		if done[i] == 1 or feat[i] != f or face[i] != fc:
-			return false
-	return true
-
-
 func _snapshot() -> Dictionary:
-	return {"feat": feat.duplicate(), "face": face.duplicate(), "stamps": stamps.duplicate(true),
+	return {"feat": feat.duplicate(), "face": face.duplicate(), "elev": elev.duplicate(), "stamps": stamps.duplicate(true),
 		"width": width, "height": height, "base": base}
 
 
 func _restore(s: Dictionary) -> void:
 	feat = s["feat"]
 	face = s["face"]
+	elev = s["elev"]
 	stamps = s["stamps"]
 	width = s["width"]
 	height = s["height"]
@@ -533,15 +654,20 @@ func _flatten_at(x: int, y: int) -> void:
 		var sw: int = grid["w"]
 		var sfeat: PackedInt32Array = grid["feature"]
 		var sface: PackedByteArray = grid["facing"]
+		var selev: PackedInt32Array = grid["elev"]
 		for sy in int(grid["h"]):
 			var yy := int(s["y"]) + sy
 			if yy < 0 or yy >= height:
 				continue
 			for sx in sw:
 				var xx := int(s["x"]) + sx
-				if xx >= 0 and xx < width and sfeat[sy * sw + sx] >= 0:
+				if xx < 0 or xx >= width:
+					continue
+				if sfeat[sy * sw + sx] >= 0:
 					feat[yy * width + xx] = sfeat[sy * sw + sx]
 					face[yy * width + xx] = sface[sy * sw + sx]
+				if selev[sy * sw + sx] >= 0:
+					elev[yy * width + xx] = selev[sy * sw + sx]
 	order.reverse()
 	for i: int in order:
 		flattened.append(str(stamps[i]["stamp"]))
@@ -549,7 +675,8 @@ func _flatten_at(x: int, y: int) -> void:
 	_changed()
 
 
-## Whether stamp `index` paints the cell x, y (its own cells, not the gaps).
+## Whether stamp `index` paints the cell x, y (its own cells, not the gaps):
+## a feature or a level.
 func _stamp_paints(index: int, x: int, y: int) -> bool:
 	var s := stamps[index]
 	if not stamp_rect(index).has_point(Vector2i(x, y)):
@@ -557,7 +684,8 @@ func _stamp_paints(index: int, x: int, y: int) -> bool:
 	var grid := _stamp_grid(s)
 	if grid.is_empty():
 		return false
-	return (grid["feature"] as PackedInt32Array)[(y - int(s["y"])) * int(grid["w"]) + x - int(s["x"])] >= 0
+	var i := (y - int(s["y"])) * int(grid["w"]) + x - int(s["x"])
+	return (grid["feature"] as PackedInt32Array)[i] >= 0 or (grid["elev"] as PackedInt32Array)[i] >= 0
 
 
 ## A stamp entry's map drawn on a grid and turned, as the composite places
@@ -571,7 +699,8 @@ func _stamp_grid(s: Dictionary) -> Dictionary:
 
 
 ## Another map's own entries on a grid of its size, as BattleRules draws a
-## stamp: -1 where it paints nothing. Empty if it can't be drawn.
+## stamp: feature -1 where it paints nothing, elev -1 where no level is set.
+## Empty if it can't be drawn.
 func _raster(map_id: String, chain: PackedStringArray) -> Dictionary:
 	if chain.has(map_id) or chain.size() > BattleRules.MAX_STAMP_DEPTH or _t.kind_of(map_id) != "battle_map":
 		return {}
@@ -583,10 +712,18 @@ func _raster(map_id: String, chain: PackedStringArray) -> Dictionary:
 	gf.fill(-1)
 	var gface := PackedByteArray()
 	gface.resize(w * h)
+	var ge := PackedInt32Array()
+	ge.resize(w * h)
+	ge.fill(-1)
 	var inner := chain.duplicate()
 	inner.append(map_id)
 	for c: Dictionary in m.get("cells", []):
-		if c.has("feature"):
+		if c.has("elevation") and not c.has("feature") and not c.has("stamp"):
+			var level := int(c["elevation"])
+			for y in range(int(c["y"]), mini(int(c["y"]) + int(c.get("h", 1)), h)):
+				for x in range(int(c["x"]), mini(int(c["x"]) + int(c.get("w", 1)), w)):
+					ge[y * w + x] = level
+		elif c.has("feature"):
 			var f := features.find(str(c["feature"]))
 			var fc := DataSchema.FACINGS.find(str(c.get("facing", ""))) + 1
 			for y in range(int(c["y"]), mini(int(c["y"]) + int(c.get("h", 1)), h)):
@@ -601,16 +738,21 @@ func _raster(map_id: String, chain: PackedStringArray) -> Dictionary:
 			var sw: int = stamp["w"]
 			var sfeat: PackedInt32Array = stamp["feature"]
 			var sface: PackedByteArray = stamp["facing"]
+			var selev: PackedInt32Array = stamp["elev"]
 			for sy in int(stamp["h"]):
 				var y := int(c["y"]) + sy
 				if y >= h:
 					break
 				for sx in sw:
 					var x := int(c["x"]) + sx
-					if x < w and sfeat[sy * sw + sx] >= 0:
+					if x >= w:
+						continue
+					if sfeat[sy * sw + sx] >= 0:
 						gf[y * w + x] = sfeat[sy * sw + sx]
 						gface[y * w + x] = sface[sy * sw + sx]
-	return {"w": w, "h": h, "feature": gf, "facing": gface}
+					if selev[sy * sw + sx] >= 0:
+						ge[y * w + x] = selev[sy * sw + sx]
+	return {"w": w, "h": h, "feature": gf, "facing": gface, "elev": ge}
 
 
 ## JSON on one line with spaces after separators, keys in the order given,

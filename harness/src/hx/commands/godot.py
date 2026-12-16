@@ -4,7 +4,7 @@
                                  src/ (or only FILEs, which skips the import), plus a ClassDB lint for calls to
                                  methods a natively typed variable lacks (harness/godot/native_method_lint.gd)
   hx godot test [--dir D] [--file F] [--select S] [--test T]  run GUT headless (all, or a subset) and
-                                 print the summary plus failures
+                                 print the summary plus failures; imports first when the class cache is stale
   hx godot run <scene|script> [--quit-after N] [--editor]  run one scene or SceneTree script headless;
                                  errors plus the tail of its output (probes, editor plugin load)
   hx godot mock <res://...mock.gd> [--out path.png]  render a UI mock to PNG (opens a window briefly)
@@ -20,6 +20,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from hx import godot
 from hx.output import FAIL, OK, WARN, Check, Result
 
 HELP = ("Godot: check [files] (import + script parse, errors only) | test (GUT, or a subset) | "
@@ -34,6 +35,9 @@ TAIL = 40
 TIMED_OUT = -9
 # Engine start-up chatter that `run` leaves out of the output tail.
 NOISE = re.compile(r"^(Godot Engine v|Vulkan|OpenGL|D3D12|WARNING: Blend file import|\s*$)")
+# Engine errors that are not the project's fault. The first --import of a fresh worktree (no .godot/ yet) prints the
+# script_classes_updated one; the next run is clean. It failed the autopilot merge gate of data-only branches (sw-0x9q).
+BENIGN = re.compile(r"Signal 'script_classes_updated' is already connected")
 
 
 def add_args(p) -> None:
@@ -48,7 +52,7 @@ def add_args(p) -> None:
         sp = sub.add_parser(name)
         sp.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         sp.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS)
-        sp.add_argument("--timeout", type=float, default=180 if name == "run" else 900)
+        sp.add_argument("--timeout", type=float, default=180 if name == "run" else (1800 if name == "test" else 900))
         if name == "check":
             sp.add_argument("files", nargs="*", help="only parse these scripts (skips the import pass)")
             sp.add_argument("--no-import", action="store_true", help="skip the (slow) resource import pass")
@@ -64,6 +68,8 @@ def add_args(p) -> None:
                             help="quit after N frames (for a scene that never quits; --editor defaults to 200)")
             sp.add_argument("--editor", action="store_true",
                             help="start the editor headless instead, so editor plugins load and report errors")
+            sp.add_argument("--windowed", action="store_true",
+                            help="a real renderer, no --headless (the capture runner draws PNGs; sw-tho3.14)")
             sp.add_argument("--tail", type=int, default=TAIL, help=f"output lines to show (default {TAIL})")
             sp.add_argument("extra", nargs="*", help="after --: arguments for the script")
 
@@ -101,11 +107,24 @@ def _run(exe: Path, root: Path, args: list[str], timeout: float, headless: bool 
     return code, [ANSI.sub("", x).rstrip() for x in out.splitlines()]
 
 
+def import_if_stale(exe: Path, root: Path, timeout: float) -> str | None:
+    """Imports the project when Godot's global class cache is stale (a class_name script not registered yet; a
+    fresh worktree has no .godot/ at all). Without it a headless run cannot parse scripts that use those classes.
+    Returns a note for the summary, or None when the cache is current."""
+    stale = godot.class_cache_stale(root)
+    if not stale:
+        return None
+    _, imp_lines = _run(exe, root, ["--import"], timeout)
+    imp_errs = errors(imp_lines)
+    detail = f"stale ({stale[0]}{'; ' + str(len(stale) - 1) + ' more' if len(stale) > 1 else ''}): imported first"
+    return detail + (f", {len(imp_errs)} import error(s)" if imp_errs else "")
+
+
 def errors(lines: list[str]) -> list[str]:
     """Error lines, each with its following `at:` location line when Godot prints one."""
     out = []
     for i, line in enumerate(lines):
-        if ERROR.search(line.strip()):
+        if ERROR.search(line.strip()) and not BENIGN.search(line):
             nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
             out.append(line.strip() + (f"  ({nxt[3:].strip()})" if nxt.startswith("at:") else ""))
     return list(dict.fromkeys(out))  # Godot repeats some errors; keep order, drop duplicates
@@ -192,6 +211,10 @@ def _test(args) -> Result:
     if not files and not dirs:
         r.checks.append(Check("tests", WARN, "no res://test or res://tests directory yet"))
         return r
+    # A stale class cache (a class_name script not imported yet) makes GUT report false null failures: import first.
+    note = import_if_stale(exe, root, args.timeout)
+    if note:
+        r.data["class_cache"] = note
     code, lines = _run(exe, root, gut_args(dirs, files, args.select, args.unit), args.timeout)
     r.data["dirs"] = ", ".join(dirs + files)
     if args.select or args.unit:
@@ -270,7 +293,8 @@ def _run_one(args) -> Result:
             r.checks.append(Check("target", FAIL, f"no such file: {target}"))
             return r
         r.data["target"] = target
-    code, lines = _run(exe, root, run_args(target, args.editor, args.quit_after, args.extra or []), args.timeout)
+    code, lines = _run(exe, root, run_args(target, args.editor, args.quit_after, args.extra or []), args.timeout,
+                       headless=not getattr(args, "windowed", False))
     errs = errors(lines)
     shown = [x for x in lines if not NOISE.match(x)][-args.tail:] if args.tail > 0 else []
     r.data["exit"] = code

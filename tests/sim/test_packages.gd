@@ -125,7 +125,8 @@ func test_load_roots_discovers_packages() -> void:
 	_mod("found_me", [{"id": "core"}], {})
 	var l := PackageLoader.load_roots(PackedStringArray(["res://data/packages", TMP]))
 	assert_true(l.is_valid(), "\n".join(l.errors))
-	assert_eq(l.package_ids(), PackedStringArray(["core", "found_me"]))
+	# arena (sw-l1su.2) sits under data/packages beside core, so discovery finds it too.
+	assert_eq(l.package_ids(), PackedStringArray(["core", "arena", "found_me"]))
 
 
 # --- art references (sw-kys.3) -------------------------------------------------

@@ -1,0 +1,86 @@
+{
+"templates": [
+	{"id": "trait_aggressive", "kind": "handler_trait", "values": {
+		"name": "Aggressive",
+		"text": "Keeps its creatures in the fight, hits foes still landing from the bench and seldom switches for a matchup.",
+		"mult": {"damage_share": 1500, "kill": 1200, "safety": 500, "stay": 500},
+		"params": {"switch_below_pct": 15, "heal_below_pct": 45, "low_hp_pct": 30},
+		"doctrine": {"targeting": {"landing_within_m": 12}, "switch": {"matchup_below_pm": -4000}},
+		"stats": {},
+		"rules": []}},
+	{"id": "trait_venom_stall", "kind": "handler_trait", "values": {
+		"name": "Venom Stall",
+		"text": "Wears foes down: heals early, holds its low-HP calls longer and recalls a hurt creature a little sooner.",
+		"mult": {"status": 2000, "recover": 1500, "protect": 1500, "damage_share": 600, "safety": 1200, "stay": 900},
+		"params": {"heal_below_pct": 75, "low_hp_pct": 50, "switch_below_pct": 40},
+		"doctrine": {"fields": {"min_fit_pm": -500}},
+		"stats": {},
+		"rules": []}},
+	{"id": "trait_hit_and_run", "kind": "handler_trait", "values": {
+		"name": "Hit-and-Run",
+		"text": "Switches often: recalls a creature at half HP and swaps in a better matchup as soon as one shows.",
+		"mult": {"switch_gain": 2000, "escape": 1500, "damage_share": 800, "safety": 1100},
+		"params": {"switch_below_pct": 55, "switch_into_pct": 50},
+		"doctrine": {"switch": {"matchup_below_pm": -500, "matchup_gain_pm": 800, "matchup_min_hp_pct": 30}},
+		"stats": {},
+		"rules": [{"when": "hit", "op": "order", "order": "fall_back", "cooldown_s": 10, "target": {"select": "self"}}]}},
+	{"id": "trait_fortress", "kind": "handler_trait", "values": {
+		"name": "Fortress",
+		"text": "Holds its ground: never recalls early, keeps a balking creature beside an ally and raises its fields close in.",
+		"mult": {"stay": 2000, "protect": 1500, "safety": 1300, "damage_share": 700},
+		"params": {"switch_below_pct": 10, "switch_into_pct": 70, "field_within_m": 30},
+		"doctrine": {"temperament": {"guard_max_training": 3}, "switch": {"matchup_below_pm": -5000}},
+		"stats": {},
+		"rules": []}},
+	{"id": "trait_weather_setter", "kind": "handler_trait", "values": {
+		"name": "Weather Setter",
+		"text": "Plays the field: raises fields and weather early and from afar, and leads with creatures that suit them.",
+		"mult": {"weather_fit": 2000, "damage_share": 800},
+		"params": {"field_within_m": 70},
+		"doctrine": {"fields": {"min_fit_pm": -1000}, "leads": {"field_fit": 2400}},
+		"stats": {},
+		"rules": []}},
+	{"id": "trait_glass_cannon", "kind": "handler_trait", "values": {
+		"name": "Glass Cannon",
+		"text": "Its creatures hit 40% harder with 40% less HP, and never fall back.",
+		"mult": {"damage_share": 1400, "kill": 1400, "safety": 400},
+		"params": {"switch_below_pct": 0, "heal_below_pct": 30},
+		"doctrine": {"switch": {"matchup_below_pm": -99000}},
+		"stats": {"bundle": "trait_glass_cannon_edge"},
+		"rules": []}},
+	{"id": "trait_opportunist", "kind": "handler_trait", "values": {
+		"name": "Opportunist",
+		"text": "Goes for the kill: its creatures focus one foe, hit foes still landing and centre their bursts.",
+		"mult": {"kill": 1600, "damage_share": 800, "matchup": 1200},
+		"params": {"low_hp_pct": 35},
+		"doctrine": {"targeting": {"landing_within_m": 14, "burst_centre": true, "burst_error_pm": 600}},
+		"stats": {"fire_policy": "focus"},
+		"rules": []}},
+	{"id": "trait_protective", "kind": "handler_trait", "values": {
+		"name": "Protective",
+		"text": "Looks after its side: heals and buffs early, recalls a hurt creature and keeps a balking one beside an ally.",
+		"mult": {"protect": 2000, "stay": 700, "damage_share": 700, "safety": 900},
+		"params": {"heal_below_pct": 80, "buff_within_m": 26, "switch_below_pct": 45},
+		"doctrine": {"temperament": {"guard_max_training": 3}},
+		"stats": {},
+		"rules": []}},
+
+	{"id": "trait_glass_cannon_edge", "kind": "bundle", "values": {"name": "Glass Cannon",
+		"text": "Hits 40% harder with 40% less HP (Glass Cannon handler).",
+		"effects": [{"op": "modify", "stat": "weapon.modes.*.damage", "mod": "more", "amount": 40},
+			{"op": "modify", "stat": "unit.hp", "mod": "more", "amount": -40}]}},
+
+	{"id": "arena_handler_aggressive", "kind": "controller_profile", "values": {
+		"name": "Aggressive handler", "difficulty": "Standard", "handler_trait": "trait_aggressive", "assist": 100,
+		"text": "Keeps its creatures in the fight and goes after foes still landing.",
+		"battle": {"process": "arena_handler", "params": {}}}},
+	{"id": "arena_handler_glass_cannon", "kind": "controller_profile", "values": {
+		"name": "Glass Cannon handler", "difficulty": "Standard", "handler_trait": "trait_glass_cannon", "assist": 100,
+		"text": "Its creatures hit harder with less HP and never fall back.",
+		"battle": {"process": "arena_handler", "params": {}}}},
+	{"id": "arena_handler_protective", "kind": "controller_profile", "values": {
+		"name": "Protective handler", "difficulty": "Standard", "handler_trait": "trait_protective", "assist": 100,
+		"text": "Heals and buffs early and keeps its creatures together.",
+		"battle": {"process": "arena_handler", "params": {}}}}
+]
+}

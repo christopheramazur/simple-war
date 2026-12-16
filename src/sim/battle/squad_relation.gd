@@ -107,9 +107,10 @@ static func _range(state: BattleState, own: bool, x: int, y: int, out: Array) ->
 		armed += 1
 		var code := LineOfFire.unit_shot(state, urow, y)
 		counts[code] = int(counts.get(code, 0)) + 1
-		var rng := state.rules.wp_range[u.weapon[urow]]
+		var w := u.weapon[urow]
 		for t in theirs:
 			if u.hp[t] > 0:
+				var rng := state.rules.reach(w, u.x[urow], u.y[urow], u.x[t], u.y[t])
 				unit_gap = mini(unit_gap, maxi(Fixed.distance(u.x[urow], u.y[urow], u.x[t], u.y[t]) - rng, 0))
 	var data := {"check": check, "armed": armed, "shot": counts[LineOfFire.SHOT],
 		"min_range": counts[LineOfFire.MIN_RANGE], "blocked": counts[LineOfFire.BLOCKED],
