@@ -286,6 +286,7 @@ static func _meter(d: Dictionary) -> Control:
 	row.tooltip_text = str(d.get("tip", ""))
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.focus_mode = Control.FOCUS_ALL  # reachable by keyboard (sw-1jy.6)
+	UiFocusTip.attach(row)  # and its tip pops on keyboard focus
 	return row
 
 
