@@ -588,6 +588,10 @@ static func observe_state(state: BattleState, player: int, allies: PackedInt64Ar
 			d["hp_lost"] = sq.hp_lost[row]
 			d["hp_max"] = sq.hp_max[row]
 			d["locked"] = state.pinned.has(sid)  # the scenario places it (BattleDeploy)
+			# An arena creature waiting on the bench (never fielded, or recalled
+			# by a switch, keeping its last field point): not on the battlefield.
+			# One switched in and still landing is not on the bench here.
+			d["bench"] = sq.slot[row] == BattleSquads.BENCH and not sq.is_arriving(row)
 			d["abilities"] = Abilities.view(state, sid)
 			var pools := {}
 			for p in 5:

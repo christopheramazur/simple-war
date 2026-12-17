@@ -337,3 +337,34 @@ func test_a_saved_match_resumes_and_replays() -> void:
 	assert_false(c.playing)
 	DirAccess.remove_absolute(path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))
+
+
+## A creature switched out is recalled to the bench (it keeps its last field
+## position in the state): the battlefield stops drawing it, live and at the
+## end of the turn's playback.
+func test_a_switched_out_creature_leaves_the_battlefield() -> void:
+	var a := _arena()
+	a.set_format("format_1v1")
+	a.recruit("glintwing")
+	a.recruit("sparkhound")
+	assert_true(a.start_battle())
+	a.fight_turn()
+	a.finish_playback()
+	var out := String(a.arena.lineup(ArenaMatch.HUMAN)[0]["key"])
+	var bench := String(a.arena.lineup(ArenaMatch.HUMAN)[1]["key"])
+	var out_sid := int(a.arena.run.sids[out])
+	a.plan_switch = {"slot": 1, "in": bench}
+	a.fight_turn()
+	a.finish_playback()
+	assert_false(a.arena.creature(out)["on_field"], "recalled")
+	var drawn := []
+	for d: Dictionary in a._view._battle_squads():
+		drawn.append(int(d["id"]))
+	assert_false(drawn.has(out_sid), "the recalled creature is not drawn: %s" % [drawn])
+	a.fight_turn()
+	assert_true(a.playing, "the next turn plays back")
+	a._process(0.0)
+	drawn.clear()
+	for d: Dictionary in a._view._battle_squads():
+		drawn.append(int(d["id"]))
+	assert_false(drawn.has(out_sid), "nor in the next turn's playback: %s" % [drawn])

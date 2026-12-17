@@ -1338,7 +1338,9 @@ func _battle_squads() -> Array:
 		for sq: Dictionary in _obs.get("squads", []):
 			names[sq["id"]] = String(sq.get("name", ""))
 		for sq: Dictionary in _obs.get("squads", []):
-			if sq.get("destroyed", false) or sq.get("withdrawn", false):
+			# Own bench creatures (arena) are off the field: a recalled one
+			# keeps its last point in the state but is not drawn there.
+			if sq.get("destroyed", false) or sq.get("withdrawn", false) or sq.get("bench", false):
 				continue
 			var d := sq.duplicate()
 			d["own"] = int(sq["player"]) == viewer
