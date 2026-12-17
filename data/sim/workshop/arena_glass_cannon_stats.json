@@ -1,0 +1,26 @@
+{
+	"id": "arena_glass_cannon_stats",
+	"component": "arena",
+	"doc": "The Glass Cannon handler trait's stats (sw-l1su.33, arena 03 §3.7): a creature placed holding trait_glass_cannon_edge hits 40% harder with 40% less HP. Cindermole against Shellguard (format 1v1), nobody gives orders; the glass_cannon variant places Cindermole with the bundle as a Glass Cannon handler's creature is placed (ArenaHandler.placement_patch). Compare cindermole_damage across the variants (about 1.4x until a faint) and when Cindermole faints. Report only; it gates nothing yet.",
+	"status": "pending",
+	"package": "arena",
+	"map": "arena_format_1v1",
+	"seed": 1,
+	"turns": 6,
+	"squads": [
+		{"key": "cindermole", "player": 1, "squad": "cindermole", "at": [4, 6], "facing": 0, "slot": 1},
+		{"key": "shellguard", "player": 2, "squad": "shellguard", "at": [19, 6], "facing": 180, "slot": 1}
+	],
+	"script": {},
+	"variants": {
+		"glass_cannon": {
+			"doc": "Cindermole placed with the Glass Cannon stats bundle.",
+			"patch": {"cindermole": {"bundle": "trait_glass_cannon_edge"}}
+		}
+	},
+	"probes": [
+		{"id": "cindermole_damage", "over": "all", "squad": "cindermole", "damage": null, "doc": "Damage Cindermole dealt over the duel."},
+		{"id": "shellguard_damage", "over": "all", "squad": "shellguard", "damage": null, "doc": "Damage Shellguard dealt over the duel."}
+	],
+	"compare": []
+}

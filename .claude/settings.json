@@ -119,6 +119,18 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/budget-hook\"",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "env": {

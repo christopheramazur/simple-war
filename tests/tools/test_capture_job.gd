@@ -44,6 +44,11 @@ func test_workshop_source_finds_stages_and_plans_shots() -> void:
 			assert_false((fr["probe"] as Dictionary).is_empty(), "truth at %s frame %d" % [shot["id"], fr["frame"]])
 		var entry := job.truth_at(int(shot["turn"]), int(shot["frames"][0]))
 		assert_true(entry.has("debug"), "control kind takes a debug frame")
+		var dbg: Dictionary = entry["debug"]
+		for v: int in entry["probe"]:
+			assert_true(dbg.has(v), "a debug frame for viewer %d" % v)
+			if v > 0:  # a player's overlay shows only the squads that player's snapshot shows (sw-tho3.20)
+				assert_eq((dbg[v]["squads"] as Array).size(), (entry["probe"][v]["squads"] as Array).size(), "viewer %d overlay = snapshot" % v)
 
 
 func test_two_captures_give_identical_truth_and_manifest() -> void:

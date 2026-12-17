@@ -44,6 +44,7 @@ class Unit:
     path: Path | None = None
     command: list[str] | None = None
     json_path: str | None = None
+    metric: str = ""  # what `hx experiment report` adds for ctx.<id>, e.g. "cache_reads" (sw-ydt3.5)
 
     @property
     def experiment(self) -> str:
@@ -57,7 +58,7 @@ def parse(text: str, path: Path | None = None) -> Unit:
     meta = tomllib.loads(fm)
     return Unit(id=meta["id"], order=float(meta.get("order", 1000)), fixed=bool(meta.get("fixed", False)),
                 body=body.strip("\n"), reason=meta.get("reason", ""), weights=meta.get("weights", {}), path=path,
-                command=meta.get("command"), json_path=meta.get("json_path"))
+                command=meta.get("command"), json_path=meta.get("json_path"), metric=meta.get("metric", ""))
 
 
 def load_units(folder: Path | None = None) -> list[Unit]:
@@ -94,7 +95,8 @@ def experiment_designs(units: list[Unit], ctx_cfg: dict) -> dict[str, dict]:
         cohorts.append({"id": "blank", "weight": w["blank"]})
         out[u.experiment] = {"description": f"context unit {u.id}", "varies": f"context:{u.id}",
                              "default": "default", "clients": ctx_cfg.get("clients", ["claude-code"]),
-                             "status": ctx_cfg.get("status", "running"), "cohorts": cohorts}
+                             "status": ctx_cfg.get("status", "running"), "cohorts": cohorts,
+                             **({"metric": u.metric} if u.metric else {})}
     return out
 
 

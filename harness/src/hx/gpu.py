@@ -59,6 +59,7 @@ class Profile:
     model: str | None = None          # the model name to send in chat requests
     raw: dict = field(default_factory=dict)
     scale: dict = field(default_factory=dict)  # [profile.X.scale]: start with fewer layers on the GPU (sw-rdsm)
+    ctx: int | None = None            # configured context size (provider profiles), when the server starts without one
 
     @property
     def url(self) -> str | None:
@@ -132,6 +133,7 @@ def _from_provider(p: Profile, prov) -> None:
     s = prov.server
     p.host, p.port, p.health = s.get("host", "127.0.0.1"), s.get("port", 8080), "/health"
     p.model = prov.models[0]["model"] if prov.models else None
+    p.ctx = s.get("ctx")
 
 
 def default_text(path: Path | None = None) -> str:
@@ -588,7 +590,8 @@ class Broker:
         if not ok:
             raise Refused("failed", f"{p.name} failed to start: {msg}")
         self._write_record(p, {"server_pid": spid, "started_by": purpose, "by_pid": self.pid, "started_at": self.clock(),
-                               "idle_stop": idle_stop, "last_used": self.clock(), "scaled": overrides})
+                               "idle_stop": idle_stop, "last_used": self.clock(), "scaled": overrides,
+                               "ctx": ctx or p.ctx})
         self.log(f"  {p.name} is up ({msg}, {self.clock() - t0:.0f}s){'; the worker stops it after idling' if idle_stop else ''}")
 
     def _vram_text(self, p: Profile, free: int, need: int, src: str) -> str:
@@ -621,6 +624,18 @@ class Broker:
                                              "holds a lease", others[0].who())
             running = self.running()
             up = p.name in {q.name for q in running}
+            if up and ctx and mode == "start" and ((self.record(p) or {}).get("ctx") or p.ctx or 0) < ctx:
+                # Up with a smaller context than this lease needs (sw-ydt3.9): joining it would overflow, so restart
+                # it at `ctx`, which is only allowed while nobody else is using it.
+                users = [le for le in others if le.profile == p.name]
+                if users:
+                    raise self._refuse("leased", f"{purpose} needs {p.name} with ctx {ctx}, but it runs with a smaller one "
+                                                 f"and {users[0].who()} is using it", users[0].who())
+                blocked = self._why_not_stop(p, others)
+                if blocked:
+                    raise self._refuse(blocked[0], f"{purpose} needs {p.name} restarted with ctx {ctx}, but {blocked[1]}", p.name)
+                self._stop(p, f"{purpose} needs ctx {ctx}")
+                up = False
             if up and not exclusive and mode != "reserve":
                 if not p.shared and any(le.profile == p.name for le in others):
                     raise self._refuse("leased", f"{p.name} is not shared and {others[0].who()} is using it", others[0].who())

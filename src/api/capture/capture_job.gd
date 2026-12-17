@@ -406,7 +406,8 @@ func _wanted() -> Dictionary:
 	return out
 
 
-## One frame's recorded truth: {"probe": {viewer: snapshot}, "obs", "debug"}.
+## One frame's recorded truth: {"probe": {viewer: snapshot}, "obs": {viewer: ...},
+## "debug": {viewer: WorkshopDebug frame}} (the debug frames per viewer, sw-tho3.20).
 func truth_at(turn: int, frame: int) -> Dictionary:
 	return truth.get(Vector2i(turn - 1, frame), {})
 

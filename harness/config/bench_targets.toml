@@ -121,3 +121,12 @@ base_url = "http://127.0.0.1:4000/v1"
 model = "nous/qwen4-max"
 api_key_secret = "HX_GATEWAY_KEY"
 params = { temperature = 0.0, max_tokens = 16384 }
+
+[target.strata-qwen4-nothink]  # sw-70iv trial: Strata 0.2.33, Qwen4-35B-A3B Compact pack + MTP, :8080 (strata launch)
+provider = "qwen4"
+route_model = "qwen4/nothink"
+adapter = "openai"
+base_url = "http://127.0.0.1:8080/v1"
+model = "qwen4-35b-a3b-compact"
+thinking = false
+params = { temperature = 0.0, max_tokens = 16384, chat_template_kwargs = { enable_thinking = false } }

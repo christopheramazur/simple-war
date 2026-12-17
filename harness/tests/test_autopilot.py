@@ -102,6 +102,9 @@ def test_never_bypass_permissions():
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(ap, "STATE", tmp_path / "state")
     monkeypatch.setattr(quota, "log_path", lambda provider="claude-pro": tmp_path / "quota.jsonl")
+    # run_claude rolls experiment cohorts before launch (sw-ydt3.4): keep them out of the real data dir
+    monkeypatch.setenv("HX_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(ap, "launch_cohorts", lambda model=None: (None, {}))  # also means no local-model lease
     return tmp_path
 
 
@@ -115,7 +118,7 @@ def fake_claude(monkeypatch, tmp_path, lines, sleep=0.0):
             time.sleep({sleep})
         time.sleep({sleep} * 20)
     """), encoding="utf-8")
-    monkeypatch.setattr(ap, "claude_cmd", lambda cl: [sys.executable, str(script)])
+    monkeypatch.setattr(ap, "claude_cmd", lambda cl, sid=None: [sys.executable, str(script)])
 
 
 def test_session_reads_result_and_records_limits(env, monkeypatch):
@@ -245,6 +248,38 @@ def test_partial_that_fails_the_gate_stays_on_its_branch(bead):
 def test_done_without_commits_is_not_merged(bead):
     bead["st"]["commits"] = "0"
     assert ap.run_bead(C, {"id": "sw-x"})["outcome"] == "no_commits" and bead["merges"] == []
+
+
+def test_verified_without_commits_closes_the_bead(bead):
+    bead["st"]["commits"] = "0"
+    bead["st"]["session"].update(result="verified", summary="on main since abc123; godot test green")
+    j = ap.run_bead(C, {"id": "sw-x"})
+    assert j["outcome"] == "verified" and bead["merges"] == [] and labels(bead["calls"]) == []
+    assert [c for c in bead["calls"] if c[0] == "close"]
+
+
+def test_verified_with_commits_goes_through_the_gate(bead):
+    bead["st"]["session"].update(result="verified", summary="ok")
+    j = ap.run_bead(C, {"id": "sw-x"})
+    assert j["outcome"] == "merged" and bead["merges"] == ["autopilot/sw-x"]
+
+
+def test_no_result_line_with_commits_is_gated_as_partial(bead):
+    bead["st"]["session"].update(result=None, summary="stopped the loop; work is committed")
+    j = ap.run_bead(C, {"id": "sw-x"})
+    assert j["outcome"] == "merged_partial" and bead["merges"] == ["autopilot/sw-x"]
+    assert labels(bead["calls"]) == ["--add-label=autopilot-partial"]
+    assert not [c for c in bead["calls"] if c[0] == "close"]
+
+
+def test_no_result_line_without_commits_stays_no_result(bead):
+    bead["st"]["commits"] = "0"
+    bead["st"]["session"].update(result=None, summary="nothing")
+    assert ap.run_bead(C, {"id": "sw-x"})["outcome"] == "no_result" and bead["merges"] == []
+
+
+def test_result_line_reads_verified():
+    assert list(ap.RESULT.finditer("RESULT: verified - on main"))[-1].group(1) == "verified"
 
 
 def test_api_down_does_not_use_up_an_attempt_or_label(bead):

@@ -57,6 +57,9 @@ var turns_run: int = 0
 ## When set before play, every frame also gets a WorkshopDebug frame
 ## (frame -> Dictionary of plain data) for the debug overlay.
 var debug: bool = false
+## The viewer the debug frames are taken for (0 = all-seeing; a player's
+## fog-safe view otherwise, see WorkshopDebug.capture).
+var debug_viewer: int = 0
 ## Whether playback frames are recorded (debug runs, played matches).
 var record_playback: bool = false
 var debug_frames: Dictionary = {}
@@ -103,20 +106,23 @@ static func loader_for(package: String) -> PackageLoader:
 
 
 ## Builds the battle and, when `play`, runs it (false: placed, not run).
-## `with_debug` records a WorkshopDebug frame per frame (debug_frames).
+## `with_debug` records a WorkshopDebug frame per frame (debug_frames), as
+## `debug_viewer` sees the battle (0 = all-seeing).
 ## `with_playback` records only the playback frames (playback()), as a played
 ## match needs (ArenaMatch); `with_debug` records them too.
 ## `sim` (optional) is the BattleSim to play on: the capture runner passes
 ## one that records playback (CaptureSim, sw-tho3.9); its tick hook is
 ## replaced by the run's.
 static func execute(sc: WorkshopScenario, variant_name: String = WorkshopScenario.BASE, play: bool = true,
-		with_debug: bool = false, sim: BattleSim = null, with_playback: bool = false) -> WorkshopRun:
+		with_debug: bool = false, sim: BattleSim = null, with_playback: bool = false,
+		debug_viewer: int = 0) -> WorkshopRun:
 	var run := WorkshopRun.new()
 	run._sim = sim
 	run.record_playback = with_playback or with_debug
 	run.scenario = sc
 	run.variant = variant_name
 	run.debug = with_debug
+	run.debug_viewer = debug_viewer
 	if not sc.is_valid():
 		run.errors.append_array(sc.errors)
 		return run
@@ -208,11 +214,19 @@ func _build(squads: Array) -> bool:
 
 ## Patch stats: hp (every unit, and its maximum), ammo (every armed unit),
 ## fire_policy (the squad's targeting policy override), pin (pools that
-## ignore every flow, a bitmask), pools (raises the cap
-## when the value is above it).
+## ignore every flow, a bitmask), bundle (an effect bundle the squad holds
+## from the start, without a duration), pools (raises the cap when the value
+## is above it).
 func _patch(sid: int, patch: Dictionary) -> void:
 	var row := state.squads.row_of(sid)
 	for k: String in patch:
+		if k == "bundle":
+			var bi := state.rules.fx.index_of(String(patch[k]))
+			if bi < 0:
+				_err("patch.bundle: no bundle '%s' in package '%s'" % [patch[k], scenario.package])
+			else:
+				Effects.apply(state, bi, sid)
+			continue
 		var v: int = patch[k]
 		match k:
 			"hp":
@@ -448,7 +462,7 @@ func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
 	if debug:
 		if _debug_routes == null:
 			_debug_routes = BattleRoute.new()
-		debug_frames[f] = WorkshopDebug.capture(st, _debug_routes)
+		debug_frames[f] = WorkshopDebug.capture(st, _debug_routes, debug_viewer)
 	if record_playback:
 		playback_frames.append(OverworldSession.playback_frame(st))
 		ongoing_frames.append(BattleOngoing.sample_effects(st))

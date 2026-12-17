@@ -95,7 +95,7 @@ class FakeGPU:
 
 def fake_profiles():
     from hx.gpu import Profile
-    return {"text": Profile("text", provider="qwen4", api="openai", shared=True, port=8081),
+    return {"text": Profile("text", provider="qwen4", api="openai", shared=True, port=8081, ctx=65536),
             "vision": Profile("vision", api="openai", launched_by="engine", port=8091),
             "comfy": Profile("comfy", launched_by="engine", port=8190, health="/system_stats"),
             "blender-job": Profile("blender-job", kind="job")}

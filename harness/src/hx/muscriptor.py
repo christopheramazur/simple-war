@@ -1,7 +1,7 @@
 """MuScriptor runner: multi-instrument transcription via the muscriptor CLI.
 
     from hx import muscriptor
-    mid = muscriptor.transcribe(audio_wav, instruments="violin,acoustic_piano,french_horn,drums")
+    mid = muscriptor.transcribe(audio_wav)
     tracks, tempo_map = muscriptor.midi_tracks(mid)   # seconds-domain -> beat tracks
 
 MuScriptor (Kyutai/Mirelo; MIT code, CC BY-NC weights) transcribes a recording to a
@@ -14,10 +14,6 @@ text server is stopped to make room, as `hx llm probe` does); the CLI is invoked
 `uvx --torch-backend=cu128 muscriptor ...` with UTF-8 output (its rich console
 crashes on cp1252 pipes).
 
-Trialled on LoM.mp3 2026-12-15 (sw-61nw): unhinted large gave piano/bass/strings/drums
-(chroma .915 vs source); with --instruments violin,acoustic_piano,french_horn,drums
-it separated all four requested parts (coverage .77). This replaces the htdemucs
-stems + basic-pitch path as the mimic default when weights are present.
 """
 
 from __future__ import annotations
@@ -30,7 +26,7 @@ from pathlib import Path
 
 from hx import gpu, music
 
-DEFAULT_INSTRUMENTS = "violin,acoustic_piano,french_horn,drums"
+DEFAULT_INSTRUMENTS = ""
 
 
 class MuscriptorError(music.MusicError):

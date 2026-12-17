@@ -217,8 +217,9 @@ func test_arena_ids_do_not_clash_with_core() -> void:
 	# to .24, defs/field.json): 3 tags, 8 status bundles, 5 weathers and their 5 bundles, 6 feature
 	# bundles, 3 features, 5 reactions = 35. Burrow (sw-l1su.28, defs/burrow.json): 1 tag, 2 features,
 	# 3 abilities and 5 bundles = 11. Altitude (sw-l1su.118, defs/altitude.json): 2 abilities and
-	# their 2 bundles = 4.
-	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 2023, "every arena template is new (none redefines core)")
+	# their 2 bundles = 4. Handler traits (sw-l1su.33, defs/handler_traits.json): 8 traits, the Glass
+	# Cannon bundle and 3 trait profiles = 12.
+	assert_eq(l.templates.ids().size(), core.templates.ids().size() + 2035, "every arena template is new (none redefines core)")
 
 
 # --- elevation on the arena map (owner note; 05 §3.2) ----------------------------

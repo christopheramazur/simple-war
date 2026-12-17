@@ -163,8 +163,15 @@ def _import_experiments(con) -> tuple[int, int]:
                 "session_id": x["session_id"], "ts": ts(x.get("ts")), "rating": x["rating"], "via": x.get("via"),
                 "rater": x.get("rater"), "model": x.get("model"), "confidence": x.get("confidence"),
                 "reason": x.get("reason"), "rater_session": x.get("rater_session")} for x in rows("ratings.jsonl")]
+    # effects hooks applied (sw-ydt3.2): event kind 'exp_effect', value = e.g. the context size that triggered it
+    effects = [{"event_id": "fx:" + hashlib.sha256(json.dumps(x, sort_keys=True).encode()).hexdigest()[:16],
+                "session_id": x["session_id"], "agent_id": x.get("agent_id"), "ts": ts(x.get("ts")),
+                "kind": "exp_effect", "value": x.get("value"),
+                "detail": f"{x.get('experiment')}:{x.get('cohort')}:{x.get('effect')}"
+                          + (f" {x['detail']}" if x.get("detail") else "")} for x in rows("effects.jsonl")]
     ledger.upsert(con, "exp_assignment", list(assigned.values()))
     ledger.upsert(con, "exp_rating", ratings)
+    ledger.upsert(con, "event", effects)
     return len(assigned), len(ratings)
 
 
