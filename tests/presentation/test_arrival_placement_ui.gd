@@ -143,7 +143,7 @@ func test_a_joiner_places_its_squads_and_they_spawn_there_at_reveal() -> void:
 	var logged := s.input_log.size()
 	pl.select([shown])  # a selection drafts no orders before Reveal
 	assert_eq(s.input_log.size(), logged, "selecting logs nothing")
-	w._on_deploy_dragged([shown], shown, Vector2(2, 0))
+	w.battle.planning.on_deploy_dragged([shown], shown, Vector2(2, 0))
 	var placed: Dictionary = pl.placements[shown]
 	assert_true(_inside(area, placed), "the drop is inside its area")
 	var kinds := []

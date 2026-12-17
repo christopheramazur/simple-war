@@ -190,15 +190,15 @@ func test_drafting_an_order_does_not_wait_for_its_forecast() -> void:
 	var t0 := Time.get_ticks_usec()
 	w._on_command(&"hold", 0)
 	var spent := Time.get_ticks_usec() - t0
-	assert_true(w._forecast_jobs.has(eid), "forecasting in the background")
+	assert_true(w.battle.planning.forecast_jobs.has(eid), "forecasting in the background")
 	assert_lt(spent, 60000, "the order returns before a ~100 ms forecast could")
 	w._on_command(&"run", 0)
-	assert_true(w._forecast_jobs[eid]["again"], "a change meanwhile forecasts again afterwards")
+	assert_true(w.battle.planning.forecast_jobs[eid]["again"], "a change meanwhile forecasts again afterwards")
 	w.wait_forecasts()
-	assert_true(w._forecasts.has(eid))
-	assert_true(w._forecast_jobs.is_empty())
+	assert_true(w.battle.planning.forecasts.has(eid))
+	assert_true(w.battle.planning.forecast_jobs.is_empty())
 	await get_tree().process_frame
-	assert_true(w._forecast_jobs.is_empty(), "a late callback of a collected job changes nothing")
+	assert_true(w.battle.planning.forecast_jobs.is_empty(), "a late callback of a collected job changes nothing")
 
 
 func test_war_room_planning_submits_drafts() -> void:
@@ -212,7 +212,7 @@ func test_war_room_planning_submits_drafts() -> void:
 	w._on_command(&"hold", 0)
 	assert_eq((w.driver.session.battles[eid] as OverworldBattle).orders[1], [{"squad": id, "type": "hold"}], "submitted at once")
 	w.wait_forecasts()
-	assert_true(w._forecasts.has(eid), "and forecast (on a worker thread)")
+	assert_true(w.battle.planning.forecasts.has(eid), "and forecast (on a worker thread)")
 	w._on_command(&"assign_group", 4)
 	pl.deselect()
 	w._on_command(&"recall_group", 4)
@@ -266,11 +266,11 @@ func test_war_room_reaction_window() -> void:
 	var opps := w.driver.session.reaction_opportunities(1)
 	assert_gt(opps.size(), 0)
 	await get_tree().process_frame
-	assert_gt(w._reactions_box.get_child_count(), 1, "the queue lists the opportunities")
+	assert_gt(w.battle.reactions_box.get_child_count(), 1, "the queue lists the opportunities")
 	var o: Dictionary = opps[0]
-	assert_eq(w._reactable(o["engagement"]).get(o["squad"]), "")
-	w._react(o, o["reactions"][0])
-	assert_eq(w._reactable(o["engagement"])[o["squad"]], o["reactions"][0], "marked as queued")
+	assert_eq(w.battle.reactions.reactable(o["engagement"]).get(o["squad"]), "")
+	w.battle.reactions.react(o, o["reactions"][0])
+	assert_eq(w.battle.reactions.reactable(o["engagement"])[o["squad"]], o["reactions"][0], "marked as queued")
 	assert_true(w.driver.session.input_log.any(func(i: Dictionary) -> bool: return i["kind"] == "reaction"))
 
 

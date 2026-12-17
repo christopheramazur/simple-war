@@ -288,13 +288,13 @@ func test_the_right_click_handler_opens_the_menu_in_playback_and_attacks_in_plan
 	w._inspected = own
 	var at := w._view_pos(eid, enemy)
 	w._play = {"t": 0.0, "obs": {}, "before": {}, "walks": {}, "battles": {}, "turn": 1}
-	w._on_battle_pressed(at, MOUSE_BUTTON_RIGHT, false, false, false, false)
+	w.battle.planning.on_battle_pressed(at, MOUSE_BUTTON_RIGHT, false, false, false, false)
 	assert_not_null(w.ui.find(&"relation"), "playback: the right click opens the menu on the squad under it")
 	assert_eq(pl.orders().size(), 0, "playback: no order")
 	w._play = {}
 	w.ui.find(&"relation").close()
 	# Planning: the same right click is still the attack order.
-	w._on_battle_pressed(at, MOUSE_BUTTON_RIGHT, false, false, false, false)
+	w.battle.planning.on_battle_pressed(at, MOUSE_BUTTON_RIGHT, false, false, false, false)
 	var attacks := pl.orders().filter(func(o: Dictionary) -> bool: return o["type"] == "attack")
 	assert_eq(attacks.size(), 1, "Planning: right click on an enemy attacks, as before")
 	assert_null(w.ui.find(&"relation"), "and opens no menu")

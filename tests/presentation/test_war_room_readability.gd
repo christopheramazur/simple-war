@@ -137,24 +137,24 @@ func test_orders_drawn_in_a_reaction_window_are_queued() -> void:
 	await get_tree().process_frame
 	assert_true(w._phase_banner.visible, "the banner says moves are locked")
 	# Each reactable squad's triggers are visible enemies, drawn when selected.
-	var triggers := w._triggers(eid)
+	var triggers := w.battle.reactions.triggers(eid)
 	assert_gt(triggers.size(), 0)
 	for own: int in triggers:
 		for t: int in triggers[own]:
 			assert_ne(st.squads.seen_by[st.squads.row_of(t)] & BattleSquads.bit(1), 0, "trigger %d is visible" % t)
 	var opp: Dictionary = w.driver.session.reaction_opportunities(1)[0]
-	w._jump_to_reaction(opp)
+	w.battle.reactions.jump_to_reaction(opp)
 	assert_eq(w.planner(eid).selection, [opp["squad"]], "the reaction queue selects its squad")
 	await get_tree().process_frame
 	assert_true(w._main._overlay.get("triggers", {}).has(opp["squad"]), "the view gets its triggers")
 	var pl := w.planner(eid)
 	pl.select(pl.own_squads())
 	pl.move_to(pl.selection_centre() + Vector2(-30, 0), false)
-	assert_true(w._pending.has(eid), "queued, not dropped")
+	assert_true(w.battle.planning.pending.has(eid), "queued, not dropped")
 	assert_false(pl.drafts.is_empty())
 	w.end_turn_requested.emit()  # plays the turn; Planning is back
 	assert_eq(w.driver.session.clock.phase, PulseClock.Phase.PLANNING)
-	assert_false(w._pending.has(eid), "sent once Planning returned")
+	assert_false(w.battle.planning.pending.has(eid), "sent once Planning returned")
 	assert_false(pl.drafts.is_empty(), "the queued drafts survived the turn change")
 	await get_tree().process_frame
 	assert_false(w._phase_banner.visible)
