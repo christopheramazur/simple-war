@@ -253,6 +253,52 @@ def pick(c: dict, skip: set[str]) -> dict | None:
                             busy, rules, skip | tried)
 
 
+def pick_report(c: dict) -> dict:
+    """Why `pick()` returns what it returns: the focus filter, the tried set, and a per-bead verdict for every
+    ready bead carrying a focus label. Mirrors `pick()` and `repo.pick_ready.ok()` (busy is always empty here,
+    so the path-overlap rule never fires). Diagnostic only — `hx autopilot why`."""
+    b = c["beads"]
+    include = set(b.get("include_labels") or [])
+    exclude = set(b.get("exclude_labels") or [])
+    bad_parents = set(b.get("exclude_parents") or [])
+    max_attempts = b.get("max_attempts", 2)
+    job_by_bead = {j["bead"]: j for j in jobs()}
+    tried = {bid for bid, j in job_by_bead.items() if j.get("attempts", 0) >= max_attempts}
+
+    ready = repo._bd_json("ready")
+    open_beads = repo._bd_json("list", "--status=open,in_progress,blocked", "--limit", "0")
+    parents = {x.get("parent") for x in open_beads if x.get("parent")}
+
+    focused = [x for x in ready if include & set(x.get("labels") or [])] if include else list(ready)
+
+    def verdict(x: dict) -> str | None:
+        labels = set(x.get("labels") or [])
+        if x.get("issue_type") == "epic":
+            return "epic"
+        if x["id"] in parents:
+            return "parent of an open child"
+        if x["id"] in tried:
+            j = job_by_bead.get(x["id"], {})
+            return f"tried (attempts={j.get('attempts')}, outcome={j.get('outcome')})"
+        bad = labels & exclude
+        if bad:
+            return f"excluded label {sorted(bad)}"
+        if x.get("parent") in bad_parents:
+            return f"parent {x.get('parent')} excluded"
+        if (x.get("title") or "").lower().startswith("design interview"):
+            return "design interview"
+        return None
+
+    rows = []
+    for x in sorted(focused, key=lambda z: (z.get("priority", 4), z.get("created_at", ""))):
+        rows.append({"bead": x["id"], "priority": x.get("priority"), "labels": x.get("labels") or [],
+                     "title": x.get("title", ""), "verdict": verdict(x)})
+    picked = next((r["bead"] for r in rows if r["verdict"] is None), None)
+    return {"ready": len(ready), "focus_labels": sorted(include), "exclude_labels": sorted(exclude),
+            "max_attempts": max_attempts, "tried": len(tried), "focused": len(focused),
+            "rows": rows, "picked": picked}
+
+
 # ---------------------------------------------------------------- one bead
 
 def tier(c: dict, b: dict, j: dict) -> str:
