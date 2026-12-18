@@ -45,6 +45,16 @@ data                  (immutable template tables from packages)
 ## 4.4 Game API (R7Q14)
 - **Inputs:** orders, routes, reactions, activity choices, toggles, votes.
 - **Observations:** visibility-filtered state plus events, honouring fog, Detection and Concealment (R8Q1, R8Q4). On the overworld these are `OverworldVision.observe` and `OverworldVision.filter_events`.
+- **One projection, every perspective** (owner 2026-12-18; decision log, "One projection for live and playback"; being built, sw-45su): what is shown of a battle or the overworld at a moment is one function of the state at that moment and a **perspective**. Live play, turn playback and replays all use it, so playback from a player's perspective shows exactly what that player could see at that moment. No recorder, screen or tool filters visibility by its own rule.
+  - **Perspectives:**
+    - **One player:** what that player knew: their own side in full, everyone else as their fog allowed.
+    - **All players:** the union of the player perspectives. A thing is shown if at least one player could see it, with the most detail any one of them had. What no player saw stays hidden (an undetected neutral squad, for example).
+    - **Omniscient** (no player): the whole state, with no fog, including what nobody saw.
+  - **Any number of players:** a perspective is an explicit value, never a player number with a special meaning such as 0. Nothing assumes two sides.
+  - **The whole moment:** squads, units, events, effects, orders, pools and relations all come from the moment shown, never from the end of the turn.
+  - **Recordings are unfiltered** and projected when read, so the perspective can change during playback without moving the moment shown. Where a client may not hold hidden state (networked play, §4.5), it gets only its own projection.
+  - **Who may ask:** during a match a player gets only their own perspective. All players and Omniscient are for finished matches, replays, tools and the harness.
+  - **Guard:** a test compares the live observation with the playback frame at every tick, field by field and for every perspective.
 - **Clock:** real-time pacing for humans, and fast-forward (as fast as possible) for headless runs.
 - **Callers:** the human UI, AI controllers, the network layer, test bots and the AI factory all use the same API.
 - **Overworld (sw-o1m.1.5):** `OverworldSession` mirrors `BattleSession`.
