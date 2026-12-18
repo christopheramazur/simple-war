@@ -529,7 +529,9 @@ func open_options() -> void:
 		return
 	var o := OptionsScreen.open_over(self)
 	# Palette and theme changes redraw the views and panels (sw-ijp.5).
-	o.setting_changed.connect(func(_key: String) -> void: _queue_refresh())
+	o.setting_changed.connect(func(_key: String) -> void:
+		_forget_panels()
+		_queue_refresh())
 	o.closed.connect(_queue_refresh)
 
 
@@ -616,6 +618,26 @@ func _queue_refresh() -> void:
 
 
 var _log_key := 0  ## hash of the events shown, so the log rebuilds only when it changes
+## Panel name -> hash of what it last showed (see _changed).
+var _panel_shown: Dictionary = {}
+
+
+## True when a panel's data differs from what it last showed (and records it),
+## so a panel's nodes are rebuilt only when what they draw changed (sw-w8x).
+## Whatever else outdates the nodes must call _forget_panels.
+func _changed(panel: StringName, data: Array) -> bool:
+	var k := data.hash()
+	if _panel_shown.get(panel) == k:
+		return false
+	_panel_shown[panel] = k
+	return true
+
+
+## The next refresh rebuilds every panel: what their buttons call was
+## replaced (_reset_view), or a setting they draw with changed.
+func _forget_panels() -> void:
+	_panel_shown = {}
+	battle.planning.forget_panel()
 
 
 func _refresh() -> void:
@@ -780,6 +802,7 @@ func _reset_view() -> void:
 	contexts.camera_changed.connect(_on_camera_changed)
 	battle.seat = GameClientSeat.new(client)  # the viewer or the client may have changed
 	battle.planning.reset()
+	_forget_panels()  # their buttons call the old contexts and planners
 	_inspected = -1
 	_log_turn = -1
 	messages = PackedStringArray()
@@ -920,8 +943,9 @@ func _refresh_battle_panel() -> void:
 				if not theirs.is_empty():
 					ctx["opponent_insp"] = theirs
 				break
-	_battle_box.show_battle(battle_name(eid), bobs, squad, insp, player,
-		r.tps if r != null else 10, false, ctx)
+	var tps: int = r.tps if r != null else 10
+	if _changed(&"battle_panel", [eid, player, r, bobs, squad, insp, ctx.get("opponent_insp", {})]):
+		_battle_box.show_battle(battle_name(eid), bobs, squad, insp, player, tps, false, ctx)
 	_refresh_relation_tip()
 
 
@@ -1276,6 +1300,12 @@ func _refresh_phase_banner() -> void:
 
 
 func _refresh_pips() -> void:
+	var shown := []
+	for eid: int in contexts.pips:
+		shown.append([eid, contexts.pip_offsets.get(eid, Vector2.ZERO), client.battle_summary(eid),
+			_obs_battle(eid), _battle_rules(eid)])
+	if not _changed(&"pips", shown):
+		return
 	_clear(_pip_layer)
 	for i in contexts.pips.size():
 		var eid := contexts.pips[i]
@@ -1296,8 +1326,14 @@ func _refresh_pips() -> void:
 
 
 func _refresh_menu() -> void:
+	var menu: Array = contexts.menu()
+	var shown := [contexts.focus, menu]
+	for m: Dictionary in menu:
+		shown.append([client.battle_summary(m["engagement"]), reserves_ready(m["engagement"])])
+	if not _changed(&"menu", shown):
+		return
 	_clear(_menu)
-	for m: Dictionary in contexts.menu():
+	for m: Dictionary in menu:
 		var line := HBoxContainer.new()
 		var go := Button.new()
 		go.text = ("▶ " if m["focused"] else "") + "%s (%d commander%s)" % [battle_name(m["engagement"]), m["commanders"].size(),
@@ -1348,6 +1384,13 @@ func _battle_summaries() -> Dictionary:
 
 
 func _refresh_commanders() -> void:
+	# The title's visibility also depends on the focus, so it is in the key.
+	var shown := [contexts.focus, contexts.selected, contexts.followed]
+	for cmd: Dictionary in _obs().get("commanders", []):
+		if cmd["player"] == player:
+			shown.append([cmd["id"], cmd["engagement"]])
+	if not _changed(&"commanders", shown):
+		return
 	_clear(_cmds)
 	for cmd: Dictionary in _obs().get("commanders", []):
 		if cmd["player"] != player:
@@ -2380,6 +2423,7 @@ func _show_play() -> void:
 			_refresh_relation_tip()  # the relation at the frame shown (sw-bafi.7)
 			if card_squad() >= 0:
 				_refresh_battle_panel()
+	_panel_shown.erase(&"pips")  # they show the playback now, not what the key describes
 	for pip in _pip_layer.get_children():
 		if pip is PipPanel and battles.has((pip as PipPanel).engagement):
 			var e := (pip as PipPanel).engagement

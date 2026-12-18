@@ -25,6 +25,8 @@ var threaded_forecasts: bool = true
 var pending: Dictionary = {}
 ## Attack-move (A) armed: the next right click moves attacking.
 var attack_armed: bool = false
+## Hash of what the orders panel last showed (refresh_panel); null = rebuild.
+var _panel_key: Variant = null
 
 
 func _init(s: BattleScreen) -> void:
@@ -62,6 +64,11 @@ func prune() -> void:
 func reset() -> void:
 	planners = {}
 	forecasts = {}
+
+
+## The next refresh_panel rebuilds the orders panel whatever it shows.
+func forget_panel() -> void:
+	_panel_key = null
 
 
 ## The selection changed. In Planning it goes through the drafts as it always
@@ -435,13 +442,25 @@ func send_reserve(cid: int, squad: int) -> String:
 
 
 ## Rebuilds the orders panel: reserves, deployment, orders and abilities of
-## the focused battle in Planning (empty otherwise).
+## the focused battle in Planning (empty otherwise). The nodes are kept while
+## what they show is unchanged (sw-w8x); the planner itself is in the key
+## because the buttons call it.
 func refresh_panel(box: Container) -> void:
-	BattleScreen.clear(box)
 	var pl := focused()
-	if pl == null or not screen.seat.is_planning():
+	var planning := pl != null and screen.seat.is_planning()
+	var reserves := reserves_model(screen.focus()) if planning else {}
+	var shown := [box, planning]
+	if planning:
+		shown.append_array([pl, pl.selection, pl.ability_menu(), deploying_now(pl), pl.deploying,
+			pl.placements, reserves])
+	var key := shown.hash()
+	if _panel_key == key:
 		return
-	var panel := UiPanel.build("reserves", reserves_model(screen.focus()))
+	_panel_key = key
+	BattleScreen.clear(box)
+	if not planning:
+		return
+	var panel := UiPanel.build("reserves", reserves)
 	panel.action_invoked.connect(_on_panel_action)
 	box.add_child(panel)
 	if deploying_now(pl):
