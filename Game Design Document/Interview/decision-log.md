@@ -378,5 +378,6 @@ The owner answered OQ-1 to OQ-6. Owner's words and readings: `docs/design/u1/ans
 ## Decision: One projection for live and playback (2026-12-18)
 - **Asked:** owner, after a switched-out arena creature stayed on the live battlefield but not in playback: the intent was always one model for any presentation in the same context, so that watching player 1's playback shows exactly what player 1 saw.
 - **Decided (owner):** add the rule to the GDD and file the work as an epic. Playback controls need a robust model covering several players, "no player" (omniscient) and "all players" (only what any/all players would see). GDD 04 §4.4.
-- **Our calls:** "all players" is the union (seen by at least one), not only what every player saw at once; recordings are stored unfiltered and projected when read; a player in a running match gets only their own perspective.
+- **Confirmed (owner, 2026-12-18):** "all players" means seen by at least one player, not only what every player saw at once.
+- **Our calls:** recordings are stored unfiltered and projected when read; a player in a running match gets only their own perspective.
 - **Found (epic sw-45su):** own squads were included by different rules live and in playback; Creature Arena playback is all-seeing; an enemy's shown activity is worked out by two algorithms; squad details during playback come from the end of the turn.
