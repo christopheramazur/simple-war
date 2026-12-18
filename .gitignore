@@ -61,3 +61,9 @@ harness/tools/forma/node_modules/
 
 # graphify (hx graph): rebuilt locally from source, never committed
 graphify-out/
+
+# Windows export output dropped at the repo root (the addon's own copies under addons/godotsteam/ stay tracked).
+/libgodotsteam.windows.template_debug.x86_64.dll
+/simple-war.console.exe
+/simple-war.exe
+/steam_api64.dll
