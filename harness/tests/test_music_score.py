@@ -37,6 +37,13 @@ def test_patterns_follow_chords_and_stay_in_range():
     assert fade[0]["value"] == 0 and fade[-1]["value"] > 100
 
 
+def test_late_entry_is_not_delayed_twice():
+    sec = {"bars": 4, "chords": ["C"]}
+    for bars in (["", "", "C4:4", "D4:4"], ["C4:4", "D4:4"]):
+        got = ms.render_part({"track": "h", "from_bar": 3, "bars": bars}, sec, 4, print)["notes"]
+        assert [(n["pitch"], n["start"]) for n in got] == [(60, 8), (62, 12)]
+
+
 def _form(bars=4):
     sec = {"bars": bars, "bpm": 120, "bpm_end": 120, "chords": ["C", "G"], "parts": {"Piano": "tune", "Kit": "beat"}}
     return {"title": "T", "key_root": "C", "key_mode": "major", "beats_per_bar": 4, "target_seconds": [16, 16],

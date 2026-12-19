@@ -199,7 +199,11 @@ def render_part(part: dict, section: dict, bpb: int, warn) -> dict:
         return next(s for s in reversed(spans) if s[0] <= beat + 1e-6)
 
     if isinstance(part.get("bars"), list):
-        notes = parse_bars(part["bars"], count, bpb, vel, warn)
+        lines = part["bars"]
+        # Models often list the whole section and also give from_bar; the leading bars must not be counted twice.
+        if a > 1 and len(lines) >= z and (len(lines) == bars or not any(str(x or "").strip() for x in lines[:a - 1])):
+            lines = lines[a - 1:z]
+        notes = parse_bars(lines, count, bpb, vel, warn)
         for n in notes:
             n["start"] += t0
             if (n["start"] % bpb) == 0:
