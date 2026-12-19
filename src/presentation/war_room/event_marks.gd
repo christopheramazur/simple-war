@@ -2,7 +2,7 @@ class_name EventMarks
 extends RefCounted
 ## Battle events drawn where they happen while a turn plays back, for every
 ## battle (sw-l1su.108, .113, .114, .116): BattleFx.marks_at gives the marks
-## (BattleOngoing.MARK_TYPES, fogged like squads by playback_entry).
+## (BattleOngoing.MARK_TYPES, fogged like squads by BattleProjection.entry).
 ##
 ## - sidestep: a hop from where the squad was, "sidestep";
 ## - shots_met: a spark where two shots met;

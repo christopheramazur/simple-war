@@ -9,8 +9,7 @@ extends RefCounted
 ## the body is the lines. Presentation only: the facts come from the sim's API.
 
 
-## The playback frame shown at `t` (0..1) of a battle's record, the same
-## frame SquadCard.moment reads. -1 when the record has no frames.
+## The playback frame shown at `t` (0..1) of a battle's record. -1 when the record has no frames.
 static func frame_at(rec: Dictionary, t: float) -> int:
 	var frames: Array = rec.get("frames", [])
 	if frames.is_empty():

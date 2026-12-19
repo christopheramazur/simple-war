@@ -47,7 +47,6 @@ var keys: GuideKeys
 var view: ContextView
 var overlay: DebugOverlay
 var _rec: Dictionary = {}
-var _obs: Dictionary = {}
 var _paths: PackedStringArray = PackedStringArray()
 static var _arts: Dictionary = {}
 var _scenario_pick: OptionButton
@@ -129,8 +128,7 @@ func load_scenario(path: String, variant_name: String = WorkshopScenario.BASE, k
 		if run.frame_turn.is_empty():
 			run = null
 	if run != null:
-		_rec = run.playback()
-		_obs = BattleSession.observe_state(run.state, 0)
+		_rec = run.playback(Perspective.omniscient())
 		view.terrain_colors = ContextView.feature_colors(WorkshopRun.loader_for(sc.package).templates)
 		view.art = art_for(sc.package)
 		view.title = "%s · %s" % [scenario_name(sc.id, component_filter), ToolUi.humanize(variant)]
@@ -236,7 +234,7 @@ func _show() -> void:
 		return
 	var f := current_frame()
 	var n := frame_count()
-	view.show_playback(_rec, position_frames / float(maxi(n - 1, 1)), _obs, inspected)
+	view.show_playback(_rec, position_frames / float(maxi(n - 1, 1)), run.moment(Perspective.omniscient(), f), inspected)
 	overlay.show_frame(run.debug_frames.get(f, {}))
 	_slider.set_value_no_signal(f)
 	var k := run.frame_tick[f]
@@ -285,13 +283,13 @@ func _fill_card() -> void:
 		_card_box.add_child(UiTheme.label("No exact state at this frame: %s" % run.cursor_reason(f), "SmallBadLabel", true))
 		return
 	var entry := {}
-	for s: Dictionary in BattleSession.observe_state(st, 0)["squads"]:
-		if int(s["id"]) == inspected:
+	for s: Dictionary in run.moment(Perspective.omniscient(), f)["squads"]:
+		if int(s["id"]) == inspected and s["on_field"]:
 			entry = s
 	if entry.is_empty():
 		_card_box.add_child(UiTheme.label("That squad is out of the battle at this tick.", "SmallLabel", true))
 		return
-	var insp := Inspection.squad(st, inspected, 0)
+	var insp := Inspection.squad(st, inspected)
 	_card_box.add_child(SquadCard.build(entry, insp, int(entry["player"]), st.rules.tps, true, {"rules": st.rules}))
 
 

@@ -35,7 +35,7 @@ static func build() -> Control:
 		err.text = "\n".join(run.errors)
 		root.add_child(err)
 		return root
-	var obs := BattleSession.observe_state(run.state, 0)
+	var obs := BattleSession.observe_state(run.state, Perspective.omniscient())
 	var loader := WorkshopRun.loader_for("arena")
 	for lay: Dictionary in [{"title": "arena field, creature sprites", "zoom": 1.0}, {"title": "close up", "zoom": 3.0}]:
 		var v := ContextView.new()

@@ -368,3 +368,58 @@ func test_a_switched_out_creature_leaves_the_battlefield() -> void:
 	for d: Dictionary in a._view._battle_squads():
 		drawn.append(int(d["id"]))
 	assert_false(drawn.has(out_sid), "nor in the next turn's playback: %s" % [drawn])
+
+
+# --- whose view (sw-45su.2, .8) ----------------------------------------------
+
+## A 2v2 whose first turns end with foes out of the player's sight (the repro
+## of sw-45su.2).
+func _fogged_arena() -> CreatureArena:
+	var a: CreatureArena = load("res://src/presentation/arena/creature_arena.tscn").instantiate()
+	add_child_autofree(a)
+	var team := PackedStringArray(["glintwing", "sparkhound", "cindermole", "tidewisp"])
+	a.arena = ArenaMatch.create("format_2v2", team, team, 11)
+	assert_true(a.arena.start(), a.arena.error)
+	a._enter_battle()
+	a.set_process(false)
+	return a
+
+
+func test_playback_shows_only_what_the_player_saw() -> void:
+	var a := _fogged_arena()
+	var hidden := 0
+	for t in 3:
+		assert_true(a.fight_turn())
+		var all := a.arena.run.playback(Perspective.omniscient())
+		var last: int = (a._rec["frames"] as Array).size() - 1
+		for f in range(a.arena.turn_start_frame(a.arena.turn), last + 1):
+			var known := {}
+			for sq: Dictionary in a.arena.observe(a.view, f)["squads"]:
+				if sq["on_field"]:
+					known[sq["id"]] = true
+			for sid: int in a._rec["frames"][f]:
+				assert_true(known.has(sid), "turn %d frame %d draws squad %d the player did not see" % [t + 1, f, sid])
+			hidden += (all["frames"][f] as Dictionary).size() - (a._rec["frames"][f] as Dictionary).size()
+		a.finish_playback()
+	assert_gt(hidden, 0, "some foe was out of sight")
+
+
+func test_other_views_open_when_the_match_is_over() -> void:
+	var a := _fogged_arena()
+	assert_true(a.fight_turn())
+	assert_false(a._view_pick.visible, "a running match has only the player's own view")
+	a.view_as(Perspective.omniscient())
+	assert_true(a.view.equals(Perspective.of_player(ArenaMatch.HUMAN)), "refused")
+	assert_eq(a.arena.watch(Perspective.omniscient()), {}, "at the API too")
+	a.finish_playback()
+	a.arena.turn_limit = a.arena.turn
+	assert_true(a.arena.is_over())
+	a._refresh_battle()
+	assert_true(a._view_pick.visible)
+	a.play_pos = 5.0
+	a.playing = true
+	for v: Perspective in [Perspective.of_player(ArenaMatch.AI), Perspective.all_players(), Perspective.omniscient()]:
+		a.view_as(v)
+		assert_eq(a._rec["perspective"], v.key())
+		assert_eq(a.observed()["perspective"], v.key())
+		assert_almost_eq(a.play_pos, 5.0, 0.001, "the same moment")

@@ -26,6 +26,9 @@ var data_hash: String
 var rules: BattleRules
 var state: BattleState
 var sim: BattleSim
+## Tools and the harness: any perspective may be asked for while the battle
+## runs (may_view).
+var open_view: bool = false
 var clock: PulseClock
 var bus: PulseBus
 ## [{"turn", "phase", "player", "kind", "payload"}]
@@ -362,16 +365,17 @@ func forecast(player: int, orders: Array) -> Dictionary:
 	return fc
 
 
-## Facts between two squads, as `player` sees them (sw-bafi.4, U1 C4):
+## Facts between two squads, as `view` sees them (sw-bafi.4, U1 C4):
 ## SquadRelation.facts, plus in Planning the `contact` fact from the player's
 ## last forecast() (cleared on a draft change; carries IntentForecast.CAVEAT),
 ## and in the reaction window the `reaction` fact (RelationFacts). [] in
 ## Execute, for a player not in the battle, or when either squad is unseen.
-func relation(player: int, a: int, b: int) -> Array:
-	if clock.phase == PulseClock.Phase.EXECUTE or not state.players.has(player):
+func relation(view: Variant, a: int, b: int) -> Array:
+	var v := Perspective.of(view)
+	if clock.phase == PulseClock.Phase.EXECUTE or not may_view(v) or (v.is_player() and not state.players.has(v.player)):
 		return []
-	var fc: Dictionary = _forecasts.get(player, {})
-	return RelationFacts.facts(state, player, a, b, clock.phase, fc.get("contacts", []), reaction_opportunities(player))
+	var fc: Dictionary = _forecasts.get(v.player, {})
+	return RelationFacts.facts(state, v, a, b, clock.phase, fc.get("contacts", []), reaction_opportunities(v.player))
 
 
 ## Reaction opportunities for the player during the reaction window.
@@ -538,236 +542,51 @@ func _sorted_players() -> Array:
 
 # --- observation -----------------------------------------------------------
 
-## What `player` may know: own squads in full, enemy squads only while seen,
-## public scores and zones, and this turn's events that involve what they see.
-## Own squads carry "fire" ({enemy id: "shot" | "blocked"}, enemies within
-## reach: LineOfFire) and "sees" (enemy ids in its own sight; other visible
-## enemies are spotted by allies).
-## Every squad carries "activity" (BattleActivity.Squad) and "target" (the
-## engaged squad id, -1 none); for enemies both are behaviour-only: no orders
-## leak, and the target shows only while it is seen and the squad is firing.
-## Own units also carry the weapon report (BattleActivity.unit_report):
-## "hold" reason, weapon, ammo/magazine, reload/cooldown left, current victim
-## and its distance. Enemy units never carry it (fog).
-func observe(player: int) -> Dictionary:
-	var d := observe_state(state, player)
+## What `view` (a player's ID, or a Perspective) may know of the battle now:
+## BattleProjection.observe, plus the clock. Own units carry the weapon report
+## (BattleActivity.unit_report); enemies show behaviour only, so no orders
+## leak. A perspective that `may_view` refuses gets {}.
+func observe(view: Variant) -> Dictionary:
+	var v := Perspective.of(view)
+	if not may_view(v):
+		return {}
+	var d := BattleProjection.observe(state, v)
 	d["phase"] = phase_name()
-	d["remaining_ms"] = preview_remaining_ms() if state.previewing else clock.remaining_ms(player)
-	d["reserve_ms"] = clock.reserve_ms(player)
+	d["remaining_ms"] = preview_remaining_ms() if state.previewing else (clock.remaining_ms(v.player) if v.is_player() else 0)
+	d["reserve_ms"] = clock.reserve_ms(v.player) if v.is_player() else 0
 	return d
 
 
-## The clock-free part of observe, for any battle state (also battles run by
-## the overworld session on the shared pulse).
-## While the battle is deploying, squads of players other than `player` and
-## its `allies` are left out even if seen (BattleDeploy.hides).
-static func observe_state(state: BattleState, player: int, allies: PackedInt64Array = PackedInt64Array()) -> Dictionary:
-	var rules := state.rules
-	var sq := state.squads
-	var u := state.units
-	var all_seeing := player <= 0  # player 0 sees every active squad (replays)
-	var me := 0 if all_seeing else BattleSquads.bit(player)
-	var squads := []
-	var visible := {}
-	var by_id := {}
-	for row in sq.count():
-		var sid := sq.id_at(row)
-		var own := sq.player[row] == player
-		if not own and (not sq.is_active(row) or (not all_seeing and sq.seen_by[row] & me == 0)
-				or BattleDeploy.hides(state, player, row, allies)):
-			continue
-		visible[sid] = true
-		var d := {
-			"id": sid, "player": sq.player[row], "template": rules.squad_ids[sq.tmpl[row]],
-			"x": sq.cx[row], "y": sq.cy[row], "alive": sq.alive[row],
-			"destroyed": sq.destroyed[row] == 1, "withdrawn": sq.withdrawn[row] == 1,
-			"name": rules.sq_names[sq.tmpl[row]], "size": rules.sq_members[sq.tmpl[row]].size(),
-			"facing": sq.facing[row], "range": 0, "sight": rules.sq_sight[sq.tmpl[row]],
-		}
-		by_id[sid] = d
-		if own:
-			d["activity"] = BattleActivity.squad(state, row)
-			d["target"] = sq.engaged[row]
-			d["order"] = BattleOrders.TYPES.find_key(sq.order[row])
-			d["engaged"] = sq.engaged[row]
-			d["hp_lost"] = sq.hp_lost[row]
-			d["hp_max"] = sq.hp_max[row]
-			d["locked"] = state.pinned.has(sid)  # the scenario places it (BattleDeploy)
-			# An arena creature waiting on the bench (never fielded, or recalled
-			# by a switch, keeping its last field point): not on the battlefield.
-			# One switched in and still landing is not on the bench here.
-			d["bench"] = sq.slot[row] == BattleSquads.BENCH and not sq.is_arriving(row)
-			d["abilities"] = Abilities.view(state, sid)
-			var pools := {}
-			for p in 5:
-				pools[DataSchema.SIMPL[p]] = {
-					"value": Pools.value(state, row, p), "capacity": Pools.capacity(state, row, p),
-					"band": DataSchema.BANDS[Pools.band(state, row, p)],
-						# Net flow per source over the battle (sw-1jy.6).
-						"ledger": state.ledger_of(sid, p),
-				}
-			# Registry pools the squad keeps (sw-l1su.3): value, capacity, ledger.
-			for p in rules.pools_squad:
-				pools[rules.pool_ids[p]] = {
-					"value": Pools.value(state, row, p), "capacity": Pools.capacity(state, row, p),
-					"band": DataSchema.BANDS[Pools.band(state, row, p)], "ledger": state.ledger_of(sid, p),
-				}
-			d["pools"] = pools
-			# The compiled band floors (read-only), so pool meters can place
-			# their threshold ticks without owning the thresholds (sw-1jy.3).
-			d["band_floor_pct"] = Array(rules.band_floor_pct)
-		else:
-			d["activity"] = BattleActivity.squad_seen(state, row)
-			# A seen enemy's HP is public to its opponents (GDD 02 §2.6; arena 03 gap G12).
-			d["hp_lost"] = sq.hp_lost[row]
-			d["hp_max"] = sq.hp_max[row]
-			var et := sq.engaged[row]
-			var trow := sq.row_of(et)
-			if d["activity"] == BattleActivity.Squad.ENGAGED and trow >= 0 \
-					and sq.is_active(trow) and (all_seeing or sq.seen_by[trow] & me != 0):
-				d["target"] = et
-		squads.append(d)
-	var units := []
-	for row in u.count():
-		if not visible.has(u.squad[row]):
-			continue
-		var ut := u.tmpl[row]
-		var ud := {"id": u.id_at(row), "squad": u.squad[row], "x": u.x[row], "y": u.y[row], "hp": u.hp[row],
-			"hp_max": u.hp_max[row], "tmpl": rules.unit_ids[ut] if ut >= 0 and ut < rules.unit_ids.size() else "",
-			"body": rules.ut_body[ut] if ut >= 0 and ut < rules.ut_body.size() else 0,
-			"acts": activity(state, row)}
-		if by_id[u.squad[row]]["player"] == player:
-			ud.merge(BattleActivity.unit_report(state, row))
-		units.append(ud)
-		# A squad's range is its longest weapon's among living units.
-		var w := u.weapon[row]
-		if w >= 0 and rules.wp_range[w] > by_id[u.squad[row]]["range"]:
-			by_id[u.squad[row]]["range"] = rules.wp_range[w]
-	# Own squads: what each can do about every visible enemy (sw-kys.7):
-	# "fire" {enemy: "shot" | "blocked"} for enemies within reach, and "sees"
-	# the enemies inside its own sight (the rest are spotted by allies).
-	for row in sq.count():
-		if sq.player[row] != player or not sq.is_active(row) or sq.alive[row] == 0:
-			continue
-		var fire := {}
-		var sees := []
-		for t in sq.count():
-			var tid := sq.id_at(t)
-			if sq.player[t] == player or not visible.has(tid):
-				continue
-			match LineOfFire.check(state, row, t):
-				LineOfFire.SHOT:
-					fire[tid] = "shot"
-				LineOfFire.BLOCKED:
-					fire[tid] = "blocked"
-			if LineOfFire.own_sight(state, row, t):
-				sees.append(tid)
-		by_id[sq.id_at(row)]["fire"] = fire
-		by_id[sq.id_at(row)]["sees"] = sees
-	var zones := []
-	for z in rules.zone_ids.size():
-		zones.append({"id": rules.zone_ids[z], "x": rules.zn_x[z], "y": rules.zn_y[z], "radius": rules.zn_radius[z],
-			"owner": state.zone_owner[z], "amount": state.zone_amount[z], "threshold": rules.zn_threshold[z],
-			"locked": state.zone_locked.size() > z and state.zone_locked[z] == 1})
-	var scores := {}
-	for p in state.players:
-		scores[p] = {"influence": state.influence[p], "value": state.value_score[p]}
-	# The viewer's handler pools (sw-l1su.3, 02 G-4): shared by its squads.
-	var handler_pools := {}
-	for p in rules.pools_handler:
-		handler_pools[rules.pool_ids[p]] = {"value": Pools.handler_value(state, player, p),
-			"capacity": Pools.handler_capacity(state, player, p), "ledger": state.ledger_of_player(player, p)}
-	var events := []
-	for e in state.turn_log:
-		if _event_visible(e, player, visible):
-			events.append(e.to_dict())
-	return {
-		"player": player, "turn": state.turn + 1,
-		"width": rules.width, "height": rules.height,
-		"squads": squads, "units": units, "zones": zones, "scores": scores, "events": events,
-		"handler_pools": handler_pools, "result": state.result.duplicate(true),
-		"deploying": state.deploying, "areas": deploy_areas(state), "area": deploy_area_of(state, player),
-		# Creature Arena team cards (ArenaPreview.cards; [] without teams).
-		"previewing": state.previewing, "teams": ArenaPreview.cards(state, player) if not rules.teams.is_empty() else [],
-		# What lasts (sw-l1su.94; BattleOngoing samples): effects on the squads
-		# the player sees, and the runtime terrain (public).
-		"ongoing": BattleOngoing.filter_effects(BattleOngoing.sample_effects(state), visible),
-		"ground": BattleOngoing.sample_ground(state),
-		# Wind-ups (a public tell, sw-l1su.116) and melee holds (sw-l1su.114)
-		# of the squads the player sees.
-		"readying": BattleOngoing.filter_rows(BattleOngoing.sample_readying(state), BattleOngoing.READY_STRIDE, visible),
-		"melee": BattleOngoing.filter_rows(BattleOngoing.sample_melee(state), BattleOngoing.MELEE_STRIDE, visible),
-		"weather": BattleOngoing.sample_weather(state),
-		# Own switch-ins in flight (sw-l1su.108); all of them for a replay.
-		"arriving": BattleOngoing.sample_arriving(state) if all_seeing else BattleOngoing.own_arriving(BattleOngoing.sample_arriving(state), player),
-	}
+## Whether `view` may be asked for now (GDD 04 §4.4 "Who may ask"): one
+## player's own always; all players and omniscient once the battle is over, or
+## for tools that set `open_view`.
+func may_view(view: Perspective) -> bool:
+	return view.is_player() or open_view or is_over()
 
 
-## Every side's deployment area (public scenario data): [{player, facing,
-## deploy: [x, y, w, h]}].
-static func deploy_areas(state: BattleState) -> Array:
-	var out := []
-	for side: Dictionary in state.rules.sides:
-		out.append({"player": int(side["player"]), "facing": int(side["facing"]),
-			"deploy": Array(side["deploy"] as PackedInt64Array)})
-	return out
-
-
-## The player's own deployment area [x, y, w, h] ([] for replays and players
-## with no side in the battle).
-static func deploy_area_of(state: BattleState, player: int) -> Array:
-	if player <= 0:
-		return []
-	return Array(BattleDeploy.area(state, player))
+## The clock-free part of observe for any battle state (battles run by the
+## overworld session, tools, tests): BattleProjection.observe.
+static func observe_state(of_state: BattleState, view: Variant, allies: PackedInt64Array = PackedInt64Array()) -> Dictionary:
+	return BattleProjection.observe(of_state, view, allies)
 
 
 ## Activity bits of observed units and playback frames (sw-aba).
-const ACT_MOVING: int = 1
-const ACT_ATTACKING: int = 2
-const ACT_RELOADING: int = 4
-
-
-## A unit's activity bits: moving this tick, attacking (fired this tick or
-## waiting out its cooldown) and reloading.
-static func activity(st: BattleState, row: int) -> int:
-	var u := st.units
-	var a := 0
-	if u.moving[row] == 1:
-		a |= ACT_MOVING
-	if u.reload[row] > 0:
-		a |= ACT_RELOADING
-	elif u.cooldown[row] > 0 or u.fired_tick[row] == st.tick:
-		a |= ACT_ATTACKING
-	return a
+const ACT_MOVING: int = BattleProjection.ACT_MOVING
+const ACT_ATTACKING: int = BattleProjection.ACT_ATTACKING
+const ACT_RELOADING: int = BattleProjection.ACT_RELOADING
 
 
 ## The inspection window's data for one squad (Inspection), in any phase.
 ## Visible means inspectable (E2Q12): own squads always, enemy squads only
-## while `player` sees them; {} otherwise. Enemy pools and abilities stay
-## hidden, and their deception-tagged effects show their disguise.
-func inspect(player: int, squad_id: int) -> Dictionary:
+## while `view` sees them (BattleSight); {} otherwise. Enemy pools and
+## abilities stay hidden, and their deception-tagged effects show their
+## disguise.
+func inspect(view: Variant, squad_id: int) -> Dictionary:
+	var v := Perspective.of(view)
 	var row := state.squads.row_of(squad_id)
-	if row < 0:
+	if row < 0 or not may_view(v) or not BattleSight.sees(state, v, row):
 		return {}
-	var own := state.squads.player[row] == player
-	if not own and (state.squads.seen_by[row] & BattleSquads.bit(player) == 0 or not state.squads.is_active(row)
-			or BattleDeploy.hides(state, player, row)):
-		return {}
-	return Inspection.squad(state, squad_id, player)
-
-
-static func _event_visible(e: SimEvent, player: int, visible: Dictionary) -> bool:
-	var d := e.data
-	if e.type == &"trigger_message":
-		return d["to"] == 0 or d["to"] == player
-	if d.has("player") and not d.has("squad"):
-		return true
-	if e.type in [&"squad_revealed", &"squad_hidden"]:
-		return d["player"] == player and (visible.has(d["squad"]) or e.type == &"squad_hidden")
-	for key in ["squad", "target", "by", "trigger"]:
-		if d.has(key) and visible.has(d[key]):
-			return true
-	return false
+	return Inspection.squad(state, squad_id, v)
 
 
 # --- persistence (R8Q5) ---------------------------------------------------

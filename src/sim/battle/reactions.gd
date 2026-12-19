@@ -148,13 +148,16 @@ static func forecast_run(state: BattleState, sim: BattleSim, turn: Callable = Ca
 	var scratch := state.clone()
 	var scan := Scan.new(state)
 	var was := sim.tick_hook
+	var was_start := sim.start_hook
 	sim.tick_hook = scan.tick
+	sim.start_hook = Callable()
 	var rec: Variant = null
 	if turn.is_valid():
 		rec = turn.call(sim, scratch)
 	else:
 		sim.execute_turn(scratch)
 	sim.tick_hook = was
+	sim.start_hook = was_start
 	return {"forecast": scan.result(), "state": scratch, "record": rec}
 
 

@@ -125,10 +125,10 @@ func seek(played: int) -> bool:
 
 
 ## SquadRelation.facts(a, b) at playback frame `frame` of battle `eid` in the
-## last turn played, as `player` sees it (0: all-seeing). See
+## last turn played, as `view` sees it. See
 ## OverworldSession.playback_relation; [] when there is nothing to show.
-func playback_relation(player: int, eid: int, frame: int, a: int, b: int) -> Array:
-	return session.playback_relation(player, eid, frame, a, b)
+func playback_relation(view: Variant, eid: int, frame: int, a: int, b: int) -> Array:
+	return session.playback_relation(view, eid, frame, a, b)
 
 
 ## Plays the next recorded turn: feeds the session its inputs until the

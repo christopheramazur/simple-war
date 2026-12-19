@@ -77,6 +77,12 @@ var _format_pick: OptionButton
 var _start: Button
 var _view: ContextView
 var _rec: Dictionary = {}
+## Whose view the battlefield shows (sw-45su.8): the player's own, or, once the
+## match is over, any the picker offers.
+var view: Perspective = Perspective.of_player(ArenaMatch.HUMAN)
+var _view_pick: PerspectivePicker
+## The playback frame the card was last built for (-1 none).
+var _card_frame: int = -1
 var _turn_label: Label
 var _banner: Label
 var _mine_box: VBoxContainer
@@ -486,7 +492,7 @@ func load_match(path: String, replay: bool = false) -> bool:
 		_saved_popup.hide()
 	_enter_battle()
 	if replay and arena.turn > 0:
-		_rec = arena.run.playback()
+		_rec = arena.watch(view)
 		play_pos = 0.0
 		playing = true
 		_layer.show_items([])
@@ -1067,6 +1073,7 @@ func _enter_battle() -> void:
 	plan_fills = {}
 	placing = ""
 	_rec = {}
+	view = Perspective.of_player(ArenaMatch.HUMAN)
 	selection = PackedStringArray()
 	picked = ""
 	inspected = ""
@@ -1108,6 +1115,14 @@ func _build_battle() -> Control:
 	_banner.name = "ForcedBanner"
 	_banner.visible = false
 	top.add_child(_banner)
+	# Whose view (sw-45su.8): offered once the match is over, also in a replay
+	# of it. While it runs the player has only their own.
+	_view_pick = PerspectivePicker.new()
+	_view_pick.tooltip_text = "Whose view of the battle is shown"
+	_view_pick.offer(PerspectivePicker.offered([ArenaMatch.HUMAN, ArenaMatch.AI]), {ArenaMatch.HUMAN: "you", ArenaMatch.AI: "opponent"})
+	_view_pick.picked.connect(view_as)
+	_view_pick.visible = false
+	top.add_child(_view_pick)
 	var arrange := _small_button("Arrange panels", "Move, resize, fold and group the panels (F10); again to finish", func() -> void:
 		if _layout != null and _layout.frames != null:
 			_layout.frames.toggle_arranging())
@@ -1298,6 +1313,10 @@ func _refresh_battle() -> void:
 		return
 	_turn_label.text = "Turn %d of %d · %s" % [arena.turn + 1 if not arena.is_over() else arena.turn, arena.turn_limit,
 		String(templates.values_of(format_id).get("name", format_id))]
+	# Over: there is no turn left to fight, only views to watch it through.
+	_view_pick.visible = arena.is_over()
+	_fight.visible = not arena.is_over()
+	_view_pick.show_view(view)
 	_banner.text = forced_banner()
 	_banner.visible = not _banner.text.is_empty()
 	for box: VBoxContainer in [_mine_box, _theirs_box]:
@@ -2032,7 +2051,7 @@ func fight_turn() -> bool:
 			if String((plan[k] as Dictionary).get("type", "")) == ArenaMatch.USE:
 				# The ability order was for that turn: it fights freely next.
 				plan[k] = {"type": ArenaMatch.AUTO}
-	_rec = arena.run.playback()
+	_rec = arena.watch(view)
 	play_pos = float(arena.turn_start_frame(arena.turn))
 	playing = true
 	_layer.show_items([])
@@ -2047,36 +2066,26 @@ func fight_turn() -> bool:
 ## The log lines of turn `t` (sw-l1su.108, .113, .114, .116): its entries,
 ## lost targets, flying abilities, sidesteps, wards, meeting shots, melee and
 ## reactions, told by EventText.battle_line as the war room's feed tells
-## them; only events naming one of your creatures or one you see now (fog).
-## At most LOG_LINES.
+## them: the marks of the turn's playback, so only what was seen when it
+## happened. At most LOG_LINES.
 const LOG_LINES: int = 8
 func turn_log_lines(t: int) -> PackedStringArray:
 	var out := PackedStringArray()
 	if arena == null or arena.run == null:
 		return out
 	var names := {}
-	var seen := {}
-	for sq: Dictionary in observed().get("squads", []):
-		seen[int(sq["id"])] = true
 	for k: String in arena.run.sids:
-		var sid := int(arena.run.sids[k])
-		names[sid] = display_name(k)
-		if _is_mine(k):
-			seen[sid] = true
-	var run := arena.run
-	for f in mini(run.events.size(), run.frame_turn.size()):
-		if run.frame_turn[f] != t:
+		names[int(arena.run.sids[k])] = display_name(k)
+	var rec := _rec if not _rec.is_empty() else arena.watch(view)
+	for m: Array in rec.get("marks", []):
+		if arena.run.frame_turn[int(m[0])] != t:
 			continue
-		for e: Dictionary in run.events[f]:
-			var m := BattleOngoing.mark_of(f, e["type"], e["data"])
-			if m.is_empty() or not BattleOngoing.mark_seen(m, seen):
-				continue
-			var d: Dictionary = e["data"]
-			if d.has("ability") and templates.has(String(d["ability"])):
-				names[String(d["ability"])] = String(templates.values_of(String(d["ability"])).get("name", d["ability"]))
-			var line := EventText.battle_line(e, names)
-			if not line.is_empty() and not out.has(line):
-				out.append(line)
+		var d: Dictionary = m[2]
+		if d.has("ability") and templates.has(String(d["ability"])):
+			names[String(d["ability"])] = String(templates.values_of(String(d["ability"])).get("name", d["ability"]))
+		var line := EventText.battle_line({"type": m[1], "data": d}, names)
+		if not line.is_empty() and not out.has(line):
+			out.append(line)
 	if out.size() > LOG_LINES:
 		var more := out.size() - LOG_LINES
 		out = out.slice(0, LOG_LINES)
@@ -2102,6 +2111,9 @@ func _process(delta: float) -> void:
 		if arena.run.sids.has(k):
 			sids.append(int(arena.run.sids[k]))
 	_view.show_playback(_rec, play_pos / maxf(last, 1.0), observed(), -1, sids)
+	if play_frame() != _card_frame:
+		_card_frame = play_frame()
+		_refresh_card()  # the card follows the moment shown
 	if play_pos >= last:
 		playing = false
 		_show_view()
@@ -2566,7 +2578,7 @@ func targeting(key: String, id: String) -> Dictionary:
 ## that frame of the turn being played back first.
 func ongoing_view(frame: int = -1) -> Dictionary:
 	if frame >= 0 and not _rec.is_empty():
-		_view.show_playback_frame(_rec, frame, observed())
+		_view.show_playback_frame(_rec, frame, _named(arena.observe(view, frame)))
 		var out := _view.ongoing_items()
 		_show_view()
 		return out
@@ -2601,17 +2613,49 @@ func _show_view() -> void:
 	_view.show_battle(observed(), overlay)
 
 
-## The HUMAN side's observation of the match now, squads named so two of the
-## same creature are told apart (sw-l1su.92).
+## What the shown view knows of the match: now, or while a turn plays out at
+## the moment shown (sw-45su.5). Squads are named so two of the same creature
+## are told apart (sw-l1su.92).
 func observed() -> Dictionary:
-	var obs := BattleSession.observe_state(arena.state(), ArenaMatch.HUMAN)
+	return _named(arena.observe(view, play_frame()))
+
+
+## The playback frame shown, -1 while nothing plays.
+func play_frame() -> int:
+	if not playing or _rec.is_empty():
+		return -1
+	return RelationTip.frame_at(_rec, play_pos / maxf(float(arena.run.frame_turn.size() - 1), 1.0))
+
+
+## A copy of observation `obs` with the creatures' display names.
+func _named(obs: Dictionary) -> Dictionary:
 	var key_of := {}
 	for k: String in arena.run.sids:
 		key_of[int(arena.run.sids[k])] = k
-	for sq: Dictionary in obs.get("squads", []):
+	var out := obs.duplicate()
+	out["squads"] = (obs.get("squads", []) as Array).map(func(sq: Dictionary) -> Dictionary:
+		var d := sq.duplicate()
 		if key_of.has(int(sq["id"])):
-			sq["name"] = display_name(String(key_of[int(sq["id"])]))
-	return obs
+			d["name"] = display_name(String(key_of[int(sq["id"])]))
+		return d)
+	return out
+
+
+## Shows the battle through another perspective: the moment, the camera and
+## the selection stay. Refused while the match runs (ArenaMatch.may_view).
+func view_as(to: Perspective) -> void:
+	if arena == null or not arena.may_view(to):
+		return
+	view = to
+	_view_pick.show_view(to)
+	_card_frame = -1
+	if not _rec.is_empty():
+		_rec = arena.watch(view)
+	if playing:
+		_process(0.0)
+	else:
+		_show_view()
+		_refresh_card()
 
 
 ## A creature's name for the screen (sw-l1su.92): its kind's name, with a
@@ -2708,26 +2752,27 @@ func _refresh_card() -> void:
 	if key.is_empty():
 		_refit_frames()
 		return
-	var st := arena.state()
 	var obs := observed()
 	obs.erase("scores")  # the arena keeps no influence or value score
 	obs.erase("zones")
 	var squad := {}
 	var insp := {}
-	if arena.run.sids.has(key):
-		var sid := int(arena.run.sids[key])
-		for sq: Dictionary in obs.get("squads", []):
-			if int(sq["id"]) == sid:
-				squad = sq
-		if not squad.is_empty():
-			insp = Inspection.squad(st, sid, ArenaMatch.HUMAN)
+	var sid := int(arena.run.sids.get(key, -1))
+	for sq: Dictionary in obs.get("squads", []):
+		if int(sq["id"]) == sid:
+			squad = sq
+	if not squad.is_empty():
+		insp = arena.inspect(view, key, play_frame())
+		if playing:
+			insp = SquadCard.tally(_rec, play_frame(), insp)
 	if _glossary == null:
 		_glossary = Glossary.from_templates(templates)
 	var names := {}
-	for wid: String in st.rules.weapon_index:
+	var r := arena.state().rules
+	for wid: String in r.weapon_index:
 		names[wid] = String(templates.values_of(wid).get("name", wid)) if templates.has(wid) else wid
 	_squad_panel.show_battle(display_name(key) if not key.is_empty() else "Creature Arena", obs, squad, insp,
-		ArenaMatch.HUMAN, st.rules.tps, false, {"rules": st.rules, "weapon_names": names, "glossary": _glossary})
+		view.player, r.tps, false, {"rules": r, "weapon_names": names, "glossary": _glossary})
 	_refit_frames()
 
 

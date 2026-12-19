@@ -111,7 +111,7 @@ func test_capture_of_the_battle_match_finds_its_stages() -> void:
 	var made := _record()
 	var dir: String = made[0]
 	var played: OverworldSession = made[1]
-	var job := CaptureJob.prepare({"kind": "match", "path": dir}, {"views": [0, 1, 2], "forms": ["still"], "kinds": ["game"]})
+	var job := CaptureJob.prepare({"kind": "match", "path": dir}, {"views": ["omniscient", 1, 2], "forms": ["still"], "kinds": ["game"]})
 	assert_true(job.is_ok(), str(job.errors))
 	assert_true((made[3] as Array).has(job.battle), "the capture picks a battle of the match (%d)" % job.battle)
 	assert_eq(Array(job.turn_hashes), Array(played.turn_hashes), "the capture replays the recorded match")
@@ -129,11 +129,11 @@ func test_capture_fog_hides_enemy_orders_from_each_viewer() -> void:
 	assert_true(job.is_ok(), str(job.errors))
 	var checked := 0
 	for shot: Dictionary in job.shots:
-		var viewer := int(shot["viewer"])
+		var viewer := Perspective.parse(shot["view"]).player
 		assert_true(viewer == 1 or viewer == 2)
 		for fr: Dictionary in job.shot_truth(shot)["frames"]:
 			var probe: Dictionary = fr["probe"]
-			assert_eq(probe["viewer"], viewer)
+			assert_eq(probe["viewer"], shot["view"])
 			for sq: Dictionary in probe["squads"]:
 				assert_eq(sq.has("order"), sq["player"] == viewer, "%s: squad %d order" % [shot["id"], sq["id"]])
 				checked += 1
@@ -144,7 +144,7 @@ func test_capture_of_the_battle_match_is_deterministic_and_reads_only() -> void:
 	var made := _record()
 	var dir: String = made[0]
 	var bytes := FileAccess.get_file_as_bytes(dir + "/match.sav")
-	var opts := {"views": [0, 1], "forms": ["still"], "kinds": ["game"]}
+	var opts := {"views": ["omniscient", 1], "forms": ["still"], "kinds": ["game"]}
 	var a := CaptureJob.prepare({"kind": "match", "path": dir}, opts)
 	var b := CaptureJob.prepare({"kind": "match", "path": dir}, opts)
 	assert_true(a.is_ok() and b.is_ok(), str(a.errors) + str(b.errors))

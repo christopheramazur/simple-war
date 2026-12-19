@@ -155,7 +155,7 @@ func test_reaction_fact_joins_the_offer_and_the_queue_for_own_squads_only() -> v
 	assert_gt(foe, 0)
 	# The window's offer.
 	var opps := [{"squad": own, "player": 1, "trigger": foe, "tick": 3, "reactions": ["brace"]}]
-	var rs := _reaction_facts(RelationFacts.facts(s.state, 1, own, foe, PulseClock.Phase.REACTION, [], opps))
+	var rs := _reaction_facts(RelationFacts.facts(s.state, Perspective.of_player(1), own, foe, PulseClock.Phase.REACTION, [], opps))
 	assert_eq(rs.size(), 1, "the offer is one reaction fact")
 	assert_eq(rs[0]["value"], "available")
 	assert_eq(rs[0]["from"], own)
@@ -170,12 +170,12 @@ func test_reaction_fact_joins_the_offer_and_the_queue_for_own_squads_only() -> v
 	var trig: PackedInt64Array = s.state.squads.take_column(&"reaction_trigger")
 	trig[row] = foe
 	s.state.squads.put_column(&"reaction_trigger", trig)
-	var qs := _reaction_facts(RelationFacts.facts(s.state, 1, own, foe, PulseClock.Phase.REACTION, [], []))
+	var qs := _reaction_facts(RelationFacts.facts(s.state, Perspective.of_player(1), own, foe, PulseClock.Phase.REACTION, [], []))
 	assert_eq(qs.size(), 1)
 	assert_eq(qs[0]["value"], "queued")
 	assert_eq(qs[0]["data"]["queued"], s.rules.ab_ids[0])
 	# An enemy's queue is never shown.
-	var rev := _reaction_facts(RelationFacts.facts(s.state, 1, foe, own, PulseClock.Phase.REACTION, [], []))
+	var rev := _reaction_facts(RelationFacts.facts(s.state, Perspective.of_player(1), foe, own, PulseClock.Phase.REACTION, [], []))
 	assert_eq(rev.filter(func(f: Dictionary) -> bool: return f["from"] == foe), [], "an enemy's reaction is hidden")
 
 
@@ -183,7 +183,7 @@ func test_no_reaction_fact_outside_the_window() -> void:
 	var s := _duel()
 	var ids: Array = s.observe(1)["squads"].map(func(q: Dictionary) -> int: return q["id"])
 	var opps := [{"squad": ids[0], "player": 1, "trigger": ids[1], "tick": 1, "reactions": ["brace"]}]
-	var out := RelationFacts.facts(s.state, 1, ids[0], ids[1], PulseClock.Phase.PLANNING, [], opps)
+	var out := RelationFacts.facts(s.state, Perspective.of_player(1), ids[0], ids[1], PulseClock.Phase.PLANNING, [], opps)
 	assert_eq(_reaction_facts(out), [])
 
 

@@ -22,6 +22,6 @@
 		{"id": "battles", "title": "Battles", "panels": ["battles"], "corner": "top_right", "at": [8, 52], "size": [252, 200]},
 		{"id": "selection", "title": "Selection", "panels": ["commander"], "views": ["overworld"], "corner": "top_right", "at": [8, 264], "size": [280, 264]},
 		{"id": "orders", "title": "Orders", "panels": ["orders", "reactions"], "corner": "bottom_right", "at": [8, 36], "size": [280, 152]},
-		{"id": "replay", "title": "Replay", "panels": ["replay_controls"], "corner": "bottom_right", "at": [8, 36], "size": [440, 64]}
+		{"id": "replay", "title": "Replay", "panels": ["replay_controls"], "corner": "bottom_right", "at": [8, 36], "size": [528, 88]}
 	]
 }

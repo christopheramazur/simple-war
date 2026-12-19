@@ -6,16 +6,16 @@ extends RefCounted
 ## Inspection and the event log. Nothing is written: the state hash is the
 ## same before and after a snapshot.
 ##
-## viewer 0 is all-seeing (replays, tests, the workshop): every active squad
-## in full, as BattleActivity and LineOfFire report it. viewer > 0 is
-## fog-safe, with the same rules as BattleSession.observe_state: own squads in
-## full; enemy squads only while the viewer's side sees them (seen_by), and
+## Left out, `view` is omniscient (tests, the workshop): every active squad in
+## full, as BattleActivity and LineOfFire report it. Any other perspective is
+## fog-safe, with the same rules as BattleProjection.observe: what it shows in
+## full; other squads only while a looking player sees them (BattleSight), and
 ## then behaviour only (no order, no pools, no casualties, no hold reason, no
 ## victim). Anything that involves an unseen squad (fire pairs, shots, hits,
 ## casualties) is left out entirely.
 ##
 ## Returned Dictionary:
-##   viewer, tick, turn, recent_ticks (how far back the event lists reach)
+##   viewer (Perspective.key), tick, turn, recent_ticks (how far back the event lists reach)
 ##   squads: [{id, player, label, template, x, y (centroid, fixed), alive,
 ##            start, destroyed, withdrawn, range, sight, facing, activity
 ##            (BattleActivity.Squad), target (-1 none; enemies only while
@@ -28,7 +28,7 @@ extends RefCounted
 ##   shots:   [{tick, squad, target, shots, hits}]   (squad_fired)
 ##   hits:    [{tick, squad, target, damage, kills}] (squad_damaged)
 ##   casualties: [{tick, unit, squad, by}]            (unit_killed)
-##   relations: [{a, b, facts}]  SquadRelation.facts(state, viewer, a, b) for
+##   relations: [{a, b, facts}]  SquadRelation.facts(state, view, a, b) for
 ##            each engaged pair the snapshot shows (a squad's target, with
 ##            both squads listed; sw-tho3.16). A pair with an unseen squad is
 ##            left out entirely.
@@ -38,24 +38,24 @@ extends RefCounted
 const RECENT_TICKS: int = 3
 
 
-static func snapshot(state: BattleState, viewer: int = 0) -> Dictionary:
+static func snapshot(state: BattleState, of_view: Variant = null) -> Dictionary:
+	var view := Perspective.omniscient() if of_view == null else Perspective.of(of_view)
 	var sq := state.squads
 	var u := state.units
 	var rules := state.rules
-	var all_seeing := viewer <= 0
-	var me := 0 if all_seeing else BattleSquads.bit(viewer)
+	var looking := view.mask(state.players)
 	var ranges := _ranges(state)
 	var squads: Array = []
-	var visible := {}
+	var visible := {}  # squad ID -> the lookers who see it (BattleSight)
 	var full := {}
 	var live: Array[int] = []
 	for row in sq.count():
 		var sid := sq.id_at(row)
-		var own := not all_seeing and sq.player[row] == viewer
-		if not own and (not sq.is_active(row) or (not all_seeing and (sq.seen_by[row] & me) == 0)):
+		var sight := BattleSight.of(state, view, looking, row)
+		if sight == 0 or (view.is_omniscient() and not sq.is_active(row)):
 			continue
-		visible[sid] = true
-		var is_full := own or all_seeing
+		visible[sid] = sight
+		var is_full := view.full(sq.player[row])
 		if is_full:
 			full[sid] = true
 		var tmpl := sq.tmpl[row]
@@ -80,7 +80,7 @@ static func snapshot(state: BattleState, viewer: int = 0) -> Dictionary:
 			d["activity"] = BattleActivity.squad_seen(state, row)
 			var trow := sq.row_of(sq.engaged[row])
 			if d["activity"] == BattleActivity.Squad.ENGAGED and trow >= 0 and sq.is_active(trow) \
-					and (sq.seen_by[trow] & me) != 0:
+					and BattleSight.of(state, view, looking, trow) & sight != 0:
 				d["target"] = sq.engaged[row]
 		squads.append(d)
 		if sq.alive[row] > 0 and sq.is_active(row):
@@ -101,11 +101,11 @@ static func snapshot(state: BattleState, viewer: int = 0) -> Dictionary:
 		units.append(ud)
 
 	var out := {
-		"viewer": viewer, "tick": state.tick, "turn": state.turn, "recent_ticks": RECENT_TICKS,
+		"viewer": view.key(), "tick": state.tick, "turn": state.turn, "recent_ticks": RECENT_TICKS,
 		"squads": squads, "units": units, "fire": _fire(state, live, full),
 	}
-	out.merge(_recent(state, visible, all_seeing))
-	out["relations"] = _relations(state, viewer, squads, visible)
+	out.merge(_recent(state, visible, view.is_omniscient()))
+	out["relations"] = _relations(state, view, squads, visible)
 	return out
 
 
@@ -113,7 +113,7 @@ static func snapshot(state: BattleState, viewer: int = 0) -> Dictionary:
 ## names the other end, and both must be listed (fog-safe by construction, the
 ## same rule as the squad list). Each pair is read once, both directions from
 ## SquadRelation.facts.
-static func _relations(state: BattleState, viewer: int, squads: Array, visible: Dictionary) -> Array:
+static func _relations(state: BattleState, view: Perspective, squads: Array, visible: Dictionary) -> Array:
 	var out: Array = []
 	var done := {}
 	for d: Dictionary in squads:
@@ -127,7 +127,7 @@ static func _relations(state: BattleState, viewer: int, squads: Array, visible: 
 		if done.has(key):
 			continue
 		done[key] = true
-		out.append({"a": a, "b": b, "facts": SquadRelation.facts(state, viewer, a, b)})
+		out.append({"a": a, "b": b, "facts": SquadRelation.facts(state, view, a, b)})
 	return out
 
 
@@ -153,7 +153,7 @@ static func _fire(state: BattleState, live: Array[int], full: Dictionary) -> Arr
 
 
 ## Shots, hits and casualties of the last RECENT_TICKS ticks from the turn
-## log. An event is left out when any squad it names is unseen (viewer > 0).
+## log. An event is left out when any squad it names is unseen.
 static func _recent(state: BattleState, visible: Dictionary, all_seeing: bool) -> Dictionary:
 	var shots: Array = []
 	var hits: Array = []

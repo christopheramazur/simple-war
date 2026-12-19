@@ -342,8 +342,9 @@ func show_battle(obs: Dictionary, overlay: Dictionary = {}) -> void:
 
 ## Shows a moment of a battle turn being played back: `rec` is the
 ## battle's entry in OverworldSession.playback, `t` how far through (0..1).
-## Squads are drawn where they were then; orders and selection are not
-## drawn. `obs` (may be {}) names the squads still known; `inspected` is the
+## Squads are drawn where they were then; orders are not drawn. `obs` is the
+## observation of that moment (GameClient.playback_moment; {} draws the
+## frame's own facts only), never the end of the turn's; `inspected` is the
 ## clicked squad, highlighted while its card shows (sw-ll4.27.4). `selected`
 ## (squad IDs) gets the selection rings and range/sight rings as in Planning
 ## (sw-bafi.2); orders are still not drawn.
@@ -1284,87 +1285,97 @@ func _draw_telegraphs(font: Font, pos: Dictionary) -> void:
 
 
 ## The squads to draw, each with its units' points ("pts", metres) and
-## their centre ("c"): from the observation, or from the playback frame.
+## their centre ("c"). Live play and playback take the same path: the squads
+## and what is known of them come from the observation (during playback, of
+## the moment shown: BattleProjection), the units' places from the
+## observation or, between two ticks, from the playback frames.
 func _battle_squads() -> Array:
-	var out := []
+	var playing := not _play.is_empty()
+	var by := _units_at_frame() if playing else _units_observed()
 	var info := {}
 	for sq: Dictionary in _obs.get("squads", []):
 		info[sq["id"]] = sq
-	if not _play.is_empty():
-		var frames: Array = _play["frames"]
-		var f := _frame_f()
-		var i := mini(int(f), frames.size() - 1)
-		var a: Dictionary = frames[i]
-		var b: Dictionary = frames[mini(i + 1, frames.size() - 1)]
-		var shooters := _shooters_at(i)
-		for id: int in a:
-			var sa: Dictionary = a[id]
-			var pts: Array = (sa["units"] as Array).duplicate()
-			if b.has(id):
-				var to := {}
-				var sb: Dictionary = b[id]
-				for j in (sb["ids"] as Array).size():
-					to[sb["ids"][j]] = sb["units"][j]
-				for j in pts.size():
-					if to.has(sa["ids"][j]):
-						pts[j] = (pts[j] as Vector2).lerp(to[sa["ids"][j]], f - i)
-			var d: Dictionary = (info.get(id, {}) as Dictionary).duplicate()
-			var fired := []
-			for uid: Variant in sa["ids"]:
-				fired.append(shooters.has(uid))
-			d.merge({"id": id, "player": sa["player"], "facing": sa["facing"], "pts": pts, "alive": pts.size(),
-				"uids": sa["ids"], "tmpls": sa.get("tmpls", []), "body": sa.get("body", []), "uhp": sa.get("hp", []), "acts": sa.get("acts", []),
-				"activity": sa.get("activity", -1), "own": sa.has("holds"), "fired": fired}, true)
-			if sa.has("holds"):
-				d.merge({"holds": sa["holds"], "reload": sa.get("reload", []), "cooldown": sa.get("cooldown", [])}, true)
-			out.append(d)
-	else:
-		var by := {}
-		for u: Dictionary in _obs.get("units", []):
-			if not by.has(u["squad"]):
-				by[u["squad"]] = {"pts": [], "uids": [], "tmpls": [], "body": [], "uhp": [], "acts": [], "holds": [], "reload": [], "cooldown": []}
-			var b: Dictionary = by[u["squad"]]
-			(b["pts"] as Array).append(Vector2(u["x"], u["y"]) / ONE)
-			(b["uids"] as Array).append(u["id"])
-			(b["tmpls"] as Array).append(u.get("tmpl", ""))
-			(b["body"] as Array).append(float(u.get("body", 0)) / ONE)
-			(b["uhp"] as Array).append(clampf(float(u["hp"]) / maxf(float(u.get("hp_max", u["hp"])), 1.0), 0.0, 1.0))
-			(b["acts"] as Array).append(int(u.get("acts", 0)))
-			(b["holds"] as Array).append(int(u.get("hold", -1)))
-			(b["reload"] as Array).append(int(u.get("reload", 0)))
-			(b["cooldown"] as Array).append(int(u.get("cooldown", 0)))
-		var viewer := int(_obs.get("player", -1))
-		var names := {}
-		for sq: Dictionary in _obs.get("squads", []):
-			names[sq["id"]] = String(sq.get("name", ""))
-		for sq: Dictionary in _obs.get("squads", []):
-			# Own bench creatures (arena) are off the field: a recalled one
-			# keeps its last point in the state but is not drawn there.
-			if sq.get("destroyed", false) or sq.get("withdrawn", false) or sq.get("bench", false):
-				continue
-			var d := sq.duplicate()
-			d["own"] = int(sq["player"]) == viewer
-			if by.has(sq["id"]):
-				d.merge(by[sq["id"]], true)
-			else:
-				d["pts"] = [Vector2(sq["x"], sq["y"]) / ONE]
-			# Live, only own units can be seen firing: their hold reason is
-			# known. Enemy fire is not observable per unit (cooldown is fog).
+	var viewer := int(_obs.get("player", -1))
+	var out := []
+	for id: int in (by if playing else info):
+		var d: Dictionary = (info.get(id, {}) as Dictionary).duplicate()
+		# A squad off the field (an arena creature on the bench keeps its last
+		# point in the state) is known to its side but stands nowhere.
+		if not d.get("on_field", true) or d.get("destroyed", false) or d.get("withdrawn", false):
+			continue
+		if by.has(id):
+			d.merge(by[id], true)
+		else:
+			d["pts"] = [Vector2(d["x"], d["y"]) / ONE]
+		if not playing:
+			d["own"] = bool(d.get("full", int(d["player"]) == viewer))
+			# Live, only units shown in full can be seen firing: their hold
+			# reason is known. Other fire is not observable per unit (cooldown
+			# is fog); playback has the turn's volleys.
 			var fired := []
 			for j in (d["pts"] as Array).size():
-				var own_fire: bool = bool(d["own"]) and j < (d.get("holds", []) as Array).size() \
-					and StatusMarks.live_fired(int(d["acts"][j]), int(d["holds"][j]))
-				fired.append(own_fire)
+				fired.append(d["own"] and j < (d.get("holds", []) as Array).size() \
+					and StatusMarks.live_fired(int(d["acts"][j]), int(d["holds"][j])))
 			d["fired"] = fired
-			d["target_name"] = names.get(sq.get("target", -1), "")
-			out.append(d)
-	for d: Dictionary in out:
+		d["target_name"] = String((info.get(d.get("target", -1), {}) as Dictionary).get("name", ""))
 		var c := Vector2.ZERO
 		for p: Vector2 in d["pts"]:
 			c += p
 		d["c"] = c / maxf((d["pts"] as Array).size(), 1.0)
+		out.append(d)
 	out.sort_custom(ContextView._front_after)
 	return out
+
+
+## Squad ID -> its units as the observation has them, in _battle_squads' keys.
+func _units_observed() -> Dictionary:
+	var by := {}
+	for u: Dictionary in _obs.get("units", []):
+		if not by.has(u["squad"]):
+			by[u["squad"]] = {"pts": [], "uids": [], "tmpls": [], "body": [], "uhp": [], "acts": [], "holds": [], "reload": [], "cooldown": []}
+		var b: Dictionary = by[u["squad"]]
+		(b["pts"] as Array).append(Vector2(u["x"], u["y"]) / ONE)
+		(b["uids"] as Array).append(u["id"])
+		(b["tmpls"] as Array).append(u.get("tmpl", ""))
+		(b["body"] as Array).append(float(u.get("body", 0)) / ONE)
+		(b["uhp"] as Array).append(clampf(float(u["hp"]) / maxf(float(u.get("hp_max", u["hp"])), 1.0), 0.0, 1.0))
+		(b["acts"] as Array).append(int(u.get("acts", 0)))
+		(b["holds"] as Array).append(int(u.get("hold", -1)))
+		(b["reload"] as Array).append(int(u.get("reload", 0)))
+		(b["cooldown"] as Array).append(int(u.get("cooldown", 0)))
+	return by
+
+
+## The same from the playback frame shown, the units part of the way to their
+## places in the next frame, with the volleys that land there ("fired").
+func _units_at_frame() -> Dictionary:
+	var by := {}
+	var frames: Array = _play["frames"]
+	var f := _frame_f()
+	var i := mini(int(f), frames.size() - 1)
+	var a: Dictionary = frames[i]
+	var b: Dictionary = frames[mini(i + 1, frames.size() - 1)]
+	var shooters := _shooters_at(i)
+	for id: int in a:
+		var sa: Dictionary = a[id]
+		var pts: Array = (sa["units"] as Array).duplicate()
+		if b.has(id):
+			var to := {}
+			var sb: Dictionary = b[id]
+			for j in (sb["ids"] as Array).size():
+				to[sb["ids"][j]] = sb["units"][j]
+			for j in pts.size():
+				if to.has(sa["ids"][j]):
+					pts[j] = (pts[j] as Vector2).lerp(to[sa["ids"][j]], f - i)
+		var fired := []
+		for uid: Variant in sa["ids"]:
+			fired.append(shooters.has(uid))
+		by[id] = {"id": id, "player": sa["player"], "facing": sa["facing"], "pts": pts, "alive": pts.size(),
+			"uids": sa["ids"], "tmpls": sa.get("tmpls", []), "body": sa.get("body", []), "uhp": sa.get("hp", []), "acts": sa.get("acts", []),
+			"activity": sa.get("activity", -1), "own": sa.has("holds"), "fired": fired}
+		if sa.has("holds"):
+			by[id].merge({"holds": sa["holds"], "reload": sa.get("reload", []), "cooldown": sa.get("cooldown", [])})
+	return by
 
 
 ## Draw order (sw-txnj.21): squads further down the screen are nearer the

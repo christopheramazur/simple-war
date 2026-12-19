@@ -5,18 +5,18 @@ extends RefCounted
 ## same query always gives the same path. Guards are not avoided: the player
 ## can see the feature but never what its forces will do (R5Q9). A battle
 ## tile may only be the destination (R4Q13). Costs are what `player` knows
-## under fog of war (OverworldVision.known_costs); player 0 knows the truth.
+## under fog of war (OverworldVision.known_costs); without a player, the truth.
 
 
 ## Plots to enter from `from` to `to` (start excluded, `to` included), or
 ## empty if unreachable or `from == to`. Plots marked 1 in `avoid` are
 ## never entered, except `to`.
-static func find(s: OverworldState, from: int, to: int, player: int = 0, avoid: PackedByteArray = PackedByteArray()) -> PackedInt64Array:
+static func find(s: OverworldState, from: int, to: int, player: Variant = null, avoid: PackedByteArray = PackedByteArray()) -> PackedInt64Array:
 	var r := s.rules
 	var n := r.plot_count()
 	if from == to or from < 0 or to < 0 or from >= n or to >= n:
 		return PackedInt64Array()
-	var costs := OverworldVision.known_costs(s, player)
+	var costs := OverworldVision.known_costs(s, Perspective.omniscient() if player == null else player)
 	if costs[to] < 0:
 		return PackedInt64Array()
 	var dist := PackedInt64Array()
@@ -64,13 +64,13 @@ static func find(s: OverworldState, from: int, to: int, player: int = 0, avoid: 
 ## Every plot that can be entered from `from` for at most `budget` movement
 ## points, as `player` knows the map: plot -> cheapest cost. `from` itself
 ## is left out. Nothing continues past a battle tile.
-static func reach(s: OverworldState, from: int, budget: int, player: int = 0) -> Dictionary:
+static func reach(s: OverworldState, from: int, budget: int, player: Variant = null) -> Dictionary:
 	var r := s.rules
 	var n := r.plot_count()
 	var out := {}
 	if from < 0 or from >= n or budget <= 0:
 		return out
-	var costs := OverworldVision.known_costs(s, player)
+	var costs := OverworldVision.known_costs(s, Perspective.omniscient() if player == null else player)
 	var dist := {from: 0}
 	var heap := _push(PackedInt64Array(), from)
 	while not heap.is_empty():

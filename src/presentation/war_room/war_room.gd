@@ -98,8 +98,8 @@ var _battles_title: Control
 ## The top bar: where and when, the game menu, End turn (GDD 08 §8.3).
 var _top_bar: Control
 var _commanders_title: Control
-## Replay: the side watched before the all-seeing view (player 0).
-var _watched: int = 1
+## Replay: whose view is shown (sw-45su.8).
+var _view_pick: PerspectivePicker
 var _turn_slider: HSlider
 ## Write a match log (MatchLog) for sessions this room makes from a map.
 @export var record_match: bool = true
@@ -399,19 +399,11 @@ func _build_ui() -> void:
 			if on and _play.is_empty():
 				end_turn_requested.emit())
 		watch.add_child(auto)
-		var side_pick := Button.new()
-		side_pick.text = "Other side (V)"
-		side_pick.tooltip_text = "Watch as the next player: what that player saw"
-		side_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		side_pick.pressed.connect(view_next_player)
-		watch.add_child(side_pick)
-		var all_seeing := Button.new()
-		all_seeing.name = "AllSeeing"
-		all_seeing.text = "No fog"
-		all_seeing.tooltip_text = "See everything, as no player does"
-		all_seeing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		all_seeing.pressed.connect(toggle_all_seeing)
-		watch.add_child(all_seeing)
+		_view_pick = PerspectivePicker.new()
+		_view_pick.offer(PerspectivePicker.offered(client.players()), _player_names())
+		_view_pick.show_view(client.view)
+		_view_pick.picked.connect(view_as)
+		watch.add_child(_view_pick)
 		var back := Button.new()
 		back.name = "StepBack"
 		back.text = "Back a turn"
@@ -670,8 +662,32 @@ func _obs_battle(eid: int) -> Dictionary:
 
 ## The battle as this player sees it: observe_battle with, in Planning, the
 ## squads of its arriving at the next Reveal merged in (GameClientSeat.observe).
+## While a turn plays out, the battle as it stood at the moment shown.
 func _read_battle(eid: int) -> Dictionary:
+	if _plays(eid):
+		return client.playback_moment(eid, _play_frame(eid))
 	return battle.seat.observe(eid)
+
+
+## Whether battle `eid` is being played back now.
+func _plays(eid: int) -> bool:
+	return not _play.is_empty() and (_play["battles"] as Dictionary).has(eid)
+
+
+## The playback frame of battle `eid` shown now.
+func _play_frame(eid: int) -> int:
+	return RelationTip.frame_at(_play["battles"][eid], float(_play["t"]))
+
+
+## A squad's inspection as the player sees it now: during playback at the
+## moment shown, with the shots and hits up to it.
+func _inspect(eid: int, id: int) -> Dictionary:
+	if id < 0:
+		return {}
+	if _plays(eid):
+		var f := _play_frame(eid)
+		return SquadCard.tally(_play["battles"][eid], f, client.playback_inspect(eid, f, id))
+	return client.inspect_battle(eid, id)
 
 
 func _refresh_inner() -> void:
@@ -750,25 +766,49 @@ func _refresh_hud() -> void:
 	_hud.text = hints() if _hud_note.is_empty() else "%s\n%s" % [_hud_note, hints()]
 
 
-## Watches as another player: that player's fog, battles and armies.
-func view_as(p: int) -> void:
-	if (p != 0 or replay == null) and not client.players().has(p) or p == player:
+## Watches through another perspective (a Perspective, or a player's ID): its
+## fog, battles and armies. The turn, the moment being played, the camera and
+## the selection stay, where the new view still shows them. Refused
+## (GameClient.view_as) while a match is being played.
+func view_as(v: Variant) -> void:
+	var to := Perspective.of(v)
+	if to.equals(client.view) or not client.view_as(to):
 		return
-	player = p
-	client.view_as(p)
-	_reset_view()
-
-
-## Replay: the all-seeing view (player 0, no fog) on and off; off goes back
-## to the player watched before.
-func toggle_all_seeing() -> void:
-	if replay == null:
-		return
-	if player == 0:
-		view_as(_watched if client.players().has(_watched) else int(client.players()[0]))
+	player = client.player
+	if _view_pick != null:
+		_view_pick.show_view(to)
+	contexts.watch(to)
+	var kept := card_squad()
+	_forget_view()
+	if not _play.is_empty():
+		var start: Dictionary = (_play["starts"] as Dictionary).get(to.key(), {})
+		_show_turn(start, client.observe())
+		if contexts.focus != ViewContexts.OVERWORLD and not _plays(contexts.focus):
+			contexts.exit()  # a battle this view saw nothing of
 	else:
-		_watched = player
-		view_as(0)
+		contexts.sync(_obs())
+	if contexts.focus != ViewContexts.OVERWORLD and not _squad_obs(contexts.focus, kept).is_empty():
+		_inspected = kept
+	if not _play.is_empty():
+		# Playback leaves these as they were (_refresh_playback_side); they told
+		# the old view's side of it. The turn's events still wait for its end.
+		_refresh_menu()
+		_draw_log()
+		_refresh_battle_panel()
+	_queue_refresh()
+
+
+## Replay: the players' names for the picker, from the match's record.
+func _player_names() -> Dictionary:
+	var out := {}
+	var human := int(replay.info.get("human", 0))
+	var other := String(replay.info.get("opponent", ""))
+	for p in client.players():
+		if p == human:
+			out[p] = "you"
+		elif not other.is_empty() and other != "story":
+			out[p] = other.trim_prefix("profile_").capitalize()
+	return out
 
 
 ## Replay: goes to the start of turn `n` (1 = the beginning), going back by
@@ -781,7 +821,9 @@ func go_to_turn(n: int) -> void:
 	var replaced := replay.seek(n - 1)
 	if replaced:
 		driver.follow(replay)
+		var shown := client.view
 		client = driver.client(player)
+		client.view_as(shown)
 		_results_shown = false
 	_turn_seen = client.turns_resolved()
 	auto_play = false
@@ -797,9 +839,16 @@ func _reset_view() -> void:
 	if contexts.changed.is_connected(_queue_refresh):
 		contexts.changed.disconnect(_queue_refresh)
 		contexts.camera_changed.disconnect(_on_camera_changed)
-	contexts = ViewContexts.new(player)
+	contexts = ViewContexts.new(client.view)
 	contexts.changed.connect(_queue_refresh)
 	contexts.camera_changed.connect(_on_camera_changed)
+	_forget_view()
+	contexts.sync(_obs())
+	_queue_refresh()
+
+
+## Drops what the screen made for the view or session shown before.
+func _forget_view() -> void:
 	battle.seat = GameClientSeat.new(client)  # the viewer or the client may have changed
 	battle.planning.reset()
 	_forget_panels()  # their buttons call the old contexts and planners
@@ -808,14 +857,12 @@ func _reset_view() -> void:
 	messages = PackedStringArray()
 	if _alerts != null:
 		_alerts.dismiss_all()
-	contexts.sync(_obs())
-	_queue_refresh()
 
 
-## Replay: watch as the next player in turn.
+## Replay: watch through the next perspective in the picker.
 func view_next_player() -> void:
-	var all := client.players()
-	view_as(all[(all.find(player) + 1) % all.size()])
+	if _view_pick != null:
+		view_as(_view_pick.after(client.view))
 
 
 ## What the mouse and keys do in the present context, in one line.
@@ -831,7 +878,7 @@ func hints() -> String:
 	if replay != null:
 		var where := "the recording has ended" if replay.at_end() else "turn %d of %d" % [client.turns_resolved() + 1, replay.turns()]
 		var odd := "" if replay.diverged_turn < 0 else "  ·  WARNING: turn %d did not match the recording" % replay.diverged_turn
-		return "Replay, watching %s (%s)%s  ·  Space: next turn  ·  V: the other side  ·  Tab: go to a battle  ·  click a squad, a commander or a hex to inspect it" % ["with no fog" if player == 0 else "as player %d" % player, where, odd]
+		return "Replay, watching %s (%s)%s  ·  Space: next turn  ·  V: the next view  ·  Tab: go to a battle  ·  click a squad, a commander or a hex to inspect it" % [PerspectivePicker.phrase(client.view), where, odd]
 	if not _target.is_empty():
 		return "Click the hex or one of your commanders to send %s there.  Right click or Esc: cancel" % _target["what"]
 	if contexts.focus == ViewContexts.OVERWORLD:
@@ -916,8 +963,8 @@ func _on_hex_hovered(p: int) -> void:
 
 
 ## The battle panel: the scores, the zones, and the squad card. During
-## playback the card follows the shown moment (SquadCard.moment), not the
-## end-of-turn state (sw-ll4.27.3).
+## playback everything in it is the shown moment's, not the end of the
+## turn's (sw-ll4.27.3, sw-45su.5).
 func _refresh_battle_panel() -> void:
 	var eid := contexts.focus
 	if eid == ViewContexts.OVERWORLD or not client.has_battle(eid):
@@ -925,15 +972,7 @@ func _refresh_battle_panel() -> void:
 	var id := card_squad()
 	var r := _battle_rules(eid)
 	var squad := _squad_obs(eid, id) if id >= 0 else {}
-	var insp := client.inspect_battle(eid, id) if id >= 0 else {}
-	if id >= 0 and not _play.is_empty():
-		var rec: Dictionary = (_play["battles"] as Dictionary).get(eid, {})
-		if not rec.is_empty():
-			var m := SquadCard.moment(rec, float(_play["t"]), id, player, squad, insp)
-			squad = m["squad"]
-			insp = m["insp"]
-			if r == null:
-				r = rec["rules"]
+	var insp := _inspect(eid, id)
 	var ctx := {"rules": r, "weapon_names": _weapon_names(r), "glossary": glossary}
 	var bobs := _obs_battle(eid)
 	if id >= 0 and _play.is_empty() and int(squad.get("player", -1)) == player:
@@ -1054,20 +1093,10 @@ func _refresh_squad_card() -> void:
 
 
 ## A squad as the player sees it now: the end of the turn, or during
-## playback the moment shown (SquadCard.moment). {squad, insp, rules}.
+## playback the moment shown. {squad, insp, rules}.
 func _squad_at_moment(eid: int, id: int) -> Dictionary:
 	var r := _battle_rules(eid)
-	var squad := _squad_obs(eid, id) if id >= 0 else {}
-	var insp := client.inspect_battle(eid, id) if id >= 0 else {}
-	if id >= 0 and not _play.is_empty():
-		var rec: Dictionary = (_play["battles"] as Dictionary).get(eid, {})
-		if not rec.is_empty():
-			var m := SquadCard.moment(rec, float(_play["t"]), id, player, squad, insp)
-			squad = m["squad"]
-			insp = m["insp"]
-			if r == null:
-				r = rec["rules"]
-	return {"squad": squad, "insp": insp, "rules": r}
+	return {"squad": _squad_obs(eid, id) if id >= 0 else {}, "insp": _inspect(eid, id), "rules": r}
 
 
 ## "Pin" on a hover card: what it shows becomes a small panel of its own,
@@ -1238,17 +1267,9 @@ func _compare_target(eid: int, anchor: int) -> int:
 
 
 ## A squad and its inspection as the view shows them: at the moment shown during
-## playback (SquadCard.moment), else as observed. [squad, insp].
+## playback, else as observed. [squad, insp].
 func _shown(eid: int, id: int) -> Array:
-	var squad := _squad_obs(eid, id)
-	var insp := client.inspect_battle(eid, id)
-	if not _play.is_empty():
-		var rec: Dictionary = (_play["battles"] as Dictionary).get(eid, {})
-		if not rec.is_empty():
-			var m := SquadCard.moment(rec, float(_play["t"]), id, player, squad, insp)
-			squad = m["squad"]
-			insp = m["insp"]
-	return [squad, insp]
+	return [_squad_obs(eid, id), _inspect(eid, id)]
 
 
 ## A squad's card as the battle panel builds it (the comparison menu shows two).
@@ -2096,7 +2117,7 @@ func _owner_note(fid: int, what: String, err: String) -> void:
 
 
 ## The battle lines of this turn (sw-pd2l.10): each battle this player fights
-## in, its visible events (BattleSession.observe_state's "events") through
+## in, its visible events (BattleProjection.observe's "events") through
 ## EventText.battle_line, one line per victim squad per turn, so a squad that
 ## loses several units to one volley reads once. Names: the squads' display
 ## names in view. A battle that ends this turn is already gone from the session
@@ -2155,6 +2176,23 @@ func _alert_from(e: Dictionary, d: Dictionary, line: String) -> void:
 	_alerts.add(kind, line, eid, _log_turn, contexts.focus == eid)
 
 
+## Draws the feed's lines as they are (no new events are read).
+func _draw_log() -> void:
+	var log_key := hash(messages)
+	if log_key != _log_key or _log_box.get_child_count() == 0 and not messages.is_empty():
+		_log_key = log_key
+		_clear(_log_box)
+		if messages.is_empty():
+			_log_box.add_child(UiTheme.label("Nothing has happened yet. Events of each turn appear here, newest first.", "SmallDimLabel", true))
+		else:
+			# Newest first; a line repeated in one turn reads once with a
+			# count (GDD 08 §8.3), and every line has one type size.
+			for g: Array in feed_groups(messages, FEED_KEEP):
+				var l := _title(String(g[0]) if int(g[1]) == 1 else "%s  ×%d" % [g[0], g[1]])
+				l.theme_type_variation = &"SmallLabel"
+				_log_box.add_child(l)
+
+
 ## The event feed (sw-ip8.7): what this player saw happen each turn
 ## (EventText), trigger messages, and the mission's outcome.
 func _refresh_log() -> void:
@@ -2175,19 +2213,7 @@ func _refresh_log() -> void:
 					messages.append("T%d · %s" % [_log_turn, line])
 					_alert_from(e, d, line)
 		_battle_feed()
-	var log_key := hash(messages)
-	if log_key != _log_key or _log_box.get_child_count() == 0 and not messages.is_empty():
-		_log_key = log_key
-		_clear(_log_box)
-		if messages.is_empty():
-			_log_box.add_child(UiTheme.label("Nothing has happened yet. Events of each turn appear here, newest first.", "SmallDimLabel", true))
-		else:
-			# Newest first; a line repeated in one turn reads once with a
-			# count (GDD 08 §8.3), and every line has one type size.
-			for g: Array in feed_groups(messages, FEED_KEEP):
-				var l := _title(String(g[0]) if int(g[1]) == 1 else "%s  ×%d" % [g[0], g[1]])
-				l.theme_type_variation = &"SmallLabel"
-				_log_box.add_child(l)
+	_draw_log()
 	var outcome: Dictionary = _obs().get("outcome", {})
 	# The banner says the result once the results screen is closed, never
 	# behind it (sw-nlv4.15, R2).
@@ -2297,7 +2323,7 @@ func _end_turn() -> void:
 	_hud_note = ""
 	_target = {}
 	_note("end turn (%s)" % client.phase_name())
-	var before := client.observe()
+	var starts := _turn_starts()
 	var resolved := client.turns_resolved()
 	# A recording keeps its turns for the relations at a frame (sw-bafi.5).
 	client.set_keep_playback(turn_time() > 0.0 or replay != null)
@@ -2318,7 +2344,7 @@ func _end_turn() -> void:
 		_new_turn()
 	battle.planning.flush_pending()
 	if played and turn_time() > 0.0:
-		_start_play(before, resolved + 1)
+		_start_play(starts, resolved + 1)
 		return
 	contexts.sync(_obs())
 	_queue_refresh()
@@ -2334,10 +2360,36 @@ func playing() -> bool:
 	return not _play.is_empty()
 
 
+## The overworld as it stands, for every view the turn about to play can be
+## watched through (Perspective.key -> observation): the player's own, and in
+## a replay all the picker offers.
+func _turn_starts() -> Dictionary:
+	var out := {client.view.key(): client.observe()}
+	if _view_pick != null and turn_time() > 0.0:
+		for v in _view_pick.views:
+			if not out.has(v.key()):
+				out[v.key()] = client.observe_as(v)
+	return out
+
+
 ## Starts playing back the turn that just resolved. The contexts are not
 ## synced until it ends, so a battle that ended can still be watched.
-func _start_play(before: Dictionary, turn: int) -> void:
-	var after := client.observe()
+## `starts`: _turn_starts from before it.
+func _start_play(starts: Dictionary, turn: int) -> void:
+	_play = {"t": 0.0, "turn": turn, "starts": starts}
+	_show_turn(starts[client.view.key()], client.observe())
+	battle.radial.hide()
+	_refresh_hover_card()
+	_refresh_battle_panel()  # the card shows the turn being played, not the last planning
+	_refresh_playback_side()  # the side lists lock at once (sw-bafi.9)
+	set_process(true)
+	_show_play()
+
+
+## Puts the turn being played into _play as the current view saw it: the
+## overworld's end and its walks (`before` the turn and `after` it), and the
+## battles. The time shown stays.
+func _show_turn(before: Dictionary, after: Dictionary) -> void:
 	# Movement resolves on a timeline of movement points (GDD 02 §2.9), and
 	# the playback keeps it: the turn stands for `span` points, so everyone
 	# moves at one speed and a short move ends early. The span is a fixed
@@ -2379,14 +2431,8 @@ func _start_play(before: Dictionary, turn: int) -> void:
 	for cmd: Dictionary in before.get("commanders", []):
 		if walks["commanders"].has(int(cmd["id"])) and not still.has(int(cmd["id"])):
 			(walks["gone"] as Array).append({"player": int(cmd["player"]), "convoy": false, "walk": walks["commanders"][int(cmd["id"])]})
-	_play = {"t": 0.0, "obs": after, "before": before, "walks": walks, "battles": client.playback(), "turn": turn}
+	_play.merge({"obs": after, "walks": walks, "battles": client.playback()}, true)
 	_play_card_frame = -1
-	battle.radial.hide()
-	_refresh_hover_card()
-	_refresh_battle_panel()  # the card shows the turn being played, not the last planning
-	_refresh_playback_side()  # the side lists lock at once (sw-bafi.9)
-	set_process(true)
-	_show_play()
 
 
 func _process(delta: float) -> void:
@@ -2429,7 +2475,8 @@ func _show_play() -> void:
 			var e := (pip as PipPanel).engagement
 			(pip as PipPanel).view.show_playback(battles[e], t, _obs_battle(e))
 	_phase_banner.show()
-	_phase_text.text = "Turn %d is playing out (%d%%).  Space or Esc to skip." % [int(_play["turn"]), int(t * 100.0)]
+	_phase_text.text = "Turn %d is playing out (%d%%)%s.  Space or Esc to skip." % [int(_play["turn"]), int(t * 100.0),
+		"" if replay == null else ", " + PerspectivePicker.phrase(client.view)]
 	_refresh_hud()
 
 

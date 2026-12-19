@@ -180,20 +180,21 @@ static func _side_facing(r: BattleRules, player: int) -> int:
 
 # --- disclosure ---------------------------------------------------------------
 
-## The team cards `viewer` sees (01 §1.1 rule 3, §1.2 rule 1, §2.3 rule 2):
+## The team cards `view` sees (01 §1.1 rule 3, §1.2 rule 1, §2.3 rule 2):
 ## [{"player", "count", "cards": [...]}] by player. A card has "creature",
 ## "name", "element", "value", "fainted", "out" (left out of the roster, shown
 ## once the preview ends) and "moves". Own cards list every move, add "squad",
 ## "slot", "hp_max", "hp_lost" and "revealed"; an opponent's card lists only
-## its revealed moves and no stats. Viewer 0 (replays) sees every card in full.
-static func cards(state: BattleState, viewer: int) -> Array:
+## its revealed moves and no stats. `view`: a Perspective, or a player's ID.
+static func cards(state: BattleState, of_view: Variant) -> Array:
+	var view := Perspective.of(of_view)
 	var r := state.rules
 	var sq := state.squads
 	var out := []
 	var players: Array = r.teams.keys()
 	players.sort()
 	for p: int in players:
-		var own := viewer <= 0 or viewer == p
+		var own := view.full(p)
 		var by_creature := squads_of(state, p)
 		var list := []
 		for cid: String in r.teams[p]:

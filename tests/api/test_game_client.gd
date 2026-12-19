@@ -67,7 +67,8 @@ func test_commands_fill_in_the_player() -> void:
 func test_view_as_switches_the_player() -> void:
 	var r := _demo()
 	var me: GameClient = r[1]
-	me.view_as(2)
+	(r[0] as OverworldSession).locked = true  # a replay: any side may be watched
+	assert_true(me.view_as(2))
 	assert_eq(me.player, 2)
 	assert_eq(me.observe()["phase"], me.phase_name())
 	assert_true(me.is_planning() or me.phase() != PulseClock.Phase.PLANNING)

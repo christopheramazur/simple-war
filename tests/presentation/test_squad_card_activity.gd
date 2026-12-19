@@ -3,7 +3,7 @@ extends GutTest
 ## squad is doing and why its guns are silent, in the glossary's words, from
 ## the BattleActivity codes the API reports; per weapon the range band, ammo,
 ## timers and shots / hits; during playback the card follows the shown
-## moment (SquadCard.moment), never the end-of-turn state. Every number is
+## moment (SquadCard.tally), never the end-of-turn state. Every number is
 ## the simulation's; the playback fixture is a hand-built playback record.
 
 const ONE := Fixed.ONE
@@ -166,57 +166,30 @@ func _base() -> Dictionary:
 	return {"squad": squad, "insp": {"id": 101, "activity": BattleActivity.Squad.IDLE, "target": -1, "units": units}}
 
 
-func test_the_card_follows_the_shown_moment() -> void:
+func test_the_card_adds_the_shots_and_hits_up_to_the_shown_frame() -> void:
 	var rec := _rec()
 	var base := _base()
-	var m0 := SquadCard.moment(rec, 0.0, 101, 1, base["squad"], base["insp"])
-	assert_eq(int(m0["squad"]["activity"]), BattleActivity.Squad.READY, "frame 0's activity")
-	var text0 := "\n".join(_texts(_card(m0["squad"], m0["insp"])))
-	assert_string_contains(text0, Glossary.activity_text(BattleActivity.Squad.READY), "the moment's activity in words")
-	assert_string_contains(text0, Glossary.hold_text(BattleActivity.Hold.RELOADING, 9), "the hold reason at that moment")
-	assert_string_contains(text0, "fires in 0.9 s", "the timer at that moment")
+	var squad: Dictionary = base["squad"].duplicate()
+	squad.merge({"activity": BattleActivity.Squad.ENGAGED, "target": 202}, true)
+	var first: Dictionary = (base["insp"]["units"] as Array)[0]
+	first.merge({"ammo": 29, "victim": 99, "victim_dist": 39 * ONE}, true)
+	var text0 := "\n".join(_texts(_card(squad, SquadCard.tally(rec, 0, base["insp"]))))
 	assert_string_contains(text0, "0 shots, 0 hits", "nothing fired yet")
-	var m1 := SquadCard.moment(rec, 1.0, 101, 1, base["squad"], base["insp"])
-	assert_eq(int(m1["squad"]["activity"]), BattleActivity.Squad.ENGAGED, "frame 1's activity")
-	assert_eq(int(m1["squad"]["target"]), 202, "the target comes from the moment's volleys")
-	var u1: Dictionary = (m1["insp"]["units"] as Array)[0]
-	assert_eq(int(u1["victim"]), 99, "the latest volley's victim")
-	assert_eq(int(u1["victim_dist"]), 39 * ONE, "the distance from the frame's positions")
-	assert_eq(int(u1["shots"]), 1)
-	assert_eq(int(u1["hits"]), 1)
-	assert_eq(int(u1["ammo"]), 29, "the frame's ammo, not the end of turn's")
 	var ctx := _ctx()
 	ctx["target_name"] = "Enemy squad"
-	var card1 := SquadCard.build(m1["squad"], m1["insp"], 1, 10, false, ctx)
+	var card1 := SquadCard.build(squad, SquadCard.tally(rec, 1, base["insp"]), 1, 10, false, ctx)
 	autofree(card1)
 	var text1 := "\n".join(_texts(card1))
 	assert_string_contains(text1, "Firing at Enemy squad", "engaged at the shown moment")
 	assert_string_contains(text1, "target 39 m (in range)", "the range band against the target's distance")
 	assert_string_contains(text1, "1 shot, 1 hit", "shots and hits up to the shown frame")
-	assert_string_contains(text1, "ammo 29 / 30", "the moment's ammo")
-	assert_false(text1.contains("Reloading"), "the reload ended before the shown frame")
-	# The bases are the API's dicts: presentation never changes them.
-	assert_eq(int((base["insp"]["units"] as Array)[0]["ammo"]), 30, "the base inspection is untouched")
-	assert_eq(int(base["squad"]["activity"]), BattleActivity.Squad.IDLE, "the base observation is untouched")
+	assert_string_contains(text1, "ammo 29 / 30")
+	assert_false(first.has("shots"), "the inspection itself is untouched")
 
 
-func test_the_moment_counts_the_living_and_the_hurt() -> void:
-	var rec := _rec()
-	var f2: Dictionary = (rec["frames"][1] as Dictionary)[101].duplicate(true)
-	f2["hp"] = [1.0, 0.0]
-	(rec["frames"] as Array).append({101: f2, 202: (rec["frames"][1] as Dictionary)[202]})
-	var base := _base()
-	var m := SquadCard.moment(rec, 1.0, 101, 1, base["squad"], base["insp"])
-	assert_eq(int(m["squad"]["alive"]), 1, "a unit at 0 HP is not alive at the moment")
-	assert_eq(int(m["squad"]["hp_lost"]), 10 * ONE, "the health bar follows the frame's HP fractions")
-	assert_eq(int((m["insp"]["units"] as Array)[1]["hp"]), 0, "the unit's HP is the frame's")
-
-
-func test_a_squad_outside_the_frame_keeps_the_base() -> void:
-	var base := _base()
-	var m := SquadCard.moment(_rec(), 1.0, 555, 1, base["squad"], base["insp"])
-	assert_eq(m["squad"], base["squad"], "no frame entry: the end state is what is left")
-	assert_eq(m["insp"], base["insp"])
+func test_a_unit_shown_by_its_behaviour_has_no_tally() -> void:
+	var out := SquadCard.tally(_rec(), 1, {"units": [{"id": 1, "hp": ONE}]})
+	assert_false((out["units"] as Array)[0].has("shots"))
 
 
 # --- the timers and the grouped weapon block (sw-ll4.27.7) -------------------

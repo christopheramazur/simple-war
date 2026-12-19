@@ -76,6 +76,9 @@ var _forecasts: Dictionary = {}
 ## Set on entering the reaction window: ready the players with nothing to
 ## react to (done in _pump, outside the clock's call stack).
 var _auto_ready: bool = false
+## Tools and the harness: any perspective may be asked for while the match
+## runs (may_view).
+var open_view: bool = false
 ## A replay (MatchReplay): the session takes no orders, readies or time
 ## from outside; only replay_inputs moves it.
 var locked: bool = false
@@ -563,14 +566,15 @@ func forecast_job(player: int, engagement_id: int, orders: Array) -> Callable:
 ## carries IntentForecast.CAVEAT), and in the reaction window the `reaction`
 ## fact (RelationFacts). [] in Execute, for a player not in the battle, or
 ## when either squad is unseen.
-func battle_relation(player: int, engagement_id: int, a: int, other: int) -> Array:
+func battle_relation(view: Variant, engagement_id: int, a: int, other: int) -> Array:
+	var v := Perspective.of(view)
 	var bt: OverworldBattle = battles.get(engagement_id)
-	if bt == null or clock.phase == PulseClock.Phase.EXECUTE or not bt.state.players.has(player):
+	if bt == null or clock.phase == PulseClock.Phase.EXECUTE or not may_view(v) or (v.is_player() and not bt.state.players.has(v.player)):
 		return []
-	var fc: Dictionary = _forecasts.get(engagement_id, {}).get(player, {})
-	var opps := reaction_opportunities(player).filter(
+	var fc: Dictionary = _forecasts.get(engagement_id, {}).get(v.player, {})
+	var opps := reaction_opportunities(v.player).filter(
 		func(o: Dictionary) -> bool: return o["engagement"] == engagement_id)
-	return RelationFacts.facts(bt.state, player, a, other, clock.phase, fc.get("contacts", []), opps)
+	return RelationFacts.facts(bt.state, v, a, other, clock.phase, fc.get("contacts", []), opps)
 
 
 ## Sends a squad from a staying commander's army into its battle. `place`
@@ -654,7 +658,7 @@ func submit_arrival(player: int, engagement_id: int, placements: Array) -> Packe
 ## "facing", "placed"}]} with each squad's placement or automatic place.
 func arrival(player: int, engagement_id: int) -> Dictionary:
 	var b: OverworldBattle = battles.get(engagement_id)
-	if b == null or player <= 0:
+	if b == null or player == Perspective.NO_PLAYER:
 		return {}
 	var ids := []
 	for id: int in OverworldBattles.arriving(state, b):
@@ -983,14 +987,14 @@ func _turn_kept(b: OverworldBattle, ahead: Dictionary) -> bool:
 
 
 ## Runs one battle turn, keeping a frame per tick (and one before the
-## first): PLAYBACK_STRIDE ints per unit, and the turn's shot and hit traces
+## first): BattleProjection.frame, and the turn's shot and hit traces
 ## (BattleState.trace_shots). Whatever hook the sim already has still runs.
 func _record_turn(eid: int, b: OverworldBattle) -> void:
 	_playback[eid] = record_turn(_battle_sim, b.state)
 
 
 ## Runs one turn of `state` on `sim` and returns its playback record (the
-## format `playback_entry` reads): {"rules", "players", "frames", "shots",
+## format BattleProjection.entry reads): {"rules", "players", "owners", "frames", "shots",
 ## "volleys", "hits", "start" (BattleCursor.capture)}. The sim's own tick
 ## hook still runs, before each frame is taken. Also the capture runner's
 ## recorder (sw-tho3.9), for battles outside an overworld.
@@ -1008,10 +1012,10 @@ static func record_turn(sim: BattleSim, state: BattleState) -> Dictionary:
 		if was.is_valid():
 			was.call(st)
 		if frames.size() <= ticks:
-			frames.append(_frame(st))
+			frames.append(BattleProjection.frame(st))
 			BattleOngoing.sample_frame(st, lasting)
 			BattleCursor.keyframe(start, st, frames.size() - 1)
-	frames.append(_frame(state))
+	frames.append(BattleProjection.frame(state))
 	BattleOngoing.sample_frame(state, lasting)
 	sim.tick_hook = capture
 	state.trace_shots = true
@@ -1038,7 +1042,7 @@ static func record_turn(sim: BattleSim, state: BattleState) -> Dictionary:
 		hits.append([clampi(ht[o] - first_tick + 1, 0, last), ht[o + 1], ht[o + 2], ht[o + 3]])
 	state.shot_trace = PackedInt64Array()
 	state.hit_trace = PackedInt64Array()
-	var out := {"rules": state.rules, "players": state.players.duplicate(), "frames": frames,
+	var out := {"rules": state.rules, "players": state.players.duplicate(), "owners": BattleProjection.owners(state), "frames": frames,
 		"shots": shots, "volleys": volleys, "hits": hits, "start": start,
 		"marks": BattleOngoing.marks_of_log(state.turn_log, first_tick, last)}
 	out.merge(lasting)
@@ -1068,169 +1072,79 @@ static func tick_of_frame(frame: int, ticks: int) -> int:
 
 
 ## SquadRelation.facts(a, b) at playback frame `frame` of battle `eid`'s last
-## turn, as `player` sees it (0 or less: all-seeing). The state is the
+## turn, as `view` sees it. The state is the
 ## turn's BattleCursor at that frame's tick, so it is exactly the state the
 ## live battle had then. [] when the battle has no playback this turn, the
 ## player did not fight in it, the frame is out of range, or the turn has no
 ## usable snapshot (an old record): never an error.
-func playback_relation(player: int, eid: int, frame: int, a: int, b: int) -> Array:
-	var rec: Dictionary = _playback.get(eid, {})
-	if rec.is_empty():
-		return []
-	var viewer := maxi(player, 0)
-	if viewer != 0 and not (rec["players"] as PackedInt64Array).has(viewer):
-		return []
-	if frame < 0 or frame >= (rec["frames"] as Array).size():
-		return []
-	var c := turn_cursor(eid)
-	var st := c.seek_unresolved(tick_of_frame(frame, c.ticks))
-	if st == null:
-		return []
-	return SquadRelation.facts(st, viewer, a, b)
+func playback_relation(view: Variant, eid: int, frame: int, a: int, b: int) -> Array:
+	var v := Perspective.of(view)
+	var st := _moment(v, eid, frame)
+	return SquadRelation.facts(st, v, a, b) if st != null else []
 
 
-## Ints per unit in a playback frame: ID, squad, player, x, y, squad facing,
-## seen_by, template, HP, max HP, activity (BattleSession.ACT_* bits),
-## hold-fire reason (BattleActivity.Hold), squad activity (BattleActivity.
-## Squad, raw), reload left, cooldown left, ammo (sw-ll4.27.2).
-const PLAYBACK_STRIDE: int = 16
-## One playback frame of `state` (PLAYBACK_STRIDE ints per unit); read-only.
-static func playback_frame(st: BattleState) -> PackedInt64Array:
-	return _frame(st)
-
-
-static func _frame(st: BattleState) -> PackedInt64Array:
-	var u := st.units
-	var sq := st.squads
-	var f := PackedInt64Array()
-	for row in u.count():
-		var srow := sq.row_of(u.squad[row])
-		if srow < 0 or not sq.is_active(srow):
-			continue
-		f.append_array(PackedInt64Array([u.id_at(row), u.squad[row], sq.player[srow], u.x[row], u.y[row], sq.facing[srow], sq.seen_by[srow],
-			u.tmpl[row], u.hp[row], u.hp_max[row], BattleSession.activity(st, row),
-			BattleActivity.hold(st, row), BattleActivity.squad(st, srow), u.reload[row], u.cooldown[row], u.ammo[row]]))
-	return f
-
-
-## The last resolved turn of every battle `player` fought in, tick by tick
-## and as the player saw it (needs keep_playback): engagement ID ->
-## {"rules" (BattleRules), "width", "height", "frames": one Dictionary per
-## tick (the first is the turn's start), squad ID -> {"player", "facing",
-## "ids": unit IDs, "units": their points in metres, "tmpls": unit template
-## IDs, "body": their body sizes in metres (BattleRules.ut_body), "hp": HP fractions (0..1), "acts": activity bits (ACT_*), "activity":
-## BattleActivity.Squad code (enemy squads: behaviour only)}, own squads
-## also per unit "holds" (BattleActivity.Hold), "reload", "cooldown", "ammo"
-## (sw-ll4.27.2), "shots":
-## [[frame, squad, target]] where the player saw both ends, "volleys":
-## [[frame, shooter unit, victim unit, hit]] every shot where the player saw
-## both units, landing (or passing) at that frame, and "hits": [[frame,
-## victim unit, damage (fixed), by unit]] every hit on a unit the player saw}.
-## A battle that ended this turn is still here.
-func playback(player: int) -> Dictionary:
-	PerfRecorder.begin(&"playback_build")
+## The last resolved turn of every battle `view` may watch, tick by tick and
+## as it saw it (needs keep_playback): engagement ID -> BattleProjection.entry.
+## One player sees the battles it fought in. A battle that ended this turn is
+## still here.
+func playback(view: Variant) -> Dictionary:
+	var v := Perspective.of(view)
 	var out := {}
+	PerfRecorder.begin(&"playback_build")
 	for eid: int in _playback:
-		var rec: Dictionary = _playback[eid]
-		if player > 0 and not (rec["players"] as PackedInt64Array).has(player):
-			continue
-		out[eid] = playback_entry(rec, player)
+		if _fought(eid, v):
+			out[eid] = BattleProjection.entry(_playback[eid], v)
 	PerfRecorder.end(&"playback_build")
 	return out
 
 
-## One recorded battle as `player` saw it (0 or less: all-seeing), in
-## playback's entry format. `rec` holds "rules", "frames" (playback_frame
-## per tick), "shots", "volleys" and "hits" as _record_turn keeps them; the
-## behaviour workshop (WorkshopRun.playback) builds one for a whole run.
-static func playback_entry(rec: Dictionary, player: int) -> Dictionary:
-	var all_seeing := player <= 0  # the replay's all-seeing view
-	var me := 0 if all_seeing else BattleSquads.bit(player)
-	var r: BattleRules = rec["rules"]
-	var frames := []
-	# Per frame, the unit IDs the player saw.
-	var seen := []
-	for f: PackedInt64Array in rec["frames"]:
-		var squads := {}
-		var units := {}
-		for o in range(0, f.size(), PLAYBACK_STRIDE):
-			if f[o + 2] != player and not all_seeing and f[o + 6] & me == 0:
-				continue
-			var own_unit := f[o + 2] == player
-			if not squads.has(f[o + 1]):
-				squads[f[o + 1]] = {"player": f[o + 2], "facing": f[o + 5], "ids": [], "units": [], "tmpls": [], "body": [], "hp": [], "acts": [],
-					"activity": f[o + 12] if own_unit else BattleActivity.squad_public(f[o + 12], f[o + 10] & BattleSession.ACT_MOVING != 0)}
-				if own_unit:
-					squads[f[o + 1]]["holds"] = []
-					squads[f[o + 1]]["reload"] = []
-					squads[f[o + 1]]["cooldown"] = []
-					squads[f[o + 1]]["ammo"] = []
-			var d: Dictionary = squads[f[o + 1]]
-			(d["ids"] as Array).append(f[o])
-			(d["units"] as Array).append(Vector2(f[o + 3], f[o + 4]) / float(Fixed.ONE))
-			var t := f[o + 7]
-			(d["tmpls"] as Array).append(r.unit_ids[t] if t >= 0 and t < r.unit_ids.size() else "")
-			(d["body"] as Array).append(float(r.ut_body[t]) / Fixed.ONE if t >= 0 and t < r.ut_body.size() else 0.0)
-			(d["hp"] as Array).append(clampf(float(f[o + 8]) / maxf(float(f[o + 9]), 1.0), 0.0, 1.0))
-			(d["acts"] as Array).append(f[o + 10])
-			if own_unit:
-				(d["holds"] as Array).append(f[o + 11])
-				(d["reload"] as Array).append(f[o + 13])
-				(d["cooldown"] as Array).append(f[o + 14])
-				(d["ammo"] as Array).append(f[o + 15])
-			units[f[o]] = true
-		frames.append(squads)
-		seen.append(units)
-	var shots := []
-	for sh: Array in rec["shots"]:
-		var at: Dictionary = frames[sh[0]]
-		if at.has(sh[1]) and at.has(sh[2]):
-			shots.append(sh)
-	# A shot is shown when the player saw both units the tick before it
-	# (a victim it killed is gone from the frame it lands in).
-	var volleys := []
-	for v: Array in rec.get("volleys", []):
-		var at: Dictionary = seen[maxi(v[0] - 1, 0)]
-		if at.has(v[1]) and at.has(v[2]):
-			volleys.append(v)
-	var hits := []
-	for h: Array in rec.get("hits", []):
-		if (seen[maxi(h[0] - 1, 0)] as Dictionary).has(h[1]):
-			hits.append(h)
-	# Flights (simulated projectiles): shown when the player saw the shooter
-	# the tick before launch. Abilities used: shown as they are (sw-l1su.67).
-	var flights := []
-	for fl: Array in rec.get("flights", []):
-		if all_seeing or (seen[maxi(int(fl[0]) - 1, 0)] as Dictionary).has(fl[2]):
-			flights.append(fl)
-	# What lasts (sw-l1su.94): effects only on squads the player saw that
-	# frame; runtime terrain is public.
-	var ongoing := []
-	var raw_ongoing: Array = rec.get("ongoing", [])
-	for i in raw_ongoing.size():
-		ongoing.append(raw_ongoing[i] if all_seeing or i >= frames.size() else BattleOngoing.filter_effects(raw_ongoing[i], frames[i]))
-	# Wind-ups and melee holds of squads seen that frame; marks naming one
-	# (sw-l1su.108, .113, .114, .116).
-	var rows := {"readying": BattleOngoing.READY_STRIDE, "melee": BattleOngoing.MELEE_STRIDE}
-	var cut := {}
-	for k: String in rows:
-		var raw: Array = rec.get(k, [])
-		var list := []
-		for i in raw.size():
-			list.append(raw[i] if all_seeing or i >= frames.size() else BattleOngoing.filter_rows(raw[i], rows[k], frames[i]))
-		cut[k] = list
-	var arriving := []
-	for smp: PackedInt64Array in rec.get("arriving", []):
-		arriving.append(smp if all_seeing else BattleOngoing.own_arriving(smp, player))
-	var marks := []
-	for m: Array in rec.get("marks", []):
-		if all_seeing or (int(m[0]) < frames.size() and BattleOngoing.mark_seen(m, frames[int(m[0])])):
-			marks.append(m)
-	return {"rules": r, "width": r.width, "height": r.height, "frames": frames, "shots": shots,
-		"volleys": volleys, "hits": hits, "flights": flights, "abilities": rec.get("abilities", []),
-		"ongoing": ongoing, "ground": rec.get("ground", []), "all_seeing": all_seeing,
-		"readying": cut["readying"], "melee": cut["melee"], "marks": marks, "arriving": arriving,
-		"weather": rec.get("weather", [])}
+## Whether `view` may watch the recorded turn of battle `eid`: there is one,
+## and a one-player view fought in it.
+func _fought(eid: int, view: Perspective) -> bool:
+	var rec: Dictionary = _playback.get(eid, {})
+	return not rec.is_empty() and may_view(view) and (not view.is_player() or (rec["players"] as PackedInt64Array).has(view.player))
+
+
+## The battle state playback frame `frame` of battle `eid`'s last turn shows
+## (unresolved: exactly what the live battle had at that tick), or null: no
+## such battle or frame for `view`, or a record with no usable snapshot (an
+## old one). Read-only, and only until the next seek.
+func _moment(view: Perspective, eid: int, frame: int) -> BattleState:
+	if not _fought(eid, view) or frame < 0 or frame >= (_playback[eid]["frames"] as Array).size():
+		return null
+	var c := turn_cursor(eid)
+	return c.seek_unresolved(tick_of_frame(frame, c.ticks))
+
+
+## The whole observation of battle `eid` at playback frame `frame`, as
+## observe_battle had it at that moment (sw-45su.5): BattleProjection.observe
+## on the state the frame shows, without the lines of fire, plus
+## "engagement". {} when there is nothing to show (see _moment). The last one
+## made is kept, so every view of a moment shares it: read-only for callers.
+func playback_moment(view: Variant, eid: int, frame: int) -> Dictionary:
+	var v := Perspective.of(view)
+	var rec: Dictionary = _playback.get(eid, {})
+	var key := "%s:%d" % [v.key(), frame]
+	if String(rec.get("moment_key", "")) == key and may_view(v):
+		return rec["moment"]
+	PerfRecorder.begin(&"playback_moment")
+	var st := _moment(v, eid, frame)
+	var out := {}
+	if st != null:
+		out = BattleProjection.observe(st, v, _allies_in(st, v), false)
+		out["engagement"] = eid
+		rec["moment_key"] = key
+		rec["moment"] = out
+	PerfRecorder.end(&"playback_moment")
+	return out
+
+
+## inspect_battle at playback frame `frame` (sw-45su.5); {} for a squad the
+## view did not see then.
+func playback_inspect(view: Variant, eid: int, frame: int, squad_id: int) -> Dictionary:
+	var v := Perspective.of(view)
+	var st := _moment(v, eid, frame)
+	return _inspect_in(st, v, squad_id) if st != null else {}
 
 
 ## Battles begin at the start of a turn (R2Q1): every engagement without one
@@ -1268,39 +1182,59 @@ func state_hash_hex() -> String:
 
 # --- queries ---------------------------------------------------------------
 
-## What `player` may know (OverworldVision.observe), plus the clock, the map
-## size and the visible events of the last resolved turn.
-func observe(player: int) -> Dictionary:
-	var o := OverworldVision.observe(state, player)
+## Whether `view` may be asked for now (GDD 04 §4.4 "Who may ask"): one
+## player's own always; all players and omniscient in a replay, once the match
+## has ended, or for tools that set `open_view`. A client holds one player's
+## seat, so GameClient also refuses another player's view.
+func may_view(view: Perspective) -> bool:
+	return view.is_player() or may_reveal()
+
+
+## Whether the match's hidden state may be shown: a replay, a finished match,
+## or a tool.
+func may_reveal() -> bool:
+	return open_view or locked or not state.outcome.is_empty()
+
+
+## What `view` (a player's ID, or a Perspective) may know
+## (OverworldVision.observe), plus the clock, the map size and the visible
+## events of the last resolved turn. {} for a refused perspective (may_view).
+func observe(view: Variant) -> Dictionary:
+	var v := Perspective.of(view)
+	if not may_view(v):
+		return {}
+	var o := OverworldVision.observe(state, v)
 	o["phase"] = phase_name()
-	o["remaining_ms"] = clock.remaining_ms(player)
+	o["remaining_ms"] = clock.remaining_ms(v.player) if v.is_player() else 0  # a player's own time
 	o["width"] = rules.width
 	o["height"] = rules.height
 	var evs := []
-	for e in OverworldVision.filter_events(state, player, last_events):
+	for e in OverworldVision.filter_events(state, v, last_events):
 		evs.append(e.to_dict())
 	o["events"] = evs
 	for bt: Dictionary in o["battles"]:
 		bt["battle"] = battles.has(bt["engagement"])
-	o["reactions"] = reaction_opportunities(player)
+	o["reactions"] = reaction_opportunities(v.player)
 	o["outcome"] = state.outcome.duplicate()
 	return o
 
 
-## One battle as `player` sees it ({} unless the player fights in it): the
-## battle observation, plus "engagement" and "links" (battle squad ID ->
-## overworld squad ID, own squads only).
-func observe_battle(player: int, engagement_id: int) -> Dictionary:
+## One battle as `view` sees it ({} when refused, or for a player that does
+## not fight in it): the battle observation, plus "engagement" and "links"
+## (battle squad ID -> overworld squad ID, squads shown in full only).
+func observe_battle(view: Variant, engagement_id: int) -> Dictionary:
+	var v := Perspective.of(view)
 	var b: OverworldBattle = battles.get(engagement_id)
-	if b == null or (player > 0 and not b.state.players.has(player)):
+	if b == null or not may_view(v) or (v.is_player() and not b.state.players.has(v.player)):
 		return {}
-	var o := BattleSession.observe_state(b.state, player, _allies(b, player))
+	var o := BattleProjection.observe(b.state, v, _allies_in(b.state, v))
 	o["engagement"] = engagement_id
 	o["phase"] = phase_name()
 	var mine := {}
 	for bid: int in b.links:
 		var id: int = b.links[bid]
-		if id >= 0 and b.state.squads.row_of(bid) >= 0 and b.state.squads.player[b.state.squads.row_of(bid)] == player:
+		var row := b.state.squads.row_of(bid)
+		if id >= 0 and row >= 0 and v.full(b.state.squads.player[row]):
 			mine[bid] = id
 	o["links"] = mine
 	return o
@@ -1359,46 +1293,50 @@ func _record_bands(eid: int, b: OverworldBattle) -> void:
 
 ## The inspection window's data for one squad of a battle (Inspection), as
 ## BattleSession.inspect: own squads always, enemy squads only while seen.
-func inspect_battle(player: int, engagement_id: int, squad_id: int) -> Dictionary:
+func inspect_battle(view: Variant, engagement_id: int, squad_id: int) -> Dictionary:
+	var v := Perspective.of(view)
 	var b: OverworldBattle = battles.get(engagement_id)
-	if b == null or not b.state.players.has(player):
+	if b == null or not may_view(v) or (v.is_player() and not b.state.players.has(v.player)):
 		return {}
-	var row := b.state.squads.row_of(squad_id)
-	if row < 0:
+	return _inspect_in(b.state, v, squad_id)
+
+
+## Inspection.squad of a squad `view` sees in `st`, with "visibility" for a
+## squad shown in full; {} for one it does not see.
+func _inspect_in(st: BattleState, view: Perspective, squad_id: int) -> Dictionary:
+	var row := st.squads.row_of(squad_id)
+	if row < 0 or not BattleSight.sees(st, view, row, _allies_in(st, view)):
 		return {}
-	var own := b.state.squads.player[row] == player
-	if not own and (b.state.squads.seen_by[row] & BattleSquads.bit(player) == 0 or not b.state.squads.is_active(row)
-			or BattleDeploy.hides(b.state, player, row, _allies(b, player))):
-		return {}
-	var out := Inspection.squad(b.state, squad_id, player)
-	if own:
-		out["visibility"] = _visibility(b, player, row)
+	var out := Inspection.squad(st, squad_id, view)
+	if view.full(st.squads.player[row]):
+		out["visibility"] = _visibility(st, st.squads.player[row], row)
 	return out
 
 
-## The owner's view of its own squad's visibility (the inspection window's
-## Visibility block): "spotted" = an enemy sees it; "inspectable" = an enemy
-## can open it (the same gate inspect_battle applies to them).
-func _visibility(b: OverworldBattle, player: int, row: int) -> Dictionary:
+## Whether an enemy has spotted the player's own squad at `row`, and whether
+## it can be inspected (it is on the field and not hidden by deployment).
+func _visibility(st: BattleState, player: int, row: int) -> Dictionary:
 	var spotted := false
 	var inspectable := false
-	for p in b.state.players:
+	for p in st.players:
 		if p == player or not state.hostile(p, player):
 			continue
-		if b.state.squads.seen_by[row] & BattleSquads.bit(p) == 0:
+		if st.squads.seen_by[row] & BattleSquads.bit(p) == 0:
 			continue
 		spotted = true
-		if b.state.squads.is_active(row) and not BattleDeploy.hides(b.state, p, row, _allies(b, p)):
-			inspectable = true
+		var theirs := Perspective.of_player(p)
+		inspectable = inspectable or BattleSight.sees(st, theirs, row, _allies_in(st, theirs))
 	return {"spotted": spotted, "inspectable": inspectable}
 
 
-## The other players in battle b on the player's team (OverworldState.teams).
-func _allies(b: OverworldBattle, player: int) -> PackedInt64Array:
+## The other players in battle `st` on a one-player view's team
+## (OverworldState.teams); none for the other perspectives.
+func _allies_in(st: BattleState, view: Perspective) -> PackedInt64Array:
 	var out := PackedInt64Array()
-	for p in b.state.players:
-		if p != player and not state.hostile(p, player):
-			out.append(p)
+	if view.is_player():
+		for p in st.players:
+			if p != view.player and not state.hostile(p, view.player):
+				out.append(p)
 	return out
 
 
@@ -1414,17 +1352,18 @@ func _allies(b: OverworldBattle, player: int) -> PackedInt64Array:
 ## "detachments": [{"id", "player", "convoy", "squads" (own: names)}],
 ## "battle" (an engagement there)}. Read-only, any phase. Each feature is
 ## inspect_feature's facts without its plot, visible and turn keys.
-func inspect_plot(player: int, plot: int) -> Dictionary:
+func inspect_plot(view: Variant, plot: int) -> Dictionary:
+	var v := Perspective.of(view)
 	var out := {"plot": plot, "known": false, "visible": false, "cost": -1, "features": [], "commanders": [], "detachments": [], "battle": false}
-	if plot < 0 or plot >= rules.plot_count() or not _players.has(player):
+	if plot < 0 or plot >= rules.plot_count() or not _knows(v):
 		return out
-	var obs := OverworldVision.observe(state, player)
+	var obs := OverworldVision.observe(state, v)
 	var entry: Dictionary = (obs["plots"] as Dictionary).get(plot, {})
 	if entry.is_empty():
 		return out
 	out["known"] = true
 	out["visible"] = bool(entry.get("visible", false))
-	out["cost"] = OverworldVision.known_costs(state, player)[plot]
+	out["cost"] = OverworldVision.known_costs(state, v)[plot]
 	for f: Dictionary in entry.get("features", []):
 		var fact := _feature_facts(obs, int(f["id"]), int(f["tmpl"]), int(f.get("owner", 0)))
 		if not fact.is_empty():
@@ -1453,14 +1392,15 @@ func inspect_plot(player: int, plot: int) -> Dictionary:
 ## those come only from the owner's own production and lines. Own features
 ## also carry "actions" (_owner_actions: each owner action with its price
 ## and why not) and "buys" (the planned ones); enemy features carry none.
-func inspect_feature(player: int, feature_id: int) -> Dictionary:
-	if not _players.has(player):
+func inspect_feature(view: Variant, feature_id: int) -> Dictionary:
+	var v := Perspective.of(view)
+	if not _knows(v):
 		return {}
 	var row := state.features.row_of(feature_id)
 	if row < 0:
 		return {}
 	var plot := state.features.plot[row]
-	var obs := OverworldVision.observe(state, player)
+	var obs := OverworldVision.observe(state, v)
 	var entry: Dictionary = (obs["plots"] as Dictionary).get(plot, {})
 	for f: Dictionary in entry.get("features", []):
 		if int(f["id"]) != feature_id:
@@ -1473,6 +1413,12 @@ func inspect_feature(player: int, feature_id: int) -> Dictionary:
 		out["turn"] = int(entry.get("turn", -1))
 		return out
 	return {}
+
+
+## Whether hex and site facts can be asked for `view`: not refused, and a
+## player of this match when it is one player's.
+func _knows(view: Perspective) -> bool:
+	return may_view(view) and (not view.is_player() or _players.has(view.player))
 
 
 ## One feature's facts (see inspect_plot), from the observation `obs` of the

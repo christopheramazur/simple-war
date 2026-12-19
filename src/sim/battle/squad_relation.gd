@@ -8,7 +8,7 @@ extends RefCounted
 ## pick_target, BattleActivity, BattleOrders.nearest_visible_enemy), never
 ## from a parallel formula. Read-only and static: the state hash never moves.
 ##
-## facts(state, viewer, a, b) returns both directions (a about b, then b about
+## facts(state, view, a, b) returns both directions (a about b, then b about
 ## a), each as {kind, value, from, to, rule, data}: `from` is the squad the
 ## fact is about, `to` the other squad (both squad IDs). Kinds, in order:
 ##   range        from's weapons against to: in_range, min_range, no_line,
@@ -25,8 +25,8 @@ extends RefCounted
 ##                to after taking fire from it (behaviour, never the order).
 ##   moving       from is moving toward / away from / across to (behaviour).
 ##
-## Fog: viewer 0 sees all. Otherwise a or b unseen by the viewer gives [].
-## About a squad the viewer does not own, only behaviour: firing (after it
+## Fog (`view`: a Perspective, or a player's ID): [] unless one looking
+## player sees both a and b. About a squad not shown in full, only behaviour: firing (after it
 ## fires), under fire, moving, retreating, and its public weapon reach
 ## (LineOfFire.check against the squads' reach). Never its order, its target
 ## before it fires, its hold-fire reasons, its reload or what its side sees.
@@ -45,7 +45,8 @@ const RULE_MOVING := "behaviour"
 const HEADING_COS: int = Fixed.ONE / 2
 
 
-static func facts(state: BattleState, viewer: int, a: int, b: int) -> Array:
+static func facts(state: BattleState, of_view: Variant, a: int, b: int) -> Array:
+	var view := Perspective.of(of_view)
 	var sq := state.squads
 	if a == b:
 		return []
@@ -53,18 +54,19 @@ static func facts(state: BattleState, viewer: int, a: int, b: int) -> Array:
 	var rb := sq.row_of(b)
 	if ra < 0 or rb < 0 or not _present(sq, ra) or not _present(sq, rb):
 		return []
-	if not _visible(sq, viewer, ra) or not _visible(sq, viewer, rb):
+	var looking := view.mask(state.players)
+	if Perspective.sight(looking, sq.player[ra], sq.seen_by[ra]) & Perspective.sight(looking, sq.player[rb], sq.seen_by[rb]) == 0:
 		return []
 	var out := []
-	_direction(state, viewer, ra, rb, out)
-	_direction(state, viewer, rb, ra, out)
+	_direction(state, view, ra, rb, out)
+	_direction(state, view, rb, ra, out)
 	return out
 
 
 ## Facts about squad row `x` with respect to squad row `y`.
-static func _direction(state: BattleState, viewer: int, x: int, y: int, out: Array) -> void:
+static func _direction(state: BattleState, view: Perspective, x: int, y: int, out: Array) -> void:
 	var sq := state.squads
-	var own := viewer == 0 or sq.player[x] == viewer
+	var own := view.full(sq.player[x])
 	if sq.player[x] != sq.player[y]:
 		_range(state, own, x, y, out)
 		if own:
@@ -262,10 +264,6 @@ static func heading(state: BattleState, x: int, y: int) -> String:
 
 static func _present(sq: BattleSquads, row: int) -> bool:
 	return sq.is_active(row) and sq.alive[row] > 0
-
-
-static func _visible(sq: BattleSquads, viewer: int, row: int) -> bool:
-	return viewer == 0 or sq.player[row] == viewer or sq.seen_by[row] & BattleSquads.bit(viewer) != 0
 
 
 static func _fired_last_tick(state: BattleState, row: int) -> bool:

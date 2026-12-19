@@ -10,8 +10,8 @@ extends RefCounted
 
 const NO_SEAT: String = "no battle here"
 
-## The seat's player (0 = watching all-seeing).
-var player: int = 0
+## The seat's player (Perspective.NO_PLAYER: watching as no one player).
+var player: int = Perspective.NO_PLAYER
 
 
 func has_battle(_eid: int) -> bool:

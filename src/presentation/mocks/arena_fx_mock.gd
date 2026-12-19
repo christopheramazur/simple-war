@@ -14,7 +14,7 @@ static func build() -> Control:
 		if m.is_over():
 			break
 		m.play_turn({})
-	var rec := m.run.playback()
+	var rec := m.run.playback(Perspective.omniscient())
 	var fx := BattleFx.from_playback(rec)
 	var n := float((rec["frames"] as Array).size() - 1)
 	var picks := {}
@@ -32,7 +32,7 @@ static func build() -> Control:
 				break
 	var root := HBoxContainer.new()
 	root.custom_minimum_size = Vector2(1500, 560)
-	var obs := BattleSession.observe_state(m.state(), 0)
+	var obs := BattleSession.observe_state(m.state(), Perspective.omniscient())
 	for key: String in ["lob", "burst", "bolt"]:
 		if not picks.has(key):
 			continue

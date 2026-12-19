@@ -69,15 +69,22 @@ var pip_offsets: Dictionary = {}
 ## Camera bookmarks (R1Q4): slot -> {"focus", "plot", "zoom", "centre"}.
 var bookmarks: Dictionary = {}
 
-var _player: int = 0
+var _view: Perspective
 ## The player's battles: engagement ID -> plot.
 var _battles: Dictionary = {}
 ## Commanders in sight: ID -> {"plot", "engagement", "own"}.
 var _commanders: Dictionary = {}
 
 
-func _init(player: int) -> void:
-	_player = player
+## `view`: whose contexts these are (a Perspective, or a player's ID).
+func _init(view: Variant) -> void:
+	_view = Perspective.of(view)
+
+
+## Shows another perspective's battles and commanders from the next sync on;
+## the camera, the focus and the selection stay where they still apply.
+func watch(view: Variant) -> void:
+	_view = Perspective.of(view)
 
 
 # --- observations ------------------------------------------------------------
@@ -88,12 +95,12 @@ func sync(obs: Dictionary) -> void:
 	_commanders = {}
 	var mine := {}
 	for c: Dictionary in obs.get("commanders", []):
-		var own: bool = c["player"] == _player
+		var own := _view.full(c["player"])
 		_commanders[c["id"]] = {"plot": c["plot"], "engagement": c["engagement"], "own": own}
 		if own and c["engagement"] >= 0:
 			mine[c["engagement"]] = true
 	for d: Dictionary in obs.get("detachments", []):
-		if d["player"] == _player and d["engagement"] >= 0:
+		if _view.full(d["player"]) and d["engagement"] >= 0:
 			mine[d["engagement"]] = true
 	var was := _battles
 	_battles = {}

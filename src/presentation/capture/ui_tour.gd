@@ -5,7 +5,7 @@ extends SceneTree
 ##
 ##   harness/bin/hx godot run res://src/presentation/capture/ui_tour.gd --windowed -- \
 ##       --out docs/design/ui-ux/shots/1280x720 [--size 1280x720] [--scale 1.0] \
-##       [--only menu,options,lists,editor,arena,story,skirmish] [--turns 40]
+##       [--only menu,options,lists,editor,arena,story,skirmish,replay] [--turns 40]
 ##
 ## Writes <out>/NN_<stop>.png and <out>/lint.json: per shot, the controls
 ## that fall outside the window or outside a clipping parent (not counting
@@ -14,7 +14,8 @@ extends SceneTree
 ##
 ## Leaves the player's own files alone: the settings come from a temporary
 ## file (windowed at --size, --scale UI scale, instant turn playback), the
-## skirmish writes no autosave and no match log, and nothing is saved.
+## skirmish writes no autosave and no match log, the replay is recorded to a
+## folder of its own that is deleted again, and nothing is saved.
 
 const MENU := "res://src/presentation/main_menu/main_menu.tscn"
 const SETTINGS := "user://ui_tour_settings.cfg"
@@ -78,6 +79,8 @@ func _run() -> void:
 		await _story_tour()
 	if _wants("skirmish"):
 		await _skirmish_tour()
+	if _wants("replay"):
+		await _replay_tour()
 	var f := FileAccess.open(_out.path_join("lint.json"), FileAccess.WRITE)
 	f.store_string(JSON.stringify({"window": DisplayServer.window_get_size(), "scale": GameSettings.value("ui_scale"),
 		"missed": _missed, "shots": _lint}, "\t"))
@@ -302,6 +305,15 @@ func _arena_tour() -> void:
 	a.finish_playback()
 	await _wait(10)
 	await _shot("creature_arena_end")
+	# The match is over: its last turn again through every view (sw-45su.8).
+	a.hide_end()
+	a.play_pos = float(a.arena.turn_start_frame(a.arena.turn) + 20)
+	a.playing = true
+	a.set_process(false)
+	a.view_as(Perspective.all_players())
+	await _shot("creature_arena_view_all_players")
+	a.set_process(true)
+	a.finish_playback()
 	# What lasts (sw-l1su.88): a weather field round its caster and rime laid
 	# on the ground, each with its time left, and a buff ring.
 	a.hide_end()
@@ -407,6 +419,56 @@ func _skirmish_tour() -> void:
 		await _shot("results")
 	else:
 		_missed.append("results (no winner in %d turns)" % _turns)
+
+
+## A recorded match watched through each perspective (sw-45su.8).
+func _replay_tour() -> void:
+	MatchLog.dir_override = "user://ui_tour_matches"
+	var w := MainMenu.skirmish_room("profile_utility", MainMenu.FACTORY_MAP, 1)
+	w.use_settings = true
+	w.autosave = false
+	_swap(w)
+	await _wait(10)
+	w.driver.seat_everyone("profile_utility", 1)
+	var fought := -1
+	for t in _turns:
+		w.end_turn_requested.emit()
+		await _wait(2)
+		if fought < 0 and not w.contexts.battles().is_empty():
+			fought = w.client.turns_resolved()
+		if w.results != null or (fought >= 0 and w.client.turns_resolved() >= fought + 2):
+			break
+	var dir: String = w.match_log.dir
+	var r := MainMenu.replay_room(dir)
+	if r == null or fought < 0:
+		_missed.append("replay (no battle in %d turns)" % _turns)
+	else:
+		r.use_settings = false
+		r.turn_seconds = 5.0
+		_swap(r)
+		await _wait(20)
+		await _shot("replay_start")
+		var pick := r.find_child("PerspectivePicker", true, false) as PerspectivePicker
+		pick.show_popup()
+		await _wait(6)
+		await _shot("replay_view_picker")
+		pick.get_popup().hide()
+		r.go_to_turn(fought + 1)
+		await _wait(10)
+		r.contexts.focus_battle(r.contexts.battles()[0])
+		r.end_turn_requested.emit()
+		r.set_process(false)
+		r._play["t"] = 0.6
+		for v: Perspective in pick.views:
+			r.view_as(v)
+			await _wait(6)
+			await _shot("replay_battle_%s" % v.key())
+	MatchLog.dir_override = ""
+	var d := DirAccess.open(dir)
+	if d != null:
+		for f in d.get_files():
+			d.remove(f)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))
 
 
 func _battle_stops(w: WarRoom, eid: int, k: int) -> void:

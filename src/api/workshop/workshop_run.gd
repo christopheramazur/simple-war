@@ -31,7 +31,7 @@ var frame_turn: PackedInt64Array = PackedInt64Array()
 var frame_tick: PackedInt64Array = PackedInt64Array()
 ## Per frame: the absolute sim tick just finished (-1 for non-tick frames).
 var frame_abs: PackedInt64Array = PackedInt64Array()
-## frame -> BattleProbe.snapshot (viewer 0).
+## frame -> BattleProbe.snapshot (omniscient).
 var snapshots: Dictionary = {}
 ## Events per frame (SimEvent dicts), as the turn log grew.
 var events: Array[Array] = []
@@ -57,16 +57,15 @@ var turns_run: int = 0
 ## When set before play, every frame also gets a WorkshopDebug frame
 ## (frame -> Dictionary of plain data) for the debug overlay.
 var debug: bool = false
-## The viewer the debug frames are taken for (0 = all-seeing; a player's
-## fog-safe view otherwise, see WorkshopDebug.capture).
-var debug_viewer: int = 0
+## Whose view the debug frames are (WorkshopDebug.capture).
+var debug_view: Perspective = Perspective.omniscient()
 ## Whether playback frames are recorded (debug runs, played matches).
 var record_playback: bool = false
 var debug_frames: Dictionary = {}
 ## The debug capture's own route planner (the battle's cache is untouched).
 var _debug_routes: BattleRoute
-## With `debug`, also what the behaviour workshop plays and inspects
-## (sw-tho3.8): per frame an OverworldSession.playback_frame, and per turn
+## With `record_playback`, what is played back and inspected
+## (sw-tho3.8): per frame a BattleProjection.frame, and per turn
 ## a BattleCursor record (BattleCursor.capture, keyframed, with its mid-turn
 ## order batches, and sealed).
 var playback_frames: Array[PackedInt64Array] = []
@@ -83,6 +82,8 @@ var weather_frames: Array[PackedInt64Array] = []
 var cursor_records: Dictionary = {}
 var _cursors: Dictionary = {}
 var _start: Dictionary = {}
+var _moment: Dictionary = {}
+var _moment_key: String = ""
 
 var _turn: int = 0
 var _k: int = 0
@@ -107,7 +108,7 @@ static func loader_for(package: String) -> PackageLoader:
 
 ## Builds the battle and, when `play`, runs it (false: placed, not run).
 ## `with_debug` records a WorkshopDebug frame per frame (debug_frames), as
-## `debug_viewer` sees the battle (0 = all-seeing).
+## `view` (a Perspective or a player's ID; null: omniscient) sees the battle.
 ## `with_playback` records only the playback frames (playback()), as a played
 ## match needs (ArenaMatch); `with_debug` records them too.
 ## `sim` (optional) is the BattleSim to play on: the capture runner passes
@@ -115,14 +116,15 @@ static func loader_for(package: String) -> PackageLoader:
 ## replaced by the run's.
 static func execute(sc: WorkshopScenario, variant_name: String = WorkshopScenario.BASE, play: bool = true,
 		with_debug: bool = false, sim: BattleSim = null, with_playback: bool = false,
-		debug_viewer: int = 0) -> WorkshopRun:
+		view: Variant = null) -> WorkshopRun:
 	var run := WorkshopRun.new()
 	run._sim = sim
 	run.record_playback = with_playback or with_debug
 	run.scenario = sc
 	run.variant = variant_name
 	run.debug = with_debug
-	run.debug_viewer = debug_viewer
+	if view != null:
+		run.debug_view = Perspective.of(view)
 	if not sc.is_valid():
 		run.errors.append_array(sc.errors)
 		return run
@@ -277,6 +279,7 @@ func _begin() -> void:
 	if _sim == null:
 		_sim = BattleSim.new()
 	_sim.tick_hook = _on_tick
+	_sim.start_hook = _on_turn_start
 
 
 ## Applies turn `t`'s orders and handler commands (WorkshopScenario's read
@@ -287,11 +290,7 @@ func _turn_with(t: int, list: Array, label: String) -> bool:
 	_turn = t
 	_k = 0
 	_seen = 0
-	_start = BattleCursor.capture(state) if debug else {}
 	_sim.execute_turn(state)
-	if debug:
-		BattleCursor.seal(_start, state)
-		cursor_records[t] = _start
 	turns_run = t
 	turn_hashes.append(state.state_hash_hex())
 	return true
@@ -419,7 +418,7 @@ func _handler_commands(list: Array, fill_forced: bool = false) -> void:
 ## The viewer-0 probe snapshot of frame `f`, and, when the ruleset keeps
 ## registry pools, a copy of their store (pool_frames, read by the `pool` probe).
 func _snapshot(f: int, st: BattleState) -> void:
-	snapshots[f] = BattleProbe.snapshot(st, 0)
+	snapshots[f] = BattleProbe.snapshot(st)
 	if not st.pool_store.is_empty():
 		pool_frames[f] = st.pool_store.duplicate(true)
 
@@ -435,6 +434,11 @@ func _key_of_sid(sid: int) -> String:
 ## Vision runs again on the next tick, so this is not carried into the sim.
 func _grant_sight(target: int, player: int) -> void:
 	BattleCursor.grant_sight(state, target, player)
+
+
+## A turn is about to run, its orders applied: what state_at replays it from.
+func _on_turn_start(st: BattleState) -> void:
+	_start = BattleCursor.capture(st) if record_playback else {}
 
 
 func _on_tick(st: BattleState) -> void:
@@ -453,6 +457,9 @@ func _on_tick(st: BattleState) -> void:
 	else:
 		var f := _frame(st, _turn, -1, -1)
 		_snapshot(f, st)
+		if record_playback:  # the turn has resolved
+			BattleCursor.seal(_start, st)
+			cursor_records[_turn] = _start
 
 
 func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
@@ -462,9 +469,9 @@ func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
 	if debug:
 		if _debug_routes == null:
 			_debug_routes = BattleRoute.new()
-		debug_frames[f] = WorkshopDebug.capture(st, _debug_routes, debug_viewer)
+		debug_frames[f] = WorkshopDebug.capture(st, _debug_routes, debug_view)
 	if record_playback:
-		playback_frames.append(OverworldSession.playback_frame(st))
+		playback_frames.append(BattleProjection.frame(st))
 		ongoing_frames.append(BattleOngoing.sample_effects(st))
 		ground_frames.append(BattleOngoing.sample_ground(st))
 		readying_frames.append(BattleOngoing.sample_readying(st))
@@ -501,10 +508,10 @@ func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
 	return f
 
 
-## The whole run as one OverworldSession.playback entry, all-seeing (needs
-## `record_playback`): every frame, the squads' shots and each volley and hit landing
+## The whole run as one playback entry (BattleProjection.entry) as `view` saw
+## it (a Perspective or a player's ID; needs `record_playback`): every frame, the squads' shots and each volley and hit landing
 ## at the frame that shows the state after its tick. {} without frames.
-func playback() -> Dictionary:
+func playback(view: Variant) -> Dictionary:
 	if playback_frames.is_empty():
 		return {}
 	var at_tick := {}
@@ -554,10 +561,10 @@ func playback() -> Dictionary:
 			var pt: Variant = Vector2(int(d["x"]), int(d["y"])) / float(Fixed.ONE) if d.has("x") else null
 			used.append([f, int(d["squad"]), String(d["ability"]), int(d.get("target", -1)), pt,
 				float(rules.ab_radius[ai]) / Fixed.ONE if ai >= 0 else 0.0, rules.ab_affects[ai] if ai >= 0 else "all", bool(d.get("flying", false))])
-	return OverworldSession.playback_entry({"rules": rules, "frames": playback_frames, "shots": shots,
+	return BattleProjection.entry({"rules": rules, "players": state.players, "owners": BattleProjection.owners(state), "frames": playback_frames, "shots": shots,
 		"volleys": volleys, "hits": hits, "flights": flights, "abilities": used,
 		"ongoing": ongoing_frames, "ground": ground_frames, "readying": readying_frames, "melee": melee_frames, "arriving": arriving_frames, "weather": weather_frames,
-		"marks": marks}, 0)
+		"marks": marks}, view)
 
 
 ## The full battle state frame `f` shows, re-simulated on a private copy by
@@ -577,6 +584,20 @@ func state_at(f: int) -> BattleState:
 	if k < 0:
 		return c.seek(c.ticks)
 	return c.seek_unresolved(k + 1)
+
+
+## What `view` (a Perspective, or a player's ID) knew at frame `f`, as the live
+## battle showed it then (BattleProjection.observe on state_at, without the
+## lines of fire); {} when the frame has no exact state. The last one made is
+## kept: read-only for callers.
+func moment(view: Variant, f: int) -> Dictionary:
+	var v := Perspective.of(view)
+	var key := "%s:%d:%d" % [v.key(), f, frame_turn.size()]
+	if key != _moment_key:
+		var st := state_at(f)
+		_moment = BattleProjection.observe(st, v, PackedInt64Array(), false) if st != null else {}
+		_moment_key = key
+	return _moment
 
 
 ## The BattleCursor for frame `f`'s turn (null when out of range).

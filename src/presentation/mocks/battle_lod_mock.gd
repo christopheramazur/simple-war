@@ -35,7 +35,7 @@ static func build() -> Control:
 		err.text = "\n".join(run.errors)
 		root.add_child(err)
 		return root
-	var obs := BattleSession.observe_state(run.state, 0)
+	var obs := BattleSession.observe_state(run.state, Perspective.omniscient())
 	var loader := WorkshopRun.loader_for("core")
 	var at := Vector2(140, 76)
 	for s: Dictionary in obs["squads"]:

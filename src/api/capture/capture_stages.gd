@@ -94,7 +94,7 @@ static func _first_event(turns: Array, pred: Callable) -> Dictionary:
 ## Squads (by ID) with BattleActivity.Squad `activity` in a raw playback frame.
 static func count_squads(f: PackedInt64Array, activity: int) -> int:
 	var seen := {}
-	for o in range(0, f.size(), OverworldSession.PLAYBACK_STRIDE):
+	for o in range(0, f.size(), BattleProjection.FRAME_STRIDE):
 		if f[o + 12] == activity:
 			seen[f[o + 1]] = true
 	return seen.size()

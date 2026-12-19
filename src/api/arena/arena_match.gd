@@ -231,6 +231,38 @@ func state() -> BattleState:
 	return run.state if run != null else null
 
 
+## Whether the player may watch through `view` now (GDD 04 §4.4 "Who may
+## ask"): their own always, the others once the match is over.
+func may_view(view: Perspective) -> bool:
+	return view.equals(Perspective.of_player(HUMAN)) or (is_over() and view.kind != Perspective.Kind.NOBODY)
+
+
+## The match so far tick by tick as `view` saw it (BattleProjection.entry);
+## {} when refused (may_view) or not recorded.
+func watch(view: Perspective) -> Dictionary:
+	return run.playback(view) if run != null and may_view(view) else {}
+
+
+## The battle as `view` saw it at playback frame `f` (WorkshopRun.moment);
+## `f` < 0: as it stands now. {} when refused.
+func observe(view: Perspective, f: int = -1) -> Dictionary:
+	if run == null or not may_view(view):
+		return {}
+	return BattleProjection.observe(run.state, view) if f < 0 else run.moment(view, f)
+
+
+## Creature `key`'s inspection as `view` had it at playback frame `f` (`f` < 0:
+## now); {} when `view` did not see it.
+func inspect(view: Perspective, key: String, f: int = -1) -> Dictionary:
+	var sid := int(run.sids.get(key, -1)) if run != null else -1
+	if sid < 0 or not may_view(view):
+		return {}
+	var st := run.state if f < 0 else run.state_at(f)
+	if st == null or not BattleSight.sees(st, view, st.squads.row_of(sid)):
+		return {}
+	return Inspection.squad(st, sid, view)
+
+
 func is_over() -> bool:
 	return run != null and (run.state.is_over() or turn >= turn_limit)
 

@@ -10,10 +10,10 @@ extends RefCounted
 ## moving squad's route legs and each squad's spacing violations. Capturing
 ## reads only: the state hash is unchanged.
 ##
-## viewer 0 is all-seeing (the workshop's own view). viewer > 0 is a player's
-## fog-safe view: the squads, units and fire pairs are exactly the ones that
-## player's BattleProbe snapshot shows, and routes and spacing are kept to the
-## viewer's own squads (an enemy's route and formation are never revealed).
+## Left out, the view is omniscient (the workshop's own). Any other is
+## fog-safe: the squads, units and fire pairs are exactly the ones that
+## perspective's BattleProbe snapshot shows, and routes and spacing are kept to
+## the squads it shows in full (an enemy's route and formation are never revealed).
 ## A control render of a player view therefore never draws more than the game
 ## render of that view.
 ##
@@ -47,11 +47,13 @@ const ROUTED: Array = [
 const ONE: float = 65536.0
 
 
-## One debug frame of `state` as it stands, as `viewer` sees it (0 = all).
+## One debug frame of `state` as it stands, as `view` sees it (a Perspective or
+## a player's ID; left out: omniscient).
 ## `routes` is a planner of the caller's own (not state.rules.routes, so the
 ## battle's route cache is never touched); it may be reused across frames.
-static func capture(state: BattleState, routes: BattleRoute, viewer: int = 0) -> Dictionary:
-	var snap := BattleProbe.snapshot(state, viewer)
+static func capture(state: BattleState, routes: BattleRoute, of_view: Variant = null) -> Dictionary:
+	var view := Perspective.omniscient() if of_view == null else Perspective.of(of_view)
+	var snap := BattleProbe.snapshot(state, view)
 	var r := state.rules
 	var sq := state.squads
 	var player_of := {}
@@ -84,7 +86,7 @@ static func capture(state: BattleState, routes: BattleRoute, viewer: int = 0) ->
 	for row in sq.count():
 		if not sq.is_active(row) or sq.alive[row] == 0:
 			continue
-		if viewer > 0 and sq.player[row] != viewer:
+		if not view.full(sq.player[row]):
 			continue
 		var sid := sq.id_at(row)
 		if BattleActivity.squad(state, row) in ROUTED and sq.route[row] != 0:

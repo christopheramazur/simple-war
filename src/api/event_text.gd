@@ -4,8 +4,10 @@ extends RefCounted
 ## feed (as one player saw them) and the match log (everything). Reads only
 ## the event's data and the public rules (names, map width).
 ##
-## `viewer` is the player reading (their own side reads "You"), or 0 for an
-## omniscient record (sides read "P1", "P2"; guards "Guards").
+## `viewer` is the player reading (their own side reads "You"), or
+## Perspective.NO_PLAYER when it is told to no one player (the match log, a
+## replay of all sides): sides read "P1", "P2"; guards "Guards". It only
+## chooses the words: what may be told at all is the projection's.
 
 const GUARDS: int = 30
 ## Events too frequent or too internal for the feed (the match log keeps
@@ -16,7 +18,7 @@ const QUIET: Array[StringName] = [&"value_changed", &"commander_moved", &"convoy
 
 ## A line for one event ({"type", "data"} as OverworldSession.observe
 ## returns them), or "" for events with nothing to say.
-static func describe(e: Dictionary, rules: OverworldRules, viewer: int = 0) -> String:
+static func describe(e: Dictionary, rules: OverworldRules, viewer: int = Perspective.NO_PLAYER) -> String:
 	var t := StringName(e.get("type", ""))
 	var d: Dictionary = e.get("data", {})
 	var who := side(int(d.get("player", 0)), viewer)
@@ -139,9 +141,9 @@ static func side(p: int, viewer: int) -> String:
 		return "Guards"
 	if p <= 0:
 		return "Someone"
-	if viewer > 0 and p == viewer:
+	if viewer != Perspective.NO_PLAYER and p == viewer:
 		return "You"
-	return "Enemy (P%d)" % p if viewer > 0 else "P%d" % p
+	return "Enemy (P%d)" % p if viewer != Perspective.NO_PLAYER else "P%d" % p
 
 
 static func commander(cid: int) -> String:

@@ -29,7 +29,7 @@ static func area(state: BattleState, player: int) -> PackedInt64Array:
 ## Whether squad row `row` is hidden from `player` because the battle is
 ## deploying. `allies`: players allied to `player` (none in a skirmish).
 static func hides(state: BattleState, player: int, row: int, allies: PackedInt64Array = PackedInt64Array()) -> bool:
-	if not state.deploying or player <= 0:
+	if not state.deploying:
 		return false
 	var owner := state.squads.player[row]
 	return owner != player and not allies.has(owner)

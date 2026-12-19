@@ -39,7 +39,7 @@ static func build() -> Control:
 		err.text = "\n".join(run.errors)
 		root.add_child(err)
 		return root
-	var obs := BattleSession.observe_state(run.state, 0)
+	var obs := BattleSession.observe_state(run.state, Perspective.omniscient())
 	var loader := WorkshopRun.loader_for("arena")
 	var layouts: Array = [
 		{"title": "arena field, heights on", "zoom": 1.0, "centre": Vector2(12, 8), "numbers": false},

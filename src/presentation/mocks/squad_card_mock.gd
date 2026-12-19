@@ -107,48 +107,25 @@ static func _wrap(title: String, note: String, card: Control) -> Control:
 	return panel
 
 
-## The card at a playback moment: a hand-built record in the API's shape
-## (two units engaging an enemy at 39 m), formatted by SquadCard.moment.
+## The card at a playback moment: what the moment's observation and inspection
+## say (GameClient.playback_moment, playback_inspect), by hand, with the shots
+## and hits the turn's record adds (SquadCard.tally).
 static func _playback_variant(s: BattleSession, mine: int, ctx: Dictionary) -> Control:
-	var insp := s.inspect(1, mine)
 	var units := []
 	for i in 2:
-		var u: Dictionary = (insp["units"] as Array)[i].duplicate(true)
-		u["id"] = i + 1
-		u["ammo"] = 30
-		u["magazine"] = 30
-		u["reload"] = 0
-		u["cooldown"] = 0
-		u["hold"] = BattleActivity.Hold.NONE
-		u["victim"] = -1
-		u["victim_dist"] = 0
+		var u: Dictionary = (s.inspect(1, mine)["units"] as Array)[i].duplicate(true)
+		u.merge({"id": i + 1, "ammo": 29 + i, "magazine": 30, "reload": 0, "cooldown": 0,
+			"hold": BattleActivity.Hold.NONE, "victim": 99 if i == 0 else -1, "victim_dist": 39 * Fixed.ONE if i == 0 else 0}, true)
 		units.append(u)
-	var base_squad := _squad(s, mine)
-	base_squad["id"] = 101
-	base_squad["alive"] = 2
-	base_squad["size"] = 2
-	base_squad["activity"] = BattleActivity.Squad.IDLE
-	base_squad["target"] = -1
-	var f0 := {101: {"player": 1, "facing": 0, "ids": [1, 2], "units": [Vector2(0, 0), Vector2(2, 0)],
-			"tmpls": ["trooper", "trooper"], "hp": [1.0, 1.0], "acts": [0, 0],
-			"activity": BattleActivity.Squad.READY,
-			"holds": [BattleActivity.Hold.NONE, BattleActivity.Hold.RELOADING],
-			"reload": [0, 9], "cooldown": [0, 0], "ammo": [30, 0]},
-		202: {"player": 2, "facing": 0, "ids": [99], "units": [Vector2(39, 0)],
-			"tmpls": ["trooper"], "hp": [1.0], "acts": [0], "activity": BattleActivity.Squad.IDLE}}
-	var f1 := {101: {"player": 1, "facing": 0, "ids": [1, 2], "units": [Vector2(0, 0), Vector2(2, 0)],
-			"tmpls": ["trooper", "trooper"], "hp": [1.0, 1.0], "acts": [0, 0],
-			"activity": BattleActivity.Squad.ENGAGED,
-			"holds": [BattleActivity.Hold.NONE, BattleActivity.Hold.NONE],
-			"reload": [0, 0], "cooldown": [0, 0], "ammo": [29, 30]},
-		202: f0[202]}
-	var rec := {"frames": [f0, f1], "volleys": [[1, 1, 99, true]], "hits": [[1, 99, 3 * Fixed.ONE, 1]], "shots": []}
-	var m := SquadCard.moment(rec, 1.0, 101, 1, base_squad, {"id": 101, "units": units})
+	var squad := _squad(s, mine).duplicate()
+	squad.merge({"id": 101, "alive": 2, "size": 2, "activity": BattleActivity.Squad.ENGAGED, "target": 202}, true)
+	var rec := {"volleys": [[1, 1, 99, true]], "hits": [[1, 99, 3 * Fixed.ONE, 1]]}
+	var insp := SquadCard.tally(rec, 1, {"id": 101, "activity": BattleActivity.Squad.ENGAGED, "target": 202, "units": units})
 	var pctx := ctx.duplicate()
 	pctx["target_name"] = "Enemy squad"
 	return _wrap("Playback moment", "The shown frame, not the end of the turn: engaged, the volley's victim at "
 		+ "39 m against the range band, ammo spent, 1 shot / 1 hit so far.",
-		SquadCard.build(m["squad"], m["insp"], 1, s.state.rules.tps, false, pctx))
+		SquadCard.build(squad, insp, 1, s.state.rules.tps, false, pctx))
 
 
 static func _ctx(s: BattleSession, t: TemplateTable) -> Dictionary:

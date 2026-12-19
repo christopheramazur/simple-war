@@ -96,6 +96,7 @@ func _joiner() -> Array:
 	var c := Commanders.spawn(s.state, 2, "field_commander", plot)
 	s.state.commanders.set_value(c, &"engagement", eid)  # as OverworldMovement does on entering the tile
 	OverworldBattleforce.deploy(s.state, c, eid)
+	s.open_view = true  # a running match otherwise shows only the player's own side
 	w.view_as(2)
 	w._refresh()
 	w.contexts.focus_battle(eid)

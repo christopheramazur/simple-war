@@ -6,7 +6,7 @@ extends GutTest
 const SCENARIO := "res://data/sim/workshop/rifle_vs_dummy.json"
 
 
-func _run(variant: String = WorkshopScenario.BASE, debug: bool = true, play: bool = true, viewer: int = 0) -> WorkshopRun:
+func _run(variant: String = WorkshopScenario.BASE, debug: bool = true, play: bool = true, viewer: Variant = null) -> WorkshopRun:
 	var run := WorkshopRun.execute(WorkshopScenario.load_file(SCENARIO), variant, play, debug, null, false, viewer)
 	assert_true(run.is_ok(), "\n".join(run.errors))
 	return run
@@ -141,7 +141,7 @@ func test_overlay_holds_no_sim_object_and_drawing_changes_nothing() -> void:
 	var view := ContextView.new()
 	view.size = Vector2(800, 500)
 	add_child_autofree(view)
-	view.show_battle(BattleSession.observe_state(run.state, 0), {})
+	view.show_battle(BattleSession.observe_state(run.state, Perspective.omniscient()), {})
 	var o := DebugOverlay.new()
 	o.set_anchors_preset(Control.PRESET_FULL_RECT)
 	view.add_child(o)

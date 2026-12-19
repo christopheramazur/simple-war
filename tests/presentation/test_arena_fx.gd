@@ -59,6 +59,6 @@ func test_an_arena_playback_carries_flights() -> void:
 	assert_true(m.start(), m.error)
 	for i in 8:
 		m.play_turn({})
-	var rec := m.run.playback()
+	var rec := m.run.playback(Perspective.omniscient())
 	assert_false((rec["flights"] as Array).is_empty(), "the turns' flights are in the playback")
 	assert_true(rec.has("abilities"))

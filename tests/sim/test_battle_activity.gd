@@ -211,20 +211,20 @@ func test_playback_frames_carry_the_codes() -> void:
 	var s := _empty()
 	var mortar := _place(s, 1, "mortar_team", 50, 70)
 	var enemy := _target(s, 85, 70)
-	var frames: Array[PackedInt64Array] = [OverworldSession._frame(s)]
+	var frames: Array[PackedInt64Array] = [BattleProjection.frame(s)]
 	var sim := BattleSim.new()
 	for _t in 2:
 		sim.runner.step(s)
-		frames.append(OverworldSession._frame(s))
+		frames.append(BattleProjection.frame(s))
 	var mrow := s.squads.row_of(mortar)
 	var uids := {}
 	for urow in Centroids.units_of(s, mrow):
 		uids[s.units.id_at(urow)] = true
 	# Frame 1 is after the firing tick: just fired, magazine empty.
 	var f1: PackedInt64Array = frames[1]
-	assert_eq(f1.size() % OverworldSession.PLAYBACK_STRIDE, 0)
+	assert_eq(f1.size() % BattleProjection.FRAME_STRIDE, 0)
 	var checked := 0
-	for o in range(0, f1.size(), OverworldSession.PLAYBACK_STRIDE):
+	for o in range(0, f1.size(), BattleProjection.FRAME_STRIDE):
 		if not uids.has(f1[o]):
 			continue
 		checked += 1
@@ -235,7 +235,7 @@ func test_playback_frames_carry_the_codes() -> void:
 		assert_eq(f1[o + 15], 0, "ammo")
 	assert_eq(checked, 3, "all three mortarmen in the frame")
 	var f2: PackedInt64Array = frames[2]
-	for o in range(0, f2.size(), OverworldSession.PLAYBACK_STRIDE):
+	for o in range(0, f2.size(), BattleProjection.FRAME_STRIDE):
 		if uids.has(f2[o]):
 			assert_eq(f2[o + 11], BattleActivity.Hold.RELOADING)
 			assert_eq(f2[o + 12], BattleActivity.Squad.READY)

@@ -1,7 +1,9 @@
 class_name GameClient
 extends RefCounted
 ## One player's handle on a match (GDD 04 §4.5, sw-i2ug): what a client may
-## know and do, with the player filled in. The war room talks to its server
+## know and do, with the player filled in. It reads through `view`, the
+## player's own perspective; in a replay or after the match it may take any
+## other (`view_as`, sw-45su.3). The war room talks to its server
 ## only through this; it never holds the OverworldSession. Reads are the
 ## fog-filtered views (observe, observe_battle, inspect_*, playback, ...) and
 ## a few plain facts (the clock, the outcome, the player's OWN commanders and
@@ -14,8 +16,13 @@ extends RefCounted
 ## nothing is sent over a wire (multiplayer is deferred, sw-5x6). A transport
 ## would replace this class's body, not its callers.
 
-## The player this client plays (0: the all-seeing replay view).
-var player: int
+## The player this client plays, or whose view it shows; Perspective.NO_PLAYER
+## while it watches as no one player.
+var player: int:
+	get:
+		return view.player
+## Whose knowledge the reads below show (change it with view_as).
+var view: Perspective
 ## The compiled map rules and content: static, public data.
 var rules: OverworldRules:
 	get:
@@ -29,13 +36,25 @@ var _s: OverworldSession
 
 func _init(of_session: OverworldSession, as_player: int) -> void:
 	_s = of_session
-	player = as_player
+	view = Perspective.of_player(as_player)
 
 
-## Watches as another player (replays and the hot-seat view: on a single
-## machine the viewer may switch sides).
-func view_as(p: int) -> void:
-	player = p
+## Watches through another perspective (a Perspective, or a player's ID).
+## False, and nothing changes, while the match runs: a player gets only its
+## own view until then (GDD 04 §4.4 "Who may ask").
+func view_as(v: Variant) -> bool:
+	var to := Perspective.of(v)
+	if not may_view(to):
+		return false
+	view = to
+	return true
+
+
+## Whether view_as would take `v` now.
+func may_view(v: Perspective) -> bool:
+	if v.is_player() and not _s.players().has(v.player):
+		return false
+	return v.equals(view) or _s.may_reveal() and v.kind != Perspective.Kind.NOBODY
 
 
 # --- the clock and the match ---------------------------------------------------
@@ -85,15 +104,21 @@ func set_keep_playback(on: bool) -> void:
 # --- views ----------------------------------------------------------------------
 
 func observe() -> Dictionary:
-	return _s.observe(player)
+	return _s.observe(view)
+
+
+## The overworld as another perspective sees it ({} unless may_view): a replay
+## keeps the turn's start for every view it offers.
+func observe_as(v: Perspective) -> Dictionary:
+	return _s.observe(v) if may_view(v) else {}
 
 
 func observe_battle(eid: int) -> Dictionary:
-	return _s.observe_battle(player, eid)
+	return _s.observe_battle(view, eid)
 
 
 func inspect_battle(eid: int, squad: int) -> Dictionary:
-	return _s.inspect_battle(player, eid, squad)
+	return _s.inspect_battle(view, eid, squad)
 
 
 ## What opponent `p` is shown of this player's OWN squad `squad` (E2Q12);
@@ -108,11 +133,11 @@ func inspect_own_as(p: int, eid: int, squad: int) -> Dictionary:
 
 
 func inspect_plot(plot: int) -> Dictionary:
-	return _s.inspect_plot(player, plot)
+	return _s.inspect_plot(view, plot)
 
 
 func inspect_feature(fid: int) -> Dictionary:
-	return _s.inspect_feature(player, fid)
+	return _s.inspect_feature(view, fid)
 
 
 func battle_summary(eid: int) -> Dictionary:
@@ -120,15 +145,24 @@ func battle_summary(eid: int) -> Dictionary:
 
 
 func battle_relation(eid: int, a: int, other: int) -> Array:
-	return _s.battle_relation(player, eid, a, other)
+	return _s.battle_relation(view, eid, a, other)
 
 
 func playback() -> Dictionary:
-	return _s.playback(player)
+	return _s.playback(view)
+
+
+## A battle as it stood at playback frame `frame` (observe_battle's form).
+func playback_moment(eid: int, frame: int) -> Dictionary:
+	return _s.playback_moment(view, eid, frame)
+
+
+func playback_inspect(eid: int, frame: int, squad: int) -> Dictionary:
+	return _s.playback_inspect(view, eid, frame, squad)
 
 
 func playback_relation(eid: int, frame: int, a: int, b: int) -> Array:
-	return _s.playback_relation(player, eid, frame, a, b)
+	return _s.playback_relation(view, eid, frame, a, b)
 
 
 func reaction_opportunities() -> Array:
@@ -174,7 +208,7 @@ func forecast_job(eid: int, orders: Array) -> Callable:
 ## The movement cost of each plot as the player knows it (fog: the last
 ## seen terrain).
 func known_costs() -> PackedInt64Array:
-	return OverworldVision.known_costs(_s.state, player)
+	return OverworldVision.known_costs(_s.state, view)
 
 
 ## The cost of entering a plot the player has seen a move into (playback).
@@ -223,13 +257,13 @@ func feature(fid: int) -> Dictionary:
 # --- battles ------------------------------------------------------------------------
 
 ## Whether battle `eid` is running and the player may see it: fights in it,
-## has squads arriving in it (they place before Reveal), or watches
-## all-seeing as player 0.
+## has squads arriving in it (they place before Reveal), or watches as no
+## one player.
 func has_battle(eid: int) -> bool:
 	var b: OverworldBattle = _s.battles.get(eid)
 	if b == null:
 		return false
-	return player <= 0 or b.state.players.has(player) or not _s.arrival(player, eid).is_empty()
+	return not view.is_player() or b.state.players.has(player) or not _s.arrival(player, eid).is_empty()
 
 
 ## The running battles the player may see, in engagement order.

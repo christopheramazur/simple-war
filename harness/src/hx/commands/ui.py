@@ -31,7 +31,7 @@ from hx.output import FAIL, OK, WARN, Check, Result
 HELP = "UI tour (GDD 08 §8.8): run ui_tour.gd per screen size and summarise its layout lint"
 TOUR = "res://src/presentation/capture/ui_tour.gd"
 KINDS = ("outside", "cut_text", "small_text", "small_target")
-SECTIONS = ("menu", "options", "lists", "editor", "arena", "story", "skirmish")
+SECTIONS = ("menu", "options", "lists", "editor", "arena", "story", "skirmish", "replay")
 SIZES = {"720": (1280, 720), "800": (1280, 800), "1080": (1920, 1080), "uw": (2560, 1080)}
 MATRIX = "720,720@1.5,800,1080,1080@2,uw"  # GDD 08 §8.8
 DEFAULT_VARIANTS = "720,720@1.5,800"

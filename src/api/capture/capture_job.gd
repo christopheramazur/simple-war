@@ -26,7 +26,7 @@ extends RefCounted
 ##   {"kind": "match", "path": <match log folder>, "battle": <state id>}
 ##     (default: the battle with the most turns, lowest ID on a tie)
 ##
-## Options: "views" (viewers; 0 = all-seeing), "kinds" (KINDS), "forms"
+## Options: "views" (Perspective keys or player IDs), "kinds" (KINDS), "forms"
 ## ("still", "strip"), "stages" (a subset of CaptureStages.ORDER),
 ## "strip_frames", "strip_stride", "size" ([w, h] of a still).
 ##
@@ -61,7 +61,7 @@ const ZOOM_MIN: float = 1.0
 const ZOOM_MAX: float = 12.0
 const PAD: float = 16.0
 const DEFAULTS: Dictionary = {
-	"views": [0], "kinds": ["game", "control"], "forms": ["still", "strip"], "stages": [],
+	"views": ["omniscient"], "kinds": ["game", "control"], "forms": ["still", "strip"], "stages": [],
 	"strip_frames": 5, "strip_stride": 2, "size": [960, 640],
 }
 
@@ -79,7 +79,7 @@ var turns: Array = []
 var truth: Dictionary = {}
 var stages: Dictionary = {}
 var missing: Dictionary = {}
-## Views asked for but skipped (a viewer not in the battle): viewer -> why.
+## Views asked for but skipped (a player not in the battle): view key -> why.
 var skipped: Dictionary = {}
 var shots: Array[Dictionary] = []
 
@@ -110,7 +110,7 @@ static func prepare(src: Dictionary, opts: Dictionary = {}) -> CaptureJob:
 	job._plan()
 	var second := CaptureSim.new()
 	second.want = {job.battle: job._wanted()}
-	second.viewers = PackedInt64Array(job.options["views"])
+	second.views = job.views()
 	second.debug = (job.options["kinds"] as Array).has("control")
 	var two := job._play(src, second)
 	if not job.errors.is_empty():
@@ -148,11 +148,22 @@ func _check_options() -> bool:
 			errors.append("stages: unknown stage '%s' (%s)" % [s, ", ".join(CaptureStages.ORDER)])
 	if int(options["strip_frames"]) < 2 or int(options["strip_stride"]) < 1:
 		errors.append("strip_frames must be at least 2 and strip_stride at least 1")
-	var views := PackedInt64Array()
+	var keys := []
 	for v: Variant in options["views"]:
-		views.append(int(v))
-	options["views"] = Array(views)
+		var view := Perspective.parse(str(v))
+		if view.kind == Perspective.Kind.NOBODY:
+			errors.append("views: unknown view '%s' (a player ID, all_players or omniscient)" % v)
+		keys.append(view.key())
+	options["views"] = keys
 	return errors.is_empty()
+
+
+## The perspectives asked for (options "views").
+func views() -> Array[Perspective]:
+	var out: Array[Perspective] = []
+	for k: String in options["views"]:
+		out.append(Perspective.parse(k))
+	return out
 
 
 # --- sources ---------------------------------------------------------------
@@ -284,10 +295,6 @@ func _pick_battle(sim: CaptureSim) -> int:
 
 # --- the plan --------------------------------------------------------------
 
-static func view_name(viewer: int) -> String:
-	return "all" if viewer <= 0 else "p%d" % viewer
-
-
 ## The frames a strip around `frame` shows: strip_frames frames strip_stride
 ## apart, centred on it and shifted to stay inside the turn's 0..last.
 static func strip_frames(frame: int, last: int, n: int, stride: int) -> PackedInt64Array:
@@ -316,9 +323,9 @@ func _plan() -> void:
 	shots = []
 	var wanted_stages: Array = options["stages"]
 	var size := Vector2i(int(options["size"][0]), int(options["size"][1]))
-	for v: int in options["views"]:
-		if v > 0 and not _battle_players().has(v):
-			skipped[view_name(v)] = "player %d does not fight in battle %d" % [v, battle]
+	for v in views():
+		if v.is_player() and not _battle_players().has(v.player):
+			skipped[v.key()] = "player %d does not fight in battle %d" % [v.player, battle]
 	for stage in CaptureStages.ORDER:
 		if not stages.has(stage) or (not wanted_stages.is_empty() and not wanted_stages.has(stage)):
 			continue
@@ -326,8 +333,8 @@ func _plan() -> void:
 		var ti := int(at["turn"]) - 1
 		var last := (turns[ti]["frames"] as Array).size() - 1
 		var first := int(turns[ti]["first_tick"])
-		for v: int in options["views"]:
-			if skipped.has(view_name(v)):
+		for v: String in options["views"]:
+			if skipped.has(v):
 				continue
 			for form: String in options["forms"]:
 				var frames := PackedInt64Array([at["frame"]]) if form == "still" else \
@@ -335,7 +342,7 @@ func _plan() -> void:
 				var ticks := []
 				for f in frames:
 					ticks.append(first + f)
-				var id := "%s_%s_%s" % [stage, view_name(v), form]
+				var id := "%s_%s_%s" % [stage, v, form]
 				var images := {}
 				var layout := {}
 				for kind: String in options["kinds"]:
@@ -343,24 +350,24 @@ func _plan() -> void:
 					if RENDERED.has(kind):
 						layout[kind] = "layout/%s_%s.json" % [id, kind]
 				var cell := size if form == "still" else strip_cell(size, frames.size())
-				shots.append({"id": id, "stage": stage, "view": view_name(v), "viewer": v, "form": form,
+				shots.append({"id": id, "stage": stage, "view": v, "form": form,
 					"turn": at["turn"], "frames": Array(frames), "ticks": ticks, "truth": "truth/%s.json" % id,
 					"cell": [cell.x, cell.y], "image_size": [cell.x * frames.size(), cell.y],
 					"images": images, "layout": layout})
 
 
-## Each shot's camera (shot["camera"]): framed on the squads its viewer
+## Each shot's camera (shot["camera"]): framed on the squads its view
 ## sees in its truth probes, over every frame of the shot, so a strip holds
-## still. Fog-safe: a viewer's camera comes from its own probe only.
+## still. Fog-safe: a view's camera comes from its own probe only.
 func _frame_cameras() -> void:
 	for s: Dictionary in shots:
-		var viewer := int(s["viewer"])
+		var view := String(s["view"])
 		var turn := int(s["turn"])
 		var rules: BattleRules = turns[turn - 1]["rules"]
 		var field := Vector2(rules.width, rules.height)
 		var pts: Array = []
 		for f: int in s["frames"]:
-			var probe: Dictionary = (truth_at(turn, f).get("probe", {}) as Dictionary).get(viewer, {})
+			var probe: Dictionary = (truth_at(turn, f).get("probe", {}) as Dictionary).get(view, {})
 			for d: Dictionary in probe.get("squads", []):
 				if int(d["alive"]) > 0 and not d["destroyed"] and not d["withdrawn"]:
 					pts.append(Vector2(float(d["x"]), float(d["y"])) / float(Fixed.ONE))
@@ -406,32 +413,34 @@ func _wanted() -> Dictionary:
 	return out
 
 
-## One frame's recorded truth: {"probe": {viewer: snapshot}, "obs": {viewer: ...},
-## "debug": {viewer: WorkshopDebug frame}} (the debug frames per viewer, sw-tho3.20).
+## One frame's recorded truth, per view key: {"probe": {key: snapshot}, "obs":
+## {key: ...}, "debug": {key: WorkshopDebug frame}} (sw-tho3.20).
 func truth_at(turn: int, frame: int) -> Dictionary:
 	return truth.get(Vector2i(turn - 1, frame), {})
 
 
-## The playback record of a turn (1-based) as `viewer` saw it
-## (OverworldSession.playback_entry); {} when the viewer did not fight in it.
-func playback(turn: int, viewer: int) -> Dictionary:
+## The playback record of a turn (1-based) as `view` (a Perspective or a
+## player's ID) saw it (BattleProjection.entry); {} when that player did not
+## fight in it.
+func playback(turn: int, of_view: Variant) -> Dictionary:
 	var rec: Dictionary = turns[turn - 1]
-	if viewer > 0 and not (rec["players"] as PackedInt64Array).has(viewer):
+	var view := Perspective.of(of_view)
+	if view.is_player() and not (rec["players"] as PackedInt64Array).has(view.player):
 		return {}
-	return OverworldSession.playback_entry(rec, viewer)
+	return BattleProjection.entry(rec, view)
 
 
 ## truth/<shot>.json: the shot and a BattleProbe snapshot per frame, with
-## the viewer's fog.
+## the view's fog.
 func shot_truth(shot: Dictionary) -> Dictionary:
 	var frames := []
 	for i in (shot["frames"] as Array).size():
 		var f: int = shot["frames"][i]
 		var t := truth_at(int(shot["turn"]), f)
 		frames.append({"frame": f, "tick": shot["ticks"][i],
-			"probe": (t.get("probe", {}) as Dictionary).get(int(shot["viewer"]), {})})
+			"probe": (t.get("probe", {}) as Dictionary).get(shot["view"], {})})
 	return {"version": VERSION, "shot": shot["id"], "stage": shot["stage"], "view": shot["view"],
-		"viewer": shot["viewer"], "battle": battle, "turn": shot["turn"], "frames": frames}
+		"battle": battle, "turn": shot["turn"], "frames": frames}
 
 
 func manifest() -> Dictionary:

@@ -80,7 +80,7 @@ func test_holding_keeps_the_card_when_the_cursor_moves_away() -> void:
 ## stay open while a turn plays out).
 func test_overworld_playback_keeps_the_card() -> void:
 	var w := _hovering()
-	w._start_play(w.driver.session.observe(1), 1)
+	w._start_play(w._turn_starts(), 1)
 	w._hex_card.tick(0.1, _on_hex(w))
 	assert_true(w._hex_card.is_shown(), "the card stays during overworld playback")
 	w.skip_playback()

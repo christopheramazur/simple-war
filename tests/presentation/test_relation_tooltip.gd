@@ -67,6 +67,7 @@ func test_the_tip_is_kept_on_screen() -> void:
 
 func test_planning_and_playback_read_the_session() -> void:
 	var s := _session()
+	s.open_view = true  # the test lists every squad a frame holds
 	var fighter := ZoneController.new(1)
 	var planned := 0
 	var played := 0
@@ -81,8 +82,8 @@ func test_planning_and_playback_read_the_session() -> void:
 						assert_eq(tip, RelationTip.from_facts(s.battle_relation(1, eid, a, b), null), "planning reads the live relation")
 						planned += int(not tip.is_empty())
 		for eid: int in s._playback:
-			var frames: Array = s.playback(0)[eid]["frames"]
-			var f := RelationTip.frame_at(s.playback(0)[eid], 0.5)
+			var frames: Array = s.playback(Perspective.omniscient())[eid]["frames"]
+			var f := RelationTip.frame_at(s.playback(Perspective.omniscient())[eid], 0.5)
 			var ids := _squad_ids_at(frames[f])
 			for a: int in ids:
 				for b: int in ids:

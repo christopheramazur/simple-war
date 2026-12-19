@@ -100,14 +100,14 @@ static func sample_arriving(st: BattleState) -> PackedInt64Array:
 	return out
 
 
-## `sample` (sample_arriving) cut to `player`'s own switch-ins: where an
-## opponent's lands is not known before it enters.
-static func own_arriving(sample: PackedInt64Array, player: int) -> PackedInt64Array:
+## `sample` (sample_arriving) cut to the switch-ins `view` shows in full:
+## where an opponent's lands is not known before it enters.
+static func filter_arriving(sample: PackedInt64Array, view: Perspective) -> PackedInt64Array:
 	if sample.is_empty():
 		return sample
 	var out := PackedInt64Array([sample[0]])
 	for o in range(1, sample.size(), ARRIVE_STRIDE):
-		if int(sample[o + 1]) == player:
+		if view.full(sample[o + 1]):
 			out.append_array(sample.slice(o, o + ARRIVE_STRIDE))
 	return out
 

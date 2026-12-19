@@ -50,11 +50,7 @@ func play_next(list: Array) -> bool:
 	_turn = t
 	_k = 0
 	_seen = 0
-	_start = BattleCursor.capture(state) if debug else {}
 	play_out(session)
-	if debug:
-		BattleCursor.seal(_start, state)
-		cursor_records[t] = _start
 	turns_run = t
 	turn_hashes.append(state.state_hash_hex())
 	final_hash = state.state_hash_hex()

@@ -25,8 +25,8 @@ const RULE_REACTION := "02 §2.2 Reaction window"
 ## when none). `opportunities`: the player's reaction opportunities in this
 ## battle ([{"squad", "trigger", "reactions", ...}]). Both are only read in
 ## their own phase.
-static func facts(state: BattleState, player: int, a: int, b: int, phase: int, contacts: Array, opportunities: Array) -> Array:
-	var out := SquadRelation.facts(state, player, a, b)
+static func facts(state: BattleState, view: Perspective, a: int, b: int, phase: int, contacts: Array, opportunities: Array) -> Array:
+	var out := SquadRelation.facts(state, view, a, b)
 	if out.is_empty():
 		return []
 	if phase == PulseClock.Phase.PLANNING:
@@ -36,7 +36,7 @@ static func facts(state: BattleState, player: int, a: int, b: int, phase: int, c
 				break
 	elif phase == PulseClock.Phase.REACTION:
 		for pair: Array in [[a, b], [b, a]]:
-			var f := _reaction(state, player, pair[0], pair[1], opportunities)
+			var f := _reaction(state, view, pair[0], pair[1], opportunities)
 			if not f.is_empty():
 				out.append(f)
 	return out
@@ -52,10 +52,10 @@ static func _contact(ct: Dictionary) -> Dictionary:
 ## `x`'s reaction against `y`: "queued" when that reaction is set on the
 ## squad, else "available" when the window offers it. Only own squads: the
 ## queue of an enemy is hidden.
-static func _reaction(state: BattleState, player: int, x: int, y: int, opportunities: Array) -> Dictionary:
+static func _reaction(state: BattleState, view: Perspective, x: int, y: int, opportunities: Array) -> Dictionary:
 	var sq := state.squads
 	var row := sq.row_of(x)
-	if row < 0 or sq.player[row] != player:
+	if row < 0 or not view.full(sq.player[row]):
 		return {}
 	var names: Array = []
 	for o: Dictionary in opportunities:

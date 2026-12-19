@@ -42,7 +42,7 @@ static func build() -> Control:
 		root.add_child(err)
 		return root
 	var last := run.frame_turn.size() - 1
-	var obs := BattleSession.observe_state(run.state, 0)
+	var obs := BattleSession.observe_state(run.state, Perspective.omniscient())
 	var layouts: Array = [
 		{"title": "default layers, frame %d" % last, "zoom": 1.0, "labels": false},
 		{"title": "zoomed, large labels", "zoom": 2.4, "labels": true},

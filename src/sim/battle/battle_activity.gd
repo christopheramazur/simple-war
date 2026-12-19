@@ -54,17 +54,6 @@ static func squad_seen(state: BattleState, row: int) -> int:
 	return Squad.MOVING if sq.moving[row] == 1 else Squad.IDLE
 
 
-## The same sanitising for playback frames, which carry the raw code and the
-## ACT_MOVING bit but no state: hiding an order must not invent movement.
-static func squad_public(code: int, moving: bool) -> int:
-	match code:
-		Squad.HOLDING, Squad.READY:
-			return Squad.IDLE
-		Squad.CLOSING_IN, Squad.FALLING_BACK, Squad.WITHDRAWING:
-			return Squad.MOVING if moving else Squad.IDLE
-	return code
-
-
 ## The unit's hold-fire reason, in the order the fire pass checks: the
 ## hold-fire orders, the weapon timers, the fire mode, then the target
 ## itself. The hold-position order does not hold fire, so it is no reason.

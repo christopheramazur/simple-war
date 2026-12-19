@@ -42,7 +42,7 @@ func test_a_war_room_turn_records_what_lasts_per_frame() -> void:
 	var rec := OverworldSession.record_turn(BattleSim.new(), f.state)
 	assert_eq((rec["ongoing"] as Array).size(), (rec["frames"] as Array).size(), "one sample a frame")
 	assert_eq((rec["ground"] as Array).size(), (rec["frames"] as Array).size())
-	var entry := OverworldSession.playback_entry(rec, ArenaMatch.HUMAN)
+	var entry := BattleProjection.entry(rec, ArenaMatch.HUMAN)
 	assert_gt(_field_count(f.state.rules, entry["ongoing"][0]), 0, "the field shows in the player's playback")
 
 
@@ -164,7 +164,7 @@ func test_wind_ups_melee_and_switch_ins_are_laid_out() -> void:
 	assert_eq(String(out["readying"][0]["ability"]), String(rules.ab_ids[0]))
 	assert_eq(out["melee"][0]["to"], Vector2(4, 3), "the link reaches the foe it is locked with")
 	assert_eq(out["arriving"][0]["at"], Vector2(20, 8), "where the switch-in will land")
-	assert_eq(BattleOngoing.own_arriving(samples["arriving"], 1).size(), 1, "an opponent's landing point is not shown before it enters")
+	assert_eq(BattleOngoing.filter_arriving(samples["arriving"], Perspective.of_player(1)).size(), 1, "an opponent's landing point is not shown before it enters")
 	var c := m.creature("p1_0")
 	assert_true(c.has("locked") and c.has("contact"), "the API says whether a creature is held in melee")
 

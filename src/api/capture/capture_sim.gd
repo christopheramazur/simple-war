@@ -18,15 +18,15 @@ extends BattleSim
 var turns: Dictionary = {}
 ## Battle -> {Vector2i(turn index, frame): true}: where to take truth.
 var want: Dictionary = {}
-## Viewers to take truth for (0 = all-seeing; a player not in the battle is
+## The perspectives to take truth for (a player not in the battle is
 ## skipped).
-var viewers: PackedInt64Array = PackedInt64Array([0])
+var views: Array[Perspective] = [Perspective.omniscient()]
 ## Also take WorkshopDebug frames (the control render's overlay), one per
-## viewer: a player's overlay shows only what that player sees (sw-tho3.20).
+## view: a player's overlay shows only what that player sees (sw-tho3.20).
 var debug: bool = false
-## Battle -> {Vector2i(turn index, frame): {"probe": {viewer: BattleProbe
-## snapshot}, "obs": {viewer: BattleSession.observe_state}, "debug":
-## {viewer: WorkshopDebug frame as that viewer sees it} (when debug)}}.
+## Battle -> {Vector2i(turn index, frame): {"probe": {view key: BattleProbe
+## snapshot}, "obs": {view key: BattleProjection.observe}, "debug":
+## {view key: WorkshopDebug frame as that view sees it} (when debug)}}.
 var truth: Dictionary = {}
 
 var _inside: bool = false
@@ -69,18 +69,20 @@ func _take(st: BattleState, frame: int) -> void:
 		return
 	var probes := {}
 	var obs := {}
-	for v in viewers:
-		if v > 0 and not st.players.has(v):
+	var shown: Array[Perspective] = []
+	for v in views:
+		if v.is_player() and not st.players.has(v.player):
 			continue
-		probes[v] = BattleProbe.snapshot(st, v)
-		obs[v] = BattleSession.observe_state(st, v)
+		shown.append(v)
+		probes[v.key()] = BattleProbe.snapshot(st, v)
+		obs[v.key()] = BattleProjection.observe(st, v)
 	var entry := {"probe": probes, "obs": obs}
 	if debug:
 		if _routes == null:
 			_routes = BattleRoute.new()
 		var dbg := {}
-		for v: int in probes:
-			dbg[v] = WorkshopDebug.capture(st, _routes, v)
+		for v in shown:
+			dbg[v.key()] = WorkshopDebug.capture(st, _routes, v)
 		entry["debug"] = dbg
 	var per: Dictionary = truth.get(_bid, {})
 	per[key] = entry
