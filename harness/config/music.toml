@@ -46,6 +46,13 @@ temperature = 0.3
 max_tokens = 8192
 timeout_s = 900
 
+[score]
+# hx music create --score (music_score.py): the form first, then one call per section.
+temperature = 0.7
+max_tokens = 32768               # the form stage can spend 10k+ tokens reasoning before its JSON
+attempts = 3                     # per stage; a rejected reply goes back with the reason
+think = ["form"]                 # stages where the model reasons first (slower, better planning)
+
 [muscriptor]
 # MuScriptor multi-instrument transcription (default mimic engine when present).
 # Weights: accept the CC BY-NC license on huggingface.co/MuScriptor/muscriptor-large, then

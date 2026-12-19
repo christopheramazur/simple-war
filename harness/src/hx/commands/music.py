@@ -3,6 +3,10 @@
   hx music create "<prompt>" [--name N] [--llm TARGET] [--set k=v ...] [--dry-run]
       e.g. hx music create "violin scale with emphasis on every other note and consistent vibrato"
       writes D:/ai-music/<name>/ (<name>.mid, plan.json, settings.json, prompt.txt)
+  hx music create "<prompt>" --score [--reference FILE]
+      long pieces: plans the form, then writes it section by section (music_score.py). Also writes
+      sections/*.mid, <name>-loop.mid when the prompt wants a background loop, NOTES.md and stages/.
+      --reference takes a Nota project or .mid as source material (tune, riff, rhythm)
   hx music edit <name> "<prompt>" [--track T] [--range A:B] [--llm TARGET] [--set k=v ...] [--dry-run]
       e.g. hx music edit violin-scale "slow this piece down a bit in the middle"
       (a snapshot of the previous version lands in <name>/history/ first)
@@ -50,6 +54,9 @@ def add_args(p) -> None:
         if name == "create":
             sp.add_argument("prompt", help="what to compose, in words")
             sp.add_argument("--name", help="piece folder name (default: from the piece title)")
+            sp.add_argument("--score", action="store_true",
+                            help="long multi-section piece: form plan, one MIDI per section, optional loop, notes")
+            sp.add_argument("--reference", metavar="FILE", help="with --score: a .nota project or .mid to build on")
         if name == "edit":
             sp.add_argument("name", help="piece name under piece_root")
             sp.add_argument("prompt", help="the edit to make, in words")
@@ -143,6 +150,22 @@ def run(args) -> Result:
 
 def _create(args, config, r: Result) -> Result:
     overrides = _overrides(args.set)
+    if args.reference and not args.score:
+        raise music.MusicError("--reference needs --score")
+    if args.score:
+        if args.dry_run:
+            raise music.MusicError("--score has no --dry-run (pick a scratch --out instead)")
+        import sys
+
+        from hx import music_score
+        piece, directory = music_score.create_score(
+            args.prompt, args.name, config, target=_llm_target(args, config), overrides=overrides,
+            out_root=getattr(args, "out", None), reference=args.reference,
+            log=lambda m: print(m, file=sys.stderr, flush=True))
+        r.data["piece"], r.data["directory"] = directory.name, str(directory)
+        r.tables["summary"] = _summary_rows(piece)
+        r.checks.append(Check("create", OK, f"wrote {directory / (directory.name + '.mid')}, sections/ and NOTES.md"))
+        return r
     # Explicit flags are folded into settings by the prompt-derived layer: --set already covers
     # tempo/key/etc.; --llm selects the model.
     piece, directory = music.create_piece(args.prompt, name=args.name, config=config,

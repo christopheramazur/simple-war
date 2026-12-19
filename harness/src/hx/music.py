@@ -343,10 +343,14 @@ def write_midi(piece: dict) -> bytes:
     for p in tempo_map:
         mpq = int(round(60_000_000 / float(p["bpm"])))
         conductor.append((int(round(p["beat"] * PPQ)), 3, _meta(0x51, mpq.to_bytes(3, "big"))))
+    for m in piece.get("markers", []):
+        conductor.append((int(round(m["beat"] * PPQ)), 2, _meta(0x06, str(m["text"]).encode()[:64])))
     tracks = [conductor]
     for t in piece["tracks"]:
         ch = int(t["channel"]) % 16
         events: list[tuple[int, int, bytes]] = [(0, 0, _meta(0x03, t["name"].encode()[:64]))]
+        if t.get("program") is not None:
+            events.append((0, 0, bytes([0xC0 | ch, int(t["program"]) & 0x7F])))
         for lane in t["cc_lanes"]:
             for p in lane["points"]:
                 events.append((int(round(p["beat"] * PPQ)), 1, bytes([0xB0 | ch, int(lane["controller"]) & 0x7F, int(p["value"]) & 0x7F])))
@@ -393,7 +397,7 @@ def read_midi(data: bytes) -> dict:
         open_notes: dict[tuple[int, int], tuple[int, int]] = {}
         notes: list[dict] = []
         lanes: dict[tuple[int, int], list[dict]] = {}
-        name = ""
+        name, program, used = "", None, []
         while j < end:
             delta, j = _read_vlq(data, j)
             tick += delta
@@ -419,12 +423,15 @@ def read_midi(data: bytes) -> dict:
             st = running
             hi, lo = st & 0xF0, st & 0x0F
             if hi in (0xC0, 0xD0):
+                if hi == 0xC0 and program is None:
+                    program = data[j]
                 j += 1
                 continue
             d1, d2 = data[j], data[j + 1]
             j += 2
             if hi == 0x90 and d2 > 0:
                 open_notes[(lo, d1)] = (tick, d2)
+                used.append(lo)
             elif hi in (0x80, 0x90):
                 if (lo, d1) in open_notes:
                     on_tick, vel = open_notes.pop((lo, d1))
@@ -435,10 +442,10 @@ def read_midi(data: bytes) -> dict:
         for (ch, pitch), (on_tick, vel) in open_notes.items():
             notes.append({"pitch": pitch, "start": on_tick / PPQ, "length": 1.0, "velocity": vel / 127})
         if notes or lanes:
-            chs = sorted({c for c, _ in lanes} | {int(n["pitch"]) * 0 for n in notes})
-            channel = chs[0] if chs else len(tracks)
+            channel = used[0] if used else min(c for c, _ in lanes)
             tracks.append({"name": name or f"Track {len(tracks) + 1}", "instrument_hint": "",
-                           "channel": channel, "notes": sorted(notes, key=lambda n: n["start"]),
+                           "channel": channel, **({} if program is None else {"program": program}),
+                           "notes": sorted(notes, key=lambda n: n["start"]),
                            "cc_lanes": [{"controller": ctl, "points": sorted(pts, key=lambda p: p["beat"])}
                                         for (_c, ctl), pts in sorted(lanes.items())]})
         i = end
