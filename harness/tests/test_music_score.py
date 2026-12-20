@@ -88,3 +88,53 @@ def test_reference_from_nota_project(tmp_path):
             {"startBeat": 4, "notes": [{"pitch": 60, "start": 0, "length": 1, "velocity": 1}]}]}]}))
     text = ms.describe_reference(ms.load_reference(p))
     assert "90 BPM" in text and 'Track "Pad"' in text and "bar 2: 0=C4:1" in text
+
+
+def test_revision_keeps_borrows_and_writes(tmp_path):
+    good = {"parts": [{"track": "Piano", "bars": ["C4:1 E4:1 G4:2"]}, {"track": "Kit", "hits": {"kick": [0, 2]}}]}
+    config = {**music.load_config(), "piece_root": str(tmp_path)}
+    replies = [_form(), good, good, good]
+    ms.create_score("a tune", "one", config, call=lambda m, label, think: json.loads(json.dumps(replies.pop(0))))
+    other = tmp_path / "theirs" / "sections"
+    other.mkdir(parents=True)
+    note = {"pitch": 60, "start": 0.0, "length": 4.0, "velocity": 0.5}
+    (other / "01-big-tune.mid").write_bytes(music.write_midi({"title": "x", "settings": music.Settings().to_dict(), "tracks": [
+        {"name": "Violins", "channel": 2, "program": 48, "notes": [note], "cc_lanes": []},
+        {"name": "Their Drums", "channel": 9, "notes": [{**note, "pitch": 36}], "cc_lanes": []}]}))
+    plan = {"title": "Two", "concept": "c", "new_tracks": [{"name": "Lead", "gm": 81, "role": "lead"}], "sections": [
+        {"use": "other", "section": "1", "transpose": 2}, {"use": "current", "section": "02"},
+        {"use": "new", "based_on": "02", "name": "Turn", "bars": 2, "bpm": 120, "bpm_end": 60, "chords": ["Cm"],
+         "parts": {"Lead": "line"}}]}
+    seen = []
+    script = [{**plan, "sections": [{"use": "other", "section": "9"}]}, plan,
+              {"parts": [{"track": "Lead", "bars": ["Eb5:4"]}]}]
+
+    def call(messages, label, think):
+        seen.append((label, messages[-1]["content"]))
+        return json.loads(json.dumps(script.pop(0)))
+    piece, d = ms.revise_score("one", "borrow the big tune", "two", config, other=str(tmp_path / "theirs"), call=call)
+    assert [s for s, _ in seen] == ["form", "form", "section-03"] and "rejected" in seen[1][1]
+    by = {t["name"]: t for t in piece["tracks"]}
+    assert by["Violins"]["notes"][0]["pitch"] == 62 and by["Lead"]["notes"][0]["start"] == 20
+    assert 36 in {n["pitch"] for n in by["Kit"]["notes"]} and "Their Drums" not in by
+    assert len({t["channel"] for t in piece["tracks"]}) == len(piece["tracks"])
+    assert len(list((d / "sections").glob("*.mid"))) == 3 and (d / "two-loop.mid").is_file()
+    assert ms.load_score(d)[0]["sections"][2]["name"] == "Turn"
+    assert ms.load_score(tmp_path / "one")[1]["01"] == good
+
+
+def test_channels_are_shared_only_between_tracks_never_heard_together():
+    form = {"tracks": [{"name": f"T{i}", "gm": i} for i in range(18)]}
+    tracks = {t["name"]: {} for t in form["tracks"]}
+    active = [{f"T{i}" for i in range(10)}, {f"T{i}" for i in range(8, 18)}]
+    ms.share_channels(form, active, tracks)
+    for a in active:
+        chans = [tracks[n]["channel"] for n in a]
+        assert len(set(chans)) == len(chans) and 9 not in chans and max(chans) <= 15
+
+
+def test_drive_preset_comes_from_the_midi_program():
+    from hx import nota_mcp
+    presets = [{"id": "twin/Soft Horns", "isInstrument": True, "builtinKind": 18, "displayName": "Soft Horns"}]
+    assert nota_mcp.preset_for_program(presets, 60)[::2] == ("twin/Soft Horns", 18)
+    assert nota_mcp.preset_for_program(presets, 0)[0] is None and ms.gm_name(60) == "french horn"

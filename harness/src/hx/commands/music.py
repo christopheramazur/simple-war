@@ -10,6 +10,9 @@
   hx music edit <name> "<prompt>" [--track T] [--range A:B] [--llm TARGET] [--set k=v ...] [--dry-run]
       e.g. hx music edit violin-scale "slow this piece down a bit in the middle"
       (a snapshot of the previous version lands in <name>/history/ first)
+  hx music revise <name> "<feedback>" --as NEW [--other DIR]
+      a feedback round on a --score piece: the model keeps, borrows (from DIR/sections/*.mid) or
+      rewrites sections, and the result is a new piece; the old one is not touched
   hx music show <name>                summary of a stored piece
   hx music list                       every piece under piece_root
   hx music promote <name> [--force]   explicit opt-in copy into data/music/<name>/ (off by default)
@@ -42,7 +45,7 @@ from hx import music
 from hx.output import FAIL, OK, WARN, Check, Result
 
 HELP = "Compose/edit MIDI pieces with the local LLM (Nota workflow): create | edit | show | list | promote | drive"
-ACTIONS = ("create", "edit", "show", "list", "promote", "drive", "status", "mimic")
+ACTIONS = ("create", "edit", "revise", "show", "list", "promote", "drive", "status", "mimic")
 
 
 def add_args(p) -> None:
@@ -62,6 +65,13 @@ def add_args(p) -> None:
             sp.add_argument("prompt", help="the edit to make, in words")
             sp.add_argument("--track", help="scope the edit to this track (name or index)")
             sp.add_argument("--range", metavar="A:B", help="scope the edit to beats A..B, e.g. 8:16")
+        if name == "revise":
+            sp.add_argument("name", help="a --score piece under piece_root")
+            sp.add_argument("prompt", help="the listener's feedback, in words (@FILE reads a file)")
+            sp.add_argument("--as", dest="new_name", required=True, metavar="NEW", help="name of the new version")
+            sp.add_argument("--other", metavar="DIR", help="another version to borrow from (a folder with sections/*.mid)")
+            sp.add_argument("--llm", metavar="TARGET", help="LLM profile or gateway route provider/alias")
+            sp.add_argument("--out", metavar="DIR", help="piece root override (default: music.toml piece_root)")
         if name in ("show", "promote", "drive"):
             sp.add_argument("name", help="piece name under piece_root")
             sp.add_argument("--out", metavar="DIR", help="piece root override (default: music.toml piece_root)")
@@ -176,6 +186,21 @@ def _create(args, config, r: Result) -> Result:
     r.tables["summary"] = _summary_rows(piece)
     r.checks.append(Check("create", OK, "dry run: nothing written" if args.dry_run
                           else f"wrote {directory / (directory.name + '.mid')}"))
+    return r
+
+
+def _revise(args, config, r: Result) -> Result:
+    import sys
+    from pathlib import Path
+
+    from hx import music_score
+    text = Path(args.prompt[1:]).read_text(encoding="utf-8").strip() if args.prompt.startswith("@") else args.prompt
+    piece, directory = music_score.revise_score(
+        args.name, text, args.new_name, config, target=_llm_target(args, config), other=args.other,
+        out_root=getattr(args, "out", None), log=lambda m: print(m, file=sys.stderr, flush=True))
+    r.data["piece"], r.data["directory"] = directory.name, str(directory)
+    r.tables["summary"] = _summary_rows(piece)
+    r.checks.append(Check("revise", OK, f"wrote {directory / (directory.name + '.mid')}; {args.name} is unchanged"))
     return r
 
 
@@ -577,5 +602,5 @@ def _mimic_muscriptor(args, config, r: Result, src, sent, detection, overrides) 
     return r
 
 
-ACTION = {"create": _create, "edit": _edit, "show": _show, "list": _list, "promote": _promote, "drive": _drive,
+ACTION = {"create": _create, "edit": _edit, "revise": _revise, "show": _show, "list": _list, "promote": _promote, "drive": _drive,
           "status": _status, "mimic": _mimic}

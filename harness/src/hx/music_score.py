@@ -280,7 +280,7 @@ def section_seconds(sec: dict, bpb: int) -> float:
     return beats * 60 / a if abs(a - b) < 0.01 else beats * 60 * math.log(b / a) / (b - a)
 
 
-def check_form(raw: dict) -> dict:
+def check_form(raw: dict, channels: bool = True) -> dict:
     if not isinstance(raw, dict) or not raw.get("sections") or not raw.get("tracks"):
         raise MusicError("the form needs tracks and sections")
     form = dict(raw)
@@ -293,7 +293,7 @@ def check_form(raw: dict) -> dict:
             raise MusicError("only one track may have gm = \"drums\"")
         if not drums:
             pitched += 1
-        if pitched > 15:
+        if channels and pitched > 15:
             raise MusicError("at most 15 pitched tracks")
         channel = 9 if drums else (pitched - 1 if pitched <= 9 else pitched)
         tracks.append({"name": str(t["name"]), "gm": "drums" if drums else int(_num(t.get("gm"), 0, 0, 127)),
@@ -350,21 +350,44 @@ def build_section(raw: dict, sec: dict, form: dict) -> dict:
     return {"tracks": tracks, "warnings": warnings}
 
 
+def share_channels(form: dict, active: list[set], tracks: dict) -> None:
+    """MIDI has 15 pitched channels. Keep one per track while they last, else share between tracks never heard together."""
+    pitched = [t["name"] for t in form["tracks"] if t["gm"] != "drums" and any(t["name"] in a for a in active)]
+    if len(pitched) <= 15:
+        for i, name in enumerate(pitched):
+            tracks[name]["channel"] = i if i < 9 else i + 1
+        return
+    groups: list[set] = []
+    for name in pitched:
+        where = {i for i, a in enumerate(active) if name in a}
+        slot = None if len(groups) < 9 else next((i for i, g in enumerate(groups) if not g & where), None)
+        if slot is None:
+            slot = len(groups)
+            groups.append(set())
+        groups[slot] |= where
+        if slot > 14:
+            raise MusicError("more than 15 instruments play in the same section")
+        tracks[name]["channel"] = slot if slot < 9 else slot + 1
+
+
 def assemble(title: str, form: dict, sections: list[tuple[dict, dict]], settings: dict) -> dict:
     """Consecutive (plan, built) sections -> one hx music piece."""
     bpb, at = form["beats_per_bar"], 0.0
-    tracks = {t["name"]: {"name": t["name"], "instrument_hint": t["role"][:60] or t["name"], "channel": t["channel"],
+    tracks = {t["name"]: {"name": t["name"], "instrument_hint": "drums" if t["gm"] == "drums" else gm_name(t["gm"]), "channel": t["channel"],
                           **({} if t["gm"] == "drums" else {"program": t["gm"]}), "notes": [], "cc_lanes": []}
               for t in form["tracks"]}
+    share_channels(form, [set(built["tracks"]) for _, built in sections], tracks)
     lanes: dict[tuple[str, int], list[dict]] = {}
     tempo, markers = [], []
     for sec, built in sections:
         beats = sec["bars"] * bpb
         markers.append({"beat": at, "text": sec["name"]})
         steps = sec["bars"] if sec["bpm"] != sec["bpm_end"] else 1
-        tempo += [{"beat": at + beats * i / steps,
+        tempo += [{"beat": at + p["beat"], "bpm": p["bpm"]} for p in sec["tempo_points"]] if sec.get("tempo_points") else [{"beat": at + beats * i / steps,
                    "bpm": round(sec["bpm"] + (sec["bpm_end"] - sec["bpm"]) * i / steps, 2)} for i in range(steps)]
         for name, got in built["tracks"].items():
+            if "program" in tracks[name]:
+                tracks[name].setdefault("program_beats", []).append(at)
             tracks[name]["notes"] += [{**n, "start": n["start"] + at} for n in got["notes"]]
             for ctl, pts in got["lanes"].items():
                 lanes.setdefault((name, ctl), []).extend({"beat": p["beat"] + at, "value": p["value"]} for p in pts)
@@ -401,7 +424,13 @@ def load_reference(path: Path) -> dict:
     return {"name": path.parent.name, "bpm": tr.get("bpm", 120), "bpb": tr.get("timeSigNumerator", 4), "tracks": tracks}
 
 
-def describe_reference(ref: dict, max_bars: int = 16) -> str:
+def gm_name(program: int) -> str:
+    """The listed General MIDI name at or below this number ("60" -> "french horn")."""
+    table = {int(x.split(" ", 1)[0]): x.split(" ", 1)[1] for x in GM.split(", ")}
+    return table[max(k for k in table if k <= int(program))]
+
+
+def describe_reference(ref: dict, max_bars: int = 16, last: bool = False) -> str:
     """The first bars where each track plays, as onset lists; the model reads these far better than raw JSON."""
     names = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
     out = [f"Reference \"{ref['name']}\": {ref['bpm']:g} BPM, {ref['bpb']} beats per bar. Each bar lists beat=pitch:length."]
@@ -412,7 +441,7 @@ def describe_reference(ref: dict, max_bars: int = 16) -> str:
             bars.setdefault(int(n["start"] // ref["bpb"]), []).append(
                 f"{n['start'] % ref['bpb']:g}={names[p % 12]}{p // 12 - 1}:{n['length']:g}")
         rows, prev = [], None
-        for b in sorted(bars)[:max_bars]:
+        for b in (sorted(bars)[-max_bars:] if last else sorted(bars)[:max_bars]):
             text = " ".join(bars[b][:24])
             rows.append(f"  bar {b + 1}: " + ("same" if text == prev else text))
             prev = text
@@ -421,6 +450,24 @@ def describe_reference(ref: dict, max_bars: int = 16) -> str:
 
 
 # ---------------------------------------------------------------- the run
+
+def write_files(directory: Path, form: dict, order: list, built: dict, settings: dict, prompt: str) -> dict:
+    """The joined piece, one MIDI per section, the loop, form.json and NOTES.md."""
+    title = str(form.get("title") or directory.name)
+    piece = assemble(title, form, [(s, built[k]) for k, s in order if k != "loop"], settings)
+    piece["prompt"] = prompt
+    music.save_piece(piece, directory, prompt)
+    (directory / "sections").mkdir(exist_ok=True)
+    for key, sec in order:
+        one = music.write_midi(assemble(sec["name"], form, [(sec, built[key])], settings))
+        dest = directory / f"{directory.name}-loop.mid" if key == "loop" else \
+            directory / "sections" / f"{key}-{music.slugify(sec['name'])}.mid"
+        dest.write_bytes(one)
+    (directory / "form.json").write_text(json.dumps(form, indent=1), encoding="utf-8")
+    (directory / "NOTES.md").write_text(notes_md(form, {k: b["warnings"] for k, b in built.items()}), encoding="utf-8",
+                                        newline="\n")
+    return piece
+
 
 def _ask(call, messages: list[dict], accept, attempts: int, save, label: str):
     """Call the model until `accept(reply)` passes; each refusal goes back to it as the next message."""
@@ -513,19 +560,7 @@ def create_score(prompt: str, name: str | None, config: dict, target: str | None
             for label, raw in replies:
                 (directory / "stages" / f"{label}.json").write_text(json.dumps(raw, indent=1), encoding="utf-8")
     settings = music.resolved_settings(config, None, overrides).to_dict()
-    title = str(form.get("title") or directory.name)
-    piece = assemble(title, form, [(s, built[k]) for k, s in order if k != "loop"], settings)
-    piece["prompt"] = prompt
-    music.save_piece(piece, directory, prompt)
-    (directory / "sections").mkdir(exist_ok=True)
-    for key, sec in order:
-        one = music.write_midi(assemble(sec["name"], form, [(sec, built[key])], settings))
-        dest = directory / f"{directory.name}-loop.mid" if key == "loop" else \
-            directory / "sections" / f"{key}-{music.slugify(sec['name'])}.mid"
-        dest.write_bytes(one)
-    (directory / "NOTES.md").write_text(notes_md(form, {k: b["warnings"] for k, b in built.items()}), encoding="utf-8",
-                                        newline="\n")
-    return piece, directory
+    return write_files(directory, form, order, built, settings, prompt), directory
 
 
 def notes_md(form: dict, warnings: dict) -> str:
@@ -543,3 +578,200 @@ def notes_md(form: dict, warnings: dict) -> str:
     if fixes:
         out += ["", "## Repairs made to the model's notation", *fixes]
     return "\n".join(out) + "\n"
+
+
+# ---------------------------------------------------------------- feedback rounds
+
+REVISE_SYSTEM = f"""You are the composer revising a piece after the listener's feedback. You decide the new running order.
+You may keep sections of the current piece, borrow sections from the other version, and plan sections to write anew.
+Reply with one JSON object only:
+{{"title": str, "concept": "what changed and why, 3-6 sentences", "target_seconds": [min, max],
+ "new_tracks": [{{"name": str, "gm": int, "role": str}}],
+ "sections": [
+   {{"use": "current", "section": "03"}},
+   {{"use": "other", "section": "02", "transpose": 0}},
+   {{"use": "new", "based_on": "05" or null, "name": str, "bars": int, "bpm": number, "bpm_end": number, "story": str,
+     "inspiration": str, "chords": ["one entry per bar, two chords separated by a space"],
+     "parts": {{"track name": "what it plays: motif, figure, register, loudness, fades, entry bar"}}}}]}}
+{NOTATION}
+General MIDI numbers: {GM}.
+Rules:
+- The listener's words decide. Keep or borrow what they praise, replace what they reject. Times they give are seconds
+  into each version; use the tables to find the section.
+- A "new" section based on an existing one of the current piece develops it: same ideas, with the changes asked for.
+- Sections must connect: matching key (use "transpose" in semitones on borrowed sections), tempo and instruments. Plan
+  the last bars before and the first bars after every join.
+- Only tracks in the lists or in new_tracks exist. At most one drum track, and it exists already.
+- Give every fade and filter sweep in words with start and end levels."""
+
+
+def load_score(directory: Path) -> tuple[dict, dict]:
+    """(form, {key: model-written parts or None}) of a piece made by create_score or revise_score."""
+    stages = directory / "stages"
+
+    def latest(label):
+        found = [p for p in stages.glob(f"{label}-*.json") if re.fullmatch(rf"{label}-\d+", p.stem)]
+        return json.loads(max(found, key=lambda p: int(p.stem.rsplit("-", 1)[1])).read_text(encoding="utf-8")) if found else None
+    saved = directory / "form.json"
+    form = json.loads(saved.read_text(encoding="utf-8")) if saved.is_file() else latest("form")
+    if not form:
+        raise MusicError(f"{directory} is not a --score piece (no form.json or stages/)")
+    form = check_form({k: v for k, v in form.items() if k != "target_seconds"})
+    keys = [f"{i + 1:02}" for i in range(len(form["sections"]))] + (["loop"] if form["loop"] else [])
+    return form, {k: latest(f"section-{k}") for k in keys}
+
+
+def section_from_midi(path: Path, transpose: int = 0) -> tuple[dict, dict, list[dict]]:
+    """A section file -> (section plan, built section, its tracks as form entries)."""
+    piece = music.read_midi(path.read_bytes())
+    bpb = piece["settings"]["beats_per_bar"]
+    tempo = piece["tempo_map"] or [{"beat": 0.0, "bpm": piece["settings"]["tempo_bpm"]}]
+    end = max(n["start"] + n["length"] for t in piece["tracks"] for n in t["notes"])
+    sec = {"name": re.sub(r"^\d+-", "", path.stem).replace("-", " ").title(), "bars": max(1, math.ceil(end / bpb - 0.1)),
+           "bpm": tempo[0]["bpm"], "bpm_end": tempo[-1]["bpm"], "tempo_points": tempo, "chords": ["C"], "parts": {}}
+    tracks, entries = {}, []
+    for t in piece["tracks"]:
+        if not t["notes"]:
+            continue
+        drums = t["channel"] == 9
+        notes = [{**n, "pitch": min(127, max(0, n["pitch"] + (0 if drums else transpose)))} for n in t["notes"]]
+        tracks[t["name"]] = {"notes": notes, "lanes": {l["controller"]: l["points"] for l in t["cc_lanes"]}}
+        entries.append({"name": t["name"], "gm": "drums" if drums else t.get("program") or 0, "role": "", "channel": t["channel"]})
+    return sec, {"tracks": tracks, "warnings": []}, entries
+
+
+def _table(paths: list[tuple[str, Path]]) -> str:
+    rows, at = [], 0.0
+    for key, p in paths:
+        sec, built, _ = section_from_midi(p)
+        bpb = music.read_midi(p.read_bytes())["settings"]["beats_per_bar"]
+        pts = [*sec["tempo_points"], {"beat": sec["bars"] * bpb, "bpm": 0}]
+        s = sum((b["beat"] - a["beat"]) * 60 / a["bpm"] for a, b in zip(pts, pts[1:]))
+        rows.append(f"  {key} \"{sec['name']}\": {at:.0f}-{at + s:.0f} s, {sec['bars']} bars, {sec['bpm']:g} to {sec['bpm_end']:g} "
+                    f"BPM, plays: {', '.join(built['tracks'])}")
+        at += s
+    return "\n".join(rows)
+
+
+def _section_files(directory: Path) -> dict[str, Path]:
+    return {p.stem.split("-", 1)[0]: p for p in sorted((directory / "sections").glob("*.mid"))}
+
+
+def revise_score(name: str, feedback: str, new_name: str, config: dict, target: str | None = None,
+                 other: str | None = None, out_root: str | None = None, call=None, log=lambda m: None) -> tuple[dict, Path]:
+    """A new version of a score from feedback; the old piece is not touched."""
+    call = call or _llm_call(target, config)
+    attempts = int(config.get("score", {}).get("attempts", 3))
+    old_dir, directory = music.piece_dir(name, config, out_root), music.piece_dir(new_name, config, out_root)
+    if directory.exists():
+        raise MusicError(f"{directory} already exists; pick another --as")
+    old, written_old = load_score(old_dir)
+    files = {"current": _section_files(old_dir), "other": _section_files(Path(other)) if other else {}}
+    if other and not files["other"]:
+        raise MusicError(f"no sections/*.mid in {other}")
+    other_key = ""
+    if other:
+        sample = music.read_midi(next(iter(files["other"].values())).read_bytes())
+        hist = music.pitch_class_hist(sample)
+        other_key = f" (most used notes of its first section: {', '.join(_top_notes(hist))})"
+    replies: list[tuple[str, dict]] = []
+    save = lambda label, raw: replies.append((label, raw))          # noqa: E731
+    names = {t["name"].lower() for t in old["tracks"]}
+
+    def accept_plan(raw):
+        if not isinstance(raw, dict) or not isinstance(raw.get("sections"), list) or not raw["sections"]:
+            raise MusicError("the revision needs a list of sections")
+        tracks = [dict(t) for t in old["tracks"]]
+        have = set(names)
+        for t in raw.get("new_tracks") or []:
+            if str(t["name"]).lower() not in have and not str(t.get("gm")).lower().startswith("drum"):
+                tracks.append({"name": str(t["name"]), "gm": int(_num(t.get("gm"), 0, 0, 127)), "role": str(t.get("role", "")), "channel": 0})
+                have.add(str(t["name"]).lower())
+        drum = next((t["name"] for t in tracks if t["gm"] == "drums"), None)
+        secs, ready = [], {}
+        for i, s in enumerate(raw["sections"]):
+            key, use = f"{i + 1:02}", s.get("use")
+            if use in ("current", "other"):
+                ref = str(s.get("section", "")).zfill(2)
+                if ref not in files[use]:
+                    raise MusicError(f"section {i + 1}: no section {ref!r} in the {use} version (it has {', '.join(files[use])})")
+                sec, built, entries = section_from_midi(files[use][ref], int(_num(s.get("transpose"), 0, -11, 11)) if use == "other" else 0)
+                if use == "current":
+                    sec = {**old["sections"][int(ref) - 1], "tempo_points": sec["tempo_points"]}
+                for e in entries:
+                    if e["gm"] == "drums" and drum and e["name"] != drum:
+                        built["tracks"][drum] = built["tracks"].pop(e["name"])
+                    elif e["name"].lower() not in have:
+                        tracks.append({**e, "role": f"from the other version ({gm_name(e['gm']) if e['gm'] != 'drums' else 'drums'})"})
+                        have.add(e["name"].lower())
+                sec["story"] = s.get("story") or sec.get("story") or f"Taken from the {use} version, section {ref}."
+                ready[key] = built
+            elif use == "new":
+                sec = {k: v for k, v in s.items() if k != "use"}
+                if not sec.get("parts"):
+                    raise MusicError(f"section {i + 1} is new and needs parts")
+            else:
+                raise MusicError(f"section {i + 1}: \"use\" must be current, other or new")
+            secs.append(sec)
+        form = {**{k: old.get(k) for k in ("key_root", "key_mode", "beats_per_bar", "motifs")}, "title": raw.get("title") or old.get("title"),
+                "concept": raw.get("concept", ""), "target_seconds": raw.get("target_seconds"), "tracks": tracks, "sections": secs,
+                "loop": old["loop"]}
+        if sum(t["gm"] != "drums" for t in tracks) > 15:
+            used = {n.lower() for b in ready.values() for n in b["tracks"]} | {n.lower() for s in secs for n in s.get("parts") or {}}
+            form["tracks"] = [t for t in tracks if t["name"].lower() in used or t["gm"] == "drums"]
+        return check_form(form, channels=False), ready
+
+    ask = [f"The current piece, \"{old.get('title')}\", in {old.get('key_root')} {old['key_mode']}:\n{_table(list(files['current'].items()))}",
+           "Its plan: " + _brief(old)]
+    if other:
+        ask.append(f"The other version{other_key}:\n{_table(list(files['other'].items()))}")
+    ask.append(f"The listener's feedback:\n{feedback}\n\nPlan the revision.")
+    log("planning the revision")
+    built: dict[str, dict] = {}
+    try:
+        form, ready = _ask(call, [{"role": "system", "content": REVISE_SYSTEM}, {"role": "user", "content": "\n\n".join(ask)}],
+                           accept_plan, attempts, save, "form")
+        log("order: " + ", ".join(f"{s['name']} ({'ready' if f'{i + 1:02}' in ready else 'to write'})" for i, s in enumerate(form["sections"]))
+            + f"; {form['seconds']:.0f} s")
+        built.update(ready)
+        for i, sec in enumerate(form["sections"]):
+            key = f"{i + 1:02}"
+            if key in built:
+                continue
+            context = [f"The whole plan: {_brief(form)}", f"The listener's feedback, for this revision:\n{feedback}"]
+            based = str(sec.get("based_on") or "").zfill(2)
+            if written_old.get(based):
+                context.append(f"The section this one is based on, as it was written: {json.dumps(written_old[based])}")
+            for j, where in ((i - 1, "before"), (i + 1, "after")):
+                near = built.get(f"{j + 1:02}")
+                if near:
+                    ref = {"name": form["sections"][j]["name"], "bpm": form["sections"][j]["bpm"], "bpb": form["beats_per_bar"],
+                           "tracks": [{"name": n, "notes": t["notes"]} for n, t in near["tracks"].items()]}
+                    context.append(f"The section {where} this one, its {'last' if where == 'before' else 'first'} bars as played. Connect to it.\n"
+                                   + describe_reference(ref, 3, last=where == "before"))
+            context.append(f"Write section {i + 1} now. {sec['bars']} bars of {form['beats_per_bar']} beats. Its plan: {json.dumps(sec)}")
+
+            def accept(raw, sec=sec):
+                return build_section(raw, sec, form)
+            built[key] = _ask(call, [{"role": "system", "content": SECTION_SYSTEM}, {"role": "user", "content": "\n\n".join(context)}],
+                              accept, attempts, save, f"section-{key}")
+            log(f"section {i + 1} \"{sec['name']}\": {sum(len(t['notes']) for t in built[key]['tracks'].values())} notes, "
+                f"{len(built[key]['warnings'])} repairs")
+    except RuntimeError as e:
+        raise MusicError(f"LLM call failed: {e}") from e
+    finally:
+        if replies:
+            (directory / "stages").mkdir(parents=True, exist_ok=True)
+            for label, raw in replies:
+                (directory / "stages" / f"{label}.json").write_text(json.dumps(raw, indent=1), encoding="utf-8")
+    order = [(f"{i + 1:02}", s) for i, s in enumerate(form["sections"])]
+    if old["loop"] and written_old.get("loop"):
+        built["loop"] = build_section(written_old["loop"], old["loop"], form)
+        order.append(("loop", old["loop"]))
+    settings = music.resolved_settings(config, None, None).to_dict()
+    return write_files(directory, form, order, built, settings, feedback), directory
+
+
+def _top_notes(hist: list[float]) -> list[str]:
+    names = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+    return [names[i] for i in sorted(range(12), key=lambda i: -hist[i])[:5]]

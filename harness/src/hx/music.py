@@ -350,7 +350,8 @@ def write_midi(piece: dict) -> bytes:
         ch = int(t["channel"]) % 16
         events: list[tuple[int, int, bytes]] = [(0, 0, _meta(0x03, t["name"].encode()[:64]))]
         if t.get("program") is not None:
-            events.append((0, 0, bytes([0xC0 | ch, int(t["program"]) & 0x7F])))
+            for beat in t.get("program_beats") or [0]:
+                events.append((int(round(beat * PPQ)), 0, bytes([0xC0 | ch, int(t["program"]) & 0x7F])))
         for lane in t["cc_lanes"]:
             for p in lane["points"]:
                 events.append((int(round(p["beat"] * PPQ)), 1, bytes([0xB0 | ch, int(lane["controller"]) & 0x7F, int(p["value"]) & 0x7F])))

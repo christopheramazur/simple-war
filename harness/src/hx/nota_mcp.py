@@ -213,6 +213,27 @@ def choose_instrument_kind(kinds: list[dict], hint: str) -> tuple[int | None, st
     return int(k0.get("kind", k0.get("id"))), f"no kind matched {hint!r}; using first kind {k0.get('name')!r}"
 
 
+# General MIDI program -> factory preset, for tracks that carry a program (hx music --score pieces).
+GM_PRESETS = {0: "mosaic/Felt Piano Bright", 4: "keys/Mk I Stage", 8: "physical/Glockenspiel", 9: "physical/Glockenspiel",
+              11: "physical/Vibraphone", 12: "physical/Marimba", 14: "physical/Tubular", 19: "volt/Organ Tone",
+              24: "mosaic/Nylon Guitar", 32: "bass/Finger Bass", 33: "bass/Finger Bass", 36: "bass/Funk Slap",
+              38: "volt/Acid Bass", 39: "volt/Acid Bass", 40: "twin/Solo Viola", 41: "twin/Solo Viola",
+              42: "twin/Bowed Cello", 43: "twin/Bowed Cello", 44: "twin/Slow Violins", 45: "twin/Pizzicato",
+              46: "physical/Harp Pluck", 47: "physical/Membrane", 48: "twin/Ensemble Strings", 49: "twin/Slow Violins",
+              50: "volt/String Machine", 52: "volt/Choir Pad", 56: "twin/Brass Section", 57: "twin/Mellow Brass",
+              58: "twin/Mellow Brass", 60: "twin/Soft Horns", 61: "twin/Brass Section", 62: "pentad/Poly Brass",
+              68: "operator/Reed Lead", 69: "operator/Reed Lead", 70: "pentad/Sub Drone", 71: "operator/Reed Lead",
+              73: "monolith/Soft Flute", 75: "physical/Pan Flute", 80: "twin/Square Lead", 81: "volt/Bright Saw Lead",
+              87: "bass/Acid 303", 88: "twin/Dark Ambient Pad", 89: "volt/Warm Pad", 95: "pentad/Sweep Pad",
+              110: "twin/Solo Viola", 116: "physical/Membrane", 117: "physical/Membrane", 118: "physical/Sub Thump"}
+
+
+def preset_for_program(presets: list[dict], program) -> tuple[str | None, str, int | None]:
+    want = GM_PRESETS.get(program)
+    p = next((p for p in presets if isinstance(p, dict) and p.get("id") == want), None)
+    return (want, f"General MIDI {program}", p.get("builtinKind")) if p else (None, "", None)
+
+
 def choose_preset(presets: list[dict], hint: str) -> tuple[str | None, str, int | None]:
     """Best factory-preset (id, why, builtin_kind) for an instrument hint, or (None, why, None).
 
@@ -673,7 +694,9 @@ def drive_piece(piece: dict, client: NotaMcp | None = None, export_path: str = "
 
     for t in piece["tracks"]:
         hint = t.get("instrument_hint") or s.get("instrument_hint", "")
-        preset_id, preset_note, preset_kind = choose_preset(factory_presets, hint)
+        preset_id, preset_note, preset_kind = preset_for_program(factory_presets, t.get("program"))
+        if not preset_id:
+            preset_id, preset_note, preset_kind = choose_preset(factory_presets, hint)
         kind, why = kind_for(hint)
         if fixed_kind is None and preset_kind is not None:
             # Create at the preset's own kind: apply-in-place across kinds only re-tags the
