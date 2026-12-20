@@ -98,16 +98,18 @@ def test_revision_keeps_borrows_and_writes(tmp_path):
     other = tmp_path / "theirs" / "sections"
     other.mkdir(parents=True)
     note = {"pitch": 60, "start": 0.0, "length": 4.0, "velocity": 0.5}
+    (other / "02-unused.mid").write_bytes(music.write_midi({"title": "x", "settings": music.Settings().to_dict(), "tracks": [
+        {"name": "Synth Brass", "channel": 3, "program": 62, "notes": [note], "cc_lanes": []}]}))
     (other / "01-big-tune.mid").write_bytes(music.write_midi({"title": "x", "settings": music.Settings().to_dict(), "tracks": [
         {"name": "Violins", "channel": 2, "program": 48, "notes": [note], "cc_lanes": []},
         {"name": "Their Drums", "channel": 9, "notes": [{**note, "pitch": 36}], "cc_lanes": []}]}))
     plan = {"title": "Two", "concept": "c", "new_tracks": [{"name": "Lead", "gm": 81, "role": "lead"}], "sections": [
         {"use": "other", "section": "1", "transpose": 2}, {"use": "current", "section": "02"},
         {"use": "new", "based_on": "02", "name": "Turn", "bars": 2, "bpm": 120, "bpm_end": 60, "chords": ["Cm"],
-         "parts": {"Lead": "line"}}]}
+         "parts": {"Lead": "line", "Synth Brass": "stab"}}]}
     seen = []
     script = [{**plan, "sections": [{"use": "other", "section": "9"}]}, plan,
-              {"parts": [{"track": "Lead", "bars": ["Eb5:4"]}]}]
+              {"parts": [{"track": "Lead", "bars": ["Eb5:4"]}, {"track": "Synth Brass", "bars": ["C4:1"]}]}]
 
     def call(messages, label, think):
         seen.append((label, messages[-1]["content"]))
@@ -116,6 +118,8 @@ def test_revision_keeps_borrows_and_writes(tmp_path):
     assert [s for s, _ in seen] == ["form", "form", "section-03"] and "rejected" in seen[1][1]
     by = {t["name"]: t for t in piece["tracks"]}
     assert by["Violins"]["notes"][0]["pitch"] == 62 and by["Lead"]["notes"][0]["start"] == 20
+    assert by["Synth Brass"]["program"] == 62
+    assert (d / "two-loop.mid").read_bytes() == (tmp_path / "one" / "one-loop.mid").read_bytes()
     assert 36 in {n["pitch"] for n in by["Kit"]["notes"]} and "Their Drums" not in by
     assert len({t["channel"] for t in piece["tracks"]}) == len(piece["tracks"])
     assert len(list((d / "sections").glob("*.mid"))) == 3 and (d / "two-loop.mid").is_file()
@@ -138,3 +142,15 @@ def test_drive_preset_comes_from_the_midi_program():
     presets = [{"id": "twin/Soft Horns", "isInstrument": True, "builtinKind": 18, "displayName": "Soft Horns"}]
     assert nota_mcp.preset_for_program(presets, 60)[::2] == ("twin/Soft Horns", 18)
     assert nota_mcp.preset_for_program(presets, 0)[0] is None and ms.gm_name(60) == "french horn"
+
+
+def test_spelled_chords_words_and_rests_are_understood():
+    spans = ms.chord_spans(["D3+F3+A3:2 Bb2+D3+F3:2", "r", "G minor: G2:1 Bb2:1", "Dm7 r"], 4, 4)
+    assert [(s[0], s[2], s[3]) for s in spans] == [(0, [2, 5, 9], 2), (2, [10, 14, 17], 10), (4, [10, 14, 17], 10),
+                                                   (8, [7, 10, 14], 7), (12, [2, 5, 9, 12], 2)]
+
+
+def test_a_saved_reply_is_used_before_asking_again():
+    kept = []
+    got = ms._ask(None, [], lambda raw: raw["ok"], 1, lambda label, raw: kept.append(label), "form", [{}, {"ok": 5}])
+    assert got == 5 and kept == ["form-1"]

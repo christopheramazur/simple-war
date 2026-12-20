@@ -110,15 +110,37 @@ def parse_chord(name: str) -> tuple[list[int], int]:
     return [root + i for i in QUALITIES[q]], (parse_pitch(m.group(3) + "4") % 12 if m.group(3) else root)
 
 
+def bar_chords(entry: str) -> list[tuple[list[int], int]]:
+    """One plan entry -> its chords. Names ("Dm7 G7"), words ("D minor: ...") and spelled notes ("D3+F3+A3:2") all work."""
+    entry = str(entry).strip()
+    words = re.match(r"([A-G][#b]?)\s+(major|minor|suspended|diminished|augmented)", entry)
+    if words:
+        short = {"major": "", "minor": "m", "suspended": "sus4", "diminished": "dim", "augmented": "aug"}[words.group(2)]
+        return [parse_chord(words.group(1) + short)]
+    out = []
+    for tok in re.split(r"[\s|]+", entry):
+        if tok.lower() in ("", "r", "r:1", "r:2", "r:4", "n.c.", "nc", "-", "~"):
+            continue
+        if "+" in tok and re.match(r"[A-G][#b]?-?\d\+", tok):
+            notes = [parse_pitch(x) for x in tok.split(":")[0].split("+")]
+            root = min(notes) % 12
+            out.append((sorted({root + (n - root) % 12 for n in notes}), root))
+        else:
+            out.append(parse_chord(tok))
+    return out
+
+
 def chord_spans(chords: list[str], bars: int, bpb: int) -> list[tuple[float, float, list[int], int]]:
     """(start, length, tones, bass) over the section; a short chord list repeats."""
     if not chords:
         raise MusicError("a section needs chords")
-    spans = []
+    spans: list = []
     for b in range(bars):
-        names = re.split(r"[\s|]+", str(chords[b % len(chords)]).strip())
-        for i, name in enumerate(names):
-            spans.append((b * bpb + i * bpb / len(names), bpb / len(names), *parse_chord(name)))
+        found = bar_chords(chords[b % len(chords)]) or ([spans[-1][2:]] if spans else [])      # a rest keeps the harmony
+        if not found:
+            raise MusicError(f"bar {b + 1} has no chord")
+        for i, chord in enumerate(found):
+            spans.append((b * bpb + i * bpb / len(found), bpb / len(found), *chord))
     return spans
 
 
@@ -469,9 +491,17 @@ def write_files(directory: Path, form: dict, order: list, built: dict, settings:
     return piece
 
 
-def _ask(call, messages: list[dict], accept, attempts: int, save, label: str):
-    """Call the model until `accept(reply)` passes; each refusal goes back to it as the next message."""
+def _ask(call, messages: list[dict], accept, attempts: int, save, label: str, saved: list | None = None):
+    """Call the model until `accept(reply)` passes; each refusal goes back to it as the next message.
+    `saved` replies of an interrupted run are tried first."""
     error = ""
+    for raw in saved or []:
+        try:
+            got = accept(raw)
+            save(f"{label}-1", raw)
+            return got
+        except (MusicError, KeyError, TypeError, ValueError):
+            continue
     for i in range(attempts):
         think = i == 0
         try:
@@ -594,6 +624,7 @@ Reply with one JSON object only:
      "inspiration": str, "chords": ["one entry per bar, two chords separated by a space"],
      "parts": {{"track name": "what it plays: motif, figure, register, loudness, fades, entry bar"}}}}]}}
 {NOTATION}
+"chords" takes chord names only, never spelled notes: Dm, Bbmaj7, Gsus4, A7b9, Dm/C, or "Dm7 G7" for two in one bar.
 General MIDI numbers: {GM}.
 Rules:
 - The listener's words decide. Keep or borrow what they praise, replace what they reject. Times they give are seconds
@@ -663,14 +694,21 @@ def revise_score(name: str, feedback: str, new_name: str, config: dict, target: 
     call = call or _llm_call(target, config)
     attempts = int(config.get("score", {}).get("attempts", 3))
     old_dir, directory = music.piece_dir(name, config, out_root), music.piece_dir(new_name, config, out_root)
-    if directory.exists():
+    if (directory / "form.json").exists():
         raise MusicError(f"{directory} already exists; pick another --as")
+    # an interrupted or failed round left its replies: use the good ones instead of asking again
+    earlier = {}
+    for f in sorted((directory / "stages").glob("*.json")):
+        if not f.stem.endswith("-error"):
+            earlier.setdefault(f.stem.rsplit("-", 1)[0], []).append(json.loads(f.read_text(encoding="utf-8")))
     old, written_old = load_score(old_dir)
     files = {"current": _section_files(old_dir), "other": _section_files(Path(other)) if other else {}}
     if other and not files["other"]:
         raise MusicError(f"no sections/*.mid in {other}")
-    other_key = ""
+    other_key, pool = "", {}
     if other:
+        for p in files["other"].values():
+            pool.update({e["name"].lower(): e for e in section_from_midi(p)[2] if e["gm"] != "drums"})
         sample = music.read_midi(next(iter(files["other"].values())).read_bytes())
         hist = music.pitch_class_hist(sample)
         other_key = f" (most used notes of its first section: {', '.join(_top_notes(hist))})"
@@ -708,6 +746,11 @@ def revise_score(name: str, feedback: str, new_name: str, config: dict, target: 
                 ready[key] = built
             elif use == "new":
                 sec = {k: v for k, v in s.items() if k != "use"}
+                for part in sec.get("parts") or {}:                    # an instrument of the other version, newly used here
+                    e = pool.get(part.lower())
+                    if e and part.lower() not in have:
+                        tracks.append({**e, "role": "from the other version"})
+                        have.add(part.lower())
                 if not sec.get("parts"):
                     raise MusicError(f"section {i + 1} is new and needs parts")
             else:
@@ -730,7 +773,7 @@ def revise_score(name: str, feedback: str, new_name: str, config: dict, target: 
     built: dict[str, dict] = {}
     try:
         form, ready = _ask(call, [{"role": "system", "content": REVISE_SYSTEM}, {"role": "user", "content": "\n\n".join(ask)}],
-                           accept_plan, attempts, save, "form")
+                           accept_plan, attempts, save, "form", earlier.get("form"))
         log("order: " + ", ".join(f"{s['name']} ({'ready' if f'{i + 1:02}' in ready else 'to write'})" for i, s in enumerate(form["sections"]))
             + f"; {form['seconds']:.0f} s")
         built.update(ready)
@@ -754,7 +797,7 @@ def revise_score(name: str, feedback: str, new_name: str, config: dict, target: 
             def accept(raw, sec=sec):
                 return build_section(raw, sec, form)
             built[key] = _ask(call, [{"role": "system", "content": SECTION_SYSTEM}, {"role": "user", "content": "\n\n".join(context)}],
-                              accept, attempts, save, f"section-{key}")
+                              accept, attempts, save, f"section-{key}", earlier.get(f"section-{key}"))
             log(f"section {i + 1} \"{sec['name']}\": {sum(len(t['notes']) for t in built[key]['tracks'].values())} notes, "
                 f"{len(built[key]['warnings'])} repairs")
     except RuntimeError as e:
@@ -765,11 +808,12 @@ def revise_score(name: str, feedback: str, new_name: str, config: dict, target: 
             for label, raw in replies:
                 (directory / "stages" / f"{label}.json").write_text(json.dumps(raw, indent=1), encoding="utf-8")
     order = [(f"{i + 1:02}", s) for i, s in enumerate(form["sections"])]
-    if old["loop"] and written_old.get("loop"):
-        built["loop"] = build_section(written_old["loop"], old["loop"], form)
-        order.append(("loop", old["loop"]))
     settings = music.resolved_settings(config, None, None).to_dict()
-    return write_files(directory, form, order, built, settings, feedback), directory
+    piece = write_files(directory, form, order, built, settings, feedback)
+    loop = old_dir / f"{old_dir.name}-loop.mid"
+    if loop.is_file():                                                 # unchanged, with its own instruments
+        (directory / f"{directory.name}-loop.mid").write_bytes(loop.read_bytes())
+    return piece, directory
 
 
 def _top_notes(hist: list[float]) -> list[str]:
