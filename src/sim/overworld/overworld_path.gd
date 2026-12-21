@@ -11,14 +11,19 @@ extends RefCounted
 ## Plots to enter from `from` to `to` (start excluded, `to` included), or
 ## empty if unreachable or `from == to`. Plots marked 1 in `avoid` are
 ## never entered, except `to`.
-static func find(s: OverworldState, from: int, to: int, player: Variant = null, avoid: PackedByteArray = PackedByteArray()) -> PackedInt64Array:
+## `costs` spares working out known_costs(s, player) again when the caller has it.
+static func find(s: OverworldState, from: int, to: int, player: Variant = null, avoid: PackedByteArray = PackedByteArray(),
+		costs: PackedInt64Array = PackedInt64Array()) -> PackedInt64Array:
 	var r := s.rules
 	var n := r.plot_count()
 	if from == to or from < 0 or to < 0 or from >= n or to >= n:
 		return PackedInt64Array()
-	var costs := OverworldVision.known_costs(s, Perspective.omniscient() if player == null else player)
+	if costs.is_empty():
+		costs = OverworldVision.known_costs(s, Perspective.omniscient() if player == null else player)
 	if costs[to] < 0:
 		return PackedInt64Array()
+	var w := r.width
+	var h := r.height
 	var dist := PackedInt64Array()
 	dist.resize(n)
 	dist.fill(-1)
@@ -27,29 +32,49 @@ static func find(s: OverworldState, from: int, to: int, player: Variant = null, 
 	prev.fill(-1)
 	var done := PackedByteArray()
 	done.resize(n)
-	var heap := PackedInt64Array()  # keys: cost * n + plot
+	for row in s.engagements.count():
+		var b := s.engagements.plot[row]
+		if b != from and b != to:
+			done[b] = 2  # a battle tile ends movement: nothing goes through it
+	# Buckets of plots by distance. Every step costs at least 1, so a bucket is
+	# complete when its turn comes; sorted, it gives the (distance, plot)
+	# order a heap would, without the heap's work.
+	var buckets := {0: [from]}
 	dist[from] = 0
-	heap = _push(heap, from)
-	while not heap.is_empty():
-		var key := heap[0]
-		heap = _pop(heap)
-		var p := key % n
-		if done[p] == 1:
+	var d := 0
+	while not buckets.is_empty() and done[to] == 0:
+		if not buckets.has(d):
+			d += 1
 			continue
-		done[p] = 1
-		if p == to:
-			break
-		if p != from and s.engagement_at(p) >= 0:
-			continue  # a battle tile ends movement: nothing continues past it
-		for q in Hex.neighbours(p, r.width, r.height):
-			var c := costs[q]
-			if c < 0 or done[q] == 1 or (q != to and not avoid.is_empty() and avoid[q] == 1):
+		var here: Array = buckets[d]
+		buckets.erase(d)
+		here.sort()
+		for p: int in here:
+			if done[p] != 0:
 				continue
-			var d := dist[p] + c
-			if dist[q] < 0 or d < dist[q]:
-				dist[q] = d
-				prev[q] = p
-				heap = _push(heap, d * n + q)
+			done[p] = 1
+			if p == to:
+				break
+			var row := p / w
+			var col := p % w
+			var up := row & 1  # odd rows sit half a hex to the right
+			for q: int in [p + 1 if col + 1 < w else -1, p - 1 if col > 0 else -1,
+					p - w + up if row > 0 and col + up < w else -1, p - w + up - 1 if row > 0 and col + up > 0 else -1,
+					p + w + up if row + 1 < h and col + up < w else -1, p + w + up - 1 if row + 1 < h and col + up > 0 else -1]:
+				if q < 0 or done[q] != 0:
+					continue
+				var c := costs[q]
+				if c < 0 or (q != to and not avoid.is_empty() and avoid[q] == 1):
+					continue
+				c += d
+				if dist[q] < 0 or c < dist[q]:
+					dist[q] = c
+					prev[q] = p
+					if buckets.has(c):
+						(buckets[c] as Array).append(q)
+					else:
+						buckets[c] = [q]
+		d += 1
 	if dist[to] < 0:
 		return PackedInt64Array()
 	var path := PackedInt64Array()

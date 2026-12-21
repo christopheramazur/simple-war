@@ -93,6 +93,8 @@ var auto_play: bool = false
 var _end_button: Button
 ## The top bar's turn, phase and place.
 var _status: Label
+## The Value held and what comes in a turn, first in the top bar.
+var _purse: Label
 ## The "Battles" heading: shown only when there are battles to list.
 var _battles_title: Control
 ## The top bar: where and when, the game menu, End turn (GDD 08 §8.3).
@@ -360,6 +362,12 @@ func _build_ui() -> void:
 	var bar_row := HBoxContainer.new()
 	bar_row.theme_type_variation = &"MenuGap"
 	bar.add_child(bar_row)
+	_purse = UiTheme.label("", "AccentLabel", false)
+	_purse.name = "Purse"
+	_purse.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_purse.mouse_filter = Control.MOUSE_FILTER_PASS
+	bar_row.add_child(_purse)
+	bar_row.add_child(VSeparator.new())
 	_status = UiTheme.label("", "", false)
 	_status.name = "Status"
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -762,8 +770,30 @@ func _refresh_hud() -> void:
 		status += "  ·  following %s" % EventText.commander(contexts.followed)
 	_status.text = status
 	_status.tooltip_text = status
+	_refresh_purse()
 	# The bottom line: the last note (a refusal, a save), then the controls.
 	_hud.text = hints() if _hud_note.is_empty() else "%s\n%s" % [_hud_note, hints()]
+
+
+## The top bar's Value (GDD 08 §8.3): in every context, and while a turn plays
+## out what was held when it began, so it never tells the turn's end early. A
+## replay view of several players lists each one's.
+func _refresh_purse() -> void:
+	var obs: Dictionary = _obs() if _play.is_empty() else (_play.get("starts", {}) as Dictionary).get(client.view.key(), {})
+	_purse.text = purse_text(obs)
+	_purse.visible = not _purse.text.is_empty()
+	_purse.tooltip_text = "Value: what you spend on squads, commanders, items and production.\nIn brackets: what your villages, mines and other sites pay at the end of each turn."
+
+
+## "Value 12 (+5 a turn)", or per player when the observation holds several.
+static func purse_text(obs: Dictionary) -> String:
+	var values: Dictionary = obs.get("values", {})
+	var incomes: Dictionary = obs.get("incomes", {})
+	var parts := PackedStringArray()
+	for p: int in values:
+		var held := "%d (+%d a turn)" % [int(values[p]), int(incomes.get(p, 0))]
+		parts.append(held if values.size() == 1 else "P%d %s" % [p, held])
+	return "" if parts.is_empty() else "Value " + "  ·  ".join(parts)
 
 
 ## Watches through another perspective (a Perspective, or a player's ID): its
@@ -916,9 +946,7 @@ func _overworld_extra() -> Dictionary:
 		if _hover_plot >= 0 and _hover_plot != at and not cr.is_empty():
 			var via := _convoy_route_of(did) if _route_via_held() else PackedInt64Array()
 			var path := client.convoy_path(did, _hover_plot, via)
-			var spent := 0
-			for p in path:
-				spent += _step_cost(p, {}, {})
+			var spent := _path_cost(path)
 			dx["preview"] = path
 			dx["preview_to"] = _hover_plot
 			dx["preview_from"] = at
@@ -933,11 +961,7 @@ func _overworld_extra() -> Dictionary:
 	if _hover_plot >= 0 and _hover_plot != here and (reach["reach"] as Dictionary).size() > 0:
 		var via := _route_of(cid) if _route_via_held() else PackedInt64Array()
 		var path := client.path(cid, _hover_plot, via)
-		var costs := 0
-		var known: Dictionary = reach["reach"]
-		var obs_costs := _obs()
-		for p in path:
-			costs += _step_cost(p, known, obs_costs)
+		var costs := _path_cost(path)
 		out["preview"] = path
 		out["preview_to"] = _hover_plot
 		out["preview_from"] = here
@@ -945,9 +969,13 @@ func _overworld_extra() -> Dictionary:
 	return out
 
 
-## The movement cost of entering a plot, as the player knows it.
-func _step_cost(p: int, _known: Dictionary, _obs: Dictionary) -> int:
-	return maxi(client.known_costs()[p], 0)
+## The movement cost of walking a path, as the player knows the map.
+func _path_cost(path: PackedInt64Array) -> int:
+	var costs := client.known_costs()
+	var total := 0
+	for p in path:
+		total += maxi(costs[p], 0)
+	return total
 
 
 ## The selected commander's planned route.

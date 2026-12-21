@@ -1357,13 +1357,13 @@ func inspect_plot(view: Variant, plot: int) -> Dictionary:
 	var out := {"plot": plot, "known": false, "visible": false, "cost": -1, "features": [], "commanders": [], "detachments": [], "battle": false}
 	if plot < 0 or plot >= rules.plot_count() or not _knows(v):
 		return out
-	var obs := OverworldVision.observe(state, v)
+	var obs := OverworldVision.observe(state, v, plot)
 	var entry: Dictionary = (obs["plots"] as Dictionary).get(plot, {})
 	if entry.is_empty():
 		return out
 	out["known"] = true
 	out["visible"] = bool(entry.get("visible", false))
-	out["cost"] = OverworldVision.known_costs(state, v)[plot]
+	out["cost"] = OverworldVision.known_cost(state, v, plot)
 	for f: Dictionary in entry.get("features", []):
 		var fact := _feature_facts(obs, int(f["id"]), int(f["tmpl"]), int(f.get("owner", 0)))
 		if not fact.is_empty():
@@ -1400,7 +1400,7 @@ func inspect_feature(view: Variant, feature_id: int) -> Dictionary:
 	if row < 0:
 		return {}
 	var plot := state.features.plot[row]
-	var obs := OverworldVision.observe(state, v)
+	var obs := OverworldVision.observe(state, v, plot)
 	var entry: Dictionary = (obs["plots"] as Dictionary).get(plot, {})
 	for f: Dictionary in entry.get("features", []):
 		if int(f["id"]) != feature_id:
@@ -1560,8 +1560,8 @@ func path(player: int, commander_id: int, to: int, via: PackedInt64Array = Packe
 	if row < 0 or state.commanders.player[row] != player:
 		return PackedInt64Array()
 	var from := state.commanders.plot[row] if via.is_empty() else via[via.size() - 1]
-	var full := OverworldPath.find(state, from, to, player)
 	var costs := OverworldVision.known_costs(state, player)
+	var full := OverworldPath.find(state, from, to, player, PackedByteArray(), costs)
 	var budget := Commanders.budget(state, row)
 	var out := via.duplicate()
 	var spent := 0

@@ -153,6 +153,41 @@ func spawn(values: Dictionary = {}) -> int:
 	return make_id(slot, _slot_gen[slot])
 
 
+## Spawns `n` entities at once, with the IDs n spawn() calls would give.
+## `values` maps column names to one int for all of them, or to an array of n
+## (of the column's type). Setup only (map generation): returns the first row.
+func spawn_many(n: int, values: Dictionary) -> int:
+	var first := _row_slot.size()
+	for key: Variant in values:
+		assert(_column_names.has(StringName(key)), "SoaTable %s: unknown column %s" % [kind, key])
+	for i in n:
+		var slot: int
+		if _free_slots.size() > 0:
+			slot = _free_slots[_free_slots.size() - 1]
+			_free_slots.resize(_free_slots.size() - 1)
+		else:
+			slot = _slot_row.size()
+			_slot_row.append(-1)
+			_slot_gen.append(0)
+		_slot_gen[slot] += 1
+		_slot_row[slot] = first + i
+		_row_slot.append(slot)
+	for c in _column_names.size():
+		var name := _column_names[c]
+		var v: Variant = values.get(name, _defaults[c])
+		var col: Variant = take_column(name)
+		if v is int:
+			var more: Variant = col.slice(0, 0)
+			more.resize(n)
+			more.fill(v)
+			col.append_array(more)
+		else:
+			assert(v.size() == n, "SoaTable %s: %s needs %d values" % [kind, name, n])
+			col.append_array(v)
+		put_column(name, col)
+	return first
+
+
 ## Despawns by swap-remove. Returns false for a dead or stale ID.
 func despawn(id: int) -> bool:
 	if not is_alive(id):

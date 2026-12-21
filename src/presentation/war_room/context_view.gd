@@ -406,6 +406,21 @@ func _origin() -> Vector2:
 	return size / 2.0 - cam - _ow_pan * _zoom
 
 
+## The plots whose hexes may touch the view, ascending: drawing costs what
+## is on screen, not the size of the map (sw-f7ud).
+func _plots_in_view() -> PackedInt64Array:
+	var out := PackedInt64Array()
+	var o := _origin()
+	var s := _hex_size()
+	var step := Vector2(sqrt(3.0) * s, 1.5 * s)
+	var first := ((Vector2(-s, -s) * 2.0 - o) / step).floor()
+	var last := ((size + Vector2(s, s) * 2.0 - o) / step).ceil()
+	for row in range(maxi(int(first.y), 0), mini(int(last.y) + 1, _height)):
+		for col in range(maxi(int(first.x) - 1, 0), mini(int(last.x) + 1, _width)):
+			out.append(row * _width + col)
+	return out
+
+
 ## The overworld pan kept so the view's centre stays over the map.
 func _clamp_ow_pan(p: Vector2) -> Vector2:
 	if _width <= 0:
@@ -436,10 +451,9 @@ func _draw_overworld() -> void:
 	var fs := int(clampf(s * 0.42, 9.0, 16.0))
 	var road: Dictionary = HexLayout.table().get("road", NO_LAYOUT)
 	var half_w := maxf(float(road.get("half_width", 110)) * k, 1.0)
-	for p in _width * _height:
+	var in_view := _plots_in_view()
+	for p in in_view:
 		var c := o + _centre(p)
-		if c.x < -s * 2 or c.y < -s * 2 or c.x > size.x + s * 2 or c.y > size.y + s * 2:
-			continue
 		var known := plots.has(p)
 		var shade := 1.0
 		if known and not plots[p]["visible"]:
@@ -471,10 +485,10 @@ func _draw_overworld() -> void:
 			draw_polyline(pts, Color(1, 1, 1, 0.5), 1.5)
 	# Labels after every hex, so the next row's ground never covers them:
 	# at most one plate per hex (GDD 04 §4.8 detail bands).
-	for p: int in _layouts:
-		var c := o + _centre(p)
-		if c.x < -s * 2 or c.y < -s * 2 or c.x > size.x + s * 2 or c.y > size.y + s * 2:
+	for p in in_view:
+		if not _layouts.has(p):
 			continue
+		var c := o + _centre(p)
 		_draw_site_plate(p, plots[p], _layouts[p], c, s, font, fs)
 	# Glance summaries after every hex: a label under a battle hex would be
 	# painted over by the next row's fill (sw-1jy.5).
@@ -775,19 +789,29 @@ func _sync_layouts() -> void:
 	var plots: Dictionary = _obs.get("plots", {})
 	if is_same(plots, _layout_src):
 		return
+	# Only hexes whose features changed, and their neighbours (roads join),
+	# can need another layout.
+	var before := _layout_src
 	_layout_src = plots
-	for p: int in _layouts.keys():
+	var stale := {}
+	for p: int in before:
 		if not plots.has(p):
 			_layouts.erase(p)
+			_stale_around(stale, p)
+	for p: int in plots:
+		if not before.has(p) or before[p]["features"] != plots[p]["features"]:
+			_stale_around(stale, p)
 	var here_of := {}
-	for p: int in plots:
-		here_of[p] = _ids_on(plots[p])
-	for p: int in plots:
+	for p: int in stale:
+		if not plots.has(p):
+			continue
 		var feats: Array = plots[p]["features"]
 		var nb: Array = []
 		var axial := Hex.axial_of(p, _width)
 		for d in Hex.DIRS:
 			var q := Hex.plot_of(axial + d, _width, _height)
+			if q >= 0 and not here_of.has(q):
+				here_of[q] = _ids_on(plots[q]) if plots.has(q) else PackedStringArray()
 			nb.append(here_of.get(q, PackedStringArray()))
 		var ground := -1
 		var paths: Array = []
@@ -813,7 +837,7 @@ func _sync_layouts() -> void:
 					if at_of.has(tmpl):
 						site["at"] = at_of[tmpl]
 					site_in.append(site)
-		var roads := HexLayout.road_sides(here_of[p], nb, feature_info)
+		var roads := HexLayout.road_sides(_ids_on(plots[p]), nb, feature_info)
 		var full := "%s#%d#%s" % [HexLayout.cache_key(site_in, roads), ground, "/".join(key)]
 		if _layouts.has(p) and _layouts[p]["key"] == full:
 			continue
@@ -823,6 +847,13 @@ func _sync_layouts() -> void:
 			names.append(_info_of(int(feats[sites[i]]["tmpl"]))["name"])
 		_layouts[p] = {"key": full, "ground": ground, "paths": paths, "sites": sites, "lay": lay,
 			"names": " · ".join(names)}
+
+
+## Marks a plot and its neighbours for _sync_layouts.
+func _stale_around(stale: Dictionary, p: int) -> void:
+	stale[p] = true
+	for q in Hex.neighbours(p, _width, _height):
+		stale[q] = true
 
 
 ## The known feature template IDs on a plot entry.
@@ -1002,12 +1033,18 @@ func plot_at(pos: Vector2) -> int:
 		return -1
 	var o := _origin()
 	var best := -1
-	var best_d := _hex_size() * _hex_size()
-	for p in _width * _height:
-		var d := (o + _centre(p)).distance_squared_to(pos)
-		if d < best_d:
-			best_d = d
-			best = p
+	var s := _hex_size()
+	var best_d := s * s
+	# The nearest centre is within a row and a column of the point's own.
+	var row0 := roundi((pos.y - o.y) / (1.5 * s))
+	for row in range(maxi(row0 - 1, 0), mini(row0 + 2, _height)):
+		var col0 := roundi((pos.x - o.x) / (sqrt(3.0) * s) - 0.5 * (row & 1))
+		for col in range(maxi(col0 - 1, 0), mini(col0 + 2, _width)):
+			var p := row * _width + col
+			var d := (o + _centre(p)).distance_squared_to(pos)
+			if d < best_d:
+				best_d = d
+				best = p
 	return best
 
 

@@ -119,9 +119,8 @@ static func sight(s: OverworldState, of_view: Variant) -> PackedByteArray:
 		if _allied(s, lookers, c.player[row]):
 			_mark(s, out, c.plot[row], OverworldStats.sight_of(s, OverworldStats.COMMANDER, c.id_at(row)))
 	var f := s.features
-	for row in f.count():
-		var owner := f.owner[row]
-		if owner > 0 and _allied(s, lookers, owner):
+	for row in f.owned_rows():
+		if _allied(s, lookers, f.owner[row]):
 			_mark(s, out, f.plot[row], OverworldStats.sight_of(s, OverworldStats.FEATURE, f.id_at(row)))
 	var d := s.detachments
 	for row in d.count():
@@ -177,9 +176,8 @@ static func players(s: OverworldState) -> Array:
 	for row in c.count():
 		seen[c.player[row]] = true
 	var f := s.features
-	for row in f.count():
-		if f.owner[row] > 0:
-			seen[f.owner[row]] = true
+	for row in f.owned_rows():
+		seen[f.owner[row]] = true
 	for row in s.detachments.count():
 		seen[s.detachments.player[row]] = true
 	var out: Array = seen.keys()
@@ -208,9 +206,10 @@ static func glimpse(s: OverworldState, mover: int, p: int, radius: int) -> void:
 
 static func _record(s: OverworldState, player: int, mask: PackedByteArray) -> void:
 	var mem: Dictionary = s.memory.get(player, {})
-	for p in mask.size():
-		if mask[p] == 1:
-			mem[p] = _entry(s, p)
+	var p := mask.find(1)
+	while p >= 0:
+		mem[p] = _entry(s, p)
+		p = mask.find(1, p + 1)
 	s.memory[player] = mem
 
 
@@ -266,11 +265,26 @@ static func known_costs(s: OverworldState, of_view: Variant) -> PackedInt64Array
 		for p in n:
 			out[p] = s.move_cost(p)
 		return out
+	# Unexplored hexes are open ground; only the known ones are worked out.
+	out.fill(s.cost_of(PackedInt64Array()))
 	var mask := sight(s, view)
 	var mem := _memory(s, _lookers(s, view))
-	for p in n:
-		out[p] = s.cost_of(_known(s, mem, p, mask))
+	for p: int in mem:
+		if mask[p] == 0:
+			out[p] = s.cost_of(_known(s, mem, p, mask))
+	var p := mask.find(1)
+	while p >= 0:
+		out[p] = s.move_cost(p)
+		p = mask.find(1, p + 1)
 	return out
+
+
+## known_costs of one plot.
+static func known_cost(s: OverworldState, of_view: Variant, p: int) -> int:
+	var view := Perspective.of(of_view)
+	if view.is_omniscient():
+		return s.move_cost(p)
+	return s.cost_of(_known(s, _memory(s, _lookers(s, view)), p, sight(s, view)))
 
 
 ## The template of the first known feature on plot p offering the activity,
@@ -286,7 +300,8 @@ static func known_offering(s: OverworldState, player: int, p: int, activity: Str
 ## Perspective, or a player's ID). "Own" below is what the perspective shows
 ## in full (Perspective.full); "allied", an ally of a looking player:
 ##   turn, player (Perspective.NO_PLAYER unless one player's), perspective
-##     (its key), value (own), values (player -> value, own);
+##     (its key), value (own), values (player -> value, own), incomes
+##     (player -> Value its features pay a turn, own);
 ##   plots: explored plot -> {"visible", "turn" (now if visible, else when
 ##     last seen), "features": [{"id", "tmpl", "owner"}]};
 ##   commanders in sight: [{"id", "player", "tmpl", "plot", "engagement"}],
@@ -310,13 +325,24 @@ static func known_offering(s: OverworldState, player: int, p: int, activity: Str
 ##   battles: every engagement {"engagement", "plot"}, plus "kinds" and
 ##     "since" (turn) when in sight;
 ##   own routes, drop-offs, activities and offers.
-static func observe(s: OverworldState, of_view: Variant) -> Dictionary:
+## With `only_plot` >= 0, "plots" holds at most that plot (inspecting one hex
+## of a large map needs no other).
+static func observe(s: OverworldState, of_view: Variant, only_plot: int = -1) -> Dictionary:
 	var view := Perspective.of(of_view)
 	var lookers := _lookers(s, view)
 	var mask := sight(s, view)
 	var mem := _memory(s, lookers)
 	var plots := {}
-	for p in mask.size():
+	var known := PackedInt64Array([only_plot])
+	if only_plot < 0:
+		known = PackedInt64Array(mem.keys())
+		var at := mask.find(1)
+		while at >= 0:
+			if not mem.has(at):
+				known.append(at)
+			at = mask.find(1, at + 1)
+		known.sort()
+	for p in known:
 		var entry: PackedInt64Array
 		if mask[p] == 1:
 			entry = _entry(s, p)
@@ -374,8 +400,8 @@ static func observe(s: OverworldState, of_view: Variant) -> Dictionary:
 			routes[cid] = (s.routes[cid] as PackedInt64Array).duplicate()
 	var production := {}
 	var f := s.features
-	for row in f.count():
-		if f.owner[row] > 0 and view.full(f.owner[row]) and s.rules.production_count(f.tmpl[row]) > 0:
+	for row in f.owned_rows():
+		if view.full(f.owner[row]) and s.rules.production_count(f.tmpl[row]) > 0:
 			production[f.id_at(row)] = {"output": f.output[row], "progress": f.progress[row]}
 	var lines := {}
 	for fid: int in s.supply_lines:
@@ -403,10 +429,15 @@ static func observe(s: OverworldState, of_view: Variant) -> Dictionary:
 		if view.full(o["player"]):
 			offers.append(o.duplicate())
 	var values := {}
+	var incomes := {}
 	for p: int in players(s):
 		if view.full(p) and p != Perspective.NEUTRAL:
 			values[p] = s.value_of(p)
-	return {"turn": s.turn, "player": view.player, "perspective": view.key(), "value": s.value_of(view.player), "values": values, "plots": plots,
+			incomes[p] = 0
+	for row in f.owned_rows():
+		if incomes.has(f.owner[row]):
+			incomes[f.owner[row]] += s.rules.hf_value_per_turn[f.tmpl[row]]
+	return {"turn": s.turn, "player": view.player, "perspective": view.key(), "value": s.value_of(view.player), "values": values, "incomes": incomes, "plots": plots,
 		"commanders": cmds, "detachments": dets, "battles": battles, "routes": routes, "drops": drops,
 		"convoy_routes": croutes, "activities": acts, "offers": offers, "production": production, "supply_lines": lines, "owner_orders": owner_orders,
 		"presets": (s.presets.get(view.player, {}) as Dictionary).duplicate(true)}

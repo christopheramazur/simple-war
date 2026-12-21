@@ -752,3 +752,24 @@ func test_the_main_menu_has_options() -> void:
 	assert_true(m.ui.find(&"options") is OptionsScreen)
 	b.pressed.emit()
 	assert_eq(m.ui.windows().size(), 1, "pressing again does not stack a second one")
+
+
+## The Value held stands in the top bar everywhere (sw-f7ud).
+func test_the_top_bar_shows_the_value_held_and_its_income() -> void:
+	var w := _skirmish()
+	var purse: Label = w._purse
+	assert_eq(purse.text, "Value 0 (+2 a turn)", "the home village pays 2")
+	assert_true(w._top_bar.is_ancestor_of(purse) and purse.visible)
+	w.turn_seconds = 5.0
+	w.end_turn_requested.emit()
+	assert_true(w.playing())
+	assert_eq(purse.text, "Value 0 (+2 a turn)", "while the turn plays, what it began with")
+	w.skip_playback()
+	await wait_process_frames(2)
+	assert_eq(purse.text, "Value 2 (+2 a turn)")
+
+
+func test_a_view_of_several_players_lists_each_value() -> void:
+	assert_eq(WarRoom.purse_text({"values": {1: 12, 2: 8}, "incomes": {1: 5, 2: 3}}),
+		"Value P1 12 (+5 a turn)  ·  P2 8 (+3 a turn)")
+	assert_eq(WarRoom.purse_text({}), "")

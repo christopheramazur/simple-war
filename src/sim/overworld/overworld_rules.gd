@@ -159,7 +159,7 @@ var detachment_sight: int = DEFAULT_DETACHMENT_SIGHT
 var convoy_mp: int = DEFAULT_CONVOY_MOVEMENT
 ## Skirmish win condition: the last team with commanders wins (OverworldVictory).
 var elimination: bool = false
-## Two-player point-symmetric map (MapGen, mirror_plot).
+## Point-symmetric map for two or four players (MapGen, mirror_plot).
 var mirror: bool = false
 
 ## Campaign scripting (TriggerRules, overworld context).
@@ -429,10 +429,12 @@ func mirror_plot(p: int) -> int:
 	return Hex.plot(width - 1 - p % width, height - 1 - p / width, width)
 
 
-## A mirror map's partner player: 1 and 2 swap; neutral (0) and any other
-## player stay.
+## A mirror map's partner player: 1 and 2 swap, and 3 and 4 (four-corner
+## maps); neutral (0) and any other player stay.
 static func mirror_player(p: int) -> int:
-	return 3 - p if p == 1 or p == 2 else p
+	if p < 1 or p > 4:
+		return p
+	return p + 1 if p % 2 == 1 else p - 1
 
 
 static func _of_kind(t: TemplateTable, kind: String) -> PackedStringArray:

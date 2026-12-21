@@ -11,8 +11,7 @@ static func generate(s: OverworldState) -> void:
 	for p: Dictionary in r.passes:
 		match OverworldRules.PASSES[p["op"]]:
 			"fill":
-				for plot in r.plot_count():
-					s.add_feature(plot, p["feature"], p["owner"])
+				s.add_features(PackedInt64Array(range(r.plot_count())), p["feature"], p["owner"])
 			"rect":
 				for row in range(p["row"], p["row"] + p["h"]):
 					for col in range(p["col"], p["col"] + p["w"]):
@@ -46,11 +45,10 @@ static func _scatter(s: OverworldState, p: Dictionary) -> void:
 	for row in range(p["row"], p["row"] + p["h"]):
 		for col in range(p["col"], p["col"] + p["w"]):
 			var plot := Hex.plot(col, row, r.width)
-			if s.feature_row(plot, f) >= 0:
-				continue
 			var blocked := false
 			for fr in s.features_at(plot):
-				if avoid.has(s.features.tmpl[fr]):
+				var t := s.features.tmpl[fr]
+				if t == f or avoid.has(t):
 					blocked = true
 					break
 			if not blocked:
@@ -61,8 +59,10 @@ static func _scatter(s: OverworldState, p: Dictionary) -> void:
 		var plot := candidates[s.rng.next_below(candidates.size())]
 		_add(s, plot, p)
 		var partner := r.mirror_plot(plot) if r.mirror else plot
-		var keep := PackedInt64Array()
-		for c in candidates:
-			if Hex.plot_distance(c, plot, r.width) > p["spacing"] and Hex.plot_distance(c, partner, r.width) > p["spacing"]:
-				keep.append(c)
-		candidates = keep
+		# Candidates stay ascending, so the few too close are found by search
+		# rather than by measuring every candidate.
+		for centre in [plot, partner]:
+			for near in Hex.within(centre, p["spacing"], r.width, r.height):
+				var at := candidates.bsearch(near)
+				if at < candidates.size() and candidates[at] == near:
+					candidates.remove_at(at)
