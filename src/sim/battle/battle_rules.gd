@@ -200,6 +200,9 @@ var terrain: PackedByteArray = PackedByteArray()
 ## Only BattleState's runtime terrain overlay writes terrain; compiled maps
 ## and tests that paint terrain directly are unaffected.
 var terrain_shared: bool = false
+## True once a battle has changed this terrain: its navigation data is then
+## not worth saving (BattleNav).
+var terrain_changed: bool = false
 ## Per cell: 0 = no facing, else 1 + index in DataSchema.FACINGS (O1Q11).
 var facing: PackedByteArray = PackedByteArray()
 
@@ -531,7 +534,7 @@ func forecast_copy() -> BattleRules:
 	for p in get_property_list():
 		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			c.set(p.name, get(p.name))
-	c.routes = BattleRoute.new()
+	c.routes = routes.bare_copy()
 	c.los_cache = PackedInt64Array()
 	c.preview_memo = {}
 	c.los_ready()
@@ -555,6 +558,7 @@ func terrain_copy() -> BattleRules:
 	c.los_cache = PackedInt64Array()
 	c.preview_memo = {}
 	c.terrain_shared = false
+	c.terrain_changed = true
 	return c
 
 

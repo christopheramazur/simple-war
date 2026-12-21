@@ -562,16 +562,36 @@ Fields: starting value, value, step size, counted event (second, attack, hit, he
   - **Not state:** a leg depends only on the map, the squad's costs and the two cells, so plans are cached with the rules and never saved or hashed. The squad's current leg is state.
   - **Measured** (200 × 100 map, one plan): about 17 ms across open ground with forests, about 48 ms through a comb of walls, 2 µs when cached. A plan happens once per leg, not per tick.
 
+### Navigation data (sw-pjrr)
+What the router can know before anybody moves is **baked once per battlefield and saved with it**, and every battle, forecast and planner of that battlefield shares the one bake (`BattleNav`).
+- **What it holds,** per route class: the cost and connected region of each cell, the gate graph with its in-sector path trees (`RouteGates`, the coarse layer of the hierarchical A*), and the **clearance** of each cell: how far the nearest obstacle more than 4 cells long or wide is. Smaller ones (pillars, boulders) are left out: units step round those one by one.
+- **Where it is saved:** in the package's `nav` folder, written by `hx godot run res://src/tools/bake_nav.gd` after a map, terrain feature or movement profile changes (a test fails until it is run). Other maps (mods, maps being edited) are baked on first use and kept in `user://nav`.
+- **Never stale:** a bake is found by the hash of the terrain and costs it was made from, so an edited map simply has none yet. Terrain changed during a battle is baked again in memory and never saved.
+- **Deterministic:** loading gives exactly what baking would.
+- **Not the overworld:** paths over its true terrain would give away what a player hasn't explored (§2.9). There, a search is kept while what the player knows stays the same, and continues from where it stopped (`HexSearch`).
+- **No per-destination flow fields:** a field over a whole battlefield for each destination costs more than the plans it replaces. The baked in-sector trees do that job, and squads sharing an order share one route (Clusters).
+- **Measured** (`src/tools/bench_nav.gd`, 300 x 150 m): setting a battlefield up takes 30 ms from disk and 0.2 ms when already in memory, against 1,650 ms to bake it.
+
+### Formations fit the ground (sw-pjrr)
+A route is planned for the anchor; the formation around it is fitted to the ground (`FormationFit`), so a squad flows through a gap instead of pressing against its sides.
+- **With room, nothing changes:** the formation is as its template says.
+- **Without:** each side draws in to the room on its side. When that would put slots closer than 55% of their spacing, the side folds back like a hinge, so in a narrow place both sides trail the anchor as files.
+- **Ahead of time:** the room a few metres along the leg counts too, less the nearer it is (a 45° funnel). A squad narrows on its way to a doorway and opens up after it.
+- **Slots are always on ground the squad can enter.** One that lands on an obstacle moves towards the anchor.
+- **Continuous and in order:** slots glide and never swap, so units don't cross each other, and separation keeps them unstacked.
+- **Not state:** a function of the anchor, facing and leg. Nothing is saved or hashed.
+- **Measured** (rifle squads on a 60 x 40 m field, before → after): four squads sent to one point past a block never settled (units circled it, turning 267° per metre walked) → settled in 1.9 turns at 11° per metre; through a 5 m corridor, units 3.6 m from their slots on average → 2.3 m.
+
 ### What v1 leaves out
 - **Body blocking:** units and squads don't block each other's movement or routes. Units are kept apart by separation (Separation and coherency, below), squad-mates too, so two squads sent to one place interleave instead of stacking; nothing stops a squad walking through another.
 - **Elevation:** there is no height. The map format reserves an elevation layer (Data Model §3.5) so it can be added without a format change. Adding it is a rules decision, not a presentation one.
-- **Formation width:** a route is planned for the anchor point, so a wide formation may reach past impassable cells at its edges. Units handle that themselves (next section).
+- **Formation width:** a route is planned for the anchor point, so the route itself doesn't widen for a wide formation. The formation fits the ground instead (above).
 
 ### Unit movement (sw-ll4.16)
 - **Terrain collision:** a unit can't enter a cell its own movement type can't (cost 0). If its step would, it slides along the wall on one axis (x first) when that is open, else it stands still for the tick. A unit already on an impassable cell (deployed or displaced there) may leave it.
-- **Coherency:** a unit whose formation slot lies on a cell it can't enter heads for the squad's anchor instead, which routes keep on passable ground. There is no separate leash distance: slots are at most a formation's width from the anchor.
+- **Coherency:** formation slots lie on ground the squad can enter (Formations fit the ground). There is no separate leash distance: slots are at most a formation's width from the anchor.
 - **Units round walls** (built, sw-txnj.18): a unit whose step toward its goal (slot, firing position, or the anchor when out of coherency) runs into terrain asks the squad's route planner (`BattleRoute.next_waypoint`, the same cached plans the anchor uses, by the squad's route class) for the next waypoint and steps along that leg, sliding along it if the step clips a corner. A unit out of coherency also follows the route while the straight line to its anchor is not clear (corner-safe), so it doesn't flip between the route and a line that clips a corner a few steps on. A rifle line through a 6 m doorway to a point off the door's axis now arrives whole (it left units 25 m behind).
-- **Not built:** body blocking (separation only pushes units apart, sw-txnj.12). A unit whose formation slot lies inside a wall can still hover at the coherency edge (within about 0.2 m of it in the doorway tests). Revisit if playtests show it reads badly.
+- **Not built:** body blocking (separation only pushes units apart, sw-txnj.12).
 
 ### Separation and coherency (U1Q10)
 **Status:** the coherency radius (sw-txnj.4), separation (sw-txnj.12) and squad footprints (sw-txnj.13) and clusters (sw-txnj.14) are built. "What v1 leaves out → Body blocking" (O1Q8) and "Unit movement → Coherency" above still hold.

@@ -7,9 +7,10 @@ extends GutTest
 ## round-trip and hash tests cover it.
 
 ## Fields that are not saved extras: the rules, the SoaTables (SoaTable
-## snapshots and hashes its own columns) and the derived plot index.
+## snapshots and hashes its own columns) the derived plot index and
+## the kept path searches (scratch, OverworldPath).
 const NOT_SAVED := ["rules", "features", "commanders", "engagements", "squads",
-	"detachments", "items", "plot_features"]
+	"detachments", "items", "plot_features", "searches"]
 
 var _rules_cache: OverworldRules
 

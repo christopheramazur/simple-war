@@ -379,7 +379,9 @@ static func _evaluate(state: BattleState, urow: int, row: int, trow: int, tgt: P
 
 
 ## What MovementSystem.slot_point needs of squad `row`, read once: [shape,
-## members, spacing, cos and sin of its facing, anchor x, y, map max x, y].
+## members, spacing, cos and sin of its facing, anchor x, y, map max x, y],
+## then the slot points when the formation is fitted to the ground
+## (FormationFit).
 static func _slot_frame(state: BattleState, row: int) -> PackedInt64Array:
 	var r := state.rules
 	var sq := state.squads
@@ -388,13 +390,19 @@ static func _slot_frame(state: BattleState, row: int) -> PackedInt64Array:
 	if members <= 0:
 		members = r.sq_members[st].size()
 	var facing := sq.facing[row]
-	return PackedInt64Array([r.sq_shape[st], members, r.sq_spacing[st], Fixed.fcos(facing), Fixed.fsin(facing),
+	var c := Fixed.fcos(facing)
+	var s := Fixed.fsin(facing)
+	var frame := PackedInt64Array([r.sq_shape[st], members, r.sq_spacing[st], c, s,
 		sq.ax[row], sq.ay[row], Fixed.from_int(r.width) - 1, Fixed.from_int(r.height) - 1])
+	frame.append_array(FormationFit.points(state, row, members, c, s))
+	return frame
 
 
 ## MovementSystem.slot_point for formation slot `slot` of the squad `frame`
 ## (see _slot_frame) describes.
 static func _slot_at(frame: PackedInt64Array, slot: int) -> PackedInt64Array:
+	if frame.size() > 9:
+		return frame.slice(9 + 2 * slot, 11 + 2 * slot)
 	var off := Formation.offset_cs(frame[0], slot, frame[1], frame[2], frame[3], frame[4])
 	return PackedInt64Array([mini(maxi(frame[5] + off[0], 0), frame[7]), mini(maxi(frame[6] + off[1], 0), frame[8])])
 

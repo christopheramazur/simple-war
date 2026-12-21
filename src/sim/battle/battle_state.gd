@@ -314,6 +314,7 @@ func _write_terrain(cells: PackedInt64Array, features: PackedInt64Array) -> void
 				break
 	if rules.terrain_shared:
 		rules = rules.terrain_copy()
+	rules.terrain_changed = true
 	for i in changed:
 		rules.terrain[cells[i]] = features[i]
 	rules.routes.invalidate(classes)

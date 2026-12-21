@@ -169,8 +169,8 @@ func test_concurrent_forecasts_keep_their_route_plans_private() -> void:
 	# cache, never into the battle's (sw-ll4.26.2).
 	for i in 5:
 		rt._cache.clear()
-		rt._costs.clear()
-		rt._regions.clear()
+		rt._navs.clear()
+		BattleNav.forget()
 		var job := s.forecast_job(1, eid, o)
 		var out := {}
 		var task := WorkerThreadPool.add_task(func() -> void: out["r"] = job.call())

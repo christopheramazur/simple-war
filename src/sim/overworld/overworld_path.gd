@@ -6,6 +6,12 @@ extends RefCounted
 ## can see the feature but never what its forces will do (R5Q9). A battle
 ## tile may only be the destination (R4Q13). Costs are what `player` knows
 ## under fog of war (OverworldVision.known_costs); without a player, the truth.
+## That is why overworld searches are kept only while they hold (_search_from)
+## and never baked with the map, as battlefields are (BattleNav): paths over
+## the true terrain would give away what the player has not explored.
+
+## Searches kept per state.
+const SEARCHES: int = 8
 
 
 ## Plots to enter from `from` to `to` (start excluded, `to` included), or
@@ -22,68 +28,26 @@ static func find(s: OverworldState, from: int, to: int, player: Variant = null, 
 		costs = OverworldVision.known_costs(s, Perspective.omniscient() if player == null else player)
 	if costs[to] < 0:
 		return PackedInt64Array()
-	var w := r.width
-	var h := r.height
-	var dist := PackedInt64Array()
-	dist.resize(n)
-	dist.fill(-1)
-	var prev := PackedInt64Array()
-	prev.resize(n)
-	prev.fill(-1)
-	var done := PackedByteArray()
-	done.resize(n)
-	for row in s.engagements.count():
-		var b := s.engagements.plot[row]
-		if b != from and b != to:
-			done[b] = 2  # a battle tile ends movement: nothing goes through it
-	# Buckets of plots by distance. Every step costs at least 1, so a bucket is
-	# complete when its turn comes; sorted, it gives the (distance, plot)
-	# order a heap would, without the heap's work.
-	var buckets := {0: [from]}
-	dist[from] = 0
-	var d := 0
-	while not buckets.is_empty() and done[to] == 0:
-		if not buckets.has(d):
-			d += 1
-			continue
-		var here: Array = buckets[d]
-		buckets.erase(d)
-		here.sort()
-		for p: int in here:
-			if done[p] != 0:
-				continue
-			done[p] = 1
-			if p == to:
-				break
-			var row := p / w
-			var col := p % w
-			var up := row & 1  # odd rows sit half a hex to the right
-			for q: int in [p + 1 if col + 1 < w else -1, p - 1 if col > 0 else -1,
-					p - w + up if row > 0 and col + up < w else -1, p - w + up - 1 if row > 0 and col + up > 0 else -1,
-					p + w + up if row + 1 < h and col + up < w else -1, p + w + up - 1 if row + 1 < h and col + up > 0 else -1]:
-				if q < 0 or done[q] != 0:
-					continue
-				var c := costs[q]
-				if c < 0 or (q != to and not avoid.is_empty() and avoid[q] == 1):
-					continue
-				c += d
-				if dist[q] < 0 or c < dist[q]:
-					dist[q] = c
-					prev[q] = p
-					if buckets.has(c):
-						(buckets[c] as Array).append(q)
-					else:
-						buckets[c] = [q]
-		d += 1
-	if dist[to] < 0:
-		return PackedInt64Array()
-	var path := PackedInt64Array()
-	var at := to
-	while at != from:
-		path.append(at)
-		at = prev[at]
-	path.reverse()
-	return path
+	return _search_from(s, from, costs, avoid).path_to(to)
+
+
+## The search from a plot over these costs: one kept from an earlier query when
+## nothing it depends on has changed, else a new one. Only the state's scratch
+## (OverworldState.searches), never saved or hashed. Comparing the whole input
+## is what makes it safe: what a player knows changes without notice (sight,
+## memory, triggers), and a comparison costs microseconds.
+static func _search_from(s: OverworldState, from: int, costs: PackedInt64Array, avoid: PackedByteArray) -> HexSearch:
+	var battles := s.engagements.plot
+	for i in range(s.searches.size() - 1, -1, -1):
+		var k: HexSearch = s.searches[i]
+		if k.from == from and k.battles == battles and k.avoid == avoid and k.costs == costs:
+			s.searches.append(s.searches.pop_at(i))  # most recently used last
+			return k
+	var made := HexSearch.new(from, s.rules.width, s.rules.height, costs, avoid, battles)
+	if s.searches.size() >= SEARCHES:
+		s.searches.pop_front()
+	s.searches.append(made)
+	return made
 
 
 ## Every plot that can be entered from `from` for at most `budget` movement

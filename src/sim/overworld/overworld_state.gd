@@ -62,6 +62,9 @@ var presets: Dictionary = {}
 ## Derived cache, plot -> feature rows (ascending template index). Rebuilt
 ## by reindex(); never hashed or saved.
 var plot_features: Dictionary = {}
+## Scratch: path searches worth asking again (OverworldPath). Never hashed or
+## saved.
+var searches: Array[HexSearch] = []
 
 
 func _init(context_id: int, overworld_rules: OverworldRules, seed_value: int = 0) -> void:

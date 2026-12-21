@@ -456,17 +456,21 @@ static func leash_point(px: int, py: int, ex: int, ey: int, leash: int) -> Packe
 
 ## The unit's formation slot (fixed x, y), clamped to the map. Slots are laid
 ## out for the units the squad spawned with, not its full template strength:
-## survivors hold the first slots of that line (sw-uyv). 0 = a state without
+## survivors hold the first slots of that line (sw-uyv). Fitted to the ground
+## when there is no room for the formation (FormationFit). 0 = a state without
 ## the column; fall back to full strength.
 static func slot_point(state: BattleState, urow: int, srow: int) -> PackedInt64Array:
 	var r := state.rules
 	var sq := state.squads
 	var st := sq.tmpl[srow]
 	var members := _slot_members(state, srow)
+	var fit := FormationFit.points(state, srow, members, Fixed.fcos(sq.facing[srow]), Fixed.fsin(sq.facing[srow]))
+	if not fit.is_empty():
+		return fit.slice(2 * state.units.slot[urow], 2 * state.units.slot[urow] + 2)
 	var off := Formation.offset(r.sq_shape[st], state.units.slot[urow], members, r.sq_spacing[st], sq.facing[srow])
-	return PackedInt64Array([
+	return FormationFit.stand(state, srow, PackedInt64Array([
 		Fixed.clamp_fixed(sq.ax[srow] + off[0], 0, Fixed.from_int(r.width) - 1),
-		Fixed.clamp_fixed(sq.ay[srow] + off[1], 0, Fixed.from_int(r.height) - 1)])
+		Fixed.clamp_fixed(sq.ay[srow] + off[1], 0, Fixed.from_int(r.height) - 1)]))
 
 
 ## The member count a squad's slots are laid out for (sw-uyv).
@@ -530,6 +534,11 @@ func _move_units(state: BattleState) -> void:
 	var cos_f := PackedInt64Array()
 	var sin_f := PackedInt64Array()
 	var radius := PackedInt64Array()
+	# Slot points of the squads short of room (FormationFit); empty for others.
+	var fits: Array[PackedInt64Array] = []
+	fits.resize(n_sq)
+	var nav_costs: Array[PackedInt32Array] = []
+	nav_costs.resize(n_sq)
 	shape.resize(n_sq)
 	spacing.resize(n_sq)
 	members.resize(n_sq)
@@ -546,6 +555,8 @@ func _move_units(state: BattleState) -> void:
 		members[srow] = _slot_members(state, srow)
 		cos_f[srow] = Fixed.fcos(sq.facing[srow])
 		sin_f[srow] = Fixed.fsin(sq.facing[srow])
+		nav_costs[srow] = r.routes.nav(r, r.sq_route_class[st]).costs[0]
+		fits[srow] = FormationFit.points(state, srow, members[srow], cos_f[srow], sin_f[srow])
 	# Columns and rules read for every unit, held in locals: a property read
 	# costs more than a local, and this loop runs once per unit per tick.
 	var squad_of := u.squad
@@ -595,6 +606,9 @@ func _move_units(state: BattleState) -> void:
 		if has_fpos:
 			gx = fx[row]
 			gy = fy[row]
+		elif not fits[srow].is_empty():
+			gx = fits[srow][2 * slots[row]]
+			gy = fits[srow][2 * slots[row] + 1]
 		else:
 			var slot := slots[row]
 			var lx := Formation.local_x(shape[srow], slot, members[srow], spacing[srow])
@@ -603,6 +617,10 @@ func _move_units(state: BattleState) -> void:
 			var s := sin_f[srow]
 			gx = Fixed.clamp_fixed(ax + Fixed.mul(lx, c) - Fixed.mul(ly, s), 0, max_x)
 			gy = Fixed.clamp_fixed(ay + Fixed.mul(lx, s) + Fixed.mul(ly, c), 0, max_y)
+			if nav_costs[srow][_cell_at(grid_w, grid_h, gx, gy)] == 0:
+				var free := FormationFit.off_obstacle(routes.nav(r, sq_route_class[sq_tmpl[srow]]), ax, ay, gx, gy)
+				gx = free[0]
+				gy = free[1]
 		# sw-txnj.4: a unit more than its coherency radius from the anchor
 		# heads straight for the anchor until it is back inside.
 		var straggling := Fixed.length(px - ax, py - ay) > radius[srow]
@@ -725,6 +743,10 @@ func _falls(state: BattleState, pre_level: PackedInt64Array) -> void:
 ## The feature of the cell under (x, y), as BattleRules.feature_at reads it.
 static func _feature_at(terrain: PackedByteArray, width: int, height: int, x: int, y: int) -> int:
 	return terrain[clampi(y >> Fixed.FRAC_BITS, 0, height - 1) * width + clampi(x >> Fixed.FRAC_BITS, 0, width - 1)]
+
+
+static func _cell_at(width: int, height: int, x: int, y: int) -> int:
+	return clampi(y >> Fixed.FRAC_BITS, 0, height - 1) * width + clampi(x >> Fixed.FRAC_BITS, 0, width - 1)
 
 
 ## True if a unit with this movement profile can't enter the cell under a point.
