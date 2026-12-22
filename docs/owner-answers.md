@@ -126,3 +126,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Battle sim per-tick cost ~2.3x since the sw-txnj behaviour work (MovementSystem per-unit loop)** (stalled, P2)
 
 > prioritize raising the timeout and getting it merged then
+
+## 2026-12-22 19:01 AEST · sw-4upn.7 · release
+**Shared battle catalog: formats, team sheets, handler profiles, roster, learnable moves** (stalled, P2)
+
+> Raise to orchestrator and beads-writing skills: if a bead is blocked by a constraint within the bead that has been externalized to another task as further work, as long as that work is properly logged both as a task and in the blocked bead, we can leave reference to the new work in the blocked bead and close it. that still allows us to traverse the causal chain but prevents beads blocked in this way from sitting stale.
