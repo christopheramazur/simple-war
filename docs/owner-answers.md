@@ -141,3 +141,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Decide: retire or repair delegation (gateway, bonsai, delegate MCP)** (stalled, P3)
 
 > this can be closed
+
+## 2026-12-22 19:05 AEST · sw-ac9w · release
+**Battle tick at scale: movement and small-system per-unit cost (11 + 7 ms/t at 160 squads)** (stalled, P3)
+
+> this seems fine to merge and close then, if not please update autopilot description with further info.
