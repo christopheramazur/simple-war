@@ -7,6 +7,10 @@ extends RefCounted
 
 static func resolve(state: BattleState) -> void:
 	state.turn += 1
+	Pools.turn_start(state)
+	ArenaStages.turn_end(state)
+	ArenaShield.turn_end(state)
+	ArenaField.turn_end(state)
 	resolve_zones(state)
 	check_victory(state)
 
@@ -78,20 +82,26 @@ static func check_victory(state: BattleState) -> void:
 	var r := state.rules
 	var sq := state.squads
 	var fielded := {}
+	var benched := {}
 	var withdrew := {}
 	for p in state.players:
 		fielded[p] = 0
+		benched[p] = 0
 		withdrew[p] = 0
 	for row in sq.count():
 		var p := sq.player[row]
 		if sq.is_active(row) and sq.alive[row] > 0:
 			fielded[p] = int(fielded[p]) + 1
+		elif sq.is_bench(row):
+			benched[p] = int(benched[p]) + 1
 		elif sq.withdrawn[row] == 1:
 			withdrew[p] = int(withdrew[p]) + 1
 	var out := PackedInt64Array()
 	var reason := ""
 	for p in state.players:
-		if int(fielded[p]) == 0:
+		# A side with a creature on the bench has reserves left: it has not lost
+		# (arena 01 §2.9). Withdrawn squads are never counted (sw-l1su.8).
+		if int(fielded[p]) == 0 and int(benched[p]) == 0:
 			if r.withdrawal and int(withdrew[p]) > 0:
 				out.append(p)
 				reason = "withdrawal"
@@ -116,7 +126,7 @@ static func check_victory(state: BattleState) -> void:
 				_finish(state, p, "score_target")
 				return
 	if state.turn >= r.turn_limit:
-		_finish(state, _leader(state), "turn_limit")
+		_finish(state, count_hp_leader(state) if r.primary_count_hp else _leader(state), "turn_limit")
 
 
 static func _primary(state: BattleState, p: int) -> int:
@@ -154,6 +164,72 @@ static func _compare(state: BattleState, a: int, b: int) -> int:
 	if sa != sb:
 		return 1 if sa > sb else -1
 	return 0
+
+
+## [creatures standing, HP left, HP in all] of `player` (fixed HP): every
+## squad of the side but withdrawn ones (picked out at preview, or gone from
+## the field), bench included. HP left is the units' own HP, so heals count.
+static func standing(state: BattleState, player: int) -> PackedInt64Array:
+	var sq := state.squads
+	var u := state.units
+	var out := PackedInt64Array([0, 0, 0])
+	for row in sq.count():
+		if sq.player[row] != player or sq.withdrawn[row] != 0:
+			continue
+		out[2] += sq.hp_max[row]
+		if sq.destroyed[row] != 0 or sq.alive[row] <= 0:
+			continue
+		out[0] += 1
+		var sid := sq.id_at(row)
+		for urow in u.count():
+			if u.squad[urow] == sid and u.hp[urow] > 0:
+				out[1] += u.hp[urow]
+	return out
+
+
+## The turn-limit winner under count_then_hp (arena 01 §2.9, G10): the side
+## with more creatures standing; then the larger share of its HP left
+## (compared without division); else 0, a draw. More than two sides: the one
+## that beats every other, else a draw.
+static func count_hp_leader(state: BattleState) -> int:
+	var best := 0
+	var tie := false
+	for p in state.players:
+		if best == 0:
+			best = p
+			continue
+		var cmp := _compare_count_hp(state, p, best)
+		if cmp > 0:
+			best = p
+			tie = false
+		elif cmp == 0:
+			tie = true
+	return 0 if tie else best
+
+
+static func _compare_count_hp(state: BattleState, a: int, b: int) -> int:
+	var sa := standing(state, a)
+	var sb := standing(state, b)
+	if sa[0] != sb[0]:
+		return 1 if sa[0] > sb[0] else -1
+	var lhs: int = sa[1] * maxi(sb[2], 1)
+	var rhs: int = sb[1] * maxi(sa[2], 1)
+	if lhs != rhs:
+		return 1 if lhs > rhs else -1
+	return 0
+
+
+## A handler's forfeit (arena 01 §2.9, gap G15): the other side wins with the
+## reason "forfeit". If every side forfeits, it is a draw (winner 0). Does
+## nothing once the battle is over.
+static func forfeit(state: BattleState, forfeiting: PackedInt64Array) -> void:
+	if state.is_over():
+		return
+	var remaining := PackedInt64Array()
+	for p in state.players:
+		if not forfeiting.has(p):
+			remaining.append(p)
+	_finish(state, remaining[0] if remaining.size() == 1 else 0, "forfeit")
 
 
 static func _finish(state: BattleState, winner: int, reason: String) -> void:

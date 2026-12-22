@@ -15,7 +15,7 @@ static func distance_field(r: BattleRules) -> PackedByteArray:
 	var d := PackedByteArray()
 	d.resize(n)
 	for c in n:
-		d[c] = 0 if r.f_blocks_los[r.terrain[c]] == 1 else BattleRules.LOS_DIST_MAX
+		d[c] = 0 if r.f_blocks_los[r.terrain[c]] >= 1 else BattleRules.LOS_DIST_MAX
 	var w := r.width
 	for y in r.height:
 		for x in w:
@@ -71,9 +71,10 @@ static func jump(r: BattleRules, x0: int, y0: int, x1: int, y1: int) -> bool:
 	var b2 := 2 * b
 	if a >= b:
 		while i < a:
-			var d := dist[(y0 + sy * ((b2 * i + a) / a2)) * w + x0 + sx * i]
+			var c := (y0 + sy * ((b2 * i + a) / a2)) * w + x0 + sx * i
+			var d := dist[c]
 			if d == 0:
-				blocked += 1
+				blocked += r.f_blocks_los[r.terrain[c]]
 				if blocked > BattleRules.LOS_DEPTH:
 					return false
 				i += 1
@@ -81,9 +82,10 @@ static func jump(r: BattleRules, x0: int, y0: int, x1: int, y1: int) -> bool:
 				i += d
 	else:
 		while i < b:
-			var d := dist[(y0 + sy * i) * w + x0 + sx * ((a2 * i + b) / b2)]
+			var c := (y0 + sy * i) * w + x0 + sx * ((a2 * i + b) / b2)
+			var d := dist[c]
 			if d == 0:
-				blocked += 1
+				blocked += r.f_blocks_los[r.terrain[c]]
 				if blocked > BattleRules.LOS_DEPTH:
 					return false
 				i += 1
@@ -105,8 +107,9 @@ static func walk(r: BattleRules, x0: int, y0: int, x1: int, y1: int) -> bool:
 	var y := y0
 	while true:
 		if (x != x0 or y != y0) and (x != x1 or y != y1):
-			if r.f_blocks_los[r.terrain[y * r.width + x]] == 1:
-				blocked += 1
+			var weight := r.f_blocks_los[r.terrain[y * r.width + x]]
+			if weight > 0:
+				blocked += weight
 				if blocked > BattleRules.LOS_DEPTH:
 					return false
 		if x == x1 and y == y1:

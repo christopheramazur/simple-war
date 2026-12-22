@@ -1,0 +1,68 @@
+# hx music defaults (Nota workflow): sensible defaults for a new piece, overridden first by
+# values the LLM derives from the prompt, then by explicit --set / flags on the command line.
+# Every run snapshots the resolved settings into the piece folder (settings.json) so a piece
+# is reproducible from its prompt + settings alone.
+#
+#   hx music create "violin scale with emphasis on every other note and consistent vibrato"
+#   hx music create "…" --set tempo_bpm=90 --set key_root=G
+#   hx music edit <piece> "slow this piece down a bit in the middle"
+#
+# Pieces are generated under piece_root (outside the repo); `hx music promote <name>` is the
+# only, explicit, opt-in step that copies a finished piece into the game (data/music/<name>/).
+
+piece_root = "D:/ai-music"
+promote_root = "data/music"      # relative to the repo root
+
+[defaults]
+tempo_bpm = 120.0
+beats_per_bar = 4
+beat_unit = 4                  # denominator: 4 = quarter-note beats (internal beats are quarters)
+key_root = "C"
+key_mode = "major"
+bars = 4                       # default length for a generated piece when the prompt says none
+velocity = 0.8                 # base note velocity 0..1
+accent_velocity = 1.0
+accent_every = 0               # 0 = no accent pattern; N = every Nth note (1-based) gets accent_velocity
+instrument_hint = "violin"     # matched against Nota instrument kinds when driving the MCP; recorded in the plan
+max_tracks = 4
+
+[defaults.vibrato]
+enabled = false
+controller = 1                 # CC1 mod wheel lane in MIDI / Nota clip controller
+depth_cc = 64                  # 0..127 peak depth of the generated lane
+rate_hz = 5.0
+delay_beats = 0.5              # ease-in after each note onset (per note, like a bowed/string vibrato)
+
+[defaults.tempo_shape]
+kind = "none"                  # "dip" | "none" — off by default; a prompt like "slow down in the
+                               # middle" (or --set tempo_shape.kind=dip) turns the dip below on
+percent = -20.0                # middle-region tempo change, percent of base (negative = slower)
+region = "middle"              # "middle" third of the piece, as [start_beat, end_beat] also accepted
+
+[llm]
+profile = ""                   # "" = the default text profile (config/llm.toml default_text); a profile
+                               # name or a gateway route "provider/alias" overrides it per run (--llm)
+temperature = 0.3
+max_tokens = 8192
+timeout_s = 900
+
+[score]
+# hx music create --score (music_score.py): the form first, then one call per section.
+temperature = 0.7
+max_tokens = 32768               # the form stage can spend 10k+ tokens reasoning before its JSON
+attempts = 3                     # per stage; a rejected reply goes back with the reason
+think = ["form"]                 # stages where the model reasons first (slower, better planning)
+
+[muscriptor]
+# MuScriptor multi-instrument transcription (default mimic engine when present).
+# Weights: accept the CC BY-NC license on huggingface.co/MuScriptor/muscriptor-large, then
+# `hf download MuScriptor/muscriptor-large --local-dir D:/muscriptor/large`.
+model_path = "D:/muscriptor/large/model.safetensors"
+model_size = "large"
+device = "cuda"
+
+[nota]
+exe = "D:/Program Files/Nota/Nota.App.exe"   # installed app (not on PATH); `hx music status` checks it
+mcp_url = "http://127.0.0.1:3900/"
+export_format = "wav"
+export_bit_depth = "float32"

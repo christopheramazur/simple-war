@@ -29,6 +29,8 @@ var _flat: Dictionary = {}
 var _kind: Dictionary = {}
 var _abstract: Dictionary = {}
 var _provenance: Dictionary = {}
+## Load rank of each template's package (0 = first loaded; sw-l1su.25).
+var _rank: Dictionary = {}
 
 
 static func build(defs: Array) -> TemplateTable:
@@ -70,6 +72,19 @@ func instantiate(template_id: String) -> Dictionary:
 	return (_flat[template_id] as Dictionary).duplicate(true)
 
 
+## `ids` in compile order: package by package in load order, sorted by ID
+## within each (sw-l1su.25). Indices compiled in this order never move when a
+## later package (a mod, the arena) adds templates of the same kind, so core
+## battles hash the same with it loaded. One package: plain sorted order.
+func compile_order(ids: PackedStringArray) -> PackedStringArray:
+	var arr := Array(ids)
+	arr.sort_custom(func(a: String, b: String) -> bool:
+		var ra: int = _rank.get(a, 0)
+		var rb: int = _rank.get(b, 0)
+		return ra < rb if ra != rb else a < b)
+	return PackedStringArray(arr)
+
+
 ## Which template set the value at `path` ("a/b/c"), or "" if none.
 func provenance(template_id: String, path: String) -> String:
 	return (_provenance.get(template_id, {}) as Dictionary).get(path, "")
@@ -77,6 +92,7 @@ func provenance(template_id: String, path: String) -> String:
 
 func _build(defs: Array) -> void:
 	var by_id: Dictionary = {}
+	var ranks: Dictionary = {}
 	for i in defs.size():
 		var d: Variant = defs[i]
 		if typeof(d) != TYPE_DICTIONARY or typeof(d.get("id")) != TYPE_STRING or (d.get("id") as String).is_empty():
@@ -88,6 +104,10 @@ func _build(defs: Array) -> void:
 			continue
 		by_id[tid] = d
 		_order.append(tid)
+		var pkg := str(d.get("_package", ""))
+		if not ranks.has(pkg):
+			ranks[pkg] = ranks.size()
+		_rank[tid] = ranks[pkg]
 	for tid in _order:
 		_resolve(tid, by_id)
 	if not errors.is_empty():

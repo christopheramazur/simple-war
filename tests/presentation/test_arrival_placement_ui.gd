@@ -89,13 +89,14 @@ func _joiner() -> Array:
 	var w: WarRoom = load(ROOM).instantiate()
 	w.record_match = false
 	add_child_autofree(w)
-	var s := w.session
+	var s := w.driver.session
 	var plot := Hex.plot(11, 3, s.rules.width)
 	var eid := s.state.engagement_at(plot)
 	assert_gt(eid, -1, "the demo fights the bandit camp")
 	var c := Commanders.spawn(s.state, 2, "field_commander", plot)
 	s.state.commanders.set_value(c, &"engagement", eid)  # as OverworldMovement does on entering the tile
 	OverworldBattleforce.deploy(s.state, c, eid)
+	s.open_view = true  # a running match otherwise shows only the player's own side
 	w.view_as(2)
 	w._refresh()
 	w.contexts.focus_battle(eid)
@@ -107,7 +108,7 @@ func test_a_joiner_sees_only_its_area_and_squads_before_reveal() -> void:
 	var r := _joiner()
 	var w: WarRoom = r[0]
 	var eid: int = r[1]
-	var s := w.session
+	var s := w.driver.session
 	w._main.queue_redraw()
 	await get_tree().process_frame  # the battle view draws the arrival area and squads
 	assert_eq(s.observe_battle(2, eid), {}, "no battle observation before Reveal")
@@ -133,7 +134,7 @@ func test_a_joiner_places_its_squads_and_they_spawn_there_at_reveal() -> void:
 	var r := _joiner()
 	var w: WarRoom = r[0]
 	var eid: int = r[1]
-	var s := w.session
+	var s := w.driver.session
 	var pl := w.planner(eid)
 	assert_true(w.deploying_now(pl), "the joiner can place in Planning")
 	var a := s.arrival(2, eid)
@@ -143,7 +144,7 @@ func test_a_joiner_places_its_squads_and_they_spawn_there_at_reveal() -> void:
 	var logged := s.input_log.size()
 	pl.select([shown])  # a selection drafts no orders before Reveal
 	assert_eq(s.input_log.size(), logged, "selecting logs nothing")
-	w._on_deploy_dragged([shown], shown, Vector2(2, 0))
+	w.battle.planning.on_deploy_dragged([shown], shown, Vector2(2, 0))
 	var placed: Dictionary = pl.placements[shown]
 	assert_true(_inside(area, placed), "the drop is inside its area")
 	var kinds := []

@@ -305,7 +305,13 @@ static func guarded_mask(s: OverworldState, player: int) -> PackedByteArray:
 	var mask := PackedByteArray()
 	mask.resize(n)
 	var sight := OverworldVision.sight(s, player)
-	for p in n:
+	var seen: Dictionary = {}
+	seen.merge(s.memory.get(player, {}))
+	var at := sight.find(1)
+	while at >= 0:
+		seen[at] = true
+		at = sight.find(1, at + 1)
+	for p: int in seen:
 		for t in OverworldVision.known_tmpls(s, player, p, sight):
 			if not s.rules.hf_guard[t].is_empty():
 				mask[p] = 1
@@ -313,7 +319,9 @@ static func guarded_mask(s: OverworldState, player: int) -> PackedByteArray:
 
 
 ## The convoy's path this turn: [plots to enter, times] within its points.
-static func plan(s: OverworldState, did: int, masks: Dictionary) -> Array:
+## `masks` and `costs` (player -> what its convoys share: guarded hexes, known
+## costs) are filled as needed; pass the same two for a turn's convoys.
+static func plan(s: OverworldState, did: int, masks: Dictionary, costs: Dictionary = {}) -> Array:
 	var d := s.detachments
 	var row := d.row_of(did)
 	var to := aim(s, did)
@@ -326,7 +334,9 @@ static func plan(s: OverworldState, did: int, masks: Dictionary) -> Array:
 	else:
 		if not masks.has(player):
 			masks[player] = guarded_mask(s, player)
-		path = OverworldPath.find(s, d.plot[row], to, player, masks[player])
+		if not costs.has(player):
+			costs[player] = OverworldVision.known_costs(s, player)
+		path = OverworldPath.find(s, d.plot[row], to, player, masks[player], costs[player])
 	var plots := PackedInt64Array()
 	var times := PackedInt64Array()
 	var budget := OverworldStats.movement_of(s, OverworldStats.BAND, did)

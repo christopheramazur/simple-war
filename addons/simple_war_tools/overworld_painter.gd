@@ -61,7 +61,7 @@ var colors: Array[Color] = []
 var commander_ids: PackedStringArray = PackedStringArray()
 
 var view: HexView
-var _maps: OptionButton
+var _maps: ToolUi.IdPicker
 var _new_id: LineEdit
 var _new_w: SpinBox
 var _new_h: SpinBox
@@ -72,9 +72,9 @@ var _tools: Array[Button] = []
 var _radius: SpinBox
 var _features: ItemList
 var _owner: OptionButton
-var _commanders: OptionButton
+var _commanders: ToolUi.IdPicker
 var _object_box: VBoxContainer
-var _file: OptionButton
+var _file: ToolUi.IdPicker
 var _result: Label
 var _status: Label
 var _undo: Button
@@ -160,7 +160,7 @@ func new_map(id: String, w: int, h: int) -> bool:
 		return false
 	canvas = OverworldCanvas.create(model.templates, id, w, h, feature_ids[feature])
 	_opened()
-	_say("New map '%s'. It is added to %s when you save." % [id, _file.get_item_text(_file.selected)])
+	_say("New map '%s'. It is added to %s when you save." % [id, ToolUi.selected_id(_file)])
 	return true
 
 
@@ -170,7 +170,7 @@ func save() -> PackedStringArray:
 		return PackedStringArray(["no map is open"])
 	var id := canvas.id
 	var text := canvas.definition_text()
-	var errs := model.add(text, _file.get_item_text(_file.selected)) if model.file_of(id) == "" else model.replace(id, text)
+	var errs := model.add(text, ToolUi.selected_id(_file)) if model.file_of(id) == "" else model.replace(id, text)
 	if not errs.is_empty():
 		_say("Not saved:\n" + "\n".join(errs))
 		return errs
@@ -541,21 +541,24 @@ func _build() -> void:
 	scroll.add_child(side)
 
 	side.add_child(_heading("World map"))
-	_maps = OptionButton.new()
-	_maps.item_selected.connect(func(i: int) -> void: open_map(_maps.get_item_text(i)))
-	side.add_child(_maps)
-	var new_row := HBoxContainer.new()
-	side.add_child(new_row)
+	_maps = ToolUi.picker("The overworld map being painted", "Choose a world map")
+	_maps.item_selected.connect(func(i: int) -> void: open_map(ToolUi.id_at(_maps, i)))
+	side.add_child(_field("Open", _maps))
 	_new_id = LineEdit.new()
-	_new_id.placeholder_text = "new_map_id"
-	_new_id.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	new_row.add_child(_new_id)
+	_new_id.placeholder_text = "id for a new map"
+	_new_id.tooltip_text = "The id a new map gets: lower case, words joined by _"
+	side.add_child(_field("New id", _new_id))
 	_new_w = _spin(2, 200, 16)
 	_new_w.tooltip_text = "Width in hexes"
-	new_row.add_child(_new_w)
 	_new_h = _spin(2, 200, 12)
 	_new_h.tooltip_text = "Height in hexes (even for a mirror map)"
-	new_row.add_child(_new_h)
+	var dims := _field("Size", _new_w)
+	var by := Label.new()
+	by.text = "×"
+	dims.add_child(by)
+	_new_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dims.add_child(_new_h)
+	side.add_child(dims)
 	var size_row := HBoxContainer.new()
 	side.add_child(size_row)
 	size_row.add_child(_button("New", func() -> void: new_map(_new_id.text.strip_edges(), int(_new_w.value), int(_new_h.value)),
@@ -563,12 +566,12 @@ func _build() -> void:
 	size_row.add_child(_button("Resize", func() -> void: resize(int(_new_w.value), int(_new_h.value)),
 		"Change the open map to the size above, keeping its top-left corner"))
 	_name = LineEdit.new()
-	_name.placeholder_text = "Map name"
+	_name.placeholder_text = "the name players see"
 	_name.text_submitted.connect(func(t: String) -> void: set_map_value("name", t.strip_edges()))
 	_name.focus_exited.connect(func() -> void:
 		if canvas != null and _name.text.strip_edges() != canvas.name:
 			set_map_value("name", _name.text.strip_edges()))
-	side.add_child(_name)
+	side.add_child(_field("Name", _name))
 	_elimination = CheckBox.new()
 	_elimination.text = "Elimination (skirmish)"
 	_elimination.tooltip_text = "The game is won by the team whose commanders outlast every other team's. Story maps leave this off and end through their triggers."
@@ -594,14 +597,9 @@ func _build() -> void:
 		b.pressed.connect(set_tool.bind(i))
 		grid.add_child(b)
 		_tools.append(b)
-	var radius_row := HBoxContainer.new()
-	side.add_child(radius_row)
-	var rl := Label.new()
-	rl.text = "Brush radius"
-	radius_row.add_child(rl)
 	_radius = _spin(0, 8, 0)
 	_radius.value_changed.connect(func(v: float) -> void: radius = int(v))
-	radius_row.add_child(_radius)
+	side.add_child(_field("Brush radius", _radius))
 
 	side.add_child(_heading("Feature"))
 	_features = ItemList.new()
@@ -618,10 +616,9 @@ func _build() -> void:
 		owner_player = i
 		_apply_owner())
 	side.add_child(_field("Owner", _owner))
-	_commanders = OptionButton.new()
-	_commanders.tooltip_text = "The commander the Start tool adds"
+	_commanders = ToolUi.picker("The commander the Start tool adds", "No commanders")
 	_commanders.item_selected.connect(func(i: int) -> void:
-		commander = _commanders.get_item_text(i)
+		commander = ToolUi.id_at(_commanders, i)
 		_apply_commander())
 	side.add_child(_field("Commander", _commanders))
 	_object_box = VBoxContainer.new()
@@ -635,14 +632,9 @@ func _build() -> void:
 	_redo = _button("Redo", redo, "Ctrl+Y")
 	undo_row.add_child(_redo)
 	undo_row.add_child(_button("Revert", revert, "Throw away unsaved changes"))
-	var save_row := HBoxContainer.new()
-	side.add_child(save_row)
-	save_row.add_child(_button("Save map", save, "Checks the whole package with this map, then writes it"))
-	_file = OptionButton.new()
-	_file.tooltip_text = "The data file a new map is added to"
-	_file.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_file.clip_text = true
-	save_row.add_child(_file)
+	_file = ToolUi.picker("The data file a new map is added to")
+	side.add_child(_field("File", _file))
+	side.add_child(_button("Save map", save, "Checks the whole package with this map, then writes it"))
 	_result = Label.new()
 	_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	side.add_child(_result)
@@ -656,6 +648,7 @@ func _build() -> void:
 	right.add_child(view)
 	_status = Label.new()
 	right.add_child(_status)
+	_select_map("")
 	changed()
 
 
@@ -696,44 +689,31 @@ func _field(text: String, control: Control) -> HBoxContainer:
 func _fill_lists() -> void:
 	_maps.clear()
 	for id in map_ids():
-		_maps.add_item(id)
-	if canvas != null:
-		_select_map(canvas.id)
-	else:
-		_maps.select(-1)
+		ToolUi.add_template(_maps, model, id)
+	_select_map(canvas.id if canvas != null else "")
 	_features.clear()
 	for i in feature_ids.size():
 		var img := Image.create(14, 14, false, Image.FORMAT_RGB8)
 		img.fill(colors[i])
-		var label := str(model.templates.values_of(feature_ids[i]).get("name", feature_ids[i]))
-		_features.add_item("%s  (%s)" % [label, feature_ids[i]], ImageTexture.create_from_image(img))
+		_features.add_item(ToolUi.name_of(model, feature_ids[i]), ImageTexture.create_from_image(img))
+		_features.set_item_tooltip(i, "Id: %s" % feature_ids[i])
 	set_feature(feature)
 	_commanders.clear()
 	for id in commander_ids:
-		_commanders.add_item(id)
-	var ci := commander_ids.find(commander)
-	if ci >= 0:
-		_commanders.select(ci)
-	var keep := _file.get_item_text(_file.selected) if _file.selected >= 0 else ""
+		ToolUi.add_template(_commanders, model, id)
+	ToolUi.select_id(_commanders, commander)
+	var keep := ToolUi.selected_id(_file)
 	if keep.is_empty() and _maps.item_count > 0:
-		keep = model.file_of(_maps.get_item_text(0))
+		keep = model.file_of(ToolUi.id_at(_maps, 0))
 	_file.clear()
 	for f in model.files:
-		_file.add_item(f)
+		ToolUi.add_file(_file, f)
 	if _file.item_count > 0:
-		var at := 0
-		for i in _file.item_count:
-			if _file.get_item_text(i) == keep:
-				at = i
-		_file.select(at)
+		_file.select(maxi(ToolUi.index_of(_file, keep), 0))
 
 
 func _select_map(id: String) -> void:
-	for i in _maps.item_count:
-		if _maps.get_item_text(i) == id:
-			_maps.select(i)
-			return
-	_maps.select(-1)
+	ToolUi.select_id(_maps, id)
 
 
 func _opened() -> void:
@@ -803,12 +783,12 @@ func _fill_object_box() -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if selected["kind"] == "object":
 		var o: Dictionary = canvas.objects[selected["index"]]
-		l.text = "%s at %d, %d, %s" % [o["feature"], o["col"], o["row"], OWNER_NAMES[clampi(int(o["owner"]), 0, OWNER_NAMES.size() - 1)].to_lower()]
+		l.text = "%s at %d, %d, %s" % [ToolUi.name_of(model, str(o["feature"])), o["col"], o["row"], OWNER_NAMES[clampi(int(o["owner"]), 0, OWNER_NAMES.size() - 1)].to_lower()]
 		_owner.select(clampi(int(o["owner"]), 0, OWNER_NAMES.size() - 1))
 		owner_player = _owner.selected
 	else:
 		var s: Dictionary = canvas.starts[selected["index"]]
-		l.text = "Start of player %d: %s at %d, %d" % [s["player"], s["commander"], s["col"], s["row"]]
+		l.text = "Start of player %d: %s at %d, %d" % [s["player"], ToolUi.name_of(model, str(s["commander"])), s["col"], s["row"]]
 		_owner.select(clampi(int(s["player"]), 0, OWNER_NAMES.size() - 1))
 		owner_player = _owner.selected
 		var ci := commander_ids.find(str(s["commander"]))
@@ -958,6 +938,9 @@ class HexView:
 		draw_rect(Rect2(Vector2.ZERO, size), BG)
 		var c := painter.canvas
 		if c == null:
+			# The empty state says what to do (GDD 08 §8.5), as the Maps tab does.
+			draw_multiline_string(get_theme_default_font(), Vector2(16, 28), "Pick a world map on the left, or give a new one an id and press New.",
+				HORIZONTAL_ALIGNMENT_LEFT, maxf(size.x - 32, 80), 14, -1, Color("9aa3af"))
 			return
 		for row in c.height:
 			for col in c.width:

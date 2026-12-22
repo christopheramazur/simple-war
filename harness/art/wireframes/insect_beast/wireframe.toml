@@ -1,0 +1,13 @@
+# Defaults for this body. Pictures: <anim>/<frame>_<facing>.png. Drawn by harness/art/wireframes.py.
+subject = "an original giant six-legged insect beast with a glossy dark red segmented shell, large amber mandibles, compound eyes and a swollen striped abdomen, exactly six jointed spiny legs"
+key_facing = "southeast"
+
+[anim.move]
+fps = 6
+
+[anim.attack]
+fps = 4
+
+[notes.attack]
+"1_rear" = "Reared up, front legs raised, mandibles wide"
+"2_bite" = "Biting forward, mandibles closing"

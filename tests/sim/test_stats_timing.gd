@@ -81,3 +81,30 @@ func test_reads_return_base_without_modifiers() -> void:
 	assert_false(Stats.unit_has_mods(s, urow, &"unit.hp"))
 	assert_false(Stats.squad_has_mods(s, srow, &"defense.flat"))
 	assert_false(Stats.restores(s, sid, -1, &"unit.hp"))
+
+
+## sw-sepf: the derived stat index (mod_stats) and the nested restore keys
+## follow the modifiers: a copied battle reads the same values, a stat no
+## modifier touches reads its base, and restore scope is kept apart.
+func test_copy_keeps_reads_and_index() -> void:
+	var r := _rules()
+	var s := _battle(r)
+	var sim := BattleSim.new()
+	for t in 20:
+		if t % r.ticks_per_turn == 0:
+			s.begin_turn()
+		sim.runner.step(s)
+	var c := BattleState.new(1, r, 1)
+	c.copy_from(s)
+	assert_eq(c.mod_stats.size(), s.mod_stats.size(), "copy carries the stat index")
+	assert_true(s.mod_stats.has(&"unit.hp"), "hardy touches unit.hp")
+	var srow := 0
+	var urow: int = Centroids.units_of(s, srow)[0]
+	var sid := s.squads.id_at(srow)
+	var uid := s.units.id_at(urow)
+	assert_eq(Stats.unit(c, urow, &"weapon.modes.*.accuracy", 100 * ONE), Stats.unit(s, urow, &"weapon.modes.*.accuracy", 100 * ONE))
+	assert_eq(Stats.unit(c, urow, &"unit.hp", 100 * ONE), Stats.unit(s, urow, &"unit.hp", 100 * ONE))
+	assert_eq(Stats.unit(s, urow, &"movement.walk", 77 * ONE), 77 * ONE, "untouched stat reads its base")
+	assert_false(Stats.squad_has_mods(s, srow, &"movement.walk"))
+	assert_false(Stats.restores(s, sid, uid, &"unit.hp"), "hardy does not restore")
+	assert_false(Stats.restores(s, sid, -1, &"unit.hp"), "nor at squad scope")

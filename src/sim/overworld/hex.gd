@@ -81,6 +81,20 @@ static func within(p: int, radius: int, width: int, height: int) -> PackedInt64A
 	return out
 
 
+## On-map plots exactly `radius` (at least 1) from p, ascending.
+static func ring(p: int, radius: int, width: int, height: int) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	var a := axial_of(p, width) + DIRS[4] * radius
+	for d in DIRS:
+		for _i in radius:
+			var n := plot_of(a, width, height)
+			if n >= 0:
+				out.append(n)
+			a += d
+	out.sort()
+	return out
+
+
 ## Plots on the straight line from a to b, both included: every step is to
 ## a neighbour. Cube lerp with integer rounding; ties break the same way
 ## everywhere (the usual epsilon nudge, scaled to integers). A step that

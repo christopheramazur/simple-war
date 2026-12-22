@@ -24,6 +24,12 @@ extends RefCounted
 
 ## {"value": Variant, "error": String}. value null = not measurable.
 static func measure(run: WorkshopRun, p: Dictionary) -> Dictionary:
+	if p["kind"] == "pool":
+		return _pool(run, p)
+	if p["kind"] in WorkshopScenario.RUN_KINDS:
+		if p["kind"] == "refusals":
+			return {"value": _refusals(run, p), "error": ""}
+		return {"value": _events(run, p), "error": ""}
 	if not run.sids.has(p["squad"]):
 		return {"value": null, "error": "no squad '%s'" % p["squad"]}
 	var sid: int = run.sids[p["squad"]]
@@ -228,6 +234,70 @@ static func _over(run: WorkshopRun, frames: PackedInt64Array, kind: String, key:
 				return null
 			return milli_of_fixed(Fixed.distance(c0[0], c0[1], c1[0], c1[1]))
 	return null
+
+
+## A registry pool's value at one frame (milli): a handler pool of `player`, or
+## a squad pool of `squad`. Not measurable when the ruleset keeps no such pool.
+static func _pool(run: WorkshopRun, p: Dictionary) -> Dictionary:
+	var at: Dictionary = p["at"]
+	var f := run.frame_at(at["turn"], at["tick"])
+	if f < 0 or not run.snapshots.has(f):
+		return {"value": null, "error": "the run has no frame at %s" % _at_text(at)}
+	var pool := run.rules.pool_ids.find(p["pool_id"])
+	if pool < BattleRules.SIMPL_POOLS:
+		return {"value": null, "error": "'%s' is not a registry pool of this ruleset (%s)" % [
+			p["pool_id"], ", ".join(run.rules.pool_ids.slice(BattleRules.SIMPL_POOLS))]}
+	var key: String = "p%d" % p["player"] if p["player"] >= 0 else "s%d" % int(run.sids.get(p["squad"], -1))
+	var store: Dictionary = run.pool_frames.get(f, {})
+	if not store.has(key):
+		return {"value": null, "error": "no pool store '%s' at %s" % [key, _at_text(at)]}
+	return {"value": milli_of_fixed(int((store[key] as PackedInt64Array)[pool])), "error": ""}
+
+
+## Handler commands the run refused in the window's turns (reason substring,
+## player), as a count in milli.
+static func _refusals(run: WorkshopRun, p: Dictionary) -> int:
+	var w: Dictionary = p["over"]
+	var n := 0
+	for r: Dictionary in run.refusals:
+		if r["turn"] < w["t0"] or r["turn"] > w["t1"]:
+			continue
+		if p["player"] >= 0 and r["player"] != p["player"]:
+			continue
+		if not String(p["reason"]).is_empty() and not String(r["reason"]).contains(p["reason"]):
+			continue
+		n += 1
+	return n * 1000
+
+
+## Events of one type in the window's frames whose data matches, in milli.
+static func _events(run: WorkshopRun, p: Dictionary) -> int:
+	var n := 0
+	var w: Dictionary = p["over"]
+	for f in run.frame_turn.size():
+		var t := run.frame_turn[f]
+		var k := run.frame_tick[f]
+		if t < w["t0"] or t > w["t1"] or t == 0:
+			continue
+		# A turn's end frame (tick -1) holds what the turn's last tick logged.
+		if k >= 0 and ((t == w["t0"] and k < w["k0"]) or (t == w["t1"] and w["k1"] >= 0 and k > w["k1"])):
+			continue
+		if k < 0 and t == w["t1"] and w["k1"] >= 0:
+			continue
+		for e: Dictionary in run.events[f]:
+			if String(e["type"]) == p["event"] and _matches(run, e["data"], p["match"]):
+				n += 1
+	return n * 1000
+
+
+static func _matches(run: WorkshopRun, data: Dictionary, want: Dictionary) -> bool:
+	for k: String in want:
+		var v: Variant = want[k]
+		if typeof(v) == TYPE_STRING and run.sids.has(v):
+			v = run.sids[v]
+		if not data.has(k) or data[k] != v:
+			return false
+	return true
 
 
 ## Kill timing (by the squad on the target, or on any target) and waste.

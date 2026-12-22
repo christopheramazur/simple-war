@@ -139,15 +139,15 @@ func test_the_owner_sees_its_visibility_from_inspect_battle() -> void:
 	add_child_autofree(w)
 	w.contexts.tab_in()
 	var eid := w.contexts.focus
-	var own: Array = w.session.observe_battle(1, eid)["squads"].filter(func(q: Dictionary) -> bool: return q["player"] == 1)
+	var own: Array = w.driver.session.observe_battle(1, eid)["squads"].filter(func(q: Dictionary) -> bool: return q["player"] == 1)
 	assert_gt(own.size(), 0)
-	var vis: Dictionary = w.session.inspect_battle(1, eid, own[0]["id"]).get("visibility", {})
+	var vis: Dictionary = w.driver.session.inspect_battle(1, eid, own[0]["id"]).get("visibility", {})
 	assert_typeof(vis.get("spotted"), TYPE_BOOL)
 	assert_typeof(vis.get("inspectable"), TYPE_BOOL)
 	assert_false(bool(vis.get("inspectable")) and not bool(vis.get("spotted")), "inspectable implies spotted")
-	var enemy: Array = w.session.observe_battle(1, eid)["squads"].filter(func(q: Dictionary) -> bool: return q["player"] != 1)
+	var enemy: Array = w.driver.session.observe_battle(1, eid)["squads"].filter(func(q: Dictionary) -> bool: return q["player"] != 1)
 	for q: Dictionary in enemy:
-		var theirs := w.session.inspect_battle(1, eid, q["id"])
+		var theirs := w.driver.session.inspect_battle(1, eid, q["id"])
 		if not theirs.is_empty():
 			assert_false(theirs.has("visibility"), "an enemy's squad carries no visibility block")
 

@@ -5,7 +5,8 @@ extends GutTest
 ## moving mode. Built on the core package's draft 01 table B rifle squad.
 
 const ONE := Fixed.ONE
-const LANE := 80
+## Open ground, clear of the road (y 72 to 78 on the 300 x 150 m Crossroads).
+const LANE := 100
 
 static var _rules: BattleRules
 

@@ -29,7 +29,7 @@ static func compile_abilities(r: BattleRules, t: TemplateTable, ids: PackedStrin
 		var costs := PackedInt64Array()
 		var upkeep := PackedInt64Array()
 		var sinks_any := false
-		for p in BattleRules.SYSTEMS:
+		for p in r.pool_ids:
 			costs.append(DataSchema.to_fixed(costs_in.get(p, 0)))
 			var u := DataSchema.to_fixed(upkeep_in.get(p, 0))
 			upkeep.append(u)
@@ -45,16 +45,52 @@ static func compile_abilities(r: BattleRules, t: TemplateTable, ids: PackedStrin
 		var ready := DataSchema.to_fixed(act.get("ready_s", 0))
 		r.ab_ready_s.append(ready)
 		r.ab_ready_prowess.append(DataSchema.to_fixed(act.get("readying_prowess_per_s", r.sink("prowess_readying_per_s"))))
+		var ready_pool := r.pool_index(str(act.get("readying_pool", "prowess")))
+		if ready_pool < 0:
+			r.errors.append("%s: readying_pool '%s' is not a pool" % [tid, act.get("readying_pool")])
+			ready_pool = BattleSquads.PROWESS
+		r.ab_ready_pool.append(ready_pool)
+		for pid: String in costs_in.keys() + upkeep_in.keys():
+			var pi := r.pool_index(pid)
+			if pi < 0:
+				r.errors.append("%s: unknown pool '%s'" % [tid, pid])
 		var lose := PackedStringArray(act.get("lose_on", []))
 		r.ab_lose_on.append(lose)
-		r.ab_lost_on_hits = r.ab_lost_on_hits or lose.has("damaged") or lose.has("casualty")
+		r.ab_lost_on_hits = r.ab_lost_on_hits or lose.has("damaged") or lose.has("casualty") or lose.has("recalled")
 		r.ab_range.append(DataSchema.to_fixed(act["range"]) if act.has("range") else -1)
 		var targeting := BattleRules.TARGETING.find(act.get("targeting", "none"))
 		r.ab_targeting.append(targeting)
 		r.ab_radius.append(DataSchema.to_fixed(act.get("radius", 0)))
 		r.ab_affects.append(String(act.get("affects", "all")))
-		if BattleRules.TARGETING[targeting] == "point" and (toggle or reaction or DataSchema.to_fixed(act.get("radius", 0)) <= 0):
-			r.errors.append("%s: a point ability is not a toggle or reaction and needs a radius" % tid)
+		var shape := BattleRules.BURST_SHAPES.find(str(act.get("shape", "circle")))
+		r.ab_shape.append(maxi(shape, 0))
+		r.ab_length.append(DataSchema.to_fixed(act.get("length", 0)))
+		r.ab_width.append(DataSchema.to_fixed(act.get("width", 1)))
+		r.ab_cos2.append(int(act.get("arc_cos2", 500)))
+		r.ab_inner.append(DataSchema.to_fixed(act.get("inner", 0)))
+		r.ab_requires_tag.append(str(act.get("requires_tag", "")))
+		r.ab_consumes_tag.append(1 if act.get("consumes_tag", false) else 0)
+		r.ab_reveals.append(1 if act.get("reveals", false) else 0)
+		if act.get("consumes_tag", false) and str(act.get("requires_tag", "")) == "":
+			r.errors.append("%s: consumes_tag needs a requires_tag" % tid)
+		if shape == 1 and DataSchema.to_fixed(act.get("length", 0)) <= 0:
+			r.errors.append("%s: a line burst needs a length" % tid)
+		var dl: Dictionary = v.get("delivery", {})
+		r.ab_speed.append(DataSchema.to_fixed(dl.get("speed_mps", 0)))
+		r.ab_lobbed.append(1 if str(dl.get("arc", "direct")) == "lobbed" else 0)
+		r.ab_spread.append(DataSchema.to_fixed(dl.get("spread_mrad", 0)) / 1000)
+		r.ab_weight.append(int(dl.get("weight", 50)))
+		r.ab_meets.append(1 if dl.get("meets", true) else 0)
+		if r.ab_speed[-1] > 0 and (toggle or reaction or not BattleRules.TARGETING[targeting] in ["squad", "point"]):
+			r.errors.append("%s: a delivered ability targets a squad or a point and is not a toggle or reaction" % tid)
+		# A point ability that places terrain (sw-l1su.25) acts at its aim and
+		# may have no burst radius.
+		var places := false
+		if r.ab_bundle[-1] >= 0:
+			for e: Dictionary in r.fx.bundles[r.ab_bundle[-1]]["effects"]:
+				places = places or e["op"] == "place_terrain"
+		if BattleRules.TARGETING[targeting] == "point" and (toggle or reaction or (DataSchema.to_fixed(act.get("radius", 0)) <= 0 and not places and shape != 1)):
+			r.errors.append("%s: a point ability is not a toggle or reaction and needs a radius (or places terrain)" % tid)
 		if reaction and (toggle or ready > 0):
 			r.errors.append("%s: a reaction acts at once (no toggle, no ready_s)" % tid)
 		if BattleRules.TARGETING[targeting] == "squad" and toggle:
@@ -65,55 +101,60 @@ static func compile_abilities(r: BattleRules, t: TemplateTable, ids: PackedStrin
 ## Squad templates. `ut` and `ab` are the unit and ability indices.
 static func compile_squads(r: BattleRules, t: TemplateTable, ids: PackedStringArray, ut: Dictionary, ab: Dictionary) -> void:
 	for tid in ids:
-		var v := t.values_of(tid)
-		r.squad_ids.append(tid)
-		r.sq_names.append(str(v.get("name", tid)))
-		r.sq_value.append(int(v["value"]))
-		r.sq_cr.append(int(v.get("capture_rate", 0)))
-		r.sq_sight.append(DataSchema.to_fixed(v["sight"]))
-		var form: Dictionary = v.get("formation", {})
-		r.sq_shape.append(maxi(BattleRules.SHAPES.find(form.get("shape", "line")), 0))
-		r.sq_spacing.append(DataSchema.to_fixed(form.get("spacing", 2)))
-		r.sq_archetype.append(maxi(BattleRules.ARCHETYPES.find(v.get("legend_archetype", "")), 0))
-		# Members: leaders first, then template order (R6Q5).
-		var leaders := PackedInt64Array()
-		var others := PackedInt64Array()
-		for m: Dictionary in v["members"]:
-			var ui: int = ut[m["unit"]]
-			for _i in int(m["count"]):
-				if r.ut_leader[ui] == 1:
-					leaders.append(ui)
-				else:
-					others.append(ui)
-		leaders.append_array(others)
-		r.sq_members.append(leaders)
-		var half := Formation.half_width(r.sq_shape[-1], leaders.size(), r.sq_spacing[-1])
-		var default_coherency := half + Fixed.from_int(4)
-		r.sq_coherency.append(DataSchema.to_fixed(form["coherency"]) if form.has("coherency") else default_coherency)
-		r.sq_footprint.append(maxi(2 * half, r.sq_spacing[-1]))
-		compile_behaviours(r, t, tid, v.get("behaviours", {}), r.sq_coherency[-1])
-		r.sq_bundles.append(BattleRules.bundle_list(r, v))
-		r.sq_keywords.append(PackedStringArray(v.get("keywords", [])))
-		var abl := PackedInt64Array()
-		for a: String in v.get("abilities", []):
-			abl.append(ab[a])
-		r.sq_abilities.append(abl)
-		r.sq_concealment.append(DataSchema.to_fixed(v.get("concealment_pct", 0)))
-		r.sq_detection.append(DataSchema.to_fixed(v.get("detection_radius", 0)))
-		var sfire: Dictionary = v.get("fire", {})
-		r.sq_fire_discipline.append(Fixed.from_int(int(sfire.get("discipline_pct", r.fire_discipline_pct))))
-		r.sq_fire_coordination.append(Fixed.from_int(int(sfire.get("coordination_pct", r.fire_coordination_pct))))
-		r.sq_fire_datalink.append(1 if sfire.get("datalink", false) else 0)
-		var pools: Dictionary = v.get("pools", {})
-		for s in BattleRules.SYSTEMS:
-			var d: Dictionary = r._pool_defaults.get(s, {})
-			var o: Dictionary = pools.get(s, {})
-			var cap := int(o.get("capacity", d.get("capacity", 100)))
-			r.sq_pool_cap.append(Fixed.from_int(cap))
-			r.sq_pool_start.append(Fixed.round_div(Fixed.from_int(cap) * int(o.get("start_pct", d.get("start_pct", 52))), 100))
-			r.sq_pool_neutral.append(Fixed.round_div(Fixed.from_int(cap) * int(o.get("neutral_pct", d.get("neutral_pct", 52))), 100))
-			var drift_pct := DataSchema.to_fixed(o.get("drift_pct_per_s", d.get("drift_pct_per_s", 1)))
-			r.sq_pool_drift.append(Fixed.round_div(drift_pct * cap, 100 * r.tps))
+		compile_squad(r, t, tid, t.values_of(tid), ut, ab)
+
+
+## Appends one squad template's rows from its values `v` (a squad template's,
+## or one built from a creature: ArenaCreatures).
+static func compile_squad(r: BattleRules, t: TemplateTable, tid: String, v: Dictionary, ut: Dictionary, ab: Dictionary) -> void:
+	r.squad_ids.append(tid)
+	r.sq_names.append(str(v.get("name", tid)))
+	r.sq_value.append(int(v["value"]))
+	r.sq_cr.append(int(v.get("capture_rate", 0)))
+	r.sq_sight.append(DataSchema.to_fixed(v["sight"]))
+	var form: Dictionary = v.get("formation", {})
+	r.sq_shape.append(maxi(BattleRules.SHAPES.find(form.get("shape", "line")), 0))
+	r.sq_spacing.append(DataSchema.to_fixed(form.get("spacing", 2)))
+	r.sq_archetype.append(maxi(BattleRules.ARCHETYPES.find(v.get("legend_archetype", "")), 0))
+	# Members: leaders first, then template order (R6Q5).
+	var leaders := PackedInt64Array()
+	var others := PackedInt64Array()
+	for m: Dictionary in v["members"]:
+		var ui: int = ut[m["unit"]]
+		for _i in int(m["count"]):
+			if r.ut_leader[ui] == 1:
+				leaders.append(ui)
+			else:
+				others.append(ui)
+	leaders.append_array(others)
+	r.sq_members.append(leaders)
+	var half := Formation.half_width(r.sq_shape[-1], leaders.size(), r.sq_spacing[-1])
+	var default_coherency := half + Fixed.from_int(4)
+	r.sq_coherency.append(DataSchema.to_fixed(form["coherency"]) if form.has("coherency") else default_coherency)
+	r.sq_footprint.append(maxi(2 * half, r.sq_spacing[-1]))
+	compile_behaviours(r, t, tid, v.get("behaviours", {}), r.sq_coherency[-1])
+	r.sq_bundles.append(BattleRules.bundle_list(r, v))
+	r.sq_keywords.append(PackedStringArray(v.get("keywords", [])))
+	var abl := PackedInt64Array()
+	for a: String in v.get("abilities", []):
+		abl.append(ab[a])
+	r.sq_abilities.append(abl)
+	r.sq_concealment.append(DataSchema.to_fixed(v.get("concealment_pct", 0)))
+	r.sq_detection.append(DataSchema.to_fixed(v.get("detection_radius", 0)))
+	var sfire: Dictionary = v.get("fire", {})
+	r.sq_fire_discipline.append(Fixed.from_int(int(sfire.get("discipline_pct", r.fire_discipline_pct))))
+	r.sq_fire_coordination.append(Fixed.from_int(int(sfire.get("coordination_pct", r.fire_coordination_pct))))
+	r.sq_fire_datalink.append(1 if sfire.get("datalink", false) else 0)
+	var pools: Dictionary = v.get("pools", {})
+	for s in BattleRules.SYSTEMS:
+		var d: Dictionary = r._pool_defaults.get(s, {})
+		var o: Dictionary = pools.get(s, {})
+		var cap := int(o.get("capacity", d.get("capacity", 100)))
+		r.sq_pool_cap.append(Fixed.from_int(cap))
+		r.sq_pool_start.append(Fixed.round_div(Fixed.from_int(cap) * int(o.get("start_pct", d.get("start_pct", 52))), 100))
+		r.sq_pool_neutral.append(Fixed.round_div(Fixed.from_int(cap) * int(o.get("neutral_pct", d.get("neutral_pct", 52))), 100))
+		var drift_pct := DataSchema.to_fixed(o.get("drift_pct_per_s", d.get("drift_pct_per_s", 1)))
+		r.sq_pool_drift.append(Fixed.round_div(drift_pct * cap, 100 * r.tps))
 
 
 ## Appends one bh_* entry per battle order for the squad template `tid`

@@ -30,7 +30,7 @@ func _initialize() -> void:
 	_zoom = zoom
 	if args.size() > 1:
 		_want = int(args[1])
-	var session := WarRoom.demo_session()
+	var session := MatchDriver.demo_session()
 	var obs := session.observe(1)
 	var ctx := ViewContexts.new(1)
 	ctx.sync(obs)

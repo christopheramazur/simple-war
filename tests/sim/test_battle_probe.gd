@@ -1,6 +1,6 @@
 extends GutTest
 ## BattleProbe (sw-tho3.2, U1 B2): one read-only truth snapshot. Viewer 0 must
-## equal BattleActivity and LineOfFire called directly; viewer > 0 is fog-safe
+## equal BattleActivity and LineOfFire called directly; a player's view is fog-safe
 ## per field; the snapshot never changes the state.
 
 const ONE := Fixed.ONE
@@ -54,14 +54,14 @@ func _mentions(list: Array, key: String, sid: int) -> bool:
 
 ## Viewer 0 is the direct sim view: activity, target, hold reasons, victims and
 ## LineOfFire codes all match the functions they come from.
-func test_viewer_zero_matches_direct_calls() -> void:
+func test_the_omniscient_view_matches_direct_calls() -> void:
 	var s := _empty()
 	var mortar := _place(s, 1, "mortar_team", 50, 70)
 	var enemy := _target(s, 85, 70)
 	var sim := BattleSim.new()
 	sim.runner.step(s)
 	sim.runner.step(s)
-	var snap := BattleProbe.snapshot(s, 0)
+	var snap := BattleProbe.snapshot(s)
 	assert_eq(snap["tick"], s.tick)
 	for d: Dictionary in snap["squads"]:
 		var row := s.squads.row_of(d["id"])
@@ -96,7 +96,7 @@ func test_snapshot_leaves_state_hash_unchanged() -> void:
 	var sim := BattleSim.new()
 	sim.runner.step(s)
 	var before := s.state_hash()
-	BattleProbe.snapshot(s, 0)
+	BattleProbe.snapshot(s)
 	BattleProbe.snapshot(s, 1)
 	BattleProbe.snapshot(s, 2)
 	assert_eq(s.state_hash(), before)
@@ -156,7 +156,7 @@ func test_fog_hides_unseen_squad_in_every_field() -> void:
 		assert_eq(f["from"], mortar, "fire rows are own squads only")
 		assert_eq(f["to"], seen, "fire columns are seen enemies only")
 
-	var all := BattleProbe.snapshot(s, 0)
+	var all := BattleProbe.snapshot(s)
 	assert_false(_squad_of(all, hidden).is_empty(), "the all-seeing view lists it")
 	assert_true(_mentions(all["casualties"], "by", hidden), "and its events")
 
@@ -180,7 +180,7 @@ func test_recent_events_come_from_the_turn_log() -> void:
 		if e.type == &"squad_fired" and e.tick >= since:
 			expected += 1
 	assert_eq(expected, 1, "the mortar's one volley is inside the window")
-	var snap := BattleProbe.snapshot(s, 0)
+	var snap := BattleProbe.snapshot(s)
 	assert_eq(snap["shots"].size(), expected, "the stale shot is left out")
 	for sh: Dictionary in snap["shots"]:
 		assert_eq(sh["squad"], mortar)
@@ -201,7 +201,7 @@ func test_forty_squad_snapshot_is_bounded() -> void:
 	var sim := BattleSim.new()
 	sim.runner.step(s)
 	var t0 := Time.get_ticks_usec()
-	var snap := BattleProbe.snapshot(s, 0)
+	var snap := BattleProbe.snapshot(s)
 	var us := Time.get_ticks_usec() - t0
 	print("BattleProbe 40-squad snapshot: %d us, %d fire pairs" % [us, (snap["fire"] as Array).size()])
 	assert_lt((snap["fire"] as Array).size(), 20 * 20 + 1)
@@ -222,14 +222,14 @@ func test_relations_match_squad_relation_for_engaged_pair() -> void:
 	var sim := BattleSim.new()
 	sim.runner.step(s)
 	sim.runner.step(s)
-	var snap := BattleProbe.snapshot(s, 0)
+	var snap := BattleProbe.snapshot(s)
 	var found := []
 	for r: Dictionary in snap["relations"]:
 		if (r["a"] == mortar and r["b"] == enemy) or (r["a"] == enemy and r["b"] == mortar):
 			found.append(r)
 	assert_eq(found.size(), 1, "one entry per engaged pair")
 	if found.size() == 1:
-		assert_eq(found[0]["facts"], SquadRelation.facts(s, 0, found[0]["a"], found[0]["b"]))
+		assert_eq(found[0]["facts"], SquadRelation.facts(s, Perspective.omniscient(), found[0]["a"], found[0]["b"]))
 		assert_false((found[0]["facts"] as Array).is_empty(), "the pair has facts")
 	var fog := BattleProbe.snapshot(s, 1)
 	for r: Dictionary in fog["relations"]:
@@ -253,7 +253,7 @@ func test_relations_leave_out_unseen_pairs() -> void:
 		assert_ne(r["b"], hidden, "no relation names the unseen squad")
 	assert_false(_mentions(snap["relations"], "a", hidden) or _mentions(snap["relations"], "b", hidden))
 	# The all-seeing view does show the same pair.
-	var all := BattleProbe.snapshot(s, 0)
+	var all := BattleProbe.snapshot(s)
 	assert_true(_mentions(all["relations"], "b", hidden) or _mentions(all["relations"], "a", hidden))
 
 
@@ -266,6 +266,6 @@ func test_relations_do_not_change_state_hash() -> void:
 	var sim := BattleSim.new()
 	sim.runner.step(s)
 	var before := s.state_hash()
-	for v in [0, 1, 2]:
+	for v: Variant in [null, Perspective.all_players(), 1, 2]:
 		BattleProbe.snapshot(s, v)
 	assert_eq(s.state_hash(), before)

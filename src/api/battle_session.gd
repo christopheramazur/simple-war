@@ -3,7 +3,9 @@ extends RefCounted
 ## The Game API for one battle: the single interface used by the human UI, AI
 ## controllers, the network layer, tests and the AI factory (R7Q14).
 ##
-## Inputs:   submit_orders, ready, submit_reaction, advance(ms).
+## Inputs:   submit_orders, submit_handler (player commands: switch, forfeit),
+##           submit_deployment, ready, submit_reaction, advance(ms);
+##           submit_picks in a Creature Arena preview (before Turn 1).
 ## Outputs:  observe(player) - visibility-filtered state and events;
 ##           inspect(player, squad) - inspection window data (stats with
 ##           traces, effects, abilities);
@@ -24,15 +26,23 @@ var data_hash: String
 var rules: BattleRules
 var state: BattleState
 var sim: BattleSim
+## Tools and the harness: any perspective may be asked for while the battle
+## runs (may_view).
+var open_view: bool = false
 var clock: PulseClock
 var bus: PulseBus
 ## [{"turn", "phase", "player", "kind", "payload"}]
 ## Seeded deployment jitter in cells (0 = the standard deployment); harness runs only.
 var deploy_jitter: int = 0
 var input_log: Array = []
+## The team sheets the battle was created with (sw-l1su.47; [] none).
+var team_sheets: Array = []
 var initial_snapshot: Dictionary = {}
 
 var _orders: Dictionary = {}
+## Handler commands this turn (HandlerCommands): player -> Array. Held until the
+## end of Execute, so a save taken in the reaction window keeps them.
+var _handler: Dictionary = {}
 ## Deployment placements this Planning: player -> Array (BattleDeploy).
 var _deploys: Dictionary = {}
 var _opportunities: Array = []
@@ -46,30 +56,98 @@ var _forecasts: Dictionary = {}
 ## "state" (the turn's result on a copy)}, kept as the real turn when nothing
 ## changed by Execute. {} when there is none.
 var _turn_ahead: Dictionary = {}
+## Creature Arena preview (sw-l1su.11; arena 01 §1.2, §2.3): the valid picks
+## so far (player -> {"lead", "roster"?}), hidden until the preview ends; the
+## preview time used (ms, from logged advance inputs); who is ready.
+var _picks: Dictionary = {}
+var _preview_elapsed: int = 0
+var _preview_ready: Dictionary = {}
 
 
 ## Creates a session at turn 1, Planning. Returns null if the data is invalid.
-static func create(templates: TemplateTable, hash_hex: String, scenario: String, seed_in: int, clock_config: ClockConfig = null, jitter: int = 0) -> BattleSession:
-	var r := BattleRules.compile(templates, scenario, hash_hex)
+## `sheets`: team sheets from outside the scenario (sw-l1su.47;
+## BattleRules.compile), as players bring saved teams; kept in the save.
+static func create(templates: TemplateTable, hash_hex: String, scenario: String, seed_in: int, clock_config: ClockConfig = null, jitter: int = 0,
+		sheets: Array = []) -> BattleSession:
+	var r := BattleRules.compile(templates, scenario, hash_hex, sheets)
 	if not r.is_valid():
 		push_error("BattleSession: %s" % "; ".join(r.errors))
 		return null
 	var s := BattleSession.new()
+	s.team_sheets = sheets.duplicate(true)
 	s._setup(r, scenario, seed_in, hash_hex, clock_config, jitter)
-	s.clock.start()
-	s._pump()
+	if not s.state.previewing:  # a preview starts Turn 1 when it ends
+		s.clock.start()
+		s._pump()
 	return s
 
 
-func _setup(r: BattleRules, scenario: String, seed_in: int, hash_hex: String, clock_config: ClockConfig, jitter: int = 0) -> void:
+## A session on a battle already built and placed (sw-l1su.95.4): `given`
+## (on `r`) is played from here at turn 1, Planning, through the same API
+## as any session. For a battle set up outside a scenario's own sides, as
+## a played Creature Arena match places its lineups (SessionRun). Its save
+## loads from the snapshot; rebuild() cannot place it again.
+static func adopt(r: BattleRules, given: BattleState, scenario: String, seed_in: int, hash_hex: String, clock_config: ClockConfig = null) -> BattleSession:
+	var s := BattleSession.new()
+	s._setup(r, scenario, seed_in, hash_hex, clock_config, 0, given)
+	if not s.state.previewing:
+		s.clock.start()
+		s._pump()
+	return s
+
+
+## A scratch copy of this session as it stands (sw-4upn.6): a clone of the
+## state, the clock where it is, and this phase's submitted inputs, on the
+## same rules, with its own sim and bus. Inputs and turns played on it go
+## through the same Reveal, Reaction and Execute as this session's, so its
+## next turn is exactly the turn this session would play with the same
+## inputs; this session never changes. For exact forecasts (a played Creature
+## Arena match's planning forecast). Its input log starts empty.
+func fork() -> BattleSession:
+	var s := BattleSession.new()
+	s.scenario_id = scenario_id
+	s.seed_value = seed_value
+	s.data_hash = data_hash
+	s.deploy_jitter = deploy_jitter
+	s.team_sheets = team_sheets
+	s.rules = rules
+	s.state = state.clone()
+	s.sim = BattleSim.new()
+	s.bus = PulseBus.new()
+	s.bus.register_context(s.state)
+	TransferSystem.new().attach(s.bus)
+	s.clock = PulseClock.new(clock.config)
+	for p in s.state.players:
+		s.clock.add_player(p)
+		s.clock.set_battles(p, 1)
+	s.clock.restore(clock.snapshot())
+	s.clock.phase_changed.connect(s._on_phase)
+	s.clock.pulse_point.connect(s._on_pulse)
+	s.initial_snapshot = initial_snapshot
+	s._orders = _orders.duplicate(true)
+	s._handler = _handler.duplicate(true)
+	s._deploys = _deploys.duplicate(true)
+	s._picks = _picks.duplicate(true)
+	s._preview_elapsed = _preview_elapsed
+	s._preview_ready = _preview_ready.duplicate()
+	s._opportunities = _opportunities.duplicate(true)
+	s._telegraphs = _telegraphs.duplicate(true)
+	return s
+
+
+func _setup(r: BattleRules, scenario: String, seed_in: int, hash_hex: String, clock_config: ClockConfig, jitter: int = 0,
+		given: BattleState = null) -> void:
 	deploy_jitter = jitter
 	rules = r
 	scenario_id = scenario
 	seed_value = seed_in
 	data_hash = hash_hex
 	sim = BattleSim.new()
-	state = BattleSetup.create(1, rules, seed_in, jitter)
-	state.deploying = rules.deployment_open
+	if given != null:
+		state = given
+	else:
+		state = BattleSetup.create(1, rules, seed_in, jitter)
+		state.deploying = rules.deployment_open
 	bus = PulseBus.new()
 	bus.register_context(state)
 	TransferSystem.new().attach(bus)
@@ -92,7 +170,14 @@ func is_over() -> bool:
 	return state.is_over()
 
 
+## Turns resolved so far (a change means a new turn began).
+func turns_resolved() -> int:
+	return state.turn
+
+
 func phase_name() -> String:
+	if state.previewing:
+		return "PREVIEW"
 	return PulseClock.Phase.keys()[clock.phase]
 
 
@@ -115,10 +200,43 @@ func submit_orders(player: int, orders: Array) -> PackedStringArray:
 			kept.append((orders[i] as Dictionary).duplicate(true))
 		else:
 			errors.append("order %d: %s" % [i, err])
+	var plan_err := BattleOrders.validate_plan(state, player, kept)
+	if not plan_err.is_empty():
+		errors.append("plan: " + plan_err)
+		kept = []
 	_orders[player] = kept
 	_forecasts.erase(player)
 	_log(player, "orders", kept)
 	return errors
+
+
+## How the battle would take one order of `player`'s now, without keeping
+## it (sw-4upn.3; BattleOrders.checked): {"order": the basic order it stands
+## for ({} refused), "why": the refusal}. Intents resolve; a refused
+## fall-back holds. For planning UIs and controllers of any battle.
+func check_order(player: int, o: Variant) -> Dictionary:
+	if not state.players.has(player):
+		return {"order": {}, "why": "unknown player"}
+	return BattleOrders.checked(state, player, o)
+
+
+## Replaces the player's handler commands for this turn (Planning only):
+## `switch` and `forfeit` (arena 01 §1.3, gaps G14 and G15), checked by
+## HandlerCommands. Not keyed by squad and not an order: nothing changes the
+## state until Reveal, and a forfeit ends the battle at the end of Execute.
+## Returns errors; valid commands are kept. [] clears the turn's commands.
+func submit_handler(player: int, commands: Array) -> PackedStringArray:
+	var errors := PackedStringArray()
+	if clock.phase != PulseClock.Phase.PLANNING or is_over():
+		errors.append("handler commands are only accepted during planning")
+		return errors
+	if not state.players.has(player):
+		errors.append("unknown player")
+		return errors
+	var c := HandlerCommands.check(state, player, commands)
+	_handler[player] = c["kept"]
+	_log(player, "handler", c["kept"])
+	return c["errors"]
 
 
 ## Replaces the player's deployment placements (Planning, while the battle
@@ -141,6 +259,60 @@ func submit_deployment(player: int, placements: Array) -> PackedStringArray:
 	return c["errors"]
 
 
+## A handler's pick in the preview (arena 01 §1.2, §2.3): {"lead": [creature
+## IDs in slot order], "roster": [creature IDs] (only when the format picks)}.
+## Hidden from the other handler until the preview ends. A valid pick replaces
+## the last one; a refused pick clears it, so the default applies unless a
+## valid one follows (ArenaPreview.pick_error). Returns errors.
+func submit_picks(player: int, pick: Variant) -> PackedStringArray:
+	var errors := PackedStringArray()
+	if not state.previewing or is_over():
+		errors.append("picks are only accepted during the preview")
+		return errors
+	if not state.rules.teams.has(player):
+		errors.append("unknown player")
+		return errors
+	var err := ArenaPreview.pick_error(state.rules, state.rules.teams[player], pick)
+	if err.is_empty():
+		_picks[player] = (pick as Dictionary).duplicate(true)
+	else:
+		_picks.erase(player)
+		errors.append(err)
+	_log(player, "picks", pick)
+	return errors
+
+
+## The preview time left (ms): -1 untimed or after the preview.
+func preview_remaining_ms() -> int:
+	if not state.previewing or clock.config.untimed:
+		return -1
+	return maxi(state.rules.preview_ms - _preview_elapsed, 0)
+
+
+## The end of the preview: every handler's pick, or the default for one with
+## no valid pick (logged as "preview_default", which a replay skips because
+## it derives it again), is applied; then Turn 1 starts.
+func _end_preview() -> void:
+	var r := state.rules
+	for p: int in state.players:
+		if not r.teams.has(p):
+			continue
+		var team: PackedStringArray = r.teams[p]
+		var was_default := not _picks.has(p)
+		var pick := ArenaPreview.default_pick(r, team) if was_default else ArenaPreview.normalized(r, team, _picks[p])
+		if was_default:
+			_log(p, "preview_default", {"roster": Array(pick["roster"]), "lead": Array(pick["lead"])})
+		ArenaPreview.apply(state, p, pick, was_default)
+	state.previewing = false
+	_picks.clear()
+	_preview_ready.clear()
+	Centroids.update(state)
+	VisionSystem.new().run(state)
+	state.turn_log.append_array(state.events.drain())
+	clock.start()
+	_pump()
+
+
 ## Sets a player's auto-off rule for a toggle ability (R8Q2); see
 ## Abilities.set_auto_off. A match input: logged and replayed. Returns an
 ## error text, "" if accepted.
@@ -157,6 +329,11 @@ func ready(player: int) -> void:
 	if not state.players.has(player) or is_over():
 		return
 	_log(player, "ready", null)
+	if state.previewing:
+		_preview_ready[player] = true
+		if _preview_ready.size() >= state.players.size():
+			_end_preview()
+		return
 	clock.mark_ready(player)
 	_pump()
 
@@ -167,6 +344,12 @@ func advance(ms: int) -> void:
 	if ms <= 0 or is_over():
 		return
 	_log(0, "advance", ms)
+	if state.previewing:
+		# The preview timer; time past its end is not carried into Turn 1.
+		_preview_elapsed += ms
+		if not clock.config.untimed and _preview_elapsed >= state.rules.preview_ms:
+			_end_preview()
+		return
 	clock.advance(ms)
 	_pump()
 
@@ -182,16 +365,17 @@ func forecast(player: int, orders: Array) -> Dictionary:
 	return fc
 
 
-## Facts between two squads, as `player` sees them (sw-bafi.4, U1 C4):
+## Facts between two squads, as `view` sees them (sw-bafi.4, U1 C4):
 ## SquadRelation.facts, plus in Planning the `contact` fact from the player's
 ## last forecast() (cleared on a draft change; carries IntentForecast.CAVEAT),
 ## and in the reaction window the `reaction` fact (RelationFacts). [] in
 ## Execute, for a player not in the battle, or when either squad is unseen.
-func relation(player: int, a: int, b: int) -> Array:
-	if clock.phase == PulseClock.Phase.EXECUTE or not state.players.has(player):
+func relation(view: Variant, a: int, b: int) -> Array:
+	var v := Perspective.of(view)
+	if clock.phase == PulseClock.Phase.EXECUTE or not may_view(v) or (v.is_player() and not state.players.has(v.player)):
 		return []
-	var fc: Dictionary = _forecasts.get(player, {})
-	return RelationFacts.facts(state, player, a, b, clock.phase, fc.get("contacts", []), reaction_opportunities(player))
+	var fc: Dictionary = _forecasts.get(v.player, {})
+	return RelationFacts.facts(state, v, a, b, clock.phase, fc.get("contacts", []), reaction_opportunities(v.player))
 
 
 ## Reaction opportunities for the player during the reaction window.
@@ -231,13 +415,18 @@ func submit_reaction(player: int, squad: int, reaction: String, trigger: int) ->
 
 func _on_phase(phase: PulseClock.Phase, _turn: int) -> void:
 	match phase:
+		PulseClock.Phase.PLANNING:
+			_cap_forced_planning()
 		PulseClock.Phase.REVEAL:
 			_forecasts.clear()
+			_fill_forced_defaults()
+			_reveal_handler()
 			BattleDeploy.reveal(state, _deploys)
 			_deploys.clear()
 			for p in state.players:
 				BattleOrders.apply(state, p, _orders.get(p, []))
 			_orders.clear()
+			_reveal_switches()
 		PulseClock.Phase.REACTION:
 			var fc: Dictionary
 			if sim.tick_hook.is_valid():
@@ -268,209 +457,136 @@ func _pump() -> void:
 			state.copy_from(ahead["state"])  # the forecast already ran this turn (sw-kd5)
 		else:
 			sim.execute_turn(state)
+		if not state.rules.teams.is_empty():
+			ArenaPreview.reveal_fired(state)  # moves revealed on first use
+		_end_handler_turn()
 		clock.execute_finished()
+
+
+## A side with a forced switch pending (arena 01 §2.8 rule 5) has its Planning
+## capped at the format's forced timer: a per-phase timer override (G11).
+func _cap_forced_planning() -> void:
+	for p: int in state.players:
+		if not BattleSwitch.forced_slots(state, p).is_empty():
+			clock.set_planning_cap(p, state.rules.forced_ms)
+
+
+## Planning has ended: each forced slot a handler left empty (no choice in
+## time, or readied without one) gets the roster-order default (arena 01 §2.8
+## rule 6). The default is held with the turn's commands and logged as
+## "forced_default"; a replay skips it and derives it again, as it does for
+## preview_default. A forfeiting handler gets none.
+func _fill_forced_defaults() -> void:
+	var quitting := HandlerCommands.forfeiting(_handler)
+	for p: int in state.players:
+		if quitting.has(p):
+			continue
+		var held: Array = _handler.get(p, [])
+		var defaults := BattleSwitch.forced_defaults(state, p, held)
+		if defaults.is_empty():
+			continue
+		_handler[p] = held + defaults
+		_log(p, "forced_default", defaults)
+
+
+## Reveal: the turn's handler commands become public (events, visible to both
+## sides). A forfeit is accepted; a switch is "executed" when it runs after the
+## orders (_reveal_switches), or dropped when the same handler forfeits (the
+## forfeit overrides a same-turn switch; arena 01 §7.2 B5).
+func _reveal_handler() -> void:
+	var quitting := HandlerCommands.forfeiting(_handler)
+	for p: int in _sorted_players():
+		for c: Dictionary in _handler[p]:
+			var status := "accepted"
+			if c["type"] == HandlerCommands.TYPE_SWITCH:
+				status = "dropped" if quitting.has(p) else "executed"
+			var data := {"player": p, "type": c["type"], "status": status}
+			if c.get("default", false):
+				data["default"] = true  # the forced-switch timeout default (sw-l1su.12)
+			state.events.push(&"handler_command", data, state.tick)
+
+
+## Reveal, after the orders: the turn's switches are executed (BattleSwitch),
+## unless the same handler forfeits. A switch is checked again here, so a
+## refused one never changes the state (sw-l1su.10).
+func _reveal_switches() -> void:
+	var quitting := HandlerCommands.forfeiting(_handler)
+	for p: int in _sorted_players():
+		if quitting.has(p):
+			continue
+		for c: Dictionary in _handler[p]:
+			if c["type"] == HandlerCommands.TYPE_SWITCH and BattleSwitch.refusal(state, p, c, 0).is_empty():
+				BattleSwitch.execute(state, p, c)
+
+
+## The end of Execute: a forfeit that is still standing ends the battle with
+## reason "forfeit" (unless the turn already ended it). Then the turn's
+## handler commands are cleared.
+func _end_handler_turn() -> void:
+	var quitting := HandlerCommands.forfeiting(_handler)
+	if not quitting.is_empty():
+		if state.is_over():
+			for p: int in quitting:
+				state.events.push(&"handler_command", {"player": p, "type": HandlerCommands.TYPE_FORFEIT, "status": "dropped", "reason": "battle_over"}, state.tick)
+		else:
+			TurnResolution.forfeit(state, quitting)
+		state.turn_log.append_array(state.events.drain())
+	_handler.clear()
+
+
+func _sorted_players() -> Array:
+	var keys := _handler.keys()
+	keys.sort()
+	return keys
 
 
 # --- observation -----------------------------------------------------------
 
-## What `player` may know: own squads in full, enemy squads only while seen,
-## public scores and zones, and this turn's events that involve what they see.
-## Own squads carry "fire" ({enemy id: "shot" | "blocked"}, enemies within
-## reach: LineOfFire) and "sees" (enemy ids in its own sight; other visible
-## enemies are spotted by allies).
-## Every squad carries "activity" (BattleActivity.Squad) and "target" (the
-## engaged squad id, -1 none); for enemies both are behaviour-only: no orders
-## leak, and the target shows only while it is seen and the squad is firing.
-## Own units also carry the weapon report (BattleActivity.unit_report):
-## "hold" reason, weapon, ammo/magazine, reload/cooldown left, current victim
-## and its distance. Enemy units never carry it (fog).
-func observe(player: int) -> Dictionary:
-	var d := observe_state(state, player)
+## What `view` (a player's ID, or a Perspective) may know of the battle now:
+## BattleProjection.observe, plus the clock. Own units carry the weapon report
+## (BattleActivity.unit_report); enemies show behaviour only, so no orders
+## leak. A perspective that `may_view` refuses gets {}.
+func observe(view: Variant) -> Dictionary:
+	var v := Perspective.of(view)
+	if not may_view(v):
+		return {}
+	var d := BattleProjection.observe(state, v)
 	d["phase"] = phase_name()
-	d["remaining_ms"] = clock.remaining_ms(player)
-	d["reserve_ms"] = clock.reserve_ms(player)
+	d["remaining_ms"] = preview_remaining_ms() if state.previewing else (clock.remaining_ms(v.player) if v.is_player() else 0)
+	d["reserve_ms"] = clock.reserve_ms(v.player) if v.is_player() else 0
 	return d
 
 
-## The clock-free part of observe, for any battle state (also battles run by
-## the overworld session on the shared pulse).
-## While the battle is deploying, squads of players other than `player` and
-## its `allies` are left out even if seen (BattleDeploy.hides).
-static func observe_state(state: BattleState, player: int, allies: PackedInt64Array = PackedInt64Array()) -> Dictionary:
-	var rules := state.rules
-	var sq := state.squads
-	var u := state.units
-	var all_seeing := player <= 0  # player 0 sees every active squad (replays)
-	var me := 0 if all_seeing else BattleSquads.bit(player)
-	var squads := []
-	var visible := {}
-	var by_id := {}
-	for row in sq.count():
-		var sid := sq.id_at(row)
-		var own := sq.player[row] == player
-		if not own and (not sq.is_active(row) or (not all_seeing and sq.seen_by[row] & me == 0)
-				or BattleDeploy.hides(state, player, row, allies)):
-			continue
-		visible[sid] = true
-		var d := {
-			"id": sid, "player": sq.player[row], "template": rules.squad_ids[sq.tmpl[row]],
-			"x": sq.cx[row], "y": sq.cy[row], "alive": sq.alive[row],
-			"destroyed": sq.destroyed[row] == 1, "withdrawn": sq.withdrawn[row] == 1,
-			"name": rules.sq_names[sq.tmpl[row]], "size": rules.sq_members[sq.tmpl[row]].size(),
-			"facing": sq.facing[row], "range": 0, "sight": rules.sq_sight[sq.tmpl[row]],
-		}
-		by_id[sid] = d
-		if own:
-			d["activity"] = BattleActivity.squad(state, row)
-			d["target"] = sq.engaged[row]
-			d["order"] = BattleOrders.TYPES.find_key(sq.order[row])
-			d["engaged"] = sq.engaged[row]
-			d["hp_lost"] = sq.hp_lost[row]
-			d["hp_max"] = sq.hp_max[row]
-			d["locked"] = state.pinned.has(sid)  # the scenario places it (BattleDeploy)
-			d["abilities"] = Abilities.view(state, sid)
-			var pools := {}
-			for p in 5:
-				pools[DataSchema.SIMPL[p]] = {
-					"value": Pools.value(state, row, p), "capacity": Pools.capacity(state, row, p),
-					"band": DataSchema.BANDS[Pools.band(state, row, p)],
-						# Net flow per source over the battle (sw-1jy.6).
-						"ledger": state.ledger_of(sid, p),
-				}
-			d["pools"] = pools
-			# The compiled band floors (read-only), so pool meters can place
-			# their threshold ticks without owning the thresholds (sw-1jy.3).
-			d["band_floor_pct"] = Array(rules.band_floor_pct)
-		else:
-			d["activity"] = BattleActivity.squad_seen(state, row)
-			var et := sq.engaged[row]
-			var trow := sq.row_of(et)
-			if d["activity"] == BattleActivity.Squad.ENGAGED and trow >= 0 \
-					and sq.is_active(trow) and (all_seeing or sq.seen_by[trow] & me != 0):
-				d["target"] = et
-		squads.append(d)
-	var units := []
-	for row in u.count():
-		if not visible.has(u.squad[row]):
-			continue
-		var ut := u.tmpl[row]
-		var ud := {"id": u.id_at(row), "squad": u.squad[row], "x": u.x[row], "y": u.y[row], "hp": u.hp[row],
-			"hp_max": u.hp_max[row], "tmpl": rules.unit_ids[ut] if ut >= 0 and ut < rules.unit_ids.size() else "",
-			"acts": activity(state, row)}
-		if by_id[u.squad[row]]["player"] == player:
-			ud.merge(BattleActivity.unit_report(state, row))
-		units.append(ud)
-		# A squad's range is its longest weapon's among living units.
-		var w := u.weapon[row]
-		if w >= 0 and rules.wp_range[w] > by_id[u.squad[row]]["range"]:
-			by_id[u.squad[row]]["range"] = rules.wp_range[w]
-	# Own squads: what each can do about every visible enemy (sw-kys.7):
-	# "fire" {enemy: "shot" | "blocked"} for enemies within reach, and "sees"
-	# the enemies inside its own sight (the rest are spotted by allies).
-	for row in sq.count():
-		if sq.player[row] != player or not sq.is_active(row) or sq.alive[row] == 0:
-			continue
-		var fire := {}
-		var sees := []
-		for t in sq.count():
-			var tid := sq.id_at(t)
-			if sq.player[t] == player or not visible.has(tid):
-				continue
-			match LineOfFire.check(state, row, t):
-				LineOfFire.SHOT:
-					fire[tid] = "shot"
-				LineOfFire.BLOCKED:
-					fire[tid] = "blocked"
-			if LineOfFire.own_sight(state, row, t):
-				sees.append(tid)
-		by_id[sq.id_at(row)]["fire"] = fire
-		by_id[sq.id_at(row)]["sees"] = sees
-	var zones := []
-	for z in rules.zone_ids.size():
-		zones.append({"id": rules.zone_ids[z], "x": rules.zn_x[z], "y": rules.zn_y[z], "radius": rules.zn_radius[z],
-			"owner": state.zone_owner[z], "amount": state.zone_amount[z], "threshold": rules.zn_threshold[z],
-			"locked": state.zone_locked.size() > z and state.zone_locked[z] == 1})
-	var scores := {}
-	for p in state.players:
-		scores[p] = {"influence": state.influence[p], "value": state.value_score[p]}
-	var events := []
-	for e in state.turn_log:
-		if _event_visible(e, player, visible):
-			events.append(e.to_dict())
-	return {
-		"player": player, "turn": state.turn + 1,
-		"width": rules.width, "height": rules.height,
-		"squads": squads, "units": units, "zones": zones, "scores": scores, "events": events,
-		"result": state.result.duplicate(true),
-		"deploying": state.deploying, "areas": deploy_areas(state), "area": deploy_area_of(state, player),
-	}
+## Whether `view` may be asked for now (GDD 04 §4.4 "Who may ask"): one
+## player's own always; all players and omniscient once the battle is over, or
+## for tools that set `open_view`.
+func may_view(view: Perspective) -> bool:
+	return view.is_player() or open_view or is_over()
 
 
-## Every side's deployment area (public scenario data): [{player, facing,
-## deploy: [x, y, w, h]}].
-static func deploy_areas(state: BattleState) -> Array:
-	var out := []
-	for side: Dictionary in state.rules.sides:
-		out.append({"player": int(side["player"]), "facing": int(side["facing"]),
-			"deploy": Array(side["deploy"] as PackedInt64Array)})
-	return out
-
-
-## The player's own deployment area [x, y, w, h] ([] for replays and players
-## with no side in the battle).
-static func deploy_area_of(state: BattleState, player: int) -> Array:
-	if player <= 0:
-		return []
-	return Array(BattleDeploy.area(state, player))
+## The clock-free part of observe for any battle state (battles run by the
+## overworld session, tools, tests): BattleProjection.observe.
+static func observe_state(of_state: BattleState, view: Variant, allies: PackedInt64Array = PackedInt64Array()) -> Dictionary:
+	return BattleProjection.observe(of_state, view, allies)
 
 
 ## Activity bits of observed units and playback frames (sw-aba).
-const ACT_MOVING: int = 1
-const ACT_ATTACKING: int = 2
-const ACT_RELOADING: int = 4
-
-
-## A unit's activity bits: moving this tick, attacking (fired this tick or
-## waiting out its cooldown) and reloading.
-static func activity(st: BattleState, row: int) -> int:
-	var u := st.units
-	var a := 0
-	if u.moving[row] == 1:
-		a |= ACT_MOVING
-	if u.reload[row] > 0:
-		a |= ACT_RELOADING
-	elif u.cooldown[row] > 0 or u.fired_tick[row] == st.tick:
-		a |= ACT_ATTACKING
-	return a
+const ACT_MOVING: int = BattleProjection.ACT_MOVING
+const ACT_ATTACKING: int = BattleProjection.ACT_ATTACKING
+const ACT_RELOADING: int = BattleProjection.ACT_RELOADING
 
 
 ## The inspection window's data for one squad (Inspection), in any phase.
 ## Visible means inspectable (E2Q12): own squads always, enemy squads only
-## while `player` sees them; {} otherwise. Enemy pools and abilities stay
-## hidden, and their deception-tagged effects show their disguise.
-func inspect(player: int, squad_id: int) -> Dictionary:
+## while `view` sees them (BattleSight); {} otherwise. Enemy pools and
+## abilities stay hidden, and their deception-tagged effects show their
+## disguise.
+func inspect(view: Variant, squad_id: int) -> Dictionary:
+	var v := Perspective.of(view)
 	var row := state.squads.row_of(squad_id)
-	if row < 0:
+	if row < 0 or not may_view(v) or not BattleSight.sees(state, v, row):
 		return {}
-	var own := state.squads.player[row] == player
-	if not own and (state.squads.seen_by[row] & BattleSquads.bit(player) == 0 or not state.squads.is_active(row)
-			or BattleDeploy.hides(state, player, row)):
-		return {}
-	return Inspection.squad(state, squad_id, player)
-
-
-static func _event_visible(e: SimEvent, player: int, visible: Dictionary) -> bool:
-	var d := e.data
-	if e.type == &"trigger_message":
-		return d["to"] == 0 or d["to"] == player
-	if d.has("player") and not d.has("squad"):
-		return true
-	if e.type in [&"squad_revealed", &"squad_hidden"]:
-		return d["player"] == player and (visible.has(d["squad"]) or e.type == &"squad_hidden")
-	for key in ["squad", "target", "by", "trigger"]:
-		if d.has(key) and visible.has(d[key]):
-			return true
-	return false
+	return Inspection.squad(state, squad_id, v)
 
 
 # --- persistence (R8Q5) ---------------------------------------------------
@@ -482,6 +598,8 @@ func save() -> PackedByteArray:
 		"version": SAVE_VERSION, "scenario": scenario_id, "seed": seed_value, "jitter": deploy_jitter, "data_hash": data_hash,
 		"clock_config": _config_dict(clock.config), "initial": initial_snapshot, "inputs": input_log.duplicate(true),
 		"state": state.snapshot(), "clock": clock.snapshot(), "orders": _orders.duplicate(true), "deploys": _deploys.duplicate(true),
+		"handler": _handler.duplicate(true), "team_sheets": team_sheets.duplicate(true),
+		"preview": {"picks": _picks.duplicate(true), "elapsed": _preview_elapsed, "ready": _preview_ready.duplicate()},
 		"opportunities": _opportunities.duplicate(true), "telegraphs": _telegraphs.duplicate(true), "hash": state.state_hash().hex_encode(),
 	}
 	return var_to_bytes(data).compress(FileAccess.COMPRESSION_GZIP)
@@ -497,19 +615,53 @@ static func load_save(bytes: PackedByteArray, templates: TemplateTable, hash_hex
 	if data["data_hash"] != hash_hex:
 		last_error = "content differs from the save's (different mods or version)"
 		return null
-	var r := BattleRules.compile(templates, data["scenario"], hash_hex)
+	var sheets: Array = data.get("team_sheets", [])
+	var r := BattleRules.compile(templates, data["scenario"], hash_hex, sheets)
 	var s := BattleSession.new()
+	s.team_sheets = sheets.duplicate(true)
 	s._setup(r, data["scenario"], data["seed"], hash_hex, _config_from(data["clock_config"]), int(data.get("jitter", 0)))
-	s.initial_snapshot = data["initial"]
-	s.state.restore(data["state"])
-	Centroids.update(s.state)
-	s.clock.restore(data["clock"])
-	s._orders = data["orders"]
-	s._deploys = data.get("deploys", {})
-	s._opportunities = data["opportunities"]
-	s._telegraphs = data.get("telegraphs", [])
-	s.input_log = data["inputs"]
+	s._restore(data)
 	return s
+
+
+## Loads a save of this same battle into this session, keeping its rules
+## (sw-4upn.6): for a battle built outside a scenario's own sides (adopt),
+## whose rules load_save could not compile again. Returns "" when loaded,
+## else why not (unreadable, other content, another battle, or a state that
+## no longer hashes as saved); the session is unchanged then.
+func restore_save(bytes: PackedByteArray) -> String:
+	var data: Variant = _decode(bytes)
+	if typeof(data) != TYPE_DICTIONARY or data.get("version") != SAVE_VERSION:
+		return "unreadable save"
+	if data["data_hash"] != data_hash:
+		return "content differs from the save's (different mods or version)"
+	if data["scenario"] != scenario_id or int(data["seed"]) != seed_value:
+		return "a save of another battle"
+	var probe := state.clone()
+	probe.restore(data["state"])
+	if probe.state_hash().hex_encode() != data["hash"]:
+		return "the saved battle no longer loads as saved"
+	_restore(data)
+	return ""
+
+
+## Restores a decoded save's state, clock and pending inputs (load_save,
+## restore_save).
+func _restore(data: Dictionary) -> void:
+	initial_snapshot = data["initial"]
+	state.restore(data["state"])
+	Centroids.update(state)
+	clock.restore(data["clock"])
+	_orders = data["orders"]
+	_deploys = data.get("deploys", {})
+	_handler = data.get("handler", {})
+	var pv: Dictionary = data.get("preview", {})
+	_picks = (pv.get("picks", {}) as Dictionary).duplicate(true)
+	_preview_elapsed = int(pv.get("elapsed", 0))
+	_preview_ready = (pv.get("ready", {}) as Dictionary).duplicate()
+	_opportunities = data["opportunities"]
+	_telegraphs = data.get("telegraphs", [])
+	input_log = data["inputs"]
 
 
 ## Rebuilds the save's state by re-simulating its input log from the start,
@@ -521,7 +673,11 @@ static func rebuild(bytes: PackedByteArray, templates: TemplateTable, hash_hex: 
 	if typeof(data) != TYPE_DICTIONARY or data.get("data_hash") != hash_hex:
 		last_error = "unreadable save or different content"
 		return null
-	var s := create(templates, hash_hex, data["scenario"], data["seed"], _config_from(data["clock_config"]), int(data.get("jitter", 0)))
+	var s := create(templates, hash_hex, data["scenario"], data["seed"], _config_from(data["clock_config"]), int(data.get("jitter", 0)),
+		data.get("team_sheets", []))
+	if s == null:
+		last_error = "the saved battle no longer compiles"
+		return null
 	s.replay_inputs(data["inputs"])
 	if s.state.state_hash().hex_encode() != data["hash"]:
 		last_error = "inputs did not reproduce the saved state"
@@ -538,6 +694,10 @@ func replay_inputs(inputs: Array) -> void:
 				submit_orders(i["player"], i["payload"])
 			"ready":
 				ready(i["player"])
+			"handler":
+				submit_handler(i["player"], i["payload"])
+			"picks":
+				submit_picks(i["player"], i["payload"])
 			"battle_deploy", "deploy":  # "deploy": logs from before sw-bafi.11
 				submit_deployment(i["player"], i["payload"])
 			"advance":

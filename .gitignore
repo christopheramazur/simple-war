@@ -46,9 +46,24 @@ simple-war.code-workspace
 .beads/proxieddb/
 *.gate.lock*
 
+# hx ui tour's default output (sw-nlv4.13); dated audit folders under shots/ stay committed.
+docs/design/ui-ux/shots/latest/
+
 # Generated per checkout and left untracked on main (sw-8dzf); tracking it breaks the autopilot fast-forward (sw-bafi.9).
 tests/sim/test_archetype_behaviours.gd.uid
 tests/sim/test_battle_placed.gd.uid
 
 # Visual captures and golden sets (sw-tho3.13): generated per machine (U1 OQ5), never committed.
 data/visual/
+
+# forma (hx forma): installed from harness/tools/forma/package-lock.json
+harness/tools/forma/node_modules/
+
+# graphify (hx graph): rebuilt locally from source, never committed
+graphify-out/
+
+# Windows export output dropped at the repo root (the addon's own copies under addons/godotsteam/ stay tracked).
+/libgodotsteam.windows.template_debug.x86_64.dll
+/simple-war.console.exe
+/simple-war.exe
+/steam_api64.dll

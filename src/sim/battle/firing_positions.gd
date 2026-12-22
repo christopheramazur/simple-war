@@ -70,8 +70,35 @@ const HYSTERESIS_S: int = BattleRules.BH_HYSTERESIS_S
 
 ## Index into the BattleRules.bh_* arrays of squad `row`'s behaviour under
 ## its current order.
+static var _NO_KEEP := PackedInt64Array()
+
+
 static func bh(state: BattleState, row: int) -> int:
 	return state.rules.bh_at(state.squads.tmpl[row], state.squads.order[row])
+
+
+## The keep_distance band of squad `row` under behaviour `i` (fixed, -1 =
+## none): its order's judged band when the order carried one
+## (BattleState.order_keep, sw-l1su.59), else its behaviour's.
+static func keep_min(state: BattleState, row: int, i: int) -> int:
+	if not state.order_keep.is_empty():
+		var k: PackedInt64Array = state.order_keep.get(state.squads.id_at(row), _NO_KEEP)
+		if k.size() == 2:
+			return k[0]
+	return state.rules.bh_keep_min[i]
+
+
+static func keep_max(state: BattleState, row: int, i: int) -> int:
+	if not state.order_keep.is_empty():
+		var k: PackedInt64Array = state.order_keep.get(state.squads.id_at(row), _NO_KEEP)
+		if k.size() == 2:
+			return k[1]
+	return state.rules.bh_keep_max[i]
+
+
+## True when squad `row`'s order carries its own band (it stands inside it).
+static func has_order_keep(state: BattleState, row: int) -> bool:
+	return not state.order_keep.is_empty() and state.order_keep.has(state.squads.id_at(row))
 
 
 ## The squad row whose units squad `row` takes firing positions against, or
@@ -101,9 +128,11 @@ static func engaging(state: BattleState, row: int, closing: bool = false) -> int
 		return -1
 	if sq.seen_by[trow] & BattleSquads.bit(sq.player[row]) == 0:
 		return -1
-	if not closing and (r.bh_keep_min[i] >= 0 or r.bh_keep_max[i] >= 0):
+	var kmin := keep_min(state, row, i)
+	var kmax := keep_max(state, row, i)
+	if not closing and (kmin >= 0 or kmax >= 0):
 		var d := Fixed.distance(sq.ax[row], sq.ay[row], sq.cx[trow], sq.cy[trow])
-		if d < r.bh_keep_min[i] or (r.bh_keep_max[i] >= 0 and d > r.bh_keep_max[i]):
+		if d < kmin or (kmax >= 0 and d > kmax):
 			return -1
 	return trow
 
@@ -131,6 +160,7 @@ static func _engaging_rows(state: BattleState) -> PackedInt64Array:
 	var erow := sq.rows_of(engaged)
 	var keep_min := r.bh_keep_min
 	var keep_max := r.bh_keep_max
+	var judged := not state.order_keep.is_empty()
 	for row in n:
 		var e := engaged[row]
 		if e < 0 or alive[row] == 0 or destroyed[row] != 0 or withdrawn[row] != 0:
@@ -149,9 +179,14 @@ static func _engaging_rows(state: BattleState) -> PackedInt64Array:
 			continue
 		if seen_by[trow] & (1 << player[row]) == 0:
 			continue
-		if keep_min[i] >= 0 or keep_max[i] >= 0:
+		var kmin := keep_min[i]
+		var kmax := keep_max[i]
+		if judged:
+			kmin = FiringPositions.keep_min(state, row, i)
+			kmax = FiringPositions.keep_max(state, row, i)
+		if kmin >= 0 or kmax >= 0:
 			var d := Fixed.distance(sq.ax[row], sq.ay[row], sq.cx[trow], sq.cy[trow])
-			if d < keep_min[i] or (keep_max[i] >= 0 and d > keep_max[i]):
+			if d < kmin or (kmax >= 0 and d > kmax):
 				continue
 		out[row] = trow
 	return out
@@ -318,7 +353,7 @@ static func _evaluate(state: BattleState, urow: int, row: int, trow: int, tgt: P
 	var sq := state.squads
 	var u := state.units
 	var radius := r.bh_coherency[bh(state, row)]
-	var reach := r.wp_range[u.weapon[urow]] + radius + REACH_SLACK
+	var reach := r.wp_range[u.weapon[urow]] + radius + REACH_SLACK + Elevation.max_reach_bonus(r)
 	var cdx := sq.cx[trow] - slot[0]
 	var cdy := sq.cy[trow] - slot[1]
 	if cdx * cdx + cdy * cdy > reach * reach + reach:
@@ -344,7 +379,9 @@ static func _evaluate(state: BattleState, urow: int, row: int, trow: int, tgt: P
 
 
 ## What MovementSystem.slot_point needs of squad `row`, read once: [shape,
-## members, spacing, cos and sin of its facing, anchor x, y, map max x, y].
+## members, spacing, cos and sin of its facing, anchor x, y, map max x, y],
+## then the slot points when the formation is fitted to the ground
+## (FormationFit).
 static func _slot_frame(state: BattleState, row: int) -> PackedInt64Array:
 	var r := state.rules
 	var sq := state.squads
@@ -353,13 +390,19 @@ static func _slot_frame(state: BattleState, row: int) -> PackedInt64Array:
 	if members <= 0:
 		members = r.sq_members[st].size()
 	var facing := sq.facing[row]
-	return PackedInt64Array([r.sq_shape[st], members, r.sq_spacing[st], Fixed.fcos(facing), Fixed.fsin(facing),
+	var c := Fixed.fcos(facing)
+	var s := Fixed.fsin(facing)
+	var frame := PackedInt64Array([r.sq_shape[st], members, r.sq_spacing[st], c, s,
 		sq.ax[row], sq.ay[row], Fixed.from_int(r.width) - 1, Fixed.from_int(r.height) - 1])
+	frame.append_array(FormationFit.points(state, row, members, c, s))
+	return frame
 
 
 ## MovementSystem.slot_point for formation slot `slot` of the squad `frame`
 ## (see _slot_frame) describes.
 static func _slot_at(frame: PackedInt64Array, slot: int) -> PackedInt64Array:
+	if frame.size() > 9:
+		return frame.slice(9 + 2 * slot, 11 + 2 * slot)
 	var off := Formation.offset_cs(frame[0], slot, frame[1], frame[2], frame[3], frame[4])
 	return PackedInt64Array([mini(maxi(frame[5] + off[0], 0), frame[7]), mini(maxi(frame[6] + off[1], 0), frame[8])])
 
@@ -368,7 +411,7 @@ static func _slot_at(frame: PackedInt64Array, slot: int) -> PackedInt64Array:
 static func _too_far(state: BattleState, urow: int, row: int, trow: int) -> bool:
 	var sq := state.squads
 	var slot := MovementSystem.slot_point(state, urow, row)
-	var reach := state.rules.wp_range[state.units.weapon[urow]] + MovementSystem.coherency_m(state, row) + REACH_SLACK
+	var reach := state.rules.wp_range[state.units.weapon[urow]] + MovementSystem.coherency_m(state, row) + REACH_SLACK + Elevation.max_reach_bonus(state.rules)
 	return Fixed.distance(slot[0], slot[1], sq.cx[trow], sq.cy[trow]) > reach
 
 
@@ -385,7 +428,7 @@ static func _search(state: BattleState, urow: int, row: int, trow: int, tgt: Pac
 	# and shoots only at a target unit within range of it, so when every
 	# target unit is farther than range + coherency from the anchor, every
 	# candidate fails.
-	var reach := radius + r.wp_range[state.units.weapon[urow]]
+	var reach := radius + r.wp_range[state.units.weapon[urow]] + Elevation.max_reach_bonus(r)
 	var reach2 := reach * reach
 	var any := false
 	for i in range(0, tgt.size(), 2):
@@ -410,6 +453,7 @@ static func _search(state: BattleState, urow: int, row: int, trow: int, tgt: Pac
 	var height := r.height
 	var rng2 := sh[0]
 	var mn2 := sh[1]
+	var flat := r.elev.is_empty()
 	var toward := Fixed.atan2(sq.cy[trow] - gy, sq.cx[trow] - gx)
 	var spread := Fixed.ANGLE_HALF / (ANGLES - 1)
 	# The directions are the same on every ring: their cos and sin once.
@@ -443,6 +487,9 @@ static func _search(state: BattleState, urow: int, row: int, trow: int, tgt: Pac
 				var tdx := tgt[i] - px
 				var tdy := tgt[i + 1] - py
 				var d := tdx * tdx + tdy * tdy
+				if not flat:
+					var hr := sh[3] + Elevation.reach_bonus(r, px, py, tgt[i], tgt[i + 1])
+					rng2 = hr * hr
 				if d > rng2 or d < mn2:
 					continue
 				if d < best_d:
@@ -500,7 +547,7 @@ static func point_shot(state: BattleState, urow: int, trow: int, px: int, py: in
 		return false
 	var mn := _min_range(state, urow)
 	var rng := r.wp_range[w]
-	var sh := PackedInt64Array([rng * rng, mn * mn, r.md_indirect[m]])
+	var sh := PackedInt64Array([rng * rng, mn * mn, r.md_indirect[m], rng])
 	if living.is_empty():
 		living = living_of(state, trow)
 	return _shot(r, living, sh, px, py)
@@ -517,7 +564,7 @@ static func _standing_modes(r: BattleRules) -> PackedInt64Array:
 
 ## What a standing shot by weapon `w` (standing mode `m`) of a squad with
 ## `stand_off` needs: [range squared, minimum range (stand-off included)
-## squared, 1 if the mode is indirect].
+## squared, 1 if the mode is indirect, range].
 static func _shooter(r: BattleRules, w: int, m: int, stand_off: int) -> PackedInt64Array:
 	var rng := r.wp_range[w]
 	var mn := r.wp_min_range[w]
@@ -525,7 +572,7 @@ static func _shooter(r: BattleRules, w: int, m: int, stand_off: int) -> PackedIn
 		mn += stand_off
 	else:
 		mn = 0
-	return PackedInt64Array([rng * rng, mn * mn, 1 if r.md_indirect[m] != 0 else 0])
+	return PackedInt64Array([rng * rng, mn * mn, 1 if r.md_indirect[m] != 0 else 0, rng])
 
 
 ## Positions of squad `trow`'s living units, x and y interleaved, in unit
@@ -552,10 +599,15 @@ static func _shot(r: BattleRules, tgt: PackedInt64Array, sh: PackedInt64Array, p
 	var mn2 := sh[1]
 	var best := -1
 	var best_d := 1 << 62
+	var flat := r.elev.is_empty()
 	for i in range(0, tgt.size(), 2):
 		var dx := tgt[i] - px
 		var dy := tgt[i + 1] - py
 		var d := dx * dx + dy * dy
+		if not flat:
+			# Reach from this spot at this target's height (05 R7.2).
+			var hr := sh[3] + Elevation.reach_bonus(r, px, py, tgt[i], tgt[i + 1])
+			rng2 = hr * hr
 		if d > rng2 or d < mn2:
 			continue
 		if sh[2] != 0:

@@ -7,18 +7,24 @@ var runner := SystemRunner.new()
 ## Optional read-only observer called after every tick with the state, e.g.
 ## the replay recorder. It must never write to the state.
 var tick_hook: Callable = Callable()
+## Optional read-only observer called with the state just before a turn's
+## first tick, its orders applied: where a recorder takes the turn's start
+## (BattleCursor.capture). Like tick_hook, not called for a forecast.
+var start_hook: Callable = Callable()
 
 
 func _init() -> void:
-	runner.add_phase(&"effects", [AbilitySystem.new(), EffectSystem.new()] as Array[SimSystem])
-	runner.add_phase(&"move", [Centroids.new(), MovementSystem.new()] as Array[SimSystem])
+	runner.add_phase(&"effects", [ArenaEntry.new(), TerrainSystem.new(), AbilitySystem.new(), EffectSystem.new()] as Array[SimSystem])
+	runner.add_phase(&"move", [Altitude.new(), ArenaRetask.new(), ArenaTriggers.new(), Centroids.new(), MeleeContact.new(), MovementSystem.new(), Sidestep.new()] as Array[SimSystem])
 	runner.add_phase(&"sense", [Centroids.new(), VisionSystem.new(), Reactions.new()] as Array[SimSystem])
-	runner.add_phase(&"fight", [CombatSystem.new(), HealthSystem.new()] as Array[SimSystem])
+	runner.add_phase(&"fight", [CombatSystem.new(), ProjectileSystem.new(), HealthSystem.new()] as Array[SimSystem])
 	runner.add_phase(&"pressure", [Centroids.new(), PoolsSystem.new()] as Array[SimSystem])
 
 
 ## Runs one full Execute (ticks_per_turn ticks) and resolves the turn.
 func execute_turn(state: BattleState) -> void:
+	if start_hook.is_valid():
+		start_hook.call(state)
 	state.begin_turn()
 	for _t in state.rules.ticks_per_turn:
 		runner.step(state)

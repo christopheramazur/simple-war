@@ -190,3 +190,25 @@ def test_headless_prompts_count_and_sidechain_prompts_do_not(tmp_path):
     ]
     f.write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
     assert tagging.human_prompts(f) == ["You are the hx autopilot"]
+
+
+def test_harness_probe_is_detected_and_never_tagged(env, tmp_path, monkeypatch):
+    raw = tmp_path / "raw" / "claude-code" / "proj" / "p1.jsonl"
+    raw.write_text(json.dumps({"type": "user", "message": {"content": "Reply with the single word ok."}}) + "\n"
+                   + json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "ok"}]}}))
+    assert tagging.is_probe(raw)
+    assert not tagging.is_probe(tmp_path / "raw" / "claude-code" / "proj" / "s1.jsonl")  # a real session
+    calls = []
+    rows = tagging.tag_session("p1", con=object(), tax={**TAX, "audit_share": 1.0},
+                               delegate_run=lambda *a: calls.append(a), audit_call=lambda *a: calls.append(a))
+    assert rows == [] and calls == []
+
+
+def test_accuracy_leaves_out_excluded_sessions():
+    def row(sid, role, kind):
+        return {"session_id": sid, "role": role, "valid": True, "kind": kind, "outcome": "completed", "complexity": 2}
+    rows = [row("a", "tagger", "feature"), row("a", "audit", "feature"),
+            row("b", "tagger", "ops"), row("b", "audit", "feature")]
+    assert tagging.accuracy(rows)["kind_agree"] == 0.5
+    excluded = tagging.accuracy(rows, exclude={"b"})
+    assert excluded["pairs"] == 1 and excluded["kind_agree"] == 1.0

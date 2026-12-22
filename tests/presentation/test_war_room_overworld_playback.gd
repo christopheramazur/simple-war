@@ -23,9 +23,9 @@ func _playing_overworld() -> WarRoom:
 	w.record_match = false
 	add_child_autofree(w)
 	w.turn_seconds = 5.0
-	var turn := w.session.turns_resolved()
+	var turn := w.driver.session.turns_resolved()
 	var guard := 0
-	while w.session.turns_resolved() == turn and guard < 4:
+	while w.driver.session.turns_resolved() == turn and guard < 4:
 		guard += 1
 		w.end_turn_requested.emit()
 	assert_true(w.playing(), "the room plays the resolved turn back")
@@ -35,7 +35,7 @@ func _playing_overworld() -> WarRoom:
 
 ## The player's first commander not in a battle, as observed now.
 func _own_commander(w: WarRoom) -> Dictionary:
-	for c: Dictionary in w.session.observe(1)["commanders"]:
+	for c: Dictionary in w.driver.session.observe(1)["commanders"]:
 		if c["player"] == 1 and c["engagement"] < 0:
 			return c
 	return {}
@@ -51,18 +51,21 @@ func _buttons(node: Node, out: Array[BaseButton] = []) -> Array[BaseButton]:
 
 ## The session's state as the player sees it: a refused action leaves it as is.
 func _snapshot(w: WarRoom) -> String:
-	return var_to_str(w.session.observe(1))
+	return var_to_str(w.driver.session.observe(1))
 
 
-func test_the_map_and_side_lists_are_open_but_the_footer_is_not() -> void:
+func test_the_map_side_lists_and_top_bar_are_open_during_playback() -> void:
 	var w := _playing_overworld()
 	await get_tree().process_frame
 	var inv := w._blocker.get_global_transform().affine_inverse()
 	var stage: Control = w.layout.regions["stage"]
 	assert_false(w._blocker._has_point(inv * stage.get_global_rect().get_center()), "the overworld stage is open")
-	assert_not_null(w._side_scroll, "the side column's list is found")
-	assert_false(w._blocker._has_point(inv * w._side_scroll.get_global_rect().get_center()), "the side lists are open")
-	assert_true(w._blocker._has_point(inv * w._end_button.get_global_rect().get_center()), "the footer stays covered")
+	for fid: String in ["battles", "selection", "events"]:
+		var f: Control = w.layout.frames.frame(fid)
+		f.show()
+		assert_false(w._blocker._has_point(inv * f.get_global_rect().get_center()), "the %s panel is open" % fid)
+	# End turn in the top bar skips the playback, as Space does.
+	assert_false(w._blocker._has_point(inv * w._end_button.get_global_rect().get_center()), "End turn (skip) is reachable")
 	assert_string_contains(w.hints(), "Available in Planning")
 
 
@@ -91,10 +94,12 @@ func test_hovering_a_hex_shows_its_card_during_playback() -> void:
 	var w := _playing_overworld()
 	await get_tree().process_frame
 	var cmd := _own_commander(w)
+	w._hex_card.auto_tick = false
 	w._on_hex_hovered(int(cmd["plot"]))
-	assert_true(w._hover_win.wanted, "the hex card is wanted")
-	assert_true(w._hover_win.visible, "and shows in the playback context")
-	assert_gt(w._hover_card.get_child_count(), 0, "with the hex's card in it")
+	w._hex_card.tick(5.0, w._main.plot_rect(int(cmd["plot"])).get_center())
+	assert_true(w._hex_card.is_shown(), "the hex card shows")
+	assert_true(w._hex_card.visible, "in the playback context")
+	assert_not_null(w._hex_card.content(), "with the hex's card in it")
 	assert_true(w.playing())
 
 

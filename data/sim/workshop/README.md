@@ -45,11 +45,19 @@ All positions are metres; `at` is `[x, y]` with x east and y south. Unknown fiel
 - `dummy`: `{"armed": bool (default true; false takes every weapon away), "hp": number (every unit's HP and maximum), "stationary": bool (it takes no orders; scripting one is an error)}`.
 - `patch`: `{stat: value}` set on placement. `hp` (every unit's HP and maximum), `ammo` (whole; every armed unit), `stamina`, `instinct`, `morale`, `prowess`, `legend` (the pool; the cap rises to it if needed), `fire_policy` (a targeting policy ID, `nearest`, `focus` or `prowess`: overrides the ruleset's `fire.policy` for this squad, GDD 02 §2.6 Fire distribution), `pin` (sw-pd2l.5: a list of pool names, e.g. `["prowess"]`; a pinned pool ignores every flow (drift, governance, floats, sinks) and holds its value, stored in the squad column `pinned`; workshop and Lab only). A patch applies after `dummy`.
 
+- Arena (sw-l1su.10): `bench: true` places the squad alive on the bench (not fielded); `slot: n` (1 and up) fields it in that slot. A bench squad is not a field squad, and the side needs a fielded creature.
+
+### Handler commands
+
+A script entry with a `handler` key is a handler command, not an order: `{"handler": player, "type": "switch", "slot": n, "in": "<bench key>"}`. It is checked as `BattleSession.submit_handler` checks it (a refusal goes to the run's `refusals`, with its reason, and does not stop the run), and the accepted switch runs after the turn's orders, as Reveal does. The scenario's `map` must name an arena scenario with a `format` (e.g. `arena_format_2v2`) for the switch rules. Example: `data/sim/workshop/arena_switch_landing.json`.
+
 ### Orders
 
 `BattleOrders` format with squad keys instead of IDs: `{"squad": key, "type": "hold"|"move"|"attack_move"|"attack"|"fall_back"|"withdraw", "x": m, "y": m, "target": key, "run": bool, "abilities": [...], "unchecked": bool}`. `attack` targets must be visible at the turn's start, as in a game (a mid-turn order is checked against the sight at its tick).
 
 `unchecked: true` is for cross-checks only. It grants the target's sighting for that one check. 01's table B was measured by setting orders without the sight check; the table B scenarios use it for their attack-from-44 m column, where the assault squad does not see the dummy. No other order uses it.
+
+An `abilities` entry that aims at a point gives `x` and `y` in metres too (`{"id": "boulder_toss", "x": 14, "y": 7}`, sw-l1su.25); they are fixed point in the order. Example: `arena_boulder_doorway.json`.
 
 ### Variants
 
@@ -92,6 +100,16 @@ All positions are metres; `at` is `[x, y]` with x east and y south. Unknown fiel
 | `mean_kill` | over | mean battle tick of the squad's kills of `target`, whole ticks, half up; `null` when none | number |
 | `wipe` | over | battle tick of the squad's last kill of `target`, when no unit of `target` is alive at the window's last tick; else `null` | number |
 | `waste` | over | share of the squad's raw queued damage on `target` that did not reduce HP: (raw − dealt) ÷ raw, mitigation included (0..1) | number |
+
+Run-wide and arena probe kinds (sw-l1su.42 to .48; they name no squad unless noted):
+
+| kind | at / over | what it reads | expectation |
+|---|---|---|---|
+| `events` | over | how many events of type `event` the window's turns logged (e.g. `switch`, `orders_void`, `squad_destroyed`, `battle_ended`); `match` {data field: value} keeps only events whose data equals every entry (a string naming a squad key reads as that squad's ID) | number (a count) |
+| `refusals` | over | how many handler commands the run refused in the window's turns; `reason` (substring) and `player` filter | number (a count) |
+| `pool` | at | a registry pool's value (e.g. `arena_energy`): `pool_id` names it; `player` reads the handler's pool, `squad` a squad's own | number |
+
+At the start of each turn the workshop run also applies the Planning timeout: every forced slot (a faint left it empty, with a bench to send in) that the turn's handler commands do not fill gets the roster-order default (`BattleSwitch.forced_defaults`), recorded in the run's `forced_defaults`; a refused command leaves its slot to the default, as in a played battle.
 
 A number expectation is either a number (equal after quantizing) or `{"min": a, "max": b}` (either end optional, inclusive).
 
@@ -185,4 +203,4 @@ Printed as one line between `WORKSHOP_JSON_BEGIN` and `WORKSHOP_JSON_END`. Any c
 - `focus_fire_spread` (gate, U1 D2): one rifle squad against two killable squads; pins the current pick (prey_a first: first kill tick 10, wiped at 60; then prey_b: 80 and 130) and overkill 4. Its `focus` variant pins the focus policy (prey_a mean kill 39 -> 35, max shots on one victim 14 -> 13). Its `prowess_surging` variant is pinned to the `focus` numbers (sw-pd2l.5).
 - `fire_duel_rifle_mirror` (gate, sw-pd2l.4): two armed rifle squads on HOLD, 30 m apart. Base (nearest against nearest): mutual wipe, 8 kills each. `focus_a` / `focus_b`: the side on `focus` kills 8 and loses 2 (6-0), either side. `prowess_{surging,neutral,broken}_{a,b}` (sw-pd2l.5; Prowess pinned at 95 / 52 / 3, shooters on `prowess`, kills and losses probes) against nearest: Surging 6-0 (as focus); Neutral 3 survivors-0; Broken (pinned at 3) loses 0-1 (nearest keeps 1).
 - `fire_prowess_coordination` (gate, rules-fixture, sw-pd2l.5): two lanes 60 m apart, `rifle_squad_c0` (coordination 0) and `rifle_squad_c100` (coordination 100) fixture templates on the `prowess` policy with Prowess pinned at Neutral, attack-moving from 50 m onto eight passive `no_armour` riflemen. Variants `hold` (30 m, lockstep) and `oblique` (45 degree approach, movement-driven stagger, U1Q28). Probes `first_kill`, `mean_kill`, `wipe`, `waste` and `first_shot_ticks` per lane and variant. Measured at Neutral: head-on attack-move waste 0.431 (c0) vs 0.196 (c100); hold 0.317 vs 0.146; oblique first shots on 5–6 different ticks, waste 0.200 vs 0.111, wipe 140 vs 126 ticks.
-- `separation_clump` (explore): watch-only; no probes.
+- `separation_clump` (gate, sw-txnj.12, GDD 02 §2.14): two rifle squads ordered onto one point. Spacing probes `gap_arrival` (over t1-t2, at least 0.3 m while they arrive), `gap_settled` (t3, at least 0.6 m, medium size class), `gap_squads_end` (end, 0.6 to 2 m, `arrive_on_squad` only: one squad holds the point) and `gap_north` (reported only). Variants `attack_move` and `arrive_on_squad`.

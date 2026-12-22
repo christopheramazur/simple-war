@@ -25,6 +25,8 @@ def run(args) -> Result:
         quota_rows = _import_quota(con)
         gateway_rows = _import_gateway(con)
         _import_ab_arms(con)
+        _import_experiments(con)
+        _import_catalog(con)
         otel_rows = _import_otel(con)
         mark_gateway_duplicates(con)
         unpriced = reprice(con)
@@ -113,6 +115,64 @@ def _import_ab_arms(con) -> int:
                          "detail": "forced" if x.get("forced") else None})
     ledger.upsert(con, "event", rows)
     return len(rows)
+
+
+def _import_catalog(con) -> int:
+    """harness/context/catalog.json -> ctx_unit (replaced whole: the file is the record)."""
+    from hx import catalog
+    cat = catalog.load_catalog()
+    rows = []
+    for e in cat.get("entries", []):
+        m = e.get("meta") or {}
+        rows.append({"id": e["id"], "kind": e["kind"], "path": e.get("path"), "sha": e.get("sha"),
+                     "chars": e.get("chars"), "experiment": e.get("experiment"), "fixed": bool(e.get("fixed")),
+                     "loads": e.get("loads"), "summary": m.get("summary"), "category": m.get("category"),
+                     "guardrail": m.get("guardrail"), "meta_stale": m.get("stale")})
+    con.execute("DELETE FROM ctx_unit")
+    ledger.upsert(con, "ctx_unit", rows)
+    return len(rows)
+
+
+def _import_experiments(con) -> tuple[int, int]:
+    """Cohort assignments and ratings (sw-vh75.1) from data/raw/experiment/ -> exp_assignment, exp_rating.
+    Small append-only files, re-read whole each time (upsert is idempotent). The first row per
+    (session, experiment) wins, as hx.experiment.assign never rolls twice."""
+    import hashlib
+    import json
+
+    from hx import experiment
+
+    def ts(x):
+        return datetime.fromisoformat(x.replace("Z", "+00:00")).replace(tzinfo=None) if x else None
+
+    def rows(name):
+        f = experiment.raw_dir() / name
+        for line in (f.read_text(encoding="utf-8").splitlines() if f.exists() else []):
+            try:
+                yield json.loads(line)
+            except json.JSONDecodeError:
+                continue
+
+    assigned = {}
+    for x in rows("assignments.jsonl"):
+        assigned.setdefault((x["session_id"], x["experiment"]), {
+            "session_id": x["session_id"], "experiment": x["experiment"], "cohort": x["cohort"],
+            "reason": x.get("reason"), "client": x.get("client"), "ts": ts(x.get("ts")), "roll": x.get("roll"),
+            "total_weight": x.get("total_weight"), "design": x.get("design"), "kind": x.get("kind") or "work"})
+    ratings = [{"rating_id": hashlib.sha256(json.dumps(x, sort_keys=True).encode()).hexdigest()[:16],
+                "session_id": x["session_id"], "ts": ts(x.get("ts")), "rating": x["rating"], "via": x.get("via"),
+                "rater": x.get("rater"), "model": x.get("model"), "confidence": x.get("confidence"),
+                "reason": x.get("reason"), "rater_session": x.get("rater_session")} for x in rows("ratings.jsonl")]
+    # effects hooks applied (sw-ydt3.2): event kind 'exp_effect', value = e.g. the context size that triggered it
+    effects = [{"event_id": "fx:" + hashlib.sha256(json.dumps(x, sort_keys=True).encode()).hexdigest()[:16],
+                "session_id": x["session_id"], "agent_id": x.get("agent_id"), "ts": ts(x.get("ts")),
+                "kind": "exp_effect", "value": x.get("value"),
+                "detail": f"{x.get('experiment')}:{x.get('cohort')}:{x.get('effect')}"
+                          + (f" {x['detail']}" if x.get("detail") else "")} for x in rows("effects.jsonl")]
+    ledger.upsert(con, "exp_assignment", list(assigned.values()))
+    ledger.upsert(con, "exp_rating", ratings)
+    ledger.upsert(con, "event", effects)
+    return len(assigned), len(ratings)
 
 
 def mark_gateway_duplicates(con) -> int:

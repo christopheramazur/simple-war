@@ -14,9 +14,10 @@ import argparse
 import json
 import sys
 
+from hx import providers
 from hx.output import FAIL, OK, WARN, Check, Result
 
-HELP = "Background job queue and Bonsai lifecycle: enqueue | tick | start | stop | status | run"
+HELP = "Background job queue and local model lifecycle: enqueue | tick | start | stop | status | run"
 
 
 def add_args(p) -> None:
@@ -136,7 +137,17 @@ def _status(args) -> Result:
         hb = worker.state_dir() / "worker.heartbeat"
         r.data["heartbeat"] = hb.read_text() if hb.exists() else "never"
         r.data["jobs"] = worker.counts(con) or "none"
-        r.data["bonsai_started_by_worker"] = (worker.state_dir() / "bonsai.started").exists()
+        wait = worker.waiting(con)
+        if wait:  # jobs the GPU turned away, tried again as it frees (sw-nqkg)
+            r.tables["waiting_for_gpu"] = [{"id": w["id"], "kind": w["kind"], "next_try": (w["not_before"] or "")[11:19],
+                                            "why": (w["result"] or "").replace("waiting for the GPU: ", "")[:110]}
+                                           for w in wait]
+        lm = providers.local_model()
+        r.data["local_model"] = lm
+        from hx import gpu
+        b = gpu.broker()
+        rec = b.record(b.profile(lm))
+        r.data["local_stopped_when_idle"] = bool(rec and rec.get("idle_stop"))  # started on demand (hx llm status shows by whom)
         r.tables["recent"] = [dict(row) for row in con.execute(
             "SELECT id, kind, status, attempts, created_at, finished_at, substr(coalesce(result, ''), 1, 80) AS result "
             "FROM job ORDER BY id DESC LIMIT 10")]

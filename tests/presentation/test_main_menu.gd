@@ -27,7 +27,7 @@ func test_menu_lists_profiles_and_skirmish_maps() -> void:
 
 func test_skirmish_room_plays_the_profile_as_player_two() -> void:
 	var w := _skirmish("profile_turtle")
-	assert_eq(w.session.map_id, MainMenu.FACTORY_MAP)
+	assert_eq(w.driver.session.map_id, MainMenu.FACTORY_MAP)
 	assert_eq(w.ai.keys(), [2])
 	assert_true(w.ai[2] is ProfileController)
 	assert_eq(String(w.ai[2].profile.get("name", "")), "Turtle")
@@ -35,25 +35,28 @@ func test_skirmish_room_plays_the_profile_as_player_two() -> void:
 
 func test_the_ai_takes_its_turns() -> void:
 	var w := _skirmish()
-	var cmds := w.session.state.commanders
+	var cmds := w.driver.session.state.commanders
 	var theirs: Array = Array(cmds.ids()).filter(func(c: int) -> bool: return cmds.get_value(c, &"player") == 2)
 	assert_eq(theirs.size(), 1)
 	var start: int = cmds.get_value(theirs[0], &"plot")
 	for i in 4:
 		w.end_turn_requested.emit()
-	assert_eq(w.session.turns_resolved(), 4)
+	assert_eq(w.driver.session.turns_resolved(), 4)
 	assert_ne(cmds.get_value(theirs[0], &"plot"), start, "the AI commander moved")
 
 
 func test_a_skirmish_ends_with_a_banner() -> void:
 	var w := _skirmish()
-	w.session.state.outcome = {"outcome": "lost", "winner": 2, "key": "", "text": "Player 2 wins.", "turn": 5}
+	w.driver.session.state.outcome = {"outcome": "lost", "winner": 2, "key": "", "text": "Player 2 wins.", "turn": 5}
+	w._refresh()
+	assert_false(w._banner.visible, "hidden behind the results screen (sw-nlv4.15)")
+	w.results.close()
 	w._refresh()
 	assert_true(w._banner.visible)
 	assert_string_contains(w._banner_text.text, "Defeat")
-	var turns := w.session.turns_resolved()
+	var turns := w.driver.session.turns_resolved()
 	w.driver.ai_act()
-	assert_eq(w.session.turns_resolved(), turns)
+	assert_eq(w.driver.session.turns_resolved(), turns)
 
 
 func test_the_ai_hunts_down_an_idle_player_on_the_mirror_map() -> void:
@@ -71,18 +74,18 @@ func _hunt(map: String) -> void:
 	add_child_autofree(w)
 	var guard := 0
 	var reinforced := 0
-	while w.session.state.outcome.is_empty() and guard < 40:
+	while w.driver.session.state.outcome.is_empty() and guard < 40:
 		guard += 1
 		w.end_turn_requested.emit()
-		for e: Dictionary in w.session.observe(2).get("events", []):
+		for e: Dictionary in w.driver.session.observe(2).get("events", []):
 			if e["type"] == &"squad_reinforced" and int((e["data"] if e.has("data") else e).get("player", 0)) == 2:
 				reinforced += 1
-	assert_eq(int(w.session.state.outcome.get("winner", 0)), 2, str(w.session.state.outcome))
+	assert_eq(int(w.driver.session.state.outcome.get("winner", 0)), 2, str(w.driver.session.state.outcome))
 	assert_gt(reinforced, 0, "the AI sent its reserves into the battle")
 
 
 func test_reinforcements_are_spare_squads_strongest_first() -> void:
-	var s := WarRoom.demo_session()
+	var s := MatchDriver.demo_session()
 	var obs := s.observe(1)
 	var out := ProfileController.new(1, {}).reinforcements(obs, s.rules)
 	var spare := {}
@@ -121,14 +124,14 @@ func test_play_this_map_opens_a_battle_on_the_painted_map() -> void:
 	# Unsaved paint is played: a wall across the middle with one gap.
 	var wall := mp.canvas.features.find("wall")
 	mp.canvas.begin()
-	mp.canvas.rect(60, 0, 60, 35, wall, 0)
-	mp.canvas.rect(60, 45, 60, 79, wall, 0)
+	mp.canvas.rect(90, 0, 90, 55, wall, 0)
+	mp.canvas.rect(90, 65, 90, 119, wall, 0)
 	assert_eq(MainMenu.play_map(screen, panel, "profile_utility"), "")
 	var w: WarRoom = screen.find_child("Playtest", false, false).get_child(1)
-	assert_eq(w.session.battles.size(), 1)
-	var b: OverworldBattle = w.session.battles.values()[0]
-	assert_eq([b.rules.width, b.rules.height], [120, 80])
-	assert_eq(b.rules.feature_ids[b.rules.terrain[10 * 120 + 60]], "wall", "the unsaved wall is on the field")
+	assert_eq(w.driver.session.battles.size(), 1)
+	var b: OverworldBattle = w.driver.session.battles.values()[0]
+	assert_eq([b.rules.width, b.rules.height], [180, 120])
+	assert_eq(b.rules.feature_ids[b.rules.terrain[10 * 180 + 90]], "wall", "the unsaved wall is on the field")
 	assert_eq(Array(b.state.players), [1, 2])
 	assert_eq(w.ai.keys(), [2], "the profile plays player 2")
 	assert_eq(w.contexts.focus, b.engagement, "the room opens on the battle")
@@ -136,3 +139,17 @@ func test_play_this_map_opens_a_battle_on_the_painted_map() -> void:
 	w.end_turn_requested.emit()
 	await get_tree().process_frame
 	assert_true(mp.canvas.dirty, "the editor still holds the unsaved paint")
+
+
+func test_creature_arena_opens_the_workshop_on_the_arena_scenarios() -> void:
+	var m := _menu()
+	assert_not_null(m.open_tools().find_child("Arena", true, false), "Tools has a Creature Arena button")
+	var w := MainMenu.arena_screen() as BehaviourWorkshop
+	add_child_autofree(w)
+	assert_eq(w.component_filter, "arena")
+	var names := Array(BehaviourWorkshop.listed("arena")).map(func(p: String) -> String: return p.get_file().get_basename())
+	assert_true(names.has("arena_creature_duel") and names.has("arena_switch_landing"), str(names))
+	for p: String in BehaviourWorkshop.listed("arena"):
+		assert_eq(WorkshopScenario.load_file(p).component, "arena", p)
+	assert_true(w.run != null and w.run.is_ok(), "the first arena scenario runs: %s" % w.error)
+	assert_not_null(w.find_child("Menu", true, false), "a button goes back to the menu")

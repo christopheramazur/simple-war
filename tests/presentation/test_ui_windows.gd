@@ -184,6 +184,24 @@ func test_dialog_scrolls_and_close_reachable_at_640x360() -> void:
 	await _assert_dialog_fits(Vector2(640, 360))
 
 
+## sw-nlv4.6: buttons in the pinned row are on screen without scrolling, at
+## any window size; only the body scrolls.
+func test_pinned_actions_are_visible_without_scrolling() -> void:
+	for size: Vector2 in [Vector2(1280, 720), Vector2(853, 480), Vector2(640, 360)]:
+		var s := Control.new()
+		s.size = size
+		add_child_autofree(s)
+		var w := _tall_modal(&"tall")
+		w.add_action("Done", w.close, "Done")
+		UiRoot.of(s).open(w)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var done := w.find_child("Done", true, false) as Button
+		assert_true(s.get_global_rect().grow(0.5).encloses(done.get_global_rect()), "pinned button on screen at %s" % size)
+		var scroll := w.find_child("Scroll", true, false) as ScrollContainer
+		assert_eq(scroll.scroll_vertical, 0, "nothing scrolled to see it")
+
+
 func test_controls_help_fits_a_small_viewport() -> void:
 	var s := Control.new()
 	s.size = Vector2(640, 400)
@@ -195,10 +213,11 @@ func test_controls_help_fits_a_small_viewport() -> void:
 	var scroll := w.find_child("Scroll", true, false) as ScrollContainer
 	assert_not_null(scroll, "the help list scrolls when it is taller than the window")
 	assert_eq(scroll.horizontal_scroll_mode, ScrollContainer.SCROLL_MODE_DISABLED, "help never scrolls two axes")
-	var centre := scroll.get_child(0) as CenterContainer
-	var panel := centre.get_child(0) as PanelContainer
-	assert_true(centre.size.x <= s.size.x + 0.5 and panel.size.x <= s.size.x + 0.5,
-		"the help body is capped to the viewport width and wraps, never clips")
+	var panel := w.find_child("Centre", true, false).get_child(0) as PanelContainer
+	assert_true(panel.size.x <= s.size.x + 0.5 and panel.size.y <= s.size.y + 0.5,
+		"the help panel is capped to the viewport and wraps, never clips")
+	var close := w.find_child("Close", true, false) as Button
+	assert_true(s.get_global_rect().encloses(close.get_global_rect()), "Close is pinned on screen without scrolling (sw-nlv4.6)")
 
 
 func test_sizes_include_the_deck_native_1280x800() -> void:
@@ -215,3 +234,22 @@ func test_telemetry_opt_in_defaults_off_and_saves() -> void:
 	box.button_pressed = true
 	assert_true(bool(GameSettings.value("telemetry_opt_in")))
 	o.close()
+
+
+## The game menu (sw-nlv4.1): Esc on the overworld opens it; it saves with
+## a reason when it can't, and Resume closes it.
+func test_esc_on_the_overworld_opens_the_game_menu() -> void:
+	var w: WarRoom = load("res://src/presentation/war_room/war_room.tscn").instantiate()
+	w.use_settings = false
+	w.record_match = false
+	add_child_autofree(w)
+	await get_tree().process_frame
+	w._on_cancel_key()
+	var m := w.ui.find(&"game_menu")
+	assert_not_null(m, "Esc with nothing to back out of opens the menu")
+	assert_not_null(m.find_child("SaveName", true, false))
+	assert_not_null(m.find_child("Resume", true, false))
+	assert_eq(GameMenu.save_blocked(w), "")
+	(m.find_child("Resume", true, false) as Button).pressed.emit()
+	await get_tree().process_frame
+	assert_null(w.ui.find(&"game_menu"))

@@ -33,7 +33,7 @@ func test_debug_run_records_playback_and_cursors() -> void:
 	assert_true(run.is_ok(), "\n".join(run.errors))
 	assert_eq(run.playback_frames.size(), run.frame_turn.size(), "a playback frame per frame")
 	assert_eq(run.cursor_records.size(), run.turns_run, "a cursor record per turn")
-	var rec := run.playback()
+	var rec := run.playback(Perspective.omniscient())
 	assert_eq((rec["frames"] as Array).size(), run.frame_turn.size())
 	assert_gt((rec["volleys"] as Array).size(), 0, "the rifles' shots are there")
 
@@ -42,7 +42,7 @@ func test_a_plain_run_keeps_no_playback() -> void:
 	var sc := WorkshopScenario.load_file(SCENARIO)
 	var run := WorkshopRun.execute(sc)
 	assert_true(run.playback_frames.is_empty())
-	assert_true(run.playback().is_empty())
+	assert_true(run.playback(Perspective.omniscient()).is_empty())
 
 
 func test_debug_recording_leaves_the_hash_alone() -> void:

@@ -89,7 +89,7 @@ Gravity scale: 3D `9.8` m/s² → 2D `~980` px/s² when 1 m ≈ 100 px. Collisio
 ## Art Pipeline: 3D Models → Sprites
 
 **MANDATORY** when baking multi-angle sprites from GLB/scenes: [`model_to_sprite_bake.gd`](scripts/model_to_sprite_bake.gd) (`@tool` SubViewport baker).
-Manual Blender export stays outside this skill. Strategy choice stays in the decision tree below — do not re-inline bake recipes in the body.
+Modelling the source `.glb` stays outside this skill (in Simple War: the forma skill, `.agents/skills/forma/SKILL.md`). Strategy choice stays in the decision tree below — do not re-inline bake recipes in the body.
 
 ---
 

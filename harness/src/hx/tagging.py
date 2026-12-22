@@ -87,6 +87,16 @@ def human_prompts(raw_file: Path) -> list[str]:
     return out
 
 
+PROBE_PROMPT = "reply with the single word ok."
+
+
+def is_probe(raw_file: Path) -> bool:
+    """A harness probe (sw-jljn): one human prompt, 'Reply with the single word ok.', started by the harness to
+    check that a model answers. Not a person's session: never tagged, and left out of the accuracy count."""
+    prompts = human_prompts(raw_file)
+    return len(prompts) == 1 and prompts[0].strip().lower() == PROBE_PROMPT
+
+
 def last_reply(raw_file: Path) -> str:
     """The final assistant text in the transcript: what the outcome is judged on."""
     if _is_opencode(raw_file):
@@ -303,6 +313,8 @@ def tag_session(session_id: str, con=None, tax: dict | None = None, delegate_run
     raw = find_raw(session_id)
     if raw is None:
         raise FileNotFoundError(f"no raw transcript for {session_id} (run hx ingest)")
+    if is_probe(raw):  # sw-jljn: harness probes are not sessions anyone tags or audits
+        return []
     own = con is None
     con = con or ledger.read_only()
     try:
@@ -338,9 +350,17 @@ def tag_session(session_id: str, con=None, tax: dict | None = None, delegate_run
 
 
 def untagged_sessions(con) -> list[str]:
+    """Sessions with no tagger row, harness probes excluded (sw-jljn)."""
     done = {sid for sid, role in tagged_ids() if role == "tagger"}
     ids = [r[0] for r in con.execute("SELECT session_id FROM session ORDER BY session_id").fetchall()]
-    return [s for s in ids if s not in done]
+    out = []
+    for s in ids:
+        if s in done:
+            continue
+        raw = find_raw(s)
+        if raw is None or not is_probe(raw):
+            out.append(s)
+    return out
 
 
 UNTAGGED_MIN_CALLS = 20   # a session with more calls than this and no kind tag is a coverage gap
@@ -369,13 +389,24 @@ def untagged_busy(con, since=None, min_calls: int = UNTAGGED_MIN_CALLS, grace_s:
 MIN_AUDIT_PAIRS = 8  # fewer pairs than this and an agreement figure says little
 
 
-def accuracy(rows: list[dict]) -> dict:
+def probe_session_ids(session_ids) -> set[str]:
+    """The harness probe sessions among these ids (their transcripts are read; probes are excluded from accuracy)."""
+    out = set()
+    for s in set(session_ids):
+        raw = find_raw(s)
+        if raw is not None and is_probe(raw):
+            out.add(s)
+    return out
+
+
+def accuracy(rows: list[dict], exclude: set[str] = frozenset()) -> dict:
     """Agreement between tagger and audit on sessions that have both (valid) tags.
 
-    Adds `insufficient_sample` when pairs < MIN_AUDIT_PAIRS and lists the disagreeing sessions."""
+    `exclude` drops sessions (probes, sw-jljn). Adds `insufficient_sample` when pairs < MIN_AUDIT_PAIRS and lists
+    the disagreeing sessions."""
     by: dict[str, dict] = {}
     for r in rows:
-        if r.get("valid"):
+        if r.get("valid") and r["session_id"] not in exclude:
             by.setdefault(r["session_id"], {})[r["role"]] = r
     pairs = [(v["tagger"], v["audit"]) for v in by.values() if "tagger" in v and "audit" in v]
     if not pairs:

@@ -1,0 +1,23 @@
+{
+"templates": [
+	{"id": "team_starter", "kind": "team_sheet", "values": {
+		"name": "Starter team",
+		"text": "The first four creatures with two that cover their weak spots: a steady team to learn the arena with.",
+		"team": ["cindermole", "tidewisp", "mossbound", "shellguard", "glintwing", "cragbulk"]}},
+	{"id": "team_skirmishers", "kind": "team_sheet", "values": {
+		"name": "Fast hands",
+		"text": "Quick creatures that strike first and get out of the way.",
+		"team": ["blazerunner", "sparkhound", "zephyrkit", "snapshade", "eddyfin", "cindermole"],
+		"handler": "arena_handler_brawler"}},
+	{"id": "team_wall", "kind": "team_sheet", "values": {
+		"name": "Stone wall",
+		"text": "Heavy, patient creatures and two healers: wins the long game.",
+		"team": ["shellguard", "glacierback", "bouldergrudge", "mossbound", "tidewisp", "thornback"],
+		"handler": "arena_handler_careful"}},
+	{"id": "team_duel", "kind": "team_sheet", "values": {
+		"name": "Duellists",
+		"text": "Built for single battles: strong alone, each with a way out.",
+		"team": ["nightrender", "stormquill", "rimefang", "pyrestag", "coilback", "lurebloom"],
+		"format": "format_1v1"}}
+]
+}

@@ -5,7 +5,7 @@ extends GutTest
 ## fog holds, and a record with no snapshot (or no frame) gives [] quietly.
 
 const W := 16
-const VIEWERS := [0, 1, 2]
+static var VIEWERS: Array = [Perspective.omniscient(), Perspective.all_players(), 1, 2]
 
 static var _loader: PackageLoader
 
@@ -21,6 +21,7 @@ func _l() -> PackageLoader:
 func _session() -> OverworldSession:
 	var s := OverworldSession.create(_l().templates, _l().data_hash, "test_vale", 7)
 	s.keep_playback = true
+	s.open_view = true  # also the omniscient view, as tools ask for it
 	var a := Commanders.spawn(s.state, 1, "field_commander", Hex.plot(12, 4, W))
 	assert_eq(s.set_route(1, a, PackedInt64Array([Hex.plot(11, 3, W)])), "")
 	return s
@@ -46,7 +47,7 @@ func _squad_ids(st: BattleState) -> Array:
 ## {viewer: {"a-b": facts}}.
 func _all_facts(st: BattleState, ids: Array) -> Dictionary:
 	var out := {}
-	for v: int in VIEWERS:
+	for v: Variant in VIEWERS:
 		var d := {}
 		for a: int in ids:
 			for b: int in ids:
@@ -64,7 +65,7 @@ func _recorded_battle() -> Array:
 	for i in 40:
 		_turn(s, fighter)
 		for eid: int in s._playback:
-			var at: Dictionary = s.playback(0)[eid]["frames"][0]
+			var at: Dictionary = s.playback(Perspective.omniscient())[eid]["frames"][0]
 			var sides := {}
 			for sq: int in at:
 				sides[int(at[sq]["player"])] = true
@@ -111,13 +112,13 @@ func test_relations_at_each_frame_match_a_tick_hook_capture() -> void:
 			var ids: Array = ids_of[eid]
 			for f in range(1, frames.size()):
 				var want: Dictionary = ticks[f - 1]
-				for v: int in VIEWERS:
+				for v: Variant in VIEWERS:
 					for a: int in ids:
 						for b: int in ids:
 							if a == b:
 								continue
 							var got := s.playback_relation(v, eid, f, a, b)
-							assert_eq(got, want[v]["%d-%d" % [a, b]], "viewer %d frame %d pair %d-%d" % [v, f, a, b])
+							assert_eq(got, want[v]["%d-%d" % [a, b]], "viewer %s frame %d pair %d-%d" % [v, f, a, b])
 							non_empty += int(not got.is_empty())
 			checked += 1
 		if checked >= 2:
@@ -172,18 +173,18 @@ func test_no_snapshot_or_frame_gives_nothing() -> void:
 		return
 	var a: int = made[2][0]
 	var b: int = made[2][1]
-	assert_gt((s.playback(0)[eid]["frames"] as Array).size(), 1)
-	assert_eq(s.playback_relation(0, 12345, 1, a, b), [], "no battle this turn")
-	assert_eq(s.playback_relation(0, eid, -1, a, b), [], "before the start")
-	assert_eq(s.playback_relation(0, eid, 9999, a, b), [], "past the last frame")
+	assert_gt((s.playback(Perspective.omniscient())[eid]["frames"] as Array).size(), 1)
+	assert_eq(s.playback_relation(Perspective.omniscient(), 12345, 1, a, b), [], "no battle this turn")
+	assert_eq(s.playback_relation(Perspective.omniscient(), eid, -1, a, b), [], "before the start")
+	assert_eq(s.playback_relation(Perspective.omniscient(), eid, 9999, a, b), [], "past the last frame")
 	var rec: Dictionary = s._playback[eid]
 	rec.erase("cursor")
 	rec["start"] = {}
-	assert_eq(s.playback_relation(0, eid, 2, a, b), [], "no start snapshot")
+	assert_eq(s.playback_relation(Perspective.omniscient(), eid, 2, a, b), [], "no start snapshot")
 	rec["start"] = null
-	assert_eq(s.playback_relation(0, eid, 2, a, b), [], "a null snapshot")
+	assert_eq(s.playback_relation(Perspective.omniscient(), eid, 2, a, b), [], "a null snapshot")
 	rec.erase("start")
-	assert_eq(s.playback_relation(0, eid, 2, a, b), [], "an old record without a snapshot")
+	assert_eq(s.playback_relation(Perspective.omniscient(), eid, 2, a, b), [], "an old record without a snapshot")
 	assert_false(s.turn_cursor(eid).available(), "and its cursor says so")
 
 
@@ -199,5 +200,5 @@ func test_match_replay_gives_the_session_answers() -> void:
 	r.session = s
 	var ids: Array = made[2]
 	var f := (s._playback[eid]["frames"] as Array).size() - 1
-	assert_eq(r.playback_relation(0, eid, f, ids[0], ids[1]), s.playback_relation(0, eid, f, ids[0], ids[1]))
-	assert_eq(r.playback_relation(0, 12345, f, ids[0], ids[1]), [])
+	assert_eq(r.playback_relation(Perspective.omniscient(), eid, f, ids[0], ids[1]), s.playback_relation(Perspective.omniscient(), eid, f, ids[0], ids[1]))
+	assert_eq(r.playback_relation(Perspective.omniscient(), 12345, f, ids[0], ids[1]), [])

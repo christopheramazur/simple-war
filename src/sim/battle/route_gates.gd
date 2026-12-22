@@ -129,6 +129,52 @@ static func build(costs: PackedInt32Array, width: int, height: int) -> RouteGate
 	return g
 
 
+## The graph as plain data, for the saved bake (BattleNav); trees are bytes
+## (a sector has at most 256 cells; a cell with no step before it, -1, is
+## stored as its own index).
+func to_data() -> Array:
+	var trees := []
+	for i in node_tree.size():
+		var tree: PackedInt32Array = node_tree[i]
+		var bytes := PackedByteArray()
+		for k in tree.size():
+			bytes.append(tree[k] if tree[k] >= 0 else k)
+		trees.append(bytes)
+	return [node_cell, node_sector, node_partner, node_cross_cost, trees, sector_nodes, intra_to, intra_cost]
+
+
+## The graph from to_data, or null when it isn't one of a map this size.
+static func from_data(d: Variant, width: int, height: int) -> RouteGates:
+	if not d is Array or (d as Array).size() != 8:
+		return null
+	var g := RouteGates.new()
+	g.w = width
+	g.h = height
+	g.sx = (width + SECTOR - 1) / SECTOR
+	g.sy = (height + SECTOR - 1) / SECTOR
+	for i in 4:
+		if not d[i] is PackedInt32Array or d[i].size() != d[0].size():
+			return null
+	for i in range(4, 8):
+		if not d[i] is Array or (d[i] as Array).size() != (g.sx * g.sy if i == 5 else d[0].size()):
+			return null
+	g.node_cell = d[0]
+	g.node_sector = d[1]
+	g.node_partner = d[2]
+	g.node_cross_cost = d[3]
+	for i in g.node_cell.size():
+		var bytes: PackedByteArray = d[4][i]
+		var tree := PackedInt32Array()
+		tree.resize(bytes.size())
+		for k in bytes.size():
+			tree[k] = bytes[k] if bytes[k] != k else -1
+		g.node_tree.append(tree)
+	g.sector_nodes = d[5]
+	g.intra_to = d[6]
+	g.intra_cost = d[7]
+	return g
+
+
 static func _add_pair(cells: PackedInt32Array, partner: PackedInt32Array, a: int, b: int) -> void:
 	var ia := cells.size()
 	cells.append(a)

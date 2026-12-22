@@ -20,6 +20,82 @@ var damage_types: Array[String] = []
 ## Stat id of each type's resistance, parallel to damage_types.
 var resist_stats: Array[StringName] = []
 var fx: EffectRules
+## Arena switching (sw-l1su.10; arena 01 §2.6, §2.7, §2.11): the scenario's
+## format `switch` block (`format`), or the 01 §2.11 defaults when a scenario
+## names no format. Core battles never switch, so their values are unread.
+var format_id: String = ""
+var switch_per_turn: int = 1
+var switch_lock_turns: int = 1
+var switch_deploy_ticks: int = 30
+var switch_landing_ticks: int = 20
+var switch_landing_pct: int = 125
+## The landing delay from stats and training (sw-l1su.69): flight ticks per
+## 10 m from the deploy arc's centre to the landing point, and the percent the
+## recovery (landing_ticks) grows per Instinct grade and per training grade
+## below 3 (shrinks above). Mid-turn re-tasking (ArenaRetask) is on with
+## `retask`.
+var switch_deploy_per_10m: int = 0
+var switch_landing_instinct_pct: int = 0
+var switch_landing_training_pct: int = 0
+var switch_retask: bool = false
+## The forced-switch timer (arena 01 §2.8 rule 5): the Planning cap for a side
+## with a faint-emptied slot. The format's forced_timer_s.
+var forced_ms: int = 30000
+## The format's sides (sw-l1su.11; 01 §2.2, §2.3): how many creatures stand on
+## the field, how many enter, whether the preview lets a handler pick, the
+## preview timer and the side-1 stands ([x, y] fixed cell centres, by slot - 1;
+## other sides take the half-turn). 0 / empty with no format.
+var format_brought: int = 0
+var format_roster: int = 0
+var format_active: int = 0
+var preview_pick: bool = false
+var preview_ms: int = 60000
+var stands: Array[PackedInt64Array] = []
+## The deploy arc (sw-l1su.68): a side's creatures land inside a half-disc
+## from the midpoint of its own edge, radius deploy_arc_m plus
+## deploy_arc_per_m for each command grade above 1 (fixed metres; 0: no arc).
+var deploy_arc_m: int = 0
+var deploy_arc_per_m: int = 0
+## Whether handlers watch the whole field (the format's handlers_see_field,
+## sw-l1su.95.1): intent orders (BattleIntents) then aim at any foe on the
+## field, not only the ones their side sees.
+var handlers_see_field: bool = false
+## Team sheets (01 §3.2): player -> PackedStringArray of creature IDs, in
+## roster order. Empty for a battle without teams (no preview).
+var teams: Dictionary = {}
+## Loadouts from the team sheets (sw-l1su.47): player -> Array of
+## PackedStringArray per roster place (empty: the creature's default).
+var team_loadouts: Dictionary = {}
+## The team sheets compile() was given (from outside the scenario).
+var _team_sheets: Array = []
+## Creature squads (ArenaCreatures): squad template index -> {"id", "element",
+## "value", "moves" (PackedStringArray), "strike" (the move its borrowed
+## weapon stands for, "" none)}; and move ID -> {"name", "element", "class"}.
+var creature_of: Dictionary = {}
+var move_info: Dictionary = {}
+## The element chart (ArenaFormula.compile_chart): attacker -> defender -> permille.
+var arena_chart: Dictionary = {}
+## The matchup step (sw-l1su.17, arena 04 §2.5 step 6): stat id of each
+## type's element matchup (defense.element_pct.<type>), parallel to
+## damage_types; and each creature's unit template index -> PackedInt64Array
+## of its base matchup percent per damage type (the chart product over its
+## types, 100 for a type the chart does not name). Only creatures are listed,
+## so no core hit takes the step.
+var element_stats: Array[StringName] = []
+var ut_matchup: Dictionary = {}
+## The battle field (ArenaField; sw-l1su.23, .24, .29): weather templates
+## (their bundle index and default turns), the scenario's weather plan (start
+## index or -1, its turns, schedule of [index (-1 clear), turns]), each
+## feature's standing bundle (-1 none) and the element reactions in ID order.
+var weather_ids: PackedStringArray = PackedStringArray()
+var weather_bundle: PackedInt64Array = PackedInt64Array()
+var weather_turns: PackedInt64Array = PackedInt64Array()
+var weather_start: int = -1
+var weather_start_turns: int = 1
+var weather_schedule: Array = []
+var f_bundle: PackedInt64Array = PackedInt64Array()
+var f_bundles_any: bool = false
+var reactions: Array = []
 
 static var _registries: Dictionary = {}  # damage types joined -> StatRegistry
 var scenario_id: String
@@ -43,17 +119,90 @@ var fire_policy: int = 0
 ## Ruleset defaults of the squad fire stats (fire.discipline_pct,
 ## fire.coordination_pct; sw-pd2l.5), whole percent.
 var fire_discipline_pct: int = 58
+## Simulated projectiles (fire.resolution "projectile", sw-l1su.65) and the
+## body size accuracy is calibrated against (fixed m).
+var fire_projectiles: bool = false
+var fire_reference_body: int = 0
 var fire_coordination_pct: int = 90
+## Shots meet (sw-l1su.80) and the sidestep (sw-l1su.81; react ticks < 0: no
+## sidestep in this battle).
+var shots_meet: bool = false
+var step_react_ticks: int = -1
+var step_instinct_pct: int = 0
+var step_training_pct: int = 0
+var step_stamina: int = 0
+var step_cooldown_ticks: int = 0
+var step_margin: int = 0
+var step_max_speed: int = 0
+## Conditional orders (sw-l1su.83; empty: none): trigger slots by training
+## grade 1-5 and noticing delay in ticks by Instinct grade 1-5.
+var trigger_slots: PackedInt64Array = PackedInt64Array()
+var trigger_delay: PackedInt64Array = PackedInt64Array()
+## Altitude (sw-l1su.85; alt_on false: none): movement profiles that may
+## stay aloft and the Stamina a second it costs (fixed).
+var alt_on: bool = false
+var alt_fly: PackedStringArray = PackedStringArray()
+var alt_stamina: int = 0
+## Lead error by Instinct grade, percent (sw-l1su.62; empty: none).
+var lead_error_pct: PackedInt64Array = PackedInt64Array()
+## Melee space (sw-l1su.20; reach < 0: none in this battle): reach (fixed),
+## lock speed percent and release ticks, push resist percent per size class
+## (index in DataSchema.SIZE_CLASSES).
+var melee_reach: int = -1
+var lock_speed_pct: int = 100
+var lock_release_ticks: int = 0
+var push_resist: PackedInt64Array = PackedInt64Array()
 
 # --- features / terrain ---
 var feature_ids: PackedStringArray = PackedStringArray()
+## Per feature: how much one cell of it adds to a sight line's blocking count
+## (0 none, 1 a blocker, LOS_DEPTH + 1 opaque: blocks alone).
 var f_blocks_los: PackedByteArray = PackedByteArray()
 var f_cover_evasion: PackedInt64Array = PackedInt64Array()
 var f_concealment: PackedInt64Array = PackedInt64Array()
+## Runtime terrain (sw-l1su.25, ArenaTerrain): hit points of a placed obstacle
+## (0 = unbreakable), 1 if one hp pool covers the whole placement, the feature
+## it becomes when broken or expired (-1 = it clears), and its lifetime in
+## turns when placed by breaking (0 = until removed).
+var f_hp: PackedInt64Array = PackedInt64Array()
+var f_hp_shared: PackedByteArray = PackedByteArray()
+var f_breaks_to: PackedInt64Array = PackedInt64Array()
+var f_life_turns: PackedInt64Array = PackedInt64Array()
+## Cost percent for movement profiles that do not list the feature (-1 =
+## unset: 100, or 0 when impassable).
+var f_cost_pct: PackedInt64Array = PackedInt64Array()
 var width: int = 0
 var height: int = 0
+## Raised ground (Creature Arena 05 §2.7, sw-l1su.30; Elevation). The
+## ruleset's height.elevation switch (off in core) and its numbers; elev is
+## the level per cell (width * height bytes), empty with the switch off.
+## Static: compiled from the map, never changed by the battle.
+var elevation: bool = false
+var elev: PackedByteArray = PackedByteArray()
+var el_max: int = 0
+var el_level_cm: int = 200
+var el_eye_cm: int = 150
+var el_levels_max: int = 3
+var el_range_per_level: int = 2 * Fixed.ONE
+var el_range_cap: int = 2
+var el_uphill_pct: int = 15
+var el_uphill_floor: int = 60
+var el_fall_per_level: int = 3
+var el_fall_cap: int = 12
+var el_sight_per_level: int = Fixed.ONE
+var el_sight_cap: int = 2
+var el_fall_dtype_name: String = "crush"
+var el_fall_dtype: int = 0
 ## Feature index per 1x1 cell, row-major.
 var terrain: PackedByteArray = PackedByteArray()
+## sw-l1su.5: set when a BattleState holds these rules (or a copy of them), so
+## a battle must not write terrain in place: it writes terrain_copy() instead.
+## Only BattleState's runtime terrain overlay writes terrain; compiled maps
+## and tests that paint terrain directly are unaffected.
+var terrain_shared: bool = false
+## True once a battle has changed this terrain: its navigation data is then
+## not worth saving (BattleNav).
+var terrain_changed: bool = false
 ## Per cell: 0 = no facing, else 1 + index in DataSchema.FACINGS (O1Q11).
 var facing: PackedByteArray = PackedByteArray()
 
@@ -80,8 +229,16 @@ var route_replan: int = 8 * Fixed.ONE
 ## Fixed. How far past its point an engaged attack-move may close (U1Q29).
 var chase_leash: int = 15 * Fixed.ONE
 ## Separation radius by size class, fixed metres (ruleset separation_m,
-## U1Q10, GDD 02 §2.14 Separation and coherency).
+## U1Q10, GDD 02 §2.14 Separation and coherency). A class separation_m does
+## not set takes a quarter of its body size.
 var separation: Dictionary = {}
+## Body size by size class, fixed metres (ruleset body_m, sw-txnj.20): how big
+## a unit is drawn. Presentation reads it per unit (ut_body); it never sizes a
+## unit by its neighbours.
+var body: Dictionary = {}
+## Units of one squad are pushed apart too (ruleset same_squad_separation,
+## sw-txnj.20; on by default, owner 2026-11-28).
+var same_squad_separation: bool = true
 ## Separation hash cell, fixed metres: 2 m, or the widest crowding distance
 ## a template needs (Separation.CROWD_PCT of its radius) if that is more, so
 ## the 3 x 3 stencil finds every pair.
@@ -126,13 +283,50 @@ var md_aoe: PackedInt64Array = PackedInt64Array()
 var md_indirect: PackedByteArray = PackedByteArray()
 var md_crit_every: PackedInt64Array = PackedInt64Array()
 var md_crit_bonus: PackedInt64Array = PackedInt64Array()
+## Projectile modes (sw-l1su.65): flight speed (fixed m/s, 0 instant), lobbed
+## 0/1, and the spread: sigma of the landing point per metre of range (fixed).
+var md_speed: PackedInt64Array = PackedInt64Array()
+var md_lobbed: PackedByteArray = PackedByteArray()
+var md_spread: PackedInt64Array = PackedInt64Array()
+## Shots that meet (sw-l1su.80): a mode's weight and whether it meets at all.
+var md_weight: PackedInt64Array = PackedInt64Array()
+var md_meets: PackedByteArray = PackedByteArray()
+
+# --- pool registry (sw-l1su.3, arena 02 G-4, G-5) ---
+## The registry's first five pools are the SIMPL pools (BattleSquads columns,
+## per-template parameters in sq_pool_*). Later entries are "pool" templates,
+## sorted by id (DataSchema.pool_names), stored in BattleState.pool_store.
+const SIMPL_POOLS: int = 5
+const SCOPE_SQUAD: int = 0
+const SCOPE_HANDLER: int = 1
+var pool_ids: Array[String] = []
+var pool_names: PackedStringArray = PackedStringArray()
+var pool_scope: PackedByteArray = PackedByteArray()
+## 1 = this battle stores the pool (its ruleset lists it; SIMPL always).
+var pool_kept: PackedByteArray = PackedByteArray()
+## Registry pools only (0 for SIMPL), fixed points: capacity, start, gain at
+## the start of each planning turn from pool_from_turn on.
+var pool_cap: PackedInt64Array = PackedInt64Array()
+var pool_start: PackedInt64Array = PackedInt64Array()
+var pool_regen: PackedInt64Array = PackedInt64Array()
+var pool_from_turn: PackedInt64Array = PackedInt64Array()
+## Momentum (sw-l1su.41, 02 R-MO1, R-MO2): fixed points a squad pool gains
+## per landed hit, and loses at the end of a turn without one.
+var pool_gain_hit: PackedInt64Array = PackedInt64Array()
+var pool_idle_loss: PackedInt64Array = PackedInt64Array()
+## Stat ids an ability's cost and upkeep in each pool are read through.
+var pool_cost_stat: Array[StringName] = []
+var pool_upkeep_stat: Array[StringName] = []
+## Kept registry pools (index >= SIMPL_POOLS) by scope.
+var pools_squad: PackedInt64Array = PackedInt64Array()
+var pools_handler: PackedInt64Array = PackedInt64Array()
 
 # --- abilities (E2Q10, E3Q6, E3Q7) ---
 var ab_ids: PackedStringArray = PackedStringArray()
 var ab_names: PackedStringArray = PackedStringArray()
 ## EffectRules index of the ability's bundle (its active or readied state).
 var ab_bundle: PackedInt64Array = PackedInt64Array()
-## Per ability, 5 pools (SIMPL order), fixed: cost on use, upkeep per
+## Per ability, one entry per registry pool (pool_ids), fixed: cost on use, upkeep per
 ## second. Activation numbers are bases for the ability.activation.* stats;
 ## Abilities reads them through Stats.
 var ab_costs: Array[PackedInt64Array] = []
@@ -145,12 +339,33 @@ var ab_default_on: PackedByteArray = PackedByteArray()
 var ab_cooldown_s: PackedInt64Array = PackedInt64Array()   ## fixed seconds
 var ab_charges: PackedInt64Array = PackedInt64Array()      ## -1 = unlimited
 var ab_ready_s: PackedInt64Array = PackedInt64Array()      ## fixed seconds, 0 = acts at once
-var ab_ready_prowess: PackedInt64Array = PackedInt64Array()  ## Prowess Vacuum per second while readying, fixed
+var ab_ready_prowess: PackedInt64Array = PackedInt64Array()  ## Vacuum per second while readying, fixed
+var ab_ready_pool: PackedInt64Array = PackedInt64Array()     ## the pool readying sinks (default Prowess)
 var ab_lose_on: Array[PackedStringArray] = []
 var ab_range: PackedInt64Array = PackedInt64Array()        ## fixed, -1 = unlimited
 var ab_targeting: PackedInt64Array = PackedInt64Array()    ## TARGETING index
 var ab_radius: PackedInt64Array = PackedInt64Array()       ## point burst radius, fixed
 var ab_affects: PackedStringArray = PackedStringArray()    ## point burst sides: all / allies / enemies
+## Burst shapes (sw-l1su.50): index in BURST_SHAPES; line length and width,
+## cone arc_cos2 (thousandths) and ring inner radius (fixed).
+const BURST_SHAPES: Array[String] = ["circle", "line", "cone", "ring"]
+var ab_shape: PackedByteArray = PackedByteArray()
+var ab_length: PackedInt64Array = PackedInt64Array()
+var ab_width: PackedInt64Array = PackedInt64Array()
+var ab_cos2: PackedInt64Array = PackedInt64Array()
+var ab_inner: PackedInt64Array = PackedInt64Array()
+## sw-l1su.28: the tag the user must hold ("" none), whether using the
+## ability ends those bundles, and whether its burst reaches hidden squads.
+var ab_requires_tag: Array[String] = []
+var ab_consumes_tag: PackedByteArray = PackedByteArray()
+var ab_reveals: PackedByteArray = PackedByteArray()
+## Delivery (sw-l1su.81): flight speed (fixed m per s, 0 instant), lobbed 0/1,
+## spread sigma per metre (fixed), weight and meets (sw-l1su.80).
+var ab_speed: PackedInt64Array = PackedInt64Array()
+var ab_lobbed: PackedByteArray = PackedByteArray()
+var ab_spread: PackedInt64Array = PackedInt64Array()
+var ab_weight: PackedInt64Array = PackedInt64Array()
+var ab_meets: PackedByteArray = PackedByteArray()
 ## True when some ability is lost on damage or casualties (HealthSystem
 ## only reports to Abilities then).
 var ab_lost_on_hits: bool = false
@@ -167,8 +382,16 @@ var weapon_index: Dictionary = {}
 var defense_index: Dictionary = {}
 var ut_proficiency: PackedInt64Array = PackedInt64Array()
 var ut_leader: PackedByteArray = PackedByteArray()
+## Damage per tick to one breakable terrain cell within 1 m (arena 05 R3.6).
+var ut_demolish: PackedInt64Array = PackedInt64Array()
 ## Separation radius per unit template, fixed metres (its size_class).
 var ut_sep: PackedInt64Array = PackedInt64Array()
+## Body size per unit template, fixed metres (its size_class; body_m).
+var ut_body: PackedInt64Array = PackedInt64Array()
+## Size class per unit template (index in DataSchema.SIZE_CLASSES).
+var ut_size: PackedInt64Array = PackedInt64Array()
+## Movement profile ID per unit template (Altitude.can_fly).
+var ut_movement_id: PackedStringArray = PackedStringArray()
 
 # --- squad templates ---
 var squad_ids: PackedStringArray = PackedStringArray()
@@ -231,6 +454,9 @@ var ut_bundles: Array[PackedInt64Array] = []
 var sq_keywords: Array[PackedStringArray] = []
 ## Ability indices per squad template, in template order.
 var sq_abilities: Array[PackedInt64Array] = []
+## Squad template -> ability indices it knows but spawns only when a loadout
+## names them (a creature's `learnable`, sw-l1su.99); absent for most.
+var sq_learn_only: Dictionary = {}
 ## Bases for the concealment and detection stats (R7Q4), fixed.
 var sq_concealment: PackedInt64Array = PackedInt64Array()
 var sq_detection: PackedInt64Array = PackedInt64Array()
@@ -268,16 +494,25 @@ var triggers: TriggerRules
 var sides: Array[Dictionary] = []
 var turn_limit: int = 10
 var primary_influence: bool = true
+## The turn limit is scored count_then_hp (sw-l1su.14, arena 01 §2.9): set by
+## a scenario's victory.primary or its format's victory.score.
+var primary_count_hp: bool = false
 var score_target: int = 0
 var annihilation: bool = true
 var withdrawal: bool = true
 var loser_hook: String = "scatter"
 
 
-static func compile(t: TemplateTable, scenario: String, hash_hex: String = "") -> BattleRules:
+## `team_sheets` (sw-l1su.47; arena 01 §3.2): team sheets from outside the
+## scenario, [{"player", "team": [creature IDs], "loadouts"?: [[ability IDs]
+## per roster place, [] for its default]}], as a player's saved teams. Each
+## replaces its side's squads and any team the scenario names for that side;
+## the scenario's own teams stand for the other sides.
+static func compile(t: TemplateTable, scenario: String, hash_hex: String = "", team_sheets: Array = []) -> BattleRules:
 	var r := BattleRules.new()
 	r.scenario_id = scenario
 	r.data_hash = hash_hex
+	r._team_sheets = team_sheets
 	r._compile(t, scenario)
 	return r
 
@@ -299,11 +534,40 @@ func forecast_copy() -> BattleRules:
 	for p in get_property_list():
 		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			c.set(p.name, get(p.name))
-	c.routes = BattleRoute.new()
+	c.routes = routes.bare_copy()
 	c.los_cache = PackedInt64Array()
 	c.preview_memo = {}
 	c.los_ready()
 	return c
+
+
+## A copy that owns its terrain and derived terrain caches (sw-l1su.5): a
+## battle that changes its terrain at runtime writes the copy, so no other
+## state sharing the original rules sees the change. Routes and line of sight
+## start empty and rebuild on first use.
+func terrain_copy() -> BattleRules:
+	var c := BattleRules.new()
+	for p in get_property_list():
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			c.set(p.name, get(p.name))
+	# Explicit duplicate: a copied packed array can share its buffer with the
+	# original, and an indexed write through the copy would reach both.
+	c.terrain = terrain.duplicate()
+	c.routes = BattleRoute.new()
+	c.los_dist = PackedByteArray()
+	c.los_cache = PackedInt64Array()
+	c.preview_memo = {}
+	c.terrain_shared = false
+	c.terrain_changed = true
+	return c
+
+
+## The cost percent of feature `fi` for a movement profile that does not list
+## it (Rules Spec 2.14; a feature's cost_pct, sw-l1su.25).
+func f_cost_default(fi: int) -> int:
+	if f_cost_pct[fi] >= 0:
+		return f_cost_pct[fi]
+	return 0 if f_impassable[fi] == 1 else 100
 
 
 func feature_count() -> int:
@@ -398,6 +662,9 @@ const LOS_DIST_MAX: int = 255
 ## its own cache (forecast_copy), since copies may run on a worker thread.
 var los_dist: PackedByteArray = PackedByteArray()
 var los_cache: PackedInt64Array = PackedInt64Array()
+## Field rebuilds made by los_ready (sw-l1su.5: a test checks the rebuild is once per
+## batch of terrain changes). Not state.
+var los_builds: int = 0
 
 
 ## Drops the derived line-of-sight data and rebuilds it from the terrain.
@@ -417,6 +684,7 @@ func los_ready() -> void:
 	if los_dist.size() == width * height:
 		return
 	los_dist = LineOfSights.distance_field(self)
+	los_builds += 1
 
 
 func los(ax: int, ay: int, bx: int, by: int) -> bool:
@@ -437,6 +705,9 @@ func los(ax: int, ay: int, bx: int, by: int) -> bool:
 	if e >= 0 and e >> 1 == key:
 		return e & 1 == 1
 	var sight := LineOfSights.jump(self, x0, y0, x1, y1)
+	# Raised ground between the eyes (05 R7.4; no layer, no change).
+	if sight and not elev.is_empty():
+		sight = Elevation.clear(self, x0, y0, x1, y1)
 	los_cache[slot] = (key << 1) | (1 if sight else 0)
 	return sight
 
@@ -451,6 +722,14 @@ func _walk_los(x0: int, y0: int, x1: int, y1: int) -> bool:
 ## (los_ready first).
 func _jump_los(x0: int, y0: int, x1: int, y1: int) -> bool:
 	return LineOfSights.jump(self, x0, y0, x1, y1)
+
+
+## Weapon w's reach from (ax, ay) at (bx, by), fixed: its range plus the
+## height bonus (05 R7.2; plain range on flat ground or with elevation off).
+func reach(w: int, ax: int, ay: int, bx: int, by: int) -> int:
+	if elev.is_empty():
+		return wp_range[w]
+	return wp_range[w] + Elevation.reach_bonus(self, ax, ay, bx, by)
 
 
 ## Longest weapon range among a squad template's members (fixed).
@@ -513,7 +792,10 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 		errors.append("unknown scenario '%s'" % scenario)
 		return
 	var sc := t.values_of(scenario)
+	if not _team_sheets.is_empty():
+		sc = BattleScenarios.with_team_sheets(sc, _team_sheets)
 	_compile_ruleset(t.values_of(sc["ruleset"]))
+	_compile_format(t, sc)
 	var by_kind := {}
 	for tid in t.ids():
 		if t.is_abstract(tid):
@@ -523,17 +805,18 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 		list.append(tid)
 		by_kind[k] = list
 	for k: String in by_kind:
-		var sorted_list: PackedStringArray = by_kind[k]
-		sorted_list.sort()
-		by_kind[k] = sorted_list
+		by_kind[k] = t.compile_order(by_kind[k])
 	damage_types = DataSchema.damage_types(t)
 	resist_stats.clear()
+	element_stats.clear()
 	for dt in damage_types:
 		resist_stats.append(StringName("defense.resist_pct." + dt))
+		element_stats.append(StringName("defense.element_pct." + dt))
 	var reg_key := ",".join(damage_types)
 	if not _registries.has(reg_key):
 		_registries[reg_key] = StatRegistry.from_schema(damage_types)
 	stats = _registries[reg_key]
+	compile_pools(t)
 	BattleTerrains.compile_features(self, t, by_kind.get("feature", PackedStringArray()))
 	fx = EffectRules.compile(t, stats, tps, feature_ids)
 	errors.append_array(fx.errors)
@@ -547,10 +830,99 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 	var ab_index := BattleSquadProfiles.compile_abilities(self, t, by_kind.get("ability", PackedStringArray()))
 	var ut_index := BattleUnitProfiles.compile_units(self, t, by_kind.get("unit", PackedStringArray()), mv_index, df_index, wp_index)
 	BattleSquadProfiles.compile_squads(self, t, by_kind.get("squad", PackedStringArray()), ut_index, ab_index)
+	# After the core squads and units, so core template indices never move.
+	arena_chart = ArenaFormula.compile_chart(t)
+	ArenaCreatures.compile(self, t, by_kind.get("creature", PackedStringArray()), mv_index, df_index, wp_index, ab_index)
 	BattleUnitProfiles.compile_route_classes(self)
+	ArenaField.compile(self, t, sc)
 	BattleScenarios.compile(self, t, sc)
 	triggers = TriggerRules.compile(t, PackedStringArray(sc.get("triggers", [])), "battle", zone_ids)
 	errors.append_array(triggers.errors)
+
+
+## The scenario's format (sw-l1su.10): its switch block, read by BattleSwitch.
+## A scenario with no `format` keeps the 01 §2.11 defaults above.
+func _compile_format(t: TemplateTable, sc: Dictionary) -> void:
+	var fid := str(sc.get("format", ""))
+	if fid.is_empty():
+		return
+	if not t.has(fid) or t.kind_of(fid) != "battle_format":
+		errors.append("scenario format '%s' is not a battle format" % fid)
+		return
+	format_id = fid
+	if str((t.values_of(fid).get("victory", {}) as Dictionary).get("score", "")) == "count_then_hp":
+		primary_count_hp = true
+	var sw: Dictionary = t.values_of(fid).get("switch", {})
+	# A format with no switch block allows no switching.
+	switch_per_turn = int(sw.get("per_turn", 0))
+	switch_lock_turns = int(sw.get("recall_lock_turns", 0))
+	switch_deploy_ticks = int(sw.get("deploy_ticks", 0))
+	switch_landing_ticks = int(sw.get("landing_ticks", 0))
+	switch_landing_pct = int(sw.get("landing_damage_pct", 100))
+	switch_deploy_per_10m = int(sw.get("deploy_ticks_per_10m", 0))
+	switch_landing_instinct_pct = int(sw.get("landing_instinct_pct", 0))
+	switch_landing_training_pct = int(sw.get("landing_training_pct", 0))
+	switch_retask = bool(t.values_of(fid).get("retask", false))
+	handlers_see_field = bool(t.values_of(fid).get("handlers_see_field", false))
+	forced_ms = int(sw.get("forced_timer_s", 30)) * 1000
+	var fv := t.values_of(fid)
+	var arc: Dictionary = fv.get("deploy_arc", {})
+	deploy_arc_m = DataSchema.to_fixed(arc.get("radius_m", 0))
+	deploy_arc_per_m = DataSchema.to_fixed(arc.get("per_command_m", 0))
+	format_brought = int(fv.get("brought", 0))
+	format_roster = int(fv.get("roster", 0))
+	format_active = int(fv.get("active", 0))
+	var pv: Dictionary = fv.get("preview", {})
+	preview_pick = bool(pv.get("pick", false))
+	preview_ms = int(pv.get("timer_s", 60)) * 1000
+	var by_slot := {}
+	for st: Dictionary in fv.get("stands", []):
+		by_slot[int(st["slot"])] = PackedInt64Array([Fixed.from_int(int(st["x"])) + Fixed.ONE / 2, Fixed.from_int(int(st["y"])) + Fixed.ONE / 2])
+	for i in format_active:
+		if not by_slot.has(i + 1):
+			errors.append("format '%s': no stand for slot %d" % [fid, i + 1])
+			stands.clear()
+			break
+		stands.append(by_slot[i + 1])
+
+
+## The pool registry (sw-l1su.3): SIMPL first, then the pool templates. Only
+## the ones the ruleset lists are kept (stored) in this battle.
+func compile_pools(t: TemplateTable) -> void:
+	pool_ids = DataSchema.pool_names(t)
+	for i in pool_ids.size():
+		var pid := pool_ids[i]
+		var v: Dictionary = t.values_of(pid) if i >= SIMPL_POOLS else {}
+		pool_names.append(str(v.get("name", pid)))
+		pool_scope.append(DataSchema.POOL_SCOPES.find(str(v.get("scope", "squad"))) if i >= SIMPL_POOLS else SCOPE_SQUAD)
+		pool_kept.append(1 if i < SIMPL_POOLS else 0)
+		pool_cap.append(Fixed.from_int(int(v.get("capacity", 0))))
+		pool_start.append(Fixed.from_int(int(v.get("start", 0))))
+		pool_regen.append(Fixed.from_int(int(v.get("regen_per_turn", 0))))
+		pool_from_turn.append(int(v.get("from_turn", 2)))
+		pool_gain_hit.append(Fixed.from_int(int((v.get("gain_on", {}) as Dictionary).get("hit_landed", 0))))
+		pool_idle_loss.append(Fixed.from_int(int(v.get("idle_loss_per_turn", 0))))
+		pool_cost_stat.append(StringName("ability.activation.costs." + pid))
+		pool_upkeep_stat.append(StringName("ability.activation.upkeep_per_s." + pid))
+	for pid: String in _ruleset_pools:
+		var i := pool_ids.find(pid)
+		if i < SIMPL_POOLS:
+			errors.append("ruleset pools: '%s' is not a registry pool" % pid)
+			continue
+		if pool_kept[i] == 1:
+			continue
+		pool_kept[i] = 1
+	for i in range(SIMPL_POOLS, pool_ids.size()):
+		if pool_kept[i] == 1:
+			if pool_scope[i] == SCOPE_HANDLER:
+				pools_handler.append(i)
+			else:
+				pools_squad.append(i)
+
+
+## Registry index of a pool name, or -1.
+func pool_index(pool_name: String) -> int:
+	return pool_ids.find(pool_name)
 
 
 ## The EffectRules indices of a template's `bundles` list.
@@ -585,10 +957,13 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	route_replan = DataSchema.to_fixed(rs.get("route_replan_m"), 8 * Fixed.ONE)
 	chase_leash = DataSchema.to_fixed(rs.get("chase_leash_m"), 15 * Fixed.ONE)
 	var sep: Dictionary = rs.get("separation_m", {})
-	var sep_default := {"small": "0.4", "medium": "0.6", "large": "1.2", "huge": "2.4"}
+	var bod: Dictionary = rs.get("body_m", {})
 	separation = {}
+	body = {}
 	for k: String in DataSchema.SIZE_CLASSES:
-		separation[k] = DataSchema.to_fixed(sep.get(k, sep_default[k]))
+		body[k] = DataSchema.to_fixed(bod.get(k, BODY_DEFAULT[k]))
+		separation[k] = DataSchema.to_fixed(sep[k]) if sep.has(k) else body[k] / 4
+	same_squad_separation = bool(rs.get("same_squad_separation", true))
 	recent_fire_ticks = int(rs.get("relation_recent_fire_ticks", tps))
 	sinks = rs.get("sinks", {})
 	floats = rs.get("floats", {})
@@ -596,9 +971,42 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	fire_policy = maxi(0, DataSchema.FIRE_POLICIES.find(str(fire.get("policy", "nearest"))))
 	fire_discipline_pct = int(fire.get("discipline_pct", 58))
 	fire_coordination_pct = int(fire.get("coordination_pct", 90))
+	fire_projectiles = str(fire.get("resolution", "accumulator")) == "projectile"
+	shots_meet = bool(fire.get("shots_meet", false))
+	lead_error_pct = PackedInt64Array(fire.get("lead_error_pct", []))
+	var ss: Dictionary = fire.get("sidestep", {})
+	step_react_ticks = int(ss.get("react_ticks", -1)) if not ss.is_empty() else -1
+	step_instinct_pct = int(ss.get("instinct_pct", 0))
+	step_training_pct = int(ss.get("training_pct", 0))
+	step_stamina = DataSchema.to_fixed(ss.get("stamina", 0))
+	step_cooldown_ticks = int(ss.get("cooldown_ticks", 0))
+	step_margin = DataSchema.to_fixed(ss.get("margin_m", "0.5"))
+	step_max_speed = DataSchema.to_fixed(ss.get("max_speed_mps", 0))
+	var al: Dictionary = rs.get("altitude", {})
+	alt_on = not al.is_empty()
+	alt_fly = PackedStringArray(al.get("fly_movement", []))
+	alt_stamina = DataSchema.to_fixed(al.get("stamina_per_s", 0))
+	var tg: Dictionary = rs.get("triggers", {})
+	trigger_slots = PackedInt64Array(tg.get("slots_by_training", []))
+	trigger_delay = PackedInt64Array(tg.get("delay_by_instinct", []))
+	var ml: Dictionary = rs.get("melee", {})
+	melee_reach = DataSchema.to_fixed(ml.get("reach_m", "2.5")) if not ml.is_empty() else -1
+	lock_speed_pct = int(ml.get("lock_speed_pct", 50)) if not ml.is_empty() else 100
+	lock_release_ticks = int(ml.get("lock_release_ticks", 10))
+	push_resist = PackedInt64Array()
+	var pr: Dictionary = ml.get("push_resist_pct", {})
+	for k: String in DataSchema.SIZE_CLASSES:
+		push_resist.append(int(pr.get(k, {"small": 0, "medium": 25, "large": 60, "huge": 90}[k])))
+	fire_reference_body = DataSchema.to_fixed(fire.get("reference_body_m", BODY_DEFAULT["medium"]))
 	_pool_defaults = rs.get("pool_defaults", {})
+	_ruleset_pools = PackedStringArray(rs.get("pools", []))
+	Elevation.compile_ruleset(self, rs)
 
+
+## Body size by size class when the ruleset's body_m does not set it (metres).
+const BODY_DEFAULT: Dictionary = {"small": "2.0", "medium": "2.6", "large": "3.4", "huge": "4.8"}
 
 var _pool_defaults: Dictionary = {}
+var _ruleset_pools: PackedStringArray = PackedStringArray()
 
 

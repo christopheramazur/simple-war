@@ -160,7 +160,7 @@ func _deploying_room() -> WarRoom:
 	var w := _room()
 	assert_true(w.contexts.tab_in())
 	var pl := w.planner(w.contexts.focus)
-	pl.sync(w.session.observe_battle(1, w.contexts.focus))
+	pl.sync(w.driver.session.observe_battle(1, w.contexts.focus))
 	assert_true(w.deploying_now(pl), "the demo battle deploys in its first Planning")
 	return w
 
@@ -169,25 +169,25 @@ func test_the_war_room_submits_placements_through_submit_battle_deployment_only(
 	var w := _deploying_room()
 	var eid := w.contexts.focus
 	var pl := w.planner(eid)
-	var b: OverworldBattle = w.session.battles[eid]
+	var b: OverworldBattle = w.driver.session.battles[eid]
 	var orders_before: Variant = b.orders.get(1, []).duplicate(true)
-	var logged := w.session.input_log.size()
+	var logged := w.driver.session.input_log.size()
 	var id: int = pl.own_squads()[0]
-	w._on_deploy_dragged([id], id, Vector2(3, 3))
+	w.battle.planning.on_deploy_dragged([id], id, Vector2(3, 3))
 	var draft: Array = b.deploys.get(1, [])
 	assert_eq(draft.size(), 1, "the drag reached the battle's deployment draft")
 	assert_eq(int(draft[0]["squad"]), id)
 	assert_eq(BattleDeploy.validate(b.state, 1, draft[0]), "")
 	assert_eq(b.orders.get(1, []), orders_before, "no orders were submitted for it")
 	var kinds := []
-	for i in range(logged, w.session.input_log.size()):
-		kinds.append(w.session.input_log[i]["kind"])
+	for i in range(logged, w.driver.session.input_log.size()):
+		kinds.append(w.driver.session.input_log[i]["kind"])
 	assert_eq(kinds, ["battle_deploy"])
 	# Rotate key, facing handle and reset go the same way.
 	pl.select([id])
 	w._on_command(&"rotate", 1)
 	assert_eq(int((b.deploys[1] as Array)[0]["facing"]) % BattlePlanner.FACING_STEP, 0)
-	w._on_deploy_faced([id], Vector2.ZERO)
+	w.battle.planning.on_deploy_faced([id], Vector2.ZERO)
 	w.reset_deployment()
 	assert_eq(b.deploys.get(1, ["x"]), [], "reset to automatic submits an empty draft")
 
@@ -201,7 +201,7 @@ func test_the_war_room_shows_the_deployment_banner_hints_and_reset() -> void:
 	assert_string_contains(w.hints(), "Deployment: drag")
 	assert_true(w._main._overlay.has("deploy"))
 	assert_false((w._main._overlay["deploy"] as Dictionary).is_empty(), "the view draws the areas")
-	var reset: Button = w._orders_box.find_child("ResetDeployment", true, false)
+	var reset: Button = w.battle.orders_box.find_child("ResetDeployment", true, false)
 	assert_not_null(reset, "Reset to automatic is offered")
 	assert_true(reset.disabled, "nothing placed yet")
 	pl.select([pl.own_squads()[0]])
@@ -210,7 +210,7 @@ func test_the_war_room_shows_the_deployment_banner_hints_and_reset() -> void:
 	w._on_pan(Vector2.RIGHT)
 	assert_eq(pl.placements.size(), 1)
 	w._refresh()
-	reset = w._orders_box.find_child("ResetDeployment", true, false)
+	reset = w.battle.orders_box.find_child("ResetDeployment", true, false)
 	assert_false(reset.disabled)
 
 

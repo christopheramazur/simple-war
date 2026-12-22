@@ -29,13 +29,13 @@ func _src(d: Dictionary = FIGHT) -> Dictionary:
 
 
 func test_workshop_source_finds_stages_and_plans_shots() -> void:
-	var job := CaptureJob.prepare(_src(), {"views": [0, 1], "kinds": ["game", "control", "greyscale"]})
+	var job := CaptureJob.prepare(_src(), {"views": ["omniscient", 1], "kinds": ["game", "control", "greyscale"]})
 	assert_true(job.is_ok(), str(job.errors))
 	assert_true(job.stages.has("deploy") and job.stages.has("contact") and job.stages.has("end"), str(job.stages))
 	assert_eq(job.stages["deploy"], {"turn": 1, "frame": 0, "tick": 0})
 	assert_false(job.shots.is_empty())
 	var s: Dictionary = job.shots[0]
-	assert_eq(s["id"], "deploy_all_still")
+	assert_eq(s["id"], "deploy_omniscient_still")
 	assert_eq((s["images"] as Dictionary).keys(), ["game", "control", "greyscale"])
 	assert_false((s["layout"] as Dictionary).has("greyscale"), "CVD kinds reuse the game render's layout")
 	for shot: Dictionary in job.shots:
@@ -44,6 +44,11 @@ func test_workshop_source_finds_stages_and_plans_shots() -> void:
 			assert_false((fr["probe"] as Dictionary).is_empty(), "truth at %s frame %d" % [shot["id"], fr["frame"]])
 		var entry := job.truth_at(int(shot["turn"]), int(shot["frames"][0]))
 		assert_true(entry.has("debug"), "control kind takes a debug frame")
+		var dbg: Dictionary = entry["debug"]
+		for v: String in entry["probe"]:
+			assert_true(dbg.has(v), "a debug frame for viewer %s" % v)
+			if v != "omniscient":  # a player's overlay shows only the squads that player's snapshot shows (sw-tho3.20)
+				assert_eq((dbg[v]["squads"] as Array).size(), (entry["probe"][v]["squads"] as Array).size(), "viewer %s overlay = snapshot" % v)
 
 
 func test_two_captures_give_identical_truth_and_manifest() -> void:
@@ -73,7 +78,7 @@ func test_recording_does_not_change_the_battle() -> void:
 	var plain := WorkshopRun.execute(sc)
 	var sim := CaptureSim.new()
 	sim.want = {1: {Vector2i(0, 3): true, Vector2i(1, 7): true}}
-	sim.viewers = PackedInt64Array([0, 1, 2])
+	sim.views = [Perspective.omniscient(), Perspective.of_player(1), Perspective.of_player(2)]
 	sim.debug = true
 	var rec := WorkshopRun.execute(sc, WorkshopScenario.BASE, true, false, sim)
 	assert_eq(rec.final_hash, plain.final_hash)
@@ -105,17 +110,17 @@ func test_fog_view_truth_hides_enemy_internals() -> void:
 	assert_true(job.is_ok(), str(job.errors))
 	var t := job.shot_truth(job.shots[0])
 	var probe: Dictionary = t["frames"][0]["probe"]
-	assert_eq(probe["viewer"], 1)
+	assert_eq(probe["viewer"], "p1")
 	for sq: Dictionary in probe["squads"]:
 		assert_eq(sq.has("order"), sq["player"] == 1, "only own squads show orders")
 
 
 func test_view_for_a_player_not_in_the_battle_is_skipped() -> void:
-	var job := CaptureJob.prepare(_src(), {"views": [0, 7], "forms": ["still"]})
+	var job := CaptureJob.prepare(_src(), {"views": ["omniscient", 7], "forms": ["still"]})
 	assert_true(job.is_ok())
 	assert_true(job.skipped.has("p7"))
 	for s: Dictionary in job.shots:
-		assert_eq(s["viewer"], 0)
+		assert_eq(s["view"], "omniscient")
 
 
 func test_bad_options_are_errors() -> void:
@@ -168,15 +173,15 @@ func test_fx_are_a_function_of_the_frame() -> void:
 	for s: Dictionary in job.shots:
 		if s["stage"] == "mid":
 			shot = s
-	var a := BattleFx.from_playback(job.playback(int(shot["turn"]), 0))
-	var b := BattleFx.from_playback(job.playback(int(shot["turn"]), 0))
+	var a := BattleFx.from_playback(job.playback(int(shot["turn"]), Perspective.omniscient()))
+	var b := BattleFx.from_playback(job.playback(int(shot["turn"]), Perspective.omniscient()))
 	for f: int in shot["frames"]:
 		assert_eq(str(a.projectiles(f)), str(b.projectiles(f)))
 		assert_eq(str(a.flashes(f)), str(b.flashes(f)))
 		assert_eq(str(a.floaters(f)), str(b.floaters(f)))
 	var v := ContextView.new()
 	add_child_autofree(v)
-	var rec := job.playback(int(shot["turn"]), 0)
+	var rec := job.playback(int(shot["turn"]), Perspective.omniscient())
 	var n := (rec["frames"] as Array).size() - 1
 	for f in range(0, n + 1):
 		v.show_playback_frame(rec, f)
@@ -201,7 +206,7 @@ func test_match_source_replays_hash_checked_and_reads_only() -> void:
 		w.end_turn_requested.emit()
 	var dir: String = w.match_log.dir
 	var bytes := FileAccess.get_file_as_bytes(dir + "/match.sav")
-	var played := w.session.state_hash_hex()
+	var played := w.driver.session.state_hash_hex()
 	var job := CaptureJob.prepare({"kind": "match", "path": dir})
 	assert_true(job.is_ok(), str(job.errors))
 	assert_eq(job.state_hash, played, "the capture replays the recorded match")
@@ -237,19 +242,19 @@ func test_frame_camera_frames_the_points_and_is_pure() -> void:
 
 
 func test_shot_camera_holds_its_visible_squads_in_the_view() -> void:
-	var job := CaptureJob.prepare(_src(), {"views": [0, 1], "forms": ["still", "strip"]})
+	var job := CaptureJob.prepare(_src(), {"views": ["omniscient", 1], "forms": ["still", "strip"]})
 	assert_true(job.is_ok(), str(job.errors))
 	assert_false(job.shots.is_empty())
 	var checked := 0
 	for shot: Dictionary in job.shots:
 		assert_true(shot.has("camera"), shot["id"])
 		var cam: Dictionary = shot["camera"]
-		var viewer := int(shot["viewer"])
+		var viewer := String(shot["view"])
 		var turn := int(shot["turn"])
 		var cell: Array = shot["cell"]
 		var v := ContextView.new()
 		v.size = Vector2(cell[0], cell[1])
-		var rec := job.playback(turn, viewer)
+		var rec := job.playback(turn, Perspective.parse(viewer))
 		v.set_camera(float(cam["zoom"]), Vector2(float(cam["centre"][0]), float(cam["centre"][1])))
 		var rect := Rect2(Vector2.ZERO, v.size)
 		for f: int in shot["frames"]:

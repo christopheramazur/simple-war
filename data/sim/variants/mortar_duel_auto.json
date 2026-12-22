@@ -8,10 +8,10 @@
 					"player": 1,
 					"facing": 0,
 					"deploy": {
-						"x": 5,
-						"y": 15,
-						"w": 25,
-						"h": 70
+						"x": 8,
+						"y": 22,
+						"w": 38,
+						"h": 105
 					},
 					"squads": [
 						"rifle_squad",
@@ -25,10 +25,10 @@
 					"player": 2,
 					"facing": 32768,
 					"deploy": {
-						"x": 170,
-						"y": 15,
-						"w": 25,
-						"h": 70
+						"x": 254,
+						"y": 22,
+						"w": 38,
+						"h": 105
 					},
 					"squads": [
 						"rifle_squad",

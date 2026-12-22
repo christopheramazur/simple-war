@@ -42,16 +42,17 @@ const DECEPTION: String = "deception"
 const POOL_CAP_STATS: Array[StringName] = EffectSystem.POOL_CAP_STATS
 
 
-## `viewer` is the inspecting player; 0 sees everything as the owner does
-## (tests, replays, the AI factory).
-static func squad(state: BattleState, squad_id: int, viewer: int = 0) -> Dictionary:
+## `view` is the inspecting perspective (or a player's ID): a squad it shows
+## in full is read as its owner does. Left out: omniscient (tests, tools).
+static func squad(state: BattleState, squad_id: int, of_view: Variant = null) -> Dictionary:
+	var view := Perspective.omniscient() if of_view == null else Perspective.of(of_view)
 	var r := state.rules
 	var sq := state.squads
 	var srow := sq.row_of(squad_id)
 	if srow < 0:
 		return {}
 	var st := sq.tmpl[srow]
-	var owner := viewer == 0 or viewer == sq.player[srow]
+	var owner := view.full(sq.player[srow])
 	var hidden := {} if owner else _hidden_bundles(state, squad_id)
 	var stats := [
 		_entry(state, srow, -1, &"squad.sight", r.sq_sight[st], hidden),
@@ -226,10 +227,10 @@ static func _abilities(state: BattleState, srow: int) -> Array:
 		var ab := Abilities.index_of(state, v["id"])
 		v["lines"] = RulesText.ability_lines(r, ab)
 		var costs := {}
-		for p in 5:
+		for p in r.pool_ids.size():
 			var c := Abilities.cost(state, srow, ab, p)
 			if c > 0:
-				costs[DataSchema.SIMPL[p]] = c
+				costs[r.pool_ids[p]] = c
 		v["costs"] = costs
 	return out
 

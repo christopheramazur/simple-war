@@ -10,7 +10,7 @@ const IDLE: int = BattleActivity.Squad.IDLE
 ## One unit in a playback frame: 16 ints, squad id at o+1, activity at o+12.
 func _unit(squad: int, activity: int) -> PackedInt64Array:
 	var u := PackedInt64Array()
-	u.resize(OverworldSession.PLAYBACK_STRIDE)
+	u.resize(BattleProjection.FRAME_STRIDE)
 	u.fill(0)
 	u[1] = squad
 	u[12] = activity

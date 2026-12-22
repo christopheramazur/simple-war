@@ -71,8 +71,19 @@ func _on_hover(meta: Variant) -> void:
 		return
 	_ensure_tip()
 	_tip.show_tip(tip)
-	_place_tip(get_global_mouse_position())
+	_place_tip(get_global_mouse_position(), _term_under(get_global_mouse_position(), str(meta)))
 	_tip.show()
+
+
+## The rect (global) of the term `meta` under `p`, or empty.
+func _term_under(p: Vector2, meta: String) -> Rect2:
+	for i in _terms.size():
+		if str(_terms[i]["meta"]) != meta:
+			continue
+		var r := term_rect(i)
+		if r.grow(2.0).has_point(p):
+			return r
+	return Rect2()
 
 
 func _on_unhover(_meta: Variant) -> void:
@@ -198,12 +209,12 @@ func _draw() -> void:
 
 # --- placement -------------------------------------------------------------------
 
-## Places the tooltip beside the cursor at `cursor` (global), flipped to the
-## cursor's left or above when it would leave the window, then clamped inside
-## the window rect (sw-dqj). Presentation only.
-func _place_tip(cursor: Vector2) -> void:
+## Places the tooltip for the pointer at `cursor` (global) beside the hovered
+## term `term` (global; empty: beside the pointer), never over it, inside the
+## window (GlossaryTooltip.at_cursor; sw-dqj, sw-o0oz). Presentation only.
+func _place_tip(cursor: Vector2, term: Rect2 = Rect2()) -> void:
 	var box := _tip.get_combined_minimum_size().max(_tip.size)
-	_tip.global_position = GlossaryTooltip.at_cursor(cursor, box, get_viewport_rect())
+	_tip.global_position = GlossaryTooltip.at_cursor(cursor, box, get_viewport_rect(), term)
 
 
 ## Places the tooltip under the term rect `r` (global), above it when it

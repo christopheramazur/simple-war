@@ -6,10 +6,16 @@ extends GutTest
 const SCENARIO := "res://data/sim/workshop/rifle_vs_dummy.json"
 
 
-func _run(variant: String = WorkshopScenario.BASE, debug: bool = true, play: bool = true) -> WorkshopRun:
-	var run := WorkshopRun.execute(WorkshopScenario.load_file(SCENARIO), variant, play, debug)
+func _run(variant: String = WorkshopScenario.BASE, debug: bool = true, play: bool = true, viewer: Variant = null) -> WorkshopRun:
+	var run := WorkshopRun.execute(WorkshopScenario.load_file(SCENARIO), variant, play, debug, null, false, viewer)
 	assert_true(run.is_ok(), "\n".join(run.errors))
 	return run
+
+
+## The player that owns the squad `sid` of `run`.
+static func _owner(run: WorkshopRun, sid: int) -> int:
+	var sq := run.state.squads
+	return sq.player[sq.row_of(sid)]
 
 
 ## Every Object reachable from `v` through Dictionaries and Arrays.
@@ -88,13 +94,54 @@ func test_units_on_top_of_each_other_are_a_spacing_violation() -> void:
 	assert_almost_eq(float(hit[0]["gap"]), 0.0, 0.01)
 
 
+func test_a_player_view_draws_what_that_player_snapshot_shows() -> void:
+	var all := _run("run_away")
+	var mine := _owner(all, all.sids["rifles"])
+	assert_ne(mine, _owner(all, all.sids["dummy"]), "the rifles and the dummy are on different sides")
+	var last := all.frame_turn.size() - 1
+	var view := _run("run_away", true, true, mine)
+	var fr: Dictionary = view.debug_frames[last]
+	var seen: Array = []
+	for s: Dictionary in BattleProbe.snapshot(view.state, mine)["squads"]:
+		seen.append(s["id"])
+	var drawn: Array = []
+	for s: Dictionary in fr["squads"]:
+		drawn.append(s["id"])
+	seen.sort()
+	drawn.sort()
+	assert_eq(drawn, seen, "the frame holds exactly the squads the viewer's snapshot shows")
+	assert_lte(drawn.size(), all.debug_frames[last]["squads"].size())
+	for p: Dictionary in fr["fire"]:
+		assert_eq(_owner(view, p["from"]), mine, "fire is drawn from the viewer's own squads only")
+	for r: Dictionary in fr["routes"]:
+		assert_eq(_owner(view, r["squad"]), mine, "routes of the viewer's own squads only")
+	for v: Dictionary in fr["spacing"]:
+		assert_eq(_owner(view, v["squad"]), mine, "spacing of the viewer's own squads only")
+	for u: Dictionary in fr["units"]:
+		if u["player"] != mine:
+			assert_eq(u["victim"], -1, "an enemy unit's victim is not shown")
+			assert_eq(u["hold"], "", "an enemy unit's hold reason is not shown")
+
+
+func test_an_enemy_route_is_hidden_from_the_other_side() -> void:
+	var all := _run("run_away")
+	var theirs := _owner(all, all.sids["dummy"])
+	var at := all.frame_at(1, 2)
+	var own := _run("run_away", true, true, _owner(all, all.sids["rifles"]))
+	var own_routes: Array = own.debug_frames[at]["routes"].filter(func(r: Dictionary) -> bool: return r["squad"] == own.sids["rifles"])
+	assert_eq(own_routes.size(), 1, "the rifles see their own route")
+	var enemy := _run("run_away", true, true, theirs)
+	var hidden: Array = enemy.debug_frames[at]["routes"].filter(func(r: Dictionary) -> bool: return r["squad"] == enemy.sids["rifles"])
+	assert_eq(hidden, [], "the dummy's side does not see the rifles' route")
+
+
 func test_overlay_holds_no_sim_object_and_drawing_changes_nothing() -> void:
 	var run := _run()
 	var before := run.state.state_hash_hex()
 	var view := ContextView.new()
 	view.size = Vector2(800, 500)
 	add_child_autofree(view)
-	view.show_battle(BattleSession.observe_state(run.state, 0), {})
+	view.show_battle(BattleSession.observe_state(run.state, Perspective.omniscient()), {})
 	var o := DebugOverlay.new()
 	o.set_anchors_preset(Control.PRESET_FULL_RECT)
 	view.add_child(o)

@@ -36,25 +36,28 @@ static func resolve(s: OverworldState) -> Array[SimEvent]:
 ## Dispersed guards whose time is up come back (R3Q17).
 static func return_guards(s: OverworldState) -> void:
 	var f := s.features
-	var ids := f.ids()
+	if f.returns.count(-1) == f.count():
+		return  # nobody is dispersed, on nearly every turn
+	var ids := PackedInt64Array()
+	for row in f.count():
+		if f.returns[row] >= 0 and s.turn >= f.returns[row]:
+			ids.append(f.id_at(row))
 	ids.sort()
 	for fid in ids:
 		var row := f.row_of(fid)
-		if f.returns[row] >= 0 and s.turn >= f.returns[row]:
-			f.set_value(fid, &"cleared", 0)
-			f.set_value(fid, &"returns", -1)
-			s.events.push(&"guard_returned", {"plot": f.plot[row], "feature": fid,
-				"template": s.rules.feature_ids[f.tmpl[row]]}, s.tick)
+		f.set_value(fid, &"cleared", 0)
+		f.set_value(fid, &"returns", -1)
+		s.events.push(&"guard_returned", {"plot": f.plot[row], "feature": fid,
+			"template": s.rules.feature_ids[f.tmpl[row]]}, s.tick)
 
 
 ## Every controlled feature pays its owner its Value per turn (R5Q10).
 static func produce(s: OverworldState) -> void:
 	var totals := {}
 	var f := s.features
-	for row in f.count():
+	for row in f.owned_rows():
 		var owner := f.owner[row]
-		if owner > 0:
-			totals[owner] = int(totals.get(owner, 0)) + s.rules.hf_value_per_turn[f.tmpl[row]]
+		totals[owner] = int(totals.get(owner, 0)) + s.rules.hf_value_per_turn[f.tmpl[row]]
 	var players: Array = totals.keys()
 	players.sort()
 	for p: int in players:
@@ -69,7 +72,10 @@ static func offer(s: OverworldState) -> void:
 	s.offers = []
 	var c := s.commanders
 	var uncertain := OverworldRules.INTERACTIONS.find("uncertain")
-	var plots: Array = s.plot_features.keys()
+	var stood := {}
+	for p in c.plot:
+		stood[p] = true
+	var plots: Array = stood.keys()
 	plots.sort()
 	for p: int in plots:
 		var players := {}

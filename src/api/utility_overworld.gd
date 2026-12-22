@@ -130,13 +130,14 @@ func economy(obs: Dictionary, session: OverworldSession) -> Array:
 	fids.sort()
 	var plots: Dictionary = obs["plots"]
 	var out := []
+	var seen := {}  # producing feature ID -> its observed feature, with "plot"
+	for p: int in (plots if not fids.is_empty() else {}):
+		for f: Dictionary in plots[p]["features"]:
+			if production.has(int(f["id"])):
+				seen[int(f["id"])] = f.duplicate()
+				seen[int(f["id"])]["plot"] = p
 	for fid: int in fids:
-		var ft := {}
-		for p: int in plots:
-			for f: Dictionary in plots[p]["features"]:
-				if int(f["id"]) == fid:
-					ft = f.duplicate()
-					ft["plot"] = p
+		var ft: Dictionary = seen.get(fid, {})
 		if ft.is_empty() or int(ft["owner"]) != player:
 			continue
 		var o := {"feature": fid}
@@ -195,24 +196,40 @@ func _search(c: Dictionary, obs: Dictionary, session: OverworldSession, busy: Di
 	var r := session.rules
 	var at := int(c["plot"])
 	var plots: Dictionary = obs["plots"]
-	var unknown := []
-	var known := []
-	for p in int(obs["width"]) * int(obs["height"]):
-		if p == at or busy.has(p):
-			continue
-		var d := Hex.plot_distance(at, p, r.width)
-		if plots.has(p):
-			known.append([-d, p])
-		else:
-			unknown.append([d, p])
-	unknown.sort()
+	for p in _frontier(at, plots, r, 12, busy):
+		var o := _order(c, {"plot": p}, session)
+		if not o.is_empty():
+			return o
+	# Farthest first, then by plot: as one integer each, so the sort is native.
+	var n := r.plot_count()
+	var known := PackedInt64Array()
+	for p: int in plots:
+		if p != at and not busy.has(p):
+			known.append((n - Hex.plot_distance(at, p, r.width)) * n + p)
 	known.sort()
-	for list: Array in [unknown, known]:
-		for i in mini(list.size(), 12):
-			var o := _order(c, {"plot": list[i][1]}, session)
-			if not o.is_empty():
-				return o
+	for i in mini(known.size(), 12):
+		var o := _order(c, {"plot": known[i] % n}, session)
+		if not o.is_empty():
+			return o
 	return {}
+
+
+## The `most` unexplored plots nearest to `at` (ties by plot index), leaving
+## out `busy` ones: searched ring by ring, so a large map costs no more than
+## a small one.
+static func _frontier(at: int, plots: Dictionary, r: OverworldRules, most: int, busy: Dictionary = {}) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	var left := r.plot_count() - plots.size()
+	var d := 1
+	while out.size() < most and left > 0 and d <= r.width + r.height:
+		for p in Hex.ring(at, d, r.width, r.height):
+			if plots.has(p):
+				continue
+			left -= 1
+			if not busy.has(p) and out.size() < most:
+				out.append(p)
+		d += 1
+	return out
 
 
 ## Fuzz (A1Q4): deterministic noise, `fuzz` times the largest score.
@@ -345,14 +362,8 @@ func _candidates(c: Dictionary, obs: Dictionary, r: OverworldRules, ctx: Diction
 	for foe: Array in ctx["foes"]:
 		out.append({"plot": foe[0], "fight": float(foe[1]) * risk, "foe": true})
 	var at := int(c["plot"])
-	var frontier := []
-	var n: int = int(obs["width"]) * int(obs["height"])
-	for p in n:
-		if not plots.has(p):
-			frontier.append([Hex.plot_distance(at, p, r.width), p])
-	frontier.sort()
-	for i in mini(explore, frontier.size()):
-		out.append({"plot": frontier[i][1], "explore": true})
+	for p in _frontier(at, plots, r, explore):
+		out.append({"plot": p, "explore": true})
 	var bf_ids: Variant = c.get("battleforce", [])
 	var bf := 0.0
 	for q: Dictionary in c.get("army", []):

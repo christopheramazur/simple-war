@@ -191,8 +191,15 @@ func _append(file: String, text: String) -> void:
 		f.store_string(text)
 
 
+## Where logs go instead, for a tool that records a match of its own ("": the
+## player's). KEEP would otherwise drop the player's oldest for it.
+static var dir_override: String = ""
+
+
 ## Where logs go: ROOT for played games, HEADLESS_ROOT without a display.
 static func root_dir() -> String:
+	if not dir_override.is_empty():
+		return dir_override
 	return HEADLESS_ROOT if DisplayServer.get_name() == "headless" else ROOT
 
 

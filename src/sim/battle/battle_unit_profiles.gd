@@ -19,7 +19,7 @@ static func compile_movement(r: BattleRules, t: TemplateTable, ids: PackedString
 		r.mv_turn.append(maxi(1, Fixed.round_div(int(v.get("turn_deg_per_s", 360)) * Fixed.ANGLE_FULL, 360 * r.tps)))
 		var costs: Dictionary = v.get("terrain_cost_pct", {})
 		for fi in r.feature_ids.size():
-			r.mv_cost.append(int(costs.get(r.feature_ids[fi], 0 if r.f_impassable[fi] == 1 else 100)))
+			r.mv_cost.append(int(costs.get(r.feature_ids[fi], r.f_cost_default(fi))))
 	return index
 
 
@@ -72,27 +72,62 @@ static func compile_weapons(r: BattleRules, t: TemplateTable, ids: PackedStringA
 			r.md_indirect.append(1 if m.get("indirect", false) else 0)
 			r.md_crit_every.append(int(m.get("crit_every", 0)))
 			r.md_crit_bonus.append(int(m.get("crit_bonus_pct", 0)))
+			r.md_speed.append(DataSchema.to_fixed(m.get("speed_mps", 0)))
+			r.md_lobbed.append(1 if str(m.get("arc", "lobbed" if m.get("indirect", false) else "direct")) == "lobbed" else 0)
+			r.md_spread.append(spread_per_m(r, m, DataSchema.to_fixed(v["range"])))
+			var heavy := Fixed.to_int_round(DataSchema.to_fixed(m["damage"])) * Fixed.to_int_round(DataSchema.to_fixed(m.get("speed_mps", 0))) / 10
+			r.md_weight.append(int(m["weight"]) if m.has("weight") else maxi(heavy, 1))
+			r.md_meets.append(1 if m.get("meets", true) else 0)
 	return index
+
+
+## The spread of a projectile mode (sw-l1su.65, arena 07 §7.2): sigma of the
+## landing point per metre of range, fixed. `spread_mrad` when given; else
+## from accuracy, calibrated so a standing body of the ruleset's reference
+## size at the weapon's full range is hit with that chance: for a circular
+## normal spread P(r < R) = 1 - exp(-R^2 / 2 sigma^2), so sigma = R /
+## sqrt(-2 ln(1 - accuracy)). Floats at compile time only, rounded to fixed.
+static func spread_per_m(r: BattleRules, m: Dictionary, range_fx: int) -> int:
+	if m.has("spread_mrad"):
+		return DataSchema.to_fixed(m["spread_mrad"]) / 1000
+	var acc := float(str(m["accuracy"]))
+	if acc >= 0.999 or range_fx <= 0:
+		return 0
+	acc = maxf(acc, 0.01)
+	var rad := float(r.fire_reference_body) / Fixed.ONE * 0.5
+	var sigma := rad / sqrt(-2.0 * log(1.0 - acc))
+	return roundi(sigma / (float(range_fx) / Fixed.ONE) * Fixed.ONE)
 
 
 static func compile_units(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv: Dictionary, df: Dictionary, wp: Dictionary) -> Dictionary:
 	var index := {}
 	for tid in ids:
-		var v := t.values_of(tid)
-		index[tid] = r.unit_ids.size()
-		r.unit_ids.append(tid)
-		r.ut_names.append(str(v.get("name", tid)))
-		r.ut_hp.append(DataSchema.to_fixed(v["hp"]))
-		r.ut_defense.append(df[v["defense"]])
-		r.ut_movement.append(mv[v["movement"]])
-		r.ut_weapon.append(wp[v["weapon"]] if v.has("weapon") else -1)
-		r.ut_proficiency.append(int(v.get("proficiency_pct", 100)))
-		r.ut_leader.append(1 if (v.get("tags", []) as Array).has("leader") else 0)
-		var sep_r: int = r.separation.get(str(v.get("size_class", "medium")), 0)
-		r.ut_sep.append(sep_r)
-		r.sep_cell = maxi(r.sep_cell, sep_r * Separation.CROWD_PCT / 100)
-		r.ut_bundles.append(BattleRules.bundle_list(r, v))
+		index[tid] = compile_unit(r, tid, t.values_of(tid), mv, df, wp)
 	return index
+
+
+## Appends one unit template's rows from its values `v` (a unit template's, or
+## one built from a creature: ArenaCreatures); returns its unit index.
+static func compile_unit(r: BattleRules, tid: String, v: Dictionary, mv: Dictionary, df: Dictionary, wp: Dictionary) -> int:
+	var ui := r.unit_ids.size()
+	r.unit_ids.append(tid)
+	r.ut_names.append(str(v.get("name", tid)))
+	r.ut_hp.append(DataSchema.to_fixed(v["hp"]))
+	r.ut_defense.append(df[v["defense"]])
+	r.ut_movement.append(mv[v["movement"]])
+	r.ut_movement_id.append(str(v["movement"]))
+	r.ut_weapon.append(wp[v["weapon"]] if v.has("weapon") else -1)
+	r.ut_proficiency.append(int(v.get("proficiency_pct", 100)))
+	r.ut_leader.append(1 if (v.get("tags", []) as Array).has("leader") else 0)
+	r.ut_demolish.append(int(v.get("demolish", 0)))
+	var size := str(v.get("size_class", "medium"))
+	var sep_r: int = r.separation.get(size, 0)
+	r.ut_sep.append(sep_r)
+	r.ut_body.append(r.body.get(size, 0))
+	r.ut_size.append(maxi(DataSchema.SIZE_CLASSES.find(size), 0))
+	r.sep_cell = maxi(r.sep_cell, sep_r * Separation.CROWD_PCT / 100)
+	r.ut_bundles.append(BattleRules.bundle_list(r, v))
+	return ui
 
 
 ## Route classes (BattleRoute): cost per feature for a squad as a whole (what

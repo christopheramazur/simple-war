@@ -15,6 +15,8 @@ static func bundle_lines(fx: EffectRules, b: int, registry: StatRegistry, tps: i
 		out.append(_f("fx.duration.seconds", {"seconds": _num(Fixed.from_ratio(bd["seconds_ticks"], tps))}))
 	elif bd["turns"] > 0:
 		out.append(_f("fx.duration.turns", {"turns": bd["turns"]}))
+	if bd.get("until_left", false):
+		out.append(_w("fx.duration.until_left"))
 	if bd["policy"] == "stack":
 		out.append(_f("fx.stacks", {"n": bd["max_stacks"]}))
 	return out
@@ -41,10 +43,27 @@ static func effect(fx: EffectRules, bd: Dictionary, e: Dictionary, registry: Sta
 			text = _f("fx.damage", {"amount": _num(amount), "damage_type": _t("damage." + fx.damage_types[e["dtype"]], fx.damage_types[e["dtype"]])})
 		"heal":
 			text = _f("fx.heal", {"amount": _num(amount)})
+		"strike":
+			text = _f("fx.damage", {"amount": _num(e["power"]), "damage_type": _t("damage." + fx.damage_types[e["dtype"]], fx.damage_types[e["dtype"]])})
+		"place_terrain":
+			var feat: String = fx._features[e["feature"]] if e["feature"] >= 0 else "?"
+			if e["line"]:
+				text = _f("fx.place_terrain_line", {"length": str(e["length"]), "feature": feat})
+			else:
+				text = _f("fx.place_terrain", {"size": str(e["size"]), "feature": feat})
 		"pool_flow":
-			text = _f("fx.pool_flow", {"sign": "+" if amount >= 0 else "-", "amount": _num(absi(amount)), "pool": _pool(e["pool"])})
+			text = _f("fx.pool_flow", {"sign": "+" if amount >= 0 else "-", "amount": _num(absi(amount)), "pool": _pool(fx.pool_ids[e["pool"]])})
 		"apply_bundle":
 			text = _f("fx.apply_bundle", {"bundle": fx.bundles[e["bundle"]]["name"]})
+		"ward":
+			text = _f("fx.ward_" + str(e["mode"]), {"radius": _num(e["radius"]), "hp": str(e["hp"])})
+		"pierce":
+			text = _f("fx.pierce", {"weight": str(e["weight"]), "cut": str(e["cut"])})
+		"dispel":
+			var names := PackedStringArray()
+			for tag: String in e["tags"]:
+				names.append(_t("tag." + tag, tag))
+			text = _f("fx.dispel", {"tags": _w("ab.or").join(names)})
 		"order":
 			var order: String = DataSchema.ORDERS[e["order"]]
 			text = _f("fx.order." + order, {"who": _w("fx.order.who." + str((e["target"] as Dictionary).get("select", "other")))})
@@ -55,7 +74,7 @@ static func effect(fx: EffectRules, bd: Dictionary, e: Dictionary, registry: Sta
 				var sel: Dictionary = per["selector"]
 				text = _f("fx.per.selector", {"text": text, "who": _w("fx.who." + str(sel["select"])), "within": _within(sel)})
 			"pool":
-				text = _f("fx.per.pool", {"text": text, "each": _num(per["each"]), "pool": _pool(per["pool"])})
+				text = _f("fx.per.pool", {"text": text, "each": _num(per["each"]), "pool": _pool(fx.pool_ids[per["pool"]])})
 			"accumulator":
 				text = _f("fx.per.accumulator", {"text": text, "each": _num(per["each"])})
 	var sel: Dictionary = e["target"]
@@ -93,12 +112,12 @@ static func ability_lines(r: BattleRules, ab: int) -> PackedStringArray:
 		out.append(_w("ab.reaction"))
 	if r.ab_toggle[ab] == 1:
 		out.append(_w("ab.toggle"))
-	for p in 5:
+	for p in r.pool_ids.size():
 		if r.ab_costs[ab][p] > 0:
-			out.append(_f("ab.cost", {"amount": _num(r.ab_costs[ab][p]), "pool": _pool(p)}))
-	for p in 5:
+			out.append(_f("ab.cost", {"amount": _num(r.ab_costs[ab][p]), "pool": _pool(r.pool_ids[p])}))
+	for p in r.pool_ids.size():
 		if r.ab_upkeep[ab][p] > 0:
-			out.append(_f("ab.upkeep", {"amount": _num(r.ab_upkeep[ab][p]), "pool": _pool(p),
+			out.append(_f("ab.upkeep", {"amount": _num(r.ab_upkeep[ab][p]), "pool": _pool(r.pool_ids[p]),
 				"band": DataSchema.BANDS[r.ab_auto_off_band[ab]].capitalize()}))
 	if r.ab_cooldown_s[ab] > 0:
 		out.append(_f("ab.cooldown", {"seconds": _num(r.ab_cooldown_s[ab])}))
@@ -137,9 +156,9 @@ static func _condition(text: String, c: Dictionary) -> String:
 	if c.is_empty():
 		return text
 	if c.has("pool") and c.has("band_at_least"):
-		text = _f("fx.cond.band_at_least", {"text": text, "pool": _pool(DataSchema.SIMPL.find(c["pool"])), "band": str(c["band_at_least"]).capitalize()})
+		text = _f("fx.cond.band_at_least", {"text": text, "pool": _pool(str(c["pool"])), "band": str(c["band_at_least"]).capitalize()})
 	if c.has("pool") and c.has("band_at_most"):
-		text = _f("fx.cond.band_at_most", {"text": text, "pool": _pool(DataSchema.SIMPL.find(c["pool"])), "band": str(c["band_at_most"]).capitalize()})
+		text = _f("fx.cond.band_at_most", {"text": text, "pool": _pool(str(c["pool"])), "band": str(c["band_at_most"]).capitalize()})
 	if c.has("moving"):
 		text = _f("fx.cond.moving" if c["moving"] else "fx.cond.not_moving", {"text": text})
 	if c.has("firing"):
@@ -158,8 +177,7 @@ static func _within(sel: Dictionary) -> String:
 	return _f("fx.within", {"range": _num(sel["within"])}) if sel.get("within", -1) >= 0 else ""
 
 
-static func _pool(p: int) -> String:
-	var name: String = DataSchema.SIMPL[p]
+static func _pool(name: String) -> String:
 	return _t("pool." + name, name.capitalize())
 
 

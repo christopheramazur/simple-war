@@ -47,8 +47,10 @@ func test_wheel_zooms_the_battle_about_the_cursor() -> void:
 func test_panning_moves_a_zoomed_battle_and_stops_at_its_edge() -> void:
 	var w := await _in_battle()
 	var v := w._main
+	var fit := v.battle_area()
 	v.pan_camera(Vector2(100, 0))
-	assert_eq(w.contexts.zoom, 1.0, "a fitted field does not pan")
+	assert_eq(w.contexts.zoom, 1.0, "panning does not zoom")
+	assert_almost_eq(v.battle_area().position.x, fit.position.x - 100.0, 0.5, "a fitted field pans too (sw-l1su.93)")
 	v.zoom_camera(3.0, v.size / 2.0)
 	w._show_main()
 	var before := v.battle_area().position
@@ -57,7 +59,7 @@ func test_panning_moves_a_zoomed_battle_and_stops_at_its_edge() -> void:
 	for _i in 200:
 		v.pan_camera(Vector2(100, 0))
 	var area := v.battle_area()
-	assert_almost_eq(area.end.x, v.size.x - 16.0, 0.5, "the field's edge stops at the view's")
+	assert_almost_eq(area.end.x, v.size.x / 2.0, 0.5, "the field's edge stops at the view's centre (sw-l1su.93)")
 	w.contexts.exit()
 	assert_eq(w.contexts.zoom, 1.0)
 	assert_eq(w.contexts.battle_centre, ViewContexts.NO_CENTRE, "leaving a battle resets its camera")

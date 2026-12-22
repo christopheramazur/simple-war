@@ -13,7 +13,7 @@ redistribution) and listed below with its source and licence.
 
 | Files | Source | Licence |
 |---|---|---|
-| `kenney/hex/*.png` (plains, forest, hills, ore deposit, village, barracks, depot, mine, shrine, bandit camp) | Kenney, *Hexagon Pack* 1.0, https://kenney.nl/assets/hexagon-pack | CC0 1.0 (`kenney/hexagon-pack-License.txt`) |
+| `kenney/hex/*.png` (plains, forest, hills, ore deposit, village, barracks, depot, mine, shrine, bandit camp; wastes and mountain are recoloured plains and hills, `harness/tools/maps/great_cross_tiles.py`) | Kenney, *Hexagon Pack* 1.0, https://kenney.nl/assets/hexagon-pack | CC0 1.0 (`kenney/hexagon-pack-License.txt`) |
 | `kenney/ground/*.png` (open ground, water) | Kenney, *Tiny Battle* 1.0, https://kenney.nl/assets/tiny-battle | CC0 1.0 (`kenney/tiny-battle-License.txt`) |
 
 Imported by `src/tools/import_kenney_art.py` (picks the tiles, mutes their
