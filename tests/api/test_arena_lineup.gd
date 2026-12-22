@@ -255,6 +255,72 @@ func test_team_sheets_expose_one_loadout_entry_per_creature() -> void:
 				"%s: the loadout is one its creature can bring" % s["id"])
 
 
+## A team sheet with saved loadouts (sw-4upn.12) reads back through a catalog
+## made over the package: edits run on a copy of the arena package (with its
+## core dependency) in user://, the way tests/tools/test_data_tools.gd edits
+## the core package.
+const PKG_ROOT := "user://test_sw4upn_pkg"
+
+
+func _copy_pkg(from: String, to: String) -> void:
+	DirAccess.make_dir_recursive_absolute(to)
+	var d := DirAccess.open(from)
+	for f in d.get_files():
+		DirAccess.copy_absolute(from.path_join(f), to.path_join(f))
+	for sub in d.get_directories():
+		_copy_pkg(from.path_join(sub), to.path_join(sub))
+
+
+func _rmtree(path: String) -> void:
+	var d := DirAccess.open(path)
+	if d == null:
+		return
+	for f in d.get_files():
+		d.remove(f)
+	for sub in d.get_directories():
+		_rmtree(path.path_join(sub))
+	DirAccess.remove_absolute(path)
+
+
+func test_saved_loadouts_read_off_a_copied_package() -> void:
+	_rmtree(PKG_ROOT)
+	_copy_pkg("res://data/packages/core", PKG_ROOT.path_join("core"))
+	_copy_pkg("res://data/packages/arena", PKG_ROOT.path_join("arena"))
+	var live := BattleCatalog.arena()
+	var teams_path := PKG_ROOT.path_join("arena/defs/teams.json")
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(teams_path))
+	var injected := ""
+	for t: Dictionary in data["templates"]:
+		if t["kind"] == "team_sheet" and injected.is_empty():
+			injected = String(t["id"])
+			var lo: Array = []
+			for c: String in (t["values"] as Dictionary)["team"]:
+				lo.append({"abilities": Array(live.default_loadout(c))})
+			(t["values"] as Dictionary)["loadouts"] = lo
+	var f := FileAccess.open(teams_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(data))
+	f.close()
+	var loader := PackageLoader.load_dirs(PackedStringArray([PKG_ROOT.path_join("core"), PKG_ROOT.path_join("arena")]))
+	assert_eq(loader.errors, PackedStringArray(), "the copied package loads with the saved loadouts")
+	var cat := BattleCatalog.new(loader)
+	var sheet: Dictionary = {}
+	for s: Dictionary in cat.team_sheets():
+		assert_eq((s["loadouts"] as Array).size(), (s["team"] as PackedStringArray).size(), "%s: one loadout per place" % s["id"])
+		if s["id"] == injected:
+			sheet = s
+	assert_false(sheet.is_empty(), "the injected sheet is there")
+	var team: PackedStringArray = sheet["team"]
+	for i in (sheet["loadouts"] as Array).size():
+		assert_eq(sheet["loadouts"][i], live.default_loadout(team[i]), "%s place %d brings its defaults" % [injected, i])
+	var trimmed := cat.skirmish_loadouts(injected, "format_2v2")
+	assert_eq(trimmed.size(), cat.brought("format_2v2"), "skirmish_loadouts trims to the format")
+	for i in trimmed.size():
+		assert_eq(trimmed[i], live.default_loadout(team[i]), "the %dth place keeps its loadout" % i)
+	assert_eq(cat.skirmish_loadouts(BattleCatalog.RANDOM_TEAM, "format_2v2"), [], "a random draw has no loadouts")
+	assert_eq(cat.skirmish_loadouts("no_such_sheet", "format_2v2"), [], "an unknown choice has none")
+	_rmtree(PKG_ROOT)
+
+
 func test_team_sheets_name_six_real_creatures_each() -> void:
 	var roster := BattleCatalog.arena().roster()
 	var sheets := _sheets()

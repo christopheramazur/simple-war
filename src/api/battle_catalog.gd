@@ -174,6 +174,23 @@ func skirmish_lineup(choice: String, fmt: String, profile: String, seed_number: 
 	return PackedStringArray()
 
 
+## A skirmish side's team-sheet loadouts (sw-4upn.12): the sheet `choice`
+## names, trimmed to the format's `brought`, aligned with what
+## skirmish_lineup() returns for the same choice (one ability list per
+## creature, [] = that creature's default). Empty when `choice` is not a
+## team sheet (random and blank sides draw creatures, so have no loadouts).
+func skirmish_loadouts(choice: String, fmt: String) -> Array[PackedStringArray]:
+	var n := brought(fmt)
+	for s: Dictionary in team_sheets():
+		if s["id"] == choice:
+			var out: Array[PackedStringArray] = []
+			var lo: Array = s["loadouts"]
+			for i in range(mini(n, lo.size())):
+				out.append(lo[i])
+			return out
+	return []
+
+
 ## The default AI's lineup: `size` creatures drawn from `pool` by
 ## `seed_value` (deterministic), each species at most twice while the pool
 ## allows it (profile_lineup of DEFAULT_PROFILE).

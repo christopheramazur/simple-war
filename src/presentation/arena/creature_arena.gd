@@ -1028,6 +1028,13 @@ func apply_skirmish(setup: Dictionary) -> void:
 	opponent_profile = String(setup.get("profile", opponent_profile))
 	their_lineup = PackedStringArray(setup.get("theirs", []))
 	lineup = PackedStringArray(setup.get("mine", [])).slice(0, _brought())
+	# A saved team sheet's per-creature loadouts (sw-4upn.12), aligned with
+	# the lineup; empty entries leave the creature at its default. The AI
+	# side's sheet loadouts are the handler's to read (ArenaAI).
+	var sheet_loadouts: Array = setup.get("mine_loadouts", [])
+	for i in lineup.size():
+		if i < sheet_loadouts.size() and not (sheet_loadouts[i] as PackedStringArray).is_empty():
+			loadouts[lineup[i]] = PackedStringArray(sheet_loadouts[i])
 	if lineup.size() >= _active():
 		start_battle()
 	else:
