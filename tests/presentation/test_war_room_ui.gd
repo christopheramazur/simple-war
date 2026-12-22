@@ -448,7 +448,7 @@ func test_the_overworld_turn_plays_out_too() -> void:
 	# turn's movement points take it, and it waits once its move is done.
 	w._process(2.5)
 	assert_almost_eq(float(w._main._extra["t"]), 0.5, 0.01)
-	var half := w._main._along(walk, 0.5)
+	var half := w._main.overworld_layer.along(walk, 0.5)
 	var i := 0
 	while i < times.size() - 1 and float(times[i + 1]) <= span * 0.5:
 		i += 1
@@ -456,8 +456,8 @@ func test_the_overworld_turn_plays_out_too() -> void:
 	if i < times.size() - 1:
 		want = want.lerp(w._main._centre(plots[i + 1]), (span * 0.5 - times[i]) / float(times[i + 1] - times[i]))
 	assert_almost_eq(half.x, want.x, 0.01)
-	assert_eq(w._main._along(walk, 1.0), w._main._centre(plots.back()))
-	assert_eq(w._main._along(walk, float(times.back()) / span), w._main._centre(plots.back()), "it stops when its own move is done")
+	assert_eq(w._main.overworld_layer.along(walk, 1.0), w._main._centre(plots.back()))
+	assert_eq(w._main.overworld_layer.along(walk, float(times.back()) / span), w._main._centre(plots.back()), "it stops when its own move is done")
 	w._process(2.6)
 	assert_false(w.playing(), "the playback ends by itself")
 

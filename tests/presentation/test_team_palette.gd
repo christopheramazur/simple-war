@@ -96,6 +96,10 @@ func test_the_four_readers_resolve_from_the_one_source() -> void:
 	]
 	for path in readers:
 		var src := FileAccess.get_file_as_string(path)
+		if path.ends_with("context_view.gd"):
+			# ContextView draws through its layers (sw-4upn.15): one reader.
+			for layer in ["overworld_layer", "battle_layer", "overlay_layer"]:
+				src += FileAccess.get_file_as_string(path.get_base_dir().path_join(layer + ".gd"))
 		assert_string_contains(src, "TeamPalette.", path)
 		assert_false(src.contains("PLAYER_COLORS"), "%s keeps no palette of its own" % path)
 		assert_false(src.contains("NEUTRAL_COLOR"), path)

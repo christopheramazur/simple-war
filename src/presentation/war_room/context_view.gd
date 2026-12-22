@@ -145,7 +145,7 @@ var drawn: Array[Dictionary] = []
 ## and zone labels)}] in queue order.
 var floating_labels: Array = []
 ## The labels the current battle draw has queued (_queue_label), laid out
-## and drawn together once the squads are drawn (_draw_labels).
+## and drawn together once the squads are drawn (draw_labels).
 var _label_queue: Array = []
 ## The played-back turn's effects (sw-aba), built once per playback entry.
 var _fx: BattleFx
@@ -209,6 +209,12 @@ var _lane_det: Dictionary = {}
 var _lane_more: Dictionary = {}
 var _lane_src: Array = []
 ## Side k's unit vector on screen (HexLayout.side_dir), computed once.
+## What it draws with (sw-4upn.15): each layer draws one part of the view onto
+## its canvas; _draw and _draw_battle call them in draw order.
+var overworld_layer: OverworldLayer
+var battle_layer: BattleLayer
+var overlay_layer: OverlayLayer
+
 var _sides: PackedVector2Array = PackedVector2Array()
 ## Detail bands by on-screen radius (data/ui/hex_layout.json "labels").
 var _glyph_below: float = 24.0
@@ -275,6 +281,9 @@ func _terrain_color(f: String) -> Color:
 
 
 func _init() -> void:
+	overworld_layer = OverworldLayer.new(self)
+	battle_layer = BattleLayer.new(self)
+	overlay_layer = OverlayLayer.new(self)
 	clip_contents = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -382,7 +391,7 @@ func _draw() -> void:
 	_animating = false
 	draw_rect(Rect2(Vector2.ZERO, size), BG)
 	if mode == "overworld":
-		_draw_overworld()
+		overworld_layer.draw_overworld()
 	elif mode == "battle":
 		_draw_battle()
 	PerfRecorder.end(sec)
@@ -436,322 +445,11 @@ func overworld_pan() -> Vector2:
 	return _ow_pan
 
 
-func _draw_overworld() -> void:
-	if _width == 0:
-		return
-	var o := _origin()
-	var s := _hex_size()
-	var k := s / 1000.0  # px per thousandth of the radius (HexLayout units)
-	var plots: Dictionary = _obs.get("plots", {})
-	var production: Dictionary = _obs.get("production", {})
-	var play: Dictionary = _extra.get("play", {})
-	var t: float = _extra.get("t", 1.0)
-	var reach: Dictionary = {} if not play.is_empty() else _extra.get("reach", {})
-	var font := get_theme_default_font()
-	var fs := int(clampf(s * 0.42, 9.0, 16.0))
-	var road: Dictionary = HexLayout.table().get("road", NO_LAYOUT)
-	var half_w := maxf(float(road.get("half_width", 110)) * k, 1.0)
-	var in_view := _plots_in_view()
-	for p in in_view:
-		var c := o + _centre(p)
-		var known := plots.has(p)
-		var shade := 1.0
-		if known and not plots[p]["visible"]:
-			shade *= 0.55
-		# With a commander selected, what it can't reach this turn is dimmed.
-		if not reach.is_empty() and not reach.has(p):
-			shade *= 0.65
-		var pts := _hex_points(c, s * 0.97)
-		var lay: Dictionary = _layouts.get(p, NO_LAYOUT)
-		_draw_ground(lay, c, s, pts, shade)
-		if not lay.is_empty():
-			for path: Array in lay["paths"]:
-				var col := _shaded(_info_of(path[0])["color"], shade)
-				for side: int in path[1]:
-					draw_line(c, c + _sides[side] * (HexLayout.APOTHEM * k), col, half_w * 2.0)
-				draw_circle(c, half_w * (1.0 if not (path[1] as PackedInt32Array).is_empty() else 1.6), col)
-			_draw_sites(plots[p], lay, c, s, k, shade, production, font, fs)
-		if reach.has(p):
-			draw_colored_polygon(pts, REACH)
-			if s >= 20.0:
-				draw_string(font, c + Vector2(-s * 0.5, s * 0.62), str(reach[p]), HORIZONTAL_ALIGNMENT_CENTER, s, maxi(fs - 3, 8), Color(1, 1, 1, 0.6))
-		pts.append(pts[0])
-		draw_polyline(pts, LINE, 1.0)
-		if _battles.has(p):
-			draw_arc(c, s * 0.62, 0, TAU, 24, BATTLE, 3.0)
-		if p == _selected_plot:
-			draw_polyline(pts, SELECT, 2.5)
-		if p == _hover_plot:
-			draw_polyline(pts, Color(1, 1, 1, 0.5), 1.5)
-	# Labels after every hex, so the next row's ground never covers them:
-	# at most one plate per hex (GDD 04 §4.8 detail bands).
-	for p in in_view:
-		if not _layouts.has(p):
-			continue
-		var c := o + _centre(p)
-		_draw_site_plate(p, plots[p], _layouts[p], c, s, font, fs)
-	# Glance summaries after every hex: a label under a battle hex would be
-	# painted over by the next row's fill (sw-1jy.5).
-	for p: int in _battles:
-		var c := o + _centre(p)
-		if c.x < -s * 2 or c.y < -s * 2 or c.x > size.x + s * 2 or c.y > size.y + s * 2:
-			continue
-		_draw_battle_summary(c, s, font, fs, _battles[p])
-	if play.is_empty():
-		for cmd: Dictionary in _obs.get("commanders", []):
-			var route: PackedInt64Array = _routes.get(cmd["id"], PackedInt64Array())
-			var prev := o + _centre(cmd["plot"])
-			for i in route.size():
-				var nxt := o + _centre(route[i])
-				draw_dashed_line(prev, nxt, SELECT, 2.0, 6.0)
-				if i < route.size() - 1:
-					draw_circle(nxt, 2.5, SELECT)
-				prev = nxt
-			if not route.is_empty():
-				draw_arc(prev, s * 0.2, 0, TAU, 12, SELECT, 2.0)
-		_draw_route_preview(o, s, font, fs)
-	# Movers stand in their hex's lane (HexLayout.lane): along the lower
-	# edge, or on the road. Up to the lane's size, then "+n".
-	var rt := _token_radius(k)
-	var badges := s >= _rings_from
-	# Garrisons (squares) and caravans (diamonds, with their destination):
-	# squads without a commander (sw-ip8.7).
-	var det_play: Dictionary = play.get("detachments", {})
-	for det: Dictionary in _obs.get("detachments", []):
-		var walking: bool = det_play.has(det["id"])
-		var c: Vector2
-		if walking:
-			c = o + _along(det_play[det["id"]], t)
-		else:
-			var slot: int = _lane_det.get(det["id"], -1)
-			if slot < 0:
-				continue
-			c = o + _lane_point(det["plot"], slot, k)
-		var col: Color = TeamPalette.color(det["player"], TEXT)
-		var h := rt * 0.8
-		if det.get("convoy", false) or walking:
-			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -h * 1.3), c + Vector2(h * 1.3, 0), c + Vector2(0, h * 1.3), c + Vector2(-h * 1.3, 0)]), col)
-			var dest := int(det.get("dest_plot", -1))
-			var to_cmd := int(det.get("dest_commander", -1))
-			if dest < 0 and to_cmd >= 0:
-				for cmd: Dictionary in _obs.get("commanders", []):
-					if cmd["id"] == to_cmd:
-						dest = cmd["plot"]
-			var steered: PackedInt64Array = _convoy_routes.get(det["id"], PackedInt64Array())
-			if not steered.is_empty() and play.is_empty():
-				var prev := c
-				for q in steered:
-					var nxt := o + _centre(q)
-					draw_dashed_line(prev, nxt, Color(col, 0.75) if det["id"] != _selected_det else SELECT, 1.5, 4.0)
-					prev = nxt
-			elif dest >= 0 and play.is_empty():
-				draw_dashed_line(c, o + _centre(dest), Color(col, 0.6), 1.5, 4.0)
-		else:
-			draw_rect(Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), col)
-		draw_rect(Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), BG, false, 1.0)
-		if det["id"] == _selected_det:
-			draw_arc(c, h * 1.9, 0, TAU, 20, SELECT, 2.5)
-		var n := (det.get("squads", []) as Array).size()
-		if n > 0 and badges:
-			draw_string(font, c + Vector2(h + 2, h), "P%d %d" % [int(det["player"]), n], HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 3, 8), TEXT)
-	# Walkers that are gone when the turn ends (a convoy that reached its
-	# commander) are still seen walking there.
-	for g: Dictionary in play.get("gone", []):
-		var at := o + _along(g["walk"], t)
-		var col: Color = TeamPalette.color(g["player"], TEXT)
-		if g.get("convoy", true):
-			var h := rt * 0.8
-			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -h * 1.3), at + Vector2(h * 1.3, 0), at + Vector2(0, h * 1.3), at + Vector2(-h * 1.3, 0)]), col)
-		else:
-			draw_circle(at, rt, Color(col, 0.6))
-	var cmd_play: Dictionary = play.get("commanders", {})
-	for cmd: Dictionary in _obs.get("commanders", []):
-		var c: Vector2
-		if cmd_play.has(cmd["id"]):
-			c = o + _along(cmd_play[cmd["id"]], t)
-		else:
-			var slot: int = _lane_cmd.get(cmd["id"], -1)
-			if slot < 0:
-				continue
-			c = o + _lane_point(cmd["plot"], slot, k)
-		var r := rt
-		var pc: Color = TeamPalette.color(cmd["player"], TEXT)
-		draw_circle(c, r, pc)
-		var face := _commander_icon(cmd)
-		if face != null:
-			draw_circle(c, r * 0.86, BG)
-			draw_texture_rect(face, Rect2(c - Vector2(r, r) * 0.95, Vector2(r, r) * 1.9), false)
-		if cmd["id"] == _selected:
-			draw_arc(c, r + 3.0, 0, TAU, 20, SELECT, 2.5)
-		if not badges:
-			continue
-		var bf := maxi(int(r * 0.9), 8)
-		var br := maxf(bf * 0.55, 4.0)
-		var pb := c + Vector2(r * 0.9, -r * 0.8)  # side number: identity without colour (sw-ijp.5)
-		draw_circle(pb, br, pc)
-		draw_string(font, pb + Vector2(-bf * 0.5, bf * 0.35), str(cmd["player"]), HORIZONTAL_ALIGNMENT_CENTER, bf, bf, BG)
-		if cmd.has("army"):  # own and allied: squads besides the commander's own
-			var n := (cmd["army"] as Array).filter(func(q: Dictionary) -> bool: return not q.get("own", false)).size()
-			var b := c + Vector2(r * 0.85, r * 0.75)
-			draw_circle(b, br, pc)
-			draw_string(font, b + Vector2(-bf * 0.5, bf * 0.35), str(n), HORIZONTAL_ALIGNMENT_CENTER, bf, bf, BG)
-	# More movers than the lane holds: "+n" after the last token.
-	for p: int in _lane_more:
-		var lay: Dictionary = _layouts.get(p, NO_LAYOUT)
-		var lane: Array = lay["lay"]["lane"] if not lay.is_empty() else HexLayout.lane(PackedInt32Array())
-		var at := o + _lane_point(p, lane.size() - 1, k) + Vector2(rt + 2.0, rt * 0.5)
-		draw_string(font, at, "+%d" % _lane_more[p], HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 2, 8), TEXT)
-
-
-## A known hex's ground: the ground feature with the highest draw_order
-## (its tile art, else its colour); an unknown hex is fog.
-func _draw_ground(lay: Dictionary, c: Vector2, s: float, pts: PackedVector2Array, shade: float) -> void:
-	if lay.is_empty():
-		draw_colored_polygon(pts, FOG)
-		return
-	var g: int = lay["ground"]
-	if g < 0:
-		draw_colored_polygon(pts, _shaded(GROUND, shade))
-		return
-	var id := _names[g]
-	if art != null and art.has_art(id, "tile"):
-		var tile := art.texture(id, "tile")
-		if art.shaped(id, "tile"):  # a pre-cut hex: drawn over the hex's box
-			draw_colored_polygon(pts, FOG)
-			draw_texture_rect(tile, Rect2(c - Vector2(sqrt(3.0) * s, 2.0 * s) * 0.5, Vector2(sqrt(3.0) * s, 2.0 * s)), false, Color(shade, shade, shade))
-		else:
-			var uvs := PackedVector2Array()
-			for q in pts:
-				uvs.append((q - c) / (s * 2.0) + Vector2(0.5, 0.5))
-			draw_colored_polygon(pts, Color(shade, shade, shade), uvs, tile)
-		return
-	draw_colored_polygon(pts, _shaded(_info_of(g)["color"], shade))
-
-
-## A hex's sites by detail band (GDD 04 §4.8): below _glyph_below one glyph
-## (its first site and a count); from it every site in its slot; from
-## _rings_from with owner rings and progress pips. Below _rings_from the
-## hex carries one owner mark.
-func _draw_sites(entry: Dictionary, lay: Dictionary, c: Vector2, s: float, k: float, shade: float,
-		production: Dictionary, font: Font, fs: int) -> void:
-	var sites: PackedInt32Array = lay["sites"]
-	var feats: Array = entry["features"]
-	if not sites.is_empty():
-		var hl: Dictionary = lay["lay"]
-		var order: PackedInt32Array = hl["order"]
-		if s < _glyph_below:
-			var r := maxf(s * 0.38, 3.0)
-			_draw_site(feats[sites[order[0]]], c, r, shade)
-			for i: int in sites:
-				_site_mark(int(feats[i]["id"]), c, r)
-			if sites.size() > 1 and s >= 12.0:
-				draw_string(font, c + Vector2(r * 0.6, r * 1.6), str(sites.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, TEXT)
-		else:
-			var r := maxf(float(hl["radius"]) * k, 3.0)
-			var points: Array = hl["points"]
-			for i in order:
-				var f: Dictionary = feats[sites[i]]
-				var at := c + Vector2(points[i]) * k
-				_draw_site(f, at, r, shade)
-				_site_mark(int(f["id"]), at, r)
-				if s >= _rings_from:
-					var owner := int(f.get("owner", 0))
-					if owner > 0:
-						_owner_ring(at, r + 1.5, owner)
-					if production.has(f["id"]):
-						_progress_pip(f, production[f["id"]], at + Vector2(r * 0.8, -r * 0.8), maxf(r * 0.32, 3.0))
-			if int(hl["overflow"]) > 0:
-				var last := c + Vector2(points[order[order.size() - 1]]) * k
-				draw_string(font, last + Vector2(r, r), "+%d" % int(hl["overflow"]), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 3, 8), TEXT)
-	if s < _rings_from:
-		var owner := _plot_owner(entry)
-		if owner > 0:
-			_owner_mark(c + Vector2(s * 0.48, -s * 0.42), maxf(s * 0.12, 2.5), owner)
-
-
-## One site: its icon art, else its tile art, else a disc of its colour.
-func _draw_site(f: Dictionary, at: Vector2, r: float, shade: float) -> void:
-	var tmpl := int(f["tmpl"])
-	var id := _names[tmpl] if tmpl >= 0 and tmpl < _names.size() else ""
-	var tint := Color(shade, shade, shade)
-	if art != null and not id.is_empty():
-		var field := "icon" if art.has_art(id, "icon") else ("tile" if art.has_art(id, "tile") else "")
-		if not field.is_empty():
-			draw_circle(at, r, BG)
-			draw_texture_rect(art.texture(id, field), Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), false, tint)
-			return
-	draw_circle(at, r, _shaded(_info_of(tmpl)["color"], shade))
-	draw_arc(at, r, 0, TAU, 16, BG, 1.0)
-
-
-## The selected site gets the selection ring; the hovered one a pale ring.
-func _site_mark(fid: int, at: Vector2, r: float) -> void:
-	if fid == _selected_feature:
-		draw_arc(at, r + 4.0, 0, TAU, 24, SELECT, 2.5)
-	elif fid == _hover_feature:
-		draw_arc(at, r + 3.5, 0, TAU, 24, Color(1, 1, 1, 0.7), 1.5)
-
-
 ## Highlights a site from outside (its panel row hovered; -1 clears).
 func set_hover_feature(fid: int) -> void:
 	if fid != _hover_feature:
 		_hover_feature = fid
 		queue_redraw()
-
-
-## A site's owner: a ring of the side's colour; side 2 a square, so sides
-## differ without colour (sw-ijp.5).
-func _owner_ring(at: Vector2, r: float, owner: int) -> void:
-	var oc: Color = TeamPalette.color(owner, TEXT)
-	if owner == 2:
-		draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), oc, false, 2.0)
-	else:
-		draw_arc(at, r, 0, TAU, 20, oc, 2.0)
-
-
-## A hex's owner mark (coarse bands): a dot, a square for side 2.
-func _owner_mark(at: Vector2, r: float, owner: int) -> void:
-	var oc: Color = TeamPalette.color(owner, TEXT)
-	if owner == 2:
-		draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), oc)
-		draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), BG, false, 1.0)
-	else:
-		draw_circle(at, r, oc)
-		draw_arc(at, r, 0, TAU, 12, BG, 1.0)
-
-
-## How far an own producing site is towards its next output: a pie.
-func _progress_pip(f: Dictionary, prod: Dictionary, at: Vector2, r: float) -> void:
-	var turns: Array = _info_of(int(f["tmpl"]))["turns"]
-	var opt := int(prod.get("output", 0))
-	var whole: int = turns[opt] if opt >= 0 and opt < turns.size() else 1
-	var frac := clampf(float(prod.get("progress", 0)) / float(maxi(whole, 1)), 0.0, 1.0)
-	draw_circle(at, r, BG)
-	if frac > 0.0:
-		draw_arc(at, r * 0.5, -PI / 2.0, -PI / 2.0 + TAU * frac, 12, SELECT, r)
-	draw_arc(at, r, 0, TAU, 12, SELECT, 1.0)
-
-
-## A hex's one label plate: every site's name on the hovered or selected
-## hex; from _names_from the owned sites' names.
-func _draw_site_plate(p: int, entry: Dictionary, lay: Dictionary, c: Vector2, s: float, font: Font, fs: int) -> void:
-	var text := ""
-	if p == _hover_plot or p == _selected_plot:
-		text = lay["names"]
-	elif s >= _names_from:
-		var owned := PackedStringArray()
-		var feats: Array = entry["features"]
-		for i: int in lay["sites"]:
-			if int(feats[i].get("owner", 0)) > 0:
-				owned.append(_info_of(int(feats[i]["tmpl"]))["name"])
-		text = " · ".join(owned)
-	if text.is_empty():
-		return
-	var px := maxi(fs - 3, 9)
-	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	var at := c + Vector2(-w * 0.5 - 3.0, -s * 0.86)
-	draw_rect(Rect2(at, Vector2(w + 6.0, px + 4.0)), Color(BG, 0.8))
-	draw_string(font, at + Vector2(3.0, px), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, TEXT)
 
 
 func _token_radius(k: float) -> float:
@@ -906,84 +604,6 @@ static func _lane_order(n: int, cap: int) -> int:
 	return n
 
 
-## The battle's glance summary under its hex (sw-1jy.5): the worst SIMPL
-## band of the player's own squads as word + icon, and the backward-looking
-## trend — never colour alone. A pure projection of show_overworld's extra
-## "summaries" (OverworldSession.battle_summary).
-func _draw_battle_summary(c: Vector2, s: float, font: Font, fs: int, eid: int) -> void:
-	var sum: Dictionary = (_extra.get("summaries", {}) as Dictionary).get(eid, {})
-	if sum.is_empty():
-		return
-	var text := EventText.battle_summary(sum)
-	var px := maxi(fs - 2, 9)
-	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	var at := c + Vector2(-w * 0.5 - 3.0, s * 0.95)
-	at.x = clampf(at.x, 2.0, maxf(size.x - w - 8.0, 2.0))
-	draw_rect(Rect2(at, Vector2(w + 6.0, px + 4.0)), Color(BG, 0.85))
-	draw_string(font, at + Vector2(3.0, px), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, TEXT)
-
-
-## The route the selected commander would take to the hovered hex, and what
-## it costs of this turn's movement points.
-func _draw_route_preview(o: Vector2, s: float, font: Font, fs: int) -> void:
-	var preview: PackedInt64Array = _extra.get("preview", PackedInt64Array())
-	var to: int = _extra.get("preview_to", -1)
-	if to < 0 or to != _hover_plot:
-		return
-	var at := o + _centre(to)
-	if preview.is_empty():
-		draw_string(font, at + Vector2(s * 0.5, -s * 0.5), "no way there", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, BATTLE)
-		return
-	var from: int = _extra.get("preview_from", -1)
-	var prev := o + _centre(from) if from >= 0 else o + _centre(preview[0])
-	for p in preview:
-		var nxt := o + _centre(p)
-		draw_line(prev, nxt, GHOST, 2.0)
-		prev = nxt
-	var cost: int = _extra.get("preview_cost", 0)
-	var budget: int = _extra.get("budget", 0)
-	var text := "%d of %d movement" % [cost, budget]
-	if preview[preview.size() - 1] != to:
-		draw_arc(prev, s * 0.25, 0, TAU, 12, GHOST, 2.0)
-		text = "out of reach this turn: stops at the ring (%d of %d)" % [cost, budget]
-	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var corner := at + Vector2(s * 0.5, -s * 0.5 - fs)
-	corner.x = minf(corner.x, size.x - w - 10.0)
-	draw_rect(Rect2(corner - Vector2(4, 2), Vector2(w + 8, fs + 6)), Color(BG, 0.85))
-	draw_string(font, corner + Vector2(0, fs), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT)
-
-
-## Where a walker is at `t` (0..1) of the turn, relative to the origin.
-## The turn stands for `span` movement points, and the walk enters
-## plots[i] at times[i] points: it moves at the common speed and then
-## waits where it stopped.
-func _along(walk: Dictionary, t: float) -> Vector2:
-	var plots: Array = walk["plots"]
-	var times: Array = walk["times"]
-	if plots.is_empty():
-		return Vector2.ZERO
-	var at := clampf(t, 0.0, 1.0) * float((_extra.get("play", {}) as Dictionary).get("span", 1))
-	for i in range(1, plots.size()):
-		if at < float(times[i]):
-			var from := float(times[i - 1])
-			return _centre(plots[i - 1]).lerp(_centre(plots[i]), (at - from) / maxf(float(times[i]) - from, 0.001))
-	return _centre(plots[plots.size() - 1])
-
-
-func _plot_owner(entry: Dictionary) -> int:
-	for f: Dictionary in entry["features"]:
-		if int(f.get("owner", 0)) > 0:
-			return int(f["owner"])
-	return 0
-
-
-func _commander_icon(cmd: Dictionary) -> Texture2D:
-	var t := int(cmd.get("tmpl", -1))
-	if art == null or t < 0 or t >= commander_ids.size():
-		return null
-	return art.texture(commander_ids[t])
-
-
 func _hex_points(c: Vector2, s: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for i in 6:
@@ -1115,16 +735,16 @@ func _draw_battle() -> void:
 		return
 	var k := area.size.x / float(_obs["width"])
 	draw_rect(area, Color("2a3029"))
-	var tex := _terrain_texture(_overlay.get("terrain"))
+	var tex := battle_layer.terrain_texture(_overlay.get("terrain"))
 	if tex != null:
 		draw_texture_rect(tex, area, false)
 	var font := get_theme_default_font()
 	var hr := _height_rules()
 	if hr != null:
-		_draw_height_ground(font, area, k, hr)
+		battle_layer.draw_height_ground(font, area, k, hr)
 	draw_rect(area, LINE, false, 1.0)
 	if tex != null and not compact:
-		_draw_legend(font, area)
+		overlay_layer.draw_legend(font, area)
 	if hr != null and not compact:
 		draw_string(font, area.position + Vector2(8, 30),
 			"Raised ground: L1 to L%d, %d cm a level. A unit is lifted by its cell's level." % [hr.el_max, hr.el_level_cm],
@@ -1141,8 +761,8 @@ func _draw_battle() -> void:
 		OngoingMarks.draw_weather(self, font, area.intersection(Rect2(Vector2.ZERO, size)), wx,
 			weather_colors.get(String(wx["id"]), Color("b8c4d6")), compact)
 	if not playing:
-		_draw_zones(font, area, k)
-		_draw_deploy_areas(font, area, k)
+		overlay_layer.draw_zones(font, area, k)
+		overlay_layer.draw_deploy_areas(font, area, k)
 	if not (lasting["effects"] as Array).is_empty():
 		_animating = true
 		OngoingMarks.draw_fields(self, font, area.position, k, lasting["effects"], pulse,
@@ -1180,7 +800,7 @@ func _draw_battle() -> void:
 			draw_line(tip, tip - dir.rotated(0.5) * 6.0, SELECT, 2.0)
 			draw_line(tip, tip - dir.rotated(-0.5) * 6.0, SELECT, 2.0)
 	if playing and not _play.has("volleys"):
-		_draw_shots(pos)
+		overlay_layer.draw_shots(pos)
 	var selected: Array = _overlay.get("selected", [])
 	var reactable: Dictionary = _overlay.get("reactable", {})
 	var inspected: int = _overlay.get("inspected", -1)
@@ -1189,7 +809,7 @@ func _draw_battle() -> void:
 		var id: int = d["id"]
 		var c: Vector2 = pos[id]
 		var hovered := id == _hover_squad and not playing
-		var r := _draw_squad(d, area, k, font, selected.has(id), hovered or id == inspected)
+		var r := battle_layer.draw_squad(d, area, k, font, selected.has(id), hovered or id == inspected)
 		radii[id] = r
 		if reactable.has(id) and not compact:
 			var q: String = reactable[id]
@@ -1208,10 +828,10 @@ func _draw_battle() -> void:
 		for sq: Dictionary in _obs.get("squads", []):
 			names[int(sq["id"])] = String(sq.get("name", ""))
 		OngoingMarks.draw_arriving(self, font, area.position, k, lasting["arriving"], names, pulse, compact)
-	_draw_labels(font)
+	overlay_layer.draw_labels(font)
 	if playing and _fx != null:
-		_draw_fx(area, k, font)
-	_draw_fire_cues(font, pos, selected)
+		overlay_layer.draw_fx(area, k, font)
+	overlay_layer.draw_fire_cues(font, pos, selected)
 	# What a selected reactable squad would react to: a line to each
 	# triggering enemy and a ring around it.
 	var triggers: Dictionary = _overlay.get("triggers", {})
@@ -1223,10 +843,10 @@ func _draw_battle() -> void:
 				draw_dashed_line(pos[id], pos[t], SELECT, 1.5, 6.0)
 				draw_arc(pos[t], 12.0, 0, TAU, 24, SELECT, 2.0)
 				draw_string(font, pos[t] + Vector2(13, -10), "trigger", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, SELECT)
-	_draw_telegraphs(font, pos)
+	overlay_layer.draw_telegraphs(font, pos)
 	if not playing:
-		_draw_deploy(font, area, k, pos, radii, selected)
-		_draw_landings(font, area, k)
+		overlay_layer.draw_deploy(font, area, k, pos, radii, selected)
+		overlay_layer.draw_landings(font, area, k)
 	for ct: Dictionary in _overlay.get("contacts", []):
 		var id: int = ct["squad"]
 		if ghosts.has(id) and pos.has(id) and not compact:
@@ -1291,34 +911,6 @@ func ongoing_items(squads: Array = []) -> Dictionary:
 		return none
 	return OngoingMarks.layout(rules, samples, squads if not squads.is_empty() else _battle_squads(), squad_colors,
 		terrain_labels, _terrain_color)
-
-
-## Enemy attack telegraphs (sw-7o7): a solid arrow from the attacker to the
-## target squad and a boxed label with the predicted damage (Telegraph.label,
-## the same formatting as the playback floats). The marker is arrow + box +
-## text, so colour is never the only cue (sw-ijp.5); no pulse is paused.
-func _draw_telegraphs(font: Font, pos: Dictionary) -> void:
-	if compact:
-		return
-	var slot := {}
-	for t: Dictionary in _overlay.get("telegraphs", []):
-		var a: int = t["attacker"]
-		var b: int = t["target"]
-		if not pos.has(a) or not pos.has(b):
-			continue
-		var dir: Vector2 = (pos[b] - pos[a])
-		dir = dir.normalized() if dir.length() > 1.0 else Vector2.RIGHT
-		var tip: Vector2 = pos[b] - dir * 14.0
-		draw_line(pos[a] + dir * 14.0, tip, Telegraph.COLOR, 2.0)
-		draw_colored_polygon(PackedVector2Array([tip + dir * 7.0, tip + dir.orthogonal() * 4.5, tip - dir.orthogonal() * 4.5]), Telegraph.COLOR)
-		var n: int = slot.get(b, 0)
-		slot[b] = n + 1
-		var text := Telegraph.label(t)
-		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-		var at: Vector2 = pos[b] + Vector2(14, 8 + 16 * n)
-		draw_rect(Rect2(at + Vector2(-3, -12), Vector2(w + 6, 16)), Color(0.08, 0.05, 0.05, 0.85))
-		draw_rect(Rect2(at + Vector2(-3, -12), Vector2(w + 6, 16)), Telegraph.COLOR, false, 1.0)
-		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 
 
 ## The squads to draw, each with its units' points ("pts", metres) and
@@ -1433,251 +1025,6 @@ func _shooters_at(i: int) -> Dictionary:
 	return out
 
 
-## With one own squad selected (sw-kys.7), what it can do about each visible
-## enemy: a red crosshair ring where it has a shot, a grey dashed ring where
-## the enemy is in range but no unit has a line of fire, and an eye mark on
-## enemies it sees only through allies' spotting ("spotted").
-func _draw_fire_cues(font: Font, pos: Dictionary, selected: Array) -> void:
-	if compact or selected.size() != 1 or not _play.is_empty():
-		return
-	var me: Dictionary = {}
-	for d: Dictionary in _shown:
-		if d["id"] == selected[0] and d.has("fire"):
-			me = d
-	if me.is_empty():
-		return
-	var fire: Dictionary = me["fire"]
-	var sees: Array = me.get("sees", [])
-	for d: Dictionary in _shown:
-		var id: int = d["id"]
-		if d["player"] == me["player"] or not pos.has(id):
-			continue
-		var c: Vector2 = pos[id]
-		var r := 16.0
-		var ring := Rect2(c - Vector2(r, r), Vector2(2.0 * r, 2.0 * r))
-		match String(fire.get(id, "")):
-			"shot":
-				draw_arc(c, r, 0, TAU, 28, BATTLE, 2.0)
-				for a in 4:
-					var v := Vector2.from_angle(a * TAU / 4.0)
-					draw_line(c + v * (r - 4.0), c + v * (r + 5.0), BATTLE, 2.0)
-				draw_string(font, c + Vector2(r + 4, r + 10), "in range", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, BATTLE)
-				_marks.append({"kind": StatusMarks.IN_RANGE, "rect": ring, "own": false})
-			"blocked":
-				_dashed_circle(c, r, Color(TEXT, 0.6))
-				draw_string(font, c + Vector2(r + 4, r + 10), "no line of fire", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(TEXT, 0.7))
-				_marks.append({"kind": StatusMarks.NO_LOS, "rect": ring, "own": false})
-		if not sees.has(id):
-			var tw := font.get_string_size("spotted", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-			var eye := c + Vector2(-r - 12, 0)
-			_eye(eye, Color(SELECT, 0.9))
-			draw_string(font, c + Vector2(-r - 22 - tw, 4), "spotted", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(SELECT, 0.85))
-			_marks.append({"kind": StatusMarks.SPOTTED, "rect": Rect2(eye - Vector2(9, 7), Vector2(18, 14)), "own": false})
-
-
-func _dashed_circle(c: Vector2, r: float, col: Color) -> void:
-	var n := 16
-	for i in n:
-		if i % 2 == 0:
-			draw_arc(c, r, i * TAU / n, (i + 1) * TAU / n, 4, col, 1.5)
-
-
-## A small eye glyph: seen through someone else's eyes.
-func _eye(c: Vector2, col: Color) -> void:
-	var pts := PackedVector2Array()
-	for i in 13:
-		var t := float(i) / 12.0 * PI
-		pts.append(c + Vector2(cos(t) * 7.0, -sin(t) * 4.0))
-	for i in range(11, 0, -1):
-		var t := float(i) / 12.0 * PI
-		pts.append(c + Vector2(cos(t) * 7.0, sin(t) * 4.0))
-	pts.append(pts[0])
-	draw_polyline(pts, col, 1.5)
-	draw_circle(c, 2.0, col)
-
-
-## One squad: its units as dots inside a tinted footprint, an arrow for
-## its facing, its name and strength, and (own squads) a health bar.
-## Selected, hovered or inspected squads also show their weapon range, and
-## own selected ones their sight. Returns the footprint's radius in pixels.
-func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: bool, marked: bool) -> float:
-	var col: Color = TeamPalette.color(d["player"], TEXT)
-	var c: Vector2 = area.position + (d["c"] as Vector2) * k
-	var spread := 0.0
-	for p: Vector2 in d["pts"]:
-		spread = maxf(spread, p.distance_to(d["c"]))
-	var r := spread * k + (3.0 if compact else 6.0)
-	if not compact and (is_selected or marked):
-		var reach := float(d.get("range", 0)) / ONE * k
-		if reach > 0.0:
-			draw_arc(c, reach, 0, TAU, 64, Color(col, 0.7), 1.0)
-			draw_circle(c, reach, Color(col, 0.05))
-			if marked or (_overlay.get("selected", []) as Array).size() == 1:
-				draw_string(font, c + Vector2(-40, -reach - 3), "range %d m" % int(float(d["range"]) / ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 11, Color(col.lightened(0.4), 0.9))
-				_marks.append({"kind": StatusMarks.RANGE, "rect": Rect2(c + Vector2(-40, -reach - 16), Vector2(80, 14)), "own": d.get("own", false)})
-		var sight := float(d.get("sight", 0)) / ONE * k
-		if is_selected and sight > 0.0 and (_overlay.get("selected", []) as Array).size() == 1:
-			draw_arc(c, sight, 0, TAU, 96, Color(1, 1, 1, 0.22), 1.0)
-			draw_string(font, c + Vector2(-40, sight + 12), "sight %d m" % int(float(d["sight"]) / ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 11, Color(1, 1, 1, 0.5))
-	# The footprint follows the formation: a soft disc under every unit.
-	var ur := maxf(1.2 if compact else 2.2, 0.4 * k)
-	var halo := ur + (2.0 if compact else 5.0)
-	var ang := float(d.get("facing", 0)) / TURN * TAU
-	var dir := Vector2(cos(ang), sin(ang))
-	var front := 0.0
-	var top := c.y
-	var sprite: Texture2D = art.texture(String(d["template"])) if art != null and d.has("template") else null
-	var squad_anim: ArtSprite = art.sprite(String(d["template"])) if art != null and d.has("template") else null
-	var tmpls: Array = d.get("tmpls", [])
-	# Detail by zoom (sw-iqil): far, a squad is one counter over a dot per
-	# unit; mid, each unit is its still icon; near, its animated sprite.
-	var lod := LOD_NEAR if compact else lod_for(k)
-	var arted := not compact and lod != LOD_FAR and art != null and (sprite != null or squad_anim != null
-		or (not tmpls.is_empty() and (art.has_art(String(tmpls[0])) or art.has_sprite(String(tmpls[0])))))
-	for p: Vector2 in d["pts"]:
-		var at := area.position + p * k
-		if not arted:  # unit art brings its own team-coloured shadow
-			draw_circle(at, halo, Color(col, 0.22))
-		front = maxf(front, (at - c).dot(dir))
-		top = minf(top, at.y - _unit_lift(p))
-	# Each unit as its own art (sw-aba), on a team-coloured shadow, with
-	# its health bar and activity tray; a dot without art or when compact.
-	var bodies: Array = d.get("body", [])
-	var sz := _unit_px(k, float(bodies[0]) if not bodies.is_empty() else 0.0)
-	var uids: Array = d.get("uids", [])
-	var uhp: Array = d.get("uhp", [])
-	var acts: Array = d.get("acts", [])
-	var playing := not _play.is_empty() and _fx != null
-	var tilt: Dictionary = _fx.recoil(_frame_f()) if playing else {}
-	var flash: Dictionary = _fx.flashes(_frame_f()) if playing else {}
-	var per_unit := false
-	var art_h := sz * 0.85  # how far unit art reaches above its feet
-	var status := []
-	var own: bool = d.get("own", false)
-	var holds: Array = d.get("holds", [])
-	var reloads: Array = d.get("reload", [])
-	var cooldowns: Array = d.get("cooldown", [])
-	var fired: Array = d.get("fired", [])
-	# The target's name, live only: a playback frame does not know the
-	# squad's current target.
-	var target := "" if playing else String(d.get("target_name", ""))
-	# Units back to front by y, so a nearer unit is drawn over one behind it.
-	var order := range((d["pts"] as Array).size())
-	order.sort_custom(func(a: int, b: int) -> bool:
-		var pa: Vector2 = d["pts"][a]
-		var pb: Vector2 = d["pts"][b]
-		return pa.y < pb.y if pa.y != pb.y else a < b)
-	for j: int in order:
-		var at := area.position + (d["pts"][j] as Vector2) * k
-		var tid := String(tmpls[j]) if j < tmpls.size() else ""
-		var u_sz := _unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0)
-		var tex: Texture2D = art.texture(tid) if art != null and not tid.is_empty() else null
-		if tex == null:
-			tex = sprite
-		var anim: ArtSprite = art.sprite(tid) if art != null and not tid.is_empty() else null
-		if anim == null:
-			anim = squad_anim
-		if not compact and anim != null and (lod == LOD_NEAR or (lod == LOD_MID and tex == null)):
-			per_unit = true
-			var a_uid: int = uids[j] if j < uids.size() else -1
-			var a_lift := _unit_lift(d["pts"][j])
-			var a_act := int(acts[j]) if j < acts.size() else 0
-			var a_fired := j < fired.size() and bool(fired[j])
-			var a_sz := u_sz
-			art_h = maxf(art_h, a_sz * 1.3)
-			_draw_animated(anim, ContextView.anim_for(a_act, a_fired), ang, at, a_sz, col, float(tilt.get(a_uid, 0.0)), float(flash.get(a_uid, 0.0)), a_lift)
-			if a_lift > 0.0:
-				_draw_pennant(at, sz, roundi(a_lift / BattleHeight.LIFT_PX), font)
-			var a_hold := int(holds[j]) if own and j < holds.size() else -1
-			status.append({"at": at + Vector2(0, -a_lift - a_sz * 1.3 - 3.0), "hp": float(uhp[j]) if j < uhp.size() else -1.0,
-				"size": a_sz, "squad": d["id"], "own": own, "hold": a_hold,
-				"reload": int(reloads[j]) if own and j < reloads.size() else 0,
-				"cooldown": int(cooldowns[j]) if own and j < cooldowns.size() else 0, "target": target,
-				"kinds": StatusMarks.unit_kinds(own, a_act, a_hold, a_fired)})
-			continue
-		if compact or lod == LOD_FAR or tex == null:
-			var dot_lift := _unit_lift(d["pts"][j])
-			draw_circle(at + Vector2(0.0, -dot_lift), ur, col)  # the ground halo stays at the cell
-			if dot_lift > 0.0:
-				_draw_pennant(at, sz, roundi(dot_lift / BattleHeight.LIFT_PX), font)
-			continue
-		per_unit = true
-		var uid: int = uids[j] if j < uids.size() else -1
-		var lift := _unit_lift(d["pts"][j])
-		_draw_unit(tex, tid, at, u_sz, col, float(tilt.get(uid, 0.0)), float(flash.get(uid, 0.0)), lift)
-		if lift > 0.0:
-			_draw_pennant(at, sz, roundi(lift / BattleHeight.LIFT_PX), font)
-		var act := int(acts[j]) if j < acts.size() else 0
-		var hold := int(holds[j]) if own and j < holds.size() else -1
-		var reload := int(reloads[j]) if own and j < reloads.size() else 0
-		var cool := int(cooldowns[j]) if own and j < cooldowns.size() else 0
-		status.append({"at": at + Vector2(0, -lift - sz * 0.85 - 3.0), "hp": float(uhp[j]) if j < uhp.size() else -1.0,
-			"size": sz, "squad": d["id"], "own": own, "hold": hold, "reload": reload, "cooldown": cool, "target": target,
-			"kinds": StatusMarks.unit_kinds(own, act, hold, j < fired.size() and bool(fired[j]))})
-	# Bars over every sprite, so a neighbour never hides one.
-	for st: Dictionary in status:
-		_draw_unit_status(st)
-	if per_unit:
-		top -= art_h + 5.0
-	var counter: Texture2D = null
-	if lod == LOD_FAR and not compact:
-		counter = sprite if sprite != null else (art.texture(String(tmpls[0])) if art != null and not tmpls.is_empty() else null)
-		top = minf(top, c.y - COUNTER_PX * 0.5 - 2.0)
-		_draw_counter(c, counter, col, d)
-	# Facing: an arrow ahead of the front rank.
-	var side := dir.orthogonal() * (3.0 if compact else 5.0)
-	var base := c + dir * (front + halo + 2.0)
-	draw_colored_polygon(PackedVector2Array([base + dir * (5.0 if compact else 9.0), base + side, base - side]), col.lightened(0.35))
-	if is_selected:
-		draw_arc(c, r + 3.0, 0, TAU, 28, SELECT, 2.0)
-	elif marked:
-		draw_arc(c, r + 3.0, 0, TAU, 28, Color(1, 1, 1, 0.7), 1.0)
-	var foot := Rect2(c, Vector2.ZERO)
-	for p: Vector2 in d["pts"]:
-		foot = foot.expand(area.position + p * k)
-	drawn.append({"kind": "footprint", "squad": d["id"], "player": d["player"], "rect": foot.grow(halo)})
-	# All the squad draws, for what is hovered (squad_rect): each unit's art
-	# at its size (lifted on raised ground) and the bars over it, the counter.
-	var body := foot.grow(halo)
-	for j in (d["pts"] as Array).size():
-		var at := area.position + (d["pts"][j] as Vector2) * k
-		var u := _unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0) if per_unit else ur * 2.0
-		var up := _unit_lift(d["pts"][j]) + (art_h + 12.0 if per_unit else ur)
-		body = body.merge(Rect2(at.x - u * 0.5, at.y - up, u, up + u * 0.25))
-	if counter != null or (lod == LOD_FAR and not compact):
-		body = body.merge(Rect2(c - Vector2.ONE * COUNTER_PX * 0.5, Vector2.ONE * COUNTER_PX))
-	drawn.append({"kind": "body", "squad": d["id"], "player": d["player"], "rect": body})
-	if compact or not d.has("name"):
-		return r
-	top -= halo + (5.0 if is_selected or marked else 0.0)
-	var text := "%s %d/%d · P%d" % [d["name"], int(d.get("alive", 0)), int(d.get("size", 0)), int(d["player"])]
-	# Dimmed labels keep WCAG AA (4.5:1) over the field: 0.75 gave 3.7-4.0:1 on the fire_cues mock (sw-tho3.12).
-	var fg := TEXT if is_selected or marked else Color(TEXT, 0.92)
-	# The name plate is queued, not drawn: LabelLayout places it above the
-	# squad, else below it, else collapses it to a side-number glyph, else
-	# hides it (GDD 08 §8.3, sw-nlv4.12).
-	var tsz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
-	var tw_drawn := minf(tsz.x, 140.0)
-	var asc := font.get_ascent(11)
-	# No unit art: one badge left of the text, inside the label's rect.
-	var badge: Texture2D = sprite if not per_unit and counter == null else null
-	var pad := 18.0 if badge != null else 0.0
-	var lsz := Vector2(tw_drawn + pad, tsz.y)
-	var lx := c.x - tw_drawn / 2.0 - pad
-	var above := Rect2(Vector2(lx, top - 7 - asc), lsz)
-	var below := Rect2(Vector2(lx, foot.end.y + halo + 4.0), lsz)
-	var prio := LabelLayout.SELECTED if is_selected else (LabelLayout.HOVERED if marked else (LabelLayout.OWN if own else LabelLayout.ENEMY))
-	_queue_label({"text": text, "rects": [above, below], "priority": prio, "fs": 11, "fg": fg, "pad": pad, "badge": badge,
-		"glyph": Rect2(Vector2(c.x - 7.0, top - 7 - asc * 0.5 - 7.0), Vector2(14, 14)),
-		"squad": d["id"], "player": d["player"]})
-	var hp_max := float(d.get("hp_max", 0))
-	if hp_max > 0.0:
-		var frac := clampf(1.0 - float(d.get("hp_lost", 0)) / hp_max, 0.0, 1.0)
-		draw_rect(Rect2(Vector2(c.x - 15, top - 4), Vector2(30, 3)), Color(0, 0, 0, 0.6))
-		draw_rect(Rect2(Vector2(c.x - 15, top - 4), Vector2(30 * frac, 3)), Color("74d18a") if frac > 0.5 else BATTLE)
-	return r
-
-
 ## Detail levels by zoom (sw-iqil), from how many pixels a 2.6 m unit gets.
 const LOD_FAR := 0
 const LOD_MID := 1
@@ -1702,20 +1049,6 @@ static func lod_for(k: float) -> int:
 	return LOD_MID if px < LOD_NEAR_PX else LOD_NEAR
 
 
-## A squad seen from far: a team-coloured counter at its centre with its
-## icon (or its initial), over the dots of its units.
-func _draw_counter(c: Vector2, icon: Texture2D, col: Color, d: Dictionary) -> void:
-	var half := COUNTER_PX * 0.5
-	var box := Rect2(c - Vector2(half, half), Vector2(COUNTER_PX, COUNTER_PX))
-	draw_rect(box, Color(0.07, 0.08, 0.1, 0.85))
-	draw_rect(box, col, false, 2.0)
-	if icon != null:
-		draw_texture_rect(icon, box.grow(-3.0), false)
-	elif d.has("name"):
-		var font := get_theme_default_font()
-		draw_string(font, box.position + Vector2(0, half + 4), String(d["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, COUNTER_PX, 11, col.lightened(0.4))
-
-
 ## A unit's art size in pixels at `k` pixels per metre: its body size in
 ## metres (BattleRules.ut_body, from the ruleset's body_m by size class; UNIT_M
 ## when unknown) times k (sw-txnj.21). Only the zoom clamps it, the same for
@@ -1723,27 +1056,6 @@ func _draw_counter(c: Vector2, icon: Texture2D, col: Color, d: Dictionary) -> vo
 ## zoom); a unit's neighbours never change its size.
 static func _unit_px(k: float, body_m: float = 0.0) -> float:
 	return clampf(k * (body_m if body_m > 0.0 else UNIT_M), UNIT_PX_MIN, UNIT_PX_MAX)
-
-
-## One unit's art standing at `at` (its feet), tilted by `tilt` radians
-## about its feet (recoil), on a team-coloured shadow; `flash` (0..1) rings
-## it in yellow-white and brightens it (a hit).
-## `lift` (pixels) draws the sprite that far above its feet (raised ground,
-## BattleHeight); the ground disc stays at the true cell.
-func _draw_unit(tex: Texture2D, tmpl: String, at: Vector2, sz: float, col: Color, tilt: float, flash: float, lift: float = 0.0) -> void:
-	draw_set_transform(at, 0.0, Vector2(1.0, 0.45))
-	draw_circle(Vector2.ZERO, sz * 0.42, Color(col, 0.85))
-	draw_set_transform(at + Vector2(0.0, -lift), tilt, Vector2.ONE)
-	var rect := Rect2(Vector2(-sz * 0.5, -sz * 0.85), Vector2(sz, sz))
-	var sil := _silhouette(tmpl, tex) if flash > 0.0 else null
-	if sil != null:
-		var ring := Color(1.0, 0.95, 0.55, flash)
-		for o: Vector2 in [Vector2(-1.5, 0), Vector2(1.5, 0), Vector2(0, -1.5), Vector2(0, 1.5)]:
-			draw_texture_rect(sil, Rect2(rect.position + o, rect.size), false, ring)
-	draw_texture_rect(tex, rect, false)
-	if sil != null:
-		draw_texture_rect(sil, rect, false, Color(1.0, 1.0, 0.85, 0.45 * flash))
-	draw_set_transform(Vector2.ZERO)
 
 
 ## The animation for a unit's activity bits (BattleSession.ACT_*): attack
@@ -1756,27 +1068,6 @@ static func anim_for(acts: int, fired: bool) -> String:
 	return ArtSprite.IDLE
 
 
-## One unit's animated art (ArtSprite) with its feet at `at`: `anim` facing
-## `angle` (screen radians), on a team-coloured shadow; about 1.3 `sz` tall.
-## `flash` rings it in yellow-white (a hit), `tilt` leans it (recoil).
-func _draw_animated(spr: ArtSprite, anim: String, angle: float, at: Vector2, sz: float, col: Color, tilt: float, flash: float, lift: float) -> void:
-	_animating = true
-	var scale := sz * 1.3 / maxf(float(spr.ay), 1.0)
-	draw_set_transform(at, 0.0, Vector2(1.0, 0.45))
-	draw_circle(Vector2.ZERO, sz * 0.45, Color(col, 0.85))
-	draw_set_transform(at + Vector2(0.0, -lift), tilt, Vector2.ONE)
-	var t := Time.get_ticks_msec() / 1000.0
-	var tex := spr.texture(anim)
-	var src := spr.region(anim, angle, t)
-	var rect := spr.rect_at(Vector2.ZERO, scale)
-	if flash > 0.0:
-		var ring := Color(1.0, 0.95, 0.55, flash)
-		for o: Vector2 in [Vector2(-1.5, 0), Vector2(1.5, 0), Vector2(0, -1.5), Vector2(0, 1.5)]:
-			draw_texture_rect_region(tex, Rect2(rect.position + o, rect.size), src, ring)
-	draw_texture_rect_region(tex, rect, src)
-	draw_set_transform(Vector2.ZERO)
-
-
 func _process(delta: float) -> void:
 	if not _animating or not is_visible_in_tree():
 		return
@@ -1784,26 +1075,6 @@ func _process(delta: float) -> void:
 	if _anim_wait <= 0.0:
 		_anim_wait = 1.0 / ANIM_HZ
 		queue_redraw()
-
-
-## A unit's art as a white silhouette (cached per template), or null.
-func _silhouette(tmpl: String, tex: Texture2D) -> Texture2D:
-	var key := tmpl if not tmpl.is_empty() else str(tex.get_rid())
-	if _silhouettes.has(key):
-		return _silhouettes[key]
-	var img := tex.get_image()
-	var sil: Texture2D = null
-	if img != null:
-		img = img.duplicate()
-		if img.is_compressed():
-			img.decompress()
-		img.convert(Image.FORMAT_RGBA8)
-		for y in img.get_height():
-			for x in img.get_width():
-				img.set_pixel(x, y, Color(1, 1, 1, 1.0 if img.get_pixel(x, y).a > 0.15 else 0.0))
-		sil = ImageTexture.create_from_image(img)
-	_silhouettes[key] = sil
-	return sil
 
 
 ## Tray mark colours by kind (StatusMarks); the shapes carry the meaning
@@ -1815,60 +1086,6 @@ const TRAY_COLORS: Dictionary = {
 }
 
 
-## A unit's status row centred over its position: its health bar (`hp` 0..1,
-## < 0 for unknown) with its tray of marks to the right. `info` is the unit's
-## entry from _draw_squad: "at", "hp", "kinds" (StatusMarks.unit_kinds) and
-## what each mark's tooltip reads ("squad", "own", "hold", "reload",
-## "cooldown", "target").
-func _draw_unit_status(info: Dictionary) -> void:
-	var at: Vector2 = info["at"]
-	var hp: float = info["hp"]
-	var w := clampf(info.get("size", 12.0) * 0.7, 8.0, 18.0)
-	var x := at.x - w * 0.5
-	var base := {"squad": info["squad"], "own": info["own"], "hold": info["hold"], "target": info["target"],
-		"reload": info["reload"], "cooldown": info["cooldown"], "ticks": 0}
-	if hp >= 0.0:
-		var bar := Rect2(Vector2(x, at.y - 1.0), Vector2(w, 2.0))
-		draw_rect(bar.grow(0.75), Color(0, 0, 0, 0.75))
-		var hc := Color("74d18a") if hp > 0.6 else (Color("e6c450") if hp > 0.3 else BATTLE)
-		draw_rect(Rect2(bar.position, Vector2(w * hp, bar.size.y)), hc)
-		_marks.append(base.merged({"kind": StatusMarks.HEALTH, "rect": bar.grow(2.5), "value": hp}))
-	var g := 5.0
-	var cx := x + w + 2.0 + g * 0.5
-	for kind: String in info["kinds"]:
-		var c := Vector2(cx, at.y)
-		draw_rect(Rect2(c - Vector2(g * 0.5 + 1, g * 0.5 + 1), Vector2(g + 2, g + 2)), Color(0, 0, 0, 0.65))
-		_tray_glyph(kind, c, g * 0.5, TRAY_COLORS[kind])
-		var ticks := int(info["cooldown"]) if kind == StatusMarks.COOLDOWN else int(info["reload"])
-		_marks.append(base.merged({"kind": kind, "rect": Rect2(c - Vector2(g * 0.5 + 1, g * 0.5 + 1), Vector2(g + 2, g + 2)).grow(1.0), "ticks": ticks}, true))
-		cx += g + 3.0
-
-
-## Tiny tray marks, one shape per kind: a chevron (moving), a crosshair
-## (fired), a turning arrow (reloading), a filled square (holding fire) and
-## an hourglass (cooling down).
-func _tray_glyph(kind: String, c: Vector2, r: float, col: Color) -> void:
-	match kind:
-		StatusMarks.MOVING:
-			draw_polyline(PackedVector2Array([c + Vector2(-r * 0.6, -r), c + Vector2(r * 0.6, 0), c + Vector2(-r * 0.6, r)]), col, 1.2)
-		StatusMarks.ENGAGED:
-			draw_arc(c, r * 0.75, 0, TAU, 10, col, 1.0)
-			draw_line(c + Vector2(-r, 0), c + Vector2(r, 0), col, 1.0)
-			draw_line(c + Vector2(0, -r), c + Vector2(0, r), col, 1.0)
-		StatusMarks.RELOADING:
-			draw_arc(c, r * 0.8, -PI * 0.5, PI, 8, col, 1.2)
-			draw_line(c + Vector2(0, -r * 0.8), c + Vector2(r * 0.5, -r * 1.2), col, 1.2)
-			draw_line(c + Vector2(0, -r * 0.8), c + Vector2(r * 0.5, -r * 0.3), col, 1.2)
-		StatusMarks.HOLDING:
-			draw_rect(Rect2(c - Vector2(r * 0.8, r * 0.8), Vector2(r * 1.6, r * 1.6)), col)
-		StatusMarks.COOLDOWN:
-			var h := r * 0.7
-			draw_line(c + Vector2(-h, -r), c + Vector2(h, -r), col, 1.2)
-			draw_line(c + Vector2(-h, r), c + Vector2(h, r), col, 1.2)
-			draw_line(c + Vector2(-h, -r), c + Vector2(h, r), col, 1.0)
-			draw_line(c + Vector2(h, -r), c + Vector2(-h, r), col, 1.0)
-
-
 ## The playback moment as a frame index (float).
 func _frame_f() -> float:
 	if _play_frame >= 0:
@@ -1876,229 +1093,9 @@ func _frame_f() -> float:
 	return _play_t * float(maxi((_play.get("frames", []) as Array).size() - 1, 0))
 
 
-## The played-back turn's effects (sw-aba): units just killed toppling and
-## fading, projectiles in flight, and floating damage and "miss" text.
-func _draw_fx(area: Rect2, k: float, font: Font) -> void:
-	var f := _frame_f()
-	var sz := _unit_px(k)
-	if not compact:
-		for d: Dictionary in _fx.dying(f):
-			var tid := String(d["tmpl"])
-			var tex: Texture2D = art.texture(tid) if art != null and not tid.is_empty() else null
-			var at := area.position + (d["pos"] as Vector2) * k
-			var fade: float = d["fade"]
-			if tex != null:
-				draw_set_transform(at, (1.0 - fade) * 1.2, Vector2.ONE)
-				draw_texture_rect(tex, Rect2(Vector2(-sz * 0.5, -sz * 0.85), Vector2(sz, sz)), false, Color(1, 0.7, 0.6, fade))
-				draw_set_transform(Vector2.ZERO)
-			else:
-				draw_circle(at, 3.0, Color(BATTLE, fade))
-	_draw_areas(area, k, f)
-	_draw_comings(area, k, f, font)
-	var centres := {}
-	for d: Dictionary in _shown:
-		centres[int(d["id"])] = d["c"]
-	EventMarks.draw(self, font, area.position, k, _fx.marks_at(f), func(sid: int) -> Variant: return centres.get(sid),
-		_ability_names(_play.get("rules")), compact)
-	for p: Dictionary in _fx.projectiles(f):
-		var col: Color = TeamPalette.color(p["player"], TEXT)
-		var head := area.position + (p["at"] as Vector2) * k
-		var tail := area.position + (p["tail"] as Vector2) * k
-		if not area.has_point(head):  # a miss leaving the field
-			continue
-		var a: float = p["alpha"]
-		if p.get("kind", "") == "lob":
-			# A lob: its shadow on the ground, the glob up its arc.
-			var up := Vector2(0, -float(p["height"]) * k)
-			draw_circle(head, 2.0 if compact else 3.0, Color(0, 0, 0, 0.35))
-			draw_line(tail + up, head + up, Color(col.lightened(0.4), 0.6), 2.0 if compact else 3.0)
-			draw_circle(head + up, 2.0 if compact else 4.5, Color(col.lightened(0.2), 0.9))
-			draw_circle(head + up, 1.0 if compact else 2.2, Color(1.0, 0.95, 0.75, 1.0))
-			continue
-		draw_line(tail, head, Color(col.lightened(0.5), 0.55 * a), 1.0 if compact else 2.0)
-		draw_circle(head, 1.5 if compact else 3.5, Color(col.lightened(0.3), 0.35 * a))
-		draw_circle(head, 1.0 if compact else 2.0, Color(1.0, 0.97, 0.8, a))
-	if compact:
-		return
-	for t: Dictionary in _fx.floaters(f):
-		var rise: float = t["rise"]
-		var at := area.position + (t["at"] as Vector2) * k
-		var miss: bool = t["miss"]
-		var fs := 10 if miss else 13
-		var stack := float(t["stack"])
-		var text: String = t["text"]
-		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var pos := Vector2(at.x - w * 0.5 + stack * 5.0, at.y - sz - 12.0 - rise * 14.0 - stack * 9.0)
-		var a := 1.0 if rise < 0.6 else 1.0 - (rise - 0.6) / 0.4
-		var col := Color(0.78, 0.8, 0.84, 0.8 * a) if miss else Color(1.0, 0.86, 0.35, a)
-		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(0, 0, 0, 0.8 * a))
-		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
-
-
-## The areas effects touch (sw-l1su.67): where each lob will land (a ring
-## that fills as it falls), area bursts and point abilities ringing out to
-## their radius, strikes slashing across the unit hit, and targeted or self
-## abilities as a link and a ring (green on its own side, red on a foe).
-func _draw_areas(area: Rect2, k: float, f: float) -> void:
-	for l: Dictionary in _fx.landings(f):
-		var at := area.position + (l["at"] as Vector2) * k
-		var rad := float(l["radius"]) * k
-		var col: Color = TeamPalette.color(l["player"], TEXT)
-		var p: float = l["progress"]
-		draw_circle(at, rad, Color(col, 0.10))
-		draw_circle(at, rad * p, Color(col, 0.18 + 0.22 * p))
-		draw_arc(at, rad, 0.0, TAU, 32, Color(col.lightened(0.35), 0.65 + 0.35 * p), 2.0)
-		draw_line(at + Vector2(-3, 0), at + Vector2(3, 0), Color(col.lightened(0.3), 0.8), 1.0)
-		draw_line(at + Vector2(0, -3), at + Vector2(0, 3), Color(col.lightened(0.3), 0.8), 1.0)
-	for b: Dictionary in _fx.bursts(f):
-		var at := area.position + (b["at"] as Vector2) * k
-		var age: float = b["age"]
-		var col := _effect_color(String(b["affects"]), int(b["player"]))
-		var rad := float(b["radius"]) * k
-		draw_circle(at, rad * (0.4 + 0.6 * age), Color(col, 0.35 * (1.0 - age)))
-		draw_arc(at, rad, 0.0, TAU, 40, Color(col.lightened(0.3), 0.9 * (1.0 - age)), 2.0)
-	for s: Dictionary in _fx.strikes(f):
-		var to := area.position + (s["to"] as Vector2) * k
-		var from := area.position + (s["from"] as Vector2) * k
-		var dir := (to - from).normalized() if to != from else Vector2.RIGHT
-		var side := dir.orthogonal() * 6.0
-		var a := 1.0 - float(s["age"])
-		var col := Color(1.0, 0.95, 0.8, a) if s["hit"] else Color(0.7, 0.72, 0.76, 0.6 * a)
-		for j in [-1, 0, 1]:
-			var o: Vector2 = side * 0.5 * float(j) + dir * 2.0 * float(j)
-			draw_line(to - side + o, to + side + o, col, 2.0)
-	for u: Dictionary in _fx.ability_marks(f):
-		var from := area.position + (u["from"] as Vector2) * k
-		var a := 1.0 - float(u["age"])
-		var col := Color(0.45, 0.9, 0.55) if u["ally"] else Color(0.95, 0.4, 0.35)
-		if u["to"] == null:
-			draw_arc(from, 10.0 + 8.0 * float(u["age"]), 0.0, TAU, 32, Color(col, a), 2.0)
-		else:
-			var to := area.position + (u["to"] as Vector2) * k
-			draw_line(from, to, Color(col, 0.6 * a), 2.0)
-			draw_arc(to, 9.0, 0.0, TAU, 32, Color(col, a), 2.0)
-
-
-## Landings and recalls (sw-l1su.38, BattleFx.comings): a landing rings out
-## from where the squad comes down, a recall rings in to where it left,
-## each with its word, so the shape and the text tell them apart.
-func _draw_comings(area: Rect2, k: float, f: float, font: Font) -> void:
-	for c: Dictionary in _fx.comings(f):
-		var at := area.position + (c["pos"] as Vector2) * k
-		var age: float = c["age"]
-		var col: Color = TeamPalette.color(c["player"], TEXT)
-		var lands := String(c["kind"]) == "lands"
-		var r := (6.0 + 22.0 * age) if lands else (28.0 - 22.0 * age)
-		draw_arc(at, r, 0.0, TAU, 32, Color(col.lightened(0.4), 1.0 - age), 2.5)
-		draw_arc(at, r * 0.6, 0.0, TAU, 24, Color(col.lightened(0.2), 0.6 * (1.0 - age)), 1.5)
-		if not compact:
-			var text := "lands" if lands else "recalled"
-			draw_string_outline(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8 * (1.0 - age)))
-			draw_string(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(col.lightened(0.5), 1.0 - age))
-
-
 ## Ability ID -> display name of `rules` (cached per rules), for the marks.
 var _ab_names_of: BattleRules
 var _ab_names: Dictionary = {}
-func _ability_names(rules: Variant) -> Dictionary:
-	if not rules is BattleRules:
-		return {}
-	if rules != _ab_names_of:
-		_ab_names_of = rules
-		_ab_names = {}
-		for i in (rules as BattleRules).ab_ids.size():
-			_ab_names[(rules as BattleRules).ab_ids[i]] = (rules as BattleRules).ab_names[i]
-	return _ab_names
-
-
-## Burst colour by whom it touches: foes red-orange, allies green, both the
-## user's team colour.
-func _effect_color(affects: String, player: int) -> Color:
-	match affects:
-		"enemies":
-			return Color(0.98, 0.55, 0.3)
-		"allies":
-			return Color(0.45, 0.9, 0.55)
-	return TeamPalette.color(player, TEXT)
-
-
-## Zones: who holds each and how far its control has built.
-## Deployment areas while the battle deploys (overlay "deploy"): the
-## player's own lit and outlined, every other side's hatched and labelled,
-## so the difference is shape and text as well as colour (sw-ijp.5).
-func _draw_deploy_areas(font: Font, area: Rect2, k: float) -> void:
-	var dep: Dictionary = _overlay.get("deploy", {})
-	if dep.is_empty():
-		return
-	var me := int(dep.get("player", 0))
-	for a: Dictionary in dep.get("areas", []):
-		if a.has("arc"):
-			_draw_deploy_arc(font, area, k, a, int(a["player"]) == me)
-			continue
-		var rr: Rect2 = a["rect"]
-		var r := Rect2(area.position + rr.position * k, rr.size * k)
-		var p := int(a["player"])
-		var col: Color = TeamPalette.color(p, TEXT)
-		if p == me:
-			draw_rect(r, Color(col, 0.14))
-			draw_rect(r, Color(col, 0.9), false, 2.0)
-			if not compact:
-				var mine := "Your arrival area" if a.get("arrival", false) else "Your deployment area"
-				_queue_area_label(font, r, [[mine, 12]], col.lightened(0.4))
-			continue
-		_hatch(r, Color(col, 0.35), 10.0)
-		draw_rect(r, Color(col, 0.6), false, 1.0)
-		if not compact:
-			_queue_area_label(font, r, [["Player %d deploys here" % p, 12], ["hidden until Reveal", 11]], col.lightened(0.4))
-
-
-## A deploy arc (the arena's, sw-l1su.68, .96): a half-disc from the middle
-## of the side's edge, cut to the field ("arc": {"centre", "radius" m}); its
-## own side's brighter, brighter still while "active" (placing), with its
-## "text". Chosen landing points (deploy "landings": [{"at" m, "text"}]) get
-## a pin.
-func _draw_deploy_arc(font: Font, area: Rect2, k: float, a: Dictionary, mine: bool) -> void:
-	var arc: Dictionary = a["arc"]
-	var c: Vector2 = arc["centre"]
-	var field := Vector2(float(_obs.get("width", 0)), float(_obs.get("height", 0)))
-	var rad := float(arc["radius"])
-	var dir := 1.0 if c.x < field.x * 0.5 else -1.0
-	var active: bool = a.get("active", false)
-	var pts := PackedVector2Array()
-	for i in 33:
-		var t := -PI * 0.5 + PI * float(i) / 32.0
-		var m := c + Vector2(dir * rad * cos(t), rad * sin(t))
-		pts.append(area.position + Vector2(clampf(m.x, 0.0, field.x), clampf(m.y, 0.0, field.y)) * k)
-	var col := ForecastMarks.side(mine)
-	var fill := Color(col, (0.16 if active else 0.08) if mine else 0.04)
-	var at := area.position + c * k
-	for i in range(1, pts.size()):
-		# A fan from the edge midpoint: the cut half-disc is convex.
-		if absf((pts[i - 1] - at).cross(pts[i] - at)) > 0.5:
-			draw_colored_polygon(PackedVector2Array([at, pts[i - 1], pts[i]]), fill)
-	if not mine:
-		# Hatched as well as fainter, so the difference is not colour alone.
-		draw_polyline(pts, Color(col, 0.3), 1.0)
-	else:
-		draw_polyline(pts, Color(col, 0.9 if active else 0.6), 2.0 if active else 1.0)
-	var text := String(a.get("text", ""))
-	if not text.is_empty() and not compact:
-		var p := area.position + (c + Vector2(dir * minf(rad * 0.5, field.x * 0.5), 0.0)) * k + Vector2(-60, -8)
-		draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8))
-		draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col.lightened(0.3))
-
-
-func _draw_landings(font: Font, area: Rect2, k: float) -> void:
-	var dep: Dictionary = _overlay.get("deploy", {})
-	for l: Dictionary in dep.get("landings", []):
-		var at := area.position + (l["at"] as Vector2) * k
-		var col := ForecastMarks.side(true)
-		draw_line(at, at + Vector2(0, -14), col, 2.0)
-		draw_circle(at + Vector2(0, -14), 4.0, col)
-		draw_arc(at, maxf(k, 4.0), 0.0, TAU, 20, col, 1.5)
-		if not compact:
-			draw_string_outline(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0, 0, 0, 0.8))
-			draw_string(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col.lightened(0.3))
 
 
 ## Queues floating text for this battle draw: {"text", "rects" (candidate
@@ -2109,234 +1106,11 @@ func _queue_label(item: Dictionary) -> void:
 	_label_queue.append(item)
 
 
-## Lays out the queued labels (LabelLayout: none overlaps another) and draws
-## them: shown ones as text, collapsed squad plates as a side-number disc,
-## and nothing for those that yield. Squad labels are recorded in `drawn`.
-func _draw_labels(font: Font) -> void:
-	var feet: Array = []
-	for d: Dictionary in drawn:
-		if d["kind"] == "footprint":
-			feet.append(d["rect"])
-	var res := LabelLayout.resolve(_label_queue, feet)
-	for i in _label_queue.size():
-		var it: Dictionary = _label_queue[i]
-		var state: String = res[i]["state"]
-		var r: Rect2 = res[i]["rect"]
-		var squad := int(it.get("squad", -1))
-		var fg: Color = it["fg"]
-		floating_labels.append({"text": it["text"], "priority": it["priority"], "state": state, "rect": r, "squad": squad})
-		if state == LabelLayout.HIDDEN:
-			continue
-		if squad >= 0:
-			drawn.append({"kind": "label", "squad": squad, "player": it["player"], "fg": fg, "rect": r})
-		if state == LabelLayout.GLYPH:
-			var gc := r.get_center()
-			var p := int(it["player"])
-			draw_circle(gc, r.size.x * 0.5, TeamPalette.color(p, TEXT))
-			draw_arc(gc, r.size.x * 0.5, 0, TAU, 16, Color(BG, 0.8), 1.0)
-			draw_string(font, gc + Vector2(-r.size.x * 0.5, 4), str(p), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, BG)
-			continue
-		if it.has("lines"):
-			for ln: Array in it["lines"]:
-				draw_string(font, r.position + Vector2(0, float(ln[2])), String(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(ln[1]), fg)
-			continue
-		var pad := float(it.get("pad", 0.0))
-		var fs := int(it["fs"])
-		draw_string(font, r.position + Vector2(pad, font.get_ascent(fs)), String(it["text"]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - pad, fs, fg)
-		var badge: Texture2D = it.get("badge")
-		if badge != null:
-			draw_texture_rect(badge, Rect2(r.position + Vector2(0, (r.size.y - 16.0) * 0.5), Vector2(16, 16)), false)
-
-
-## Queues an area's label (lines of [text, font size]) at the area's top
-## left inside, else its bottom left inside, else just above or below it. An area
-## label is last in priority and also keeps off squad footprints.
-func _queue_area_label(font: Font, r: Rect2, lines: Array, col: Color) -> void:
-	var w := 0.0
-	var h := 0.0
-	var drawn_lines: Array = []
-	for ln: Array in lines:
-		var fs: int = ln[1]
-		w = maxf(w, font.get_string_size(String(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
-		drawn_lines.append([ln[0], fs, h + font.get_ascent(fs)])
-		h += font.get_height(fs)
-	var sz := Vector2(w, h)
-	_queue_label({"text": String(lines[0][0]), "lines": drawn_lines, "fg": col, "priority": LabelLayout.AREA, "avoid": true,
-		"rects": [Rect2(r.position + Vector2(6, 4), sz), Rect2(Vector2(r.position.x + 6, r.end.y - 4 - h), sz),
-			Rect2(r.position - Vector2(-6, h + 2), sz), Rect2(Vector2(r.position.x + 6, r.end.y + 2), sz)]})
-
-
-## Diagonal hatching inside a view rect.
-func _hatch(r: Rect2, col: Color, step: float) -> void:
-	var w := r.size.x
-	var h := r.size.y
-	var t := -h
-	while t < w:
-		var s0 := maxf(0.0, -t)
-		var s1 := minf(h, w - t)
-		if s1 > s0:
-			draw_line(r.position + Vector2(t + s0, s0), r.position + Vector2(t + s1, s1), col, 1.0)
-		t += step
-
-
-## Deployment marks over the squads: a facing handle on each selected own
-## squad, and while dragging, the ghosts where the squads would land (snapped
-## to a cell they can enter; a cross marks a refused drop point) or the
-## facing they would turn to.
-func _draw_deploy(font: Font, area: Rect2, k: float, pos: Dictionary, radii: Dictionary, selected: Array) -> void:
-	_handles = {}
-	var dep: Dictionary = _overlay.get("deploy", {})
-	if dep.is_empty() or compact:
-		return
-	var own: Array = dep.get("own", [])
-	for d: Dictionary in _shown:
-		var id: int = d["id"]
-		if not selected.has(id) or not own.has(id) or not pos.has(id):
-			continue
-		var ang := float(d.get("facing", 0)) / TURN * TAU
-		var dir := Vector2(cos(ang), sin(ang))
-		var knob: Vector2 = pos[id] + dir * (float(radii.get(id, 8.0)) + 14.0)
-		_handles[id] = knob
-		draw_line(pos[id], knob, SELECT, 1.5)
-		draw_circle(knob, 5.0, SELECT)
-		draw_arc(knob, 5.0, 0, TAU, 12, BG, 1.0)
-	if _box.size != Vector2.ZERO or _drag_kind.is_empty() or _drag_at == Vector2.ZERO:
-		return
-	var snap: Callable = dep.get("snap", Callable())
-	var cursor := to_battle(_drag_at)
-	if _drag_kind == "face":
-		for id: int in _drag_ids:
-			if not pos.has(id):
-				continue
-			var a := (cursor - to_battle(pos[id])).angle()
-			var step := TAU / 8.0
-			var snapped := roundf(a / step) * step
-			var tip: Vector2 = pos[id] + Vector2(cos(snapped), sin(snapped)) * (float(radii.get(id, 8.0)) + 22.0)
-			draw_line(pos[id], tip, GHOST, 2.0)
-			draw_circle(tip, 4.0, GHOST)
-		return
-	var delta := cursor - to_battle(_press_at)
-	for d: Dictionary in _shown:
-		var id: int = d["id"]
-		if not _drag_ids.has(id):
-			continue
-		var want: Vector2 = (d["c"] as Vector2) + delta
-		var land: Vector2 = snap.call(id, want) if snap.is_valid() else want
-		var g := area.position + land * k
-		var rad := float(radii.get(id, 8.0))
-		draw_arc(g, rad, 0, TAU, 24, GHOST, 2.0)
-		draw_circle(g, 2.5, GHOST)
-		if land.distance_to(want) > 0.5:
-			var at := area.position + want * k
-			draw_dashed_line(at, g, GHOST, 1.0, 3.0)
-			draw_line(at + Vector2(-5, -5), at + Vector2(5, 5), BATTLE, 2.0)
-			draw_line(at + Vector2(-5, 5), at + Vector2(5, -5), BATTLE, 2.0)
-			if id == _drag_anchor:
-				draw_string(font, at + Vector2(8, -6), "can't deploy here", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, BATTLE)
-
-
-func _draw_zones(font: Font, area: Rect2, k: float) -> void:
-	for z: Dictionary in _obs.get("zones", []):
-		var c := area.position + Vector2(z["x"], z["y"]) / ONE * k
-		var rad := float(z["radius"]) / ONE * k
-		var owner := int(z["owner"])
-		var col: Color = TeamPalette.color(owner, TEXT) if owner != 0 else TeamPalette.color(TeamPalette.NEUTRAL_ID)
-		var held := owner != 0 and int(z["amount"]) >= int(z["threshold"])
-		draw_circle(c, rad, Color(col, 0.2 if held else 0.07))
-		draw_arc(c, rad, 0, TAU, 48, Color(col, 0.8), 1.5 if held else 1.0)
-		if not compact:
-			var who := "unheld" if owner == 0 else ("player %d" % owner) + ("" if held else " taking")
-			var text := "zone %s · %s" % [z["id"], who]
-			var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
-			var x := c.x - sz.x * 0.5
-			# Below the circle, else above it; an area label in priority.
-			_queue_label({"text": text, "fs": 11, "fg": Color(col.lightened(0.3), 0.9), "priority": LabelLayout.AREA, "avoid": true,
-				"rects": [Rect2(Vector2(x, c.y + rad + 13 - font.get_ascent(11)), sz), Rect2(Vector2(x, c.y - rad - 4 - sz.y), sz)]})
-
-
-## Shots fired in the last few ticks of the playback: a line from the
-## firing squad to its target, fading.
-func _draw_shots(pos: Dictionary) -> void:
-	var frames: Array = _play["frames"]
-	var f := _frame_f()
-	for sh: Array in _play.get("shots", []):
-		var age := f - float(sh[0])
-		if age < 0.0 or age > 3.0 or not pos.has(sh[1]) or not pos.has(sh[2]):
-			continue
-		var col: Color = TeamPalette.color(frames[sh[0]][sh[1]]["player"], TEXT)
-		draw_line(pos[sh[1]], pos[sh[2]], Color(col.lightened(0.45), 0.8 * (1.0 - age / 3.0)), 1.0)
-
-
-## The battle's terrain as a texture, one pixel per cell (null without
-## rules or terrain).
-func _terrain_texture(rules: Variant) -> ImageTexture:
-	if not rules is BattleRules:
-		return null
-	var r := rules as BattleRules
-	if r == _terrain_rules:
-		return _terrain_tex
-	_terrain_rules = r
-	_terrain_tex = null
-	_terrain_names = PackedStringArray()
-	if r.width <= 0 or r.height <= 0 or r.terrain.size() < r.width * r.height:
-		return null
-	var cells := PackedInt32Array()
-	cells.resize(r.width * r.height)
-	var colors: Array[Color] = []
-	for f in r.feature_ids:
-		colors.append(_terrain_color(f))
-	var seen := {}
-	for i in cells.size():
-		cells[i] = r.terrain[i]
-		seen[cells[i]] = true
-	_terrain_tex = ImageTexture.create_from_image(ArtSet.ground_image(art, r.width, r.height, cells, r.feature_ids, colors))
-	for i in r.feature_ids.size():
-		if seen.has(i):
-			_terrain_names.append(r.feature_ids[i])
-	return _terrain_tex
-
-
 ## The battle's rules when they have raised ground to show (BattleHeight),
 ## else null. Flat battles (every core battle) keep their look.
 func _height_rules() -> BattleRules:
 	var t: Variant = _overlay.get("terrain")
 	return t as BattleRules if BattleHeight.active(t) else null
-
-
-## The height layers of `r`, built once per BattleRules (elevation is static, R7.1).
-func _height_layers(r: BattleRules) -> Dictionary:
-	if r != _height_rules_built:
-		_height_rules_built = r
-		_height_cache = {
-			"shade": ImageTexture.create_from_image(BattleHeight.shade_image(r)),
-			"shadow": ImageTexture.create_from_image(BattleHeight.shadow_image(r)),
-			"contours": BattleHeight.contour_segments(r),
-			"faces": BattleHeight.cliff_faces(r),
-			"cells": BattleHeight.raised_cells(r),
-		}
-	return _height_cache
-
-
-## The ground under the units: cast shadows, the top-face wash, cliff faces
-## and contour lines, then the level labels when show_heights is set.
-func _draw_height_ground(font: Font, area: Rect2, k: float, r: BattleRules) -> void:
-	var layers := _height_layers(r)
-	draw_texture_rect(layers["shadow"], area, false)
-	draw_texture_rect(layers["shade"], area, false)
-	for f: Dictionary in layers["faces"]:
-		var a := area.position + Vector2(f["x"], f["y"]) * k
-		var b := a + Vector2(k, 0.0)
-		var depth := BattleHeight.FACE_PX * float(f["drop"])
-		draw_colored_polygon(PackedVector2Array([a, b, b + Vector2(0.0, depth), a + Vector2(0.0, depth)]), BattleHeight.FACE)
-	var seg: PackedVector2Array = layers["contours"]
-	for i in range(0, seg.size(), 2):
-		draw_line(area.position + seg[i] * k, area.position + seg[i + 1] * k, BattleHeight.CONTOUR, 1.0)
-	if show_heights:
-		for c: Dictionary in layers["cells"]:
-			var at := area.position + (Vector2(c["x"], c["y"]) + Vector2(0.15, 0.6)) * k
-			var label := "L%d" % int(c["level"])
-			draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8))
-			draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT)
 
 
 ## How far a unit at metres `p` is lifted above its cell (0 when compact or flat).
@@ -2345,37 +1119,6 @@ func _unit_lift(p: Vector2) -> float:
 	if compact or r == null:
 		return 0.0
 	return BattleHeight.lift_px(BattleHeight.level_at_m(r, p))
-
-
-## The high-ground pennant on a unit standing above level 0: a pole at its
-## feet with a flag and the level as text (the text, not the flag, carries it).
-func _draw_pennant(at: Vector2, sz: float, lvl: int, font: Font) -> void:
-	var pole := at + Vector2(sz * 0.42, 0.0)
-	var top := pole + Vector2(0.0, -sz * 0.62)
-	draw_line(pole, top, TEXT, 1.0)
-	draw_colored_polygon(PackedVector2Array([top, top + Vector2(sz * 0.3, sz * 0.12), top + Vector2(0.0, sz * 0.24)]), Color("ffd25a"))
-	var label := "L%d" % lvl
-	draw_string_outline(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0, 0, 0, 0.8))
-	draw_string(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, TEXT)
-
-
-func _draw_legend(font: Font, area: Rect2) -> void:
-	# Centred on the visible field, so corner panels do not hide it (sw-l1su.89).
-	var total := 0.0
-	for f in _terrain_names:
-		total += 22.0 + font.get_string_size(String(terrain_labels.get(f, f)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-	var seen := area.intersection(Rect2(Vector2.ZERO, size))
-	var x := maxf(seen.position.x + 6.0, seen.get_center().x - total * 0.5)
-	var y := minf(area.end.y, size.y) - 8.0
-	_legend_items = []
-	for f in _terrain_names:
-		var label := String(terrain_labels.get(f, f))
-		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		draw_rect(Rect2(x, y - 9, 10, 10), _terrain_color(f).lightened(0.15))
-		draw_string(font, Vector2(x + 13, y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT)
-		if _terrain_rules != null:
-			_legend_items.append({"rect": Rect2(x - 2, y - 12, w + 17, 16), "feature": _terrain_rules.feature_ids.find(f), "label": label})
-		x += 22.0 + w
 
 
 ## The legend item under view point `p`, as a tooltip mark ({} if none):

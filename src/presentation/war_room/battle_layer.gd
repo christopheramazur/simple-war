@@ -1,0 +1,425 @@
+class_name BattleLayer
+extends RefCounted
+## The battlefield drawn by a ContextView (sw-4upn.15): terrain and raised
+## ground, squads and their units.
+##
+## Presentation only, like JudgementLayer: it reads the state its ContextView
+## owns and draws onto that view's canvas, at the point in the draw order
+## ContextView._draw picks (layers interleave, so they share one canvas item).
+
+## The view it draws for (its state, camera and canvas).
+var view: ContextView
+
+
+func _init(v: ContextView) -> void:
+	view = v
+
+
+func dashed_circle(c: Vector2, r: float, col: Color) -> void:
+	var n := 16
+	for i in n:
+		if i % 2 == 0:
+			view.draw_arc(c, r, i * TAU / n, (i + 1) * TAU / n, 4, col, 1.5)
+
+
+## A small eye glyph: seen through someone else's eyes.
+func eye(c: Vector2, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 13:
+		var t := float(i) / 12.0 * PI
+		pts.append(c + Vector2(cos(t) * 7.0, -sin(t) * 4.0))
+	for i in range(11, 0, -1):
+		var t := float(i) / 12.0 * PI
+		pts.append(c + Vector2(cos(t) * 7.0, sin(t) * 4.0))
+	pts.append(pts[0])
+	view.draw_polyline(pts, col, 1.5)
+	view.draw_circle(c, 2.0, col)
+
+
+## One squad: its units as dots inside a tinted footprint, an arrow for
+## its facing, its name and strength, and (own squads) a health bar.
+## Selected, hovered or inspected squads also show their weapon range, and
+## own selected ones their sight. Returns the footprint's radius in pixels.
+func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: bool, marked: bool) -> float:
+	var col: Color = TeamPalette.color(d["player"], ContextView.TEXT)
+	var c: Vector2 = area.position + (d["c"] as Vector2) * k
+	var spread := 0.0
+	for p: Vector2 in d["pts"]:
+		spread = maxf(spread, p.distance_to(d["c"]))
+	var r := spread * k + (3.0 if view.compact else 6.0)
+	if not view.compact and (is_selected or marked):
+		var reach := float(d.get("range", 0)) / ContextView.ONE * k
+		if reach > 0.0:
+			view.draw_arc(c, reach, 0, TAU, 64, Color(col, 0.7), 1.0)
+			view.draw_circle(c, reach, Color(col, 0.05))
+			if marked or (view._overlay.get("selected", []) as Array).size() == 1:
+				view.draw_string(font, c + Vector2(-40, -reach - 3), "range %d m" % int(float(d["range"]) / ContextView.ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 11, Color(col.lightened(0.4), 0.9))
+				view._marks.append({"kind": StatusMarks.RANGE, "rect": Rect2(c + Vector2(-40, -reach - 16), Vector2(80, 14)), "own": d.get("own", false)})
+		var sight := float(d.get("sight", 0)) / ContextView.ONE * k
+		if is_selected and sight > 0.0 and (view._overlay.get("selected", []) as Array).size() == 1:
+			view.draw_arc(c, sight, 0, TAU, 96, Color(1, 1, 1, 0.22), 1.0)
+			view.draw_string(font, c + Vector2(-40, sight + 12), "sight %d m" % int(float(d["sight"]) / ContextView.ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 11, Color(1, 1, 1, 0.5))
+	# The footprint follows the formation: a soft disc under every unit.
+	var ur := maxf(1.2 if view.compact else 2.2, 0.4 * k)
+	var halo := ur + (2.0 if view.compact else 5.0)
+	var ang := float(d.get("facing", 0)) / ContextView.TURN * TAU
+	var dir := Vector2(cos(ang), sin(ang))
+	var front := 0.0
+	var top := c.y
+	var sprite: Texture2D = view.art.texture(String(d["template"])) if view.art != null and d.has("template") else null
+	var squad_anim: ArtSprite = view.art.sprite(String(d["template"])) if view.art != null and d.has("template") else null
+	var tmpls: Array = d.get("tmpls", [])
+	# Detail by zoom (sw-iqil): far, a squad is one counter over a dot per
+	# unit; mid, each unit is its still icon; near, its animated sprite.
+	var lod := ContextView.LOD_NEAR if view.compact else ContextView.lod_for(k)
+	var arted := not view.compact and lod != ContextView.LOD_FAR and view.art != null and (sprite != null or squad_anim != null
+		or (not tmpls.is_empty() and (view.art.has_art(String(tmpls[0])) or view.art.has_sprite(String(tmpls[0])))))
+	for p: Vector2 in d["pts"]:
+		var at := area.position + p * k
+		if not arted:  # unit art brings its own team-coloured shadow
+			view.draw_circle(at, halo, Color(col, 0.22))
+		front = maxf(front, (at - c).dot(dir))
+		top = minf(top, at.y - view._unit_lift(p))
+	# Each unit as its own art (sw-aba), on a team-coloured shadow, with
+	# its health bar and activity tray; a dot without art or when compact.
+	var bodies: Array = d.get("body", [])
+	var sz := ContextView._unit_px(k, float(bodies[0]) if not bodies.is_empty() else 0.0)
+	var uids: Array = d.get("uids", [])
+	var uhp: Array = d.get("uhp", [])
+	var acts: Array = d.get("acts", [])
+	var playing := not view._play.is_empty() and view._fx != null
+	var tilt: Dictionary = view._fx.recoil(view._frame_f()) if playing else {}
+	var flash: Dictionary = view._fx.flashes(view._frame_f()) if playing else {}
+	var per_unit := false
+	var art_h := sz * 0.85  # how far unit art reaches above its feet
+	var status := []
+	var own: bool = d.get("own", false)
+	var holds: Array = d.get("holds", [])
+	var reloads: Array = d.get("reload", [])
+	var cooldowns: Array = d.get("cooldown", [])
+	var fired: Array = d.get("fired", [])
+	# The target's name, live only: a playback frame does not know the
+	# squad's current target.
+	var target := "" if playing else String(d.get("target_name", ""))
+	# Units back to front by y, so a nearer unit is drawn over one behind it.
+	var order := range((d["pts"] as Array).size())
+	order.sort_custom(func(a: int, b: int) -> bool:
+		var pa: Vector2 = d["pts"][a]
+		var pb: Vector2 = d["pts"][b]
+		return pa.y < pb.y if pa.y != pb.y else a < b)
+	for j: int in order:
+		var at := area.position + (d["pts"][j] as Vector2) * k
+		var tid := String(tmpls[j]) if j < tmpls.size() else ""
+		var u_sz := ContextView._unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0)
+		var tex: Texture2D = view.art.texture(tid) if view.art != null and not tid.is_empty() else null
+		if tex == null:
+			tex = sprite
+		var anim: ArtSprite = view.art.sprite(tid) if view.art != null and not tid.is_empty() else null
+		if anim == null:
+			anim = squad_anim
+		if not view.compact and anim != null and (lod == ContextView.LOD_NEAR or (lod == ContextView.LOD_MID and tex == null)):
+			per_unit = true
+			var a_uid: int = uids[j] if j < uids.size() else -1
+			var a_lift := view._unit_lift(d["pts"][j])
+			var a_act := int(acts[j]) if j < acts.size() else 0
+			var a_fired := j < fired.size() and bool(fired[j])
+			var a_sz := u_sz
+			art_h = maxf(art_h, a_sz * 1.3)
+			_draw_animated(anim, ContextView.anim_for(a_act, a_fired), ang, at, a_sz, col, float(tilt.get(a_uid, 0.0)), float(flash.get(a_uid, 0.0)), a_lift)
+			if a_lift > 0.0:
+				_draw_pennant(at, sz, roundi(a_lift / BattleHeight.LIFT_PX), font)
+			var a_hold := int(holds[j]) if own and j < holds.size() else -1
+			status.append({"at": at + Vector2(0, -a_lift - a_sz * 1.3 - 3.0), "hp": float(uhp[j]) if j < uhp.size() else -1.0,
+				"size": a_sz, "squad": d["id"], "own": own, "hold": a_hold,
+				"reload": int(reloads[j]) if own and j < reloads.size() else 0,
+				"cooldown": int(cooldowns[j]) if own and j < cooldowns.size() else 0, "target": target,
+				"kinds": StatusMarks.unit_kinds(own, a_act, a_hold, a_fired)})
+			continue
+		if view.compact or lod == ContextView.LOD_FAR or tex == null:
+			var dot_lift := view._unit_lift(d["pts"][j])
+			view.draw_circle(at + Vector2(0.0, -dot_lift), ur, col)  # the ground halo stays at the cell
+			if dot_lift > 0.0:
+				_draw_pennant(at, sz, roundi(dot_lift / BattleHeight.LIFT_PX), font)
+			continue
+		per_unit = true
+		var uid: int = uids[j] if j < uids.size() else -1
+		var lift := view._unit_lift(d["pts"][j])
+		_draw_unit(tex, tid, at, u_sz, col, float(tilt.get(uid, 0.0)), float(flash.get(uid, 0.0)), lift)
+		if lift > 0.0:
+			_draw_pennant(at, sz, roundi(lift / BattleHeight.LIFT_PX), font)
+		var act := int(acts[j]) if j < acts.size() else 0
+		var hold := int(holds[j]) if own and j < holds.size() else -1
+		var reload := int(reloads[j]) if own and j < reloads.size() else 0
+		var cool := int(cooldowns[j]) if own and j < cooldowns.size() else 0
+		status.append({"at": at + Vector2(0, -lift - sz * 0.85 - 3.0), "hp": float(uhp[j]) if j < uhp.size() else -1.0,
+			"size": sz, "squad": d["id"], "own": own, "hold": hold, "reload": reload, "cooldown": cool, "target": target,
+			"kinds": StatusMarks.unit_kinds(own, act, hold, j < fired.size() and bool(fired[j]))})
+	# Bars over every sprite, so a neighbour never hides one.
+	for st: Dictionary in status:
+		_draw_unit_status(st)
+	if per_unit:
+		top -= art_h + 5.0
+	var counter: Texture2D = null
+	if lod == ContextView.LOD_FAR and not view.compact:
+		counter = sprite if sprite != null else (view.art.texture(String(tmpls[0])) if view.art != null and not tmpls.is_empty() else null)
+		top = minf(top, c.y - ContextView.COUNTER_PX * 0.5 - 2.0)
+		_draw_counter(c, counter, col, d)
+	# Facing: an arrow ahead of the front rank.
+	var side := dir.orthogonal() * (3.0 if view.compact else 5.0)
+	var base := c + dir * (front + halo + 2.0)
+	view.draw_colored_polygon(PackedVector2Array([base + dir * (5.0 if view.compact else 9.0), base + side, base - side]), col.lightened(0.35))
+	if is_selected:
+		view.draw_arc(c, r + 3.0, 0, TAU, 28, ContextView.SELECT, 2.0)
+	elif marked:
+		view.draw_arc(c, r + 3.0, 0, TAU, 28, Color(1, 1, 1, 0.7), 1.0)
+	var foot := Rect2(c, Vector2.ZERO)
+	for p: Vector2 in d["pts"]:
+		foot = foot.expand(area.position + p * k)
+	view.drawn.append({"kind": "footprint", "squad": d["id"], "player": d["player"], "rect": foot.grow(halo)})
+	# All the squad draws, for what is hovered (squad_rect): each unit's art
+	# at its size (lifted on raised ground) and the bars over it, the counter.
+	var body := foot.grow(halo)
+	for j in (d["pts"] as Array).size():
+		var at := area.position + (d["pts"][j] as Vector2) * k
+		var u := ContextView._unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0) if per_unit else ur * 2.0
+		var up := view._unit_lift(d["pts"][j]) + (art_h + 12.0 if per_unit else ur)
+		body = body.merge(Rect2(at.x - u * 0.5, at.y - up, u, up + u * 0.25))
+	if counter != null or (lod == ContextView.LOD_FAR and not view.compact):
+		body = body.merge(Rect2(c - Vector2.ONE * ContextView.COUNTER_PX * 0.5, Vector2.ONE * ContextView.COUNTER_PX))
+	view.drawn.append({"kind": "body", "squad": d["id"], "player": d["player"], "rect": body})
+	if view.compact or not d.has("name"):
+		return r
+	top -= halo + (5.0 if is_selected or marked else 0.0)
+	var text := "%s %d/%d · P%d" % [d["name"], int(d.get("alive", 0)), int(d.get("size", 0)), int(d["player"])]
+	# Dimmed labels keep WCAG AA (4.5:1) over the field: 0.75 gave 3.7-4.0:1 on the fire_cues mock (sw-tho3.12).
+	var fg := ContextView.TEXT if is_selected or marked else Color(ContextView.TEXT, 0.92)
+	# The name plate is queued, not drawn: LabelLayout places it above the
+	# squad, else below it, else collapses it to a side-number glyph, else
+	# hides it (GDD 08 §8.3, sw-nlv4.12).
+	var tsz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+	var tw_drawn := minf(tsz.x, 140.0)
+	var asc := font.get_ascent(11)
+	# No unit art: one badge left of the text, inside the label's rect.
+	var badge: Texture2D = sprite if not per_unit and counter == null else null
+	var pad := 18.0 if badge != null else 0.0
+	var lsz := Vector2(tw_drawn + pad, tsz.y)
+	var lx := c.x - tw_drawn / 2.0 - pad
+	var above := Rect2(Vector2(lx, top - 7 - asc), lsz)
+	var below := Rect2(Vector2(lx, foot.end.y + halo + 4.0), lsz)
+	var prio := LabelLayout.SELECTED if is_selected else (LabelLayout.HOVERED if marked else (LabelLayout.OWN if own else LabelLayout.ENEMY))
+	view._queue_label({"text": text, "rects": [above, below], "priority": prio, "fs": 11, "fg": fg, "pad": pad, "badge": badge,
+		"glyph": Rect2(Vector2(c.x - 7.0, top - 7 - asc * 0.5 - 7.0), Vector2(14, 14)),
+		"squad": d["id"], "player": d["player"]})
+	var hp_max := float(d.get("hp_max", 0))
+	if hp_max > 0.0:
+		var frac := clampf(1.0 - float(d.get("hp_lost", 0)) / hp_max, 0.0, 1.0)
+		view.draw_rect(Rect2(Vector2(c.x - 15, top - 4), Vector2(30, 3)), Color(0, 0, 0, 0.6))
+		view.draw_rect(Rect2(Vector2(c.x - 15, top - 4), Vector2(30 * frac, 3)), Color("74d18a") if frac > 0.5 else ContextView.BATTLE)
+	return r
+
+
+## A squad seen from far: a team-coloured counter at its centre with its
+## icon (or its initial), over the dots of its units.
+func _draw_counter(c: Vector2, icon: Texture2D, col: Color, d: Dictionary) -> void:
+	var half := ContextView.COUNTER_PX * 0.5
+	var box := Rect2(c - Vector2(half, half), Vector2(ContextView.COUNTER_PX, ContextView.COUNTER_PX))
+	view.draw_rect(box, Color(0.07, 0.08, 0.1, 0.85))
+	view.draw_rect(box, col, false, 2.0)
+	if icon != null:
+		view.draw_texture_rect(icon, box.grow(-3.0), false)
+	elif d.has("name"):
+		var font := view.get_theme_default_font()
+		view.draw_string(font, box.position + Vector2(0, half + 4), String(d["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, ContextView.COUNTER_PX, 11, col.lightened(0.4))
+
+
+## One unit's art standing at `at` (its feet), tilted by `tilt` radians
+## about its feet (recoil), on a team-coloured shadow; `flash` (0..1) rings
+## it in yellow-white and brightens it (a hit).
+## `lift` (pixels) draws the sprite that far above its feet (raised ground,
+## BattleHeight); the ground disc stays at the true cell.
+func _draw_unit(tex: Texture2D, tmpl: String, at: Vector2, sz: float, col: Color, tilt: float, flash: float, lift: float = 0.0) -> void:
+	view.draw_set_transform(at, 0.0, Vector2(1.0, 0.45))
+	view.draw_circle(Vector2.ZERO, sz * 0.42, Color(col, 0.85))
+	view.draw_set_transform(at + Vector2(0.0, -lift), tilt, Vector2.ONE)
+	var rect := Rect2(Vector2(-sz * 0.5, -sz * 0.85), Vector2(sz, sz))
+	var sil := _silhouette(tmpl, tex) if flash > 0.0 else null
+	if sil != null:
+		var ring := Color(1.0, 0.95, 0.55, flash)
+		for o: Vector2 in [Vector2(-1.5, 0), Vector2(1.5, 0), Vector2(0, -1.5), Vector2(0, 1.5)]:
+			view.draw_texture_rect(sil, Rect2(rect.position + o, rect.size), false, ring)
+	view.draw_texture_rect(tex, rect, false)
+	if sil != null:
+		view.draw_texture_rect(sil, rect, false, Color(1.0, 1.0, 0.85, 0.45 * flash))
+	view.draw_set_transform(Vector2.ZERO)
+
+
+## One unit's animated art (ArtSprite) with its feet at `at`: `anim` facing
+## `angle` (screen radians), on a team-coloured shadow; about 1.3 `sz` tall.
+## `flash` rings it in yellow-white (a hit), `tilt` leans it (recoil).
+func _draw_animated(spr: ArtSprite, anim: String, angle: float, at: Vector2, sz: float, col: Color, tilt: float, flash: float, lift: float) -> void:
+	view._animating = true
+	var scale := sz * 1.3 / maxf(float(spr.ay), 1.0)
+	view.draw_set_transform(at, 0.0, Vector2(1.0, 0.45))
+	view.draw_circle(Vector2.ZERO, sz * 0.45, Color(col, 0.85))
+	view.draw_set_transform(at + Vector2(0.0, -lift), tilt, Vector2.ONE)
+	var t := Time.get_ticks_msec() / 1000.0
+	var tex := spr.texture(anim)
+	var src := spr.region(anim, angle, t)
+	var rect := spr.rect_at(Vector2.ZERO, scale)
+	if flash > 0.0:
+		var ring := Color(1.0, 0.95, 0.55, flash)
+		for o: Vector2 in [Vector2(-1.5, 0), Vector2(1.5, 0), Vector2(0, -1.5), Vector2(0, 1.5)]:
+			view.draw_texture_rect_region(tex, Rect2(rect.position + o, rect.size), src, ring)
+	view.draw_texture_rect_region(tex, rect, src)
+	view.draw_set_transform(Vector2.ZERO)
+
+
+## A unit's art as a white silhouette (cached per template), or null.
+func _silhouette(tmpl: String, tex: Texture2D) -> Texture2D:
+	var key := tmpl if not tmpl.is_empty() else str(tex.get_rid())
+	if view._silhouettes.has(key):
+		return view._silhouettes[key]
+	var img := tex.get_image()
+	var sil: Texture2D = null
+	if img != null:
+		img = img.duplicate()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		for y in img.get_height():
+			for x in img.get_width():
+				img.set_pixel(x, y, Color(1, 1, 1, 1.0 if img.get_pixel(x, y).a > 0.15 else 0.0))
+		sil = ImageTexture.create_from_image(img)
+	view._silhouettes[key] = sil
+	return sil
+
+
+## A unit's status row centred over its position: its health bar (`hp` 0..1,
+## < 0 for unknown) with its tray of marks to the right. `info` is the unit's
+## entry from draw_squad: "at", "hp", "kinds" (StatusMarks.unit_kinds) and
+## what each mark's tooltip reads ("squad", "own", "hold", "reload",
+## "cooldown", "target").
+func _draw_unit_status(info: Dictionary) -> void:
+	var at: Vector2 = info["at"]
+	var hp: float = info["hp"]
+	var w := clampf(info.get("size", 12.0) * 0.7, 8.0, 18.0)
+	var x := at.x - w * 0.5
+	var base := {"squad": info["squad"], "own": info["own"], "hold": info["hold"], "target": info["target"],
+		"reload": info["reload"], "cooldown": info["cooldown"], "ticks": 0}
+	if hp >= 0.0:
+		var bar := Rect2(Vector2(x, at.y - 1.0), Vector2(w, 2.0))
+		view.draw_rect(bar.grow(0.75), Color(0, 0, 0, 0.75))
+		var hc := Color("74d18a") if hp > 0.6 else (Color("e6c450") if hp > 0.3 else ContextView.BATTLE)
+		view.draw_rect(Rect2(bar.position, Vector2(w * hp, bar.size.y)), hc)
+		view._marks.append(base.merged({"kind": StatusMarks.HEALTH, "rect": bar.grow(2.5), "value": hp}))
+	var g := 5.0
+	var cx := x + w + 2.0 + g * 0.5
+	for kind: String in info["kinds"]:
+		var c := Vector2(cx, at.y)
+		view.draw_rect(Rect2(c - Vector2(g * 0.5 + 1, g * 0.5 + 1), Vector2(g + 2, g + 2)), Color(0, 0, 0, 0.65))
+		_tray_glyph(kind, c, g * 0.5, ContextView.TRAY_COLORS[kind])
+		var ticks := int(info["cooldown"]) if kind == StatusMarks.COOLDOWN else int(info["reload"])
+		view._marks.append(base.merged({"kind": kind, "rect": Rect2(c - Vector2(g * 0.5 + 1, g * 0.5 + 1), Vector2(g + 2, g + 2)).grow(1.0), "ticks": ticks}, true))
+		cx += g + 3.0
+
+
+## Tiny tray marks, one shape per kind: a chevron (moving), a crosshair
+## (fired), a turning arrow (reloading), a filled square (holding fire) and
+## an hourglass (cooling down).
+func _tray_glyph(kind: String, c: Vector2, r: float, col: Color) -> void:
+	match kind:
+		StatusMarks.MOVING:
+			view.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.6, -r), c + Vector2(r * 0.6, 0), c + Vector2(-r * 0.6, r)]), col, 1.2)
+		StatusMarks.ENGAGED:
+			view.draw_arc(c, r * 0.75, 0, TAU, 10, col, 1.0)
+			view.draw_line(c + Vector2(-r, 0), c + Vector2(r, 0), col, 1.0)
+			view.draw_line(c + Vector2(0, -r), c + Vector2(0, r), col, 1.0)
+		StatusMarks.RELOADING:
+			view.draw_arc(c, r * 0.8, -PI * 0.5, PI, 8, col, 1.2)
+			view.draw_line(c + Vector2(0, -r * 0.8), c + Vector2(r * 0.5, -r * 1.2), col, 1.2)
+			view.draw_line(c + Vector2(0, -r * 0.8), c + Vector2(r * 0.5, -r * 0.3), col, 1.2)
+		StatusMarks.HOLDING:
+			view.draw_rect(Rect2(c - Vector2(r * 0.8, r * 0.8), Vector2(r * 1.6, r * 1.6)), col)
+		StatusMarks.COOLDOWN:
+			var h := r * 0.7
+			view.draw_line(c + Vector2(-h, -r), c + Vector2(h, -r), col, 1.2)
+			view.draw_line(c + Vector2(-h, r), c + Vector2(h, r), col, 1.2)
+			view.draw_line(c + Vector2(-h, -r), c + Vector2(h, r), col, 1.0)
+			view.draw_line(c + Vector2(h, -r), c + Vector2(-h, r), col, 1.0)
+
+
+## The battle's terrain as a texture, one pixel per cell (null without
+## rules or terrain).
+func terrain_texture(rules: Variant) -> ImageTexture:
+	if not rules is BattleRules:
+		return null
+	var r := rules as BattleRules
+	if r == view._terrain_rules:
+		return view._terrain_tex
+	view._terrain_rules = r
+	view._terrain_tex = null
+	view._terrain_names = PackedStringArray()
+	if r.width <= 0 or r.height <= 0 or r.terrain.size() < r.width * r.height:
+		return null
+	var cells := PackedInt32Array()
+	cells.resize(r.width * r.height)
+	var colors: Array[Color] = []
+	for f in r.feature_ids:
+		colors.append(view._terrain_color(f))
+	var seen := {}
+	for i in cells.size():
+		cells[i] = r.terrain[i]
+		seen[cells[i]] = true
+	view._terrain_tex = ImageTexture.create_from_image(ArtSet.ground_image(view.art, r.width, r.height, cells, r.feature_ids, colors))
+	for i in r.feature_ids.size():
+		if seen.has(i):
+			view._terrain_names.append(r.feature_ids[i])
+	return view._terrain_tex
+
+
+## The height layers of `r`, built once per BattleRules (elevation is static, R7.1).
+func _height_layers(r: BattleRules) -> Dictionary:
+	if r != view._height_rules_built:
+		view._height_rules_built = r
+		view._height_cache = {
+			"shade": ImageTexture.create_from_image(BattleHeight.shade_image(r)),
+			"shadow": ImageTexture.create_from_image(BattleHeight.shadow_image(r)),
+			"contours": BattleHeight.contour_segments(r),
+			"faces": BattleHeight.cliff_faces(r),
+			"cells": BattleHeight.raised_cells(r),
+		}
+	return view._height_cache
+
+
+## The ground under the units: cast shadows, the top-face wash, cliff faces
+## and contour lines, then the level labels when show_heights is set.
+func draw_height_ground(font: Font, area: Rect2, k: float, r: BattleRules) -> void:
+	var layers := _height_layers(r)
+	view.draw_texture_rect(layers["shadow"], area, false)
+	view.draw_texture_rect(layers["shade"], area, false)
+	for f: Dictionary in layers["faces"]:
+		var a := area.position + Vector2(f["x"], f["y"]) * k
+		var b := a + Vector2(k, 0.0)
+		var depth := BattleHeight.FACE_PX * float(f["drop"])
+		view.draw_colored_polygon(PackedVector2Array([a, b, b + Vector2(0.0, depth), a + Vector2(0.0, depth)]), BattleHeight.FACE)
+	var seg: PackedVector2Array = layers["contours"]
+	for i in range(0, seg.size(), 2):
+		view.draw_line(area.position + seg[i] * k, area.position + seg[i + 1] * k, BattleHeight.CONTOUR, 1.0)
+	if view.show_heights:
+		for c: Dictionary in layers["cells"]:
+			var at := area.position + (Vector2(c["x"], c["y"]) + Vector2(0.15, 0.6)) * k
+			var label := "L%d" % int(c["level"])
+			view.draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8))
+			view.draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ContextView.TEXT)
+
+
+## The high-ground pennant on a unit standing above level 0: a pole at its
+## feet with a flag and the level as text (the text, not the flag, carries it).
+func _draw_pennant(at: Vector2, sz: float, lvl: int, font: Font) -> void:
+	var pole := at + Vector2(sz * 0.42, 0.0)
+	var top := pole + Vector2(0.0, -sz * 0.62)
+	view.draw_line(pole, top, ContextView.TEXT, 1.0)
+	view.draw_colored_polygon(PackedVector2Array([top, top + Vector2(sz * 0.3, sz * 0.12), top + Vector2(0.0, sz * 0.24)]), Color("ffd25a"))
+	var label := "L%d" % lvl
+	view.draw_string_outline(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0, 0, 0, 0.8))
+	view.draw_string(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ContextView.TEXT)
