@@ -249,6 +249,16 @@ func _ready() -> void:
 	_refresh()
 
 
+## The GUIDE actions hold lambdas that capture the WarRoomInput, which holds
+## the actions: a RefCounted cycle. Dropping the keys with the host breaks it.
+## PREDELETE comes before _exit_tree, so the mapping context is disabled here
+## first: a context left enabled in GUIDE with no owner hangs later rooms.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and input.keys != null:
+		input.keys.disable(self)
+		input.keys = null
+
+
 func _exit_tree() -> void:
 	if input.keys != null:
 		input.keys.disable(self)
