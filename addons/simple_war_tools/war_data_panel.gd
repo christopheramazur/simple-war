@@ -33,6 +33,8 @@ var _dlg_empty: Label
 var _tree: Tree
 var _tabs: TabContainer
 var _info: Label
+var _chart_box: VBoxContainer
+var _chart: GridContainer
 var _values: Tree
 var _source: TextEdit
 var _new_file: ToolUi.IdPicker
@@ -126,9 +128,85 @@ func select(id: String) -> void:
 		it.set_text(1, JSON.stringify(row["value"]))
 		it.set_text(2, row["from"])
 	_source.text = model.definition_text(id)
+	_fill_chart(id)
 	_result.text = ""
 	_tabs.current_tab = 0
 	_open_in_maps(id)
+
+
+## The element chart's grid (sw-4upn.14): attackers down, defenders across, a
+## dropdown per cell. Shown only for an element_chart template. The grid reads
+## and writes the definition text (like the Template tab), so a grid edit is
+## checked and written by Apply, not one cell at a time.
+func _fill_chart(id: String) -> void:
+	for c in _chart.get_children():
+		_chart.remove_child(c)
+		c.queue_free()
+	var is_chart := model.templates.kind_of(id) == "element_chart" and not model.templates.is_abstract(id)
+	_chart_box.visible = is_chart
+	if not is_chart:
+		return
+	var values := _chart_values()
+	var elements := DataSchema.element_tags(model.templates)
+	if elements.is_empty():
+		return
+	_chart.columns = elements.size() + 1
+	var corner := Label.new()
+	corner.text = "Attack \\ Defence"
+	_chart.add_child(corner)
+	for d in elements:
+		_chart.add_child(_chart_label(ToolUi.name_of(model, d), d))
+	for a in elements:
+		_chart.add_child(_chart_label(ToolUi.name_of(model, a), a))
+		for d in elements:
+			var o := OptionButton.new()
+			for v: int in DataSchema.CHART_VALUES:
+				o.add_item(str(v))
+			o.select(DataSchema.CHART_VALUES.find(ElementChartEdit.cell(values, a, d)))
+			o.tooltip_text = "%s against %s: %d" % [ToolUi.name_of(model, a), ToolUi.name_of(model, d), ElementChartEdit.cell(values, a, d)]
+			o.item_selected.connect(_set_chart_cell.bind(a, d))
+			_chart.add_child(o)
+
+
+func _chart_label(text: String, id: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.tooltip_text = "Id: %s" % id
+	return l
+
+
+## The definition text parsed as PackageEditor.preview parses it, so whole
+## numbers stay ints (the schema wants TYPE_INT). null when it is not JSON.
+func _parse_definition() -> Variant:
+	var j := JSON.new()
+	return j.data if j.parse(_source.text) == OK else null
+
+
+## The chart's `values` in the definition text, or {} when the text is not one.
+func _chart_values() -> Dictionary:
+	var def: Variant = _parse_definition()
+	if typeof(def) != TYPE_DICTIONARY:
+		return {}
+	var values: Variant = (def as Dictionary).get("values", {})
+	return values as Dictionary if typeof(values) == TYPE_DICTIONARY else {}
+
+
+## A grid cell was picked: writes the value into the definition text (not the
+## package). Refused values, or text that is not a chart, leave it as it was.
+func _set_chart_cell(index: int, attack: String, defender: String) -> void:
+	var def: Variant = _parse_definition()
+	if typeof(def) != TYPE_DICTIONARY or typeof((def as Dictionary).get("values")) != TYPE_DICTIONARY:
+		_result.text = "Not changed: the definition text is not an element chart. Fix it, then pick the cell again."
+		_fill_chart(selected_id)
+		return
+	var values: Dictionary = (def as Dictionary)["values"]
+	var err := ElementChartEdit.set_cell(values, attack, defender, DataSchema.CHART_VALUES[index])
+	if not err.is_empty():
+		_result.text = "Not changed: " + err
+		_fill_chart(selected_id)
+		return
+	_source.text = JSON.stringify(def, "\t")
+	_result.text = "Changed in the definition. Validate checks the package; Apply writes it."
 
 
 ## A battle map selected on the left is opened in the Maps tab too, and a
@@ -700,6 +778,15 @@ func _build() -> void:
 	_info.mouse_filter = Control.MOUSE_FILTER_STOP  # its tooltip holds the id and file
 	_info.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_template_body.add_child(_info)
+	_chart_box = VBoxContainer.new()
+	_chart_box.visible = false
+	_template_body.add_child(_chart_box)
+	_chart_box.add_child(ToolUi.hint("Element chart: the attacking element down, the defending element across. 200 is a double, 50 a half, 0 immune; 100 is neutral and is not written. A cell changes the definition below; Apply writes it."))
+	var chart_scroll := ScrollContainer.new()
+	chart_scroll.custom_minimum_size = Vector2(0, 200)
+	_chart_box.add_child(chart_scroll)
+	_chart = GridContainer.new()
+	chart_scroll.add_child(_chart)
 	_values = Tree.new()
 	_values.columns = 3
 	_values.hide_root = true
