@@ -3,8 +3,10 @@ extends RefCounted
 ## Separation between squads (sw-txnj.12, U1Q10; GDD 02 §2.14 Separation and
 ## coherency). Run by MovementSystem after units have stepped to their slots.
 ##
-## A living unit closer than the separation distance to a living unit of
-## another squad is pushed apart along the line between them, half the
+## A living unit closer than the separation distance to another living unit
+## (of another squad; of its own squad too while BattleRules.
+## same_squad_separation is on, the default) is pushed apart along the line
+## between them, half the
 ## overlap each. The separation distance of a pair is the larger of the two
 ## units' separation radii (by size class: ruleset separation_m, compiled
 ## into BattleRules.ut_sep; or the squad's `separate` behaviour component for
@@ -153,6 +155,7 @@ func _pairs(state: BattleState) -> bool:
 	var ky := _ky
 	var ks := _ks
 	var kr := _kr
+	var same_squad := r.same_squad_separation
 	_cells.resize(0)
 	var i := 0
 	while i < m:
@@ -196,7 +199,7 @@ func _pairs(state: BattleState) -> bool:
 				var ra := kr[a]
 				var b0 := a + 1 if k == 0 else _cell_start[nc]
 				for b in range(b0, n1):
-					if ks[b] == sa:
+					if ks[b] == sa and not same_squad:
 						continue
 					var lim := maxi(ra, kr[b])
 					var near := lim * CROWD_PCT / 100

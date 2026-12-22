@@ -184,3 +184,23 @@ func test_nearest_policy_builds_no_plan() -> void:
 	var v := TargetPolicy.begin_volley(s, s.squads.row_of(a), _units(s, b))
 	assert_eq(v.policy, TargetPolicy.NEAREST)
 	assert_true(v.plan.is_empty())
+
+
+## The squared splash test (sw-pd2l.9) agrees with the rooted distance it
+## replaces, both sides of every edge: Fixed.length is isqrt_round(x*x + y*y),
+## so distance <= r exactly when x*x + y*y <= r*r + r.
+func test_splash_squared_test_matches_the_rooted_distance() -> void:
+	var rs := [0, 1, 2, 3, 5 * ONE, 40 * ONE + 7, 1000]
+	var coords := [0, 1, 2, 3, 4, 5, 7, 12, 13, 99, ONE, 5 * ONE, 5 * ONE + 1, 5 * ONE - 1, 40 * ONE]
+	for r: int in rs:
+		for x: int in coords:
+			for y: int in coords:
+				for sx in [1, -1]:
+					var dx: int = sx * x
+					var dy: int = y
+					var rooted := Fixed.distance(0, 0, dx, dy) <= r
+					assert_eq(TargetPolicy._within(dx, dy, r), rooted, "r %d at (%d, %d)" % [r, dx, dy])
+	# The boundary itself: the largest squared sum that still rounds to r.
+	for r in [5, 9, 40]:
+		assert_true(TargetPolicy._within(r, 0, r))
+		assert_false(TargetPolicy._within(r + 1, r, r))

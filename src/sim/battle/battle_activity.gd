@@ -22,7 +22,7 @@ enum Squad { IDLE, MOVING, CLOSING_IN, ENGAGED, READY, HOLDING, FALLING_BACK, WI
 ## MOVING_TO_FIRE (sw-txnj.5): under an attack order it is walking to its
 ## firing position and has no shot on the way (GDD 02 §2.15).
 enum Hold { NONE, UNARMED, FALLING_BACK, RELOADING, COOLDOWN,
-	NO_MOVING_FIRE, MIN_RANGE, OUT_OF_RANGE, NO_LOS, NOT_SPOTTED, NO_TARGET, MOVING_TO_FIRE }
+	NO_MOVING_FIRE, MIN_RANGE, OUT_OF_RANGE, NO_LOS, NOT_SPOTTED, NO_TARGET, MOVING_TO_FIRE, LANDING }
 
 
 static func squad(state: BattleState, row: int) -> int:
@@ -54,17 +54,6 @@ static func squad_seen(state: BattleState, row: int) -> int:
 	return Squad.MOVING if sq.moving[row] == 1 else Squad.IDLE
 
 
-## The same sanitising for playback frames, which carry the raw code and the
-## ACT_MOVING bit but no state: hiding an order must not invent movement.
-static func squad_public(code: int, moving: bool) -> int:
-	match code:
-		Squad.HOLDING, Squad.READY:
-			return Squad.IDLE
-		Squad.CLOSING_IN, Squad.FALLING_BACK, Squad.WITHDRAWING:
-			return Squad.MOVING if moving else Squad.IDLE
-	return code
-
-
 ## The unit's hold-fire reason, in the order the fire pass checks: the
 ## hold-fire orders, the weapon timers, the fire mode, then the target
 ## itself. The hold-position order does not hold fire, so it is no reason.
@@ -80,8 +69,12 @@ static func hold(state: BattleState, urow: int) -> int:
 	if _fired_last_tick(u.fired_tick[urow], state.tick):
 		return Hold.NONE
 	var row := sq.row_of(u.squad[urow])
+	if row >= 0 and sq.is_arriving(row):  # in flight to its slot (sw-l1su.13)
+		return Hold.LANDING
 	if row < 0 or not sq.is_active(row):
 		return Hold.NONE
+	if BattleSwitch.landing(state, row):  # a switched-in creature cannot act (sw-l1su.10)
+		return Hold.LANDING
 	if sq.order[row] in [BattleSquads.Order.FALL_BACK, BattleSquads.Order.WITHDRAW]:
 		return Hold.FALLING_BACK
 	if u.reload[urow] > 0:
@@ -103,7 +96,7 @@ static func hold(state: BattleState, urow: int) -> int:
 	for t in sq.count():
 		if sq.player[t] == sq.player[row] or not sq.is_active(t) or sq.alive[t] == 0:
 			continue
-		if Fixed.distance(u.x[urow], u.y[urow], sq.cx[t], sq.cy[t]) > r.wp_range[w]:
+		if Fixed.distance(u.x[urow], u.y[urow], sq.cx[t], sq.cy[t]) > r.reach(w, u.x[urow], u.y[urow], sq.cx[t], sq.cy[t]):
 			continue
 		in_reach = true
 		if sq.seen_by[t] & me != 0:

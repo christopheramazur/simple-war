@@ -29,13 +29,13 @@ _LOG_HEAD = ("# Owner answers\n\nWritten by `hx human`: each answer the owner ga
 
 
 def _bd_json(*args: str) -> list[dict]:
-    from hx import swarm
-    return swarm._bd_json(*args)
+    from hx import repo
+    return repo._bd_json(*args)
 
 
 def _bd(*args: str):
-    from hx import swarm
-    return swarm._bd(*args)
+    from hx import repo
+    return repo._bd(*args)
 
 
 @dataclass
@@ -141,17 +141,17 @@ def apply(item: Item, answer: str, action: str, bd: Callable = _bd, reset: Calla
 
 def log_answer(item: Item, answer: str, action: str, commit: bool = True) -> str:
     """Append to docs/owner-answers.md in the main checkout and commit just that file. Returns a status line."""
-    from hx import swarm
+    from hx import repo
     root = paths.main_root()
     p = root / LOG
     p.parent.mkdir(parents=True, exist_ok=True)
     body = "\n".join("> " + ln for ln in answer.strip().splitlines())
     entry = f"\n## {clock.stamp()} · {item.id} · {action}\n**{item.title}** ({item.kind}, P{item.priority})\n\n{body}\n"
-    with swarm.file_lock("git"):
+    with repo.file_lock("git"):
         old = p.read_text(encoding="utf-8") if p.exists() else _LOG_HEAD
         p.write_text(old + entry, encoding="utf-8", newline="")
         if not commit:
             return f"logged in {LOG}"
-        swarm.git("add", "--", LOG, cwd=root)
-        r = swarm.git("commit", "-q", "-m", f"{item.id}: owner answer ({action}) via hx human", "--", LOG, cwd=root)
+        repo.git("add", "--", LOG, cwd=root)
+        r = repo.git("commit", "-q", "-m", f"{item.id}: owner answer ({action}) via hx human", "--", LOG, cwd=root)
     return f"logged in {LOG}" + ("" if not r.returncode else f" (commit failed: {(r.stdout + r.stderr).strip()[-160:]})")

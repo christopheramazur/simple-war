@@ -64,7 +64,7 @@ func setup(m: Dictionary, glossary: Glossary, cards: Array) -> void:
 		b.tooltip_text = "" if can else note
 		orders.add_child(b)
 	col.add_child(orders)
-	col.add_child(_button("Close", close))
+	add_action("Close", close, "Close")
 	focus_target = views.get_child(0) as Control
 
 

@@ -221,6 +221,9 @@ def _assistant(r, out, sid, agent, ts, where):
                 "tool_use_id": b.get("id"), "call_id": mid, "session_id": sid, "agent_id": agent, "ts": ts,
                 "tool": b.get("name"), "input_chars": len(json.dumps(inp)),
                 "command": cmd[:500] if isinstance(cmd, str) else None,
+                # what it opened, so reads of a skill or doc can be counted (sw-vh75.3)
+                "target": str(inp.get("file_path") or inp.get("skill") or "")[:300] or None
+                if b.get("name") in ("Read", "Skill") else None,
             })
             if isinstance(cmd, str):
                 out.tasks += task_events(cmd, sid, ts)

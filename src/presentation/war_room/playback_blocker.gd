@@ -9,10 +9,16 @@ extends UiWindow
 
 ## The regions the blocker leaves to the views; empty covers all of the screen.
 var uncovered: Array[Control] = []
+## Regions it covers even inside an uncovered one (a floating panel of
+## orders over the open map, GDD 08 §8.3a).
+var covered: Array[Control] = []
 
 
 func _has_point(point: Vector2) -> bool:
 	var at := get_global_transform() * point
+	for c: Control in covered:
+		if is_instance_valid(c) and c.is_inside_tree() and c.is_visible_in_tree() and c.get_global_rect().has_point(at):
+			return Rect2(Vector2.ZERO, size).has_point(point)
 	for c: Control in uncovered:
 		if is_instance_valid(c) and c.is_inside_tree() and c.is_visible_in_tree() and c.get_global_rect().has_point(at):
 			return false

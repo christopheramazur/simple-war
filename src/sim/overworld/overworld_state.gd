@@ -62,6 +62,9 @@ var presets: Dictionary = {}
 ## Derived cache, plot -> feature rows (ascending template index). Rebuilt
 ## by reindex(); never hashed or saved.
 var plot_features: Dictionary = {}
+## Scratch: path searches worth asking again (OverworldPath). Never hashed or
+## saved.
+var searches: Array[HexSearch] = []
 
 
 func _init(context_id: int, overworld_rules: OverworldRules, seed_value: int = 0) -> void:
@@ -165,34 +168,61 @@ func add_feature(p: int, f: int, owner: int = 0) -> int:
 		return features.id_at(row)
 	var id := features.spawn({&"plot": p, &"tmpl": f, &"owner": owner})
 	# Spawning appends a row and moves none, so the cache updates in place.
-	var list := features_at(p)
-	var at := 0
-	while at < list.size() and features.tmpl[list[at]] < f:
-		at += 1
-	list.insert(at, features.row_of(id))
-	plot_features[p] = list
+	_index(p, f, features.row_of(id))
 	return id
 
 
-## Despawning swap-removes rows, so the whole cache is rebuilt.
+## Adds feature f to every plot of `plots` (each at most once) that lacks it:
+## add_feature for each in turn, with the same IDs, in one pass (map
+## generation, sw-f7ud).
+func add_features(plots: PackedInt64Array, f: int, owner: int = 0) -> void:
+	var fresh := PackedInt64Array()
+	for p in plots:
+		if feature_row(p, f) < 0:
+			fresh.append(p)
+	var row := features.spawn_many(fresh.size(), {&"plot": fresh, &"tmpl": f, &"owner": owner})
+	for p in fresh:
+		_index(p, f, row)
+		row += 1
+
+
+## Puts a row of template f into plot p's list, by ascending template.
+func _index(p: int, f: int, row: int) -> void:
+	var list := features_at(p)
+	var at := list.size()
+	while at > 0 and features.tmpl[list[at - 1]] > f:
+		at -= 1
+	list.insert(at, row)
+	plot_features[p] = list
+
+
+## Despawning swap-removes: the last row takes the freed one, so only those
+## two rows' plots change in the cache.
 func remove_feature(id: int) -> void:
-	if features.despawn(id):
-		reindex()
+	var row := features.row_of(id)
+	if row < 0:
+		return
+	var p := features.plot[row]
+	var last := features.count() - 1
+	var moved_plot := features.plot[last]
+	features.despawn(id)
+	var list := features_at(p)
+	list.remove_at(list.find(row))
+	if list.is_empty():
+		plot_features.erase(p)
+	else:
+		plot_features[p] = list
+	if row != last:
+		var other := features_at(moved_plot)
+		other[other.find(last)] = row
+		plot_features[moved_plot] = other
 
 
-## Rebuilds plot_features from the table (after spawns, despawns, restore).
+## Rebuilds plot_features from the table (after a restore).
 func reindex() -> void:
 	plot_features = {}
-	var order := []
 	for row in features.count():
-		order.append(row)
-	order.sort_custom(func(a: int, b: int) -> bool:
-		return features.tmpl[a] < features.tmpl[b] if features.plot[a] == features.plot[b] else features.plot[a] < features.plot[b])
-	for row: int in order:
-		var p := features.plot[row]
-		var list: PackedInt64Array = plot_features.get(p, PackedInt64Array())
-		list.append(row)
-		plot_features[p] = list
+		_index(features.plot[row], features.tmpl[row], row)
 
 
 func _snapshot_extra(snap: Dictionary) -> void:

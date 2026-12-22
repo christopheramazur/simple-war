@@ -31,12 +31,21 @@ var frame_turn: PackedInt64Array = PackedInt64Array()
 var frame_tick: PackedInt64Array = PackedInt64Array()
 ## Per frame: the absolute sim tick just finished (-1 for non-tick frames).
 var frame_abs: PackedInt64Array = PackedInt64Array()
-## frame -> BattleProbe.snapshot (viewer 0).
+## frame -> BattleProbe.snapshot (omniscient).
 var snapshots: Dictionary = {}
 ## Events per frame (SimEvent dicts), as the turn log grew.
 var events: Array[Array] = []
 ## squad key -> squad ID; unit ID -> squad key.
 var sids: Dictionary = {}
+## Handler commands the workshop refused (sw-l1su.10): {turn, player, reason}.
+var refusals: Array = []
+## Forced-switch defaults the Planning timeout filled (sw-l1su.48): {turn,
+## player, slot, in (squad key)}.
+var forced_defaults: Array = []
+## frame -> BattleState.pool_store as it stood there (registry pools only,
+## sw-l1su.42): "p<player>" handler pools and "s<squad id>" squad pools, each
+## the values (fixed) then the capacities, indexed by BattleRules pool index.
+var pool_frames: Dictionary = {}
 var unit_key: Dictionary = {}
 ## squad key -> per frame armed living units and how many fired that tick.
 var duty_armed: Dictionary = {}
@@ -48,17 +57,33 @@ var turns_run: int = 0
 ## When set before play, every frame also gets a WorkshopDebug frame
 ## (frame -> Dictionary of plain data) for the debug overlay.
 var debug: bool = false
+## Whose view the debug frames are (WorkshopDebug.capture).
+var debug_view: Perspective = Perspective.omniscient()
+## Whether playback frames are recorded (debug runs, played matches).
+var record_playback: bool = false
 var debug_frames: Dictionary = {}
 ## The debug capture's own route planner (the battle's cache is untouched).
 var _debug_routes: BattleRoute
-## With `debug`, also what the behaviour workshop plays and inspects
-## (sw-tho3.8): per frame an OverworldSession.playback_frame, and per turn
+## With `record_playback`, what is played back and inspected
+## (sw-tho3.8): per frame a BattleProjection.frame, and per turn
 ## a BattleCursor record (BattleCursor.capture, keyframed, with its mid-turn
 ## order batches, and sealed).
 var playback_frames: Array[PackedInt64Array] = []
+## Per playback frame, what lasts (sw-l1su.88): BattleOngoing.sample_effects
+## and sample_ground of the state the frame shows.
+var ongoing_frames: Array[PackedInt64Array] = []
+var ground_frames: Array[PackedInt64Array] = []
+## Per playback frame, wind-ups and melee holds (sw-l1su.114, .116):
+## BattleOngoing.sample_readying / sample_melee.
+var readying_frames: Array[PackedInt64Array] = []
+var melee_frames: Array[PackedInt64Array] = []
+var arriving_frames: Array[PackedInt64Array] = []
+var weather_frames: Array[PackedInt64Array] = []
 var cursor_records: Dictionary = {}
 var _cursors: Dictionary = {}
 var _start: Dictionary = {}
+var _moment: Dictionary = {}
+var _moment_key: String = ""
 
 var _turn: int = 0
 var _k: int = 0
@@ -74,22 +99,32 @@ var _sim: BattleSim
 ## The package's loader, cached per process (content is read-only).
 static func loader_for(package: String) -> PackageLoader:
 	if not _loaders.has(package):
-		_loaders[package] = PackageLoader.load_dirs(PackedStringArray([WorkshopScenario.PACKAGES[package]]))
+		var dirs := PackedStringArray([WorkshopScenario.PACKAGES[package]])
+		for need: String in WorkshopScenario.PACKAGE_NEEDS.get(package, []):
+			dirs.append(WorkshopScenario.PACKAGES[need])
+		_loaders[package] = PackageLoader.load_dirs(dirs)
 	return _loaders[package]
 
 
 ## Builds the battle and, when `play`, runs it (false: placed, not run).
-## `with_debug` records a WorkshopDebug frame per frame (debug_frames).
+## `with_debug` records a WorkshopDebug frame per frame (debug_frames), as
+## `view` (a Perspective or a player's ID; null: omniscient) sees the battle.
+## `with_playback` records only the playback frames (playback()), as a played
+## match needs (ArenaMatch); `with_debug` records them too.
 ## `sim` (optional) is the BattleSim to play on: the capture runner passes
 ## one that records playback (CaptureSim, sw-tho3.9); its tick hook is
 ## replaced by the run's.
 static func execute(sc: WorkshopScenario, variant_name: String = WorkshopScenario.BASE, play: bool = true,
-		with_debug: bool = false, sim: BattleSim = null) -> WorkshopRun:
+		with_debug: bool = false, sim: BattleSim = null, with_playback: bool = false,
+		view: Variant = null) -> WorkshopRun:
 	var run := WorkshopRun.new()
 	run._sim = sim
+	run.record_playback = with_playback or with_debug
 	run.scenario = sc
 	run.variant = variant_name
 	run.debug = with_debug
+	if view != null:
+		run.debug_view = Perspective.of(view)
 	if not sc.is_valid():
 		run.errors.append_array(sc.errors)
 		return run
@@ -138,17 +173,30 @@ func _build(squads: Array) -> bool:
 		rules.clear_los_memo()
 		rules.facing.fill(0)
 	state = BattleSetup.create(1, rules, scenario.seed_value)
+	for p: int in scenario.handlers:
+		BattleSwitch.set_command(state, p, int((scenario.handlers[p] as Dictionary).get("command", 3)))
 	for i in squads.size():
 		var d: Dictionary = squads[i]
 		var f := "squads[%d] (%s)" % [i, d["key"]]
 		if not state.players.has(d["player"]):
 			_err("%s.player: %d is not a side of '%s' (%s)" % [f, d["player"], scenario.map, state.players])
 			return false
-		var sid := ScenarioBuilder.place(state, d["player"], d["squad"], d["x"], d["y"], d["facing"])
+		var lo: PackedStringArray = d.get("loadout", PackedStringArray())
+		var st := rules.squad_index(d["squad"])
+		if st >= 0 and not lo.is_empty():
+			var why := Abilities.loadout_error(rules, st, lo)
+			if not why.is_empty():
+				_err("%s.loadout: %s" % [f, why])
+				return false
+		var sid := ScenarioBuilder.place(state, d["player"], d["squad"], d["x"], d["y"], d["facing"], lo)
 		if sid < 0:
 			_err("%s.squad: no squad template '%s' in package '%s'" % [f, d["squad"], scenario.package])
 			return false
 		sids[d["key"]] = sid
+		if d["bench"]:
+			state.squads.set_value(sid, &"slot", BattleSquads.BENCH)
+		elif d["slot"] > 0:
+			state.squads.set_value(sid, &"slot", d["slot"])
 		var dummy: Dictionary = d["dummy"]
 		if not dummy["armed"]:
 			ScenarioBuilder.disarm(state, sid)
@@ -168,11 +216,19 @@ func _build(squads: Array) -> bool:
 
 ## Patch stats: hp (every unit, and its maximum), ammo (every armed unit),
 ## fire_policy (the squad's targeting policy override), pin (pools that
-## ignore every flow, a bitmask), pools (raises the cap
-## when the value is above it).
+## ignore every flow, a bitmask), bundle (an effect bundle the squad holds
+## from the start, without a duration), pools (raises the cap when the value
+## is above it).
 func _patch(sid: int, patch: Dictionary) -> void:
 	var row := state.squads.row_of(sid)
 	for k: String in patch:
+		if k == "bundle":
+			var bi := state.rules.fx.index_of(String(patch[k]))
+			if bi < 0:
+				_err("patch.bundle: no bundle '%s' in package '%s'" % [patch[k], scenario.package])
+			else:
+				Effects.apply(state, bi, sid)
+			continue
 		var v: int = patch[k]
 		match k:
 			"hp":
@@ -204,29 +260,73 @@ func _play(script: Dictionary) -> void:
 			_err("script %d@%d: turn %d has %d ticks" % [k.x, k.y, k.x, rules.ticks_per_turn])
 			return
 		_timed[k] = script[k]
+	_begin()
+	for t in range(1, scenario.turns + 1):
+		if state.is_over():
+			break
+		if not _turn_with(t, script.get(t, []), "script turn %d" % t):
+			return
+	final_hash = state.state_hash_hex()
+
+
+## Starts recording: the recorder, frame 0 and the turn-0 snapshot.
+func _begin() -> void:
 	recorder = ReplayRecorder.new()
 	recorder.rules = rules
 	recorder.players = state.players.duplicate()
 	_frame(state, 0, -1, -1)
-	snapshots[0] = BattleProbe.snapshot(state, 0)
-	var sim := _sim if _sim != null else BattleSim.new()
-	sim.tick_hook = _on_tick
-	for t in range(1, scenario.turns + 1):
-		if state.is_over():
-			break
-		if not _orders("script turn %d" % t, script.get(t, [])):
-			return
-		_turn = t
-		_k = 0
-		_seen = 0
-		_start = BattleCursor.capture(state) if debug else {}
-		sim.execute_turn(state)
-		if debug:
-			BattleCursor.seal(_start, state)
-			cursor_records[t] = _start
-		turns_run = t
-		turn_hashes.append(state.state_hash_hex())
+	_snapshot(0, state)
+	if _sim == null:
+		_sim = BattleSim.new()
+	_sim.tick_hook = _on_tick
+	_sim.start_hook = _on_turn_start
+
+
+## Applies turn `t`'s orders and handler commands (WorkshopScenario's read
+## form) and runs the turn. False when an order is refused (errors).
+func _turn_with(t: int, list: Array, label: String) -> bool:
+	if not _orders(label, list, {}, true):
+		return false
+	_turn = t
+	_k = 0
+	_seen = 0
+	_sim.execute_turn(state)
+	turns_run = t
+	turn_hashes.append(state.state_hash_hex())
+	return true
+
+
+## A scratch copy of this run's battle as it stands (sw-l1su.66): it shares
+## the scenario, rules and keys, and owns a clone of the state, so orders and
+## turns applied to it never touch this run. For forecasts.
+func fork() -> WorkshopRun:
+	var f := WorkshopRun.new()
+	f.scenario = scenario
+	f.variant = variant
+	f.rules = rules
+	f.state = state.clone()
+	f.sids = sids
+	f.unit_key = unit_key
+	return f
+
+
+## Applies `list` (orders and handler commands, read form) to this run's
+## state without playing it; false when an order is refused (errors).
+func apply_orders(list: Array) -> bool:
+	return _orders("forecast", list)
+
+
+## Plays the next turn of a begun run with `list` (orders and handler
+## commands in WorkshopScenario's read form: squad keys, metres in fixed
+## point). False when the battle is over or an order is refused (errors).
+func play_next(list: Array) -> bool:
+	if recorder == null or state.is_over():
+		return false
+	var t := turns_run + 1
+	if not _turn_with(t, list, "turn %d" % t):
+		return false
 	final_hash = state.state_hash_hex()
+	return true
 
 
 ## Validates a batch of orders as BattleSession.submit_orders does, then
@@ -236,14 +336,20 @@ func _play(script: Dictionary) -> void:
 ## without the sight check, and this is how the workshop reproduces them.
 ## `batch` (optional) receives what was applied (BattleCursor.order_batch),
 ## for a cursor to replay the mid-turn orders.
-func _orders(label: String, list: Array, batch: Dictionary = {}) -> bool:
+func _orders(label: String, list: Array, batch: Dictionary = {}, fill_forced: bool = false) -> bool:
 	var by_player := {}
 	var grants := []
 	for i in list.size():
+		if (list[i] as Dictionary).has("handler"):
+			continue  # handler commands: _handler_commands
 		var o: Dictionary = (list[i] as Dictionary).duplicate(true)
 		o["squad"] = sids[o["squad"]]
 		if o.has("target"):
 			o["target"] = sids[o["target"]]
+		# A squad-targeted ability names its target by squad key too (sw-l1su.55).
+		for a: Variant in o.get("abilities", []):
+			if typeof(a) == TYPE_DICTIONARY and typeof((a as Dictionary).get("target")) == TYPE_STRING:
+				a["target"] = sids.get(a["target"], -1)
 		var player := state.squads.player[state.squads.row_of(o["squad"])]
 		if o.get("unchecked", false) and o.has("target"):
 			_grant_sight(o["target"], player)
@@ -258,9 +364,70 @@ func _orders(label: String, list: Array, batch: Dictionary = {}) -> bool:
 		by_player[player].append(o)
 	for p in state.players:
 		if by_player.has(p):
+			var plan_err := BattleOrders.validate_plan(state, p, by_player[p])
+			if not plan_err.is_empty():
+				_err("%s, player %d: %s" % [label, p, plan_err])
+				return false
+	for p in state.players:
+		if by_player.has(p):
 			BattleOrders.apply(state, p, by_player[p])
 	batch.merge(BattleCursor.order_batch(grants, by_player), true)
+	_handler_commands(list, fill_forced)
 	return true
+
+
+## A batch's handler commands (sw-l1su.10), as BattleSession does: every
+## handler's commands are checked against the state (HandlerCommands.check),
+## then the accepted switches run after the orders (BattleSwitch.execute). A
+## refusal goes to `refusals` (turn, player, reason): a result to check, not a
+## run error.
+func _handler_commands(list: Array, fill_forced: bool = false) -> void:
+	var by_player := {}
+	for e: Variant in list:
+		if not (e as Dictionary).has("handler"):
+			continue
+		var p: int = e["handler"]
+		if not by_player.has(p):
+			by_player[p] = []
+		var c := {"type": e["type"], "slot": e["slot"], "in": sids[e["in"]]}
+		if (e as Dictionary).has("x"):
+			c["x"] = int(e["x"])
+			c["y"] = int(e["y"])
+		(by_player[p] as Array).append(c)
+	var players: Array = state.players.duplicate() if fill_forced else by_player.keys()
+	players.sort()
+	var kept := {}
+	for p: int in players:
+		var checked := HandlerCommands.check(state, p, by_player.get(p, []))
+		for err: String in checked["errors"]:
+			refusals.append({"turn": state.turn + 1, "player": p, "reason": err})
+		kept[p] = checked["kept"]
+		# A turn's start is the end of Planning: a forced slot the handler's kept
+		# commands leave empty gets the roster-order default
+		# (BattleSession._fill_forced_defaults, A8).
+		if fill_forced:
+			for c: Dictionary in BattleSwitch.forced_defaults(state, p, kept[p]):
+				forced_defaults.append({"turn": state.turn + 1, "player": p, "slot": int(c["slot"]),
+					"in": _key_of_sid(int(c["in"]))})
+				(kept[p] as Array).append(c)
+	for p: int in players:
+		for c: Dictionary in kept[p]:
+			BattleSwitch.execute(state, p, c)
+
+
+## The viewer-0 probe snapshot of frame `f`, and, when the ruleset keeps
+## registry pools, a copy of their store (pool_frames, read by the `pool` probe).
+func _snapshot(f: int, st: BattleState) -> void:
+	snapshots[f] = BattleProbe.snapshot(st)
+	if not st.pool_store.is_empty():
+		pool_frames[f] = st.pool_store.duplicate(true)
+
+
+func _key_of_sid(sid: int) -> String:
+	for k: String in sids:
+		if sids[k] == sid:
+			return k
+	return ""
 
 
 ## Marks `target` as seen by `player` for the order check (cross-check only).
@@ -269,11 +436,16 @@ func _grant_sight(target: int, player: int) -> void:
 	BattleCursor.grant_sight(state, target, player)
 
 
+## A turn is about to run, its orders applied: what state_at replays it from.
+func _on_turn_start(st: BattleState) -> void:
+	_start = BattleCursor.capture(st) if record_playback else {}
+
+
 func _on_tick(st: BattleState) -> void:
 	if st.tick != _last_tick:
 		var f := _frame(st, _turn, _k, st.tick - 1)
 		if _k % scenario.probe_stride == 0 or _want.has("%d:%d" % [_turn, _k]):
-			snapshots[f] = BattleProbe.snapshot(st, 0)
+			_snapshot(f, st)
 		_k += 1
 		BattleCursor.keyframe(_start, st, _k)
 		# Mid-turn orders: given once _k ticks of this turn have run.
@@ -284,7 +456,10 @@ func _on_tick(st: BattleState) -> void:
 			BattleCursor.add_orders(_start, _k, batch)
 	else:
 		var f := _frame(st, _turn, -1, -1)
-		snapshots[f] = BattleProbe.snapshot(st, 0)
+		_snapshot(f, st)
+		if record_playback:  # the turn has resolved
+			BattleCursor.seal(_start, st)
+			cursor_records[_turn] = _start
 
 
 func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
@@ -294,8 +469,15 @@ func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
 	if debug:
 		if _debug_routes == null:
 			_debug_routes = BattleRoute.new()
-		debug_frames[f] = WorkshopDebug.capture(st, _debug_routes)
-		playback_frames.append(OverworldSession.playback_frame(st))
+		debug_frames[f] = WorkshopDebug.capture(st, _debug_routes, debug_view)
+	if record_playback:
+		playback_frames.append(BattleProjection.frame(st))
+		ongoing_frames.append(BattleOngoing.sample_effects(st))
+		ground_frames.append(BattleOngoing.sample_ground(st))
+		readying_frames.append(BattleOngoing.sample_readying(st))
+		melee_frames.append(BattleOngoing.sample_melee(st))
+		arriving_frames.append(BattleOngoing.sample_arriving(st))
+		weather_frames.append(BattleOngoing.sample_weather(st))
 	frame_turn.append(turn)
 	frame_tick.append(tick)
 	frame_abs.append(abs_tick)
@@ -326,10 +508,10 @@ func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
 	return f
 
 
-## The whole run as one OverworldSession.playback entry, all-seeing (needs
-## `debug`): every frame, the squads' shots and each volley and hit landing
+## The whole run as one playback entry (BattleProjection.entry) as `view` saw
+## it (a Perspective or a player's ID; needs `record_playback`): every frame, the squads' shots and each volley and hit landing
 ## at the frame that shows the state after its tick. {} without frames.
-func playback() -> Dictionary:
+func playback(view: Variant) -> Dictionary:
 	if playback_frames.is_empty():
 		return {}
 	var at_tick := {}
@@ -351,8 +533,38 @@ func playback() -> Dictionary:
 	for o in range(0, ht.size(), BattleState.HIT_STRIDE):
 		if at_tick.has(ht[o]):
 			hits.append([at_tick[ht[o]], ht[o + 1], ht[o + 2], ht[o + 3]])
-	return OverworldSession.playback_entry({"rules": rules, "frames": playback_frames, "shots": shots,
-		"volleys": volleys, "hits": hits}, 0)
+	# Simulated projectiles (sw-l1su.65, .67): each flight from launch to end,
+	# [launch frame, end frame, shooter, from, to (metres), victim or -1,
+	# lobbed, area radius (m)].
+	var flights := []
+	var ft := state.flight_trace
+	for o in range(0, ft.size(), BattleState.FLIGHT_STRIDE):
+		if not at_tick.has(ft[o + 1]):
+			continue
+		var end: int = at_tick[ft[o + 1]]
+		var launch: int = at_tick.get(ft[o], maxi(end - (ft[o + 1] - ft[o]), 0))
+		flights.append([launch, end, ft[o + 2], Vector2(ft[o + 3], ft[o + 4]) / float(Fixed.ONE),
+			Vector2(ft[o + 5], ft[o + 6]) / float(Fixed.ONE), ft[o + 7], ft[o + 8] == 1, float(ft[o + 9]) / Fixed.ONE])
+	# Abilities used (sw-l1su.67): [frame, user squad, ability ID, target squad
+	# or -1, point (metres) or null, radius (m), affects].
+	var used := []
+	var marks := []
+	for f in events.size():
+		for e: Dictionary in events[f]:
+			var m := BattleOngoing.mark_of(f, e["type"], e["data"])
+			if not m.is_empty():
+				marks.append(m)
+			if e["type"] != &"ability_used":
+				continue
+			var d: Dictionary = e["data"]
+			var ai := rules.ab_ids.find(String(d["ability"]))
+			var pt: Variant = Vector2(int(d["x"]), int(d["y"])) / float(Fixed.ONE) if d.has("x") else null
+			used.append([f, int(d["squad"]), String(d["ability"]), int(d.get("target", -1)), pt,
+				float(rules.ab_radius[ai]) / Fixed.ONE if ai >= 0 else 0.0, rules.ab_affects[ai] if ai >= 0 else "all", bool(d.get("flying", false))])
+	return BattleProjection.entry({"rules": rules, "players": state.players, "owners": BattleProjection.owners(state), "frames": playback_frames, "shots": shots,
+		"volleys": volleys, "hits": hits, "flights": flights, "abilities": used,
+		"ongoing": ongoing_frames, "ground": ground_frames, "readying": readying_frames, "melee": melee_frames, "arriving": arriving_frames, "weather": weather_frames,
+		"marks": marks}, view)
 
 
 ## The full battle state frame `f` shows, re-simulated on a private copy by
@@ -372,6 +584,20 @@ func state_at(f: int) -> BattleState:
 	if k < 0:
 		return c.seek(c.ticks)
 	return c.seek_unresolved(k + 1)
+
+
+## What `view` (a Perspective, or a player's ID) knew at frame `f`, as the live
+## battle showed it then (BattleProjection.observe on state_at, without the
+## lines of fire); {} when the frame has no exact state. The last one made is
+## kept: read-only for callers.
+func moment(view: Variant, f: int) -> Dictionary:
+	var v := Perspective.of(view)
+	var key := "%s:%d:%d" % [v.key(), f, frame_turn.size()]
+	if key != _moment_key:
+		var st := state_at(f)
+		_moment = BattleProjection.observe(st, v, PackedInt64Array(), false) if st != null else {}
+		_moment_key = key
+	return _moment
 
 
 ## The BattleCursor for frame `f`'s turn (null when out of range).

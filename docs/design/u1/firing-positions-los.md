@@ -241,6 +241,10 @@ steps cell by cell, as before, and stops at the third blocking cell.
 `los_dist` is built by two chamfer passes over the grid (exact for the Chebyshev metric): 6.7 ms in GDScript for a
 200 x 100 map, 27 ms for 400 x 200, once per battle, on the first trace.
 
+Rebuild after a terrain change (sw-l1su.5, arena 05 R9.4): the same field, rebuilt on a 200 x 100 map, measured
+again with the runtime terrain overlay in place: 7.08, 7.18 and 7.21 ms (three runs, `test_terrain_overlay.gd`,
+test T16). The rebuild is lazy: a batch of changes costs one rebuild, at the first line-of-sight query after it.
+
 ### 3.2 The cache
 
 Answers are cached per (from cell, to cell) in a direct-mapped table of 8192 slots, each `key << 1 | answer`
@@ -261,8 +265,9 @@ see is still tested the same way, so `seen_by` is the same.
 
 - `los_dist` and `los_cache` are derived from the terrain. They are never hashed or saved, and a restored battle
   rebuilds the same thing, so determinism and saves are untouched.
-- Terrain is fixed once a battle is set up. Code that changes terrain after a trace calls `clear_los_memo()`, which
-  drops both and rebuilds the field (the workshop's open map does; tests that paint terrain do).
+- Terrain is fixed once a battle is set up, except through the runtime overlay (sw-l1su.5). `BattleState.set_terrain`
+  and `clear_terrain` write the effective grid and drop both the field and the cache; the next trace rebuilds them
+  once. Code that paints `BattleRules.terrain` directly (the workshop's open map, tests) calls `clear_los_memo()`.
 - A forecast copy (`forecast_copy`, `battle_rules.gd:279`) builds the field first on the caller's thread, then shares
   it read-only and starts its own cache, since forecasts run on a worker thread.
 - Memory per battle: one byte per cell plus 64 KiB. 20 KB + 64 KiB for 200 x 100, 80 KB + 64 KiB for 400 x 200.

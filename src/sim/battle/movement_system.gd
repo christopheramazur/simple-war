@@ -67,6 +67,10 @@ func _plan_routes(state: BattleState, leads: Dictionary = {}) -> void:
 	# A lead is the lowest row of its cluster, so it is planned first.
 	var on_point := {}
 	var planned := {}
+	# Terrain changed since the last full leg check (sw-l1su.5): see below.
+	var stale := state.terrain_epoch != state.legs_epoch
+	var budget := BattleRoute.REPLAN_BUDGET
+	var deferred := false
 	for row in sq.count():
 		if not sq.is_active(row) or sq.alive[row] == 0:
 			continue
@@ -106,6 +110,16 @@ func _plan_routes(state: BattleState, leads: Dictionary = {}) -> void:
 				# (a fresh plan each tick, uncached) cost ~1 ms/tick at 200
 				# units (sw-txnj.5).
 				plan = route[row] == 1 or drift > (CHASE_STEP if chasing else ARRIVE)
+		# Terrain changed since the legs were last checked (sw-l1su.5, arena 05
+		# R9.3): a leg the new terrain cuts is planned again, within the
+		# per-tick replan budget. A row past the budget keeps its leg for now
+		# and the pass is not finished, so the next tick checks it again.
+		if not plan and stale and not r.routes.straight_clear(r, r.sq_route_class[sq.tmpl[row]], sq.ax[row], sq.ay[row], wx[row], wy[row]):
+			if budget > 0:
+				budget -= 1
+				plan = true
+			else:
+				deferred = true
 		# A cluster member re-plans when its lead does (onto its last leg).
 		plan = plan or fresh
 		if not plan:
@@ -126,6 +140,8 @@ func _plan_routes(state: BattleState, leads: Dictionary = {}) -> void:
 		route[row] = 2 if leg[2] == 1 else 1
 		rx[row] = dest[0]
 		ry[row] = dest[1]
+	if stale and not deferred:
+		state.legs_epoch = state.terrain_epoch
 	sq.put_column(&"route", route)
 	sq.put_column(&"wx", wx)
 	sq.put_column(&"wy", wy)
@@ -195,6 +211,9 @@ func _move_anchors(state: BattleState, leads: Dictionary = {}) -> void:
 			speed = pace[c]
 			if lagging.has(c) and not stragglers.has(row):
 				speed = speed / 2
+		# Locked in melee (sw-l1su.20): stepping away from the foe is slower.
+		if r.melee_reach >= 0 and MeleeContact.slowed(state, row, dx, dy):
+			speed = speed * r.lock_speed_pct / 100
 		if speed <= 0:
 			continue
 		var step := mini(speed, dist)
@@ -213,6 +232,12 @@ func _move_anchors(state: BattleState, leads: Dictionary = {}) -> void:
 			ay = sq.take_column(&"ay")
 			facing = sq.take_column(&"facing")
 			moving = sq.take_column(&"moving")
+	# A standing squad takes the facing its order ends on; its units wheel
+	# into the turned formation (the unit pass turns them at their own rate).
+	var end_facing := sq.end_facing
+	for row in sq.count():
+		if end_facing[row] >= 0 and moving[row] == 0 and sq.is_active(row) and sq.alive[row] > 0:
+			facing[row] = end_facing[row]
 	sq.put_column(&"ax", ax)
 	sq.put_column(&"ay", ay)
 	sq.put_column(&"facing", facing)
@@ -378,14 +403,18 @@ static func engaged_row(state: BattleState, row: int) -> int:
 ## True if the anchor of squad `row`, engaged with `erow`, stands this tick:
 ## its units hold firing positions (fp_stop), or its behaviour stands while a
 ## unit reloads and one does; never while the engaged squad is farther than
-## its keep_distance max_m.
+## its keep_distance max_m. A squad whose order carries its own band
+## (sw-l1su.59: a judged range) stands anywhere inside it, firing position
+## or not: it believes it is where it should be.
 static func _holds(state: BattleState, row: int, erow: int) -> bool:
 	var r := state.rules
 	var sq := state.squads
 	var i := FiringPositions.bh(state, row)
-	var mx := r.bh_keep_max[i]
+	var mx := FiringPositions.keep_max(state, row, i)
 	if mx >= 0 and Fixed.distance(sq.ax[row], sq.ay[row], sq.cx[erow], sq.cy[erow]) > mx:
 		return false
+	if FiringPositions.has_order_keep(state, row):
+		return true
 	if sq.fp_stop[row] == 1:
 		return true
 	if r.bh_stand_reloading[i] == 0:
@@ -403,7 +432,7 @@ static func _holds(state: BattleState, row: int, erow: int) -> bool:
 static func _back_off(state: BattleState, row: int, erow: int) -> PackedInt64Array:
 	var r := state.rules
 	var sq := state.squads
-	var mn := r.bh_keep_min[FiringPositions.bh(state, row)]
+	var mn := FiringPositions.keep_min(state, row, FiringPositions.bh(state, row))
 	if mn < 0:
 		return PackedInt64Array()
 	var ex := sq.cx[erow]
@@ -427,17 +456,21 @@ static func leash_point(px: int, py: int, ex: int, ey: int, leash: int) -> Packe
 
 ## The unit's formation slot (fixed x, y), clamped to the map. Slots are laid
 ## out for the units the squad spawned with, not its full template strength:
-## survivors hold the first slots of that line (sw-uyv). 0 = a state without
+## survivors hold the first slots of that line (sw-uyv). Fitted to the ground
+## when there is no room for the formation (FormationFit). 0 = a state without
 ## the column; fall back to full strength.
 static func slot_point(state: BattleState, urow: int, srow: int) -> PackedInt64Array:
 	var r := state.rules
 	var sq := state.squads
 	var st := sq.tmpl[srow]
 	var members := _slot_members(state, srow)
+	var fit := FormationFit.points(state, srow, members, Fixed.fcos(sq.facing[srow]), Fixed.fsin(sq.facing[srow]))
+	if not fit.is_empty():
+		return fit.slice(2 * state.units.slot[urow], 2 * state.units.slot[urow] + 2)
 	var off := Formation.offset(r.sq_shape[st], state.units.slot[urow], members, r.sq_spacing[st], sq.facing[srow])
-	return PackedInt64Array([
+	return FormationFit.stand(state, srow, PackedInt64Array([
 		Fixed.clamp_fixed(sq.ax[srow] + off[0], 0, Fixed.from_int(r.width) - 1),
-		Fixed.clamp_fixed(sq.ay[srow] + off[1], 0, Fixed.from_int(r.height) - 1)])
+		Fixed.clamp_fixed(sq.ay[srow] + off[1], 0, Fixed.from_int(r.height) - 1)]))
 
 
 ## The member count a squad's slots are laid out for (sw-uyv).
@@ -501,6 +534,11 @@ func _move_units(state: BattleState) -> void:
 	var cos_f := PackedInt64Array()
 	var sin_f := PackedInt64Array()
 	var radius := PackedInt64Array()
+	# Slot points of the squads short of room (FormationFit); empty for others.
+	var fits: Array[PackedInt64Array] = []
+	fits.resize(n_sq)
+	var nav_costs: Array[PackedInt32Array] = []
+	nav_costs.resize(n_sq)
 	shape.resize(n_sq)
 	spacing.resize(n_sq)
 	members.resize(n_sq)
@@ -517,6 +555,8 @@ func _move_units(state: BattleState) -> void:
 		members[srow] = _slot_members(state, srow)
 		cos_f[srow] = Fixed.fcos(sq.facing[srow])
 		sin_f[srow] = Fixed.fsin(sq.facing[srow])
+		nav_costs[srow] = r.routes.nav(r, r.sq_route_class[st]).costs[0]
+		fits[srow] = FormationFit.points(state, srow, members[srow], cos_f[srow], sin_f[srow])
 	# Columns and rules read for every unit, held in locals: a property read
 	# costs more than a local, and this loop runs once per unit per tick.
 	var squad_of := u.squad
@@ -542,6 +582,12 @@ func _move_units(state: BattleState) -> void:
 	var ut_movement := r.ut_movement
 	var sq_route_class := r.sq_route_class
 	var routes := r.routes
+	# Raised ground (05 R7.7, R7.8; sw-l1su.30): each unit's level before it
+	# moves, so a drop of 2 or more levels falls. Empty on flat ground.
+	var flat := r.elev.is_empty()
+	var pre_level := PackedInt64Array()
+	if not flat:
+		pre_level.resize(u.count())
 	for row in u.count():
 		moving[row] = 0
 		var srow := sq.row_of(squad_of[row])
@@ -549,6 +595,8 @@ func _move_units(state: BattleState) -> void:
 			continue
 		var px := x[row]
 		var py := y[row]
+		if not flat:
+			pre_level[row] = Elevation.level_at(r, px, py)
 		var ax := sq_ax[srow]
 		var ay := sq_ay[srow]
 		# Its firing position under attack orders (sw-txnj.5), else its slot.
@@ -558,6 +606,9 @@ func _move_units(state: BattleState) -> void:
 		if has_fpos:
 			gx = fx[row]
 			gy = fy[row]
+		elif not fits[srow].is_empty():
+			gx = fits[srow][2 * slots[row]]
+			gy = fits[srow][2 * slots[row] + 1]
 		else:
 			var slot := slots[row]
 			var lx := Formation.local_x(shape[srow], slot, members[srow], spacing[srow])
@@ -566,6 +617,10 @@ func _move_units(state: BattleState) -> void:
 			var s := sin_f[srow]
 			gx = Fixed.clamp_fixed(ax + Fixed.mul(lx, c) - Fixed.mul(ly, s), 0, max_x)
 			gy = Fixed.clamp_fixed(ay + Fixed.mul(lx, s) + Fixed.mul(ly, c), 0, max_y)
+			if nav_costs[srow][_cell_at(grid_w, grid_h, gx, gy)] == 0:
+				var free := FormationFit.off_obstacle(routes.nav(r, sq_route_class[sq_tmpl[srow]]), ax, ay, gx, gy)
+				gx = free[0]
+				gy = free[1]
 		# sw-txnj.4: a unit more than its coherency radius from the anchor
 		# heads straight for the anchor until it is back inside.
 		var straggling := Fixed.length(px - ax, py - ay) > radius[srow]
@@ -599,6 +654,14 @@ func _move_units(state: BattleState) -> void:
 			facing[row] = _turn(facing[row], sq_facing[srow], mv_turn[profile])
 			continue
 		var top := _unit_max_speed(state, srow, row, profile, f0)
+		if not flat:
+			# R7.7: heading onto higher ground (the point 1 m on toward the
+			# goal stands higher) costs uphill_speed_pct_per_level per level.
+			var ahead_x := Fixed.clamp_fixed(px + Fixed.mul_ratio(dx, Fixed.ONE, dist), 0, max_x)
+			var ahead_y := Fixed.clamp_fixed(py + Fixed.mul_ratio(dy, Fixed.ONE, dist), 0, max_y)
+			var gain := Elevation.level_at(r, ahead_x, ahead_y) - pre_level[row]
+			if gain > 0:
+				top = Fixed.round_div(top * Elevation.uphill_pct(r, gain), 100)
 		speed[row] = mini(speed[row] + mv_accel[profile], top)
 		var step := mini(speed[row], dist)
 		if step <= 0:
@@ -658,11 +721,32 @@ func _move_units(state: BattleState) -> void:
 	u.put_column(&"facing", facing)
 	u.put_column(&"speed", speed)
 	u.put_column(&"moving", moving)
+	if not flat:
+		_falls(state, pre_level)
+
+
+## R7.8: units that walked down 2 or more levels this tick land hard
+## (Elevation.land), by unit ID (05 R9.1 step 4).
+func _falls(state: BattleState, pre_level: PackedInt64Array) -> void:
+	var r := state.rules
+	var u := state.units
+	var falls := []
+	for row in u.count():
+		if u.hp[row] > 0 and pre_level[row] - Elevation.level_at(r, u.x[row], u.y[row]) >= 2:
+			falls.append([u.id_at(row), pre_level[row]])
+	falls.sort()
+	for f: Array in falls:
+		var row := u.row_of(f[0])
+		Elevation.land(state, f[0], f[1], u.x[row], u.y[row])
 
 
 ## The feature of the cell under (x, y), as BattleRules.feature_at reads it.
 static func _feature_at(terrain: PackedByteArray, width: int, height: int, x: int, y: int) -> int:
 	return terrain[clampi(y >> Fixed.FRAC_BITS, 0, height - 1) * width + clampi(x >> Fixed.FRAC_BITS, 0, width - 1)]
+
+
+static func _cell_at(width: int, height: int, x: int, y: int) -> int:
+	return clampi(y >> Fixed.FRAC_BITS, 0, height - 1) * width + clampi(x >> Fixed.FRAC_BITS, 0, width - 1)
 
 
 ## True if a unit with this movement profile can't enter the cell under a point.

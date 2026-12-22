@@ -8,6 +8,9 @@ extends GutTest
 
 const SOURCES := [
 	"res://src/presentation/main_menu/main_menu.gd",
+	"res://src/presentation/main_menu/skirmish_setup.gd",
+	"res://src/presentation/main_menu/menu_list.gd",
+	"res://src/presentation/main_menu/confirm_window.gd",
 	"res://src/presentation/options/options_screen.gd",
 	"res://src/presentation/options/game_settings.gd",
 	"res://src/presentation/planning/reaction_radial.gd",
@@ -62,11 +65,14 @@ func test_plain_keys_resolve_to_the_english_text() -> void:
 
 
 func test_placeholder_keys_fill_as_the_formats_did() -> void:
-	assert_eq(_t("menu.replay.row").format({"map": "Skirmish Mirror", "seed": 3,
-		"versus": "", "started": "2026-11-30 07:00"}), "Skirmish Mirror  ·  seed 3  ·  2026-11-30 07:00")
+	assert_eq(_t("menu.replay.row").format({"map": "Skirmish Mirror", "versus": "", "when": "Today, 07:00"}),
+		"Skirmish Mirror  ·  Today, 07:00")
+	assert_eq(_t("menu.replay.tip").format({"map": "Skirmish Mirror", "versus": " vs Turtle", "seed": 3, "when": "Today, 07:00"}),
+		"Skirmish Mirror vs Turtle, seed 3, started Today, 07:00")
 	assert_eq(_t("menu.versus").format({"name": "Turtle"}), " vs Turtle")
-	assert_eq(_t("menu.save.row").format({"slot": "Autosave", "map": "Mirror", "turn": 4,
-		"versus": "", "saved": "today"}), "Autosave  ·  Mirror, turn 4  ·  today")
+	assert_eq(_t("menu.save.row").format({"name": "Autosave  ·  ", "map": "Mirror", "turn": 4,
+		"versus": "", "when": "Today, 07:00"}), "Autosave  ·  Mirror, turn 4  ·  Today, 07:00")
+	assert_eq(_t("menu.date.yesterday").format({"time": "22:17"}), "Yesterday, 22:17")
 	assert_eq(_t("menu.error.content").format({"errors": "a; b"}), "Content failed to load: a; b")
 	assert_eq(_t("menu.playtest.title").format({"name": "Mirror", "scenario": "",
 		"unsaved": _t("menu.playtest.unsaved")}), "Playtest: Mirror  (unsaved changes)")
@@ -82,8 +88,13 @@ func test_main_menu_renders_english() -> void:
 	var m: MainMenu = load("res://src/presentation/main_menu/main_menu.tscn").instantiate()
 	add_child_autofree(m)
 	var texts := _texts(m, [])
-	for want: String in ["Simple War", "Story: Angelfall", "Skirmish", "Opponent", "Map", "Seed",
-			"Random", "Start skirmish", "Load game", "Replays", "Map editor", "Options", "Quit"]:
+	for want: String in ["Simple War", "Story: Angelfall", "Skirmish", "Creature Arena", "Load game", "Replays", "Tools", "Options", "Quit"]:
+		assert_has(texts, want)
+	texts = _texts(m.open_skirmish(), [])
+	for want: String in ["Skirmish", "Opponent", "Map", "Seed", "Random", "Back", "Start skirmish"]:
+		assert_has(texts, want)
+	texts = _texts(m.open_tools(), [])
+	for want: String in ["Tools", "Map editor", "Arena workshop (test)", "Behaviour workshop", "Back"]:
 		assert_has(texts, want)
 
 
@@ -91,10 +102,14 @@ func test_options_render_english_labels_and_choices() -> void:
 	var o := OptionsScreen.new()
 	add_child_autofree(o)
 	var texts := _texts(o, [])
-	for want: String in ["Options", "Display", "Window mode", "Window size", "VSync", "Frame rate limit",
-			"Interface", "Theme", "Team colours", "UI scale", "Game", "A turn plays out over",
+	for want: String in ["Options", "Window mode", "Window size", "VSync", "Frame rate limit",
+			"Theme", "Your own themes", "Open themes folder", "Tooltips show after", "Team colours", "UI scale",
+			"Display changes revert after", "A turn plays out over",
 			"Battle alerts stay new for", "Forecast detail", "Privacy", "Telemetry", "Close (Esc)"]:
 		assert_has(texts, want)
+	var bar := o.find_child("Tabs", true, false) as TabBar
+	assert_eq(range(bar.tab_count).map(func(i: int) -> String: return bar.get_tab_title(i)),
+		["Gameplay", "Controls", "Display", "Interface", "Accessibility"])
 	assert_eq(_items(o.find_child("Mode", true, false)), ["Windowed", "Borderless fullscreen", "Exclusive fullscreen"])
 	assert_has(_items(o.find_child("MaxFps", true, false)), "Unlimited")
 	assert_has(_items(o.find_child("Turn", true, false)), "Instant")

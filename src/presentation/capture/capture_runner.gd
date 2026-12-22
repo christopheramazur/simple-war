@@ -10,7 +10,7 @@ extends SceneTree
 ## Source (one): --workshop <id|path> [--variant v] | --duel <scenario> [--seed n]
 ## [--controller zone] [--turns n] | --save <battle .sav> | --match <match log
 ## folder> [--battle <id>].
-## Options: --views 0,1 (0 = all-seeing) --kinds game,control[,greyscale,protan,
+## Options: --views omniscient,1 (player IDs, all_players, omniscient) --kinds game,control[,greyscale,protan,
 ## deutan] --forms still,strip --stages deploy,contact,... --strip-frames 5
 ## --strip-stride 2 --size 960x640 --no-render (truth and manifest only;
 ## works with --headless).
@@ -22,7 +22,7 @@ extends SceneTree
 ## with its tick by the view's title) and the cells are put side by side;
 ## its size keeps it near CaptureJob.STRIP_TOKENS vision tokens.
 ## The camera of each shot (manifest "camera": zoom and centre, metres) is
-## framed on the squads its viewer sees, over all the shot's frames
+## framed on the squads its view sees, over all the shot's frames
 ## (CaptureJob.frame_camera), so the squads are big enough to read.
 ##
 ## Needs a real renderer for the PNGs, so it opens a window briefly, like
@@ -141,11 +141,11 @@ func _show_cell() -> void:
 		_view.free()
 	var shot: Dictionary = _cur["shot"]
 	var turn := int(shot["turn"])
-	var viewer := int(shot["viewer"])
+	var view := String(shot["view"])
 	var frame: int = shot["frames"][_cell]
-	var key := "%d:%d" % [turn, viewer]
+	var key := "%d:%s" % [turn, view]
 	if not _recs.has(key):  # one record per turn and view: BattleFx is built once
-		_recs[key] = _job.playback(turn, viewer)
+		_recs[key] = _job.playback(turn, Perspective.parse(view))
 	var t := _job.truth_at(turn, frame)
 	var size := _cell_size()
 	var v := ContextView.new()
@@ -160,14 +160,15 @@ func _show_cell() -> void:
 	root.size = size
 	DisplayServer.window_set_size(size)
 	root.add_child(v)
-	v.show_playback_frame(_recs[key], frame, (t.get("obs", {}) as Dictionary).get(viewer, {}))
+	v.show_playback_frame(_recs[key], frame, (t.get("obs", {}) as Dictionary).get(view, {}))
 	if _cur["kind"] == "control":
 		var o := DebugOverlay.new()
 		o.set_anchors_preset(Control.PRESET_FULL_RECT)
 		v.add_child(o)
 		o.attach(v)
 		o.set_layer("labels", true)
-		o.show_frame(t.get("debug", {}))
+		# the overlay is the debug frame taken for this shot's view (sw-tho3.20)
+		o.show_frame((t.get("debug", {}) as Dictionary).get(view, {}))
 	_view = v
 	_frames = 0
 
@@ -252,10 +253,7 @@ static func _options(a: Dictionary) -> Dictionary:
 		if a.has(k):
 			o[k] = Array(String(a[k]).split(",", false))
 	if a.has("views"):
-		var v := []
-		for s in String(a["views"]).split(",", false):
-			v.append(int(s))
-		o["views"] = v
+		o["views"] = Array(String(a["views"]).split(",", false))
 	if a.has("strip-frames"):
 		o["strip_frames"] = int(a["strip-frames"])
 	if a.has("strip-stride"):

@@ -6,7 +6,23 @@ extends RefCounted
 ## Order dict (all positions are raw fixed ints):
 ##   {"squad": id, "type": "hold"|"move"|"attack_move"|"attack"|"fall_back"|"withdraw",
 ##    "x": fx, "y": fy, "target": squad_id, "run": bool, "cluster": int,
+##    "keep": [min, max] (fixed m; attack and attack-move: the squad's judged
+##    engagement band for this order, overriding its behaviour's keep_distance;
+##    it stands anywhere inside it, sw-l1su.59),
+##    "facing": binary angle,
 ##    "abilities": [{"id": ability, "on": bool} | {"id": ability, "target": squad_id}]}
+## An ability use may carry "approach": true: out of range now, it waits as
+## the squad's pending cast and goes off the first tick it is in range
+## (BattleState.pending_casts, sw-l1su.100).
+## "when" (optional; sw-l1su.83): conditional triggers checked every tick,
+## [{"if": trigger, "then": action, "n": int, "ability": use}], at most the
+## squad's slots; see ArenaTriggers. A new order replaces the last one's.
+## "type" may also be an intent kind (BattleIntents: "engage", "advance", "use",
+## "high_ground", "guard"), resolved into one of the kinds above against the
+## state when it is validated and applied (sw-l1su.95.1).
+## "facing" (optional; hold, move and attack-move): the way the squad faces
+## once it stands. A hold with a facing turns the squad where it stands. An
+## order without one clears the last.
 ## Abilities are planning orders validated against their activation
 ## (E3Q7); toggles such as Detection and Concealment switch at execute
 ## start (R8Q2). See Abilities.validate_use.
@@ -36,7 +52,8 @@ static func apply(state: BattleState, player: int, orders: Array) -> PackedStrin
 	var moved := PackedInt64Array()
 	var clusters := {}
 	for i in orders.size():
-		var o: Variant = orders[i]
+		# An intent order (BattleIntents) becomes its basic order here.
+		var o: Variant = BattleIntents.resolve(state, player, orders[i])
 		var err := validate(state, player, o)
 		if not err.is_empty():
 			errors.append("order %d: %s" % [i, err])
@@ -195,6 +212,8 @@ static func validate(state: BattleState, player: int, o: Variant) -> String:
 		return "not your squad"
 	if not state.squads.is_active(row):
 		return "squad is out of action"
+	# An intent order is checked as the basic order it resolves to now.
+	o = BattleIntents.resolve(state, player, o)
 	var t: Variant = o.get("type", "hold")
 	if typeof(t) != TYPE_STRING or not TYPES.has(t):
 		return "unknown order type"
@@ -217,8 +236,27 @@ static func validate(state: BattleState, player: int, o: Variant) -> String:
 			return "target not visible"
 	if o.has("cluster") and typeof(o["cluster"]) != TYPE_INT:
 		return "cluster must be an integer"
+	if o.has("keep"):
+		var k: Variant = o["keep"]
+		if typeof(k) != TYPE_ARRAY or (k as Array).size() != 2 or typeof(k[0]) != TYPE_INT or typeof(k[1]) != TYPE_INT:
+			return "keep is [min, max] (fixed metres)"
+		if not t in ["attack", "attack_move"]:
+			return "keep is for attack and attack-move orders"
+		if k[1] < 0 or k[0] > k[1]:
+			return "keep needs a max and min <= max"
 	if o.has("run") and typeof(o["run"]) != TYPE_BOOL:
 		return "run must be true or false"
+	if o.has("dodge") and typeof(o["dodge"]) != TYPE_BOOL:
+		return "dodge must be true or false"
+	if o.has("when"):
+		var werr := ArenaTriggers.validate(state, row, o["when"])
+		if not werr.is_empty():
+			return werr
+	if o.has("facing"):
+		if typeof(o["facing"]) != TYPE_INT or o["facing"] < 0 or o["facing"] >= Fixed.ANGLE_FULL:
+			return "facing must be an angle (0 to %d)" % (Fixed.ANGLE_FULL - 1)
+		if not t in ["hold", "move", "attack_move"]:
+			return "only hold, move and attack-move take a facing"
 	var abl: Variant = o.get("abilities", [])
 	if typeof(abl) != TYPE_ARRAY:
 		return "abilities must be a list"
@@ -226,6 +264,54 @@ static func validate(state: BattleState, player: int, o: Variant) -> String:
 		var err := Abilities.validate_use(state, row, a)
 		if not err.is_empty():
 			return err
+	return ""
+
+
+## Order `o` as the battle would take it now, for any planning UI or
+## controller that turns a player's wish into an order (sw-4upn.3):
+## {"order": the basic order it stands for now ({} when refused), "why": the
+## refusal ("" when taken)}. An intent is resolved first (BattleIntents); one
+## that cannot resolve holds. A refused fall-back holds instead (nothing to
+## fall back from); the hold's refusal is the one reported.
+static func checked(state: BattleState, player: int, o: Variant) -> Dictionary:
+	var basic: Variant = BattleIntents.resolve(state, player, o)
+	if BattleIntents.is_intent(basic):
+		basic = {"squad": (o as Dictionary).get("squad"), "type": "hold"}
+	var why := validate(state, player, basic)
+	if not why.is_empty() and typeof(basic) == TYPE_DICTIONARY and (basic as Dictionary).get("type") == "fall_back":
+		basic = {"squad": (basic as Dictionary).get("squad"), "type": "hold"}
+		why = validate(state, player, basic)
+	return {"order": basic if why.is_empty() else {}, "why": why}
+
+
+## Whole-plan check of a player's handler pools (arena 02 R-EN2, sw-l1su.3):
+## the costs every ability use in `orders` would pay from a pool shared by the
+## player's squads, summed; a plan that would overspend one is refused as a
+## whole. "" when it fits (and always when the battle keeps no handler pool).
+## Orders are assumed valid one by one (validate).
+static func validate_plan(state: BattleState, player: int, orders: Array) -> String:
+	var r := state.rules
+	if r.pools_handler.is_empty():
+		return ""
+	var need := {}
+	for o: Variant in orders:
+		if typeof(o) != TYPE_DICTIONARY or typeof((o as Dictionary).get("squad")) != TYPE_INT:
+			continue
+		var row := state.squads.row_of(o["squad"])
+		if row < 0:
+			continue
+		for a: Variant in o.get("abilities", []):
+			if typeof(a) != TYPE_DICTIONARY:
+				continue
+			var ab := Abilities.index_of(state, str((a as Dictionary).get("id", "")))
+			if ab < 0 or (r.ab_toggle[ab] == 1 and not a.get("on", false)):
+				continue
+			for pool in r.pools_handler:
+				need[pool] = int(need.get(pool, 0)) + Abilities.cost(state, row, ab, pool)
+	for pool in r.pools_handler:
+		var have := Pools.handler_value(state, player, pool)
+		if int(need.get(pool, 0)) > have:
+			return "not enough %s: %s left, the plan needs %s" % [r.pool_ids[pool], Fixed.to_display(have), Fixed.to_display(int(need[pool]))]
 	return ""
 
 
@@ -252,14 +338,38 @@ static func _apply_one(state: BattleState, o: Dictionary) -> void:
 			tx = 0 if _own_edge_is_west(state, sq.player[row]) else Fixed.from_int(state.rules.width)
 			ty = sq.cy[row]
 	set_order(state, row, t, tx, ty, target, run)
+	# A judged band rides on this order only (sw-l1su.59).
+	var sid: int = o["squad"]
+	# So does leave to sidestep shots (sw-l1su.81).
+	if o.get("dodge", false) or sq.dodge[row] != 0:
+		sq.set_value(sid, &"dodge", 1 if o.get("dodge", false) else 0)
+	# So do its conditional triggers (sw-l1su.83).
+	if o.has("when") and not (o["when"] as Array).is_empty():
+		state.order_when[sid] = ArenaTriggers.pack(state, o["when"])
+	elif state.order_when.has(sid):
+		state.order_when.erase(sid)
+	if o.has("keep"):
+		state.order_keep[sid] = PackedInt64Array([int(o["keep"][0]), int(o["keep"][1])])
+	elif state.order_keep.has(sid):
+		state.order_keep.erase(sid)
+	var ef: PackedInt64Array = sq.take_column(&"end_facing")
+	ef[row] = int(o.get("facing", -1))
+	sq.put_column(&"end_facing", ef)
 	# A new order leaves any cluster; apply forms this order's clusters.
 	var cl: PackedInt64Array = sq.take_column(&"cluster")
 	cl[row] = -1
 	sq.put_column(&"cluster", cl)
+	# A new order replaces any cast still waiting to come in range.
+	state.pending_casts.erase(sid)
 	for a: Dictionary in o.get("abilities", []):
 		# Re-checked: an earlier entry may have spent the cost or charge.
 		if Abilities.validate_use(state, row, a).is_empty():
-			Abilities.apply_use(state, row, a)
+			if BattleSwitch.landing(state, row) or (a.get("approach", false) and Abilities.out_of_range(state, row, a)):
+				# Approach-then-cast (sw-l1su.100): it goes off once in range.
+				# A landing creature cannot act (sw-l1su.46): its use waits too.
+				Abilities.set_pending(state, row, a)
+			else:
+				Abilities.apply_use(state, row, a)
 
 
 static func set_order(state: BattleState, row: int, t: int, tx: int, ty: int, target: int, run: int) -> void:

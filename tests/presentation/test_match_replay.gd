@@ -11,15 +11,15 @@ func _record(turns: int = 3) -> Array:
 	add_child_autofree(w)
 	assert_not_null(w.match_log)
 	var cid := -1
-	for c: Dictionary in w.session.observe(1)["commanders"]:
+	for c: Dictionary in w.driver.session.observe(1)["commanders"]:
 		if c["player"] == 1:
 			cid = c["id"]
 	w.contexts.select_commander(cid)
-	var reach: Dictionary = w.session.reach(1, cid)["reach"]
+	var reach: Dictionary = w.driver.session.reach(1, cid)["reach"]
 	assert_eq(w.route_to(reach.keys()[reach.size() - 1]), "")
 	for i in turns:
 		w.end_turn_requested.emit()
-	return [w.match_log.dir, w.session]
+	return [w.match_log.dir, w.driver.session]
 
 
 func test_a_recording_replays_turn_by_turn_with_the_same_hashes() -> void:
@@ -62,31 +62,30 @@ func test_the_war_room_watches_a_replay_from_either_side() -> void:
 	assert_eq(w._end_button.text, "Next turn (Space)")
 	assert_string_contains(w.hints(), "Replay, watching as player 1 (turn 1 of 3)")
 	w.end_turn_requested.emit()
-	assert_eq(w.session.turns_resolved(), 1)
+	assert_eq(w.driver.session.turns_resolved(), 1)
 	assert_eq(w.driver.stats["turns"], 1, "the tallies follow the replay")
 	# Orders are refused, and it can't be saved as a game.
 	var cid := -1
-	for c: Dictionary in w.session.observe(1)["commanders"]:
+	for c: Dictionary in w.driver.session.observe(1)["commanders"]:
 		if c["player"] == 1:
 			cid = c["id"]
 	w.contexts.select_commander(cid)
-	var reach: Dictionary = w.session.reach(1, cid)["reach"]
+	var reach: Dictionary = w.driver.session.reach(1, cid)["reach"]
 	assert_eq(w.route_to(reach.keys()[0]), "this is a replay: it takes no orders")
 	assert_eq(w.save_game(), "")
 	# The other side: its own fog and commanders.
+	var camera := w.contexts.camera_plot
 	w.view_next_player()
 	assert_eq(w.player, 2)
 	assert_string_contains(w.hints(), "watching as player 2")
-	await get_tree().process_frame
-	var own: Array = w.session.observe(2)["commanders"].filter(func(c: Dictionary) -> bool: return c["player"] == 2)
-	assert_eq(w.contexts.camera_plot, own[0]["plot"], "the view starts on that player's commander")
+	assert_eq(w.contexts.camera_plot, camera, "the camera stays where it was")
 	# Playing all runs to the end of the recording and stops.
 	w.auto_play = true
 	w.end_turn_requested.emit()
 	w.end_turn_requested.emit()
-	assert_eq(w.session.turns_resolved(), 3)
+	assert_eq(w.driver.session.turns_resolved(), 3)
 	w.end_turn_requested.emit()
-	assert_eq(w.session.turns_resolved(), 3)
+	assert_eq(w.driver.session.turns_resolved(), 3)
 	assert_false(w.auto_play)
 	assert_string_contains(w.hints(), "the recording has ended")
 
@@ -106,8 +105,8 @@ func test_a_replay_jumps_to_a_turn_steps_back_and_sees_everything() -> void:
 	assert_true(r.at_end())
 	assert_eq(r.session.turn_hashes[2], played.turn_hashes[2], "the same state again")
 	assert_eq(r.diverged_turn, -1)
-	# Player 0 sees the whole map and every commander.
-	var all := r.session.observe(0)
+	# Omniscient sees the whole map and every commander.
+	var all := r.session.observe(Perspective.omniscient())
 	var fog := r.session.observe(1)
 	assert_eq(all["plots"].size(), r.session.rules.plot_count())
 	assert_true(all["commanders"].size() >= fog["commanders"].size())
@@ -119,21 +118,23 @@ func test_the_war_room_replay_goes_back_and_drops_the_fog() -> void:
 	var w := MainMenu.replay_room(made[0])
 	add_child_autofree(w)
 	w.go_to_turn(3)
-	assert_eq(w.session.turns_resolved(), 2)
+	assert_eq(w.driver.session.turns_resolved(), 2)
 	w.step_back()
-	assert_eq(w.session.turns_resolved(), 1)
-	assert_eq(w.session, w.replay.session)
-	assert_eq(w.driver.session, w.session)
-	w.toggle_all_seeing()
-	assert_eq(w.player, 0)
+	assert_eq(w.driver.session.turns_resolved(), 1)
+	assert_eq(w.driver.session, w.replay.session)
+	assert_eq(w.driver.session, w.driver.session)
+	w.view_as(Perspective.omniscient())
+	assert_eq(w.player, Perspective.NO_PLAYER)
 	assert_string_contains(w.hints(), "with no fog")
-	assert_eq(w.session.observe(w.player)["commanders"].size(), w.session.state.commanders.count())
+	assert_eq(w.client.observe()["commanders"].size(), w.driver.session.state.commanders.count())
 	w.end_turn_requested.emit()
-	assert_eq(w.session.turns_resolved(), 2)
-	w.toggle_all_seeing()
+	assert_eq(w.driver.session.turns_resolved(), 2)
+	w.go_to_turn(2)
+	assert_true(w.client.view.is_omniscient(), "going back keeps the view")
+	w.view_as(1)
 	assert_eq(w.player, 1)
 	w.go_to_turn(1)
-	assert_eq(w.session.turns_resolved(), 0)
+	assert_eq(w.driver.session.turns_resolved(), 0)
 
 
 func test_the_main_menu_lists_replays() -> void:
@@ -142,6 +143,74 @@ func test_the_main_menu_lists_replays() -> void:
 	add_child_autofree(m)
 	assert_not_null(m.find_child("Replays", true, false))
 	var over := m.open_replays()
-	var first: Button = over.find_child("List", true, false).get_child(0)
-	assert_string_contains(first.text, "seed 5 vs Utility")
+	var first := MenuList.item_of(over.find_child("List", true, false).get_child(0))
+	assert_string_contains(first.text, "vs Utility")
+	assert_string_contains(first.tooltip_text, "seed 5", "the seed is on hover, not at rest")
 	assert_true(String(made[0]).begins_with(MatchLog.root_dir()))
+
+
+# --- the perspective picker (sw-45su.8) --------------------------------------
+
+func _picker(w: WarRoom) -> PerspectivePicker:
+	return w.find_child("PerspectivePicker", true, false)
+
+
+func test_the_picker_offers_every_player_all_players_and_omniscient() -> void:
+	var made := _record(1)
+	var w := MainMenu.replay_room(made[0])
+	add_child_autofree(w)
+	var p := _picker(w)
+	assert_not_null(p)
+	var texts := []
+	for i in p.item_count:
+		texts.append(p.get_item_text(i))
+	assert_eq(texts, ["Player 1 (you)", "Player 2 (Utility)", "All players", "Omniscient"])
+	assert_eq(p.selected, 0)
+	# V goes round the list; the picker and the status line say whose view it is.
+	for want: String in ["as player 2", "what all players saw", "with no fog", "as player 1"]:
+		w.view_next_player()
+		assert_string_contains(w.hints(), "watching " + want)
+		assert_true(p.views[p.selected].equals(w.client.view))
+	p.item_selected.emit(2)
+	assert_true(w.client.view.is_all_players(), "choosing in the list changes the view")
+
+
+func test_a_running_match_has_no_picker_and_refuses_other_views() -> void:
+	var w := MainMenu.skirmish_room("profile_utility", "skirmish_mirror", 5)
+	w.record_match = false
+	add_child_autofree(w)
+	assert_null(_picker(w))
+	w.view_as(Perspective.omniscient())
+	assert_eq(w.player, 1, "only the player's own view")
+	w.view_as(2)
+	assert_eq(w.player, 1)
+
+
+func test_changing_the_view_during_playback_keeps_the_moment() -> void:
+	var made := _record()
+	var w := MainMenu.replay_room(made[0])
+	add_child_autofree(w)
+	w.turn_seconds = 5.0
+	w.use_settings = false
+	w.end_turn_requested.emit()
+	assert_true(w.playing())
+	w.set_process(false)
+	w._play["t"] = 0.4
+	var camera := w.contexts.camera_plot
+	var turns := w.driver.session.turns_resolved()
+	for v: Perspective in [Perspective.of_player(2), Perspective.all_players(), Perspective.omniscient(), Perspective.of_player(1)]:
+		w.view_as(v)
+		assert_true(w.playing(), v.key())
+		assert_eq(w._play["t"], 0.4, "the same moment")
+		assert_eq(w.contexts.camera_plot, camera, "the same camera")
+		assert_eq(w.driver.session.turns_resolved(), turns)
+		assert_eq(w._play["obs"]["perspective"], v.key(), "projected again for the new view")
+		w._show_play()
+		assert_string_contains(w._phase_text.text, PerspectivePicker.phrase(v))
+		assert_true(w.messages.is_empty(), "the turn's events wait for its end")
+	# Once it has played out, the feed is told for the view shown: nobody is "you".
+	w.view_as(Perspective.omniscient())
+	w.skip_playback()
+	w._refresh()
+	for line: String in w.messages:
+		assert_false(line.contains("You"), line)

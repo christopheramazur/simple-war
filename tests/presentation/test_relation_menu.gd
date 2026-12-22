@@ -146,7 +146,7 @@ func _planning_room() -> Array:
 	var w: WarRoom = load(ROOM).instantiate()
 	w.record_match = false
 	add_child_autofree(w)
-	var s := w.session
+	var s := w.driver.session
 	var plot := Hex.plot(11, 3, s.rules.width)
 	var eid := s.state.engagement_at(plot)
 	var c := Commanders.spawn(s.state, 1, "field_commander", plot)
@@ -231,7 +231,7 @@ func test_right_click_in_playback_opens_the_menu_and_issues_no_order() -> void:
 	w._inspected = own
 	var before := pl.orders().size()
 	# A playback with no frames for the battle: no facts, but the menu opens.
-	w._play = {"t": 0.0, "obs": {}, "before": {}, "walks": {}, "battles": {}, "turn": 1}
+	w._play = {"t": 0.0, "obs": {}, "walks": {}, "battles": {}, "turn": 1}
 	w._compare_with(enemy)
 	assert_not_null(w.ui.find(&"relation"), "the menu opens during playback")
 	assert_eq(pl.orders().size(), before, "no order is drafted")
@@ -287,14 +287,14 @@ func test_the_right_click_handler_opens_the_menu_in_playback_and_attacks_in_plan
 	pl.select([own])
 	w._inspected = own
 	var at := w._view_pos(eid, enemy)
-	w._play = {"t": 0.0, "obs": {}, "before": {}, "walks": {}, "battles": {}, "turn": 1}
-	w._on_battle_pressed(at, MOUSE_BUTTON_RIGHT, false, false, false, false)
+	w._play = {"t": 0.0, "obs": {}, "walks": {}, "battles": {}, "turn": 1}
+	w.battle.planning.on_battle_pressed(at, MOUSE_BUTTON_RIGHT, false, false, false, false)
 	assert_not_null(w.ui.find(&"relation"), "playback: the right click opens the menu on the squad under it")
 	assert_eq(pl.orders().size(), 0, "playback: no order")
 	w._play = {}
 	w.ui.find(&"relation").close()
 	# Planning: the same right click is still the attack order.
-	w._on_battle_pressed(at, MOUSE_BUTTON_RIGHT, false, false, false, false)
+	w.battle.planning.on_battle_pressed(at, MOUSE_BUTTON_RIGHT, false, false, false, false)
 	var attacks := pl.orders().filter(func(o: Dictionary) -> bool: return o["type"] == "attack")
 	assert_eq(attacks.size(), 1, "Planning: right click on an enemy attacks, as before")
 	assert_null(w.ui.find(&"relation"), "and opens no menu")

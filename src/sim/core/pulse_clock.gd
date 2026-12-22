@@ -36,6 +36,10 @@ var _deploying: Dictionary = {}
 var _reserve: Dictionary = {}
 var _ready_at: Dictionary = {}
 var _intermission_deadline: int = 0
+## Per-player Planning caps in ms from the phase start (arena 01 §2.8, G11): a
+## forced switch's timer ends that player's Planning early. Set by the battle
+## from its phase_changed handler; cleared when Planning starts.
+var _caps: Dictionary = {}
 
 
 func _init(clock_config: ClockConfig = null) -> void:
@@ -67,6 +71,16 @@ func set_deploying(player_id: int, battles: int) -> void:
 
 func reserve_ms(player_id: int) -> int:
 	return _reserve[player_id]
+
+
+## Caps one player's Planning at `ms` from the start of the phase (a per-phase
+## timer override, arena 01 §2.8 rule 5). ms < 0 removes the cap. Untimed
+## clocks ignore it.
+func set_planning_cap(player_id: int, ms: int) -> void:
+	if ms < 0:
+		_caps.erase(player_id)
+	else:
+		_caps[player_id] = ms
 
 
 func is_ready(player_id: int) -> bool:
@@ -121,6 +135,7 @@ func snapshot() -> Dictionary:
 		"phase": phase, "turn": turn, "elapsed": elapsed_ms, "players": _players.duplicate(),
 		"battles": _battles.duplicate(), "deploying": _deploying.duplicate(), "reserve": _reserve.duplicate(),
 		"ready": _ready_at.duplicate(), "intermission_deadline": _intermission_deadline,
+		"caps": _caps.duplicate(),
 	}
 
 
@@ -135,6 +150,7 @@ func restore(snap: Dictionary) -> void:
 	_reserve = (snap["reserve"] as Dictionary).duplicate()
 	_ready_at = (snap["ready"] as Dictionary).duplicate()
 	_intermission_deadline = snap["intermission_deadline"]
+	_caps = (snap.get("caps", {}) as Dictionary).duplicate()  # saves from before sw-l1su.12: none
 
 
 ## Time the player has left in the current phase, or -1 when untimed.
@@ -155,7 +171,8 @@ func _player_limit(player_id: int) -> int:
 		return -1
 	match phase:
 		Phase.PLANNING:
-			return config.planning_ms + _planning_bonus_ms(player_id) + _reserve[player_id]
+			var limit: int = config.planning_ms + _planning_bonus_ms(player_id) + _reserve[player_id]
+			return mini(limit, _caps[player_id]) if _caps.has(player_id) else limit
 		Phase.REACTION:
 			return config.reaction_ms_for(_battles[player_id])
 		Phase.INTERMISSION:
@@ -223,4 +240,5 @@ func _enter(next: Phase) -> void:
 		_intermission_deadline = config.intermission_cap_ms()
 	if next == Phase.PLANNING:
 		_deploying.clear()
+		_caps.clear()
 	phase_changed.emit(phase, turn)

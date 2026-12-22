@@ -10,21 +10,21 @@
 	"turns": 3,
 	"probe_stride": 10,
 	"squads": [
-		{"key": "assault", "player": 1, "squad": "assault_squad", "at": [25, 80], "facing": 0},
-		{"key": "dummy", "player": 2, "squad": "rifle_squad", "at": [85, 80], "facing": 180,
+		{"key": "assault", "player": 1, "squad": "assault_squad", "at": [25, 100], "facing": 0},
+		{"key": "dummy", "player": 2, "squad": "rifle_squad", "at": [85, 100], "facing": 180,
 			"dummy": {"armed": false, "hp": 1000, "stationary": true}}
 	],
 	"script": {
-		"1": [{"squad": "assault", "type": "attack_move", "x": 85, "y": 80}]
+		"1": [{"squad": "assault", "type": "attack_move", "x": 85, "y": 100}]
 	},
 	"variants": {
 		"hold_12": {"doc": "Hold at 12 m (table B's first column).",
-			"place": {"assault": [73, 80]},
+			"place": {"assault": [73, 100]},
 			"script": {"1": [{"squad": "assault", "type": "hold"}]}},
 		"move": {"doc": "Move to the dummy's centre.",
-			"script": {"1": [{"squad": "assault", "type": "move", "x": 85, "y": 80}]}},
+			"script": {"1": [{"squad": "assault", "type": "move", "x": 85, "y": 100}]}},
 		"attack": {"doc": "Attack the dummy from 44 m (unchecked, see the doc).",
-			"place": {"assault": [41, 80]},
+			"place": {"assault": [41, 100]},
 			"script": {"1": [{"squad": "assault", "type": "attack", "target": "dummy", "unchecked": true}]}}
 	},
 	"probes": [

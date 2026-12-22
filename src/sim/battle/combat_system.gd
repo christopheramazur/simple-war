@@ -14,7 +14,9 @@ extends SimSystem
 ##   Emptying a magazine sets both at once, so the gap to the next shot is
 ##   max(reload, cooldown), not their sum.
 ## - Hits come from an accuracy accumulator: accuracy * proficiency (* Instinct
-##   efficacy when firing on the move). No dice (R2Q6).
+##   efficacy when firing on the move). No dice (R2Q6). Under the ruleset's
+##   fire.resolution "projectile" each shot is a simulated projectile instead
+##   (ProjectileSystem, sw-l1su.65): it hits what it reaches.
 ## - Every Nth hit is a crit (crit_every / crit_bonus_pct) (R5Q5).
 ## - Hits are queued; HealthSystem applies the tick's hits together (E2Q2), so
 ##   fire is simultaneous. Units spread fire: a target whose queued damage
@@ -24,6 +26,12 @@ extends SimSystem
 ##   Legend for archetypal actions (R5Q6). Sinks: Instinct for firing on the
 ##   move (R4Q6), per squad per second (instinct_fire_moving_per_s, sw-txnj.8).
 ##   Stamina for HP lost and damage Legend: see HealthSystem.
+## - A shot's cooldown is the mode's cooldown_ticks through the stat
+##   weapon.modes.*.cooldown_ticks (sw-l1su.71), so effects can change the
+##   rate of fire (speed fields, sleep). With no modifier it is the base, so
+##   battles without such effects are unchanged.
+
+const COOLDOWN_STAT: StringName = &"weapon.modes.*.cooldown_ticks"
 
 
 func system_name() -> StringName:
@@ -33,17 +41,61 @@ func system_name() -> StringName:
 func run(ctx: SimContext) -> void:
 	var state := ctx as BattleState
 	var sq := state.squads
+	var locks := not state.locks.is_empty()
 	for row in sq.count():
-		_engage(state, row)
+		if not BattleSwitch.landing(state, row):
+			_engage(state, row)
 	_tick_timers(state)
 	for row in sq.count():
 		var target := sq.engaged[row]
-		if target < 0:
+		if target < 0 or BattleSwitch.landing(state, row):  # a landing creature cannot act (sw-l1su.10)
 			continue
 		var trow := sq.row_of(target)
 		if trow < 0 or not sq.is_active(trow):
 			continue
+		if locks:
+			# Sleep, freeze, stagger hold its fire (sw-l1su.22).
+			if Effects.locked(state, sq.id_at(row), Effects.LOCK_FIRE):
+				continue
+			if Effects.locked(state, sq.id_at(row), Effects.LOCK_CONFUSE):
+				trow = _confused_target(state, row, trow)
 		_fire_squad(state, row, trow)
+
+
+## Confusion (arena 04 R2.6.10, sw-l1su.22): a confused squad counts the
+## volleys it begins (a tick with a unit ready to fire); every third goes to
+## the nearest friendly squad in its reach instead (ties: lowest ID), if any.
+func _confused_target(state: BattleState, row: int, trow: int) -> int:
+	var sq := state.squads
+	var u := state.units
+	var ready := false
+	for urow in Centroids.units_of(state, row):
+		if u.hp[urow] > 0 and u.weapon[urow] >= 0 and u.reload[urow] == 0 and u.cooldown[urow] == 0:
+			ready = true
+			break
+	if not ready:
+		return trow
+	var n: PackedInt64Array = sq.take_column(&"confuse_n")
+	n[row] += 1
+	var third := n[row] % 3 == 0
+	sq.put_column(&"confuse_n", n)
+	if not third:
+		return trow
+	var best := -1
+	var best_d := 0
+	for o in sq.count():
+		if o == row or not sq.is_active(o) or sq.alive[o] <= 0 or sq.player[o] != sq.player[row]:
+			continue
+		var d := Fixed.distance(sq.cx[row], sq.cy[row], sq.cx[o], sq.cy[o])
+		if d > sq.reach[row]:
+			continue
+		if best < 0 or d < best_d or (d == best_d and sq.id_at(o) < sq.id_at(best)):
+			best = o
+			best_d = d
+	if best < 0:
+		return trow
+	state.events.push(&"confused_fire", {"squad": sq.id_at(row), "target": sq.id_at(best)}, state.tick)
+	return best
 
 
 ## The squad row's engaged target this tick (a squad id), or -1. Ordered
@@ -61,6 +113,8 @@ static func pick_target(state: BattleState, row: int) -> int:
 			if trow >= 0 and sq.is_active(trow) and sq.seen_by[trow] & BattleSquads.bit(me) != 0 \
 					and in_reach(state, row, trow):
 				chosen = sq.target[row]
+			elif trow >= 0 and sq.slot[trow] == BattleSquads.BENCH:
+				return -1  # its target was recalled: lost, no retarget (arena 01 §2.10 rule 1)
 		# Sticky targeting: keep the current target while it stays valid.
 		if chosen < 0 and prev >= 0:
 			var prow := sq.row_of(prev)
@@ -99,7 +153,7 @@ static func pick_target(state: BattleState, row: int) -> int:
 static func in_reach(state: BattleState, row: int, t: int) -> bool:
 	var sq := state.squads
 	var r := state.rules
-	var broad := sq.reach[row] + MovementSystem.coherency_m(state, row) + MovementSystem.coherency_m(state, t)
+	var broad := sq.reach[row] + MovementSystem.coherency_m(state, row) + MovementSystem.coherency_m(state, t) + Elevation.max_reach_bonus(r)
 	if Fixed.distance(sq.cx[row], sq.cy[row], sq.cx[t], sq.cy[t]) > broad:
 		return false
 	var u := state.units
@@ -107,6 +161,7 @@ static func in_reach(state: BattleState, row: int, t: int) -> bool:
 	var hp := u.hp
 	var ux := u.x
 	var uy := u.y
+	var flat := r.elev.is_empty()
 	for a in Centroids.units_of(state, row):
 		var w := u.weapon[a]
 		if hp[a] <= 0 or w < 0:
@@ -120,8 +175,13 @@ static func in_reach(state: BattleState, row: int, t: int) -> bool:
 				continue
 			var dx := ux[b] - ax
 			var dy := uy[b] - ay
-			if dx * dx + dy * dy <= rng2:
-				return true
+			if flat:
+				if dx * dx + dy * dy <= rng2:
+					return true
+			else:
+				var hr := rng + Elevation.reach_bonus(r, ax, ay, ux[b], uy[b])
+				if dx * dx + dy * dy <= hr * hr:
+					return true
 	return false
 
 
@@ -210,6 +270,7 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 	# Positions and HP of the target squad do not change during this pass
 	# (hits are only queued), so its living positions are read once.
 	var living := FiringPositions.living_of(state, trow)
+	var staged := sq.stg_atk[row] != 0 or sq.stg_acc[row] != 0
 	for urow in Centroids.units_of(state, row):
 		if u.hp[urow] <= 0:
 			continue
@@ -243,6 +304,10 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 		var prof := Stats.unit(state, urow, &"unit.proficiency_pct", Fixed.from_int(r.ut_proficiency[u.tmpl[urow]]))
 		var acc := Fixed.mul_ratio(accuracy, prof, 100 * Fixed.ONE)
 		var base_dmg := Stats.unit(state, urow, &"weapon.modes.*.damage", r.md_damage[m])
+		if staged:
+			# Attack and accuracy stages (sw-l1su.18) scale the body weapon too.
+			base_dmg = ArenaStages.apply(state, row, ArenaStages.Stat.ATTACK, base_dmg)
+			acc = ArenaStages.apply(state, row, ArenaStages.Stat.ACCURACY, acc)
 		if is_moving:
 			acc = Fixed.mul(acc, Pools.efficacy(state, row, BattleSquads.INSTINCT, Fixed.ONE / 2, Fixed.ONE))
 		for _s in r.md_shots[m]:
@@ -253,6 +318,14 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 			shots_total += 1
 			if state.fx_listening.has("attack"):
 				Effects.on_event(state, "attack", sq.id_at(row), u.id_at(urow), sq.id_at(trow), u.id_at(victim), Fixed.ONE)
+			if r.fire_projectiles:
+				# Simulated projectile (sw-l1su.65): it hits or misses where it
+				# lands. The squad still counts it as covering its victim.
+				ProjectileSystem.launch(state, urow, row, trow, victim, m, w, base_dmg, is_moving)
+				if state.trace_shots:
+					state.shot_trace.append_array(PackedInt64Array([state.tick, u.id_at(urow), u.id_at(victim), 0]))
+				pending[victim] = int(pending.get(victim, 0)) + DamagePipeline.preview(state, victim, base_dmg, r.wp_type[w])
+				continue
 			var hit := _roll_hit(u, urow, acc)
 			if state.trace_shots:
 				state.shot_trace.append_array(PackedInt64Array([state.tick, u.id_at(urow), u.id_at(victim), 1 if hit else 0]))
@@ -285,6 +358,7 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 func _queue(state: BattleState, urow: int, row: int, trow: int, victim: int, dmg: int, dtype: int, pending: Dictionary) -> void:
 	var u := state.units
 	var sq := state.squads
+	dmg = BattleSwitch.landed_damage(state, trow, dmg)  # a landing target takes more (sw-l1su.10)
 	Health.queue(state, u.id_at(urow), sq.id_at(row), u.id_at(victim), sq.id_at(trow), dmg, dtype)
 	# Shooters see expected effective damage (GDD 02 §2.6 Remaining HP): the
 	# hit through the victim's defences, without evasion and block.
@@ -324,7 +398,7 @@ enum { GATE_OK, GATE_OUT_OF_RANGE, GATE_MIN_RANGE, GATE_NO_LOS }
 static func shot_gate(state: BattleState, urow: int, t: int, w: int, m: int, d: int) -> int:
 	var r := state.rules
 	var u := state.units
-	if d > r.wp_range[w]:
+	if d > r.reach(w, u.x[urow], u.y[urow], u.x[t], u.y[t]):
 		return GATE_OUT_OF_RANGE
 	if d < r.wp_min_range[w]:
 		return GATE_MIN_RANGE
@@ -347,6 +421,8 @@ func _after_fire(state: BattleState, u: BattleUnits, urow: int, row: int, m: int
 	var r := state.rules
 	var cd: PackedInt64Array = u.take_column(&"cooldown")
 	cd[urow] = r.md_cooldown[m]
+	if Stats.unit_has_mods(state, urow, COOLDOWN_STAT):
+		cd[urow] = maxi(Fixed.to_int_round(Stats.unit(state, urow, COOLDOWN_STAT, Fixed.from_int(r.md_cooldown[m]))), 1)
 	u.put_column(&"cooldown", cd)
 	if r.wp_magazine[w] > 0:
 		var ammo: PackedInt64Array = u.take_column(&"ammo")

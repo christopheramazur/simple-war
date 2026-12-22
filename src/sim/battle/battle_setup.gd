@@ -13,6 +13,8 @@ static func create(context_id: int, rules: BattleRules, seed_value: int, jitter:
 	var state := BattleState.new(context_id, rules, seed_value)
 	for side in rules.sides:
 		deploy_side(state, side, jitter, seed_value)
+	if not rules.teams.is_empty():
+		ArenaPreview.open(state)  # arena teams wait on the bench until the preview ends
 	Centroids.update(state)
 	return state
 
@@ -20,7 +22,7 @@ static func create(context_id: int, rules: BattleRules, seed_value: int, jitter:
 ## Deploys a side's squads; returns their IDs in order. A side may carry
 ## "alive" (units per squad, e.g. overworld losses; default full strength),
 ## "gear" (per squad, as spawn_squad takes it) and "placed" (the scenario's
-## entries, sw-tdz). A placed squad stands at its point (the nearest enterable
+## entries, sw-tdz) and "loadouts" (per squad, team sheets: sw-l1su.47). A placed squad stands at its point (the nearest enterable
 ## cell of the area); the others deal evenly over the rest of the area.
 ## Locked placed squads go in state.pinned.
 static func deploy_side(state: BattleState, side: Dictionary, jitter: int = 0, jitter_seed: int = 0) -> PackedInt64Array:
@@ -28,6 +30,8 @@ static func deploy_side(state: BattleState, side: Dictionary, jitter: int = 0, j
 	var list: PackedInt64Array = side["squads"]
 	var alive: PackedInt64Array = side.get("alive", PackedInt64Array())
 	var gear: Array = side.get("gear", [])
+	# Team sheet loadouts (sw-l1su.47), per squad in the list.
+	var loadouts: Array = side.get("loadouts", [])
 	var n := list.size()
 	var placed := {}
 	for p: Dictionary in side.get("placed", []):
@@ -66,7 +70,7 @@ static func deploy_side(state: BattleState, side: Dictionary, jitter: int = 0, j
 				ax = clampi(ax + rng.next_range(-jx, jx), d[0], d[0] + d[2])
 				ay = clampi(ay + rng.next_range(-jy, jy), d[1], d[1] + d[3])
 		var sid := spawn_squad(state, side["player"], list[i], ax, ay, facing, alive[i] if i < alive.size() else -1,
-			gear[i] if i < gear.size() else [])
+			gear[i] if i < gear.size() else [], loadouts[i] if i < loadouts.size() else PackedStringArray())
 		if not fixed_at.is_empty() and fixed_at["locked"]:
 			state.pinned[sid] = true
 		ids.append(sid)
@@ -77,7 +81,7 @@ static func deploy_side(state: BattleState, side: Dictionary, jitter: int = 0, j
 ## members; otherwise only the first `units` members (losses come off the
 ## end of the member list). `gear` (WarChest.gear), per member: {"weapon",
 ## "defense" (template IDs, "" = the unit's own), "bundles"}.
-static func spawn_squad(state: BattleState, player: int, st: int, ax: int, ay: int, facing: int, units: int = -1, gear: Array = []) -> int:
+static func spawn_squad(state: BattleState, player: int, st: int, ax: int, ay: int, facing: int, units: int = -1, gear: Array = [], loadout: PackedStringArray = PackedStringArray()) -> int:
 	var r := state.rules
 	var anchor := open_point(r, st, ax, ay)
 	ax = anchor[0]
@@ -114,6 +118,7 @@ static func spawn_squad(state: BattleState, player: int, st: int, ax: int, ay: i
 			reach = maxi(reach, r.wp_range[w])
 	values["reach"] = reach
 	var sid := state.squads.spawn(values)
+	Pools.init_squad(state, sid)
 	for slot in members.size():
 		var ui := members[slot]
 		var off := Formation.offset(r.sq_shape[st], slot, members.size(), r.sq_spacing[st], facing)
@@ -133,7 +138,7 @@ static func spawn_squad(state: BattleState, player: int, st: int, ax: int, ay: i
 				Effects.apply(state, r.fx.index_of(b), sid, uid)
 	for b in r.sq_bundles[st]:
 		Effects.apply(state, b, sid)
-	Abilities.spawn_for(state, sid, st)
+	Abilities.spawn_for(state, sid, st, loadout)
 	return sid
 
 

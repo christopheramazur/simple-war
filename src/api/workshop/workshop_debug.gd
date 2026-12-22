@@ -6,9 +6,16 @@ extends RefCounted
 ## rules, route planner) is ever put in one, so a viewer that holds frames
 ## holds no way to change the battle.
 ##
-## Built from BattleProbe.snapshot (viewer 0, all-seeing) plus what only a
-## debug view wants: each moving squad's route legs and each squad's
-## spacing violations. Capturing reads only: the state hash is unchanged.
+## Built from BattleProbe.snapshot plus what only a debug view wants: each
+## moving squad's route legs and each squad's spacing violations. Capturing
+## reads only: the state hash is unchanged.
+##
+## Left out, the view is omniscient (the workshop's own). Any other is
+## fog-safe: the squads, units and fire pairs are exactly the ones that
+## perspective's BattleProbe snapshot shows, and routes and spacing are kept to
+## the squads it shows in full (an enemy's route and formation are never revealed).
+## A control render of a player view therefore never draws more than the game
+## render of that view.
 ##
 ## Frame Dictionary:
 ##   turn, tick, width, height (m)
@@ -21,8 +28,8 @@ extends RefCounted
 ##             each enemy it engages or can reach; los is a LOS name
 ##   routes:  [{squad, final (the last point is where it stops), points
 ##             (PackedVector2Array: the anchor, then each
-##             BattleRoute.next_waypoint in turn)}]
-##   spacing: [{squad, a, b (unit IDs), gap, min (m)}]
+##             BattleRoute.next_waypoint in turn)}] (viewer's own squads)
+##   spacing: [{squad, a, b (unit IDs), gap, min (m)}] (viewer's own squads)
 
 ## LineOfFire.check codes by name, in enum order.
 const LOS: PackedStringArray = ["out_of_range", "shot", "blocked", "min_range", "no_target"]
@@ -40,11 +47,13 @@ const ROUTED: Array = [
 const ONE: float = 65536.0
 
 
-## One debug frame of `state` as it stands. `routes` is a planner of the
-## caller's own (not state.rules.routes, so the battle's route cache is
-## never touched); it may be reused across frames of one battle.
-static func capture(state: BattleState, routes: BattleRoute) -> Dictionary:
-	var snap := BattleProbe.snapshot(state, 0)
+## One debug frame of `state` as it stands, as `view` sees it (a Perspective or
+## a player's ID; left out: omniscient).
+## `routes` is a planner of the caller's own (not state.rules.routes, so the
+## battle's route cache is never touched); it may be reused across frames.
+static func capture(state: BattleState, routes: BattleRoute, of_view: Variant = null) -> Dictionary:
+	var view := Perspective.omniscient() if of_view == null else Perspective.of(of_view)
+	var snap := BattleProbe.snapshot(state, view)
 	var r := state.rules
 	var sq := state.squads
 	var player_of := {}
@@ -61,11 +70,12 @@ static func capture(state: BattleState, routes: BattleRoute) -> Dictionary:
 		})
 	var units: Array = []
 	for d: Dictionary in snap["units"]:
-		var h: int = d["hold"]
+		# A fogged (enemy) unit has no hold or victim in the snapshot.
+		var h: int = d.get("hold", BattleActivity.Hold.NONE)
 		units.append({
 			"id": d["id"], "squad": d["squad"], "player": player_of.get(d["squad"], 0),
 			"x": d["x"] / ONE, "y": d["y"] / ONE, "hp": d["hp"], "hp_max": d["hp_max"],
-			"victim": d["victim"],
+			"victim": d.get("victim", -1),
 			"hold": "" if h == BattleActivity.Hold.NONE else BattleActivity.Hold.find_key(h),
 		})
 	var fire: Array = []
@@ -75,6 +85,8 @@ static func capture(state: BattleState, routes: BattleRoute) -> Dictionary:
 	var spacing: Array = []
 	for row in sq.count():
 		if not sq.is_active(row) or sq.alive[row] == 0:
+			continue
+		if not view.full(sq.player[row]):
 			continue
 		var sid := sq.id_at(row)
 		if BattleActivity.squad(state, row) in ROUTED and sq.route[row] != 0:

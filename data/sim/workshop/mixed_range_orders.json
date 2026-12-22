@@ -16,7 +16,7 @@
 			"squad": "assault_squad",
 			"at": [
 				25,
-				80
+				100
 			],
 			"facing": 0
 		},
@@ -26,7 +26,7 @@
 			"squad": "rifle_squad",
 			"at": [
 				85,
-				80
+				100
 			],
 			"facing": 180,
 			"dummy": {
@@ -42,7 +42,7 @@
 				"squad": "assault",
 				"type": "attack_move",
 				"x": 85,
-				"y": 80
+				"y": 100
 			}
 		]
 	},
@@ -55,7 +55,7 @@
 						"squad": "assault",
 						"type": "move",
 						"x": 85,
-						"y": 80
+						"y": 100
 					}
 				]
 			}
@@ -68,7 +68,7 @@
 						"squad": "assault",
 						"type": "move",
 						"x": 60,
-						"y": 80
+						"y": 100
 					}
 				],
 				"3": [
@@ -88,7 +88,7 @@
 						"squad": "assault",
 						"type": "move",
 						"x": 73,
-						"y": 80
+						"y": 100
 					}
 				],
 				"3": [

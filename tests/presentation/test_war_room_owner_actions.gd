@@ -30,11 +30,11 @@ func _room() -> WarRoom:
 
 
 func _plot(w: WarRoom) -> int:
-	return Hex.plot(1, 4, w.session.rules.width)
+	return Hex.plot(1, 4, w.driver.session.rules.width)
 
 
 func _village(w: WarRoom) -> int:
-	for f: Dictionary in w.session.inspect_plot(1, _plot(w))["features"]:
+	for f: Dictionary in w.driver.session.inspect_plot(1, _plot(w))["features"]:
 		if f["name"] == "Village" and int(f["owner"]) == 1:
 			return int(f["id"])
 	return -1
@@ -45,7 +45,7 @@ func _select(w: WarRoom, value: int) -> int:
 	var village := _village(w)
 	assert_true(village >= 0, "player 1 owns the village")
 	w.select_feature(village, _plot(w))
-	w.session.state.value[1] = value
+	w.driver.session.state.value[1] = value
 	w._refresh()
 	return village
 
@@ -77,7 +77,7 @@ func _has_text(node: Node, part: String) -> bool:
 
 func _garrison_squads(w: WarRoom, plot: int) -> int:
 	var n := 0
-	for d: Dictionary in w.session.observe(1)["detachments"]:
+	for d: Dictionary in w.driver.session.observe(1)["detachments"]:
 		if int(d["player"]) == 1 and int(d["plot"]) == plot:
 			n += (d.get("squads", []) as Array).size()
 	return n
@@ -101,15 +101,15 @@ func test_a_planned_buy_is_pending_and_can_be_cancelled() -> void:
 	var buy := _buttons(w._commander_box, "Buy ")[0]
 	assert_false(buy.disabled)
 	buy.pressed.emit()
-	assert_eq((w.session.inspect_feature(1, village)["buys"] as Array).size(), 1, "the buy is planned")
+	assert_eq((w.driver.session.inspect_feature(1, village)["buys"] as Array).size(), 1, "the buy is planned")
 	w._refresh()
 	assert_true(_has_text(w._commander_box, "Planned: buy"), "a pending line")
 	assert_true(_has_text(w._commander_box, "Can't buy: the limit for this turn is reached"), "one buy a turn")
 	var cancel := _buttons(w._commander_box, "Cancel")
 	assert_eq(cancel.size(), 1)
 	cancel[0].pressed.emit()
-	assert_true((w.session.inspect_feature(1, village)["buys"] as Array).is_empty(), "cancelled")
-	assert_eq(int(w.session.observe(1)["value"]), 30, "nothing paid")
+	assert_true((w.driver.session.inspect_feature(1, village)["buys"] as Array).is_empty(), "cancelled")
+	assert_eq(int(w.driver.session.observe(1)["value"]), 30, "nothing paid")
 
 
 func test_buy_then_end_turn_grows_the_garrison() -> void:
@@ -119,10 +119,10 @@ func test_buy_then_end_turn_grows_the_garrison() -> void:
 	var before := _garrison_squads(w, plot)
 	var buy := _buttons(w._commander_box, "Buy ")[0]
 	buy.pressed.emit()
-	var price := int((w.session.inspect_feature(1, village)["buys"] as Array)[0]["price"])
-	var turns := w.session.turns_resolved()
+	var price := int((w.driver.session.inspect_feature(1, village)["buys"] as Array)[0]["price"])
+	var turns := w.driver.session.turns_resolved()
 	w._end_turn()
-	assert_eq(w.session.turns_resolved(), turns + 1, "the turn resolved")
+	assert_eq(w.driver.session.turns_resolved(), turns + 1, "the turn resolved")
 	assert_eq(_garrison_squads(w, plot), before + 1, "the bought squad joins the garrison")
 	assert_true(price > 0)
 
@@ -131,7 +131,7 @@ func test_playback_disables_owner_actions_with_the_reason() -> void:
 	var w := _room()
 	var village := _select(w, 30)
 	(_buttons(w._commander_box, "Buy ")[0]).pressed.emit()
-	assert_false((w.session.inspect_feature(1, village)["buys"] as Array).is_empty())
+	assert_false((w.driver.session.inspect_feature(1, village)["buys"] as Array).is_empty())
 	w.turn_seconds = 5.0
 	var guard := 0
 	while not w.playing() and guard < 4:
@@ -154,16 +154,16 @@ func test_a_replay_shows_no_owner_actions() -> void:
 	var w := _room()
 	_select(w, 30)
 	assert_false(_buttons(w._commander_box, "Buy ").is_empty(), "shown while the player plans")
-	w.session.locked = true
+	w.driver.session.locked = true
 	w._refresh()
 	assert_true(_buttons(w._commander_box, "Buy ").is_empty(), "a replay takes no owner actions")
 	assert_false(_has_text(w._commander_box, "Owner actions"))
-	w.session.locked = false
+	w.driver.session.locked = false
 
 
 func test_the_feed_names_a_cancelled_buy() -> void:
 	var w := _room()
 	var line := EventText.describe({"type": "owner_action_cancelled", "data": {"player": 1, "plot": _plot(w),
-		"option": "scout_team", "reason": "engaged"}}, w.session.rules, 1)
+		"option": "scout_team", "reason": "engaged"}}, w.driver.session.rules, 1)
 	assert_string_contains(line, "Your buy of Scout Team")
 	assert_string_contains(line, "(engaged)")

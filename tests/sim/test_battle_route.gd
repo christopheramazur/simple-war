@@ -268,13 +268,12 @@ func test_a_forecast_job_warms_the_route_caches_on_the_caller_thread() -> void:
 	var made := _squad(r, 20, 30)
 	var job := IntentForecast.job(made[0], 1, [])
 	assert_true(job.is_valid())
-	assert_eq(r.routes._costs.size(), r.rt_cost.size(), "costs for every class")
-	assert_eq(r.routes._regions.size(), r.rt_cost.size(), "regions for every class")
-	assert_eq(r.routes._costs_flipped.size(), r.rt_cost.size(), "flipped costs for every class")
-	assert_eq(r.routes._regions_flipped.size(), r.rt_cost.size(), "flipped regions too: never costs without regions")
-	var costs: PackedInt32Array = (r.routes._costs[0] as PackedInt32Array).duplicate()
+	assert_eq(r.routes._navs.size(), r.rt_cost.size(), "navigation data for every class")
+	assert_eq(r.forecast_copy().routes._navs, r.routes._navs, "and a forecast's copy starts with it")
+	var nav := r.routes.nav(r, 0)
+	var costs := nav.costs[0].duplicate()
 	costs.reverse()
-	assert_eq(r.routes._costs_flipped[0], costs, "the flipped frame is the rotated grid")
+	assert_eq(nav.costs[1], costs, "the flipped frame is the rotated grid")
 
 
 ## Unit collision with terrain (§2.14, sw-ll4.16): a squad skirting a wall

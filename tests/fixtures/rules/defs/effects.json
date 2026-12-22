@@ -81,6 +81,16 @@
 		"effects": [
 			{"op": "damage", "damage_type": "magic", "amount": 1, "when": "damaged",
 				"target": {"select": "other"}}
+		]}},
+
+	{"id": "toxic", "kind": "bundle", "values": {
+		"name": "Toxic", "tags": ["debuff"],
+		"duration": {"seconds": 6},
+		"stacking": {"policy": "stack", "max_stacks": 3},
+		"accumulator": {"event": "second", "threshold": 1000, "step": 1},
+		"effects": [
+			{"op": "damage", "damage_type": "kinetic", "amount": 1, "when": "every", "every_s": 1,
+				"per": {"source": "accumulator", "each": 1}}
 		]}}
 ]
 }

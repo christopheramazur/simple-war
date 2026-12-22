@@ -78,3 +78,24 @@ func test_canonical_order_and_no_hits_on_the_dead() -> void:
 	assert_eq(kills, 1, "one death, later hits on the corpse are dropped")
 	assert_eq(damaged, 1, "one squad_damaged per attacker/target pair")
 	assert_eq(s.squads.alive[s.squads.row_of(b)], Centroids.units_of(s, s.squads.row_of(b)).size() - 1)
+
+
+## sw-l1su.77: a heal pays back the squad's hp_lost, so hp_below_pct and the
+## AI read the squad's current HP, not the damage it ever took.
+func test_heal_pays_back_hp_lost() -> void:
+	var s := BattleState.new(1, _rules(), 1)
+	var a := _place(s, 1, 40, 0)
+	var b := _place(s, 2, 55, Fixed.ANGLE_HALF)
+	var brow := s.squads.row_of(b)
+	var vid := s.units.id_at(Centroids.units_of(s, brow)[0])
+	Health.queue(s, -1, a, vid, b, 5 * ONE, 0)
+	HealthSystem.new().run(s)
+	var lost := s.squads.hp_lost[brow]
+	assert_gt(lost, 0, "damage adds to hp_lost")
+	Health.queue(s, -1, b, vid, b, -2 * ONE, 0)
+	HealthSystem.new().run(s)
+	assert_eq(s.squads.hp_lost[brow], lost - 2 * ONE, "a heal pays hp_lost back by what it healed")
+	Health.queue(s, -1, b, vid, b, -100 * ONE, 0)
+	HealthSystem.new().run(s)
+	assert_eq(s.squads.hp_lost[brow], 0, "an overheal stops at no HP lost")
+	assert_false(Effects.condition_holds(s, brow, {"hp_below_pct": 100}), "a healed squad is not below 100 %")

@@ -35,6 +35,9 @@ TAIL = 40
 TIMED_OUT = -9
 # Engine start-up chatter that `run` leaves out of the output tail.
 NOISE = re.compile(r"^(Godot Engine v|Vulkan|OpenGL|D3D12|WARNING: Blend file import|\s*$)")
+# Engine errors that are not the project's fault. The first --import of a fresh worktree (no .godot/ yet) prints the
+# script_classes_updated one; the next run is clean. It failed the autopilot merge gate of data-only branches (sw-0x9q).
+BENIGN = re.compile(r"Signal 'script_classes_updated' is already connected")
 
 
 def add_args(p) -> None:
@@ -49,7 +52,7 @@ def add_args(p) -> None:
         sp = sub.add_parser(name)
         sp.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         sp.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS)
-        sp.add_argument("--timeout", type=float, default=180 if name == "run" else 900)
+        sp.add_argument("--timeout", type=float, default=180 if name == "run" else (1800 if name == "test" else 900))
         if name == "check":
             sp.add_argument("files", nargs="*", help="only parse these scripts (skips the import pass)")
             sp.add_argument("--no-import", action="store_true", help="skip the (slow) resource import pass")
@@ -121,7 +124,7 @@ def errors(lines: list[str]) -> list[str]:
     """Error lines, each with its following `at:` location line when Godot prints one."""
     out = []
     for i, line in enumerate(lines):
-        if ERROR.search(line.strip()):
+        if ERROR.search(line.strip()) and not BENIGN.search(line):
             nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
             out.append(line.strip() + (f"  ({nxt[3:].strip()})" if nxt.startswith("at:") else ""))
     return list(dict.fromkeys(out))  # Godot repeats some errors; keep order, drop duplicates

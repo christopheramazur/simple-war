@@ -1,0 +1,23 @@
+{
+	"id": "arena_switch_no_bench",
+	"component": "arena",
+	"doc": "Arena 01 §7.1 A5, the no-bench case: a 1v1 where player 2 brought nobody to the bench. A switch command in turn 1 is refused with 'no bench' and the turn still runs (the lead stays on the field and no switch event is logged).",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_format_1v1",
+	"seed": 1,
+	"turns": 1,
+	"probe_stride": 10,
+	"squads": [
+		{"key": "lead", "player": 2, "squad": "rifle_squad", "at": [3, 8], "facing": 0, "slot": 1},
+		{"key": "dummy", "player": 1, "squad": "rifle_squad", "at": [20, 8], "facing": 180, "dummy": {"armed": false, "hp": 1000, "stationary": true}}
+	],
+	"script": {
+		"1": [{"handler": 2, "type": "switch", "slot": 1, "in": "lead"}]
+	},
+	"probes": [
+		{"id": "refused_no_bench", "over": "t1", "refusals": 1, "reason": "no bench", "player": 2, "doc": "The switch is refused with 'no bench'."},
+		{"id": "nothing_switched", "over": "t1", "events": 0, "event": "switch", "doc": "No switch event."}
+	],
+	"compare": []
+}

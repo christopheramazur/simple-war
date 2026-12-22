@@ -10,27 +10,27 @@
 	"turns": 3,
 	"probe_stride": 10,
 	"squads": [
-		{"key": "heavy", "player": 1, "squad": "heavy_weapons_team", "at": [25, 80], "facing": 0},
-		{"key": "dummy", "player": 2, "squad": "rifle_squad", "at": [85, 80], "facing": 180,
+		{"key": "heavy", "player": 1, "squad": "heavy_weapons_team", "at": [25, 100], "facing": 0},
+		{"key": "dummy", "player": 2, "squad": "rifle_squad", "at": [85, 100], "facing": 180,
 			"dummy": {"armed": false, "hp": 1000, "stationary": true}}
 	],
 	"script": {
-		"1": [{"squad": "heavy", "type": "attack_move", "x": 85, "y": 80}]
+		"1": [{"squad": "heavy", "type": "attack_move", "x": 85, "y": 100}]
 	},
 	"variants": {
 		"hold_12": {"doc": "Hold at 12 m (table B's first column).",
-			"place": {"heavy": [73, 80]},
+			"place": {"heavy": [73, 100]},
 			"script": {"1": [{"squad": "heavy", "type": "hold"}]}},
 		"move": {"doc": "Move to the dummy's centre.",
-			"script": {"1": [{"squad": "heavy", "type": "move", "x": 85, "y": 80}]}},
+			"script": {"1": [{"squad": "heavy", "type": "move", "x": 85, "y": 100}]}},
 		"attack": {"doc": "Attack the dummy from 44 m (unchecked, see table_b_assault).",
-			"place": {"heavy": [41, 80]},
+			"place": {"heavy": [41, 100]},
 			"script": {"1": [{"squad": "heavy", "type": "attack", "target": "dummy", "unchecked": true}]}}
 	},
 	"probes": [
-		{"id": "dps_attack_move", "over": "all", "squad": "heavy", "target": "dummy", "dps_engaged": {"min": 7.487, "max": 8.275}, "variants": ["base"], "doc": "sw-txnj.5 closing to fire: 7.373 (5%, nearest); table B was 4.1.. Repinned by sw-pd2l.7 (era 14, prowess is the default fire policy): 7.881 under prowess, band 5% around it."},
+		{"id": "dps_attack_move", "over": "all", "squad": "heavy", "target": "dummy", "dps_engaged": {"min": 6.492, "max": 7.176}, "variants": ["base"], "doc": "Repinned by sw-iqil: 6.834 (5%); the team sees 80 m, so it sees the dummy from 60 m and its LMGs open at 50 m in hip fire while closing (was 7.881). sw-txnj.5 closing to fire: 7.373 (5%, nearest); table B was 4.1.. Repinned by sw-pd2l.7 (era 14, prowess is the default fire policy): 7.881 under prowess, band 5% around it."},
 		{"id": "dps_hold_12", "over": "all", "squad": "heavy", "target": "dummy", "dps_engaged": {"min": 7.6, "max": 8.4}, "variants": ["hold_12"], "doc": "Table B: 8.0 (5%)."},
-		{"id": "dps_move", "over": "all", "squad": "heavy", "target": "dummy", "dps_engaged": {"min": 4.56, "max": 5.04}, "variants": ["move"], "doc": "Table B: 4.8 (5%)."},
+		{"id": "dps_move", "over": "all", "squad": "heavy", "target": "dummy", "dps_engaged": {"min": 4.182, "max": 4.622}, "variants": ["move"], "doc": "Repinned by sw-iqil: 4.402 (5%); seen from the start, the LMGs fire on the move from 50 m. Table B: 4.8."},
 		{"id": "dps_attack", "over": "all", "squad": "heavy", "target": "dummy", "dps_engaged": {"min": 7.41, "max": 8.19}, "variants": ["attack"], "doc": "sw-txnj.5 closing to fire: 7.8 (5%); table B was 4.0."}
 	],
 	"compare": []

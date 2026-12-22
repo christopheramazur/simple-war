@@ -83,13 +83,21 @@ func _drain(state: BattleState, q: PackedInt64Array, tally: Dictionary, pairs: A
 			continue
 		var depth := q[o + Health.Q_DEPTH]
 		if raw < 0:
-			_heal(state, victim, -raw)
+			var healed := _heal(state, victim, -raw)
+			if healed > 0:
+				# hp_lost is the squad's current deficit, so a heal pays it back
+				# (sw-l1su.77: hp_below_pct and the AI read it after a heal).
+				var lost_h: PackedInt64Array = sq.take_column(&"hp_lost")
+				lost_h[trow] = maxi(lost_h[trow] - healed, 0)
+				sq.put_column(&"hp_lost", lost_h)
+			if row >= 0 and not enemy and healed > 0:
+				_legend_per_10(state, row, &"healed", healed, -1)
 			continue
 		if not full.has(victim):
 			full[victim] = u.hp[victim] >= u.hp_max[victim]
 		var dtype := q[o + Health.Q_TYPE]
 		var cover := r.f_cover_evasion[r.feature_at(u.x[victim], u.y[victim])]
-		var res := DamagePipeline.apply(state, victim, raw, dtype, cover)
+		var res := DamagePipeline.apply(state, victim, raw, dtype, cover, q[o + Health.Q_FLAGS])
 		var dealt: int = res["to_hp"] + res["to_temp"]
 		var killed: bool = res["killed"]
 		# Post-defence damage past what a killing hit needed (U1 D1 overkill).
@@ -117,10 +125,14 @@ func _drain(state: BattleState, q: PackedInt64Array, tally: Dictionary, pairs: A
 			state.events.push(&"unit_killed", {"unit": vid, "squad": tid, "by": by_squad, "one_volley": bool(full[victim])}, state.tick)
 			_count_loss(state, trow)
 		if dealt > 0:
-			Effects.on_event(state, "damaged", tid, vid, by_squad, by_unit, dealt, depth)
+			Effects.on_event(state, "damaged", tid, vid, by_squad, by_unit, dealt, depth, dtype, q[o + Health.Q_FLAGS])
 			Abilities.on_event(state, "damaged", tid, by_squad)
 			if row >= 0:
-				Effects.on_event(state, "hit", by_squad, by_unit, tid, vid, Fixed.ONE, depth)
+				Effects.on_event(state, "hit", by_squad, by_unit, tid, vid, Fixed.ONE, depth, -1, q[o + Health.Q_FLAGS])
+				if enemy:
+					Pools.hit_landed(state, row)  # momentum (sw-l1su.41, R-MO1)
+			if depth == 0:
+				ArenaField.react(state, victim, trow, by_squad, dtype, dealt)  # sw-l1su.24
 		if killed:
 			Effects.on_event(state, "casualty", tid, vid, by_squad, by_unit, Fixed.ONE, depth)
 			Abilities.on_event(state, "casualty", tid, by_squad)
@@ -145,11 +157,14 @@ func _slots(tally: Dictionary, pairs: Array[String], by_squad: int, tid: int) ->
 	return tally[key]
 
 
-func _heal(state: BattleState, victim: int, amount: int) -> void:
+## Heals `victim` by up to `amount`; returns what it healed.
+func _heal(state: BattleState, victim: int, amount: int) -> int:
 	var u := state.units
 	var hp: PackedInt64Array = u.take_column(&"hp")
+	var before := hp[victim]
 	hp[victim] = mini(hp[victim] + amount, u.hp_max[victim])
 	u.put_column(&"hp", hp)
+	return hp[victim] - before
 
 
 func _count_loss(state: BattleState, trow: int) -> void:
@@ -166,7 +181,10 @@ func _count_loss(state: BattleState, trow: int) -> void:
 
 
 ## Legend for archetypal damage: dealers on damage dealt, sappers on explosive
-## damage dealt, tanks on damage taken; one float per 10 points (R5Q6).
+## damage dealt, tanks on damage taken, supports on healing given (counter
+## "healed", kept in dmg_dealt: a support earns nothing from damage; only a
+## ruleset that names legend_support_per_10_healed floats it, sw-l1su.58);
+## one float per 10 points (R5Q6).
 func _legend_per_10(state: BattleState, row: int, counter: StringName, amount: int, dtype: int) -> void:
 	var r := state.rules
 	var sq := state.squads
@@ -178,7 +196,10 @@ func _legend_per_10(state: BattleState, row: int, counter: StringName, amount: i
 		key = "legend_sapper_per_10_dealt"
 	elif counter == &"dmg_taken" and arche == "tank":
 		key = "legend_tank_per_10_taken"
-	if key.is_empty():
+	elif counter == &"healed" and arche == "support":
+		key = "legend_support_per_10_healed"
+		counter = &"dmg_dealt"
+	if key.is_empty() or r.flt(key) == 0:
 		return
 	var col: PackedInt64Array = sq.take_column(counter)
 	col[row] += amount

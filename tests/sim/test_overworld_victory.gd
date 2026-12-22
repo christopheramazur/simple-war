@@ -54,6 +54,8 @@ func test_losing_the_last_commander_loses() -> void:
 	assert_eq(s.outcome["outcome"], "lost", "player 1's view")
 	assert_eq(s.outcome["winner"], 2)
 	assert_eq(s.outcome["key"], "elimination")
+	assert_eq(s.outcome["losers"], [1], "the side left without commanders is named")
+	assert_eq(s.outcome["text"], "P2 wins: P1 has no commanders left.")
 	assert_eq(ended.size(), 1, "mission_ended is announced once")
 
 
@@ -71,6 +73,7 @@ func test_everyone_falling_together_is_a_draw() -> void:
 	_fight(s, false)
 	assert_eq(s.outcome["outcome"], "drew")
 	assert_eq(s.outcome["winner"], 0)
+	assert_eq(s.outcome["losers"], [1, 2], "in a draw every side lost")
 
 
 func test_no_win_while_both_sides_have_commanders() -> void:

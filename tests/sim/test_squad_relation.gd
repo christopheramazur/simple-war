@@ -89,11 +89,11 @@ func test_fact_shape() -> void:
 func test_self_dead_and_unknown_give_nothing() -> void:
 	var f := _fixture()
 	var s: BattleState = f["s"]
-	assert_eq(SquadRelation.facts(s, 0, f["a"], f["a"]), [])
-	assert_eq(SquadRelation.facts(s, 0, f["a"], 9999), [])
+	assert_eq(SquadRelation.facts(s, Perspective.omniscient(), f["a"], f["a"]), [])
+	assert_eq(SquadRelation.facts(s, Perspective.omniscient(), f["a"], 9999), [])
 	s.squads.destroyed[_row(s, f["b"])] = 1
-	assert_eq(SquadRelation.facts(s, 0, f["a"], f["b"]), [], "destroyed squad")
-	assert_eq(SquadRelation.facts(s, 0, f["b"], f["a"]), [])
+	assert_eq(SquadRelation.facts(s, Perspective.omniscient(), f["a"], f["b"]), [], "destroyed squad")
+	assert_eq(SquadRelation.facts(s, Perspective.omniscient(), f["b"], f["a"]), [])
 	s.squads.destroyed[_row(s, f["b"])] = 0
 	s.squads.alive[_row(s, f["b"])] = 0
 	assert_eq(SquadRelation.facts(s, 1, f["a"], f["b"]), [], "no living units")
@@ -104,7 +104,7 @@ func test_hidden_enemy_gives_nothing() -> void:
 	var s: BattleState = f["s"]
 	assert_eq(SquadRelation.facts(s, 1, f["a"], f["c"]), [], "C is unseen by player 1")
 	assert_eq(SquadRelation.facts(s, 1, f["c"], f["a"]), [])
-	assert_gt(SquadRelation.facts(s, 0, f["a"], f["c"]).size(), 0, "viewer 0 sees all")
+	assert_gt(SquadRelation.facts(s, Perspective.omniscient(), f["a"], f["c"]).size(), 0, "omniscient sees all")
 	assert_gt(SquadRelation.facts(s, 2, f["a"], f["c"]).size(), 0, "player 2 owns C and sees A")
 
 
@@ -123,7 +123,7 @@ func test_range_in_range_counts_units() -> void:
 func test_range_out_of_range_with_gap_and_not_spotted() -> void:
 	var f := _fixture()
 	var s: BattleState = f["s"]
-	var r := _one(SquadRelation.facts(s, 0, f["a"], f["c"]), "range", f["a"])
+	var r := _one(SquadRelation.facts(s, Perspective.omniscient(), f["a"], f["c"]), "range", f["a"])
 	assert_eq(r["value"], "not_spotted", "player 1's side does not see C")
 	_see(s, f["c"], 1)
 	r = _one(SquadRelation.facts(s, 1, f["a"], f["c"]), "range", f["a"])
@@ -155,7 +155,7 @@ func test_sight_own_and_allies() -> void:
 	assert_eq(_one(SquadRelation.facts(s, 1, f["a"], f["b"]), "sight", f["a"])["value"], "own")
 	# The mortar (sight 40) is ~46 m from B: it sees B only through A.
 	assert_eq(_one(SquadRelation.facts(s, 1, f["m"], f["b"]), "sight", f["m"])["value"], "allies")
-	assert_eq(_one(SquadRelation.facts(s, 0, f["a"], f["c"]), "sight", f["a"])["value"], "unseen")
+	assert_eq(_one(SquadRelation.facts(s, Perspective.omniscient(), f["a"], f["c"]), "sight", f["a"])["value"], "unseen")
 	assert_eq(_of(SquadRelation.facts(s, 1, f["a"], f["b"]), "sight", f["b"]), [], "what an enemy sees stays hidden")
 
 
@@ -287,7 +287,7 @@ func test_read_only() -> void:
 	var s: BattleState = f["s"]
 	BattleSim.new().runner.step(s)
 	var before := s.state_hash()
-	for viewer in [0, 1, 2]:
+	for viewer: Variant in [Perspective.omniscient(), 1, 2]:
 		for x in ["a", "m", "b", "c"]:
 			for y in ["a", "m", "b", "c"]:
 				SquadRelation.facts(s, viewer, f[x], f[y])

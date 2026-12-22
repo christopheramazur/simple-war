@@ -23,7 +23,8 @@ func run(ctx: SimContext) -> void:
 	var sq := state.squads
 	for row in sq.count():
 		var re := sq.reaction[row]
-		if re < 0 or not sq.is_active(row):
+		# A landing creature cannot respond (arena 01 §2.10 rule 3, sw-l1su.46).
+		if re < 0 or not sq.is_active(row) or BattleSwitch.landing(state, row):
 			continue
 		var trow := sq.row_of(sq.reaction_trigger[row])
 		if trow < 0 or not sq.is_active(trow):
@@ -147,13 +148,16 @@ static func forecast_run(state: BattleState, sim: BattleSim, turn: Callable = Ca
 	var scratch := state.clone()
 	var scan := Scan.new(state)
 	var was := sim.tick_hook
+	var was_start := sim.start_hook
 	sim.tick_hook = scan.tick
+	sim.start_hook = Callable()
 	var rec: Variant = null
 	if turn.is_valid():
 		rec = turn.call(sim, scratch)
 	else:
 		sim.execute_turn(scratch)
 	sim.tick_hook = was
+	sim.start_hook = was_start
 	return {"forecast": scan.result(), "state": scratch, "record": rec}
 
 

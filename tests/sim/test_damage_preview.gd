@@ -100,10 +100,12 @@ func test_memoised_preview_never_serves_a_modified_unit() -> void:
 	var plain := DamagePipeline.preview(s, u, 10 * ONE, 0)
 	assert_eq(DamagePipeline.preview(s, u, 10 * ONE, 0), plain, "memo hit equals the first call")
 	s.unit_mods = {id: {&"defense.flat": [StatModifier.make("defense.flat", StatModifier.Kind.FLAT, 2 * ONE, "test#0")]}}
+	s.mod_stats = {&"defense.flat": true}
 	var modded := DamagePipeline.preview(s, u, 10 * ONE, 0)
 	assert_lt(modded, plain, "the modifier lowers the preview")
 	s.units.set_value(id, &"hp", 100 * ONE)
 	s.units.set_value(id, &"acc_block", 0)
 	assert_eq(modded, DamagePipeline.apply(s, u, 10 * ONE, 0, 0)["through"], "and preview still equals apply")
 	s.unit_mods = {}
+	s.mod_stats = {}
 	assert_eq(DamagePipeline.preview(s, u, 10 * ONE, 0), plain, "unmodified again: the memo value")

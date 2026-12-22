@@ -9,11 +9,11 @@ func _record(turns: int = 3) -> String:
 	add_child_autofree(w)
 	assert_not_null(w.match_log)
 	var cid := -1
-	for c: Dictionary in w.session.observe(1)["commanders"]:
+	for c: Dictionary in w.driver.session.observe(1)["commanders"]:
 		if c["player"] == 1:
 			cid = c["id"]
 	w.contexts.select_commander(cid)
-	var reach: Dictionary = w.session.reach(1, cid)["reach"]
+	var reach: Dictionary = w.driver.session.reach(1, cid)["reach"]
 	assert_eq(w.route_to(reach.keys()[reach.size() - 1]), "")
 	for i in turns:
 		w.end_turn_requested.emit()

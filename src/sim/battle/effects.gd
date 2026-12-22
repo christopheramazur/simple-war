@@ -15,6 +15,14 @@ extends RefCounted
 const MAX_DEPTH: int = 2
 ## A squad that fired within this many seconds counts as "firing".
 const FIRING_WINDOW_S: int = 2
+## DataSchema.LOCKS indices.
+const LOCK_FIRE: int = 0
+const LOCK_ACT: int = 1
+const LOCK_CONFUSE: int = 2
+## Hidden (sw-l1su.28, arena 05 R5.2, R10.2): the holder is seen by its own
+## side only (VisionSystem), so no foe can target it by fire, ability or
+## melee; bursts pass it by unless they reveal; it makes no melee contact.
+const LOCK_HIDE: int = 3
 
 
 ## Applies bundle `b` to a squad (or one of its units). Returns the instance
@@ -27,6 +35,9 @@ static func apply(state: BattleState, b: int, squad_id: int, unit_id: int = -1, 
 		return -1
 	var bd: Dictionary = state.rules.fx.bundles[b]
 	var fx := state.effects
+	if not (bd["immune"] as PackedStringArray).is_empty() and immune(state, squad_id, bd["immune"]):
+		state.events.push(&"effect_immune", {"bundle": bd["id"], "squad": squad_id, "source": source_id}, state.tick)
+		return -1
 	var expires := _expiry(state, bd)
 	if bd["policy"] != "independent":
 		for row in fx.count():
@@ -47,6 +58,16 @@ static func apply(state: BattleState, b: int, squad_id: int, unit_id: int = -1, 
 					if fx.expires[row] >= 0 and (expires < 0 or expires > fx.expires[row]):
 						fx.set_value(eid, &"expires", expires)
 			return eid
+	# One instance of an exclusive group per holder (arena 04 R2.6.1, G4): a new
+	# major status replaces the old one at once.
+	if not String(bd["exclusive"]).is_empty():
+		var old := PackedInt64Array()
+		for row in fx.count():
+			if fx.holder_squad[row] == squad_id and state.rules.fx.bundles[fx.bundle[row]]["exclusive"] == bd["exclusive"]:
+				old.append(fx.id_at(row))
+		old.sort()
+		for o in old:
+			remove(state, o, false)
 	var acc: Dictionary = bd["acc"]
 	var eid := fx.spawn({
 		"bundle": b, "holder_squad": squad_id, "holder_unit": unit_id, "source": source_id,
@@ -77,7 +98,7 @@ static func remove(state: BattleState, eid: int, expired: bool) -> void:
 
 
 ## Runs one instant effect of instance `eid` (damage, heal, pool_flow,
-## apply_bundle, order). `other_*` is the other party of a hook event.
+## apply_bundle, order, dispel). `other_*` is the other party of a hook event.
 static func run_effect(state: BattleState, eid: int, e: Dictionary, other_squad: int = -1, other_unit: int = -1) -> void:
 	var fx := state.effects
 	var row := fx.row_of(eid)
@@ -95,6 +116,21 @@ static func run_effect(state: BattleState, eid: int, e: Dictionary, other_squad:
 	if e["op"] == "order":
 		_order(state, srow, e, targets(state, row, e["target"], other_squad, other_unit))
 		return
+	if e["op"] == "dispel":
+		for tgt in targets(state, row, e["target"], other_squad, other_unit):
+			dispel(state, tgt[0], e["tags"], eid)
+		return
+	# place_terrain acts once at a point ability's aim (Abilities._burst), not
+	# per holder; a trail lays a cell under the holder (sw-l1su.28 tunnels).
+	if e["op"] == "place_terrain" and e["trail"]:
+		ArenaTerrain.trail(state, fx.holder_squad[row], state.squads.cx[srow], state.squads.cy[srow], e)
+		return
+	if e["op"] == "place_terrain" or e["op"] == "lock" or e["op"] == "ward" or e["op"] == "pierce":
+		# ward and pierce act while held (ProjectileSystem, sw-l1su.80)
+		return
+	if e["op"] == "set_weather":
+		ArenaField.set_weather(state, e["weather"], e["turns"])
+		return
 	for tgt in targets(state, row, e["target"], other_squad, other_unit):
 		var ts: int = tgt[0]
 		var tu: int = tgt[1]
@@ -102,8 +138,20 @@ static func run_effect(state: BattleState, eid: int, e: Dictionary, other_squad:
 			"damage", "heal":
 				var signed := amount if e["op"] == "damage" else -amount
 				var dtype: int = maxi(e["dtype"], 0)
+				var flags := Health.F_UNAVOIDABLE if e["unavoidable"] else 0
 				for uid in _units_of(state, ts, tu):
-					Health.queue(state, -1, by, uid, ts, signed, dtype, depth)
+					Health.queue(state, -1, by, uid, ts, signed, dtype, depth, flags)
+			"stage":
+				ArenaStages.change(state, state.squads.row_of(ts), e["stage"], e["steps"] * stacks_for(state, row, e))
+			"shield":
+				ArenaShield.raise(state, ts, tu, amount, e)
+			"strike":
+				for uid in _units_of(state, ts, tu):
+					ArenaStrike.strike(state, by, ts, uid, e, depth)
+			"push":
+				MeleeContact.push(state, by, ts, e["distance"])
+			"altitude":
+				Altitude.apply(state, ts, e["level"], e["ticks"])
 			"pool_flow":
 				var trow := state.squads.row_of(ts)
 				if trow >= 0:
@@ -116,9 +164,10 @@ static func run_effect(state: BattleState, eid: int, e: Dictionary, other_squad:
 ## that `when`, and accumulators counting it (E2Q5, E2Q9). Only depth-0
 ## actions fire hooks. `amount` is fixed (1.0 per shot/hit/kill, HP lost for
 ## "damaged").
-static func on_event(state: BattleState, event: String, squad_id: int, unit_id: int, other_squad: int, other_unit: int, amount: int, depth: int = 0) -> void:
+static func on_event(state: BattleState, event: String, squad_id: int, unit_id: int, other_squad: int, other_unit: int, amount: int, depth: int = 0, dtype: int = -1, flags: int = 0) -> void:
 	if depth > 0 or not state.fx_listening.has(event):
 		return
+	_end_on(state, event, squad_id, dtype)
 	var fx := state.effects
 	# IDs first: hooks may add or remove instances.
 	var ids := PackedInt64Array()
@@ -147,11 +196,69 @@ static func on_event(state: BattleState, event: String, squad_id: int, unit_id: 
 		var cooldown := 0
 		for e: Dictionary in bd["effects"]:
 			if e["when"] == event:
+				if (e["cond"] as Dictionary).has("has_tag") and (str(e["cond"]["has_tag"]) == "contact") != (flags & Health.F_CONTACT != 0):
+					continue  # a contact-only or ranged-only hook (sw-l1su.20)
 				run_effect(state, eid, e, other_squad, other_unit)
 				fired = true
 				cooldown = maxi(cooldown, e["cooldown"])
 		if fired and cooldown > 0 and fx.row_of(eid) >= 0:
 			fx.set_value(eid, &"hook_ready", state.tick + cooldown)
+
+
+## Statuses that end on an event (sw-l1su.22, arena 04 R2.6.4): an instance
+## held by `squad_id` whose bundle lists `event` in ends_on (and, with
+## ends_on_types, only for a hit of one of those types) expires on the next
+## tick, not this one, so the order stays fixed.
+static func _end_on(state: BattleState, event: String, squad_id: int, dtype: int) -> void:
+	var fx := state.effects
+	for row in fx.count():
+		if fx.holder_squad[row] != squad_id:
+			continue
+		var bd: Dictionary = state.rules.fx.bundles[fx.bundle[row]]
+		if not (bd["ends_on"] as PackedStringArray).has(event):
+			continue
+		var types: PackedInt64Array = bd["ends_on_types"]
+		if not types.is_empty() and not types.has(dtype):
+			continue
+		var next := state.tick + 1
+		if fx.expires[row] < 0 or fx.expires[row] > next:
+			fx.set_value(fx.id_at(row), &"expires", next)
+
+
+## Whether squad `squad_id` holds a lock of kind `what` this tick (an index in
+## DataSchema.LOCKS; "act" covers "fire" too). sw-l1su.22.
+static func locked(state: BattleState, squad_id: int, what: int) -> bool:
+	if state.locks.is_empty():
+		return false
+	var bits := int(state.locks.get(squad_id, 0))
+	if bits == 0:
+		return false
+	if bits & (1 << what) != 0:
+		return true
+	return what == LOCK_FIRE and bits & (1 << LOCK_ACT) != 0
+
+
+## Whether squad `squad_id` holds a live bundle tagged `tag` (sw-l1su.28:
+## an ability's requires_tag).
+static func holds_tag(state: BattleState, squad_id: int, tag: String) -> bool:
+	var fx := state.effects
+	for row in fx.count():
+		if fx.holder_squad[row] == squad_id and (state.rules.fx.bundles[fx.bundle[row]]["tags"] as Array).has(tag):
+			return true
+	return false
+
+
+## Whether squad `squad_id` is a creature with one of the element types in
+## `elements` (a status's element immunity, arena 04 R2.6.5).
+static func immune(state: BattleState, squad_id: int, elements: PackedStringArray) -> bool:
+	var srow := state.squads.row_of(squad_id)
+	if srow < 0:
+		return false
+	var info: Dictionary = state.rules.creature_of.get(state.squads.tmpl[srow], {})
+	for t: String in info.get("types", PackedStringArray()):
+		if elements.has(t):
+			return true
+	return false
 
 
 ## Adds `step` to an instance's accumulator; at the threshold its
@@ -173,6 +280,39 @@ static func count(state: BattleState, eid: int, step: int) -> void:
 	for e: Dictionary in bd["effects"]:
 		if e["when"] == "accumulator":
 			run_effect(state, eid, e)
+
+
+## Ends every instance held by squad `squad_id` whose bundle carries one of
+## `tags` (the dispel op, sw-l1su.71: a field-breaker ends a setter's field,
+## a cleric clears debuffs), except instance `keep`. In instance ID order;
+## not run to its course, so no "expire" effects fire.
+static func dispel(state: BattleState, squad_id: int, tags: PackedStringArray, keep: int = -1) -> void:
+	var fx := state.effects
+	var ids := PackedInt64Array()
+	for row in fx.count():
+		if fx.holder_squad[row] != squad_id or fx.id_at(row) == keep:
+			continue
+		for tag in state.rules.fx.bundles[fx.bundle[row]]["tags"]:
+			if tags.has(tag):
+				ids.append(fx.id_at(row))
+				break
+	ids.sort()
+	for eid in ids:
+		remove(state, eid, false)
+
+
+## Squad `squad_id` left the field (recalled, sw-l1su.14): every instance it
+## holds whose bundle lasts until_left_field ends, in instance ID order, not
+## run to its course.
+static func left_field(state: BattleState, squad_id: int) -> void:
+	var fx := state.effects
+	var ids := PackedInt64Array()
+	for row in fx.count():
+		if fx.holder_squad[row] == squad_id and state.rules.fx.bundles[fx.bundle[row]]["until_left"]:
+			ids.append(fx.id_at(row))
+	ids.sort()
+	for eid in ids:
+		remove(state, eid, false)
 
 
 ## [squad_id, unit_id] pairs an effect acts on, in canonical order (distance
@@ -200,7 +340,8 @@ static func targets(state: BattleState, row: int, sel: Dictionary, other_squad: 
 static func select_squads(state: BattleState, srow: int, sel: Dictionary) -> PackedInt64Array:
 	var sq := state.squads
 	var found := []
-	if srow < 0:
+	# A holder on the bench (arena) carries no aura onto the field.
+	if srow < 0 or sq.slot[srow] == BattleSquads.BENCH:
 		return PackedInt64Array()
 	var kind: String = sel.get("select", "squads")
 	var within: int = sel.get("within", -1)
@@ -259,7 +400,7 @@ static func condition_holds(state: BattleState, srow: int, c: Dictionary, unit_i
 		return true
 	var sq := state.squads
 	if c.has("pool"):
-		var band := Pools.band(state, srow, DataSchema.SIMPL.find(c["pool"]))
+		var band := Pools.band(state, srow, state.rules.pool_index(c["pool"]))
 		if c.has("band_at_least") and band < DataSchema.BANDS.find(c["band_at_least"]):
 			return false
 		if c.has("band_at_most") and band > DataSchema.BANDS.find(c["band_at_most"]):
@@ -281,6 +422,10 @@ static func condition_holds(state: BattleState, srow: int, c: Dictionary, unit_i
 			return false
 	if c.has("has_keyword") and not state.rules.sq_keywords[sq.tmpl[srow]].has(c["has_keyword"]):
 		return false
+	if c.has("lacks_keyword") and state.rules.sq_keywords[sq.tmpl[srow]].has(c["lacks_keyword"]):
+		return false
+	if c.has("aloft") and (Altitude.level(state, srow) > 0) != bool(c["aloft"]):
+		return false
 	if c.has("features") and not (c["features"] as PackedInt64Array).has(state.rules.feature_at(sq.cx[srow], sq.cy[srow])):
 		return false
 	return true
@@ -289,6 +434,8 @@ static func condition_holds(state: BattleState, srow: int, c: Dictionary, unit_i
 ## "order" effects (reactions, E3Q7): the holder squad takes the order.
 static func _order(state: BattleState, srow: int, e: Dictionary, tgts: Array) -> void:
 	var sq := state.squads
+	if sq.slot[srow] == BattleSquads.BENCH:
+		return  # a creature on the bench takes no orders from effects
 	match DataSchema.ORDERS[e["order"]]:
 		"hold":
 			BattleOrders.set_order(state, srow, BattleSquads.Order.HOLD, sq.cx[srow], sq.cy[srow], -1, 0)

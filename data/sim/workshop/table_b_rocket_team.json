@@ -10,21 +10,21 @@
 	"turns": 3,
 	"probe_stride": 10,
 	"squads": [
-		{"key": "rocket", "player": 1, "squad": "rocket_team", "at": [25, 80], "facing": 0},
-		{"key": "dummy", "player": 2, "squad": "rifle_squad", "at": [85, 80], "facing": 180,
+		{"key": "rocket", "player": 1, "squad": "rocket_team", "at": [25, 100], "facing": 0},
+		{"key": "dummy", "player": 2, "squad": "rifle_squad", "at": [85, 100], "facing": 180,
 			"dummy": {"armed": false, "hp": 1000, "stationary": true}}
 	],
 	"script": {
-		"1": [{"squad": "rocket", "type": "attack_move", "x": 85, "y": 80}]
+		"1": [{"squad": "rocket", "type": "attack_move", "x": 85, "y": 100}]
 	},
 	"variants": {
 		"hold_12": {"doc": "Hold at 12 m (table B's first column).",
-			"place": {"rocket": [73, 80]},
+			"place": {"rocket": [73, 100]},
 			"script": {"1": [{"squad": "rocket", "type": "hold"}]}},
 		"move": {"doc": "Move to the dummy's centre.",
-			"script": {"1": [{"squad": "rocket", "type": "move", "x": 85, "y": 80}]}},
+			"script": {"1": [{"squad": "rocket", "type": "move", "x": 85, "y": 100}]}},
 		"attack": {"doc": "Attack the dummy from 44 m (unchecked, see table_b_assault).",
-			"place": {"rocket": [41, 80]},
+			"place": {"rocket": [41, 100]},
 			"script": {"1": [{"squad": "rocket", "type": "attack", "target": "dummy", "unchecked": true}]}}
 	},
 	"probes": [

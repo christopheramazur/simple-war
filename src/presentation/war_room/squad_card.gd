@@ -49,11 +49,15 @@ static func build(squad: Dictionary, insp: Dictionary, viewer: int, tps: int = 1
 ## kv, progress. The panel only draws it; every number is the simulation's.
 static func model(squad: Dictionary, insp: Dictionary, viewer: int, tps: int = 10, verbose: bool = false, ctx: Dictionary = {}) -> Dictionary:
 	var items: Array = []
-	var own := int(squad.get("player", 0)) == viewer
+	# Shown as its own side knows it: the viewer's own, or any side's when no
+	# one player is looking (Perspective.full).
+	var mine := int(squad.get("player", 0)) == viewer
+	var own: bool = squad.get("full", mine)
 	items.append(_t(String(squad.get("name", squad.get("template", "Squad"))), "SubheadLabel"))
 	var alive := int(squad.get("alive", 0))
 	var size := int(squad.get("size", alive))
-	var who := "yours" if own else ("neutral" if int(squad.get("player", 0)) >= 30 else "enemy, player %d" % int(squad.get("player", 0)))
+	var who := "yours" if mine else ("neutral" if int(squad.get("player", 0)) >= 30 else
+		("player %d" if viewer == Perspective.NO_PLAYER else "enemy, player %d") % int(squad.get("player", 0)))
 	items.append(_t("%d / %d units  ·  %s" % [alive, size, who], "SmallGoodLabel" if alive >= size else ("SmallAccentLabel" if alive * 2 >= size else "SmallBadLabel")))
 	# What the squad is doing, in the glossary's words (sw-ll4.27.3). The
 	# code is the simulation's (BattleActivity); enemies carry behaviour only.
@@ -375,93 +379,23 @@ static func _unit_labels(units: Array) -> Dictionary:
 	return out
 
 
-## The card's dicts for the moment `t` (0..1) of a playback record
-## (OverworldSession.playback): `base_squad` / `base_insp` are the end-of-turn
-## observation and inspection; the shown frame overrides everything the
-## moment knows — activity, alive and HP, hold reasons, ammo, timers, the
-## victim (the unit's latest volley) and its distance, shots / hits up to the
-## frame. Returns {"squad", "insp"}; the bases unchanged when the squad is
-## not in the frame (it fell during the turn: the end state is what is left).
-## Presentation only: reads the record, never changes it.
-static func moment(rec: Dictionary, t: float, squad_id: int, viewer: int, base_squad: Dictionary, base_insp: Dictionary) -> Dictionary:
-	var out := {"squad": base_squad, "insp": base_insp}
-	var frames: Array = rec.get("frames", [])
-	if frames.is_empty() or base_squad.is_empty():
-		return out
-	var fi := mini(int(t * (frames.size() - 1)), frames.size() - 1)
-	var f: Dictionary = frames[fi]
-	if not f.has(squad_id):
-		return out
-	var sd: Dictionary = f[squad_id]
-	var own := int(sd["player"]) == viewer
-	var ids: Array = sd["ids"]
-	var hps: Array = sd["hp"]
-	var squad := base_squad.duplicate(true)
-	squad["activity"] = sd["activity"]
-	var alive := 0
-	var frac_sum := 0.0
-	for i in ids.size():
-		if float(hps[i]) > 0.0:
-			alive += 1
-		frac_sum += float(hps[i])
-	squad["alive"] = alive
-	var hp_max := float(squad.get("hp_max", 0))
-	if hp_max > 0.0 and not ids.is_empty():
-		squad["hp_lost"] = int(round(hp_max * (1.0 - frac_sum / ids.size())))
-	# Every unit in the frame: its squad and position (metres), for victims.
-	var usquad := {}
-	var upos := {}
-	for sid: int in f:
-		var d: Dictionary = f[sid]
-		for i in (d["ids"] as Array).size():
-			usquad[int(d["ids"][i])] = sid
-			upos[int(d["ids"][i])] = d["units"][i]
-	# Volleys and hits up to the shown frame: shots, hits, and each shooter's
-	# latest victim (the trace is in tick order).
+## `insp` (the inspection at playback frame `frame`, GameClient.
+## playback_inspect) with what the turn's record adds for the units shown in
+## full: the "shots" each fired and the "hits" it landed up to that frame.
+static func tally(rec: Dictionary, frame: int, insp: Dictionary) -> Dictionary:
 	var shots := {}
 	var hits := {}
-	var last_victim := {}
 	for v: Array in rec.get("volleys", []):
-		if int(v[0]) > fi:
-			continue
-		shots[int(v[1])] = int(shots.get(int(v[1]), 0)) + 1
-		last_victim[int(v[1])] = int(v[2])
+		if int(v[0]) <= frame:
+			shots[int(v[1])] = int(shots.get(int(v[1]), 0)) + 1
 	for h: Array in rec.get("hits", []):
-		if int(h[0]) > fi:
-			continue
-		hits[int(h[3])] = int(hits.get(int(h[3]), 0)) + 1
-	if own:
-		# The moment's target: the latest volley's victim's squad. Enemy
-		# targets stay as the observation sanitised them (fog).
-		var target := int(squad.get("target", -1))
-		for uid: int in ids:
-			if last_victim.has(uid) and usquad.has(int(last_victim[uid])):
-				target = int(usquad[int(last_victim[uid])])
-		squad["target"] = target
-	var insp := base_insp.duplicate(true)
-	insp["activity"] = sd["activity"]
-	if own:
-		insp["target"] = squad["target"]
-	var pos: Array = sd["units"]
-	for u: Dictionary in insp.get("units", []):
-		var uid := int(u["id"])
-		var i := ids.find(uid)
-		if i < 0:
-			continue
-		u["hp"] = int(round(float(hps[i]) * float(u["hp_max"])))
-		if not own:
-			continue
-		u["hold"] = int(sd["holds"][i])
-		u["reload"] = int(sd["reload"][i])
-		u["cooldown"] = int(sd["cooldown"][i])
-		u["ammo"] = int(sd["ammo"][i])
-		var v := int(last_victim.get(uid, -1))
-		u["victim"] = v if upos.has(v) else -1
-		u["victim_dist"] = int((pos[i] as Vector2).distance_to(upos[v]) * Fixed.ONE) if u["victim"] >= 0 else 0
-		u["shots"] = int(shots.get(uid, 0))
-		u["hits"] = int(hits.get(uid, 0))
-	out["squad"] = squad
-	out["insp"] = insp
+		if int(h[0]) <= frame:
+			hits[int(h[3])] = int(hits.get(int(h[3]), 0)) + 1
+	var out := insp.duplicate(true)
+	for u: Dictionary in out.get("units", []):
+		if u.has("hold"):
+			u["shots"] = int(shots.get(int(u["id"]), 0))
+			u["hits"] = int(hits.get(int(u["id"]), 0))
 	return out
 
 

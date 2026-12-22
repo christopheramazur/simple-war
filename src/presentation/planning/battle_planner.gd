@@ -396,9 +396,15 @@ func place(id: int, to: Vector2) -> void:
 
 
 ## Turns squads to face `toward` (metres), snapped to eight directions (the
-## facing handle).
+## facing handle). Deploying, it turns their placements; in battle, their
+## orders (`turn`).
 func face(ids: Array, toward: Vector2) -> void:
 	if not can_deploy():
+		for id: int in ids:
+			var to := _end(id)
+			if to != toward:
+				turn(id, snap_facing(roundi((toward - to).angle() / TAU * Fixed.ANGLE_FULL)))
+		changed.emit()
 		return
 	for id: int in ids:
 		var d := toward - _pos(id) if can_place(id) else Vector2.ZERO
@@ -409,13 +415,51 @@ func face(ids: Array, toward: Vector2) -> void:
 
 ## Turns squads by `steps` eighths of a turn (the rotate key; + turns
 ## clockwise on screen), from their facing snapped to eight directions.
+## Deploying, it turns their placements; in battle, the facing their orders
+## end on (`turn`).
 func rotate(ids: Array, steps: int) -> void:
 	if not can_deploy():
+		for id: int in ids:
+			turn(id, snap_facing(snap_facing(planned_facing(id)) + steps * FACING_STEP))
+		changed.emit()
 		return
 	for id: int in ids:
 		if can_place(id):
 			_place(id, _pos(id), snap_facing(snap_facing(facing_of(id)) + steps * FACING_STEP))
 	deploy_changed.emit()
+
+
+## Orders that end on a facing (BattleOrders "facing").
+const TURNABLE: Array[String] = ["hold", "move", "attack_move"]
+
+
+## Sets the facing squad `id`'s order ends on (binary angle): a move or
+## attack-move turns there once it stands; a squad with no order (or a
+## hold) holds where it is and turns. Other orders (attack, fall back) face
+## their own way and are left alone. Emits nothing (callers emit `changed`).
+func turn(id: int, facing: int) -> void:
+	if not _own.has(id) or arriving(id):
+		return
+	var d: Dictionary = drafts.get(id, {})
+	if d.is_empty():
+		_draft(id, {"type": "hold"})
+		d = drafts[id]
+	if TURNABLE.has(String(d.get("type", ""))):
+		d["facing"] = facing & Fixed.ANGLE_MASK
+
+
+## The facing squad `id` will end on: its drafted order's, else its own.
+func planned_facing(id: int) -> int:
+	var d: Dictionary = drafts.get(id, {})
+	return int(d["facing"]) if d.has("facing") else facing_of(id)
+
+
+## Where squad `id`'s drafted order ends (metres): its point, else where it stands.
+func _end(id: int) -> Vector2:
+	var d: Dictionary = drafts.get(id, {})
+	if d.has("x") and d.has("y"):
+		return Vector2(float(d["x"]) / Fixed.ONE, float(d["y"]) / Fixed.ONE)
+	return _pos(id)
 
 
 ## Moves the deploying selection by `dir` nudges (pad stick, arrow keys).

@@ -5,14 +5,14 @@
 			"ruleset": "standard",
 			"map": "crossroads_map", "ticks_per_turn": 100,
 			"zones": [
-				{"id": "west", "x": 55, "y": 70, "radius": 10, "decay": 10, "threshold": 10, "buffer": 10, "vp": 1},
-				{"id": "centre", "x": 100, "y": 50, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 2},
-				{"id": "east", "x": 145, "y": 30, "radius": 10, "decay": 10, "threshold": 10, "buffer": 10, "vp": 1}
+				{"id": "west", "x": 82, "y": 105, "radius": 10, "decay": 10, "threshold": 10, "buffer": 10, "vp": 1},
+				{"id": "centre", "x": 150, "y": 75, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 2},
+				{"id": "east", "x": 218, "y": 45, "radius": 10, "decay": 10, "threshold": 10, "buffer": 10, "vp": 1}
 			],
 			"sides": [
-				{"player": 1, "facing": 0, "deploy": {"x": 5, "y": 15, "w": 25, "h": 70},
+				{"player": 1, "facing": 0, "deploy": {"x": 8, "y": 22, "w": 38, "h": 105},
 					"squads": ["rifle_squad", "rifle_squad", "heavy_weapons_team", "marksman_team", "scout_team"]},
-				{"player": 2, "facing": 32768, "deploy": {"x": 170, "y": 15, "w": 25, "h": 70},
+				{"player": 2, "facing": 32768, "deploy": {"x": 254, "y": 22, "w": 38, "h": 105},
 					"squads": ["scout_team", "marksman_team", "heavy_weapons_team", "rifle_squad", "rifle_squad"]}
 			],
 			"victory": {"turn_limit": 10, "primary": "influence", "score_target": 10, "annihilation": true, "withdrawal": true},
@@ -22,11 +22,11 @@
 			"ruleset": "standard",
 			"map": "field_map", "ticks_per_turn": 100,
 			"zones": [
-				{"id": "centre", "x": 60, "y": 40, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 1}
+				{"id": "centre", "x": 90, "y": 60, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 1}
 			],
 			"sides": [
-				{"player": 1, "facing": 0, "deploy": {"x": 5, "y": 15, "w": 20, "h": 50}, "squads": []},
-				{"player": 2, "facing": 32768, "deploy": {"x": 95, "y": 15, "w": 20, "h": 50}, "squads": []}
+				{"player": 1, "facing": 0, "deploy": {"x": 8, "y": 22, "w": 30, "h": 75}, "squads": []},
+				{"player": 2, "facing": 32768, "deploy": {"x": 142, "y": 22, "w": 30, "h": 75}, "squads": []}
 			],
 			"victory": {"turn_limit": 8, "primary": "value", "score_target": 0, "annihilation": true, "withdrawal": true},
 			"end_hooks": {"loser": "scatter"}}},
@@ -34,17 +34,17 @@
 			"name": "Drill: Deployment",
 			"map": "deploy_drill_map",
 			"sides": [
-				{"player": 1, "facing": 0, "deploy": {"x": 5, "y": 15, "w": 25, "h": 70},
+				{"player": 1, "facing": 0, "deploy": {"x": 8, "y": 22, "w": 38, "h": 105},
 					"squads": ["rifle_squad", "assault_squad", "mortar_team", "marksman_team", "scout_team"]},
-				{"player": 2, "facing": 32768, "deploy": {"x": 170, "y": 15, "w": 25, "h": 70},
+				{"player": 2, "facing": 32768, "deploy": {"x": 254, "y": 22, "w": 38, "h": 105},
 					"squads": ["rifle_squad", "assault_squad", "mortar_team", "marksman_team", "scout_team"]}
 			]}},
 		{"id": "hangar_drill", "parent": "duel_crossroads", "values": {
 			"name": "Drill: Hangars",
 			"zones": [
-				{"id": "west", "x": 55, "y": 70, "radius": 10, "decay": 10, "threshold": 10, "buffer": 10, "vp": 1},
-				{"id": "hangar", "x": 100, "y": 50, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 3, "locked": true},
-				{"id": "east", "x": 145, "y": 30, "radius": 10, "decay": 10, "threshold": 10, "buffer": 10, "vp": 1}
+				{"id": "west", "x": 82, "y": 105, "radius": 10, "decay": 10, "threshold": 10, "buffer": 10, "vp": 1},
+				{"id": "hangar", "x": 150, "y": 75, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 3, "locked": true},
+				{"id": "east", "x": 218, "y": 45, "radius": 10, "decay": 10, "threshold": 10, "buffer": 10, "vp": 1}
 			],
 			"triggers": ["drill_hangar_opens", "drill_hangar_held"]}},
 

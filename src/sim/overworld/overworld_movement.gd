@@ -77,10 +77,11 @@ static func resolve(s: OverworldState) -> void:
 	var paths := {}        # convoy ID -> plots it plans to enter
 	var convoying := {}    # convoy ID -> still following its path
 	var masks := {}
+	var costs := {}
 	for did in Convoys.ids(s):
 		if s.detachments.get_value(did, &"engagement") >= 0:
 			continue
-		var pl: Array = Convoys.plan(s, did, masks)
+		var pl: Array = Convoys.plan(s, did, masks, costs)
 		paths[did] = pl[0]
 		convoying[did] = not (pl[0] as PackedInt64Array).is_empty()
 		for i in (pl[0] as PackedInt64Array).size():
