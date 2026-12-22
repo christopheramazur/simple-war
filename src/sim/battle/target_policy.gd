@@ -48,7 +48,7 @@ const NEAREST: int = 0
 const FOCUS: int = 1
 const PROWESS: int = 2
 const _PCT: int = 100 * Fixed.ONE
-const PLAN_PASSES: int = 2
+const PLAN_PASSES: int = 1
 ## Area score: kills above this bit, useful damage (fixed) below it.
 const _KILL_SHIFT: int = 40
 
@@ -152,7 +152,7 @@ static func pick(state: BattleState, urow: int, targets: PackedInt64Array, w: in
 		var pv: int = volley.plan[urow]
 		if reach.has(pv) and _area_score(state, reach[pv], dmg, r.wp_type[w], pending, _ex(volley)) > 0:
 			return pv
-	var best := _best_area(state, urow, targets, w, m, dmg, pending, reach, _ex(volley))
+	var best := _best_area(state, _area_cands(state, urow, targets, w, m), w, dmg, pending, reach, _ex(volley))
 	return best if best >= 0 else nearest(state, urow, targets, w, m, pending)
 
 
@@ -333,18 +333,13 @@ static func _in_range(r: BattleRules, w: int, d: int, ax: int, ay: int, bx: int,
 ## victim in reach does useful damage. The splash set is the one
 ## CombatSystem._fire_squad queues: every living target within the radius of
 ## the victim, the victim included.
-static func _best_area(state: BattleState, urow: int, targets: PackedInt64Array, w: int, m: int, dmg: int, pending: Dictionary, reach: Dictionary, ex: Dictionary) -> int:
+static func _best_area(state: BattleState, cands: PackedInt64Array, w: int, dmg: int, pending: Dictionary, reach: Dictionary, ex: Dictionary) -> int:
 	var u := state.units
 	var dtype := state.rules.wp_type[w]
 	var best := -1
 	var best_score := 0
 	var best_id := 0
-	for v in targets:
-		if u.hp[v] <= 0:
-			continue
-		var d := Fixed.distance(u.x[urow], u.y[urow], u.x[v], u.y[v])
-		if not _in_range(state.rules, w, d, u.x[urow], u.y[urow], u.x[v], u.y[v]):
-			continue
+	for v in cands:
 		var score := _area_score(state, reach[v], dmg, dtype, pending, ex)
 		if score <= 0 or (best >= 0 and score < best_score):
 			continue
@@ -352,12 +347,28 @@ static func _best_area(state: BattleState, urow: int, targets: PackedInt64Array,
 		var id := u.id_at(v)
 		if best >= 0 and score == best_score and id >= best_id:
 			continue
-		if CombatSystem.shot_gate(state, urow, v, w, m, d) != CombatSystem.GATE_OK:
-			continue
 		best = v
 		best_score = score
 		best_id = id
 	return best
+
+
+## The targets a shot from urow with weapon w in mode m can take (see
+## _best_area): the living ones in range whose shot gate is open, in target
+## order. The gate is pure, so the set is fixed for the plan's passes. The
+## gate already holds the range tests (reach, then minimum range), so it
+## alone decides; it is the same set as the range half plus the gate.
+static func _area_cands(state: BattleState, urow: int, targets: PackedInt64Array, w: int, m: int) -> PackedInt64Array:
+	var u := state.units
+	var out := PackedInt64Array()
+	for v in targets:
+		if u.hp[v] <= 0:
+			continue
+		var d := Fixed.distance(u.x[urow], u.y[urow], u.x[v], u.y[v])
+		if CombatSystem.shot_gate(state, urow, v, w, m, d) != CombatSystem.GATE_OK:
+			continue
+		out.append(v)
+	return out
 
 
 ## (kills << _KILL_SHIFT) + useful damage of one hit on victim v: kills are
@@ -390,15 +401,31 @@ static func _reach(state: BattleState, volley: Volley, targets: PackedInt64Array
 	if volley != null and volley.near.has(radius):
 		return volley.near[radius]
 	var u := state.units
-	var out := {}
+	# Each set is [v, then the other living targets in target order]. Within is
+	# symmetric, so each pair is tested once (i < j) and appended to both sets:
+	# a set's lower-index neighbours come first, then its higher ones, the same
+	# order as scanning targets for every v.
+	var alive := PackedInt64Array()
 	for v in targets:
-		if u.hp[v] <= 0:
-			continue
-		var set := PackedInt64Array([v])
-		for o in targets:
-			if o != v and u.hp[o] > 0 and _within(u.x[o] - u.x[v], u.y[o] - u.y[v], radius):
-				set.append(o)
-		out[v] = set
+		if u.hp[v] > 0:
+			alive.append(v)
+	var sets: Array = []
+	for i in alive.size():
+		sets.append(PackedInt64Array([alive[i]]))
+	for i in alive.size():
+		var v := alive[i]
+		for j in range(i + 1, alive.size()):
+			var o := alive[j]
+			if _within(u.x[o] - u.x[v], u.y[o] - u.y[v], radius):
+				var sv: PackedInt64Array = sets[i]
+				sv.append(o)
+				sets[i] = sv
+				var so: PackedInt64Array = sets[j]
+				so.append(v)
+				sets[j] = so
+	var out := {}
+	for i in alive.size():
+		out[alive[i]] = sets[i]
 	if volley != null:
 		volley.near[radius] = out
 	return out
@@ -432,10 +459,12 @@ static func _plan_area(state: BattleState, row: int, targets: PackedInt64Array, 
 	var dmgs := PackedInt64Array()
 	var choice := PackedInt64Array()
 	var planned := {}
+	var cands: Array = []
 	for i in n:
 		dmgs.append(hit_damage(state, shooters[i], ms[i]))
+		cands.append(_area_cands(state, shooters[i], targets, ws[i], ms[i]))
 		var reach := _reach(state, volley, targets, r.md_aoe[ms[i]])
-		choice.append(_best_area(state, shooters[i], targets, ws[i], ms[i], dmgs[i], planned, reach, ex))
+		choice.append(_best_area(state, cands[i], ws[i], dmgs[i], planned, reach, ex))
 		if choice[i] >= 0:
 			_splash(state, reach[choice[i]], dmgs[i], r.wp_type[ws[i]], planned, 1, ex)
 	for _pass in PLAN_PASSES:
@@ -446,7 +475,7 @@ static func _plan_area(state: BattleState, row: int, targets: PackedInt64Array, 
 			var reach := _reach(state, volley, targets, r.md_aoe[ms[i]])
 			var dtype := r.wp_type[ws[i]]
 			_splash(state, reach[choice[i]], dmgs[i], dtype, planned, -1, ex)
-			var alt := _best_area(state, shooters[i], targets, ws[i], ms[i], dmgs[i], planned, reach, ex)
+			var alt := _best_area(state, cands[i], ws[i], dmgs[i], planned, reach, ex)
 			if alt >= 0 and alt != choice[i] and _area_score(state, reach[alt], dmgs[i], dtype, planned, ex) \
 					> _area_score(state, reach[choice[i]], dmgs[i], dtype, planned, ex):
 				choice[i] = alt
