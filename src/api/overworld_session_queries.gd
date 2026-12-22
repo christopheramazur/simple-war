@@ -1,0 +1,421 @@
+class_name OverworldSessionQueries
+extends RefCounted
+## The session's queries (sw-4upn.16): observations, inspection, the
+## glance summary, routes and the recorded turn's playback. Static functions
+## on an OverworldSession, which owns all the state; read-only but for the
+## caches the session keeps for them.
+
+
+static func turn_cursor(s: OverworldSession, eid: int) -> BattleCursor:
+	var rec: Dictionary = s._playback.get(eid, {})
+	if not rec.has("cursor"):
+		rec["cursor"] = BattleCursor.new(rec.get("start", {}), rec.get("rules"))
+	return rec["cursor"]
+
+
+static func tick_of_frame(frame: int, ticks: int) -> int:
+	return clampi(frame, 0, ticks)
+
+
+static func playback_relation(s: OverworldSession, view: Variant, eid: int, frame: int, a: int, b: int) -> Array:
+	var v := Perspective.of(view)
+	var st := _moment(s, v, eid, frame)
+	return SquadRelation.facts(st, v, a, b) if st != null else []
+
+
+static func playback(s: OverworldSession, view: Variant) -> Dictionary:
+	var v := Perspective.of(view)
+	var out := {}
+	PerfRecorder.begin(&"playback_build")
+	for eid: int in s._playback:
+		if _fought(s, eid, v):
+			out[eid] = BattleProjection.entry(s._playback[eid], v)
+	PerfRecorder.end(&"playback_build")
+	return out
+
+
+## Whether `view` may watch the recorded turn of battle `eid`: there is one,
+## and a one-player view fought in it.
+static func _fought(s: OverworldSession, eid: int, view: Perspective) -> bool:
+	var rec: Dictionary = s._playback.get(eid, {})
+	return not rec.is_empty() and may_view(s, view) and (not view.is_player() or (rec["players"] as PackedInt64Array).has(view.player))
+
+
+## The battle state playback frame `frame` of battle `eid`'s last turn shows
+## (unresolved: exactly what the live battle had at that tick), or null: no
+## such battle or frame for `view`, or a record with no usable snapshot (an
+## old one). Read-only, and only until the next seek.
+static func _moment(s: OverworldSession, view: Perspective, eid: int, frame: int) -> BattleState:
+	if not _fought(s, eid, view) or frame < 0 or frame >= (s._playback[eid]["frames"] as Array).size():
+		return null
+	var c := turn_cursor(s, eid)
+	return c.seek_unresolved(tick_of_frame(frame, c.ticks))
+
+
+static func playback_moment(s: OverworldSession, view: Variant, eid: int, frame: int) -> Dictionary:
+	var v := Perspective.of(view)
+	var rec: Dictionary = s._playback.get(eid, {})
+	var key := "%s:%d" % [v.key(), frame]
+	if String(rec.get("moment_key", "")) == key and may_view(s, v):
+		return rec["moment"]
+	PerfRecorder.begin(&"playback_moment")
+	var st := _moment(s, v, eid, frame)
+	var out := {}
+	if st != null:
+		out = BattleProjection.observe(st, v, _allies_in(s, st, v), false)
+		out["engagement"] = eid
+		rec["moment_key"] = key
+		rec["moment"] = out
+	PerfRecorder.end(&"playback_moment")
+	return out
+
+
+static func playback_inspect(s: OverworldSession, view: Variant, eid: int, frame: int, squad_id: int) -> Dictionary:
+	var v := Perspective.of(view)
+	var st := _moment(s, v, eid, frame)
+	return _inspect_in(s, st, v, squad_id) if st != null else {}
+
+
+static func may_view(s: OverworldSession, view: Perspective) -> bool:
+	return view.is_player() or may_reveal(s)
+
+
+static func may_reveal(s: OverworldSession) -> bool:
+	return s.open_view or s.locked or not s.state.outcome.is_empty()
+
+
+static func observe(s: OverworldSession, view: Variant) -> Dictionary:
+	var v := Perspective.of(view)
+	if not may_view(s, v):
+		return {}
+	var o := OverworldVision.observe(s.state, v)
+	o["phase"] = s.phase_name()
+	o["remaining_ms"] = s.clock.remaining_ms(v.player) if v.is_player() else 0  # a player's own time
+	o["width"] = s.rules.width
+	o["height"] = s.rules.height
+	var evs := []
+	for e in OverworldVision.filter_events(s.state, v, s.last_events):
+		evs.append(e.to_dict())
+	o["events"] = evs
+	for bt: Dictionary in o["battles"]:
+		bt["battle"] = s.battles.has(bt["engagement"])
+	o["reactions"] = OverworldSessionInputs.reaction_opportunities(s, v.player)
+	o["outcome"] = s.state.outcome.duplicate()
+	return o
+
+
+static func observe_battle(s: OverworldSession, view: Variant, engagement_id: int) -> Dictionary:
+	var v := Perspective.of(view)
+	var b: OverworldBattle = s.battles.get(engagement_id)
+	if b == null or not may_view(s, v) or (v.is_player() and not b.state.players.has(v.player)):
+		return {}
+	var o := BattleProjection.observe(b.state, v, _allies_in(s, b.state, v))
+	o["engagement"] = engagement_id
+	o["phase"] = s.phase_name()
+	var mine := {}
+	for bid: int in b.links:
+		var id: int = b.links[bid]
+		var row := b.state.squads.row_of(bid)
+		if id >= 0 and row >= 0 and v.full(b.state.squads.player[row]):
+			mine[bid] = id
+	o["links"] = mine
+	return o
+
+
+static func battle_summary(s: OverworldSession, player: int, engagement_id: int) -> Dictionary:
+	var b: OverworldBattle = s.battles.get(engagement_id)
+	if b == null or not b.state.players.has(player):
+		return {}
+	var worst := _worst_own_band(b, player)
+	if worst.is_empty():
+		return {}
+	var prev: int = (s._band_history.get(engagement_id, {}) as Dictionary).get(player, -1)
+	var trend := "new"
+	if prev >= 0:
+		trend = "worsening" if worst["band"] < prev else ("improving" if worst["band"] > prev else "steady")
+	return {"band": DataSchema.BANDS[worst["band"]], "pool": DataSchema.SIMPL[worst["pool"]], "squad": worst["squad"],
+		"trend": trend, "prev_band": DataSchema.BANDS[prev] if prev >= 0 else ""}
+
+
+## The lowest band across the player's own active squads and all five SIMPL
+## pools, by the sim's own mapping (Pools.band): {"band", "pool", "squad"}
+## of the first worst entry (store order breaks ties), or {} with no own
+## squad fighting.
+static func _worst_own_band(b: OverworldBattle, player: int) -> Dictionary:
+	var out := {}
+	var sq := b.state.squads
+	for row in sq.count():
+		if sq.player[row] != player or not sq.is_active(row):
+			continue
+		for p in DataSchema.SIMPL.size():
+			var band := Pools.band(b.state, row, p)
+			if out.is_empty() or band < int(out["band"]):
+				out = {"band": band, "pool": p, "squad": sq.id_at(row)}
+	return out
+
+
+## Records every side's worst own band: the trend's reference point.
+static func _record_bands(s: OverworldSession, eid: int, b: OverworldBattle) -> void:
+	var h: Dictionary = s._band_history.get(eid, {})
+	for p in b.state.players:
+		var w := _worst_own_band(b, p)
+		if not w.is_empty():
+			h[p] = w["band"]
+	s._band_history[eid] = h
+
+
+static func inspect_battle(s: OverworldSession, view: Variant, engagement_id: int, squad_id: int) -> Dictionary:
+	var v := Perspective.of(view)
+	var b: OverworldBattle = s.battles.get(engagement_id)
+	if b == null or not may_view(s, v) or (v.is_player() and not b.state.players.has(v.player)):
+		return {}
+	return _inspect_in(s, b.state, v, squad_id)
+
+
+## Inspection.squad of a squad `view` sees in `st`, with "visibility" for a
+## squad shown in full; {} for one it does not see.
+static func _inspect_in(s: OverworldSession, st: BattleState, view: Perspective, squad_id: int) -> Dictionary:
+	var row := st.squads.row_of(squad_id)
+	if row < 0 or not BattleSight.sees(st, view, row, _allies_in(s, st, view)):
+		return {}
+	var out := Inspection.squad(st, squad_id, view)
+	if view.full(st.squads.player[row]):
+		out["visibility"] = _visibility(s, st, st.squads.player[row], row)
+	return out
+
+
+## Whether an enemy has spotted the player's own squad at `row`, and whether
+## it can be inspected (it is on the field and not hidden by deployment).
+static func _visibility(s: OverworldSession, st: BattleState, player: int, row: int) -> Dictionary:
+	var spotted := false
+	var inspectable := false
+	for p in st.players:
+		if p == player or not s.state.hostile(p, player):
+			continue
+		if st.squads.seen_by[row] & BattleSquads.bit(p) == 0:
+			continue
+		spotted = true
+		var theirs := Perspective.of_player(p)
+		inspectable = inspectable or BattleSight.sees(st, theirs, row, _allies_in(s, st, theirs))
+	return {"spotted": spotted, "inspectable": inspectable}
+
+
+## The other players in battle `st` on a one-player view's team
+## (OverworldState.teams); none for the other perspectives.
+static func _allies_in(s: OverworldSession, st: BattleState, view: Perspective) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	if view.is_player():
+		for p in st.players:
+			if p != view.player and not s.state.hostile(p, view.player):
+				out.append(p)
+	return out
+
+
+static func inspect_plot(s: OverworldSession, view: Variant, plot: int) -> Dictionary:
+	var v := Perspective.of(view)
+	var out := {"plot": plot, "known": false, "visible": false, "cost": -1, "features": [], "commanders": [], "detachments": [], "battle": false}
+	if plot < 0 or plot >= s.rules.plot_count() or not _knows(s, v):
+		return out
+	var obs := OverworldVision.observe(s.state, v, plot)
+	var entry: Dictionary = (obs["plots"] as Dictionary).get(plot, {})
+	if entry.is_empty():
+		return out
+	out["known"] = true
+	out["visible"] = bool(entry.get("visible", false))
+	out["cost"] = OverworldVision.known_cost(s.state, v, plot)
+	for f: Dictionary in entry.get("features", []):
+		var fact := _feature_facts(s, obs, int(f["id"]), int(f["tmpl"]), int(f.get("owner", 0)))
+		if not fact.is_empty():
+			out["features"].append(fact)
+	for c: Dictionary in obs.get("commanders", []):
+		if int(c["plot"]) == plot:
+			out["commanders"].append({"id": c["id"], "player": c["player"], "engagement": c["engagement"],
+				"squads": (c["army"] as Array).size() if c.has("army") else -1})
+	for d: Dictionary in obs.get("detachments", []):
+		if int(d["plot"]) == plot:
+			var names := PackedStringArray()
+			for q: Dictionary in d.get("squads", []):
+				names.append(s.rules.sq_names[int(q["tmpl"])])
+			out["detachments"].append({"id": d["id"], "player": d["player"], "convoy": d.get("convoy", false), "squads": names})
+	for b: Dictionary in obs.get("battles", []):
+		if int(b["plot"]) == plot:
+			out["battle"] = true
+	return out
+
+
+static func inspect_feature(s: OverworldSession, view: Variant, feature_id: int) -> Dictionary:
+	var v := Perspective.of(view)
+	if not _knows(s, v):
+		return {}
+	var row := s.state.features.row_of(feature_id)
+	if row < 0:
+		return {}
+	var plot := s.state.features.plot[row]
+	var obs := OverworldVision.observe(s.state, v, plot)
+	var entry: Dictionary = (obs["plots"] as Dictionary).get(plot, {})
+	for f: Dictionary in entry.get("features", []):
+		if int(f["id"]) != feature_id:
+			continue
+		var out := _feature_facts(s, obs, feature_id, int(f["tmpl"]), int(f.get("owner", 0)))
+		if out.is_empty():
+			return {}
+		out["plot"] = plot
+		out["visible"] = bool(entry.get("visible", false))
+		out["turn"] = int(entry.get("turn", -1))
+		return out
+	return {}
+
+
+## Whether hex and site facts can be asked for `view`: not refused, and a
+## player of this match when it is one player's.
+static func _knows(s: OverworldSession, view: Perspective) -> bool:
+	return may_view(s, view) and (not view.is_player() or s._players.has(view.player))
+
+
+## One feature's facts (see inspect_plot), from the observation `obs` of the
+## player: its template `t` and the owner it is known to have. {} if the
+## template is unknown.
+static func _feature_facts(s: OverworldSession, obs: Dictionary, fid: int, t: int, owner: int) -> Dictionary:
+	if t < 0 or t >= s.rules.hf_names.size():
+		return {}
+	var production: Dictionary = obs.get("production", {})
+	var lines: Dictionary = obs.get("supply_lines", {})
+	var guard := PackedStringArray()
+	for g in s.rules.hf_guard[t]:
+		var gi := s.rules.squad_index(g)
+		guard.append(s.rules.sq_names[gi] if gi >= 0 else g)
+	var acts := PackedStringArray()
+	for i in OverworldRules.ACTIVITIES.size():
+		if s.rules.hf_activities[t] & (1 << i) != 0:
+			acts.append(OverworldRules.ACTIVITIES[i])
+	var recruits := []
+	for i in range(0, s.rules.hf_recruits[t].size(), 2):
+		recruits.append({"id": s.rules.squad_ids[s.rules.hf_recruits[t][i]], "name": s.rules.sq_names[s.rules.hf_recruits[t][i]], "cost": s.rules.hf_recruits[t][i + 1]})
+	var hires := []
+	for i in range(0, s.rules.hf_hires[t].size(), 2):
+		var cm := s.rules.hf_hires[t][i]
+		hires.append({"id": s.rules.commander_ids[cm], "name": s.rules.cm_names[cm], "cost": s.rules.hf_hires[t][i + 1]})
+	var produces := []
+	var opts := s.rules.hf_produces[t]
+	var made: Dictionary = production.get(fid, {})
+	@warning_ignore("integer_division")
+	for i in opts.size() / OverworldRules.PRODUCTION_STRIDE:
+		var o := i * OverworldRules.PRODUCTION_STRIDE
+		var what := s.rules.sq_names[opts[o]] if opts[o] >= 0 else "%d × %s" % [opts[o + 4], s.rules.it_names[opts[o + 3]] if opts[o + 3] >= 0 else "item"]
+		var chosen: bool = not made.is_empty() and int(made["output"]) == i
+		produces.append({"name": what, "turns": opts[o + 1], "cost": opts[o + 2], "selected": chosen,
+			"progress": int(made["progress"]) if chosen else -1})
+	var own := owner == int(obs.get("player", -1))
+	return {"id": fid, "name": s.rules.hf_names[t], "owner": owner,
+		"controllable": s.rules.hf_controllable[t] == 1, "guard": guard, "value_per_turn": s.rules.hf_value_per_turn[t],
+		"cache_value": s.rules.hf_cache_value[t], "activities": acts, "recruits": recruits, "hires": hires, "produces": produces,
+		"line": (lines.get(fid, {}) as Dictionary).duplicate(),
+		"actions": _owner_actions(s, obs, fid, t, produces) if own else [],
+		"buys": _planned_buys(s, obs, fid, t) if own else []}
+
+
+## The owner actions a feature offers its owner (U1Q24, GDD 04 §4.4): a buy
+## per recruits squad or sells item ({"action": "buy", "option" (its ID),
+## "name", "cost" (plain), "price" (with the remote markup), "markup"}),
+## an output per production option ({"action": "output", "option" (its
+## index), "name", "turns", "cost", "selected"}) and "rally" when the
+## feature allows it. Every action has a "reason": "" if it can be planned
+## now, else why not (engaged, contested, the buy limit, or the Value).
+static func _owner_actions(s: OverworldSession, obs: Dictionary, fid: int, t: int, produces: Array) -> Array:
+	var out := []
+	var plot := s.state.features.plot[s.state.features.row_of(fid)]
+	var value := int(obs.get("value", 0))
+	var planned := _planned_buys(s, obs, fid, t)
+	var blocked := ""
+	if s.state.engagement_at(plot) >= 0:
+		blocked = OverworldOwnerActions.ENGAGED
+	elif OverworldOwnerActions.contested(s.state, int(obs.get("player", -1)), plot):
+		blocked = OverworldOwnerActions.CONTESTED
+	if s.rules.has_owner_action(t, "buy"):
+		var ids := []
+		for i in range(0, s.rules.hf_recruits[t].size(), 2):
+			ids.append(s.rules.squad_ids[s.rules.hf_recruits[t][i]])
+		for i in range(0, s.rules.hf_sells[t].size(), 3):
+			ids.append(s.rules.item_ids[s.rules.hf_sells[t][i]])
+		for id: String in ids:
+			var buy := s.rules.buy_option(t, id)
+			var plain := s.rules.recruit_cost(t, buy[0]) if buy[0] >= 0 else _sell_cost(s, t, buy[1])
+			var why := blocked
+			if why.is_empty() and planned.size() >= s.rules.hf_buys[t]:
+				why = OverworldOwnerActions.LIMIT
+			if why.is_empty() and value < buy[3]:
+				why = "not enough Value (costs %d, you have %d)" % [buy[3], value]
+			out.append({"action": "buy", "option": id, "name": _option_name(s, buy), "cost": plain, "price": buy[3],
+				"markup": s.rules.hf_markup[t], "reason": why})
+	if s.rules.has_owner_action(t, "output"):
+		for i in produces.size():
+			var p: Dictionary = produces[i]
+			out.append({"action": "output", "option": str(i), "name": p["name"], "turns": p["turns"], "cost": p["cost"],
+				"selected": p["selected"], "reason": ""})
+	if s.rules.has_owner_action(t, "rally"):
+		out.append({"action": "rally", "option": "", "name": "Rally point", "reason": ""})
+	return out
+
+
+## The buys planned at feature fid, in order: [{"option", "name", "price"}]
+## (own features only; the observation's owner_orders).
+static func _planned_buys(s: OverworldSession, obs: Dictionary, fid: int, t: int) -> Array:
+	var order: Dictionary = (obs.get("owner_orders", {}) as Dictionary).get(fid, {})
+	var out := []
+	for opt: String in order.get("buys", PackedStringArray()):
+		var buy := s.rules.buy_option(t, opt)
+		if not buy.is_empty():
+			out.append({"option": opt, "name": _option_name(s, buy), "price": buy[3]})
+	return out
+
+
+## A buy's name: a squad, or an item with its count.
+static func _option_name(s: OverworldSession, buy: PackedInt64Array) -> String:
+	if buy[0] >= 0:
+		return s.rules.sq_names[buy[0]]
+	return s.rules.it_names[buy[1]] if buy[2] == 1 else "%d × %s" % [buy[2], s.rules.it_names[buy[1]]]
+
+
+## An item's plain (markup-free) cost at feature t's sells.
+static func _sell_cost(s: OverworldSession, t: int, item: int) -> int:
+	var opts := s.rules.hf_sells[t]
+	for i in range(0, opts.size(), 3):
+		if opts[i] == item:
+			return opts[i + 2]
+	return -1
+
+
+static func reach(s: OverworldSession, player: int, commander_id: int) -> Dictionary:
+	var row := s.state.commanders.row_of(commander_id)
+	if row < 0 or s.state.commanders.player[row] != player:
+		return {}
+	var budget := Commanders.budget(s.state, row)
+	var costs := OverworldVision.known_costs(s.state, player)
+	var spent := 0
+	for p: int in s.state.routes.get(commander_id, PackedInt64Array()):
+		spent += maxi(costs[p], 0)
+	var held := s.state.commanders.engagement[row] >= 0
+	return {"budget": budget, "spent": spent,
+		"reach": {} if held else OverworldPath.reach(s.state, s.state.commanders.plot[row], budget, player)}
+
+
+static func path(s: OverworldSession, player: int, commander_id: int, to: int, via: PackedInt64Array = PackedInt64Array()) -> PackedInt64Array:
+	var row := s.state.commanders.row_of(commander_id)
+	if row < 0 or s.state.commanders.player[row] != player:
+		return PackedInt64Array()
+	var from := s.state.commanders.plot[row] if via.is_empty() else via[via.size() - 1]
+	var costs := OverworldVision.known_costs(s.state, player)
+	var full := OverworldPath.find(s.state, from, to, player, PackedByteArray(), costs)
+	var budget := Commanders.budget(s.state, row)
+	var out := via.duplicate()
+	var spent := 0
+	for p in via:
+		spent += maxi(costs[p], 0)
+	if full.is_empty():
+		return PackedInt64Array()
+	for p in full:
+		spent += costs[p]
+		if spent > budget:
+			break
+		out.append(p)
+	return out
