@@ -377,13 +377,13 @@ func _build_recruit() -> Control:
 	_moves.name = "Moves"
 	_moves.theme_type_variation = &"TightGap"
 	info.add_child(_moves)
-	_loadout_box = VBoxContainer.new()
+	_loadout_box = LoadoutPicker.new()
 	_loadout_box.name = "Loadout"
 	_loadout_box.theme_type_variation = &"TightGap"
+	_loadout_box.catalog = BattleCatalog.arena()
+	_loadout_box.head_tail = "tick up to %d; fighting freely tries them in this order" % DataSchema.LOADOUT_MAX
+	_loadout_box.toggled.connect(func(cid: String, aid: String, _on: bool) -> void: toggle_loadout(cid, aid))
 	info.add_child(_loadout_box)
-	_loadout_note = UiTheme.label("", "SmallDimLabel", true)
-	_loadout_note.name = "LoadoutNote"
-	info.add_child(_loadout_note)
 	_recruit_button = Button.new()
 	_recruit_button.name = "RecruitButton"
 	_recruit_button.text = "Recruit"
@@ -666,17 +666,10 @@ func select(id: String) -> void:
 	_refresh_recruit()
 
 
-## Ability `aid`'s terms in one line: its costs, range and cooldown.
+## Ability `aid`'s terms in one line: its costs, range and cooldown (the
+## loadout picker's, shared with the War Data team-sheet form).
 func ability_terms(aid: String) -> String:
-	var act: Dictionary = templates.values_of(aid).get("activation", {}) if templates.has(aid) else {}
-	var abits := PackedStringArray()
-	for pool: String in (act.get("costs", {}) as Dictionary):
-		abits.append("%s %s" % [act["costs"][pool], String(templates.values_of(pool).get("name", pool)) if templates.has(pool) else pool])
-	if act.has("range"):
-		abits.append("range %d m" % int(act["range"]))
-	if float(act.get("cooldown_s", 0)) > 0.0:
-		abits.append("ready again in %s s" % str(act["cooldown_s"]))
-	return " · ".join(abits)
+	return LoadoutPicker.terms_of(templates, aid)
 
 
 # --- battle loadout (sw-l1su.103) --------------------------------------------
@@ -685,8 +678,10 @@ func ability_terms(aid: String) -> String:
 ## order (ArenaMatch.set_loadout); absent: its default `abilities`. Kept per
 ## kind, so two of one kind bring the same moves.
 var loadouts: Dictionary = {}
-var _loadout_box: VBoxContainer
-var _loadout_note: Label
+## The shared picker (LoadoutPicker) of the selected creature's loadout.
+var _loadout_box: LoadoutPicker
+## The last refusal ("" once a pick is taken); shown under the boxes.
+var _refusal := ""
 
 
 ## The abilities creature kind `id` brings: its chosen loadout, else its default.
@@ -710,8 +705,9 @@ func choose_loadout(id: String, ids: PackedStringArray) -> String:
 		loadouts.erase(id)
 	else:
 		loadouts[id] = ids.duplicate()
-	if _loadout_note != null:
-		_loadout_note.text = ""
+	_refusal = ""
+	if _loadout_box != null:
+		_loadout_box.set_note("")
 	if selected == id and _loadout_box != null:
 		_fill_loadout.call_deferred(id)
 	return ""
@@ -728,8 +724,9 @@ func toggle_loadout(id: String, aid: String) -> String:
 
 
 func _refuse_loadout(why: String) -> String:
-	if _loadout_note != null:
-		_loadout_note.text = "Not taken: %s." % why
+	_refusal = "Not taken: %s." % why
+	if _loadout_box != null:
+		_loadout_box.set_note(_refusal)
 	if selected != "" and _loadout_box != null:
 		_fill_loadout.call_deferred(selected)
 	return why
@@ -741,32 +738,8 @@ func _refuse_loadout(why: String) -> String:
 func _fill_loadout(id: String) -> void:
 	if _loadout_box == null:
 		return
-	for c in _loadout_box.get_children():
-		_loadout_box.remove_child(c)
-		c.queue_free()
-	var chosen := loadout_of(id)
-	var head := UiTheme.label("Battle loadout: %d of %d (tick up to %d; fighting freely tries them in this order)" % [
-		chosen.size(), DataSchema.LOADOUT_MAX, DataSchema.LOADOUT_MAX], "SmallAccentLabel", true)
-	head.name = "LoadoutHead"
-	_loadout_box.add_child(head)
-	for aid: String in BattleCatalog.arena().learnable(id):
-		if not templates.has(aid):
-			continue
-		var av := templates.values_of(aid)
-		var box := CheckBox.new()
-		box.name = "Learn_" + aid
-		var at := chosen.find(aid)
-		box.text = "%s%s" % ["%d. " % (at + 1) if at >= 0 else "", String(av.get("name", aid))]
-		box.tooltip_text = String(av.get("text", ""))
-		box.button_pressed = at >= 0
-		box.toggled.connect(func(_on: bool) -> void: toggle_loadout(id, aid))
-		_loadout_box.add_child(box)
-		# The terms wrap on their own line, so a long one never widens the panel.
-		var terms := UiTheme.label(ability_terms(aid), "CaptionDimLabel", true)
-		terms.name = "Terms_" + aid
-		terms.tooltip_text = box.tooltip_text
-		terms.mouse_filter = Control.MOUSE_FILTER_PASS
-		_loadout_box.add_child(terms)
+	_loadout_box.show_for(id, loadout_of(id))
+	_loadout_box.set_note(_refusal)
 
 
 ## Creature `id`'s basic attack in words (sw-l1su.86), from the weapon its

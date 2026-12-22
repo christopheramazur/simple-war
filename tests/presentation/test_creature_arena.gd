@@ -250,7 +250,7 @@ func test_the_recruit_window_picks_a_battle_loadout() -> void:
 	assert_eq(a.choose_loadout("cindermole", pick), "")
 	assert_eq(a.loadout_of("cindermole"), pick)
 	assert_ne(a.choose_loadout("cindermole", learn.slice(0, DataSchema.LOADOUT_MAX + 1)), "", "past the cap is refused")
-	assert_string_contains(a._loadout_note.text, "at most", "with the reason")
+	assert_string_contains((a._loadout_box.find_child("LoadoutNote", true, false) as Label).text, "at most", "with the reason")
 	assert_eq(a.loadout_of("cindermole"), pick, "the last good pick stands")
 	assert_ne(a.choose_loadout("cindermole", PackedStringArray()), "", "it brings at least one")
 	a.toggle_loadout("cindermole", learn[1])
