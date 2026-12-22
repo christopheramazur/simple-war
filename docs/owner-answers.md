@@ -121,3 +121,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Trial: local art pipeline (ComfyUI Klein 4B + Bonsai vision), one soldier and one creature** (decision, P2)
 
 > the art being generated for now is fine pending futher work tbd and this can be closed.
+
+## 2026-12-22 18:57 AEST · sw-1515 · release
+**Battle sim per-tick cost ~2.3x since the sw-txnj behaviour work (MovementSystem per-unit loop)** (stalled, P2)
+
+> prioritize raising the timeout and getting it merged then
