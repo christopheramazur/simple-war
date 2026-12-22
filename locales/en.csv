@@ -320,3 +320,19 @@ options.err.no_such_setting,no such setting
 options.err.could_not_write,could not write {path}
 planner.close,Close
 event.one_volley_kill,{by} dropped a unit of {of} in one volley.
+event.entry,{who} entered the field.
+event.target_lost,{who} lost its target: {target} was recalled.
+event.ability_hit,{who}'s {ability} reached {target}.
+event.ability_missed,{who}'s {ability} missed.
+event.ability_landed,{who}'s {ability} came down ({hit} hit).
+event.sidestep,{who} sidestepped.
+event.shots_met,Shots of {a} and {b} met in the air.
+event.shot_warded,{who}'s ward stopped a shot from {by}.
+event.shot_reflected,{who}'s ward threw a shot back at {by}.
+event.ward_broken,{who}'s ward broke ({reason}).
+event.shot_pierced,{by} pierced {who}'s guard.
+event.melee_contact,{who} closed with {foe}.
+event.pushed,{by} pushed {who} back {m} m.
+event.push_held,{who} held against {by}'s push ({reason}).
+event.trigger,"{who} reacted: {if}, so {then}."
+event.trigger_failed,{who}'s reaction failed: {reason}.
