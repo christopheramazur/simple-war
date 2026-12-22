@@ -156,3 +156,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Battle tick at scale: combat per-unit and target-choice cost (11 ms/t at 160 squads)** (stalled, P3)
 
 > 7.8 is fine.
+
+## 2026-12-22 19:11 AEST · sw-pd2l.9 · release
+**Focus area plan perf: mortar range ~2.4x nearest per combat tick** (stalled, P4)
+
+> authorize the plan-semantics change, b
