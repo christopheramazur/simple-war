@@ -146,3 +146,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Battle tick at scale: movement and small-system per-unit cost (11 + 7 ms/t at 160 squads)** (stalled, P3)
 
 > this seems fine to merge and close then, if not please update autopilot description with further info.
+
+## 2026-12-22 19:06 AEST · sw-l1su.33 · release
+**Handler trait layer with a strength dial; the eight traits as data with gates and metrics** (stalled, P3)
+
+> merge and close, we have the followup work logged and beaded
