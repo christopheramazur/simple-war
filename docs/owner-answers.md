@@ -111,3 +111,18 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Paint sprites for the 28 competitive-lineup arena creatures** (decision, P3)
 
 > the harness and art flows should have been regenerated recently with more allowance for lower gpu. try again now.
+
+## 2026-12-22 18:16 AEST · sw-ll4.9.1 · release
+**Translation files: EN fallback tables and UI literals out of code** (stalled, P1)
+
+> this looks acceptable to finish what was described and follow up with sw-ll4.9.2
+
+## 2026-12-22 18:18 AEST · sw-4vgd · close
+**Trial: local art pipeline (ComfyUI Klein 4B + Bonsai vision), one soldier and one creature** (decision, P2)
+
+> the art being generated for now is fine pending futher work tbd and this can be closed.
+
+## 2026-12-22 18:57 AEST · sw-1515 · release
+**Battle sim per-tick cost ~2.3x since the sw-txnj behaviour work (MovementSystem per-unit loop)** (stalled, P2)
+
+> prioritize raising the timeout and getting it merged then
