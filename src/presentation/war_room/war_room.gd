@@ -125,6 +125,7 @@ var _caching: bool = false
 var battle: BattleScreen
 ## Overworld orders: map clicks, routes, rally points, send to (sw-4upn.10).
 var orders := WarRoomOrders.new(self)
+var input := WarRoomInput.new(self)  ## GUIDE keys and hotkeys (sw-4upn.10)
 var _turn_seen: int = -1
 var _planning_input: PlanningInput
 var _gamepad_cursor: GamepadCursor
@@ -203,7 +204,7 @@ func _ready() -> void:
 	driver.match_log = match_log
 	glossary = Glossary.from_templates(client.templates)
 	_build_ui()
-	_bind_keys()
+	input.bind_keys()
 	_turn_seen = client.turns_resolved()
 	contexts = ViewContexts.new(player)
 	contexts.changed.connect(_queue_refresh)
@@ -244,8 +245,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if keys != null:
-		keys.disable(self)
+	if input.keys != null:
+		input.keys.disable(self)
 	wait_forecasts()
 	if contexts != null and contexts.changed.is_connected(_queue_refresh):
 		contexts.changed.disconnect(_queue_refresh)
@@ -511,7 +512,7 @@ func _next_dialogue() -> void:
 func _hold_end_turn() -> void:
 	if _end_button == null:
 		return
-	var held := dialogue_holds_turn()
+	var held := input.dialogue_holds_turn()
 	_end_button.disabled = held
 	_end_button.tooltip_text = "Answer the dialogue first" if held else ""
 	_queue_refresh()
@@ -896,7 +897,7 @@ func view_next_player() -> void:
 
 ## What the mouse and keys do in the present context, in one line.
 func hints() -> String:
-	if _play.is_empty() and dialogue_holds_turn():
+	if _play.is_empty() and input.dialogue_holds_turn():
 		if _dialogue_panel.has_choices():
 			return "Dialogue: click an answer to go on (the turn waits for it)"
 		return "Dialogue: Space or Continue to go on (the turn waits for it)"
@@ -943,7 +944,7 @@ func _overworld_extra() -> Dictionary:
 		var dx := {"reach": cr.get("reach", {}), "budget": cr.get("budget", 0), "spent": 0}
 		var at: int = int(client.own_detachment(did).get("plot", -1))
 		if _hover_plot >= 0 and _hover_plot != at and not cr.is_empty():
-			var via := orders.convoy_route_of(did) if _route_via_held() else PackedInt64Array()
+			var via := orders.convoy_route_of(did) if input.route_via_held() else PackedInt64Array()
 			var path := client.convoy_path(did, _hover_plot, via)
 			var spent := _path_cost(path)
 			dx["preview"] = path
@@ -958,7 +959,7 @@ func _overworld_extra() -> Dictionary:
 	var out := {"reach": reach.get("reach", {}), "budget": reach.get("budget", 0), "spent": reach.get("spent", 0)}
 	var here: int = int(client.own_commander(cid).get("plot", -1))
 	if _hover_plot >= 0 and _hover_plot != here and (reach["reach"] as Dictionary).size() > 0:
-		var via := _route_of(cid) if _route_via_held() else PackedInt64Array()
+		var via := _route_of(cid) if input.route_via_held() else PackedInt64Array()
 		var path := client.path(cid, _hover_plot, via)
 		var costs := _path_cost(path)
 		out["preview"] = path
@@ -1458,8 +1459,6 @@ func _refresh_commanders() -> void:
 	_commanders_title.visible = contexts.focus == ViewContexts.OVERWORLD and _cmds.get_child_count() > 0
 
 
-# --- input ---------------------------------------------------------------------
-
 # --- battle screen ---------------------------------------------------------------
 # Planning and reactions live in BattleScreen's controllers (sw-4upn.9); the
 # war room hosts the screen, answers its queries and hears its signals.
@@ -1565,18 +1564,6 @@ func _refused_in_playback() -> bool:
 	return battle.refused_in_playback()
 
 
-## GUIDE commands (PlanningInput): bookmarks are the view's, the rest go to
-## the battle screen.
-func _on_command(name: StringName, arg: int) -> void:
-	match name:
-		&"recall_bookmark":
-			contexts.recall_bookmark(arg)
-		&"set_bookmark":
-			contexts.set_bookmark(arg)
-		_:
-			battle.planning.on_command(name, arg)
-
-
 ## Standard button semantics win while a control has focus (sw-hk0): Tab and
 ## Shift+Tab walk the controls, Space and Enter press the focused button, and
 ## the Tab / Space hotkeys stand down (_hotkey_free). Any other war-room key
@@ -1625,194 +1612,6 @@ const COMPARE_ZOOM: float = 2.0
 ## The reason on every overworld planning or activity control while a turn
 ## plays out (disabled buttons' tooltips, refused actions; sw-bafi.9).
 const PLANNING_ONLY_NOTE: String = BattleScreen.PLANNING_ONLY_NOTE
-
-## The war room's GUIDE actions (DefaultKeys.war_room), enabled while it is
-## in the tree. Name -> GUIDEAction is `keys.actions`.
-var keys: GuideKeys
-
-
-func _bind_keys() -> void:
-	keys = DefaultKeys.war_room()
-	for dir: Array in [[&"pan_left", Vector2.LEFT], [&"pan_right", Vector2.RIGHT], [&"pan_up", Vector2.UP], [&"pan_down", Vector2.DOWN]]:
-		keys.on(dir[0], _on_pan.bind(dir[1]))
-	keys.on(&"next_battle", func() -> void: _hotkey_free(func() -> void: contexts.cycle(1)))
-	keys.on(&"previous_battle", func() -> void: _hotkey_free(func() -> void: contexts.cycle(-1)))
-	keys.on(&"focus_controls", _focus_first_control)
-	keys.on(&"cancel", func() -> void:
-		if arranging_panels():
-			layout.frames.set_arranging(false)
-		else:
-			_key_command(_on_cancel_key))
-	var arrange: GUIDEAction = keys.actions[&"arrange_panels"]
-	arrange.just_triggered.connect(func() -> void:
-		var w := ui.top() if ui != null else null
-		if layout.frames != null and (w == null or not w.captures_keys):
-			layout.frames.hold_key_down())
-	arrange.completed.connect(func() -> void:
-		if layout.frames != null:
-			layout.frames.hold_key_up())
-	keys.on(&"follow", func() -> void: _key_command(contexts.follow))
-	keys.on(&"next_player", func() -> void: _key_command(_on_next_player_key))
-	keys.on(&"deselect_all", func() -> void: _key_command(contexts.deselect_all))
-	keys.on(&"end_turn", func() -> void: _hotkey_free(_on_end_turn_key))
-	keys.on(&"zoom_in", func() -> void: _key_command(func() -> void: contexts.zoom_by(1.25)))
-	keys.on(&"zoom_out", func() -> void: _key_command(func() -> void: contexts.zoom_by(0.8)))
-	keys.on(&"next_squad", func() -> void: _hotkey_free(_cycle_squad.bind(1)))
-	keys.on(&"previous_squad", func() -> void: _hotkey_free(_cycle_squad.bind(-1)))
-	keys.on(&"inspect_squad", func() -> void: _hotkey_free(_toggle_inspect))
-	keys.on(&"compare_squads", func() -> void: _key_command(_compare_keys))
-	keys.on(&"pin_card", func() -> void: _key_command(_pin_shown_card))
-	for card: PinCard in [_hex_card, _squad_card]:
-		if card != null:
-			card.hold_action = keys.actions[&"hold_card"]
-			# Faint reminders of the keys (sw-af41), from the bindings.
-			card.pin_key = keys.text_of(&"pin_card")
-			card.hold_key = keys.text_of(&"hold_card")
-	if layout != null and layout.frames != null:
-		layout.frames.arrange_key = keys.text_of(&"arrange_panels")
-	keys.enable(self)
-
-
-## The pin key: the hover card that shows becomes a panel (as its Pin button).
-func _pin_shown_card() -> void:
-	for card: PinCard in [_squad_card, _hex_card]:
-		if card != null and card.is_shown() and card.pin():
-			return
-
-
-## A window that keeps the keys (options, dialogs) keeps them from the war room.
-func _keys_free() -> bool:
-	if arranging_panels():
-		return false  # the view is paused while the panels are arranged
-	var w := ui.top() if ui != null else null
-	return w == null or not w.captures_keys
-
-
-## Whether the player is arranging the floating panels (GDD 08 §8.3a).
-func arranging_panels() -> bool:
-	return layout != null and layout.frames != null and layout.frames.arranging
-
-
-## Starts or ends arranging the panels (F10, or the game menu).
-func toggle_arranging() -> void:
-	if layout != null and layout.frames != null:
-		layout.frames.toggle_arranging()
-
-
-func _key_command(fn: Callable) -> void:
-	if contexts != null and _keys_free():
-		fn.call()
-
-
-## Hotkeys that share a key with GUI focus handling (Tab, Space): they only
-## act while no button has the keyboard focus.
-func _hotkey_free(fn: Callable) -> void:
-	if not get_viewport().gui_get_focus_owner() is BaseButton:
-		_key_command(fn)
-
-
-## F6: put the keyboard focus on the first visible button, so Tab can walk
-## the controls (with no focus, Tab cycles battles instead).
-func _focus_first_control() -> void:
-	if not _keys_free():
-		return
-	var queue: Array[Node] = [self]
-	while not queue.is_empty():
-		var n: Node = queue.pop_front()
-		var c := n as Control
-		if c is BaseButton and c.is_visible_in_tree() and c.focus_mode == Control.FOCUS_ALL and not (c as BaseButton).disabled:
-			c.grab_focus()
-			return
-		queue.append_array(n.get_children())
-
-
-func _on_pan(dir: Vector2) -> void:
-	if contexts == null or not _keys_free():
-		return
-	if contexts.focus == ViewContexts.OVERWORLD:
-		_main.pan_camera(dir * PAN_STEP)  # the overworld pans too (sw-l1su.93)
-		return
-	# Deploying with squads selected: the arrows and the left stick nudge
-	# them instead (pad placement until sw-wut).
-	var pl := _focused_planner()
-	if deploying_now(pl) and not pl.selection.filter(pl.can_place).is_empty():
-		pl.nudge(dir)
-		return
-	_main.pan_camera(dir * PAN_STEP)
-
-
-## Gamepad / key squad selection (sw-dqq): steps through the focused
-## battle's own squads, selects the one reached and shows its card. Selection
-## works in playback too (sw-bafi.2), over the squads drawn at the moment shown.
-func _cycle_squad(dir: int) -> void:
-	var pl := _focused_planner()
-	if pl == null:
-		return
-	var ids := battle.planning.selectable(pl)
-	if ids.is_empty():
-		return
-	var cur: int = _inspected if ids.has(_inspected) else (pl.selection[0] if not pl.selection.is_empty() else -1)
-	var i := ids.find(cur)
-	var next: int = ids[posmod(i + dir, ids.size())] if i >= 0 else ids[0 if dir > 0 else ids.size() - 1]
-	_inspected = next
-	if not _play.is_empty() or client.phase() in [PulseClock.Phase.PLANNING, PulseClock.Phase.REACTION]:
-		pl.select([next])
-	_queue_refresh()
-
-
-## The card button: shows the selected squad's card, or hides it again.
-func _toggle_inspect() -> void:
-	var pl := _focused_planner()
-	if pl == null:
-		return
-	if _inspected >= 0:
-		_inspected = -1
-	elif not pl.selection.is_empty():
-		_inspected = pl.selection[0]
-		layout.reveal("battle")
-	_queue_refresh()
-
-
-func _on_cancel_key() -> void:
-	if not orders.target.is_empty():
-		orders.target = {}
-		_queue_refresh()
-	elif not _play.is_empty():
-		skip_playback()
-	elif contexts.focus == ViewContexts.OVERWORLD:
-		toggle_menu()  # nothing left to back out of (GDD 08 §8.5)
-	else:
-		contexts.exit()
-
-
-func _on_next_player_key() -> void:
-	if replay != null:
-		view_next_player()
-
-
-func _on_end_turn_key() -> void:
-	if not _play.is_empty():
-		skip_playback()
-	elif dialogue_holds_turn():
-		# A dialogue takes Space until it is answered (GDD 08 §8.6): a line
-		# goes on, a choice waits for the player.
-		_dialogue_panel.advance()
-	else:
-		end_turn_requested.emit()
-
-
-## Whether a dialogue on screen keeps the turn from ending: its line or
-## choice has not been answered yet.
-func dialogue_holds_turn() -> bool:
-	return _dialogue_panel != null and _dialogue_panel.visible
-
-
-## Whether the "route via" modifier (Shift by default) is held.
-func _route_via_held() -> bool:
-	return keys != null and (keys.actions[&"route_via"] as GUIDEAction).value_bool
-
-
-# --- overworld orders ----------------------------------------------------------
 
 var _hud_note: String = ""
 
@@ -2244,3 +2043,44 @@ func cancel_owner_buy(fid: int, index: int) -> String:
 
 func pick_up(detachment_id: int) -> String:
 	return orders.pick_up(detachment_id)
+
+
+# --- input (WarRoomInput) delegators: other scripts and tests call these -----------
+
+func _on_command(name: StringName, arg: int) -> void:
+	input.on_command(name, arg)
+
+
+var keys: GuideKeys:
+	get:
+		return input.keys
+	set(v):
+		input.keys = v
+
+
+func _keys_free() -> bool:
+	return input.keys_free()
+
+
+func arranging_panels() -> bool:
+	return input.arranging_panels()
+
+
+func toggle_arranging() -> void:
+	input.toggle_arranging()
+
+
+func _on_pan(dir: Vector2) -> void:
+	input.on_pan(dir)
+
+
+func _cycle_squad(dir: int) -> void:
+	input.cycle_squad(dir)
+
+
+func _on_cancel_key() -> void:
+	input.on_cancel_key()
+
+
+func _on_end_turn_key() -> void:
+	input.on_end_turn_key()
