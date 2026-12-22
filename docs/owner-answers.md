@@ -111,3 +111,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Paint sprites for the 28 competitive-lineup arena creatures** (decision, P3)
 
 > the harness and art flows should have been regenerated recently with more allowance for lower gpu. try again now.
+
+## 2026-12-22 18:16 AEST · sw-ll4.9.1 · release
+**Translation files: EN fallback tables and UI literals out of code** (stalled, P1)
+
+> this looks acceptable to finish what was described and follow up with sw-ll4.9.2
