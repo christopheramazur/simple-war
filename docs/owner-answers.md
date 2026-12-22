@@ -136,3 +136,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Live skirmish profile of war room refresh after sw-w8x** (decision, P3)
 
 > haven't noticed the hitches. make a note in description-writing skills or rules where appropriate: if alternative configuration launches are required, please also leave instructions for how to do them
+
+## 2026-12-22 19:03 AEST · sw-68h · close
+**Decide: retire or repair delegation (gateway, bonsai, delegate MCP)** (stalled, P3)
+
+> this can be closed
