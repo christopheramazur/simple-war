@@ -3,19 +3,23 @@ extends GutTest
 ## sheets, edits one through the shared TeamSheetForm, and Apply writes the
 ## loadouts back into the package in the file's own shape (a list aligned with
 ## "team", left out when nothing is brought). A package without sheets shows
-## the empty state. Edits run on a copy of the arena package in user://.
+## the empty state. Edits run on a copy of the arena package in user://, beside
+## a copy of core (arena depends on it; the editor finds it in the same folder).
 
 const ARENA := "res://data/packages/arena"
-const COPY := "user://test_pkg_arena_sheets"
+const ROOT := "user://test_pkg_arena_sheets"
+const COPY := "user://test_pkg_arena_sheets/arena"
 const CORE := "res://data/packages/core"
 
 
 func before_each() -> void:
+	_remove(ROOT)
+	_copy(CORE, ROOT.path_join("core"))
 	_copy(ARENA, COPY)
 
 
 func after_all() -> void:
-	_remove(COPY)
+	_remove(ROOT)
 
 
 func _copy(from: String, to: String) -> void:
@@ -64,6 +68,13 @@ func _spare(p: WarDataPanel) -> String:
 		if not live.default_loadout("cindermole").has(a):
 			return a
 	return ""
+
+
+func test_the_arena_package_opens_with_its_core() -> void:
+	var e := PackageEditor.open(COPY)
+	assert_eq(e.errors, PackedStringArray(), "no missing dependency")
+	assert_true(e.ids_of("team_sheet").has("team_starter"), "the package's own sheets")
+	assert_false(e.ids_of("weapon").has("old_revolver"), "core's templates are context, not listed")
 
 
 func test_the_tab_lists_the_sheets_and_opens_one() -> void:
