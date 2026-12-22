@@ -734,137 +734,47 @@ func _draw_battle() -> void:
 	if area.size == Vector2.ZERO:
 		return
 	var k := area.size.x / float(_obs["width"])
-	draw_rect(area, Color("2a3029"))
-	var tex := battle_layer.terrain_texture(_overlay.get("terrain"))
-	if tex != null:
-		draw_texture_rect(tex, area, false)
 	var font := get_theme_default_font()
-	var hr := _height_rules()
-	if hr != null:
-		battle_layer.draw_height_ground(font, area, k, hr)
-	draw_rect(area, LINE, false, 1.0)
-	if tex != null and not compact:
-		overlay_layer.draw_legend(font, area)
-	if hr != null and not compact:
-		draw_string(font, area.position + Vector2(8, 30),
-			"Raised ground: L1 to L%d, %d cm a level. A unit is lifted by its cell's level." % [hr.el_max, hr.el_level_cm],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT)
 	var playing := not _play.is_empty()
+	# The draw order (sw-4upn.15): the ground, what lasts under the squads,
+	# the forecast and orders, the squads, what lasts over them, then the
+	# overlays on top. Each layer draws its part onto this canvas.
+	var textured := battle_layer.draw_field(font, area, k)
+	overlay_layer.draw_key(font, area, textured)
 	_shown = _battle_squads()
 	# What lasts (sw-l1su.94): runtime terrain and fields under the squads,
 	# buffs and debuffs over them.
 	var lasting := ongoing_items(_shown)
 	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) / 1000.0 * TAU * 0.6)
-	OngoingMarks.draw_ground(self, font, area.position, k, lasting["ground"], compact)
-	var wx: Dictionary = lasting["weather"]
-	if not wx.is_empty():
-		OngoingMarks.draw_weather(self, font, area.intersection(Rect2(Vector2.ZERO, size)), wx,
-			weather_colors.get(String(wx["id"]), Color("b8c4d6")), compact)
+	battle_layer.draw_lasting_ground(font, area, k, lasting)
 	if not playing:
 		overlay_layer.draw_zones(font, area, k)
 		overlay_layer.draw_deploy_areas(font, area, k)
-	if not (lasting["effects"] as Array).is_empty():
-		_animating = true
-		OngoingMarks.draw_fields(self, font, area.position, k, lasting["effects"], pulse,
-			fmod(float(Time.get_ticks_msec()) / 2000.0, 1.0), compact)
+	battle_layer.draw_fields(font, area, k, lasting, pulse)
 	var pos := {}
 	for d: Dictionary in _shown:
 		pos[d["id"]] = area.position + (d["c"] as Vector2) * k
-	# The coming turn's forecast (sw-l1su.96, ForecastMarks): the war room's
-	# intent ghosts and the arena's forecast, one drawing path.
-	var ghosts: Dictionary = _overlay.get("ghosts", {})
 	if not playing:
-		ForecastMarks.draw(self, font, area.position, k, forecast_marks(), pos, compact)
-	var drafts: Dictionary = _overlay.get("drafts", {})
-	var pending: bool = _overlay.get("pending", false)
-	for id: int in drafts:
-		var o: Dictionary = drafts[id]
-		if o.get("type") == "attack" and pos.has(id) and pos.has(o.get("target")):
-			draw_line(pos[id], pos[o["target"]], BATTLE, 1.5)
-		elif o.has("x") and pos.has(id) and not compact:
-			# Where the squad was ordered to (the ghost shows how far it gets
-			# this turn); queued orders are drawn in the select colour.
-			var to := area.position + Vector2(o["x"] / ONE, o["y"] / ONE) * k
-			var col := SELECT if pending else Color(SELECT, 0.45)
-			draw_dashed_line(pos[id], to, col, 1.0, 2.0)
-			draw_line(to + Vector2(-4, -4), to + Vector2(4, 4), col, 1.5)
-			draw_line(to + Vector2(-4, 4), to + Vector2(4, -4), col, 1.5)
-			if pending:
-				draw_string(font, to + Vector2(6, -4), "queued", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, SELECT)
-		if o.has("facing") and pos.has(id) and not compact:
-			# The way the squad faces once it stands there.
-			var at: Vector2 = area.position + Vector2(o["x"] / ONE, o["y"] / ONE) * k if o.has("x") else pos[id]
-			var dir := Vector2.from_angle(float(o["facing"]) / Fixed.ANGLE_FULL * TAU)
-			var tip := at + dir * 16.0
-			draw_line(at, tip, SELECT, 2.0)
-			draw_line(tip, tip - dir.rotated(0.5) * 6.0, SELECT, 2.0)
-			draw_line(tip, tip - dir.rotated(-0.5) * 6.0, SELECT, 2.0)
+		overlay_layer.draw_forecast(font, area, k, pos)
+	overlay_layer.draw_drafts(font, area, k, pos)
 	if playing and not _play.has("volleys"):
 		overlay_layer.draw_shots(pos)
 	var selected: Array = _overlay.get("selected", [])
-	var reactable: Dictionary = _overlay.get("reactable", {})
-	var inspected: int = _overlay.get("inspected", -1)
-	var radii := {}
-	for d: Dictionary in _shown:
-		var id: int = d["id"]
-		var c: Vector2 = pos[id]
-		var hovered := id == _hover_squad and not playing
-		var r := battle_layer.draw_squad(d, area, k, font, selected.has(id), hovered or id == inspected)
-		radii[id] = r
-		if reactable.has(id) and not compact:
-			var q: String = reactable[id]
-			var mark := "!" if q.is_empty() else ReactionRadial.glyph(q)
-			draw_arc(c, r + 7.0, 0, TAU, 20, SELECT, 1.5)
-			draw_string(font, c + Vector2(r + 6, -r - 4), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, SELECT)
-			_marks.append({"kind": StatusMarks.REACTION, "rect": Rect2(c + Vector2(r + 5, -r - 18), Vector2(16, 20)), "own": true})
-	OngoingMarks.draw_rings(self, font, area.position, k, lasting["effects"], pulse, compact)
-	OngoingMarks.draw_melee(self, font, area.position, k, lasting["melee"], compact)
-	if not (lasting["readying"] as Array).is_empty():
-		_animating = true
-		OngoingMarks.draw_readying(self, font, area.position, k, lasting["readying"], pulse, compact)
-	if not (lasting["arriving"] as Array).is_empty():
-		_animating = true
-		var names := {}
-		for sq: Dictionary in _obs.get("squads", []):
-			names[int(sq["id"])] = String(sq.get("name", ""))
-		OngoingMarks.draw_arriving(self, font, area.position, k, lasting["arriving"], names, pulse, compact)
+	var radii := battle_layer.draw_squads(font, area, k, pos, selected, playing)
+	battle_layer.draw_lasting_over(font, area, k, lasting, pulse)
 	overlay_layer.draw_labels(font)
 	if playing and _fx != null:
 		overlay_layer.draw_fx(area, k, font)
 	overlay_layer.draw_fire_cues(font, pos, selected)
-	# What a selected reactable squad would react to: a line to each
-	# triggering enemy and a ring around it.
-	var triggers: Dictionary = _overlay.get("triggers", {})
-	for id: Variant in selected:
-		if compact or not pos.has(id):
-			continue
-		for t: int in triggers.get(id, []):
-			if pos.has(t):
-				draw_dashed_line(pos[id], pos[t], SELECT, 1.5, 6.0)
-				draw_arc(pos[t], 12.0, 0, TAU, 24, SELECT, 2.0)
-				draw_string(font, pos[t] + Vector2(13, -10), "trigger", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, SELECT)
+	overlay_layer.draw_triggers(font, pos, selected)
 	overlay_layer.draw_telegraphs(font, pos)
 	if not playing:
 		overlay_layer.draw_deploy(font, area, k, pos, radii, selected)
 		overlay_layer.draw_landings(font, area, k)
-	for ct: Dictionary in _overlay.get("contacts", []):
-		var id: int = ct["squad"]
-		if ghosts.has(id) and pos.has(id) and not compact:
-			var pts: PackedInt64Array = ghosts[id]
-			var g := area.position + Vector2(pts[pts.size() - 2] / ONE, pts[pts.size() - 1] / ONE) * k
-			draw_string(font, g + Vector2(6, 4), Telegraph.contact_label(ct, str(GameSettings.value("forecast_detail")) == "numbers"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, BATTLE)
-	if _box.size != Vector2.ZERO:
-		draw_rect(_box.abs(), Color(SELECT, 0.15))
-		draw_rect(_box.abs(), SELECT, false, 1.0)
-	# The caveat sits on the forecast itself, not in a tooltip (sw-abk).
-	if not _overlay.get("contacts", []).is_empty() and not compact:
-		draw_string(font, area.position + Vector2(8, 16), Telegraph.CAVEAT, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, TEXT)
-	if not title.is_empty():
-		var fs := 12 if compact else 15
-		var pad := 6.0 if compact else 16.0
-		var w_text := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var x := pad if compact else size.x - pad - w_text
-		draw_string(font, Vector2(x, pad + fs), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT)
+	overlay_layer.draw_contacts(font, area, k, pos)
+	overlay_layer.draw_box()
+	overlay_layer.draw_caveat(font, area)
+	overlay_layer.draw_title(font)
 
 
 ## The forecast drawn now (ForecastMarks format, sw-l1su.96): the overlay's

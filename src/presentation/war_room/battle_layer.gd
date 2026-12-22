@@ -423,3 +423,71 @@ func _draw_pennant(at: Vector2, sz: float, lvl: int, font: Font) -> void:
 	var label := "L%d" % lvl
 	view.draw_string_outline(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0, 0, 0, 0.8))
 	view.draw_string(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ContextView.TEXT)
+
+
+## The battlefield's ground: its colour, the terrain texture, raised ground
+## and the border. True when the terrain texture was drawn.
+func draw_field(font: Font, area: Rect2, k: float) -> bool:
+	view.draw_rect(area, Color("2a3029"))
+	var tex := terrain_texture(view._overlay.get("terrain"))
+	if tex != null:
+		view.draw_texture_rect(tex, area, false)
+	var hr := view._height_rules()
+	if hr != null:
+		draw_height_ground(font, area, k, hr)
+	view.draw_rect(area, ContextView.LINE, false, 1.0)
+	return tex != null
+
+
+## What lasts on the ground (ContextView.ongoing_items): runtime terrain
+## and the weather, under everything else.
+func draw_lasting_ground(font: Font, area: Rect2, k: float, lasting: Dictionary) -> void:
+	OngoingMarks.draw_ground(view, font, area.position, k, lasting["ground"], view.compact)
+	var wx: Dictionary = lasting["weather"]
+	if not wx.is_empty():
+		OngoingMarks.draw_weather(view, font, area.intersection(Rect2(Vector2.ZERO, view.size)), wx,
+			view.weather_colors.get(String(wx["id"]), Color("b8c4d6")), view.compact)
+
+
+## The lasting fields under the squads (they animate).
+func draw_fields(font: Font, area: Rect2, k: float, lasting: Dictionary, pulse: float) -> void:
+	if not (lasting["effects"] as Array).is_empty():
+		view._animating = true
+		OngoingMarks.draw_fields(view, font, area.position, k, lasting["effects"], pulse,
+			fmod(float(Time.get_ticks_msec()) / 2000.0, 1.0), view.compact)
+
+
+## Every shown squad (`pos`: squad ID -> its centre in view pixels), with
+## the reaction mark of a reactable one. Returns squad ID -> drawn radius.
+func draw_squads(font: Font, area: Rect2, k: float, pos: Dictionary, selected: Array, playing: bool) -> Dictionary:
+	var reactable: Dictionary = view._overlay.get("reactable", {})
+	var inspected: int = view._overlay.get("inspected", -1)
+	var radii := {}
+	for d: Dictionary in view._shown:
+		var id: int = d["id"]
+		var c: Vector2 = pos[id]
+		var hovered := id == view._hover_squad and not playing
+		var r := draw_squad(d, area, k, font, selected.has(id), hovered or id == inspected)
+		radii[id] = r
+		if reactable.has(id) and not view.compact:
+			var q: String = reactable[id]
+			var mark := "!" if q.is_empty() else ReactionRadial.glyph(q)
+			view.draw_arc(c, r + 7.0, 0, TAU, 20, ContextView.SELECT, 1.5)
+			view.draw_string(font, c + Vector2(r + 6, -r - 4), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ContextView.SELECT)
+			view._marks.append({"kind": StatusMarks.REACTION, "rect": Rect2(c + Vector2(r + 5, -r - 18), Vector2(16, 20)), "own": true})
+	return radii
+
+
+## What lasts over the squads: effect rings, melee, readying and arriving.
+func draw_lasting_over(font: Font, area: Rect2, k: float, lasting: Dictionary, pulse: float) -> void:
+	OngoingMarks.draw_rings(view, font, area.position, k, lasting["effects"], pulse, view.compact)
+	OngoingMarks.draw_melee(view, font, area.position, k, lasting["melee"], view.compact)
+	if not (lasting["readying"] as Array).is_empty():
+		view._animating = true
+		OngoingMarks.draw_readying(view, font, area.position, k, lasting["readying"], pulse, view.compact)
+	if not (lasting["arriving"] as Array).is_empty():
+		view._animating = true
+		var names := {}
+		for sq: Dictionary in view._obs.get("squads", []):
+			names[int(sq["id"])] = String(sq.get("name", ""))
+		OngoingMarks.draw_arriving(view, font, area.position, k, lasting["arriving"], names, pulse, view.compact)

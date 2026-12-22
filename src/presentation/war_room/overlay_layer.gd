@@ -483,3 +483,103 @@ func draw_legend(font: Font, area: Rect2) -> void:
 		if view._terrain_rules != null:
 			view._legend_items.append({"rect": Rect2(x - 2, y - 12, w + 17, 16), "feature": view._terrain_rules.feature_ids.find(f), "label": label})
 		x += 22.0 + w
+
+
+## The map key: the terrain legend (when the terrain is textured) and the
+## raised-ground note.
+func draw_key(font: Font, area: Rect2, textured: bool) -> void:
+	if view.compact:
+		return
+	if textured:
+		draw_legend(font, area)
+	var hr := view._height_rules()
+	if hr != null:
+		view.draw_string(font, area.position + Vector2(8, 30),
+			"Raised ground: L1 to L%d, %d cm a level. A unit is lifted by its cell's level." % [hr.el_max, hr.el_level_cm],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ContextView.TEXT)
+
+
+## The coming turn's forecast (sw-l1su.96, ForecastMarks): the war room's
+## intent ghosts and the arena's forecast, one drawing path.
+func draw_forecast(font: Font, area: Rect2, k: float, pos: Dictionary) -> void:
+	ForecastMarks.draw(view, font, area.position, k, view.forecast_marks(), pos, view.compact)
+
+
+## The drafted orders: attack lines, move targets (queued ones in the
+## select colour) and the facing each squad takes once there.
+func draw_drafts(font: Font, area: Rect2, k: float, pos: Dictionary) -> void:
+	var drafts: Dictionary = view._overlay.get("drafts", {})
+	var pending: bool = view._overlay.get("pending", false)
+	var select := ContextView.SELECT
+	for id: int in drafts:
+		var o: Dictionary = drafts[id]
+		if o.get("type") == "attack" and pos.has(id) and pos.has(o.get("target")):
+			view.draw_line(pos[id], pos[o["target"]], ContextView.BATTLE, 1.5)
+		elif o.has("x") and pos.has(id) and not view.compact:
+			# Where the squad was ordered to (the ghost shows how far it gets
+			# this turn); queued orders are drawn in the select colour.
+			var to := area.position + Vector2(o["x"] / ContextView.ONE, o["y"] / ContextView.ONE) * k
+			var col := select if pending else Color(select, 0.45)
+			view.draw_dashed_line(pos[id], to, col, 1.0, 2.0)
+			view.draw_line(to + Vector2(-4, -4), to + Vector2(4, 4), col, 1.5)
+			view.draw_line(to + Vector2(-4, 4), to + Vector2(4, -4), col, 1.5)
+			if pending:
+				view.draw_string(font, to + Vector2(6, -4), "queued", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, select)
+		if o.has("facing") and pos.has(id) and not view.compact:
+			# The way the squad faces once it stands there.
+			var at: Vector2 = area.position + Vector2(o["x"] / ContextView.ONE, o["y"] / ContextView.ONE) * k if o.has("x") else pos[id]
+			var dir := Vector2.from_angle(float(o["facing"]) / Fixed.ANGLE_FULL * TAU)
+			var tip := at + dir * 16.0
+			view.draw_line(at, tip, select, 2.0)
+			view.draw_line(tip, tip - dir.rotated(0.5) * 6.0, select, 2.0)
+			view.draw_line(tip, tip - dir.rotated(-0.5) * 6.0, select, 2.0)
+
+
+## What a selected reactable squad would react to: a line to each
+## triggering enemy and a ring around it.
+func draw_triggers(font: Font, pos: Dictionary, selected: Array) -> void:
+	var triggers: Dictionary = view._overlay.get("triggers", {})
+	for id: Variant in selected:
+		if view.compact or not pos.has(id):
+			continue
+		for t: int in triggers.get(id, []):
+			if pos.has(t):
+				view.draw_dashed_line(pos[id], pos[t], ContextView.SELECT, 1.5, 6.0)
+				view.draw_arc(pos[t], 12.0, 0, TAU, 24, ContextView.SELECT, 2.0)
+				view.draw_string(font, pos[t] + Vector2(13, -10), "trigger", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ContextView.SELECT)
+
+
+## The forecast contacts, labelled at the end of each ghost path.
+func draw_contacts(font: Font, area: Rect2, k: float, pos: Dictionary) -> void:
+	var ghosts: Dictionary = view._overlay.get("ghosts", {})
+	for ct: Dictionary in view._overlay.get("contacts", []):
+		var id: int = ct["squad"]
+		if ghosts.has(id) and pos.has(id) and not view.compact:
+			var pts: PackedInt64Array = ghosts[id]
+			var g := area.position + Vector2(pts[pts.size() - 2] / ContextView.ONE, pts[pts.size() - 1] / ContextView.ONE) * k
+			view.draw_string(font, g + Vector2(6, 4), Telegraph.contact_label(ct, str(GameSettings.value("forecast_detail")) == "numbers"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ContextView.BATTLE)
+
+
+## The box being dragged to select squads.
+func draw_box() -> void:
+	if view._box.size != Vector2.ZERO:
+		view.draw_rect(view._box.abs(), Color(ContextView.SELECT, 0.15))
+		view.draw_rect(view._box.abs(), ContextView.SELECT, false, 1.0)
+
+
+## The caveat sits on the forecast itself, not in a tooltip (sw-abk).
+func draw_caveat(font: Font, area: Rect2) -> void:
+	if not view._overlay.get("contacts", []).is_empty() and not view.compact:
+		view.draw_string(font, area.position + Vector2(8, 16), Telegraph.CAVEAT, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.TEXT)
+
+
+## The view's title: top left when compact, else top right.
+func draw_title(font: Font) -> void:
+	var title := view.title
+	if title.is_empty():
+		return
+	var fs := 12 if view.compact else 15
+	var pad := 6.0 if view.compact else 16.0
+	var w_text := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var x := pad if view.compact else view.size.x - pad - w_text
+	view.draw_string(font, Vector2(x, pad + fs), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ContextView.TEXT)
