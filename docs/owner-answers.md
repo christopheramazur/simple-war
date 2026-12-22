@@ -131,3 +131,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Shared battle catalog: formats, team sheets, handler profiles, roster, learnable moves** (stalled, P2)
 
 > Raise to orchestrator and beads-writing skills: if a bead is blocked by a constraint within the bead that has been externalized to another task as further work, as long as that work is properly logged both as a task and in the blocked bead, we can leave reference to the new work in the blocked bead and close it. that still allows us to traverse the causal chain but prevents beads blocked in this way from sitting stale.
+
+## 2026-12-22 19:02 AEST · sw-nbfu · release
+**Live skirmish profile of war room refresh after sw-w8x** (decision, P3)
+
+> haven't noticed the hitches. make a note in description-writing skills or rules where appropriate: if alternative configuration launches are required, please also leave instructions for how to do them
