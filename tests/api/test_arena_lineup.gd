@@ -238,6 +238,23 @@ func test_dispel_ends_only_the_tagged_effects() -> void:
 	assert_false(" ".join(text).contains("fx.dispel"), "dispel has rules text: %s" % " ".join(text))
 
 
+## The catalog's team sheets (sw-4upn.12): every sheet carries its loadouts
+## as one array per roster place (the editor's team-sheet form reads them),
+## aligned with the roster-filtered team; the shipped sheets bring defaults.
+func test_team_sheets_expose_one_loadout_entry_per_creature() -> void:
+	var catalog := BattleCatalog.arena()
+	assert_eq(catalog.loader.errors, PackedStringArray(), "the package loads with the loadouts schema")
+	var sheets := catalog.team_sheets()
+	assert_false(sheets.is_empty(), "the arena package has team sheets")
+	for s: Dictionary in sheets:
+		var lo: Array = s["loadouts"]
+		assert_eq(lo.size(), (s["team"] as PackedStringArray).size(), "%s: one loadout per creature" % s["id"])
+		for i in lo.size():
+			assert_true(lo[i] is PackedStringArray, "%s: loadouts are ability id lists" % s["id"])
+			assert_eq(catalog.loadout_error((s["team"] as PackedStringArray)[i], lo[i]), "",
+				"%s: the loadout is one its creature can bring" % s["id"])
+
+
 func test_team_sheets_name_six_real_creatures_each() -> void:
 	var roster := BattleCatalog.arena().roster()
 	var sheets := _sheets()

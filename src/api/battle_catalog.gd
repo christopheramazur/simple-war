@@ -134,7 +134,9 @@ func profile_tuning(id: String) -> Dictionary:
 
 ## The saved teams (team_sheet templates, sw-l1su.95.3), in file order:
 ## [{"id", "name", "text", "team" (creature IDs), "format" ("" any),
-## "handler" ("" none)}]. Creatures not in the roster are left out.
+## "handler" ("" none), "loadouts" ([PackedStringArray] of ability IDs, one
+## per roster place, [] = that creature's default; sw-4upn.12)}]. Creatures
+## not in the roster are left out, with their loadout entries.
 func team_sheets() -> Array:
 	var out := []
 	var t := loader.templates
@@ -144,11 +146,17 @@ func team_sheets() -> Array:
 			continue
 		var v := t.values_of(id)
 		var team := PackedStringArray()
-		for c: String in v.get("team", []):
-			if known.has(c):
-				team.append(c)
+		var loadouts: Array[PackedStringArray] = []
+		var raw: Array = v.get("loadouts", [])
+		for i: int in range((v.get("team", []) as Array).size()):
+			var c := String((v.get("team", []) as Array)[i])
+			if not known.has(c):
+				continue
+			team.append(c)
+			var lo: Array = (raw[i] as Dictionary).get("abilities", []) if i < raw.size() and raw[i] is Dictionary else []
+			loadouts.append(PackedStringArray(lo.map(str)))
 		out.append({"id": id, "name": String(v.get("name", id)), "text": String(v.get("text", "")), "team": team,
-			"format": String(v.get("format", "")), "handler": String(v.get("handler", ""))})
+			"format": String(v.get("format", "")), "handler": String(v.get("handler", "")), "loadouts": loadouts})
 	return out
 
 

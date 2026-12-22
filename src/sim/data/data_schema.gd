@@ -434,6 +434,12 @@ const OBJECTS: Dictionary = {
 		"annihilation": {"type": "bool"},
 		"forfeit": {"type": "bool"},
 	},
+	## One creature's loadout on a team sheet (sw-4upn.12): the abilities it
+	## brings instead of its default. `abilities` empty or absent is the
+	## creature's default loadout. One entry per roster place, in team order.
+	"team_sheet_loadout": {
+		"abilities": {"type": "list:ref:ability"},
+	},
 	## One row of an element chart: how this attacking element fares against
 	## each listed defending element (percent; unlisted pairs are 100).
 	"chart_row": {
@@ -1280,13 +1286,17 @@ const KINDS: Dictionary = {
 	## brings, in roster order, for a battle-only skirmish to start from (the
 	## skirmish setup offers it for either side). `format` (optional) is the
 	## format it is built for; `handler` (optional) the AI controller profile
-	## that plays it best.
+	## that plays it best. `loadouts` (optional, sw-4upn.12) is one entry per
+	## roster place, in `team` order: the abilities each creature brings
+	## instead of its default (checked by BattleScenarios against the
+	## creature's learnable list at battle compile).
 	"team_sheet": {
 		"name": {"type": "string", "required": true},
 		"text": {"type": "string"},
 		"team": {"type": "list:ref:creature", "required": true},
 		"format": {"type": "ref:battle_format"},
 		"handler": {"type": "ref:controller_profile"},
+		"loadouts": {"type": "list:obj:team_sheet_loadout"},
 	},
 	## A creature template (01 §3.3, 02 §3.4): one unit, with an element, a
 	## value for the score and one to four moves. Compiled by _check_creature.
