@@ -151,3 +151,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Handler trait layer with a strength dial; the eight traits as data with gates and metrics** (stalled, P3)
 
 > merge and close, we have the followup work logged and beaded
+
+## 2026-12-22 19:08 AEST · sw-l87e · release
+**Battle tick at scale: combat per-unit and target-choice cost (11 ms/t at 160 squads)** (stalled, P3)
+
+> 7.8 is fine.
