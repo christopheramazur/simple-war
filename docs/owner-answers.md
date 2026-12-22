@@ -126,3 +126,38 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Battle sim per-tick cost ~2.3x since the sw-txnj behaviour work (MovementSystem per-unit loop)** (stalled, P2)
 
 > prioritize raising the timeout and getting it merged then
+
+## 2026-12-22 19:01 AEST · sw-4upn.7 · release
+**Shared battle catalog: formats, team sheets, handler profiles, roster, learnable moves** (stalled, P2)
+
+> Raise to orchestrator and beads-writing skills: if a bead is blocked by a constraint within the bead that has been externalized to another task as further work, as long as that work is properly logged both as a task and in the blocked bead, we can leave reference to the new work in the blocked bead and close it. that still allows us to traverse the causal chain but prevents beads blocked in this way from sitting stale.
+
+## 2026-12-22 19:02 AEST · sw-nbfu · release
+**Live skirmish profile of war room refresh after sw-w8x** (decision, P3)
+
+> haven't noticed the hitches. make a note in description-writing skills or rules where appropriate: if alternative configuration launches are required, please also leave instructions for how to do them
+
+## 2026-12-22 19:03 AEST · sw-68h · close
+**Decide: retire or repair delegation (gateway, bonsai, delegate MCP)** (stalled, P3)
+
+> this can be closed
+
+## 2026-12-22 19:05 AEST · sw-ac9w · release
+**Battle tick at scale: movement and small-system per-unit cost (11 + 7 ms/t at 160 squads)** (stalled, P3)
+
+> this seems fine to merge and close then, if not please update autopilot description with further info.
+
+## 2026-12-22 19:06 AEST · sw-l1su.33 · release
+**Handler trait layer with a strength dial; the eight traits as data with gates and metrics** (stalled, P3)
+
+> merge and close, we have the followup work logged and beaded
+
+## 2026-12-22 19:08 AEST · sw-l87e · release
+**Battle tick at scale: combat per-unit and target-choice cost (11 ms/t at 160 squads)** (stalled, P3)
+
+> 7.8 is fine.
+
+## 2026-12-22 19:11 AEST · sw-pd2l.9 · release
+**Focus area plan perf: mortar range ~2.4x nearest per combat tick** (stalled, P4)
+
+> authorize the plan-semantics change, b
