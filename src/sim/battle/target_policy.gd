@@ -72,6 +72,51 @@ class Volley extends RefCounted:
 	var sees: bool = true
 
 
+## The area plan's score of every victim for one kind of hit (damage, type
+## and radius), kept up to date as splashes are planned (sw-lo50). A score is
+## the sum of its splash set's parts (_area_part), and the sets are symmetric
+## (o is in near[v] exactly when v is in near[o]), so when a unit's part
+## changes only the scores of near[o] move, by the same difference: always
+## equal to _area_score, without summing again. Arrays are by unit row.
+class AreaScores extends RefCounted:
+	var near: Dictionary
+	var hit := PackedInt64Array()
+	var part := PackedInt64Array()
+	var score := PackedInt64Array()
+
+	func _init(state: BattleState, reach: Dictionary, dmg: int, dtype: int, planned: PackedInt64Array, ex: Dictionary) -> void:
+		near = reach
+		var hp := state.units.hp
+		hit.resize(hp.size())
+		part.resize(hp.size())
+		score.resize(hp.size())
+		for o: int in near:
+			var e := TargetPolicy._expected_memo(state, ex, o, dmg, dtype)
+			hit[o] = e
+			part[o] = TargetPolicy._area_part(e, hp[o] - planned[o])
+		for v: int in near:
+			var sum := 0
+			var splash: PackedInt64Array = near[v]
+			for o in splash:
+				sum += part[o]
+			score[v] = sum
+
+	## Takes in a change of the planned damage on the units of `splash`.
+	func update(hp: PackedInt64Array, planned: PackedInt64Array, splash: PackedInt64Array) -> void:
+		for o in splash:
+			var rem := hp[o] - planned[o]
+			var e := hit[o]
+			# _area_part, inlined: this is the plan's innermost loop.
+			var now := 0 if rem <= 0 else ((1 << _KILL_SHIFT) + rem if e >= rem else e)
+			var diff := now - part[o]
+			if diff == 0:
+				continue
+			part[o] = now
+			var around: PackedInt64Array = near[o]
+			for v in around:
+				score[v] += diff
+
+
 ## The targeting policy of the squad at row: its fire_policy override, else
 ## the ruleset's fire.policy.
 static func squad_policy(state: BattleState, row: int) -> int:
@@ -150,7 +195,7 @@ static func pick(state: BattleState, urow: int, targets: PackedInt64Array, w: in
 	var reach := _reach(state, volley, targets, r.md_aoe[m])
 	if volley != null and volley.plan.has(urow) and volley.sees:
 		var pv: int = volley.plan[urow]
-		if reach.has(pv) and _area_score(state, reach[pv], dmg, r.wp_type[w], pending, _ex(volley)) > 0:
+		if reach.has(pv) and _area_useful(state, reach[pv], dmg, r.wp_type[w], pending, volley.ex):
 			return pv
 	var best := _best_area(state, _area_cands(state, urow, targets, w, m), w, dmg, pending, reach, _ex(volley))
 	return best if best >= 0 else nearest(state, urow, targets, w, m, pending)
@@ -361,10 +406,12 @@ static func _best_area(state: BattleState, cands: PackedInt64Array, w: int, dmg:
 static func _area_cands(state: BattleState, urow: int, targets: PackedInt64Array, w: int, m: int) -> PackedInt64Array:
 	var u := state.units
 	var out := PackedInt64Array()
+	var sx := u.x[urow]
+	var sy := u.y[urow]
 	for v in targets:
 		if u.hp[v] <= 0:
 			continue
-		var d := Fixed.distance(u.x[urow], u.y[urow], u.x[v], u.y[v])
+		var d := Fixed.distance(sx, sy, u.x[v], u.y[v])
 		if CombatSystem.shot_gate(state, urow, v, w, m, d) != CombatSystem.GATE_OK:
 			continue
 		out.append(v)
@@ -376,23 +423,53 @@ static func _area_cands(state: BattleState, urow: int, targets: PackedInt64Array
 ## damage on each uncovered unit, up to that unit's remaining HP.
 static func _area_score(state: BattleState, splash: PackedInt64Array, dmg: int, dtype: int, pending: Dictionary, ex: Dictionary) -> int:
 	var u := state.units
-	var kills := 0
-	var useful := 0
+	var sum := 0
 	for o in splash:
 		var rem := u.hp[o] - int(pending.get(o, 0))
-		if rem <= 0:
-			continue
-		var e := _expected_memo(state, ex, o, dmg, dtype)
-		useful += mini(e, rem)
-		if e >= rem:
-			kills += 1
-	return (kills << _KILL_SHIFT) + useful
+		if rem > 0:
+			sum += _area_part(_expected_memo(state, ex, o, dmg, dtype), rem)
+	return sum
 
 
-## Adds (sign 1) or removes (sign -1) one hit's splash on victim v in `planned`.
-static func _splash(state: BattleState, splash: PackedInt64Array, dmg: int, dtype: int, planned: Dictionary, sign: int, ex: Dictionary) -> void:
+## Whether _area_score is above 0: some unit in the splash is uncovered and
+## the hit does damage to it. Stops at the first.
+static func _area_useful(state: BattleState, splash: PackedInt64Array, dmg: int, dtype: int, pending: Dictionary, ex: Dictionary) -> bool:
 	for o in splash:
-		planned[o] = int(planned.get(o, 0)) + sign * _expected_memo(state, ex, o, dmg, dtype)
+		if state.units.hp[o] > int(pending.get(o, 0)) and _expected_memo(state, ex, o, dmg, dtype) > 0:
+			return true
+	return false
+
+
+## One unit's part of an area score: a hit of expected damage e on a unit
+## with rem HP left uncovered.
+static func _area_part(e: int, rem: int) -> int:
+	if rem <= 0:
+		return 0
+	return (1 << _KILL_SHIFT) + rem if e >= rem else e
+
+
+## The best victim among cands by the plan's running scores: _best_area's
+## choice (highest score above 0, then lowest unit ID).
+static func _best_scored(u: BattleUnits, cands: PackedInt64Array, score: PackedInt64Array) -> int:
+	var best := -1
+	var best_score := 0
+	for v in cands:
+		var sc := score[v]
+		if sc > best_score or (best >= 0 and sc == best_score and u.id_at(v) < u.id_at(best)):
+			best = v
+			best_score = sc
+	return best
+
+
+## Adds (sign 1) or removes (sign -1) a hit of `by` on `victim` in `planned`
+## and brings every score table up to date.
+static func _splash(hp: PackedInt64Array, by: AreaScores, victim: int, sign: int, planned: PackedInt64Array, tables: Array[AreaScores]) -> void:
+	var splash: PackedInt64Array = by.near[victim]
+	var hit := by.hit
+	for o in splash:
+		planned[o] += sign * hit[o]
+	for t in tables:
+		t.update(hp, planned, splash)
 
 
 ## Each living target's splash set for one radius (see Volley.near), built
@@ -455,32 +532,42 @@ static func _plan_area(state: BattleState, row: int, targets: PackedInt64Array, 
 	var n := shooters.size()
 	if n < 2:
 		return
-	var ex := volley.ex
-	var dmgs := PackedInt64Array()
+	var hp := u.hp
+	var planned := PackedInt64Array()
+	planned.resize(hp.size())
 	var choice := PackedInt64Array()
-	var planned := {}
-	var cands: Array = []
+	var cands: Array[PackedInt64Array] = []
+	# One score table per kind of hit; a mortar team shares one.
+	var tables: Array[AreaScores] = []
+	var kinds := {}
+	var by: Array[AreaScores] = []
 	for i in n:
-		dmgs.append(hit_damage(state, shooters[i], ms[i]))
+		var dmg := hit_damage(state, shooters[i], ms[i])
+		var kind := [dmg, r.wp_type[ws[i]], r.md_aoe[ms[i]]]
+		if not kinds.has(kind):
+			var reach := _reach(state, volley, targets, r.md_aoe[ms[i]])
+			kinds[kind] = AreaScores.new(state, reach, dmg, r.wp_type[ws[i]], planned, volley.ex)
+			tables.append(kinds[kind])
+		by.append(kinds[kind])
 		cands.append(_area_cands(state, shooters[i], targets, ws[i], ms[i]))
-		var reach := _reach(state, volley, targets, r.md_aoe[ms[i]])
-		choice.append(_best_area(state, cands[i], ws[i], dmgs[i], planned, reach, ex))
+		choice.append(_best_scored(u, cands[i], by[i].score))
 		if choice[i] >= 0:
-			_splash(state, reach[choice[i]], dmgs[i], r.wp_type[ws[i]], planned, 1, ex)
-	for _pass in PLAN_PASSES:
+			_splash(hp, by[i], choice[i], 1, planned, tables)
+	for p in PLAN_PASSES:
 		var changed := false
 		for i in n:
 			if choice[i] < 0:
 				continue
-			var reach := _reach(state, volley, targets, r.md_aoe[ms[i]])
-			var dtype := r.wp_type[ws[i]]
-			_splash(state, reach[choice[i]], dmgs[i], dtype, planned, -1, ex)
-			var alt := _best_area(state, cands[i], ws[i], dmgs[i], planned, reach, ex)
-			if alt >= 0 and alt != choice[i] and _area_score(state, reach[alt], dmgs[i], dtype, planned, ex) \
-					> _area_score(state, reach[choice[i]], dmgs[i], dtype, planned, ex):
+			# The last shooter picked with every other shot planned, so its
+			# pick still stands unless one of them has moved.
+			if p == 0 and i == n - 1 and not changed:
+				break
+			_splash(hp, by[i], choice[i], -1, planned, tables)
+			var alt := _best_scored(u, cands[i], by[i].score)
+			if alt >= 0 and by[i].score[alt] > by[i].score[choice[i]]:
 				choice[i] = alt
 				changed = true
-			_splash(state, reach[choice[i]], dmgs[i], dtype, planned, 1, ex)
+			_splash(hp, by[i], choice[i], 1, planned, tables)
 		if not changed:
 			break
 	for i in n:
