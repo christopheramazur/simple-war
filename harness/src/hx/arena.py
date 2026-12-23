@@ -136,6 +136,10 @@ def summarize(recs: list[dict]) -> dict:
         "kinds": kinds,
         "ms_per_match": round(statistics.mean([r.get("ms", 0) for r in recs])) if recs else 0,
     }
+    out["arena"] = arena_means(recs)
+    if side1:
+        # Seat bias (arena 03 §7.3): the two seats' win rates within 5 points.
+        out["seat_gap"] = round(abs(2 * statistics.mean(side1) - 1), 3)
     out["targets"] = targets(out)
     return out
 
@@ -193,6 +197,18 @@ def targets(s: dict) -> list[dict]:
     return rows
 
 
+def arena_means(recs: list[dict]) -> dict:
+    """Per-side means of the SimMetrics arena counters (arena 03 §7.2):
+    {metric: {"1": mean, "2": mean}} over the records that carry them."""
+    vals: dict[str, dict[str, list[float]]] = {}
+    for r in recs:
+        for side, ms in (r.get("arena") or {}).items():
+            for m, v in ms.items():
+                vals.setdefault(m, {}).setdefault(side, []).append(float(v))
+    return {m: {side: round(statistics.mean(vs), 3) for side, vs in sorted(by.items())}
+            for m, by in sorted(vals.items())}
+
+
 def text(s: dict) -> str:
     lines = [f"matches {s['matches']}  side-1 win {s['side1_win']}  draws {s['draws']}  {s['ms_per_match']} ms/match"]
     t, c = s["turns"], s["contact_turns"]
@@ -224,6 +240,11 @@ def text(s: dict) -> str:
         never = [x["move"] for x in s.get("moves", []) if x["n"] >= 10 and x["uses"] == 0]
         if never:
             lines.append(f"never used ({len(never)}): " + ", ".join(never[:20]))
+    if s.get("seat_gap") is not None:
+        lines.append(f"seat gap {s['seat_gap']} (want 0.05 or less)")
+    if s.get("arena"):
+        lines.append("arena counters (side 1 / side 2 means): " + ", ".join(
+            f"{m} {by.get('1', 0):g}/{by.get('2', 0):g}" for m, by in s["arena"].items()))
     for r in s["targets"]:
         lines.append(f"  [{r['verdict']}] {r['target']}: {r['value']} (want {r['want']})")
     return "\n".join(lines)

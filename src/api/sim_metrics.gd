@@ -97,6 +97,14 @@ func watch_battle(state: BattleState, sim: BattleSim) -> void:
 	sim.tick_hook = func(st: BattleState) -> void: _watch.sample(st, series)
 
 
+## Starts watching a battle whose tick hook another owner holds (a
+## WorkshopRun's `watch`, as the arena tourney plays): returns the per-tick
+## sampler to call. No perf profiling.
+func observe(state: BattleState) -> Callable:
+	_watch = _BattleWatch.new(state, true)
+	return func(st: BattleState) -> void: _watch.sample(st, series)
+
+
 func _profile(sim: BattleSim) -> void:
 	sim.runner.profiling = true
 	sim.runner.profile = {}

@@ -201,6 +201,12 @@ What changed, and what it showed:
 - **What is left:** most idle limits are mirrors (two Blazerunners, two Twilmantles, two Drizzlecrests). A probe shows two Blazerunners never hurting each other: they read each other hidden at 14-29 m in arena_vale's cover, overshoot each other's band every turn (13 to 29 m), and when made to close in, lock at 11.7 m under ATTACK orders and still deal no damage. That is sim-side (fire or line of sight in shared cover), filed as sw-l1su.120.
 - 2v2 with terrain-when-close and burst centring (`2v2-burst-ground`, 10 seeds): A .505 B .535 C .22 D .59 E .60 F .55, median 32, landing kills .027 / .074: no team moved out of range.
 
+## 9.8 Arena counters and the seat check (sw-l1su.36, arena 03 step 18)
+
+Every match record carries `arena`: the `SimMetrics` arena counters by side (damage share, status stack-turns, switches, forced switches, fall-backs, distance moved; arena 03 §7.2), watched read-only through `WorkshopRun.watch`. The report prints their per-side means and `seat gap` (|side-1 win - side-2 win| over non-mirror matches, want 0.05 or less, arena 03 §7.3).
+
+First reading, 2026-12-23, plain handler on both seats, 2v2, teams A-F, 6 seeds (216 matches): side-1 win 0.536 (gap 0.072, n 180); the 36 mirrors went 16 to 20 the other way (seat 1 0.44). The two lean in opposite directions and both sit inside sampling noise (about 0.075 on the gap at n 180), so no seat bias is shown; a 5-point bound needs about 1000 matches. Side 2 falls back more (6.4 against 4.7 per match), which is worth a look when stage A runs. Means: damage share 0.51/0.49, switches 3.4/3.5, forced 2.8/3.0, distance 496/500 m, status stack-turns near 0 (the A-F teams barely use status moves).
+
 ## 9.6 Tests
 
 - **New:** `tests/api/test_arena_tournament.gd` checks that:

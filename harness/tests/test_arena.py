@@ -57,3 +57,15 @@ def test_moves_and_kinds_count_the_fielded_creatures_that_brought_them():
     assert kinds["jab"]["n"] == moves["mv_ember_jab"]["n"] + moves["mv_tide_jab"]["n"]
     assert kinds["own"]["n"] == moves["cinder_nip"]["n"]
     assert arena.move_kind("mv_dawn_season") == "season" and arena.move_kind("downpour") == "own"
+
+
+def test_arena_counters_average_per_side_and_the_seat_gap():
+    r1 = _rec("A", "B", 1)
+    r1["arena"] = {"1": {"switches": 2, "damage_share": 0.6}, "2": {"switches": 0, "damage_share": 0.4}}
+    r2 = _rec("B", "A", 1, seed=2)
+    r2["arena"] = {"1": {"switches": 4, "damage_share": 0.5}, "2": {"switches": 1, "damage_share": 0.5}}
+    s = arena.summarize([r1, r2])
+    assert s["arena"]["switches"] == {"1": 3.0, "2": 0.5}
+    assert s["arena"]["damage_share"] == {"1": 0.55, "2": 0.45}
+    assert s["seat_gap"] == 1.0  # side 1 won both
+    assert "seat gap 1.0" in arena.text(s)
