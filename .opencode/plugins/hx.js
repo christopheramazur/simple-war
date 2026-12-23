@@ -1,25 +1,24 @@
-// hx hooks for OpenCode 2.x (harness/DESIGN.md §6, §7). Plugin format: default { id, setup(api) }.
+// hx hooks for OpenCode 2.x (~/harness/DESIGN.md §6, §7). Plugin format: default { id, setup(api) }.
 //
 // 1. Worker jobs (sw-lbm.16): queue an hx worker job after each OpenCode turn, mirroring the Claude Code
 //    SessionEnd hook. api.event.subscribe() is an async iterable; its `types` filter delivered nothing
 //    in 2.2.0, so events are filtered here. A one-shot `opencode run` exits before the enqueue finishes;
 //    the long-lived OpenCode service (desktop app / TUI) runs it fully.
 // 2. rtk A/B (sw-lbm.24): api.tool.hook("execute.before") may rewrite a tool's input. Shell commands go
-//    through harness/bin/rtk-hook, the same script Claude Code's PreToolUse hook runs, so both clients
+//    through ~/harness/bin/rtk-hook, the same script Claude Code's PreToolUse hook runs, so both clients
 //    share one arm hash and one arms log (data/raw/rtk/arms.jsonl).
 import { spawn, spawnSync } from "node:child_process"
 import { existsSync } from "node:fs"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { homedir } from "node:os"
+import { join } from "node:path"
 
-// The repo is two levels up from this file; the OpenCode service's cwd is elsewhere.
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
+const HARNESS = process.env.HX_HOME ?? join(homedir(), "harness")
 const DONE = new Set(["session.execution.succeeded", "session.execution.failed"])
 const GIT_BASH = ["C:/Program Files/Git/bin/bash.exe"].find(existsSync) ?? "bash"  // not WSL's bash.exe
 
 const hx = (args) => new Promise((resolve) => {
   try {
-    const c = spawn("uv", ["run", "--project", join(REPO, "harness"), "--quiet", "hx", ...args],
+    const c = spawn("uv", ["run", "--project", HARNESS, "--quiet", "hx", ...args],
                     { stdio: "ignore", windowsHide: true })
     c.on("error", resolve)
     c.on("exit", resolve)
@@ -29,7 +28,7 @@ const hx = (args) => new Promise((resolve) => {
 // rtk rewrite for this session's arm, or null to leave the command alone.
 const rtkRewrite = (sessionID, command) => {
   try {
-    const p = spawnSync(GIT_BASH, [join(REPO, "harness", "bin", "rtk-hook")], {
+    const p = spawnSync(GIT_BASH, [join(HARNESS, "bin", "rtk-hook")], {
       input: JSON.stringify({ session_id: sessionID, client: "opencode", tool_name: "Bash", tool_input: { command } }),
       encoding: "utf8", timeout: 10000, windowsHide: true,
     })

@@ -1,5 +1,5 @@
 # What graphify (hx graph) leaves out of the code knowledge graph. Same syntax as .gitignore, which it also reads.
-# The graph covers our code and design docs: src/, tests/, harness/, addons/simple_war_tools/, the GDD and docs/.
+# The graph covers our code and design docs: src/, tests/, addons/simple_war_tools/, the GDD and docs/.
 
 # Agent worktrees are full copies of the repo
 .claude/
@@ -16,10 +16,6 @@ data/
 locales/
 # Superseded design history
 Game Design Document/History/
-# Harness data, caches and the pinned npm build
-harness/data/
-harness/tests/fixtures/
-harness/tools/forma/node_modules/
 # Godot sidecar files and generated output
 *.uid
 *.import
