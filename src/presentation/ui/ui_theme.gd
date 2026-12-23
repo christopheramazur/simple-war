@@ -27,13 +27,13 @@ const STYLES_PATH := "res://data/ui/styles.json"
 const DEFAULT_ID := "default"
 ## Used for anything a profile leaves out.
 const FALLBACK: Dictionary = {
-	"id": "default", "name": "Default (dark)", "font_size": 16, "border_width": 1, "corner_radius": 4, "padding": 8,
+	"id": "default", "name": "Default (dark)", "font_size": 16, "border_width": 1, "corner_radius": 3, "padding": 8,
 	"colors": {
-		"background": "12151a", "panel": "1d2128", "text": "dde2ea", "dim": "8a93a3", "accent": "e6b450",
-		"button": "2b323d", "button_border": "465064", "button_hover": "38414f", "button_pressed": "4a5567",
-		"field": "0d1014", "field_border": "5b6779", "selection": "3b4d6b",
-		"soft": "b9c0cc", "line": "323a46", "good": "74d18a", "bad": "e8735f",
-		"overlay": "181b22", "shade": "080a0d",
+		"background": "0d1217", "panel": "171e25", "text": "e8eae4", "dim": "8a93a3", "accent": "edb84c",
+		"button": "27323d", "button_border": "465565", "button_hover": "33424f", "button_pressed": "41525f",
+		"field": "0b1014", "field_border": "566879", "selection": "30506b",
+		"soft": "bfc7cc", "line": "2f3b46", "good": "7bd389", "bad": "ee7a5f",
+		"overlay": "121920", "shade": "05080b",
 		"stamina": "5bb6d9", "instinct": "b38be0", "morale": "74d18a", "prowess": "e6b450", "legend": "e07ab0",
 	},
 }
@@ -41,6 +41,7 @@ const FALLBACK: Dictionary = {
 static var _profiles: Dictionary = {}
 static var _loaded: bool = false
 static var _styles: Dictionary = {}
+static var _fonts: Dictionary = {}
 
 
 ## Every profile by id: the shipped ones, then the player's own.
@@ -159,6 +160,7 @@ static func build(p: Dictionary) -> Theme:
 	var dim := color(p, "dim")
 	var accent := color(p, "accent")
 	t.default_font_size = size
+	t.default_font = font("body")
 	# Buttons: things that act when pressed.
 	var b_normal := _box(color(p, "button"), color(p, "button_border"), bw, rad, pad)
 	var b_hover := _box(color(p, "button_hover"), accent, bw, rad, pad)
@@ -169,6 +171,8 @@ static func build(p: Dictionary) -> Theme:
 	b_pressed.border_width_bottom = maxi(bw, 1) + 2
 	var b_off := _box(Color(color(p, "button"), 0.5), Color(color(p, "button_border"), 0.4), bw, rad, pad)
 	var focus := _box(Color(0, 0, 0, 0), accent, maxi(bw, 1) + 1, rad, pad)
+	_raise(b_normal)
+	_raise(b_hover)
 	for type: String in ["Button", "MenuButton"]:
 		t.set_stylebox("normal", type, b_normal)
 		t.set_stylebox("hover", type, b_hover)
@@ -177,14 +181,38 @@ static func build(p: Dictionary) -> Theme:
 		t.set_stylebox("disabled", type, b_off)
 		t.set_stylebox("focus", type, focus)
 		_font_colors(t, type, text, dim)
+		t.set_font("font", type, font("strong"))
 	# The one primary action on a screen (End turn, Play again, Start):
 	# filled with the accent, so it reads as the main choice even when focus
 	# sits elsewhere, and outlined, so not by colour alone (GDD 08 §8.2).
 	t.set_type_variation("PrimaryButton", "Button")
-	t.set_stylebox("normal", "PrimaryButton", _box(color(p, "button").lerp(accent, 0.35), accent, maxi(bw, 1), rad, pad))
-	t.set_stylebox("hover", "PrimaryButton", _box(color(p, "button_hover").lerp(accent, 0.5), accent, maxi(bw, 1), rad, pad))
-	t.set_stylebox("pressed", "PrimaryButton", _box(color(p, "button_pressed").lerp(accent, 0.6), accent, maxi(bw, 1), rad, pad))
-	t.set_stylebox("hover_pressed", "PrimaryButton", _box(color(p, "button_pressed").lerp(accent, 0.6), accent, maxi(bw, 1), rad, pad))
+	var ink := color(p, "background")
+	var faces := {"normal": accent, "hover": accent.lightened(0.18), "pressed": accent.darkened(0.18), "hover_pressed": accent.darkened(0.12)}
+	for st: String in faces:
+		var face := _box(faces[st], accent.lightened(0.35), maxi(bw, 1), rad, pad + 4)
+		_raise(face, st.ends_with("pressed"))
+		t.set_stylebox(st, "PrimaryButton", face)
+	for c: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		t.set_color(c, "PrimaryButton", ink)
+	t.set_font("font", "PrimaryButton", font("head"))
+	# An accent ring would vanish on the accent face: a pale one.
+	t.set_stylebox("focus", "PrimaryButton", _box(Color(0, 0, 0, 0), text, maxi(bw, 1) + 1, rad, pad))
+	t.set_stylebox("disabled", "PrimaryButton", b_off)
+	# A list entry that acts (the main menu): no box until it is pointed at,
+	# then a lit row with a thick accent edge on the left.
+	t.set_type_variation("EntryButton", "Button")
+	var e_rest := _box(Color(color(p, "panel"), 0.0), Color(0, 0, 0, 0), 0, rad, pad + 6)
+	var e_hover := _box(Color(color(p, "button_hover"), 0.75), accent, 0, rad, pad + 6)
+	var e_down := _box(Color(color(p, "button_pressed"), 0.85), accent, 0, rad, pad + 6)
+	for sb: StyleBoxFlat in [e_hover, e_down]:
+		sb.border_width_left = 4
+	t.set_stylebox("normal", "EntryButton", e_rest)
+	t.set_stylebox("disabled", "EntryButton", e_rest)
+	t.set_stylebox("hover", "EntryButton", e_hover)
+	t.set_stylebox("pressed", "EntryButton", e_down)
+	t.set_stylebox("hover_pressed", "EntryButton", e_down)
+	t.set_stylebox("focus", "EntryButton", e_hover)
+	t.set_font_size("font_size", "EntryButton", roundi(size * 1.2))
 	# Compact buttons (tabs in a narrow column): the same faces with less
 	# padding at the sides, so a row of short names fits without cutting.
 	t.set_type_variation("CompactButton", "Button")
@@ -193,6 +221,7 @@ static func build(p: Dictionary) -> Theme:
 		sb.content_margin_left = 4
 		sb.content_margin_right = 4
 		t.set_stylebox(String(st[0]), "CompactButton", sb)
+	t.set_font_size("font_size", "CompactButton", maxi(size - 2, 12))
 	# Fields: things that take input. Dropdowns are fields, not buttons.
 	var f_normal := _box(color(p, "field"), color(p, "field_border"), maxi(bw, 1), rad, pad)
 	var f_hover := _box(color(p, "field"), accent, maxi(bw, 1), rad, pad)
@@ -269,8 +298,58 @@ static func build(p: Dictionary) -> Theme:
 	var line := StyleBoxLine.new()
 	line.color = Color(color(p, "field_border"), 0.7)
 	t.set_stylebox("separator", "HSeparator", line)
+	t.set_stylebox("background", "ProgressBar", _box(color(p, "field"), color(p, "line"), 1, 2, 0))
+	t.set_stylebox("fill", "ProgressBar", _box(accent, Color(0, 0, 0, 0), 0, 2, 0))
+	# Thin scroll bars: a track you barely see and a grabber you can.
+	for type: String in ["VScrollBar", "HScrollBar"]:
+		t.set_stylebox("scroll", type, _box(Color(color(p, "field"), 0.5), Color(0, 0, 0, 0), 0, 4, 4))
+		t.set_stylebox("grabber", type, _box(color(p, "button_border"), Color(0, 0, 0, 0), 0, 4, 4))
+		t.set_stylebox("grabber_highlight", type, _box(color(p, "field_border"), Color(0, 0, 0, 0), 0, 4, 4))
+		t.set_stylebox("grabber_pressed", type, _box(accent, Color(0, 0, 0, 0), 0, 4, 4))
+	t.set_font("font", "TabBar", font("strong"))
+	t.set_font("font", "TabContainer", font("strong"))
+	t.set_type_variation("MenuSide", "MarginContainer")
+	for m: Array in [["left", 72], ["top", 16], ["right", 24], ["bottom", 16]]:
+		t.set_constant("margin_" + String(m[0]), "MenuSide", int(m[1]))
 	_add_styles(t, p)
 	return t
+
+
+## The game's type, by role: "body" text, "strong" (buttons, card names),
+## "head" (titles) and "display" (the wordmark, wide). A narrow sans with real
+## weights where the system has one, else Godot's own font made bolder, so
+## the hierarchy survives on every machine.
+static func font(role: String) -> Font:
+	if _fonts.has(role):
+		return _fonts[role]
+	var weight: int = {"body": 400, "strong": 600, "head": 700, "display": 700}.get(role, 400)
+	var out: Font
+	if OS.get_system_font_path("Bahnschrift").is_empty():
+		var v := FontVariation.new()
+		v.base_font = ThemeDB.fallback_font
+		v.variation_embolden = {"body": 0.0, "strong": 0.35, "head": 0.6, "display": 0.8}.get(role, 0.0)
+		out = v
+	else:
+		var f := SystemFont.new()
+		f.font_names = PackedStringArray(["Bahnschrift"])
+		f.font_weight = weight
+		f.fallbacks = [ThemeDB.fallback_font]
+		out = f
+	if role == "display":
+		var wide := FontVariation.new()
+		wide.base_font = out
+		wide.spacing_glyph = 6
+		out = wide
+	_fonts[role] = out
+	return out
+
+
+## A soft shadow under a button, so it reads as a thing to press; `down`
+## takes it away.
+static func _raise(sb: StyleBoxFlat, down: bool = false) -> void:
+	sb.shadow_color = Color(0, 0, 0, 0.0 if down else 0.35)
+	sb.shadow_size = 0 if down else 2
+	sb.shadow_offset = Vector2(0, 1)
 
 
 ## The named styles, built from the profile. Text sizes are written for the
@@ -283,7 +362,8 @@ static func _add_styles(t: Theme, p: Dictionary) -> void:
 	for size_name: String in sizes:
 		for tone: String in tones:
 			if not (size_name + tone).is_empty():
-				_add_label(t, size_name + tone + "Label", {"size": sizes[size_name], "color": tones[tone]}, p, scale)
+				_add_label(t, size_name + tone + "Label", {"size": sizes[size_name], "color": tones[tone],
+					"font": "head" if int(sizes[size_name]) >= 18 else ("strong" if tone == "Accent" else "body")}, p, scale)
 	for tone: String in tones:
 		if not tone.is_empty():
 			_add_panel(t, tone + "Bar", {"bg": tones[tone]}, p)
@@ -317,8 +397,21 @@ static func _add_label(t: Theme, style: String, d: Dictionary, p: Dictionary, sc
 	if d.has("outline"):
 		t.set_color("font_outline_color", style, _resolve(p, d["outline"]))
 		t.set_constant("outline_size", style, int(d.get("outline_size", 0)))
+	if d.has("font"):
+		t.set_font("font", style, font(str(d["font"])))
+		t.set_font("normal_font", style, font(str(d["font"])))
 	if d.has("line_spacing"):
 		t.set_constant("line_spacing", style, int(d["line_spacing"]))
+	# A strip behind the text, for a line that lies over the map.
+	if d.has("bg"):
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(_resolve(p, d["bg"]), float(d.get("alpha", 1.0)))
+		var m: Array = d.get("margin", [0, 0, 0, 0])
+		sb.content_margin_left = m[0]
+		sb.content_margin_top = m[1]
+		sb.content_margin_right = m[2]
+		sb.content_margin_bottom = m[3]
+		t.set_stylebox("normal", style, sb)
 
 
 static func _add_panel(t: Theme, style: String, d: Dictionary, p: Dictionary) -> void:
@@ -329,6 +422,16 @@ static func _add_panel(t: Theme, style: String, d: Dictionary, p: Dictionary) ->
 		sb.border_color = _resolve(p, d["border"])
 		sb.set_border_width_all(maxi(width, int(p["border_width"])))
 	sb.set_corner_radius_all(int(d.get("radius", 0)))
+	# "edge": one thick side in its own colour ({"side", "width", "color"}).
+	# It takes the border's colour, so it is for panels without a border.
+	if d.has("edge"):
+		var e: Dictionary = d["edge"]
+		sb.border_color = _resolve(p, e["color"])
+		sb.set_border_width({"left": SIDE_LEFT, "top": SIDE_TOP, "right": SIDE_RIGHT, "bottom": SIDE_BOTTOM}[str(e["side"])], int(e["width"]))
+	if d.has("shadow"):
+		sb.shadow_size = int(d["shadow"])
+		sb.shadow_color = Color(0, 0, 0, 0.45)
+		sb.shadow_offset = Vector2(0, 2)
 	var m: Variant = d.get("margin")
 	if m is Array:
 		sb.content_margin_left = m[0]

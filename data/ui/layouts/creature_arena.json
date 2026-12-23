@@ -11,10 +11,10 @@
 		}
 	],
 	"frames": [
-		{"id": "lineup", "title": "Your lineup", "panels": ["lineup"], "corner": "top_left", "at": [8, 48], "size": [300, 300]},
-		{"id": "orders", "title": "Orders", "panels": ["orders"], "corner": "bottom_left", "at": [8, 8], "size": [352, 320]},
-		{"id": "opponent", "title": "Opponent", "panels": ["opponent"], "corner": "top_right", "at": [8, 48], "size": [300, 220]},
-		{"id": "notes", "title": "Turn notes", "panels": ["notes"], "corner": "top_right", "at": [8, 276], "size": [300, 120]},
-		{"id": "squad", "title": "Selected creature", "panels": ["squad"], "corner": "bottom_right", "at": [8, 8], "size": [300, 320]}
+		{"id": "lineup", "title": "Your lineup", "panels": ["lineup"], "corner": "top_left", "at": [8, 52], "size": [320, 316]},
+		{"id": "orders", "title": "Orders", "panels": ["orders"], "corner": "bottom_left", "at": [8, 8], "size": [320, 332]},
+		{"id": "opponent", "title": "Opponent", "panels": ["opponent"], "corner": "bottom_right", "at": [288, 8], "size": [340, 148]},
+		{"id": "notes", "title": "Turn notes", "panels": ["notes"], "corner": "bottom_right", "at": [8, 8], "size": [272, 148]},
+		{"id": "squad", "title": "Selected creature", "panels": ["squad"], "corner": "top_right", "at": [8, 52], "size": [288, 320], "over": true}
 	]
 }
