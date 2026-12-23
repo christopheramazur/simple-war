@@ -1,0 +1,6 @@
+{"name": "arena_plain_mirror",
+ "text": "Plain arena handler against itself with the same team on both seats (arena 03 step 18): the seat-bias check. Run on arena_team_2v2.",
+ "package": "arena",
+ "controllers": {
+  "1": {"profile": "arena_handler", "team": ["cindermole", "tidewisp", "mossbound", "shellguard"]},
+  "2": {"profile": "arena_handler", "team": ["cindermole", "tidewisp", "mossbound", "shellguard"]}}}

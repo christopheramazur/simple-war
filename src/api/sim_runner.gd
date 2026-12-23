@@ -8,12 +8,15 @@ extends SceneTree
 ##       --scenario duel_crossroads --seed 3 --out <dir> --run-id <id> \
 ##       [--variant <variant.json>]
 ##
+## The variant picks the content (its "package", core by default: arena
+## loads the arena package beside core) and may give a side its team sheet
+## ("team", G19), which replaces the scenario's squads for that side.
+##
 ## Writes <dir>/<run-id>.json ({"run": {...}, "metrics": [rows], "series":
 ## [per-turn rows]}) and the
 ## replay <dir>/<run-id>.sav (BattleSession / OverworldSession save). Exit
 ## code 0 on a finished run, 1 on a setup error (reported in the JSON).
 
-const CORE := "res://data/packages/core"
 ## Seeded deployment jitter (cells) so harness seeds vary a battle (sw-884.5).
 const DEPLOY_JITTER := 2
 
@@ -28,10 +31,12 @@ func _initialize() -> void:
 	var metrics: Array = []
 	var m := SimMetrics.new()
 	DirAccess.make_dir_recursive_absolute(out_dir)
-	var loader := PackageLoader.load_dirs(PackedStringArray([CORE]))
 	var variant := SimVariant.load_file(args.get("variant", ""))
 	report["variant"] = variant.name
-	if not loader.is_valid():
+	var loader := _loader(variant.package())
+	if loader == null:
+		report["error"] = "variant: unknown package '%s'" % variant.package()
+	elif not loader.is_valid():
 		report["error"] = "content: " + "; ".join(loader.errors)
 	elif not variant.apply(loader):
 		report["error"] = "variant: " + "; ".join(variant.errors)
@@ -54,6 +59,17 @@ func _initialize() -> void:
 	quit(0 if report["status"] == "ok" else 1)
 
 
+## The package's content with what it needs (WorkshopScenario.PACKAGES),
+## null for an unknown package.
+static func _loader(package: String) -> PackageLoader:
+	if not WorkshopScenario.PACKAGES.has(package):
+		return null
+	var dirs := PackedStringArray([WorkshopScenario.PACKAGES[package]])
+	for need: String in WorkshopScenario.PACKAGE_NEEDS.get(package, []):
+		dirs.append(WorkshopScenario.PACKAGES[need])
+	return PackageLoader.load_dirs(dirs)
+
+
 ## The first player to leave the game, and the turn before which it does.
 static func _quitter(v: SimVariant, players: PackedInt64Array) -> Array:
 	var best := [-1, -1]
@@ -65,7 +81,7 @@ static func _quitter(v: SimVariant, players: PackedInt64Array) -> Array:
 
 
 func _battle(t: TemplateTable, v: SimVariant, sid: String, report: Dictionary, replay: String, m: SimMetrics) -> Array:
-	var s := BattleSession.create(t, v.data_hash, sid, report["seed"], null, DEPLOY_JITTER)
+	var s := BattleSession.create(t, v.data_hash, sid, report["seed"], null, DEPLOY_JITTER, v.team_sheets())
 	if s == null:
 		report["error"] = BattleSession.last_error
 		return []
