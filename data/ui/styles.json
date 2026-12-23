@@ -27,25 +27,27 @@
 		"Legend": "legend"
 	},
 	"labels": {
-		"CardHeadLabel": {"size": 13, "color": "accent", "line_spacing": 0},
-		"HudLabel": {"size": 13, "color": "soft", "outline": "background", "outline_size": 4},
+		"CardHeadLabel": {"size": 13, "color": "accent", "line_spacing": 0, "font": "strong"},
+		"FrameTitleLabel": {"size": 14, "color": "text", "font": "strong"},
+		"WordmarkLabel": {"size": 50, "color": "text", "font": "display"},
+		"HudLabel": {"size": 13, "color": "soft", "bg": "background", "alpha": 0.82, "margin": [10, 3, 10, 4]},
 		"ReplayHudLabel": {"color": "ffffff", "outline": "000000", "outline_size": 4}
 	},
 	"panels": {
 		"ScreenBackgroundPanel": {"bg": "background"},
 		"ScreenShadePanel": {"bg": "shade", "alpha": 0.8},
 		"GripPanel": {"bg": "button"},
-		"MenuPanel": {"bg": "panel", "margin": 20, "radius": 6},
-		"ModalPanel": {"bg": "panel", "margin": 24, "radius": 6},
+		"MenuPanel": {"bg": "panel", "alpha": 0.86, "margin": 20, "radius": 4, "shadow": 12},
+		"ModalPanel": {"bg": "panel", "margin": 24, "radius": 4, "shadow": 16, "edge": {"side": "top", "width": 3, "color": "accent"}},
 		"BattleColumnPanel": {"bg": "panel", "margin": 10},
 		"SideColumnPanel": {"bg": "panel", "margin": [10, 10, 10, 8]},
-		"TopBarPanel": {"bg": "panel", "alpha": 0.94, "margin": [10, 4, 6, 4]},
-		"FramePanel": {"bg": "panel", "alpha": 0.98, "border": "line", "border_width": 1, "margin": [8, 4, 6, 8], "radius": 4},
+		"TopBarPanel": {"bg": "background", "alpha": 0.96, "margin": [12, 5, 8, 5], "shadow": 6, "edge": {"side": "bottom", "width": 1, "color": "line"}},
+		"FramePanel": {"bg": "panel", "alpha": 0.98, "border": "line", "border_width": 1, "margin": [10, 4, 8, 10], "radius": 4, "shadow": 8},
 		"DialoguePanel": {"bg": "panel", "border": "accent", "border_width": 1, "margin": 16, "radius": 6},
 		"TooltipCardPanel": {"bg": "panel", "border": "line", "border_width": 1, "margin": 10, "radius": 4},
 		"HoverCardPanel": {"bg": "background", "alpha": 0.94, "border": "field_border", "border_width": 1, "margin": 10, "radius": 4},
 		"HelpPanel": {"bg": "overlay", "alpha": 0.97, "border": "accent", "border_width": 1, "margin": 18},
-		"BannerPanel": {"bg": "overlay", "alpha": 0.92, "border": "accent", "border_width": 1, "margin": 8},
+		"BannerPanel": {"bg": "overlay", "alpha": 0.94, "border": "accent", "border_width": 1, "margin": [12, 4, 12, 4], "radius": 4, "shadow": 6},
 		"PipFramePanel": {"bg": "background", "border": "accent", "border_width": 2}
 	},
 	"gaps": {

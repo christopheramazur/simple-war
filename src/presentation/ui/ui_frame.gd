@@ -38,6 +38,8 @@ var _tabs: Array[Button] = []
 var _title: Label
 var _fold: Button
 var _key_hint: Label
+## How much the host narrows frames so they still fit side by side (1: not).
+var squeeze: float = 1.0
 ## The arrange key's name, shown faintly beside the fold button (sw-af41).
 var arrange_key: String = "": set = set_arrange_key
 var _scroll: ScrollContainer
@@ -65,7 +67,7 @@ static func make(frame_spec: Dictionary, panels: Dictionary) -> UiFrame:
 	col.add_child(f._head)
 	var pages: Array = frame_spec.get("pages", [])
 	if pages.size() == 1:
-		f._title = UiTheme.label(str(pages[0].get("title", "")), "SmallAccentLabel")
+		f._title = UiTheme.label(str(pages[0].get("title", "")), "FrameTitleLabel")
 		f._title.name = "Title"
 		f._title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		f._title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -222,9 +224,10 @@ func fit_height() -> float:
 	return clampf(minf(want.y, least + gap + content), least, maxf(cap, least))
 
 
+## The size its spec asks for, narrowed by the host on a narrow screen.
 func spec_size() -> Vector2:
 	var s: Array = spec.get("size", [MIN_SIZE.x, 300])
-	return Vector2(maxf(float(s[0]), MIN_SIZE.x), maxf(float(s[1]), MIN_SIZE.y))
+	return Vector2(maxf(float(s[0]) * squeeze, MIN_SIZE.x), maxf(float(s[1]), MIN_SIZE.y))
 
 
 ## Sizes the frame for `fit_height` at the spec's width (the host places it).
@@ -373,7 +376,7 @@ class _Cover:
 					frame.position = _start.position + d
 				"resize":
 					frame.size = (_start.size + d).max(UiFrame.MIN_SIZE)
-					frame.spec["size"] = [frame.size.x, frame.size.y]
+					frame.spec["size"] = [frame.size.x / frame.squeeze, frame.size.y]
 					frame.fit()
 			queue_redraw()
 			accept_event()

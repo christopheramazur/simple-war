@@ -49,6 +49,7 @@ static func build(squad: Dictionary, insp: Dictionary, viewer: int, tps: int, ve
 		b.tooltip_text = n
 		b.theme_type_variation = &"CompactButton"
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.size_flags_stretch_ratio = float(n.length() + 5)  # a long name gets the room it needs
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.custom_minimum_size = Vector2(24, 32)
 		b.toggle_mode = true
