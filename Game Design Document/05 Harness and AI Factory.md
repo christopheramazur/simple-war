@@ -1,6 +1,6 @@
 # 5. Harness and AI Factory
 
-The game is built to be played very fast without graphics (R6Q24). That makes the harness and the AI factory first-class citizens. This document covers the game-testing side. The agent tooling harness (`harness/`, `hx`) is documented in `harness/README.md`.
+The game is built to be played very fast without graphics (R6Q24). That makes the harness and the AI factory first-class citizens. This document covers the game-testing side. The agent tooling harness (`harness/`, `hx`) is documented in `~/harness/README.md`.
 
 ## 5.1 Headless runs (R4Q11, R5Q19, R5Q20, R5Q21)
 - **Scenario × variant runs:** the harness runs scenario × configuration-variant matrices through the Game API in fast-forward mode, as parallel Godot processes.
@@ -10,8 +10,8 @@ The game is built to be played very fast without graphics (R6Q24). That makes th
 - **Later:** QA extends to testing against map templates (R5Q20).
 - **In play (sw-884.1):** `hx sim run <scenario>... --variant <name>... --seeds N --jobs J`.
   - **Runs:** each run is one headless Godot process (`res://src/api/sim_runner.gd`) playing a battle scenario or an overworld map through the Game API.
-  - **Results:** runs and metrics go to DuckDB (`harness/data/sim.duckdb`: `sim_batch`, `sim_run`, `sim_metric`, `sim_series`). The verbs `hx sim report`, `list` and `variants` read them.
-  - **Replays:** every run leaves its JSON report and its replay save in `harness/data/sim/runs/<batch>/`. Battle replays open in the replay viewer with `--replay=<path>`, plus `--variant=<file>` for a run under a variant.
+  - **Results:** runs and metrics go to DuckDB (`~/harness/data/sim.duckdb`: `sim_batch`, `sim_run`, `sim_metric`, `sim_series`). The verbs `hx sim report`, `list` and `variants` read them.
+  - **Replays:** every run leaves its JSON report and its replay save in `~/harness/data/sim/runs/<batch>/`. Battle replays open in the replay viewer with `--replay=<path>`, plus `--variant=<file>` for a run under a variant.
   - **Variants** (`SimVariant`, `data/sim/variants/*.json`): `patches` merge into template values, so a variant has its own data hash; `controllers` set each player's profile (`zone`, `expand`, `evacuation`, `idle`, with params); `turns` caps overworld runs. Examples: `cautious`, `idle_defender`, `tough_angels`, `quitter`.
   - **Determinism:** measuring is read-only. A run's state hash is the same with or without metrics, and the hash is stored with each run.
 
@@ -89,7 +89,7 @@ A harness mode for tuning SIMPL parameters (drift, distribution, bands, sensitiv
   - **Playable (sw-ip8.6):** the main menu's Skirmish plays the player against any shipped profile on a skirmish map (the factory's `skirmish_seeded` by default), in the war room. The AI plans from the same state the player sees, once per phase (`HeadlessOverworld.plan_for` / `react_for`).
   - **Faults** (A2Q1, B1Q11): a decision that overruns `think_ms` or returns no order list (a script error) forfeits. Run reports carry `fault` and `think_ms_max`.
 - **Evolution** (R7Q16): a genetic algorithm (selection, crossover, mutation) with **competitive co-evolution** between populations, and a **hall of fame** to prevent cycling. No neural networks initially.
-  - **In play (sw-884.4):** `hx factory run` (`harness/src/hx/factory.py`).
+  - **In play (sw-884.4):** `hx factory run` (`~/harness/src/hx/factory.py`).
   - **Genome:** a controller profile as plain data: the utility parameters of both layers, mask bases over the default spec's gates, and fuzz.
   - **Each generation is one harness batch:**
     1. Draw age-weighted pairings; side B comes from the hall of fame 20% of the time.
@@ -114,7 +114,7 @@ A harness mode for tuning SIMPL parameters (drift, distribution, bands, sensitiv
 - **Masks** (A1Q3): a profile's mask limits what the AI thinks it is scored against. It can hide criteria, reweight them, or both, and it can change over the game. Masks set strength and also make decision-making diverse against one scenario. The fuzz seed adds deterministic decision noise, and its strength is a gene (A1Q4).
 - **Pairings** (A1Q5): faction doesn't separate populations. The pool starts with 10 profiles; each generation draws 2 (duplicates allowed, older profiles more likely) as side 1 and side 2.
 - **Criteria library v1** (B1Q1, B1Q5; `data/sim/criteria.json`; research in `Interview/ai-fitness-criteria-research.md`). One library has two uses:
-  - **Fitness:** what the GA selects on. The harness computes each criterion's end-of-game form from the run's metrics (`hx sim fitness`, `harness/src/hx/fitness.py`).
+  - **Fitness:** what the GA selects on. The harness computes each criterion's end-of-game form from the run's metrics (`hx sim fitness`, `~/harness/src/hx/fitness.py`).
   - **Decisions:** what a profile's utility process weighs through its mask. `SimCriteria` (`src/api/sim_criteria.gd`) computes decision-time forms from the player's own observation only.
   - **Outcome criteria:** result, speed and margin.
   - **Strategic criteria:**

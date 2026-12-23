@@ -23,7 +23,7 @@ other context. Read only: the mock `.gd` files assigned to your batch, plus
 - **Update the doc comment at the top** of a mock only if what it shows changes; say what
   changed and cite `sw-5fo`.
 - **Do not commit. Do not run `bd`. Do not run the Godot executable directly** — only the
-  `harness/bin/hx` commands in §6.
+  `hx` commands in §6.
 - Text glyphs (pool/band icons), colour swatches, palettes and abstract UI decorations are
   **not art**. Leave them alone.
 
@@ -199,8 +199,8 @@ variants, the tooltips) stays byte-identical.
 For each file you changed:
 
 ```
-harness/bin/hx godot check src/presentation/mocks/<file>.gd
-harness/bin/hx godot mock res://src/presentation/mocks/<name>_mock.gd
+hx godot check src/presentation/mocks/<file>.gd
+hx godot mock res://src/presentation/mocks/<name>_mock.gd
 ```
 
 Then **open `Game Design Document/Mocks/<name>.png`** and confirm with your own eyes that

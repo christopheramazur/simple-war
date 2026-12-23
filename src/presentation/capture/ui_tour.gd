@@ -3,7 +3,7 @@ extends SceneTree
 ## reach them, and at each stop writes a screenshot plus a layout lint of
 ## what is on screen. For UI/UX audits and before/after checks of layout fixes.
 ##
-##   harness/bin/hx godot run res://src/presentation/capture/ui_tour.gd --windowed -- \
+##   hx godot run res://src/presentation/capture/ui_tour.gd --windowed -- \
 ##       --out docs/design/ui-ux/shots/1280x720 [--size 1280x720] [--scale 1.0] \
 ##       [--only menu,options,lists,editor,arena,story,skirmish,replay] [--turns 40]
 ##

@@ -8,12 +8,12 @@ description: Answer structural questions about Simple War's code (where is X def
 [graphify](https://github.com/Graphify-Labs/graphify) parses the repo with tree-sitter into `graphify-out/graph.json`:
 classes, functions, signals, enums, calls, `extends`, `preload`, type uses and doc headings, each edge tagged
 EXTRACTED (read from the source) or INFERRED (resolved across files by name). graphify has no GDScript support of its
-own; `harness/tools/graphify_gd` adds it (an extractor plus a lazy patch, pinned to graphify 0.9.129).
+own; `~/harness/tools/graphify_gd` adds it (an extractor plus a lazy patch, pinned to graphify 0.9.129).
 
 ## Setup (once per machine, then per checkout)
 
-    harness/bin/hx graph install      # uv tool: pinned graphify + the GDScript extractor
-    harness/bin/hx graph update       # build graphify-out/ (AST only, no LLM, about 15 s)
+    hx graph install      # uv tool: pinned graphify + the GDScript extractor
+    hx graph update       # build graphify-out/ (AST only, no LLM, about 15 s)
 
 `graphify-out/` is not committed: each checkout and worktree builds its own. Run `hx graph update` after changing
 code you will ask about again; a lookup builds the graph first when it is missing.
@@ -54,7 +54,7 @@ through subagents: use it only when asked. Never configure a paid API key for it
 
 ## Upgrading graphify
 
-Bump `graphifyy` in `harness/tools/graphify_gd/pyproject.toml` and `PIN` in `harness/src/hx/commands/graph.py`,
+Bump `graphifyy` in `~/harness/tools/graphify_gd/pyproject.toml` and `PIN` in `~/harness/src/hx/commands/graph.py`,
 run `hx graph install`, then `hx graph doctor` (it fails when a table the patch writes into has moved) and
-`uv run --project harness pytest -q harness/tests/test_graphify_gd.py`. Refresh `upstream/` from
+`cd ~/harness && uv run pytest -q tests/test_graphify_gd.py`. Refresh `upstream/` from
 `graphify install --project` run in a scratch folder.

@@ -4,7 +4,7 @@ One file per scenario, `data/sim/workshop/<id>.json`: a hand-placed micro-battle
 
 - **Code:** `src/api/workshop/`: `WorkshopScenario` (load, validate, quantize), `WorkshopRun` (build and play one variant), `WorkshopProbes` (measure and check), `WorkshopReport` (grade, compare, report), `ScenarioBuilder` (placement, shared with the sim tests), `workshop_cli.gd`.
 - **Gate:** `tests/sim/test_workshop_scenarios.gd` runs every file in this folder in `hx godot test`.
-- **By hand:** `harness/bin/hx godot run res://src/api/workshop/workshop_cli.gd -- --scenario <id|all> [--variant <name>] [--json] [--verbose]`.
+- **By hand:** `hx godot run res://src/api/workshop/workshop_cli.gd -- --scenario <id|all> [--variant <name>] [--json] [--verbose]`.
 
 ## How a run works
 

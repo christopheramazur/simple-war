@@ -1,8 +1,4 @@
 {
-  "statusLine": {
-    "type": "command",
-    "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/harness/bin/statusline\""
-  },
   "hooks": {
     "SessionStart": [
       {
@@ -10,74 +6,28 @@
         "hooks": [
           {
             "type": "command",
-            "async": true,
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" otel start >/dev/null 2>&1"
-          }
-        ]
-      },
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
             "timeout": 90,
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 1/5"
+            "command": "bash \"$HOME/harness/bin/hx\" context emit --part 1/5"
           },
           {
             "type": "command",
             "timeout": 90,
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 2/5"
+            "command": "bash \"$HOME/harness/bin/hx\" context emit --part 2/5"
           },
           {
             "type": "command",
             "timeout": 90,
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 3/5"
+            "command": "bash \"$HOME/harness/bin/hx\" context emit --part 3/5"
           },
           {
             "type": "command",
             "timeout": 90,
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 4/5"
+            "command": "bash \"$HOME/harness/bin/hx\" context emit --part 4/5"
           },
           {
             "type": "command",
             "timeout": 90,
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --part 5/5"
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" ingest >/dev/null 2>&1; bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" worker tick >/dev/null 2>&1",
-            "async": true
-          }
-        ],
-        "matcher": ""
-      }
-    ],
-    "SessionEnd": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "async": true,
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" worker enqueue session_end --hook >/dev/null 2>&1; bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" worker start >/dev/null 2>&1"
-          }
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/rtk-hook\"",
-            "timeout": 10
+            "command": "bash \"$HOME/harness/bin/hx\" context emit --part 5/5"
           }
         ]
       }
@@ -89,87 +39,43 @@
           {
             "type": "command",
             "timeout": 60,
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --event SubagentStart --part 1/4"
+            "command": "bash \"$HOME/harness/bin/hx\" context emit --event SubagentStart --part 1/4"
           },
           {
             "type": "command",
             "timeout": 60,
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --event SubagentStart --part 2/4"
+            "command": "bash \"$HOME/harness/bin/hx\" context emit --event SubagentStart --part 2/4"
           },
           {
             "type": "command",
             "timeout": 60,
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --event SubagentStart --part 3/4"
+            "command": "bash \"$HOME/harness/bin/hx\" context emit --event SubagentStart --part 3/4"
           },
           {
             "type": "command",
             "timeout": 60,
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/hx\" context emit --event SubagentStart --part 4/4"
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "timeout": 30,
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/rate-hook\""
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/harness/bin/budget-hook\"",
-            "timeout": 10
+            "command": "bash \"$HOME/harness/bin/hx\" context emit --event SubagentStart --part 4/4"
           }
         ]
       }
     ]
   },
-  "env": {
-    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
-    "OTEL_METRICS_EXPORTER": "otlp",
-    "OTEL_LOGS_EXPORTER": "otlp",
-    "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
-    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:4318",
-    "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE": "delta"
-  },
   "permissions": {
     "allow": [
-      "Bash(harness/bin/hx godot test *)",
       "Bash(hx godot test *)",
-      "Bash(harness/bin/hx godot check *)",
       "Bash(hx godot check *)",
-      "Bash(harness/bin/hx status)",
       "Bash(hx status)",
-      "Bash(harness/bin/hx status *)",
       "Bash(hx status *)",
-      "Bash(harness/bin/hx worker status *)",
       "Bash(hx worker status *)",
-      "Bash(harness/bin/hx gateway status *)",
       "Bash(hx gateway status *)",
-      "Bash(harness/bin/hx bonsai status *)",
       "Bash(hx bonsai status *)",
-      "Bash(harness/bin/hx doctor *)",
       "Bash(hx doctor *)",
-      "Bash(harness/bin/hx providers *)",
       "Bash(hx providers *)",
-      "Bash(harness/bin/hx sim list *)",
       "Bash(hx sim list *)",
-      "Bash(harness/bin/hx bench list *)",
       "Bash(hx bench list *)",
-      "Bash(harness/bin/hx bench report *)",
       "Bash(hx bench report *)",
-      "Bash(harness/bin/hx factory report *)",
       "Bash(hx factory report *)",
-      "Bash(uv run --project harness pytest *)",
+      "Bash(cd ~/harness && uv run pytest *)",
       "Bash(bd show *)",
       "Bash(bd list *)",
       "Bash(bd ready)",

@@ -4,7 +4,7 @@ Status: **done** (sw-l1su.72). The competitive lineup (`08-lineup.md`) was playe
 
 ## 9.1 The runner
 
-- **The command:** `harness/bin/hx arena tourney` (verb `harness/src/hx/commands/arena.py`, report `harness/src/hx/arena.py`). It starts `--jobs` headless Godot processes on `src/tools/arena_tournament.gd`, each playing every `--jobs`-th match, and writes one JSON line per match plus `summary.json` to `harness/data/arena/<stamp>-<label>/` (ignored by git). `hx arena report [DIR]` prints a run again.
+- **The command:** `hx arena tourney` (verb `~/harness/src/hx/commands/arena.py`, report `~/harness/src/hx/arena.py`). It starts `--jobs` headless Godot processes on `src/tools/arena_tournament.gd`, each playing every `--jobs`-th match, and writes one JSON line per match plus `summary.json` to `harness/data/arena/<stamp>-<label>/` (ignored by git). `hx arena report [DIR]` prints a run again.
   - `--format 1v1|2v2|3v3` (default 2v2), `--seeds N` (or `A-B`, `a,b,c`), `--jobs N` (default 8), `--label NAME`.
   - `--mode teams` (default): every ordered pairing of `--teams` (default `A,B,C,D,E,F`) from `data/sim/arena_teams.json` (or `--sheets PATH`), mirrors included. Each pairing is played from both sides, so west/east and play order cancel out.
   - `--mode pool`: `--matches` random lineups of six per seed, drawn from the 28 lineup creatures (`--pool all` adds the 26 roster creatures). This gives per-creature win rates free of the team they sit in.
@@ -209,7 +209,7 @@ What changed, and what it showed:
   - the handler lands a switch-in in the recalled creature's place, pulled into the arc when it stood far off;
   - traps aim at that ground;
   - a cornered creature fights.
-- **New:** `harness/tests/test_arena.py` checks that the report pools both sides, counts a creature only when it was fielded, and measures landing kills and game length.
+- **New:** `~/harness/tests/test_arena.py` checks that the report pools both sides, counts a creature only when it was fielded, and measures landing kills and game length.
 - **Changed by the tuning:**
   - `tests/sim/test_arena_switch.gd`: landing damage is 175 (was 125).
   - `tests/api/test_arena_lineup.gd`: the preference test wounds a foe through its unit's HP, which is what HP left now reads. Blusterhorn gets up to 30 turns (was 14) to bring Shellguard within Crosswind Nip's reach.
