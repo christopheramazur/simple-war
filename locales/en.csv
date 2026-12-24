@@ -303,7 +303,7 @@ options.keep.countdown,Keep these display settings? Reverting in {n} seconds.
 options.keep.keep,Keep settings
 options.keep.revert,Revert
 options.scale.too_small,"{percent}% in a {w} × {h} window leaves less than {min_w} × {min_h} of room, so screens would not fit."
-options.controls.note,"The war room's controls. Changing the keys is not available yet."
+options.controls.note,"Click a key, or move to it and press Enter, then press the new key. Escape cancels."
 options.help.default,Point at a setting or move to it to see what it does.
 options.help.turn,How long a turn takes to play out after you end it. Instant skips the playback.
 options.help.alerts,How long a battle alert stays marked new.
@@ -345,3 +345,18 @@ event.pushed,{by} pushed {who} back {m} m.
 event.push_held,{who} held against {by}'s push ({reason}).
 event.trigger,"{who} reacted: {if}, so {then}."
 event.trigger_failed,{who}'s reaction failed: {reason}.
+options.keys.group.war_room,War room and battles
+options.keys.group.arena,Creature Arena
+options.keys.group.replay,Replay viewer
+options.keys.group.workshop,Behaviour workshop
+options.keys.press,Press a key…
+options.keys.reset,Reset
+options.keys.reset_all,Reset all keys
+options.keys.swap,Swap keys
+options.keys.cancel,Cancel
+options.keys.hint,"{action}: click, or press Enter, then press the new key. Escape cancels."
+options.keys.capturing,"Press the new key for {action}. Escape cancels."
+options.keys.taken,"{key} is already the key for {action}. Swap them?"
+options.keys.taken_fixed,"{key} is already used for {action}, which keeps its key. Pick another key."
+options.keys.err.reserved,{key} cannot be bound: it always goes back.
+options.heading.how_controls_work,How the controls work
