@@ -69,9 +69,14 @@ static func execute(sc: WorkshopScenario, variant_name: String = WorkshopScenari
 ## plays, its lineups from the squads (keys p<player>_<i>), handlers and
 ## profiles. Not started: the scenario's run is set as its `run`.
 static func match_of(sc: WorkshopScenario, setup: Dictionary) -> ArenaMatch:
-	var teams := {ArenaMatch.HUMAN: PackedStringArray(), ArenaMatch.AI: PackedStringArray()}
-	for s: Dictionary in setup["squads"]:
-		(teams[int(s["player"])] as PackedStringArray).append(String(s["squad"]))
+	# Packed arrays are values: build each lineup, then store it.
+	var teams := {}
+	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
+		var line := PackedStringArray()
+		for s: Dictionary in setup["squads"]:
+			if int(s["player"]) == p:
+				line.append(String(s["squad"]))
+		teams[p] = line
 	var m := ArenaMatch.create(format_of(sc.map), teams[ArenaMatch.HUMAN], teams[ArenaMatch.AI], sc.seed_value)
 	m.playback = false
 	for p: int in sc.handlers:
