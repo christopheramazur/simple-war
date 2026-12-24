@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-# git pre-commit (sw-vh75.3; installed by `hx context hooks`): when agent-context files are staged, regenerate the
-# skill units, AGENTS.md and harness/context/catalog.json, and stage them. Never blocks a commit.
-if git diff --cached --name-only | grep -qE '^(harness/context/units/|\.agents/skills/|\.claude/skills/|GD-Agentic-Skills/|\.cursor/rules/|CLAUDE\.md|AGENTS\.md|opencode\.json)'; then
-  bash "$(git rev-parse --show-toplevel)/harness/bin/hx" context sync --hook >/dev/null || true
-fi
-exit 0

@@ -9,19 +9,20 @@
 				{"id": "top_bar", "anchor": "top_wide"},
 				{"id": "pips", "anchor": "full_rect"},
 				"radial",
-				{"id": "hud", "anchor": "bottom_wide", "offsets": [8, 0, -8, -4], "grow": "up"},
+				{"id": "hud", "anchor": "bottom_wide", "offsets": [0, 0, 0, 0], "grow": "up"},
 				{"id": "outcome_banner", "anchor": "center_top", "offsets": [0, 16, 0, 0]},
-				{"id": "phase_banner", "anchor": "center_top", "offsets": [0, 56, 0, 0]}
+				{"id": "phase_banner", "anchor": "center_top", "offsets": [0, 50, 0, 0]}
 			]
 		}
 	],
 	"frames": [
-		{"id": "commanders", "title": "Commanders", "panels": ["commanders"], "views": ["overworld"], "corner": "top_left", "at": [8, 52], "size": [232, 200]},
-		{"id": "squad", "title": "Squad", "panels": ["battle_panel"], "views": ["battle"], "corner": "top_left", "at": [8, 52], "size": [296, 440]},
-		{"id": "events", "title": "Events", "panels": ["alerts", "events"], "corner": "bottom_left", "at": [8, 36], "size": [300, 176]},
-		{"id": "battles", "title": "Battles", "panels": ["battles"], "corner": "top_right", "at": [8, 52], "size": [252, 200]},
-		{"id": "selection", "title": "Selection", "panels": ["commander"], "views": ["overworld"], "corner": "top_right", "at": [8, 264], "size": [280, 264]},
-		{"id": "orders", "title": "Orders", "panels": ["orders", "reactions"], "corner": "bottom_right", "at": [8, 36], "size": [280, 152]},
-		{"id": "replay", "title": "Replay", "panels": ["replay_controls"], "corner": "bottom_right", "at": [8, 36], "size": [528, 88]}
+		{"id": "commanders", "title": "Commanders", "panels": ["commanders"], "corner": "top_left", "at": [8, 56], "size": [272, 200], "views": ["overworld"]},
+		{"id": "minimap", "title": "Minimap", "panels": ["minimap"], "corner": "top_left", "at": [8, 264], "size": [272, 184], "views": ["overworld"]},
+		{"id": "squad", "title": "Squad", "panels": ["battle_panel"], "corner": "top_left", "at": [8, 56], "size": [296, 440], "views": ["battle"]},
+		{"id": "events", "title": "Events", "panels": ["alerts", "events"], "corner": "bottom_left", "at": [8, 32], "size": [296, 176]},
+		{"id": "battles", "title": "Battles", "panels": ["battles"], "corner": "bottom_left", "at": [312, 32], "size": [280, 152]},
+		{"id": "selection", "title": "Selection", "panels": ["commander"], "corner": "top_right", "at": [8, 56], "size": [288, 400], "views": ["overworld"]},
+		{"id": "orders", "title": "Orders", "panels": ["orders", "reactions"], "corner": "bottom_right", "at": [8, 32], "size": [392, 152]},
+		{"id": "replay", "title": "Replay", "panels": ["replay_controls"], "corner": "bottom_right", "at": [8, 32], "size": [528, 88]}
 	]
 }

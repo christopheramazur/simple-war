@@ -30,21 +30,21 @@ func _mine_on_field(a: CreatureArena) -> Array:
 
 func test_the_battle_screen_is_laid_out_as_movable_frames() -> void:
 	var a := await _battle("format_2v2", ["cragbulk", "sparkhound", "puddlefin"])
-	assert_not_null(a._layout, "built from a layout")
+	assert_not_null(a.battle._layout, "built from a layout")
 	var ids := []
-	for f: UiFrame in a._layout.frames.frames:
+	for f: UiFrame in a.battle._layout.frames.frames:
 		ids.append(String(f.spec["id"]))
 		if String(f.spec["id"]) != "squad":
 			assert_true(f.visible, "frame %s shows" % f.spec["id"])
 	for want: String in ["lineup", "orders", "opponent", "notes", "squad"]:
 		assert_has(ids, want)
-	assert_false(a._layout.frames.frame("squad").visible, "the card's frame waits for a creature to be picked")
-	a.pick(String(a.arena.lineup(ArenaMatch.HUMAN)[0]["key"]))
+	assert_false(a.battle._layout.frames.frame("squad").visible, "the card's frame waits for a creature to be picked")
+	a.battle.pick(String(a.arena.lineup(ArenaMatch.HUMAN)[0]["key"]))
 	await wait_process_frames(2)
-	assert_true(a._layout.frames.frame("squad").visible, "and shows once one is")
-	a._layout.frames.toggle_arranging()
-	assert_true(a._layout.frames.arranging, "the Arrange button and F10 let the player move and resize them")
-	a._layout.frames.toggle_arranging()
+	assert_true(a.battle._layout.frames.frame("squad").visible, "and shows once one is")
+	a.battle._layout.frames.toggle_arranging()
+	assert_true(a.battle._layout.frames.arranging, "the Arrange button and F10 let the player move and resize them")
+	a.battle._layout.frames.toggle_arranging()
 
 
 func test_a_drag_box_selects_own_creatures_and_the_view_rings_them() -> void:
@@ -52,35 +52,35 @@ func test_a_drag_box_selects_own_creatures_and_the_view_rings_them() -> void:
 	var mine := _mine_on_field(a)
 	assert_eq(mine.size(), 2)
 	var st := a.arena.state()
-	a._on_battle_box(Rect2(0, 0, st.rules.width, st.rules.height), false)
-	assert_eq(a.selection.size(), 2, "every own creature on the field is in the box")
-	var sids: Array = a._view._overlay.get("selected", [])
+	a.battle._on_battle_box(Rect2(0, 0, st.rules.width, st.rules.height), false)
+	assert_eq(a.battle.selection.size(), 2, "every own creature on the field is in the box")
+	var sids: Array = a.battle._view._overlay.get("selected", [])
 	assert_eq(sids.size(), 2, "the view draws their weapon range and sight, as in the war room")
 	# One right click on the ground orders the whole selection there.
-	a.right_click(a._view.to_view(Vector2(60, 40)))
+	a.battle.right_click(a.battle._view.to_view(Vector2(60, 40)))
 	for k: String in mine:
-		assert_eq(String(a.plan[k]["type"]), ArenaMatch.MOVE, "%s moves" % k)
-	a.select_keys([])
-	assert_true(a.selection.is_empty())
+		assert_eq(String(a.battle.plan[k]["type"]), ArenaMatch.MOVE, "%s moves" % k)
+	a.battle.select_keys([])
+	assert_true(a.battle.selection.is_empty())
 
 
 func test_the_card_is_the_war_rooms_squad_card() -> void:
 	var a := await _battle("format_2v2", ["cragbulk", "sparkhound", "puddlefin"])
-	a.pick(_mine_on_field(a)[0])
+	a.battle.pick(_mine_on_field(a)[0])
 	await wait_process_frames(1)
-	var key: String = a.picked
-	assert_gt(a._squad_panel.get_child_count(), 2, "the selected creature's card is filled")
-	assert_true((a._squad_panel.get_child(0) as Label).text.begins_with(a.display_name(key)), "headed by its name")
-	assert_false(a._squad_panel._last[2].is_empty(), "with its squad entry: strength, pools, order, weapons")
+	var key: String = a.battle.picked
+	assert_gt(a.battle._squad_panel.get_child_count(), 2, "the selected creature's card is filled")
+	assert_true((a.battle._squad_panel.get_child(0) as Label).text.begins_with(a.battle.display_name(key)), "headed by its name")
+	assert_false(a.battle._squad_panel._last[2].is_empty(), "with its squad entry: strength, pools, order, weapons")
 
 
 func test_space_fights_the_turn() -> void:
 	var a := await _battle("format_2v2", ["cragbulk", "sparkhound", "puddlefin"])
 	var turn := a.arena.turn
-	a.keys.actions[&"end_turn"].triggered.emit()
-	assert_true(a.playing or a.arena.turn > turn, "Space plays the turn")
-	a.keys.actions[&"end_turn"].triggered.emit()
-	assert_false(a.playing, "and skips the playback when pressed again")
+	a.battle.keys.actions[&"end_turn"].triggered.emit()
+	assert_true(a.battle.playing or a.arena.turn > turn, "Space plays the turn")
+	a.battle.keys.actions[&"end_turn"].triggered.emit()
+	assert_false(a.battle.playing, "and skips the playback when pressed again")
 
 
 func test_the_same_creature_on_both_sides_is_told_apart() -> void:
@@ -92,10 +92,10 @@ func test_the_same_creature_on_both_sides_is_told_apart() -> void:
 	assert_true(a.arena.start())
 	var names := []
 	for c: Dictionary in a.arena.lineup(ArenaMatch.HUMAN):
-		names.append(a.display_name(String(c["key"])))
+		names.append(a.battle.display_name(String(c["key"])))
 	assert_has(names, "Cragbulk 1")
 	assert_has(names, "Cragbulk 2")
-	var theirs := a.display_name(String(a.arena.lineup(ArenaMatch.AI)[0]["key"]))
+	var theirs := a.battle.display_name(String(a.arena.lineup(ArenaMatch.AI)[0]["key"]))
 	assert_eq(theirs, "Cragbulk (foe)")
 
 
@@ -127,27 +127,27 @@ func test_terrain_is_explained_from_the_rules() -> void:
 	assert_string_contains(String(boulder["text"]), "Nothing can walk through it")
 	assert_string_contains(String(boulder["text"]), "Blocks sight")
 	# The legend's items carry those words as tooltips.
-	a._view.queue_redraw()
+	a.battle._view.queue_redraw()
 	await wait_process_frames(2)
-	assert_false(a._view._legend_items.is_empty(), "the legend lists the field's terrain")
-	var it: Dictionary = a._view._legend_items[0]
-	var tip := a._view.legend_at((it["rect"] as Rect2).get_center())
+	assert_false(a.battle._view._legend_items.is_empty(), "the legend lists the field's terrain")
+	var it: Dictionary = a.battle._view._legend_items[0]
+	var tip := a.battle._view.legend_at((it["rect"] as Rect2).get_center())
 	assert_false(String(tip["tip"]["text"]).is_empty(), "hovering a legend item explains it")
 	# Every creature names the ground it stands on.
 	for k: String in _mine_on_field(a):
-		assert_false(a.ground_tag(k).is_empty(), "%s has a ground tag" % k)
-	assert_false(a._layer.grounds.is_empty(), "the tags show on the battlefield")
+		assert_false(a.battle.ground_tag(k).is_empty(), "%s has a ground tag" % k)
+	assert_false(a.battle._layer.grounds.is_empty(), "the tags show on the battlefield")
 
 
 func test_the_fitted_field_pans_until_its_edge_reaches_the_centre() -> void:
 	var a := await _battle("format_2v2", ["cragbulk", "sparkhound", "puddlefin"])
-	var v := a._view
+	var v := a.battle._view
 	var fit := v.battle_area()
-	a.keys.actions[&"pan_left"].triggered.emit()
-	assert_almost_eq(v.battle_area().position.x, fit.position.x + CreatureArena.PAN_STEP, 0.5, "the arrows pan a fitted field")
+	a.battle.keys.actions[&"pan_left"].triggered.emit()
+	assert_almost_eq(v.battle_area().position.x, fit.position.x + ArenaBattle.PAN_STEP, 0.5, "the arrows pan a fitted field")
 	for _i in 100:
 		v.pan_camera(Vector2(-100, 0))
-	assert_almost_eq(v.battle_area().position.x, v.size.x / 2.0, 0.5, "until its west edge is at the view's centre")
+	assert_almost_eq(v.battle_area().position.x, v.view_centre().x, 0.5, "until its west edge is at the centre of the free part of the view")
 
 
 func _find(n: Node, name: String) -> Node:

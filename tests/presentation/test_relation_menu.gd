@@ -247,7 +247,7 @@ func test_the_compare_key_needs_a_squad_to_compare_from() -> void:
 	w.planner(eid).deselect()
 	w._compare_keys()
 	assert_null(w.ui.find(&"relation"), "no anchor, no menu")
-	assert_eq(w._hud_note, WarRoom.COMPARE_NEED_NOTE)
+	assert_eq(w._hud_note, "Select a squad to compare")
 
 
 func test_the_compare_key_is_bound_and_in_the_controls_help() -> void:

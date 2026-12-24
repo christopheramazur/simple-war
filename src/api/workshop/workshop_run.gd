@@ -94,6 +94,9 @@ var _want: Dictionary = {}
 var _timed: Dictionary = {}
 ## The sim the run plays on (execute's `sim`; a fresh BattleSim by default).
 var _sim: BattleSim
+## A read-only observer called every tick after the run's own sampling
+## (SimMetrics.observe, sw-l1su.36): it must never change the state.
+var watch: Callable = Callable()
 
 
 ## The package's loader, cached per process (content is read-only).
@@ -132,6 +135,10 @@ static func execute(sc: WorkshopScenario, variant_name: String = WorkshopScenari
 	if setup.is_empty():
 		run.errors.append("%s: no variant '%s' (%s)" % [sc.path, variant_name, ", ".join(sc.variant_names())])
 		return run
+	# Autoplay seats (sw-l1su.126): an arena battle whose handlers play
+	# themselves, turn by turn over a session (ArenaWorkshop).
+	if play and not (setup["autoplay"] as Dictionary).is_empty():
+		return ArenaWorkshop.execute(sc, variant_name, with_debug, with_playback, view)
 	if run._build(setup["squads"]) and play:
 		run._play(setup["script"])
 	return run
@@ -175,6 +182,9 @@ func _build(squads: Array) -> bool:
 	state = BattleSetup.create(1, rules, scenario.seed_value)
 	for p: int in scenario.handlers:
 		BattleSwitch.set_command(state, p, int((scenario.handlers[p] as Dictionary).get("command", 3)))
+	# An arena battle deploys in turn-1 Planning, into each side's deploy arc
+	# (sw-4upn.18): its "deploy" entries apply at turn 1's Reveal (_deploy).
+	state.deploying = BattleDeploy.arc_battle(state) and rules.deployment_open
 	for i in squads.size():
 		var d: Dictionary = squads[i]
 		var f := "squads[%d] (%s)" % [i, d["key"]]
@@ -340,8 +350,8 @@ func _orders(label: String, list: Array, batch: Dictionary = {}, fill_forced: bo
 	var by_player := {}
 	var grants := []
 	for i in list.size():
-		if (list[i] as Dictionary).has("handler"):
-			continue  # handler commands: _handler_commands
+		if (list[i] as Dictionary).has("handler") or (list[i] as Dictionary).has("deploy"):
+			continue  # handler commands: _handler_commands; placements: _deploy
 		var o: Dictionary = (list[i] as Dictionary).duplicate(true)
 		o["squad"] = sids[o["squad"]]
 		if o.has("target"):
@@ -368,12 +378,39 @@ func _orders(label: String, list: Array, batch: Dictionary = {}, fill_forced: bo
 			if not plan_err.is_empty():
 				_err("%s, player %d: %s" % [label, p, plan_err])
 				return false
+	_deploy(list)
 	for p in state.players:
 		if by_player.has(p):
 			BattleOrders.apply(state, p, by_player[p])
 	batch.merge(BattleCursor.order_batch(grants, by_player), true)
 	_handler_commands(list, fill_forced)
 	return true
+
+
+## A deploying battle's placements (sw-4upn.18), as BattleSession's Reveal
+## applies them: after the orders are checked and before they apply
+## (BattleDeploy.reveal, which ends deploying). Does nothing otherwise.
+func _deploy(list: Array) -> void:
+	if not state.deploying:
+		return
+	BattleDeploy.reveal(state, deploy_inputs(state, sids, list))
+
+
+## A batch's deploy entries (read form) as BattleDeploy placements by player:
+## player -> [{squad, x, y, facing}], each squad keeping its facing.
+static func deploy_inputs(st: BattleState, keys: Dictionary, list: Array) -> Dictionary:
+	var out := {}
+	for e: Dictionary in list:
+		if not e.has("deploy"):
+			continue
+		var sid := int(keys.get(e["squad"], -1))
+		var row := st.squads.row_of(sid)
+		var facing := st.squads.facing[row] if row >= 0 else 0
+		var p := int(e["deploy"])
+		if not out.has(p):
+			out[p] = []
+		(out[p] as Array).append({"squad": sid, "x": int(e["x"]), "y": int(e["y"]), "facing": facing})
+	return out
 
 
 ## A batch's handler commands (sw-l1su.10), as BattleSession does: every
@@ -460,6 +497,8 @@ func _on_tick(st: BattleState) -> void:
 		if record_playback:  # the turn has resolved
 			BattleCursor.seal(_start, st)
 			cursor_records[_turn] = _start
+	if watch.is_valid():
+		watch.call(st)
 
 
 func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
@@ -527,7 +566,7 @@ func playback(view: Variant) -> Dictionary:
 	var st := state.shot_trace
 	for o in range(0, st.size(), BattleState.SHOT_STRIDE):
 		if at_tick.has(st[o]):
-			volleys.append([at_tick[st[o]], st[o + 1], st[o + 2], st[o + 3] == 1])
+			volleys.append([at_tick[st[o]], st[o + 1], st[o + 2], st[o + 3] == 1, st[o + 4] == 1])
 	var hits := []
 	var ht := state.hit_trace
 	for o in range(0, ht.size(), BattleState.HIT_STRIDE):

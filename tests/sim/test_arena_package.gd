@@ -9,8 +9,10 @@ const TMP := "user://test_arena_package"
 ## Core's data hash on its own (sw-l1su.2 moved nothing in core). Pinned so a
 ## change to core content or to the hashed template shape shows up here.
 ## Moved by sw-iqil (sight, map sizes, the soldier sprite and rifle layer) and
-## sw-f7ud (the great cross map and its hex features).
-const CORE_HASH := "edbf493f5ed40e8a64ffe25bef804618c06101daf86ac0c2f032d8ad263325c8"
+## sw-f7ud (the great cross map and its hex features), and sw-l1su.40
+## (commander traits, the standard_elevation ruleset, the Field hill and
+## ow_field_hills; core battles on the standard ruleset hash as before).
+const CORE_HASH := "e511d737d059c4c84b40e9c56593491e4d0d73e3c5af24788c53a8a7e82009db"
 
 
 func _write(path: String, data: Variant) -> void:
@@ -75,6 +77,30 @@ func test_arena_loads_beside_core() -> void:
 	assert_eq(l.templates.kind_of("burrow_strike"), "move")
 	assert_eq(l.templates.kind_of("arena_chart"), "element_chart")
 	assert_eq(l.templates.kind_of("arena_field"), "battle_map")
+
+
+## sw-3hse: the arena manifest names core, and arena_height names core's
+## 'standard' as its parent. Loading arena alone must find core beside it.
+func test_arena_loads_on_its_own() -> void:
+	var l := PackageLoader.load_dirs(PackedStringArray([ARENA]))
+	assert_eq(l.errors, PackedStringArray(), "no parent-resolution or dependency errors")
+	assert_eq(l.package_ids(), PackedStringArray(["core", "arena"]), "core is read from beside arena")
+	assert_eq(l.templates.kind_of("arena_height"), "ruleset")
+	assert_eq(l.templates.kind_of("arena_chart"), "element_chart")
+
+
+func test_arena_opens_alone_in_the_editor() -> void:
+	var e := PackageEditor.open(ARENA)
+	assert_eq(e.errors, PackedStringArray(), "the editor sees the same package")
+	assert_true(e.ids_of("element_chart").has("arena_chart"), "the element chart grid has its template")
+
+
+func test_missing_dependency_is_still_reported() -> void:
+	var dir := TMP.path_join("ghost_base")
+	_write(dir.path_join("manifest.json"), {"format": 1, "id": "ghost_base", "version": "1.0.0",
+		"dependencies": [{"id": "ghost"}]})
+	var l := PackageLoader.load_dirs(PackedStringArray([dir]))
+	assert_true(_has(l.errors, "missing dependency 'ghost'"), "\n".join(l.errors))
 
 
 func test_core_hash_does_not_move() -> void:

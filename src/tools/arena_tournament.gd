@@ -133,8 +133,9 @@ static func _seeds(s: String) -> Array:
 ## One match: both sides on autoplay, to the end. The record: teams,
 ## lineups, seed, winner (1, 2, 0 draw), turns, reason, cap (ended on the
 ## turn limit), the turns with damage, the last turn with damage, per
-## creature {id, side, fielded, fainted}, and every switch-in {side, in,
-## forced, turn, act_tick, faint_tick (-1 survived)}.
+## creature {id, side, fielded, fainted}, every switch-in {side, in,
+## forced, turn, act_tick, faint_tick (-1 survived)}, and "arena": the
+## SimMetrics arena counters by side.
 func play(w: Dictionary) -> Dictionary:
 	var t0 := Time.get_ticks_msec()
 	var m := ArenaMatch.create(String(_opts["format"]), w["p1"], w["p2"], int(w["seed"]))
@@ -153,6 +154,9 @@ func play(w: Dictionary) -> Dictionary:
 	if not m.start():
 		rec["error"] = m.error
 		return rec
+	# The arena counters (SimMetrics arena.*, arena 03 §7.2), read-only.
+	var sm := SimMetrics.new()
+	m.run.watch = sm.observe(m.run.state)
 	var key_of := {}
 	for k: String in m.run.sids:
 		key_of[int(m.run.sids[k])] = k
@@ -217,6 +221,7 @@ func play(w: Dictionary) -> Dictionary:
 	rec["standing"] = [m.standing(ArenaMatch.HUMAN), m.standing(ArenaMatch.AI)]
 	rec["creatures"] = creatures
 	rec["swaps"] = swaps
+	rec["arena"] = _arena_rows(sm.battle(m.run.state, m.run.session.sim))
 	rec["ms"] = Time.get_ticks_msec() - t0
 	return rec
 
@@ -224,3 +229,15 @@ func play(w: Dictionary) -> Dictionary:
 ## HP left per side (whole points over the lineup).
 static func _hp(m: ArenaMatch) -> Dictionary:
 	return {1: int(m.standing(ArenaMatch.HUMAN)[1]), 2: int(m.standing(ArenaMatch.AI)[1])}
+
+
+## The arena.* rows by side: {"1": {metric: value}, "2": {...}} (metric
+## without its "arena." prefix).
+static func _arena_rows(rows: Array) -> Dictionary:
+	var out := {"1": {}, "2": {}}
+	for r: Dictionary in rows:
+		var name := String(r["metric"])
+		var side := str(int(r["player"]))
+		if name.begins_with("arena.") and out.has(side):
+			out[side][name.substr(6)] = r["value"]
+	return out

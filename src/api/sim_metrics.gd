@@ -31,6 +31,13 @@ extends RefCounted
 ##   Per battle: fire.first_kill_ticks (battles only, not summed: ticks from
 ##   the player's first engagement to its first kill of an enemy, -1 = none;
 ##   player 0 = the whole battle).
+##   arena.* (arena 03 §7.2, G10, G17; any battle, zero where nothing
+##   happens): damage_share (own fire.dealt / all players' fire.dealt, 0..1),
+##   status_stack_turns (stacks of "status"-tagged bundles on the player's
+##   enemies, summed over turn ends), switches / forced_switches (switches
+##   that took effect: chosen, or filling a fallen creature's slot),
+##   fall_backs (squad-turns with a FALL_BACK order at any tick),
+##   distance_moved (metres the player's squad centres moved on the field).
 ## Overworld runs: value, value_earned, hexes_explored, fog_revealed_pct,
 ##   features_owned, feature_turns (features held, summed over turns),
 ##   commanders_start, commanders_alive, force (Value of squads held);
@@ -41,6 +48,9 @@ extends RefCounted
 ## Series (`series`, {"metric", "player", "turn", "value"}), sampled at the
 ##   end of every turn: battles vp, force, zones, contact (0/1); overworld
 ##   value, force, enemy_force_seen, features_owned, hexes_explored,
+##   status_stacks (enemy status stacks at the turn's end, as
+##   arena.status_stack_turns sums); overworld value, force, enemy_force_seen,
+##   features_owned, hexes_explored,
 ##   fog_pct, contact (0/1), threat (the worst ratio of hostile Value within
 ##   THREAT_RANGE hexes of an own commander to that commander's army
 ##   Value). The schedule gates (SimCriteria, hx fitness) read these.
@@ -51,6 +61,10 @@ const THREAT_RANGE := 2
 ## Fire counters summed per attacking player (fire.<name>, U1 D1).
 const FIRE := ["volleys", "shots", "hits", "victims", "raw", "dealt", "overkill",
 	"mitigation", "wasted_hits", "wasted_damage", "kills", "wipes"]
+## Arena counters summed per player (arena.<name>, arena 03 §7.2).
+const ARENA := ["status_stack_turns", "switches", "forced_switches", "fall_backs", "distance_moved"]
+## The bundle tag that marks a status (G10).
+const STATUS_TAG := "status"
 
 var rows: Array = []
 ## Per-turn series rows: {"metric", "player", "turn", "value"}.
@@ -81,6 +95,14 @@ func watch_battle(state: BattleState, sim: BattleSim) -> void:
 	_profile(sim)
 	_watch = _BattleWatch.new(state, true)
 	sim.tick_hook = func(st: BattleState) -> void: _watch.sample(st, series)
+
+
+## Starts watching a battle whose tick hook another owner holds (a
+## WorkshopRun's `watch`, as the arena tourney plays): returns the per-tick
+## sampler to call. No perf profiling.
+func observe(state: BattleState) -> Callable:
+	_watch = _BattleWatch.new(state, true)
+	return func(st: BattleState) -> void: _watch.sample(st, series)
 
 
 func _profile(sim: BattleSim) -> void:
@@ -426,6 +448,10 @@ class _BattleWatch extends RefCounted:
 	var fire_engage: Dictionary = {}  # player -> first engagement tick of its squads
 	var fire_kill: Dictionary = {}  # player -> first kill of an enemy unit by its squads
 	var tick_kills: Dictionary = {}  # "tick|squad" -> enemy units killed in that tick (fire.wipes)
+	var arena: Dictionary = {}  # "player|metric" -> arena counter (ARENA)
+	var fell_back: Dictionary = {}  # squad ID -> player: FALL_BACK at some tick of this turn
+	var last_pos: Dictionary = {}  # squad ID -> Vector2i (fixed) where it stood on the last sample
+	var turn_counted := -1  # the last turn whose end the per-turn counters took
 	var first_contact := -1
 	var first_casualty := -1
 	var first_capture := -1
@@ -433,6 +459,8 @@ class _BattleWatch extends RefCounted:
 	var log_seen := 0
 	var turn_seen := 0
 	var with_series := false
+	## Status stack series points, joined to the run's series by _series.
+	var stack_series: Array = []
 
 	func _init(state: BattleState, series_on: bool) -> void:
 		with_series = series_on
@@ -441,13 +469,17 @@ class _BattleWatch extends RefCounted:
 			force_start[p] = SimMetrics.battle_force(state, p)
 
 	func sample(state: BattleState, series: Array) -> void:
-		if with_series and state.turn > turn_seen:
-			_series(state, series, turn_seen)
+		if state.turn > turn_seen:
+			_turn_end(state, turn_seen)
+			if with_series:
+				_series(state, series, turn_seen)
 		turn_seen = state.turn
 		var sq := state.squads
 		for row in sq.count():
 			if not sq.is_active(row) or sq.alive[row] <= 0:
+				last_pos.erase(sq.id_at(row))
 				continue
+			_track(state, row)
 			for p in 5:
 				var key := "%d|%s|%s" % [sq.player[row], DataSchema.SIMPL[p], DataSchema.BANDS[Pools.band(state, row, p)]]
 				band_ticks[key] = int(band_ticks.get(key, 0)) + 1
@@ -466,9 +498,49 @@ class _BattleWatch extends RefCounted:
 			if not capture.has(o):
 				capture[o] = state.turn
 
+	## Per-tick arena sampling of an active squad: movement and fall-backs.
+	func _track(state: BattleState, row: int) -> void:
+		var sq := state.squads
+		var sid := sq.id_at(row)
+		var p := sq.player[row]
+		var at := Vector2i(sq.cx[row], sq.cy[row])
+		if last_pos.has(sid):
+			var was: Vector2i = last_pos[sid]
+			if was != at:
+				var d := Vector2(float(at.x - was.x), float(at.y - was.y)) / float(Fixed.ONE)
+				_add_arena(p, "distance_moved", d.length())
+		last_pos[sid] = at
+		if sq.order[row] == BattleSquads.Order.FALL_BACK:
+			fell_back[sid] = p
+
+	## A turn's end (`turn` the turn that ended; once each): status stacks on
+	## each player's enemies, and the squads that fell back during it.
+	func _turn_end(state: BattleState, turn: int) -> void:
+		if turn <= turn_counted:
+			return
+		turn_counted = turn
+		for p: int in fell_back.values():
+			_add_arena(p, "fall_backs", 1.0)
+		fell_back.clear()
+		var held := SimMetrics.status_stacks(state)
+		for p in state.players:
+			var n := 0
+			for q: int in held:
+				if q != p:
+					n += int(held[q])
+			_add_arena(p, "status_stack_turns", float(n))
+			if with_series:
+				stack_series.append({"metric": "status_stacks", "player": p, "turn": turn, "value": float(n)})
+
+	func _add_arena(player: int, metric: String, v: float) -> void:
+		var k := "%d|%s" % [player, metric]
+		arena[k] = float(arena.get(k, 0.0)) + v
+
 	func _event(state: BattleState, e: SimEvent) -> void:
 		var sq := state.squads
 		match e.type:
+			&"switch":
+				_add_arena(int(e.data["player"]), "forced_switches" if bool(e.data.get("forced", false)) else "switches", 1.0)
 			&"engagement":
 				if first_contact < 0:
 					first_contact = e.tick
@@ -560,9 +632,12 @@ class _BattleWatch extends RefCounted:
 			for kv: Array in [["vp", state.influence[p]], ["force", SimMetrics.battle_force(state, p)], ["zones", zones.get(p, 0)],
 					["contact", 1 if contact.has(p) else 0]]:
 				series.append({"metric": kv[0], "player": p, "turn": turn, "value": float(kv[1])})
+		series.append_array(stack_series)
+		stack_series.clear()
 
 	## The last turn's series point (a battle can end mid-turn).
 	func finish(state: BattleState, series: Array) -> void:
+		_turn_end(state, state.turn)
 		if with_series:
 			_series(state, series, state.turn)
 			with_series = false
@@ -584,6 +659,8 @@ class _BattleWatch extends RefCounted:
 		for p in state.players:
 			for m: String in FIRE:
 				put.call("fire." + m, p, fire.get("%d|%s" % [p, m], 0.0))
+			for m: String in SimMetrics.ARENA:
+				put.call("arena." + m, p, arena.get("%d|%s" % [p, m], 0.0))
 			put.call("vp", p, state.influence[p])
 			put.call("value_destroyed", p, state.value_score[p])
 			put.call("force_start", p, force_start.get(p, 0))
@@ -609,13 +686,39 @@ class _BattleWatch extends RefCounted:
 
 
 ## Adds the derived fire means to a summed acc (after every battle is in):
-## victims_per_volley is a ratio of sums, so it is never summed itself.
+## victims_per_volley and arena.damage_share are ratios of sums, so they
+## are never summed themselves.
 static func _ratios(acc: Dictionary) -> void:
+	var dealt := 0.0
+	for k: String in acc.keys():
+		if k.begins_with("fire.dealt|"):
+			dealt += float(acc[k])
+	for k: String in acc.keys():
+		if k.begins_with("fire.dealt|"):
+			acc["arena.damage_share|" + k.get_slice("|", 1)] = float(acc[k]) / dealt if dealt > 0.0 else 0.0
 	for k: String in acc.keys():
 		if k.begins_with("fire.volleys|"):
 			var p := k.get_slice("|", 1)
 			var n := float(acc[k])
 			acc["fire.victims_per_volley|" + p] = float(acc.get("fire.victims|" + p, 0.0)) / n if n > 0.0 else 0.0
+
+
+## Stacks of "status"-tagged bundle instances on each player's squads
+## (player -> stacks; players holding none are left out).
+static func status_stacks(state: BattleState) -> Dictionary:
+	var out := {}
+	var fx := state.effects
+	var bundles: Array = state.rules.fx.bundles
+	for row in fx.count():
+		var b := fx.bundle[row]
+		if b < 0 or b >= bundles.size() or not (bundles[b]["tags"] as PackedStringArray).has(STATUS_TAG):
+			continue
+		var srow := state.squads.row_of(fx.holder_squad[row])
+		if srow < 0:
+			continue
+		var p := state.squads.player[srow]
+		out[p] = int(out.get(p, 0)) + fx.stacks[row]
+	return out
 
 
 ## Value of a side's living units in a battle.

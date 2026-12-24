@@ -1,0 +1,32 @@
+{
+	"id": "arena_aggressive_first_strike",
+	"component": "arena",
+	"doc": "Arena 03 §7.1 trait gate (sw-l1su.126): Aggressive goes after foes still landing. Player 1 is scripted: on turn 1 its lead, standing back, is switched for a bench creature, which lands at the lead's stand about 13 m from player 2, while its second stands beside player 2. Player 2 is on autoplay, its handler commanding as in a match. The plain handler (landing_within_m 6) keeps fighting the creature beside it on turn 2; the Aggressive handler (landing_within_m 12) goes for the lander and its second deals it at least twice the damage.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_format_2v2",
+	"seed": 1,
+	"turns": 2,
+	"autoplay": {"2": "arena_handler"},
+	"squads": [
+		{"key": "p1_0", "player": 1, "squad": "cindermole", "at": [19, 26], "facing": 0, "slot": 1},
+		{"key": "p1_1", "player": 1, "squad": "shellguard", "at": [34, 30], "facing": 0, "slot": 2},
+		{"key": "p1_2", "player": 1, "squad": "mossbound", "at": [1, 14], "facing": 0, "bench": true},
+		{"key": "p2_0", "player": 2, "squad": "shellguard", "at": [36, 26], "facing": 180, "slot": 1},
+		{"key": "p2_1", "player": 2, "squad": "cindermole", "at": [36, 30], "facing": 180, "slot": 2}
+	],
+	"script": {
+		"1": [{"handler": 1, "type": "switch", "slot": 1, "in": "p1_2"}]
+	},
+	"variants": {
+		"aggressive": {"doc": "Player 2's handler is Aggressive.", "autoplay": {"2": "arena_handler_aggressive"}}
+	},
+	"probes": [
+		{"id": "lead_on_lander", "over": "t2", "squad": "p2_0", "target": "p1_2", "damage": null, "doc": "Damage player 2's lead dealt the lander on turn 2."},
+		{"id": "second_on_lander", "over": "t2", "squad": "p2_1", "target": "p1_2", "damage": null, "doc": "Damage player 2's second dealt the lander on turn 2."},
+		{"id": "second_on_other", "over": "t2", "squad": "p2_1", "target": "p1_1", "damage": null, "doc": "Damage player 2's second dealt the creature beside it on turn 2."}
+	],
+	"compare": [
+		{"metric": "second_on_lander", "lhs": "aggressive", "rhs": "base", "rel": ">=", "factor": 2.0}
+	]
+}

@@ -11,7 +11,8 @@ extends VBoxContainer
 ## form edits one trigger from the closed vocabulary (TriggerEdit: event,
 ## checks, actions, fire limit and delay); its Apply writes the trigger.
 ## selecting a trigger node opens its form and its template. The Maps tab paints battle
-## maps (MapPainter), the World maps tab overworld maps (OverworldPainter).
+## maps (MapPainter), the World maps tab overworld maps (OverworldPainter),
+## the Team sheets tab edits saved team sheets (TeamSheetForm; sw-4upn.12).
 ## Problems lists everything
 ## the package would fail to load with. Runs in the editor's main screen
 ## (plugin.gd) and standalone (F6).
@@ -75,6 +76,11 @@ var _tf_do: VBoxContainer
 var _tf_add_if: OptionButton
 var _tf_add_do: OptionButton
 var _tf_result: Label
+var _sheets: ToolUi.IdPicker
+var _sheet_form: TeamSheetForm
+var _sheet_empty: Label
+var _sheet_result: Label
+var _sheet_id := ""
 
 
 func _ready() -> void:
@@ -92,6 +98,8 @@ func open(dir: String) -> void:
 	_fill_owners()
 	_fill_dialogues()
 	_fill_problems()
+	_sheet_form.bind(BattleCatalog.new(model.loader))
+	_fill_sheets()
 	_maps.set_model(model)
 	_world.set_model(model)
 	if not selected_id.is_empty() and model.file_of(selected_id) != "":
@@ -258,6 +266,87 @@ func add_new() -> PackedStringArray:
 		selected_id = str(def["id"])
 		open(package_dir)
 	return errs
+
+
+## Fills the Team sheets tab's picker from the open package and reopens the
+## sheet being edited, if it is still there (sw-4upn.12).
+func _fill_sheets() -> void:
+	_sheets.clear()
+	var ids := model.ids_of("team_sheet")
+	for id in ids:
+		ToolUi.add_template(_sheets, model, id)
+	_sheets.disabled = ids.is_empty()
+	_sheets.tip = "The package's team sheets" if not ids.is_empty() else "This package has no team sheets"
+	if ids.has(_sheet_id):
+		open_team_sheet(_sheet_id)
+		return
+	_sheet_id = ""
+	_sheet_form.set_sheet({})
+	_sheet_form.visible = false
+	_sheet_empty.visible = ids.is_empty()
+	_sheet_result.text = ""
+
+
+## Loads one team sheet into the form: the definition as written in its file
+## (the whole team, roster or not) in the form's flat shape.
+func open_team_sheet(id: String) -> void:
+	_sheet_id = id
+	_sheet_result.text = ""
+	ToolUi.select_id(_sheets, id)
+	var def: Variant = JSON.parse_string(model.definition_text(id))
+	if not def is Dictionary or not (def as Dictionary).get("values") is Dictionary:
+		_sheet_form.visible = false
+		_sheet_empty.visible = false
+		_sheet_result.text = "%s: not readable here; edit it in the Template tab." % id
+		return
+	_sheet_empty.visible = false
+	_sheet_form.set_sheet(_flat_sheet(def as Dictionary))
+	_sheet_form.visible = true
+
+
+## Writes the edited sheet back in the definition's shape ("loadouts" a list
+## of {"abilities": [...]} aligned with "team", left out when nothing is
+## brought) if the package stays valid. Returns the errors.
+func apply_team_sheet() -> PackedStringArray:
+	if _sheet_id.is_empty():
+		return PackedStringArray()
+	var s := _sheet_form.sheet()
+	var vals := {"name": s["name"], "text": s["text"], "team": Array(s["team"])}
+	if not String(s["format"]).is_empty():
+		vals["format"] = s["format"]
+	if not String(s["handler"]).is_empty():
+		vals["handler"] = s["handler"]
+	var brings := false
+	for lo: PackedStringArray in s["loadouts"]:
+		if not lo.is_empty():
+			brings = true
+	if brings:
+		var los: Array = []
+		for lo: PackedStringArray in s["loadouts"]:
+			los.append({"abilities": Array(lo)})
+		vals["loadouts"] = los
+	var errs := model.replace(_sheet_id, JSON.stringify({"id": _sheet_id, "kind": "team_sheet", "values": vals}, "\t"))
+	if errs.is_empty():
+		open(package_dir)
+		_sheet_result.text = "Saved to %s." % model.file_of(_sheet_id)
+	else:
+		_sheet_result.text = ""
+	return errs
+
+
+## A team_sheet definition as written in its file, in the form's flat shape:
+## the loadouts aligned with the whole team ([] = that creature's default).
+static func _flat_sheet(def: Dictionary) -> Dictionary:
+	var v: Dictionary = def.get("values", {})
+	var team: Array = v.get("team", [])
+	var raw: Array = v.get("loadouts", [])
+	var los: Array[PackedStringArray] = []
+	for i in team.size():
+		var lo: Array = (raw[i] as Dictionary).get("abilities", []) if i < raw.size() and raw[i] is Dictionary else []
+		los.append(PackedStringArray(lo.map(str)))
+	return {"id": String(def.get("id", "")), "name": String(v.get("name", "")), "text": String(v.get("text", "")),
+		"team": PackedStringArray(team.map(str)), "format": String(v.get("format", "")),
+		"handler": String(v.get("handler", "")), "loadouts": los}
 
 
 ## Draws the triggers of a map or scenario. The graph is a view (GDD 04
@@ -892,6 +981,30 @@ func _build() -> void:
 	_world = OverworldPainter.new()
 	_world.saved.connect(_on_map_saved)
 	_tabs.add_child(_world)
+	var sheets := VBoxContainer.new()
+	sheets.name = "Team sheets"
+	_tabs.add_child(sheets)
+	_sheets = ToolUi.picker("The package's team sheets", "Choose a team sheet")
+	_sheets.item_selected.connect(func(i: int) -> void: open_team_sheet(ToolUi.id_at(_sheets, i)))
+	sheets.add_child(ToolUi.field("Team sheet", _sheets))
+	sheets.add_child(ToolUi.hint("A saved team's roster and the loadout each creature brings; the setup screens field these teams (Apply writes the sheet)."))
+	_sheet_empty = ToolUi.empty_state("This package has no team sheets. Add one on the Template tab (a template of kind \"team_sheet\" with a name and a team).")
+	sheets.add_child(_sheet_empty)
+	var sscroll := ScrollContainer.new()
+	sscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sheets.add_child(sscroll)
+	_sheet_form = TeamSheetForm.new()
+	_sheet_form.visible = false
+	sscroll.add_child(_sheet_form)
+	var sapply := Button.new()
+	sapply.text = "Apply"
+	sapply.tooltip_text = "Write this sheet if the package stays valid"
+	sapply.pressed.connect(apply_team_sheet)
+	sheets.add_child(sapply)
+	_sheet_result = Label.new()
+	_sheet_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sheets.add_child(_sheet_result)
 	_problems = ItemList.new()
 	_problems.name = "Problems"
 	_tabs.add_child(_problems)

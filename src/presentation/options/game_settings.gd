@@ -20,6 +20,7 @@ const DEFAULTS: Dictionary = {
 	"window_mode": "windowed", "width": 1280, "height": 720, "vsync": true, "max_fps": 144, "ui_scale": 1.0, "turn_seconds": 5.0,
 	"ui_theme": "default", "side_width": 300, "team_palette": "okabe_ito", "alert_seconds": 6.0,
 	"forecast_detail": "summary", "telemetry_opt_in": false, "tooltip_delay": 0.4, "display_revert_seconds": 15.0,
+	"untimed": false,
 }
 ## How long the pointer rests before a tooltip shows (GDD 08 §8.4, sw-nlv4.11).
 const TOOLTIP_DELAYS: Array[float] = [0.0, 0.2, 0.4, 0.7, 1.0, 1.5]
@@ -54,6 +55,16 @@ static func _load() -> void:
 		var v: Variant = cfg.get_value(SECTION, key, DEFAULTS[key])
 		if typeof(v) == typeof(DEFAULTS[key]) or (v is int and DEFAULTS[key] is float):
 			_values[key] = v
+
+
+## The turn clock a new match starts with, from the saved settings: the
+## untimed assist (sw-ll4.30; GDD 01 §R2Q2). Ranked will not use it
+## (its guard lands with ranked play). Builds data only: a match reads the
+## clock it is given.
+static func clock_config() -> ClockConfig:
+	var c := ClockConfig.new()
+	c.untimed = bool(value("untimed"))
+	return c
 
 
 ## Whether the player has saved settings (if not, the project's window is

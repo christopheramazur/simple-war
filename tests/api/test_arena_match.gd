@@ -162,3 +162,29 @@ func test_the_turn_limit_scores_creatures_standing_then_hp() -> void:
 		want = ArenaMatch.HUMAN if a[1] * b[2] > b[1] * a[2] else ArenaMatch.AI
 	assert_eq(m.winner(), want, "standing %s vs %s" % [a, b])
 	assert_string_starts_with(m.result_reason(), "turn limit")
+
+
+func test_auto_and_nearest_aim_only_at_foes_the_side_sees() -> void:
+	# The arena formats let handlers watch the whole field; this test turns
+	# that off so the seat's sight (squads' seen_by) decides who it may aim at
+	# (sw-5e4v). A foe out of sight is not targeted; the same foe is once seen.
+	var m := _match()
+	m.run.rules.handlers_see_field = false
+	var sq := m.run.state.squads
+	var foes := []
+	for c: Dictionary in m.lineup(ArenaMatch.AI):
+		if c["on_field"]:
+			foes.append(c["key"])
+			var row := sq.row_of(int(m.run.sids[c["key"]]))
+			sq.set_value(int(m.run.sids[c["key"]]), &"seen_by", sq.seen_by[row] & ~BattleSquads.bit(ArenaMatch.HUMAN))
+	assert_false(foes.is_empty(), "an AI creature is on the field")
+	var me := "p1_0"
+	assert_eq(m.nearest_foe(ArenaMatch.HUMAN, me), "", "no foe in sight: none targeted")
+	var unseen := m.order_book().order(ArenaMatch.HUMAN, me, {"type": ArenaMatch.AUTO})
+	assert_false(unseen.has("target"), "AUTO does not close in on an unseen foe")
+	var foe := String(foes[0])
+	var frow := sq.row_of(int(m.run.sids[foe]))
+	sq.set_value(int(m.run.sids[foe]), &"seen_by", sq.seen_by[frow] | BattleSquads.bit(ArenaMatch.HUMAN))
+	assert_eq(m.nearest_foe(ArenaMatch.HUMAN, me), foe, "the same foe is targeted once it is in sight")
+	var seen := m.order_book().order(ArenaMatch.HUMAN, me, {"type": ArenaMatch.AUTO})
+	assert_eq(String(seen.get("target", "")), foe, "AUTO engages the foe it sees")

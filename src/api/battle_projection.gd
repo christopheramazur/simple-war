@@ -312,7 +312,7 @@ static func owners(st: BattleState) -> Dictionary:
 ## "activity": BattleActivity.Squad code}; squads shown in full also have per
 ## unit "holds" (BattleActivity.Hold), "reload", "cooldown", "ammo",
 ## "shots": [[frame, squad, target]] where one looking player saw both ends,
-## "volleys": [[frame, shooter unit, victim unit, hit]] every shot where one
+## "volleys": [[frame, shooter unit, victim unit, hit, covered]] every shot where one
 ## saw both units, landing (or passing) at that frame, "hits": [[frame,
 ## victim unit, damage (fixed), by unit]] every hit on a unit it saw,
 ## "flights" whose shooter it saw, "abilities" used by or on a squad it saw,

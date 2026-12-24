@@ -150,3 +150,19 @@ static func _leaf(c: Vector2, s: float) -> PackedVector2Array:
 		var t := float(i) / 8.0
 		pts.append(a.lerp(b, t) - n * sin(t * PI))
 	return pts
+
+
+## `label` with element `e`'s badge before it ("" none), in a row that lets
+## the pointer through; `centre` centres both (the recruit window's title).
+static func labelled(label: Label, e: String, t: TemplateTable, centre: bool = false) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if centre:
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+	if not e.is_empty():
+		row.add_child(make(e, t, 14.0))
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL if not centre else Control.SIZE_SHRINK_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(label)
+	return row

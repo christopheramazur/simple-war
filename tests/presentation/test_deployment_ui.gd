@@ -197,7 +197,7 @@ func test_the_war_room_shows_the_deployment_banner_hints_and_reset() -> void:
 	var pl := w.planner(w.contexts.focus)
 	w._refresh()
 	assert_true(w._phase_banner.visible)
-	assert_eq(w._phase_text.text, WarRoom.DEPLOY_BANNER)
+	assert_eq(w._phase_text.text, "Deployment: place your squads. The enemy can't see them until Reveal")
 	assert_string_contains(w.hints(), "Deployment: drag")
 	assert_true(w._main._overlay.has("deploy"))
 	assert_false((w._main._overlay["deploy"] as Dictionary).is_empty(), "the view draws the areas")

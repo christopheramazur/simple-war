@@ -168,6 +168,15 @@ mark.spotted_text,Seen through an ally's spotting, not by this squad's own sight
 mark.in_range_text,One of our units has a shot at it: in range with a line of fire.
 mark.range_text,The reach of this squad's longest weapon.
 menu.title,Simple War
+menu.tagline,Command the front. Hold the line.
+menu.about.continue,Pick up your last game where you left it.
+menu.about.story,"The Angelfall campaign: a guided war, told as you fight it."
+menu.about.skirmish,"One war against an AI opponent, on a map and with a rival you choose."
+menu.about.creature_arena,"Recruit a lineup of creatures, then outthink a rival handler turn by turn."
+menu.about.load,Go back to any saved game.
+menu.about.replays,"Watch a match you played, from either side."
+menu.about.tools,"Map editor, test arena and behaviour workshop."
+menu.about.options,"Display, controls, interface and accessibility."
 menu.continue,"Continue: {map}, turn {turn}"
 menu.continue.tip,"Your last game{versus}, saved {when}"
 menu.continue.cannot,The last game can not be continued: {error}
@@ -175,6 +184,7 @@ menu.story,Story: Angelfall
 menu.skirmish,Skirmish
 menu.creature_arena,Creature Arena
 menu.opponent,Opponent
+menu.difficulty,Difficulty
 menu.opponent.tip,How this opponent plays:
 menu.profile.fallback,{difficulty} opponent.
 menu.profile.profile_utility,Balanced: takes ground and fights when the odds favour it.
@@ -265,6 +275,9 @@ options.row.turn,A turn plays out over
 options.row.alerts,Battle alerts stay new for
 options.row.forecast,Forecast detail
 options.row.telemetry,Telemetry
+options.heading.assists,Assists
+options.row.untimed,Untimed (assist)
+options.untimed.on,On
 options.fps.unlimited,Unlimited
 options.fps.value,{fps} fps
 options.size.value,{w} × {h}
@@ -294,11 +307,12 @@ options.keep.countdown,Keep these display settings? Reverting in {n} seconds.
 options.keep.keep,Keep settings
 options.keep.revert,Revert
 options.scale.too_small,"{percent}% in a {w} × {h} window leaves less than {min_w} × {min_h} of room, so screens would not fit."
-options.controls.note,"The war room's controls. Changing the keys is not available yet."
+options.controls.note,"Click a key, or move to it and press Enter, then press the new key. Escape cancels."
 options.help.default,Point at a setting or move to it to see what it does.
 options.help.turn,How long a turn takes to play out after you end it. Instant skips the playback.
 options.help.alerts,How long a battle alert stays marked new.
 options.help.forecast,"How much a forecast marker says: a summary, or the numbers (tick and reactions)."
+options.help.untimed,"Assist: turns wait until everyone is ready, so no clock runs out. Off, the turn clock runs as usual."
 options.help.telemetry,"Off by default. Sends only allowlisted match statistics, never a player id."
 options.help.window_mode,"Windowed, borderless fullscreen or exclusive fullscreen. Asks you to keep the change."
 options.help.window_size,The window's size in Windowed mode. Asks you to keep the change.
@@ -320,3 +334,304 @@ options.err.no_such_setting,no such setting
 options.err.could_not_write,could not write {path}
 planner.close,Close
 event.one_volley_kill,{by} dropped a unit of {of} in one volley.
+event.entry,{who} entered the field.
+event.target_lost,{who} lost its target: {target} was recalled.
+event.ability_hit,{who}'s {ability} reached {target}.
+event.ability_missed,{who}'s {ability} missed.
+event.ability_landed,{who}'s {ability} came down ({hit} hit).
+event.sidestep,{who} sidestepped.
+event.shots_met,Shots of {a} and {b} met in the air.
+event.shot_warded,{who}'s ward stopped a shot from {by}.
+event.shot_reflected,{who}'s ward threw a shot back at {by}.
+event.ward_broken,{who}'s ward broke ({reason}).
+event.shot_pierced,{by} pierced {who}'s guard.
+event.melee_contact,{who} closed with {foe}.
+event.pushed,{by} pushed {who} back {m} m.
+event.push_held,{who} held against {by}'s push ({reason}).
+event.trigger,"{who} reacted: {if}, so {then}."
+event.trigger_failed,{who}'s reaction failed: {reason}.
+options.keys.group.war_room,War room and battles
+options.keys.group.arena,Creature Arena
+options.keys.group.replay,Replay viewer
+options.keys.group.workshop,Behaviour workshop
+options.keys.press,Press a key…
+options.keys.reset,Reset
+options.keys.reset_all,Reset all keys
+options.keys.swap,Swap keys
+options.keys.cancel,Cancel
+options.keys.hint,"{action}: click, or press Enter, then press the new key. Escape cancels."
+options.keys.capturing,"Press the new key for {action}. Escape cancels."
+options.keys.taken,"{key} is already the key for {action}. Swap them?"
+options.keys.taken_fixed,"{key} is already used for {action}, which keeps its key. Pick another key."
+options.keys.err.reserved,{key} cannot be bound: it always goes back.
+options.heading.how_controls_work,How the controls work
+warroom.title.battles,Battles
+warroom.title.commanders,Commanders
+warroom.menu.button,Menu (Esc)
+warroom.menu.tip,"Save, controls, options, main menu"
+warroom.turn.end,End turn (Space)
+warroom.turn.next,Next turn (Space)
+warroom.replay.play_all,Play all
+warroom.replay.play_all.tip,Play the recorded turns one after another
+warroom.replay.back,Back a turn
+warroom.replay.slider.tip,Jump to the start of a turn
+warroom.dialogue.hold,Answer the dialogue first
+warroom.status.overworld,Overworld
+warroom.status.line,Turn {turn}  ·  {phase}  ·  {where}
+warroom.status.following,"  ·  following {name}"
+warroom.purse.tip,"Value: what you spend on squads, commanders, items and production.
+In brackets: what your villages, mines and other sites pay at the end of each turn."
+warroom.purse.value,{value} (+{income} a turn)
+warroom.purse.per_player,P{player} {value}
+warroom.purse.prefix,Value {values}
+warroom.hints.dialogue.choices,Dialogue: click an answer to go on (the turn waits for it)
+warroom.hints.dialogue.continue,Dialogue: Space or Continue to go on (the turn waits for it)
+warroom.hints.playback.overworld,Turn {turn} is playing out.  Space or Esc: skip to the end  ·  click a commander or a hex: inspect it  ·  wheel: zoom  ·  routes and orders: {locked}
+warroom.hints.playback.battle,Turn {turn} is playing out.  Space or Esc: skip to the end  ·  click a squad: its card
+warroom.hints.replay.ended,the recording has ended
+warroom.hints.replay.where,turn {done} of {total}
+warroom.hints.replay.diverged,  ·  WARNING: turn {turn} did not match the recording
+warroom.hints.replay.line,"Replay, watching {view} ({where}){odd}  ·  Space: next turn  ·  V: the next view  ·  Tab: go to a battle  ·  click a squad, a commander or a hex to inspect it"
+warroom.hints.target.send,Click the hex or one of your commanders to send {what} there.  Right click or Esc: cancel
+warroom.hints.overworld.convoy,Right click: send the convoy there (it keeps going on later turns; the gold line is this turn's reach)  ·  Shift+right click: add a waypoint  ·  Right click one of your commanders: join its army  ·  Right click the convoy: halt  ·  Convoys take no hexes and do no activities
+warroom.hints.overworld.commander,Right click: move there (the gold line is this turn's reach)  ·  Shift+right click: add a waypoint  ·  Right click the commander: clear its route  ·  F: follow  ·  Space: end turn
+warroom.hints.overworld.idle,Left click: select a commander or a hex  ·  Wheel: zoom (zoom into a battle to enter it)  ·  Tab: go to a battle  ·  Space: end turn
+warroom.hints.reaction,Reaction window: click a marked squad to react  ·  Space: play the turn
+warroom.hints.arrival,Arrival: drag an arriving squad inside your lit arrival area to place it  ·  Left click or drag a box: select squads  ·  Space: end turn (squads you leave arrive at their automatic places)
+warroom.hints.arrival.group,Arrival: drag a selected arriving squad to place the group (offsets kept)  ·  Drag the knob or E / Shift+E: turn (8 directions)  ·  Arrows or left stick: nudge  ·  Arriving squads take orders after the Reveal  ·  Space: end turn
+warroom.hints.deploy.none,Deployment: drag one of your squads inside your lit area to place it  ·  Left click or drag a box: select squads  ·  Turn-1 orders work as in Planning  ·  Space: end turn (squads you leave keep their automatic places)
+warroom.hints.deploy.group,Deployment: drag a selected squad to place the group (offsets kept)  ·  Drag the knob or E / Shift+E: turn (8 directions)  ·  Arrows or left stick: nudge  ·  Right click: turn-1 move  ·  Space: end turn
+warroom.hints.attack_move,ATTACK-MOVE: right click where to go; the squads fight what they meet
+warroom.hints.selection,"Right click: move, or attack an enemy  ·  Alt+right click: new line  ·  E: turn  ·  H hold  ·  A attack-move  ·  B fall back  ·  R run  ·  Space: end turn"
+warroom.hints.idle,Left click or drag: select squads  ·  Click any squad: its card  ·  Wheel: zoom  ·  Middle drag or arrows: pan  ·  Tab: next battle  ·  Esc: overworld  ·  Space: end turn
+warroom.site.orders,Orders for {name}
+warroom.site.orders.tip,"Select the site: what it buys, makes and where it sends it"
+warroom.card.title,Card
+warroom.card.hex,Hex {hex} · turn {turn}
+warroom.card.squad,{name} · turn {turn}
+warroom.card.squad.fallback,Squad
+warroom.squad.unknown,Squad {id}
+warroom.banner.deploy,Deployment: place your squads. The enemy can't see them until Reveal
+warroom.banner.arrival,Arrival: place your arriving squads in your arrival area; they enter the battle at the Reveal
+warroom.banner.reaction,"Reaction: answer the marked contacts, or press Space to play the turn"
+warroom.banner.reaction.tip,"Moves are locked. Marked squads can Halt, Fall back or Retarget. Moves you draw now are sent in the next Planning phase."
+warroom.compare.need,Select a squad to compare
+warroom.compare.none,No other squad in sight to compare with
+warroom.compare.side,Orders go to an enemy squad
+warroom.battle.go,{name} ({count} commander{s})
+warroom.pin.unpin,Unpin
+warroom.pin.pip,PiP
+warroom.battle.summary.tip,"Worst SIMPL band across your squads in this battle: {band} ({pool}, squad {squad}).
+The trend compares with the last recorded turn{prev}."
+warroom.battle.summary.was," (was {band})"
+warroom.reserve.join,{count} reserve squad{s} can join this battle
+warroom.overworld.exit,Exit to overworld (Esc)
+warroom.tag.selected,selected
+warroom.tag.followed,followed
+warroom.tag.in_battle,in battle
+warroom.commander.row,Commander {id}{tags}
+warroom.order.sent,{what} goes to {dest}
+warroom.log.empty,"Nothing has happened yet. Events of each turn appear here, newest first."
+warroom.save.replay,a replay can't be saved
+warroom.save.failed,could not save: {error}
+warroom.save.done,saved as {name}
+warroom.playback.progress,Turn {turn} is playing out ({pct}%){extra}.  Space or Esc to skip.
+command.battleforce.title,Commander {id}: battleforce
+command.battleforce.strongest,Strongest first
+command.battleforce.none,No battleforce (disperses Angels)
+command.battleforce.lead,Commander's own squad fights
+command.supply.title,Supply lines
+command.supply.to_me,✓ {name} sends to this commander
+command.supply.send,{name}: send output here
+command.movement.title,Movement
+command.movement.in_battle,In a battle: it can't move until the battle ends.
+command.movement.points,{spent} of {budget} movement points planned. Right click a hex inside the gold line to move; Shift+right click adds a waypoint.
+command.route.clear,Clear route ({n} hex{es})
+command.detach.what,{band} at {hex} ({n} squad{s})
+command.detach.on_its_way,On its way here: {what}
+command.detach.call,Call here: {what}
+command.detach.call_tip,"It becomes a convoy that walks to where this commander's route ends each turn, and joins the army when they meet."
+command.activity.recruit,Recruit {name} ({cost} Value)
+command.activity.hire,Hire a {name}{trait} ({cost} Value)
+command.activity.button,{activity} at {site}
+command.activity.title,Activity at {hex}
+command.activity.value,"Value: {value}. Performed after moving, if the commander ends its route here."
+command.activity.cancel,Cancel planned {activity}
+command.army.title,Commander {id}: army {have}/{cap} squads
+command.army.squad,"  {name}{own}  {alive}/{size} units{force}"
+command.army.own," (own)"
+command.army.battleforce,"  · battleforce"
+command.army.pick_up,Pick up {n} squad{s} from the {band} here
+command.detach.title,{band} {id} at {hex}
+command.detach.squad,"  {name}  {alive}/{size} units"
+command.detach.heading_commander,"Heading to {name}, to join its army."
+command.detach.heading_hex,Heading to {hex}{rest}.
+command.detach.hexes_to_go," ({n} hex{es} to go)"
+command.detach.holding,Holding this hex.
+command.detach.moves,Moves {n} points a turn. Right click a hex to send it; it keeps going on later turns. Convoys take no hexes and do no activities.
+command.detach.halt_here,Halt here
+command.detach.halt,Halt
+command.detach.send_to,Send this {what} to…
+command.detach.send_to_tip,"Then click a hex, or one of your commanders to have it join that army."
+command.hex.title,Hex {hex}
+command.hex.unexplored,Unexplored.
+command.hex.dest_to," to {name}"
+command.hex.your_det,"  Your {what}{dest}: {names}"
+command.hex.empty,empty
+command.hex.last_seen,"  (last seen; not in sight now)"
+command.feature.select_tip,Select this site.
+command.feature.selected_tip,Selected.
+command.feature.rally_hint,"    Right click a hex, or one of your commanders, to set its rally point."
+command.owner.title,Owner actions
+command.owner.off,Owner actions are off: {reason}.
+command.owner.planned_buy,Planned: buy {name} for {price} Value
+command.owner.cancel,Cancel
+command.owner.cancel_tip,Cancel this planned buy. Nothing is paid.
+command.owner.buy,Buy {name}: {price} Value ({cost} plus {markup}% remote)
+command.owner.buy_tip,"Bought from here, paid when the turn resolves."
+command.owner.cant_buy,"    Can't buy: {reason}."
+command.owner.output,"{check}Make {name} ({turns} turn{s}, {cost} Value)"
+command.owner.rally,Rally point: {where}.
+command.line.goes_to,goes to {name}
+command.line.stays,stays here as a garrison
+command.line.set,Set rally point…
+command.line.set_tip,"Then click a hex, or one of your commanders to supply that army."
+command.line.makes_payload,what the {name} makes
+command.line.clear,Clear
+command.line.detail,"    {what} {where}."
+command.line.makes_label,What it makes
+command.line.rally_label,Rally point
+command.sight.value,Sight {n}
+command.sight.terms," ({terms})"
+replay.error,Replay viewer: {error}
+replay.hud.line,Turn {turn}   tick {frame}/{last}   {speed}x{paused}
+replay.hud.paused,"  (paused)"
+replay.hud.player,Player {player}   influence {influence}   value {value}
+replay.hud.result,Result: {who} ({reason})
+replay.hud.draw,draw
+replay.hud.wins,player {player} wins
+replay.hud.controls,Space pause   +/- speed   Left/Right turn   Home restart   wheel zoom   right-drag pan
+workshop.error.no_scenario,no workshop scenario to load
+workshop.variant.id,Id: {id}
+workshop.scenario.id_doc,Id: {id}{doc}
+workshop.title.run,{scenario} · {variant}
+workshop.play,Play
+workshop.pause,Pause
+workshop.pause.tip,Pause (Space)
+workshop.play.tip,Play from here (Space)
+workshop.nothing,Nothing to play: {error}
+workshop.hud.error,{title}: {error}
+workshop.hud.start,start
+workshop.hud.resolved,turn {turn} resolved
+workshop.hud.tick,turn {turn} tick {tick}
+workshop.hud.line,{when}   frame {frame}/{last}   {speed}x{paused}
+workshop.hud.paused,"  (paused)"
+workshop.hud.controls,"Space play/pause   +/- speed   , . tick   Left/Right turn   Home start   F5 reload   wheel zoom"
+workshop.card.pick,Click a squad to inspect it at this tick.
+workshop.card.no_state,No exact state at this frame: {reason}
+workshop.card.out,That squad is out of the battle at this tick.
+workshop.probe.line,{mark} {id}  {kind} {when} = {value}{pending}
+workshop.probe.pending,"  (pending)"
+workshop.picker.scenario,The workshop scenario played
+workshop.picker.empty,No scenarios
+workshop.field.scenario,Scenario
+workshop.picker.variant,The scenario's variant: the same setup with one thing changed
+workshop.field.variant,Variant
+workshop.show,Show
+workshop.probes,Probes
+workshop.scrub_tip,Drag to scrub through the run
+workshop.title.screen,Behaviour workshop
+workshop.title.arena,Creature Arena
+workshop.title.component,Workshop: {component}
+dialogue.continue,Continue (Space)
+help.title,Controls
+help.orders,Battle orders (hover for details)
+help.close,Close
+help.section.anywhere,Anywhere
+help.section.overworld,Overworld
+help.section.battle,Battle
+help.section.deployment,Deployment
+help.section.controller,Controller
+help.section.reaction,Reaction window
+help.section.arena,Creature Arena
+help.section.playback,Playback
+help.anywhere,"{end}: end the turn (or skip a turn that is playing out)
+{next} / {prev}: next / previous battle (with no button focused)
+{focus}: focus the buttons; then Tab / Shift+Tab walk them and Space or Enter presses one. While a button has focus, Tab and Space belong to it; Escape lets go
+{cancel}: leave a battle for the overworld (or skip a turn that is playing out)
+Mouse wheel: zoom; zooming in on a battle hex enters it
+{deselect}: deselect everything"
+help.overworld,"Left click: select a commander or a hex (the panel on the right says what is there)
+Left click a site: select it (or click its row in the panel); a commander or convoy token on top of it is picked first. Remembered sites show as last seen; enemy sites are for inspection
+Right click with one of your producing sites selected: set its rally point (a hex, or one of your commanders)
+Right click: move the selected commander there. The gold line is what it can reach this turn; pointing at a hex shows the route and its cost
+{route_via} + right click: add a waypoint, so the route goes there next
+Right click the commander itself: clear its route
+{follow}: follow the selected commander
+Garrisons, convoys and producing sites: select them, press ""Send to"" or ""Set rally point…"", then click a hex or one of your commanders"
+help.battle,"Left click or drag a box: select your squads (Shift adds, Ctrl toggles, double click selects the type)
+Left click any squad: show its card on the left. Hovering shows its weapon range
+Right click: move the selection there (Alt: in a new line). Right click an enemy: attack it
+E / Shift+E: turn the selection an eighth: the way it faces once it stands (a squad with no order holds and turns; a move turns at its point; an attack faces its target)
+{planning}
+1-9: recall a control group · Ctrl+1-9: make one · Shift+1-9: add to one
+F1-F4: go to a camera bookmark · Ctrl+F1-F4: set one
+{compare}: compare the selected squad with the one under the cursor (the relation menu: every fact between them, both cards, centre the camera, and the orders in Planning)"
+help.deployment,"Turn 1 of a battle: place your squads anywhere in your lit area; the hatched areas are the enemy's, and neither side sees the other until Reveal
+Drag one of your squads to place it (a drop outside your area lands on its edge; a cross marks ground it can't stand on, the ghost shows where it goes instead)
+Select several (box or Shift) and drag one of them: the group moves and keeps its shape
+Drag the knob in front of a selected squad, or press E / Shift+E: turn it (eight directions)
+Arrows or the left stick: nudge the selected squads · {next} / {prev}: next / previous squad
+""Reset to automatic"" puts every squad back. Squads you leave keep their automatic places; turn-1 orders work as in Planning"
+help.reaction,"Marked squads can react to an enemy: click one, or use the Reactions list on the right. Moves are locked until the turn has played"
+help.playback,"While a turn plays out: {end} or {cancel} skips to its end
+Left click a squad (yours or a visible enemy): its card shows for the moment being shown
+Right click a squad: the relation menu compares it with the selected squad (no orders: the turn has already resolved). {compare} also opens it
+Clicks issue no orders — the turn has already resolved"
+help.arena,"Right-drag from your creature to a foe, the ground or an ally: attack, move or guard (one stroke, no selection needed); pause on the target to open its ring, release on a wedge to pick
+Right click with a creature selected: the same at what is clicked. Right click your creature: its ring (never an order)
+Hold right click: the ring where you press; flick and release to pick, release in the middle to cancel
+{keys} (with the pointer on a target it acts at once, else click one)
+{next} / {prev}: next / previous creature · {s1}, {s2}, {s3}: select creature 1-3
+Abilities say whether they reach: in range, closes in first, or out of reach (greyed)"
+help.arena.abilities,{a1} {a2} {a3} abilities
+help.arena.maneuver,maneuver
+help.arena.attack,attack
+help.arena.move,move
+help.arena.guard,guard
+help.arena.hold,hold
+help.arena.free,fight freely
+help.arena.fall_back,fall back
+help.arena.advance,advance
+help.arena.high_ground,high ground
+help.arena.ring,command ring
+help.controller,"Pan: {pan_up}, {pan_down}, {pan_left}, {pan_right} (left stick)
+Zoom: {zoom_in} / {zoom_out}
+Cursor (right stick): a pointer for the battle. {click} clicks where it stands; hold it and move to drag a box or a squad; {right_click} is a right click (move or attack)
+{end}: end the turn or skip playback · {next} / {prev}: next / previous battle · {cancel}: leave a battle · {follow}: follow commander
+{next_squad} / {prev_squad}: select next / previous own squad (battle) · {inspect}: show or hide its card
+{focus}: focus the buttons and the Reactions list, then the Dpad walks them and {press} presses one
+{deselect}: deselect everything · Hold {route_via}: route via the planned route
+{compare}: compare the selected squad with the one in sight (relation menu)
+Orders: {orders}"
+help.order.hold,hold
+help.order.attack_move,attack-move
+help.order.attack_move_then,attack-move (then right click)
+help.order.fall_back,fall back
+help.order.run,run
+help.order.withdraw,withdraw
+help.order.abilities,abilities
+alerts.title,Battle alerts
+alerts.title_new,Battle alerts ({count} new)
+alerts.dismiss,Dismiss
+alerts.row,{mark} · T{turn} · {text}
+alerts.row_new,NEW  {mark} · T{turn} · {text}
+alerts.kind.start,⚔ Battle start
+alerts.kind.end,■ Battle end
+alerts.kind.alert,⚠ Losses
+alerts.tip,Click to go to this battle
+alerts.tip_new,New since you last looked. Click to go to this battle
+layout.strip.show,Show the {title}
+layout.strip.hide,Hide the {title} (more room for the view)
+layout.feed.tip,Show or hide the {title}
+layout.grip.tip,Drag to make the panel wider or narrower

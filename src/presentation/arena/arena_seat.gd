@@ -1,0 +1,141 @@
+class_name ArenaSeat
+extends SessionSeat
+## The human handler's seat in a Creature Arena match (sw-4upn.11): the
+## BattleSeat port the shared battle screen reads, over the match's
+## BattleSession. Battle id 0.
+##
+## What differs from a plain SessionSeat: an arena turn is played by the
+## match (ArenaMatch.play_turn: each creature judges its order, the AI handler
+## answers), not by the session's own Planning, so orders are staged here as
+## arena orders (`staged`, squad key -> order) for whoever plays the turn;
+## deployment goes through ArenaMatch.set_deploy so the match keeps its
+## drafts; the observation is the match's (the player's fog, as the arena
+## draws it).
+
+## Planner order types the arena has no counterpart for.
+const NO_ARENA_ORDER: String = "creatures take no %s order"
+
+var arena: ArenaMatch
+## Staged orders for the coming turn: squad key -> ArenaMatch order
+## ({"type", "target", "x", "y"}).
+var staged: Dictionary = {}
+
+
+func _init(m: ArenaMatch) -> void:
+	super(m.battle_session(), ArenaMatch.HUMAN)
+	arena = m
+
+
+func has_battle(id: int) -> bool:
+	return id == eid and arena.run != null and not arena.is_over()
+
+
+func is_planning() -> bool:
+	return has_battle(eid)
+
+
+func is_reaction() -> bool:
+	return false
+
+
+func phase_name() -> String:
+	return "PLANNING" if is_planning() else "OVER"
+
+
+func turns_resolved() -> int:
+	return arena.turn
+
+
+func observe(id: int) -> Dictionary:
+	return arena.observe(Perspective.of_player(player)) if id == eid else {}
+
+
+## Stages the planner's drafts as arena orders (orders_to_arena); the
+## refusals name the squads and orders the arena has no counterpart for.
+func submit_orders(id: int, orders: Array) -> PackedStringArray:
+	if id != eid:
+		return PackedStringArray([NO_SEAT])
+	var res := orders_to_arena(arena, orders)
+	for k: String in res["orders"]:
+		staged[k] = res["orders"][k]
+	return res["refused"]
+
+
+## Placements as ArenaMatch.set_deploy points (metres); a point outside the
+## deploy arc, or a squad that is not a starter of this seat, is refused.
+func submit_deployment(id: int, placements: Array) -> PackedStringArray:
+	if id != eid:
+		return PackedStringArray([NO_SEAT])
+	var out := PackedStringArray()
+	var key_of := _keys()
+	for p: Dictionary in placements:
+		var key := String(key_of.get(int(p.get("squad", -1)), ""))
+		if not key.begins_with("p%d_" % player):
+			out.append("squad %d is not yours" % int(p.get("squad", -1)))
+			continue
+		var at := Vector2(float(p.get("x", 0)), float(p.get("y", 0))) / Fixed.ONE
+		if not arena.set_deploy(key, at):
+			out.append("%s cannot land there" % key)
+	return out
+
+
+## The arena does not forecast through the session's Planning (its forecast
+## is ArenaForecast, over the judged turn).
+func forecast(_id: int, _orders: Array) -> Dictionary:
+	return {}
+
+
+func forecast_job(_id: int, _orders: Array) -> Callable:
+	return Callable()
+
+
+func reaction_opportunities() -> Array:
+	return []
+
+
+func submit_reaction(_id: int, _squad: int, _reaction: String, _trigger: int) -> String:
+	return "creatures react on their own"
+
+
+## BattlePlanner orders ({"squad": sid, "type", "x"/"y" fixed point,
+## "target": sid}) as ArenaMatch orders by squad key: {"orders": {key: order},
+## "refused": PackedStringArray}. move -> MOVE (metres), attack -> ATTACK,
+## attack_move -> ADVANCE, hold -> HOLD, fall_back -> FALL_BACK; anything
+## else, or a squad not in the match, is refused.
+static func orders_to_arena(m: ArenaMatch, orders: Array) -> Dictionary:
+	var key_of := {}
+	for k: String in m.run.sids:
+		key_of[int(m.run.sids[k])] = k
+	var out := {}
+	var refused := PackedStringArray()
+	for o: Dictionary in orders:
+		var key := String(key_of.get(int(o.get("squad", -1)), ""))
+		var type := String(o.get("type", ""))
+		if key.is_empty():
+			refused.append("no creature %d" % int(o.get("squad", -1)))
+			continue
+		match type:
+			"move":
+				out[key] = {"type": ArenaMatch.MOVE, "x": roundi(float(o["x"]) / Fixed.ONE), "y": roundi(float(o["y"]) / Fixed.ONE)}
+			"attack":
+				var target := String(key_of.get(int(o.get("target", -1)), ""))
+				if target.is_empty():
+					refused.append("%s: no creature to attack" % key)
+				else:
+					out[key] = {"type": ArenaMatch.ATTACK, "target": target}
+			"attack_move":
+				out[key] = {"type": ArenaMatch.ADVANCE}
+			"hold":
+				out[key] = {"type": ArenaMatch.HOLD}
+			"fall_back":
+				out[key] = {"type": ArenaMatch.FALL_BACK}
+			_:
+				refused.append("%s: %s" % [key, NO_ARENA_ORDER % type])
+	return {"orders": out, "refused": refused}
+
+
+func _keys() -> Dictionary:
+	var key_of := {}
+	for k: String in arena.run.sids:
+		key_of[int(arena.run.sids[k])] = k
+	return key_of

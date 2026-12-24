@@ -19,7 +19,7 @@ static func build(battle: bool = false) -> Control:
 		if battle:
 			a.start_battle()
 			for i in 4:
-				a.fight_turn()
-				a.finish_playback()
-			a.hide_end())
+				a.battle.fight_turn()
+				a.battle.finish_playback()
+			a.battle.hide_end())
 	return a

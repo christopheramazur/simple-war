@@ -33,6 +33,10 @@ signal owner_buy_cancel_requested(feature: int, index: int)
 ## Feature rows are selection, not orders: playback's lock leaves them on.
 const SELECT_ROW := &"select_row"
 
+## Display text for a key in locales/en.csv (sw-0dz2 localisation sweep).
+static func _tr(key: String) -> String:
+	return String(TranslationServer.translate(key))
+
 
 ## Defined terms for the hoverable titles.
 var glossary: Glossary
@@ -100,10 +104,10 @@ func _build() -> void:
 		return
 	_movement_info(me, obs)
 	_activity_info(me, obs)
-	add_child(_title("Commander %d: battleforce" % (cid & 0xffff)))
+	add_child(_title(_tr("command.battleforce.title").format({"id": cid & 0xffff})))
 	var plan: Dictionary = me.get("battleforce_plan", {})
 	var pick := OptionButton.new()
-	var choices: Array = [["Strongest first", ""], ["No battleforce (disperses Angels)", OverworldBattleforce.NONE]]
+	var choices: Array = [[_tr("command.battleforce.strongest"), ""], [_tr("command.battleforce.none"), OverworldBattleforce.NONE]]
 	for pid in client.rules.preset_ids:
 		choices.append([String(pid).trim_prefix("preset_").capitalize(), String(pid)])
 	for i in choices.size():
@@ -112,7 +116,7 @@ func _build() -> void:
 		if choices[i][1] == String(plan.get("preset", "")):
 			pick.select(i)
 	var lead := CheckBox.new()
-	lead.text = "Commander's own squad fights"
+	lead.text = _tr("command.battleforce.lead")
 	lead.button_pressed = bool(plan.get("lead", true))
 	pick.item_selected.connect(func(i: int) -> void:
 		var preset: String = pick.get_item_metadata(i)
@@ -123,7 +127,7 @@ func _build() -> void:
 	var production: Dictionary = obs.get("production", {})
 	if production.is_empty():
 		return
-	add_child(_title("Supply lines"))
+	add_child(_title(_tr("command.supply.title")))
 	var lines: Dictionary = obs.get("supply_lines", {})
 	var fids: Array = production.keys()
 	fids.sort()
@@ -133,7 +137,7 @@ func _build() -> void:
 		var fp := int(site["plot"])
 		var name := "%s (%d,%d)" % [String(site["name"]), fp % client.rules.width, fp / client.rules.width]
 		var to_me: bool = lines.has(fid) and lines[fid]["commander"] == cid
-		b.text = ("✓ %s sends to this commander" if to_me else "%s: send output here") % name
+		b.text = (_tr("command.supply.to_me") if to_me else _tr("command.supply.send")).format({"name": name})
 		b.disabled = to_me
 		b.pressed.connect(supply_line_requested.emit.bind(fid, -1, cid, name))
 		add_child(b)
@@ -145,15 +149,15 @@ func _movement_info(me: Dictionary, obs: Dictionary) -> void:
 	var cid := int(me["id"])
 	var reach := client.reach(cid)
 	var route: PackedInt64Array = (obs.get("routes", {}) as Dictionary).get(cid, PackedInt64Array())
-	add_child(_title("Movement"))
+	add_child(_title(_tr("command.movement.title")))
 	if int(me["engagement"]) >= 0:
-		add_child(_dim_label("In a battle: it can't move until the battle ends."))
+		add_child(_dim_label(_tr("command.movement.in_battle")))
 	else:
-		add_child(_dim_label("%d of %d movement points planned. Right click a lit hex to move; Shift+right click adds a waypoint." % [
-			int(reach.get("spent", 0)), int(reach.get("budget", 0))]))
+		add_child(_dim_label(_tr("command.movement.points").format({"spent": int(reach.get("spent", 0)),
+			"budget": int(reach.get("budget", 0))})))
 	if not route.is_empty():
 		var clear := Button.new()
-		clear.text = "Clear route (%d hex%s)" % [route.size(), "" if route.size() == 1 else "es"]
+		clear.text = _tr("command.route.clear").format({"n": route.size(), "es": "" if route.size() == 1 else "es"})
 		clear.pressed.connect(route_clear_requested.emit)
 		add_child(clear)
 	for det: Dictionary in obs.get("detachments", []):
@@ -162,13 +166,14 @@ func _movement_info(me: Dictionary, obs: Dictionary) -> void:
 		var n := (det.get("squads", []) as Array).size()
 		if n == 0:
 			continue
-		var what := "%s at %s (%d squad%s)" % [band_word(det), EventText.hex(int(det["plot"]), client.rules), n, "" if n == 1 else "s"]
+		var what := _tr("command.detach.what").format({"band": band_word(det), "hex": EventText.hex(int(det["plot"]), client.rules),
+			"n": n, "s": "" if n == 1 else "s"})
 		if int(det.get("dest_commander", -1)) == cid:
-			add_child(_dim_label("On its way here: " + what))
+			add_child(_dim_label(_tr("command.detach.on_its_way").format({"what": what})))
 			continue
 		var b := Button.new()
-		b.text = "Call here: " + what
-		b.tooltip_text = "It becomes a convoy that walks to where this commander's route ends each turn, and joins the army when they meet."
+		b.text = _tr("command.detach.call").format({"what": what})
+		b.tooltip_text = _tr("command.detach.call_tip")
 		b.pressed.connect(rally_requested.emit.bind(int(det["id"]), -1, cid, what))
 		add_child(b)
 
@@ -188,21 +193,23 @@ func _activity_info(me: Dictionary, obs: Dictionary) -> void:
 	for f: Dictionary in client.inspect_plot(dest).get("features", []):
 		var acts: PackedStringArray = f["activities"]
 		for r: Dictionary in f.get("recruits", []):
-			buttons.append(_activity_button("recruit", String(r["id"]), "Recruit %s (%d Value)" % [r["name"], int(r["cost"])], planned))
+			buttons.append(_activity_button("recruit", String(r["id"]), _tr("command.activity.recruit").format({"name": r["name"], "cost": int(r["cost"])}), planned))
 		for h: Dictionary in f.get("hires", []):
-			buttons.append(_activity_button("hire", String(h["id"]), "Hire a %s (%d Value)" % [String(h["name"]).to_lower(), int(h["cost"])], planned))
+			var trait_name := String(h.get("trait", ""))
+			buttons.append(_activity_button("hire", String(h["id"]), _tr("command.activity.hire").format({"name": String(h["name"]).to_lower(),
+				"trait": "" if trait_name.is_empty() else ", " + trait_name, "cost": int(h["cost"])}), planned))
 		for a in acts:
 			if a != "recruit" and a != "hire":
-				buttons.append(_activity_button(a, "", "%s at %s" % [a.capitalize(), f["name"]], planned))
+				buttons.append(_activity_button(a, "", _tr("command.activity.button").format({"activity": a.capitalize(), "site": f["name"]}), planned))
 	if buttons.is_empty() and planned.is_empty():
 		return
-	add_child(_title("Activity at %s" % EventText.hex(dest, client.rules)))
-	add_child(_dim_label("Value: %d. Performed after moving, if the commander ends its route here." % int(obs.get("value", 0))))
+	add_child(_title(_tr("command.activity.title").format({"hex": EventText.hex(dest, client.rules)})))
+	add_child(_dim_label(_tr("command.activity.value").format({"value": int(obs.get("value", 0))})))
 	for b in buttons:
 		add_child(b)
 	if not planned.is_empty():
 		var clear := Button.new()
-		clear.text = "Cancel planned %s" % String(planned["activity"])
+		clear.text = _tr("command.activity.cancel").format({"activity": String(planned["activity"])})
 		clear.pressed.connect(activity_requested.emit.bind("", ""))
 		add_child(clear)
 
@@ -226,10 +233,16 @@ func _army_info(me: Dictionary, obs: Dictionary) -> void:
 		fighting[id] = true
 	var cap: int = r.cm_army_cap[int(me["tmpl"])]
 	var others := army.filter(func(q: Dictionary) -> bool: return not bool(q.get("own", false)))
-	add_child(_title("Commander %d: army %d/%d squads" % [int(me["id"]) & 0xffff, others.size(), cap]))
+	add_child(_title(_tr("command.army.title").format({"id": int(me["id"]) & 0xffff, "have": others.size(), "cap": cap})))
+	# Its personality (sw-l1su.40, arena 03 §8 item 1), read before battle.
+	var tr := r.trait_of(int(me["tmpl"]))
+	if not tr.is_empty():
+		add_child(_dim_label("%s: %s" % [tr["name"], tr["text"]]))
 	for q: Dictionary in army:
-		add_child(UiTheme.label("  %s%s  %d/%d units%s" % [EventText.squad_name(r.squad_ids[int(q["tmpl"])]), " (own)" if bool(q.get("own", false)) else "",
-			int(q["alive"]), int(q["size"]), "  · battleforce" if fighting.has(int(q["id"])) else ""],
+		add_child(UiTheme.label(_tr("command.army.squad").format({"name": EventText.squad_name(r.squad_ids[int(q["tmpl"])]),
+			"own": _tr("command.army.own") if bool(q.get("own", false)) else "",
+			"alive": int(q["alive"]), "size": int(q["size"]),
+			"force": _tr("command.army.battleforce") if fighting.has(int(q["id"])) else ""}),
 			"SmallLabel" if fighting.has(int(q["id"])) else "SmallDimLabel"))
 	if int(me["engagement"]) >= 0 or not client.is_planning():
 		return
@@ -240,7 +253,7 @@ func _army_info(me: Dictionary, obs: Dictionary) -> void:
 		if sq.is_empty():
 			continue
 		var b := Button.new()
-		b.text = "Pick up %d squad%s from the %s here" % [sq.size(), "" if sq.size() == 1 else "s", band_word(det)]
+		b.text = _tr("command.army.pick_up").format({"n": sq.size(), "s": "" if sq.size() == 1 else "s", "band": band_word(det)})
 		b.disabled = others.size() >= cap
 		b.pressed.connect(pick_up_requested.emit.bind(int(det["id"])))
 		add_child(b)
@@ -258,23 +271,25 @@ func _detachment_info(obs: Dictionary) -> void:
 		return
 	var r := client.rules
 	var convoy := bool(me["convoy"])
-	add_child(_title("%s %d at %s" % [band_word(me).capitalize(), detachment & 0xffff, EventText.hex(int(me["plot"]), r)]))
+	add_child(_title(_tr("command.detach.title").format({"band": band_word(me).capitalize(), "id": detachment & 0xffff,
+		"hex": EventText.hex(int(me["plot"]), r)})))
 	for q: Dictionary in me.get("squads", []):
-		add_child(_dim_label("  %s  %d/%d units" % [EventText.squad_name(r.squad_ids[int(q["tmpl"])]), int(q.get("alive", 0)), int(q.get("size", 0))]))
+		add_child(_dim_label(_tr("command.detach.squad").format({"name": EventText.squad_name(r.squad_ids[int(q["tmpl"])]),
+			"alive": int(q.get("alive", 0)), "size": int(q.get("size", 0))})))
 	var route: PackedInt64Array = (obs.get("convoy_routes", {}) as Dictionary).get(detachment, PackedInt64Array())
 	if int(me.get("dest_commander", -1)) >= 0:
-		add_child(_dim_label("Heading to %s, to join its army." % EventText.commander(int(me["dest_commander"]))))
+		add_child(_dim_label(_tr("command.detach.heading_commander").format({"name": EventText.commander(int(me["dest_commander"]))})))
 	elif int(me.get("dest_plot", -1)) >= 0:
-		add_child(_dim_label("Heading to %s%s." % [EventText.hex(int(me["dest_plot"]), r),
-			"" if route.is_empty() else " (%d hex%s to go)" % [route.size(), "" if route.size() == 1 else "es"]]))
+		add_child(_dim_label(_tr("command.detach.heading_hex").format({"hex": EventText.hex(int(me["dest_plot"]), r),
+			"rest": "" if route.is_empty() else _tr("command.detach.hexes_to_go").format({"n": route.size(), "es": "" if route.size() == 1 else "es"})})))
 	else:
-		add_child(_dim_label("Holding this hex."))
+		add_child(_dim_label(_tr("command.detach.holding")))
 	if me.has("sight"):
 		add_child(_dim_label(sight_text(me["sight"])))
-	add_child(_dim_label("Moves %d points a turn. Right click a hex to send it; it keeps going on later turns. Convoys take no hexes and do no activities." % r.convoy_mp))
+	add_child(_dim_label(_tr("command.detach.moves").format({"n": r.convoy_mp})))
 	if convoy and int(me["engagement"]) < 0 and client.is_planning():
 		var halt := Button.new()
-		halt.text = "Halt here"
+		halt.text = _tr("command.detach.halt_here")
 		halt.pressed.connect(rally_requested.emit.bind(detachment, -1, -1, "convoy %d" % (detachment & 0xffff)))
 		add_child(halt)
 
@@ -286,10 +301,10 @@ func _hex_info(obs: Dictionary) -> void:
 	if p < 0:
 		return
 	var r := client.rules
-	add_child(_title("Hex %s" % EventText.hex(p, r)))
+	add_child(_title(_tr("command.hex.title").format({"hex": EventText.hex(p, r)})))
 	var plot: Dictionary = (obs.get("plots", {}) as Dictionary).get(p, {})
 	if plot.is_empty():
-		add_child(_dim_label("Unexplored."))
+		add_child(_dim_label(_tr("command.hex.unexplored")))
 		return
 	for f: Dictionary in plot.get("features", []):
 		_feature_row(f, p, obs)
@@ -302,27 +317,28 @@ func _hex_info(obs: Dictionary) -> void:
 			var names := sq.map(func(q: Dictionary) -> String: return EventText.squad_name(r.squad_ids[int(q["tmpl"])]))
 			var dest := ""
 			if int(det.get("dest_commander", -1)) >= 0:
-				dest = " to " + EventText.commander(int(det["dest_commander"]))
+				dest = _tr("command.hex.dest_to").format({"name": EventText.commander(int(det["dest_commander"]))})
 			elif int(det.get("dest_plot", -1)) >= 0:
-				dest = " to " + EventText.hex(int(det["dest_plot"]), r)
-			add_child(_dim_label("  Your %s%s: %s" % [what, dest, ", ".join(names) if not names.is_empty() else "empty"]))
+				dest = _tr("command.hex.dest_to").format({"name": EventText.hex(int(det["dest_plot"]), r)})
+			add_child(_dim_label(_tr("command.hex.your_det").format({"what": what, "dest": dest,
+				"names": ", ".join(names) if not names.is_empty() else _tr("command.hex.empty")})))
 			if int(det["engagement"]) < 0 and client.is_planning() and not names.is_empty():
 				var row := HBoxContainer.new()
 				var send := Button.new()
-				send.text = "Send this %s to…" % what
-				send.tooltip_text = "Then click a hex, or one of your commanders to have it join that army."
+				send.text = _tr("command.detach.send_to").format({"what": what})
+				send.tooltip_text = _tr("command.detach.send_to_tip")
 				send.pressed.connect(target_armed.emit.bind("rally", int(det["id"]), "the " + what))
 				row.add_child(send)
 				if bool(det["convoy"]):
 					var halt := Button.new()
-					halt.text = "Halt"
+					halt.text = _tr("command.detach.halt")
 					halt.pressed.connect(rally_requested.emit.bind(int(det["id"]), -1, -1, "the " + what))
 					row.add_child(halt)
 				add_child(row)
 		else:
 			add_child(_dim_label("  %s %s" % [EventText.side(int(det["player"]), player), what]))
 	if not plot.get("visible", true):
-		add_child(_dim_label("  (last seen; not in sight now)"))
+		add_child(_dim_label(_tr("command.hex.last_seen")))
 
 
 ## One feature of the selected hex (sw-63wt.7, U1Q23): a row that selects
@@ -344,7 +360,7 @@ func _feature_row(f: Dictionary, p: int, obs: Dictionary) -> void:
 	pick.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pick.text = "%s%s%s" % ["▸ " if chosen else "  ", name, "" if owner <= 0 else " · " + EventText.side(owner, player)]
-	pick.tooltip_text = "Select this site." if not chosen else "Selected."
+	pick.tooltip_text = _tr("command.feature.select_tip") if not chosen else _tr("command.feature.selected_tip")
 	pick.set_meta(SELECT_ROW, true)
 	pick.pressed.connect(feature_selected.emit.bind(fid, p))
 	pick.mouse_entered.connect(feature_hovered.emit.bind(fid))
@@ -367,7 +383,7 @@ func _feature_row(f: Dictionary, p: int, obs: Dictionary) -> void:
 	for l: Array in HexCard.selection_notes(info, player, int(obs.get("turn", -1))):
 		add_child(_dim_label("    " + String(l[0])))
 	if producing and client.is_planning():
-		add_child(_dim_label("    Right click a hex, or one of your commanders, to set its rally point."))
+		add_child(_dim_label(_tr("command.feature.rally_hint")))
 	_owner_block(info)
 
 
@@ -385,18 +401,18 @@ func _owner_block(info: Dictionary) -> void:
 	var buys: Array = info.get("buys", [])
 	if actions.is_empty() and buys.is_empty():
 		return
-	add_child(_title("Owner actions"))
+	add_child(_title(_tr("command.owner.title")))
 	if not locked_reason.is_empty():
-		add_child(_dim_label("Owner actions are off: %s." % locked_reason.to_lower()))
+		add_child(_dim_label(_tr("command.owner.off").format({"reason": locked_reason.to_lower()})))
 	for i in buys.size():
 		var b: Dictionary = buys[i]
 		var row := HBoxContainer.new()
-		var line := _dim_label("Planned: buy %s for %d Value" % [b["name"], int(b["price"])])
+		var line := _dim_label(_tr("command.owner.planned_buy").format({"name": b["name"], "price": int(b["price"])}))
 		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(line)
 		var cancel := Button.new()
-		cancel.text = "Cancel"
-		cancel.tooltip_text = "Cancel this planned buy. Nothing is paid."
+		cancel.text = _tr("command.owner.cancel")
+		cancel.tooltip_text = _tr("command.owner.cancel_tip")
 		cancel.pressed.connect(owner_buy_cancel_requested.emit.bind(fid, i))
 		row.add_child(cancel)
 		add_child(row)
@@ -404,31 +420,33 @@ func _owner_block(info: Dictionary) -> void:
 		match String(a["action"]):
 			"buy":
 				var buy := Button.new()
-				buy.text = "Buy %s: %d Value (%d plus %d%% remote)" % [a["name"], int(a["price"]), int(a["cost"]), int(a["markup"])]
+				buy.text = _tr("command.owner.buy").format({"name": a["name"], "price": int(a["price"]),
+					"cost": int(a["cost"]), "markup": int(a["markup"])})
 				buy.disabled = not String(a["reason"]).is_empty()
-				buy.tooltip_text = "Bought from here, paid when the turn resolves." if not buy.disabled else String(a["reason"]).capitalize()
+				buy.tooltip_text = _tr("command.owner.buy_tip") if not buy.disabled else String(a["reason"]).capitalize()
 				buy.pressed.connect(owner_action_requested.emit.bind(fid, "buy", String(a["option"])))
 				add_child(buy)
 				if buy.disabled:
-					add_child(_dim_label("    Can't buy: %s." % a["reason"]))
+					add_child(_dim_label(_tr("command.owner.cant_buy").format({"reason": a["reason"]})))
 			"output":
 				var turns := int(a["turns"])
 				var out := Button.new()
-				out.text = "%sMake %s (%d turn%s, %d Value)" % ["✓ " if bool(a["selected"]) else "", a["name"], turns, "" if turns == 1 else "s", int(a["cost"])]
+				out.text = _tr("command.owner.output").format({"check": "✓ " if bool(a["selected"]) else "", "name": a["name"],
+					"turns": turns, "s": "" if turns == 1 else "s", "cost": int(a["cost"])})
 				out.disabled = bool(a["selected"])
 				out.pressed.connect(owner_action_requested.emit.bind(fid, "output", String(a["option"])))
 				add_child(out)
 			"rally":
-				add_child(_dim_label("Rally point: %s." % _line_where(info.get("line", {}))))
+				add_child(_dim_label(_tr("command.owner.rally").format({"where": _line_where(info.get("line", {}))})))
 
 
 ## Where a supply line sends its output ("stays here as a garrison" if none).
 func _line_where(line: Dictionary) -> String:
 	if int(line.get("commander", -1)) >= 0:
-		return "goes to " + EventText.commander(int(line["commander"]))
+		return _tr("command.line.goes_to").format({"name": EventText.commander(int(line["commander"]))})
 	if int(line.get("plot", -1)) >= 0:
-		return "goes to " + EventText.hex(int(line["plot"]), client.rules)
-	return "stays here as a garrison"
+		return _tr("command.line.goes_to").format({"name": EventText.hex(int(line["plot"]), client.rules)})
+	return _tr("command.line.stays")
 
 
 ## A feature's rally point: where its output is sent (a line under the
@@ -437,17 +455,17 @@ func _line_buttons(fid: int, name: String, obs: Dictionary, row: HBoxContainer) 
 	var line: Dictionary = (obs.get("supply_lines", {}) as Dictionary).get(fid, {})
 	var where := _line_where(line)
 	var send := Button.new()
-	send.text = "Set rally point…"
-	send.tooltip_text = "Then click a hex, or one of your commanders to supply that army."
-	send.pressed.connect(target_armed.emit.bind("line", fid, "what the %s makes" % name))
+	send.text = _tr("command.line.set")
+	send.tooltip_text = _tr("command.line.set_tip")
+	send.pressed.connect(target_armed.emit.bind("line", fid, _tr("command.line.makes_payload").format({"name": name})))
 	row.add_child(send)
 	if not line.is_empty():
 		var clear := Button.new()
-		clear.text = "Clear"
+		clear.text = _tr("command.line.clear")
 		clear.pressed.connect(supply_line_requested.emit.bind(fid, -1, -1, name))
 		row.add_child(clear)
 	var makes := (obs.get("production", {}) as Dictionary).has(fid)
-	add_child(_dim_label("    %s %s." % ["What it makes" if makes else "Rally point", where]))
+	add_child(_dim_label(_tr("command.line.detail").format({"what": _tr("command.line.makes_label") if makes else _tr("command.line.rally_label"), "where": where})))
 
 
 ## Highlights a feature's row from outside (its site hovered on the map;
@@ -489,9 +507,9 @@ static func sight_text(sight: Dictionary) -> String:
 	for t: Dictionary in sight.get("terms", []):
 		var name := String(t["name"]).to_lower()
 		parts.append("%s +%d" % [name, int(t["amount"])] if bool(t.get("payload", false)) else "%s %d" % [name, int(t["amount"])])
-	var text := "Sight %d" % int(sight["value"])
+	var text := _tr("command.sight.value").format({"n": int(sight["value"])})
 	if not parts.is_empty():
-		text += " (%s)" % ", ".join(parts)
+		text += _tr("command.sight.terms").format({"terms": ", ".join(parts)})
 	return text + "."
 
 

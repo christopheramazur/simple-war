@@ -150,6 +150,10 @@ func test_a_battle_only_skirmish_is_set_up_from_data() -> void:
 	assert_eq(c["mine"], PackedStringArray(["cindermole", "tidewisp", "mossbound", "shellguard", "glintwing", "cragbulk"]), "the saved team")
 	assert_eq((c["theirs"] as PackedStringArray).size(), 6, "a random draw of the format's size")
 	assert_eq(w.battle_choice(), c, "the same choices and seed give the same teams")
+	assert_eq((c["mine_loadouts"] as Array).size(), 6, "the sheet's six loadout entries (sw-4upn.12)")
+	for lo: PackedStringArray in c["mine_loadouts"]:
+		assert_true(lo.is_empty(), "the shipped sheet brings defaults")
+	assert_eq(c["theirs_loadouts"], [], "a random draw has no loadouts")
 	watch_signals(w)
 	w.start_button.pressed.emit()
 	assert_signal_emitted_with_parameters(w, "battle_requested", [c])
@@ -170,6 +174,25 @@ func test_a_battle_only_skirmish_opens_the_arena_on_its_setup() -> void:
 	add_child_autofree(r)
 	assert_null(r.arena, "no team chosen: the player recruits first")
 	assert_eq(r.format_id, "format_2v2")
+
+
+## A saved team's loadouts (sw-4upn.12) reach the arena's loadout state: each
+## non-empty entry seeds that creature kind's loadout (so the battle starts
+## with the saved abilities); an empty entry leaves the creature's default.
+func test_a_saved_teams_loadouts_seed_the_arena_loadouts() -> void:
+	var live := BattleCatalog.arena()
+	var alt := PackedStringArray()
+	for a: String in live.learnable("cindermole"):
+		if not live.default_loadout("cindermole").has(a):
+			alt.append(a)
+	assert_false(alt.is_empty(), "cindermole can learn something beyond its defaults")
+	var a := MainMenu.battle_skirmish_screen({"format": "format_2v2", "seed": 4, "profile": BattleCatalog.DEFAULT_PROFILE,
+		"mine": PackedStringArray(["cindermole", "tidewisp"]), "theirs": PackedStringArray(["shellguard", "mossbound"]),
+		"mine_loadouts": [PackedStringArray([alt[0]]), PackedStringArray()]}) as CreatureArena
+	add_child_autofree(a)
+	assert_not_null(a.arena, "with the team chosen, the battle starts at once")
+	assert_eq(a.loadouts.get("cindermole"), PackedStringArray([alt[0]]), "cindermole brings the saved ability")
+	assert_false(a.loadouts.has("tidewisp"), "an empty entry leaves the default")
 
 
 func test_skirmish_without_content_disables_start_and_says_why() -> void:
