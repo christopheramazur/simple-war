@@ -51,6 +51,8 @@ All positions are metres; `at` is `[x, y]` with x east and y south. Unknown fiel
 
 A script entry with a `handler` key is a handler command, not an order: `{"handler": player, "type": "switch", "slot": n, "in": "<bench key>"}`. It is checked as `BattleSession.submit_handler` checks it (a refusal goes to the run's `refusals`, with its reason, and does not stop the run), and the accepted switch runs after the turn's orders, as Reveal does. The scenario's `map` must name an arena scenario with a `format` (e.g. `arena_format_2v2`) for the switch rules. Example: `data/sim/workshop/arena_switch_landing.json`.
 
+`autoplay` (`{"<player>": "<controller_profile id>"}`, arena scenarios only, and a variant may override it) puts a seat on autoplay: that player's handler, built from the profile as in a match, issues its own commands (moves, attacks, switches) at the start of every turn, and its trait's placement patch goes onto its squads. Squad keys must then be the arena's (`p1_0`, `p1_1`, ... in lineup order); the script may not give that player orders, and timed (`turn@tick`) entries are refused. Example: `data/sim/workshop/arena_aggressive_first_strike.json` (the Aggressive trait gate).
+
 ### Orders
 
 `BattleOrders` format with squad keys instead of IDs: `{"squad": key, "type": "hold"|"move"|"attack_move"|"attack"|"fall_back"|"withdraw", "x": m, "y": m, "target": key, "run": bool, "abilities": [...], "unchecked": bool}`. `attack` targets must be visible at the turn's start, as in a game (a mid-turn order is checked against the sight at its tick).
