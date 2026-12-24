@@ -10,8 +10,9 @@ extends Control
 ## stand at from its misread distance (judged, the outlined rings), and
 ## where it believes the target is (the cross on the line to it).
 ##
-## Presentation only: ArenaBattle hands it the readings (ArenaJudgement)
-## as `items`; it never touches the match. The forecast ghosts, deploy arcs
+## Presentation only: BattleScreen owns it over its view (sw-3kdx) and hands
+## it the seat's overlay items (ArenaSeat.overlay_items: ArenaOverlays
+## "intents" and "grounds"); it never touches the match. The forecast ghosts, deploy arcs
 ## and what lasts are drawn by the battle view itself, as in every battle
 ## (ContextView: ForecastMarks, OngoingMarks; sw-l1su.94, .96).
 

@@ -125,9 +125,17 @@ func _notification(what: int) -> void:
 	# The parts a host never placed (the arena places only view_pick until
 	# sw-iyvk; a lone screen in a test none) go with the screen.
 	if what == NOTIFICATION_PREDELETE:
-		for n: Node in [orders_box, reactions_box, radial, view_pick]:
-			if is_instance_valid(n) and n.get_parent() == null:
-				n.free()
+		_free_unplaced(orders_box)
+		_free_unplaced(reactions_box)
+		_free_unplaced(radial)
+		_free_unplaced(view_pick)
+
+
+## Frees part `n` unless it is gone already or a host placed it (a test may
+## have freed it first, so it is checked untyped).
+static func _free_unplaced(n: Variant) -> void:
+	if is_instance_valid(n) and (n as Node).get_parent() == null:
+		(n as Node).free()
 
 
 ## Wires the battlefield view's pointer signals to the planning controller.
