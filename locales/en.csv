@@ -511,3 +511,35 @@ replay.hud.result,Result: {who} ({reason})
 replay.hud.draw,draw
 replay.hud.wins,player {player} wins
 replay.hud.controls,Space pause   +/- speed   Left/Right turn   Home restart   wheel zoom   right-drag pan
+workshop.error.no_scenario,no workshop scenario to load
+workshop.variant.id,Id: {id}
+workshop.scenario.id_doc,Id: {id}{doc}
+workshop.title.run,{scenario} · {variant}
+workshop.play,Play
+workshop.pause,Pause
+workshop.pause.tip,Pause (Space)
+workshop.play.tip,Play from here (Space)
+workshop.nothing,Nothing to play: {error}
+workshop.hud.error,{title}: {error}
+workshop.hud.start,start
+workshop.hud.resolved,turn {turn} resolved
+workshop.hud.tick,turn {turn} tick {tick}
+workshop.hud.line,{when}   frame {frame}/{last}   {speed}x{paused}
+workshop.hud.paused,"  (paused)"
+workshop.hud.controls,"Space play/pause   +/- speed   , . tick   Left/Right turn   Home start   F5 reload   wheel zoom"
+workshop.card.pick,Click a squad to inspect it at this tick.
+workshop.card.no_state,No exact state at this frame: {reason}
+workshop.card.out,That squad is out of the battle at this tick.
+workshop.probe.line,{mark} {id}  {kind} {when} = {value}{pending}
+workshop.probe.pending,"  (pending)"
+workshop.picker.scenario,The workshop scenario played
+workshop.picker.empty,No scenarios
+workshop.field.scenario,Scenario
+workshop.picker.variant,The scenario's variant: the same setup with one thing changed
+workshop.field.variant,Variant
+workshop.show,Show
+workshop.probes,Probes
+workshop.scrub_tip,Drag to scrub through the run
+workshop.title.screen,Behaviour workshop
+workshop.title.arena,Creature Arena
+workshop.title.component,Workshop: {component}
