@@ -41,7 +41,7 @@ func _item(a: CreatureArena, text: String) -> int:
 
 ## A point on the screen over wedge `i` of the open radial.
 func _wedge(a: CreatureArena, i: int) -> Vector2:
-	return a.battle._radial.centre - a.battle._radial.offset + a.battle._radial.direction(i) * ((ArenaRadial.INNER + ArenaRadial.OUTER) * 0.5)
+	return a.battle._radial.centre - a.battle._radial.offset + a.battle._radial.direction(i) * ((ReactionRadial.INNER + ReactionRadial.OUTER) * 0.5)
 
 
 func _mouse(button: int, pressed: bool, at: Vector2) -> InputEventMouseButton:

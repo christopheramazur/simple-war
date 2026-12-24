@@ -59,7 +59,7 @@ func key_hint(action: StringName) -> String:
 
 ## The ring for creature `key` about `target` (a creature key; itself for
 ## its own ring) or battlefield point `point` (target ""): SLOTS items for
-## ArenaRadial ({"text", "glyph", "tip", "enabled", "act"}; an empty slot has
+## ReactionRadial.open_ring ({"text", "glyph", "tip", "enabled", "act"}; an empty slot has
 ## text ""). An act is {"order": {...}} (may carry "maneuver"), {"ability":
 ## {...}}, {"maneuver": bool}, {"everyone": {...}} or {"aim": {...}} (waits
 ## for a click: ArenaBattle.aim_at).

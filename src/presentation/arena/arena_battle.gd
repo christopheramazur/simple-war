@@ -79,7 +79,7 @@ var aiming: Dictionary = {}
 const HOLD_S: float = 0.25
 ## A creature is under the pointer within this many pixels of its centre.
 const PICK_PX: float = 22.0
-var _radial: ArenaRadial
+var _radial: ReactionRadial
 var _radial_for: Dictionary = {}
 var _hold_timer: Timer
 var _right_down: bool = false
@@ -124,10 +124,10 @@ func _ready() -> void:
 	add_child(_end)
 	# Over the whole screen, so its labels may spill past the battlefield
 	# (sw-l1su.87); it takes pointer positions in the view's coordinates.
-	_radial = ArenaRadial.new()
+	_radial = ReactionRadial.new()
 	_radial.name = "Radial"
 	add_child(_radial)
-	_radial.chosen.connect(_on_radial_chosen)
+	_radial.picked.connect(_on_radial_chosen)
 	# Rings, keys and the right-drag (sw-l1su.97 to .102).
 	controls = ArenaControls.new()
 	controls.name = "Controls"
@@ -1470,7 +1470,7 @@ func radial_options(key: String, target: String, point: Variant = null) -> Array
 
 
 ## Opens the radial for creature `key` about `target` or `point` at
-## `screen` (the view's coordinates), "click" or "hold" (ArenaRadial.mode).
+## `screen` (the view's coordinates), "click" or "hold" (ReactionRadial.mode).
 func open_radial(key: String, target: String, point: Variant, screen: Vector2, how: String) -> bool:
 	var list := radial_options(key, target, point)
 	if list.is_empty():
@@ -1478,7 +1478,7 @@ func open_radial(key: String, target: String, point: Variant, screen: Vector2, h
 	var me := _name(arena.creature(key)["creature"])
 	var title := me if target == key else ("%s → %s" % [me, _name(arena.creature(target)["creature"])] if not target.is_empty() else "%s → here" % me)
 	_radial_for = {"key": key, "items": list}
-	_radial.open(screen, list, title, how, _view.get_global_rect().position - _radial.get_global_rect().position)
+	_radial.open_ring(screen, list, title, how, _view.get_global_rect().position - _radial.get_global_rect().position)
 	return true
 
 
