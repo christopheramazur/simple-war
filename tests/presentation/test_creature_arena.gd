@@ -70,7 +70,7 @@ func test_a_battle_turn_plays_and_shows() -> void:
 	a.recruit("cindermole")
 	a.recruit("tidewisp")
 	assert_true(a.start_battle())
-	assert_true(a.battle._battle.visible)
+	assert_true(a.battle.visible)
 	assert_false(a._recruit.visible)
 	assert_not_null(a.find_child("Order_p1_0", true, false), "an order picker for the lead")
 	watch_signals(a.battle)
@@ -426,3 +426,14 @@ func test_other_views_open_when_the_match_is_over() -> void:
 		assert_eq(a.battle._rec["perspective"], v.key())
 		assert_eq(a.battle.observed()["perspective"], v.key())
 		assert_almost_eq(a.battle.play_pos, 5.0, 0.001, "the same moment")
+
+
+## The battle's keys sleep on the recruit window (sw-4upn.11: the battle is
+## its own screen, hidden until a match starts).
+func test_battle_keys_do_nothing_on_the_recruit_window() -> void:
+	var a := _arena()
+	assert_false(a.battle.visible)
+	for k: StringName in [&"select_all", &"end_turn", &"next_squad", &"pan_left"]:
+		a.battle.keys.actions[k].triggered.emit()
+	assert_null(a.arena, "no match was started")
+	assert_true(a._recruit.visible)

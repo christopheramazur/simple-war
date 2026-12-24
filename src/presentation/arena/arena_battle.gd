@@ -206,7 +206,7 @@ func _exit_tree() -> void:
 ## Runs a battle key's `fn` while the battle screen shows and the keyboard
 ## is not on a button (Space there presses the button; sw-l1su.91).
 func _battle_key(fn: Callable) -> void:
-	if _battle == null or not _battle.visible or (_end != null and _end.visible):
+	if _battle == null or not visible or (_end != null and _end.visible):
 		return
 	if get_viewport() != null and get_viewport().gui_get_focus_owner() is BaseButton:
 		return
@@ -1429,7 +1429,7 @@ static func _pct(s: Array) -> int:
 
 ## Whether the battlefield takes commands now: a battle being planned.
 func can_command() -> bool:
-	return arena != null and _battle.visible and not playing and not arena.is_over()
+	return arena != null and visible and not playing and not arena.is_over()
 
 
 ## The creature on the field under `screen` (the view's coordinates): the
@@ -1961,7 +1961,7 @@ func _on_battle_box(rect: Rect2, add: bool) -> void:
 ## The card of the picked creature, else of the inspected foe (the war
 ## room's BattlePanel: strength, pools, order, weapons, effects).
 func _refresh_card() -> void:
-	if _squad_panel == null or arena == null or not _battle.visible:
+	if _squad_panel == null or arena == null or not visible:
 		return
 	var key := picked if not picked.is_empty() else inspected
 	# Its frame shows only while a creature is picked or inspected.
