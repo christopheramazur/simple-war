@@ -11,8 +11,10 @@ const TMP := "user://test_arena_package"
 ## Moved by sw-iqil (sight, map sizes, the soldier sprite and rifle layer) and
 ## sw-f7ud (the great cross map and its hex features), and sw-l1su.40
 ## (commander traits, the standard_elevation ruleset, the Field hill and
-## ow_field_hills; core battles on the standard ruleset hash as before).
-const CORE_HASH := "e511d737d059c4c84b40e9c56593491e4d0d73e3c5af24788c53a8a7e82009db"
+## ow_field_hills; core battles on the standard ruleset hash as before), and
+## sw-rji8 (profile_utility's overworld fight_margin param; its default 1.0
+## changes no behaviour).
+const CORE_HASH := "a2b7ce155cb4c6fa1d20456cd1669ee58cbb1baae5408f73908c6fd007d16288"
 
 
 func _write(path: String, data: Variant) -> void:

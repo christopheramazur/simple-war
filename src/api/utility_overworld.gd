@@ -36,11 +36,12 @@ extends RefCounted
 ## makes remote buys at owned features (OwnerBuys, sw-63wt.11).
 ##
 ## Params: outcome_weight (1.0), risk (1.0, multiplies guessed enemy
-## strength), explore (6, unexplored hexes considered per commander),
-## cache_scale (10, Value at which a cache counts half of the economy
-## gain), search (1; 0 turns the search fallback off), buys (1; 0 turns the
-## remote buys off). Reads only its player's observation, the public rules
-## and session.path.
+## strength), fight_margin (1.0, a guarded site is a target only when the
+## battleforce exceeds its guard by this factor; sw-rji8), explore (6,
+## unexplored hexes considered per commander), cache_scale (10, Value at
+## which a cache counts half of the economy gain), search (1; 0 turns the
+## search fallback off), buys (1; 0 turns the remote buys off). Reads only
+## its player's observation, the public rules and session.path.
 
 var player: int
 var mask: SimCriteria.Mask
@@ -48,6 +49,9 @@ var fuzz := 0.0
 var rng: SimRng
 var outcome_weight := 1.0
 var risk := 1.0
+## How far the battleforce must outweigh a guard before the commander attacks
+## it (sw-rji8). 1.0 is the Lanchester win line; a profile sets more.
+var fight_margin := 1.0
 var explore := 6
 var cache_scale := 10.0
 var search := true
@@ -66,6 +70,7 @@ func _init(player_id: int, mask_in: SimCriteria.Mask, params: Dictionary = {}, f
 	rng = rng_in if rng_in != null else SimRng.new(player_id)
 	outcome_weight = float(params.get("outcome_weight", outcome_weight))
 	risk = float(params.get("risk", risk))
+	fight_margin = float(params.get("fight_margin", fight_margin))
 	explore = int(params.get("explore", explore))
 	cache_scale = float(params.get("cache_scale", cache_scale))
 	search = float(params.get("search", 1.0)) > 0.0
@@ -316,6 +321,13 @@ func _candidates(c: Dictionary, obs: Dictionary, r: OverworldRules, ctx: Diction
 	var plots: Dictionary = obs["plots"]
 	var army := SimCriteria.squads_value(r, c.get("army", []))
 	var room := r.cm_army_cap[int(c["tmpl"])] - ((c.get("army", []) as Array).size() - (1 if r.cm_own_squad[int(c["tmpl"])] >= 0 else 0))
+	var bf_ids: Variant = c.get("battleforce", [])
+	var bf := 0.0
+	for q: Dictionary in c.get("army", []):
+		if (bf_ids as Array).has(int(q["id"])) if bf_ids is Array else (bf_ids as PackedInt64Array).has(int(q["id"])):
+			bf += SimCriteria.squads_value(r, [q])
+	# What a guard fight is judged on: the same as _predict's `bf` (sw-rji8).
+	var fight_bf := army if reinforcing or bf <= 0.0 else bf
 	for p: int in plots:
 		var guard := 0.0
 		var cand := {}
@@ -357,6 +369,10 @@ func _candidates(c: Dictionary, obs: Dictionary, r: OverworldRules, ctx: Diction
 			continue
 		cand["plot"] = p
 		if guard > 0.0:
+			# A guard the army can't beat clearly is not a target (sw-rji8):
+			# the site is skipped rather than attacked and lost.
+			if not can_take_guard(fight_bf, guard * risk, fight_margin):
+				continue
 			cand["fight"] = guard * risk
 		out.append(cand)
 	for foe: Array in ctx["foes"]:
@@ -364,15 +380,17 @@ func _candidates(c: Dictionary, obs: Dictionary, r: OverworldRules, ctx: Diction
 	var at := int(c["plot"])
 	for p in _frontier(at, plots, r, explore):
 		out.append({"plot": p, "explore": true})
-	var bf_ids: Variant = c.get("battleforce", [])
-	var bf := 0.0
-	for q: Dictionary in c.get("army", []):
-		if (bf_ids as Array).has(int(q["id"])) if bf_ids is Array else (bf_ids as PackedInt64Array).has(int(q["id"])):
-			bf += SimCriteria.squads_value(r, [q])
 	for cand: Dictionary in out:
 		cand["army"] = army
-		cand["bf"] = army if reinforcing or bf <= 0.0 else bf
+		cand["bf"] = fight_bf
 	return out
+
+
+## Whether a battleforce of `bf` Value goes after a guard of `guard` Value
+## (already scaled by risk) with `margin` to spare. At margin 1 this is the
+## Lanchester win line _predict uses (sw-rji8).
+static func can_take_guard(bf: float, guard: float, margin: float) -> bool:
+	return bf > guard * margin
 
 
 ## The criteria an order would lead to (a quick estimate, no lookahead).

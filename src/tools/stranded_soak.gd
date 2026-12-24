@@ -10,7 +10,9 @@ extends SceneTree
 ##   - commanders_alive: per player, how many commanders remain.
 ## It also plays one turn at a time and tallies the convoy events by reason
 ## (convoy_halted reasons, convoy_delivered), so a change in the halted count
-## can be traced to the halts that moved. It also marks a convoy as retargeted
+## can be traced to the halts that moved. It counts the guard battles (sw-rji8):
+## won (a player took the hex) and lost, with the reason of each (annihilation
+## or turn_limit, the guard holding the hex to the end). It also marks a convoy as retargeted
 ## when its destination commander changes while it still holds squads (the
 ## army_full and commander_lost retargets), and counts how many commander_lost
 ## halts were of convoys that had been retargeted.
@@ -27,6 +29,8 @@ func _initialize() -> void:
 	var halted_total := 0
 	var reasons_total := {}
 	var retargets_total := 0
+	var guard_won_total := 0
+	var guard_held_total := 0
 	for seed_value: int in SEEDS:
 		var s := MatchDriver.play_session(MAP, seed_value)
 		if s == null:
@@ -40,6 +44,10 @@ func _initialize() -> void:
 		var retargeted := {}
 		var retargets := 0
 		var lost_retargeted := 0
+		var guard_battle := {}
+		var guard_won := 0
+		var guard_held := 0
+		var guard_reasons := {}
 		for turn in range(TURNS):
 			var before := _dests(s)
 			HeadlessOverworld.play(s, controllers, turn + 1)
@@ -49,6 +57,20 @@ func _initialize() -> void:
 					retargeted[did] = true
 					retargets += 1
 			for e: SimEvent in s.last_events:
+				# Guard battles (sw-rji8): a battle whose engagement has the
+				# GUARD kind; won = a player took the hex, else the guard held.
+				if e.type == &"battle_started":
+					var beid := int(e.data.get("engagement", -1))
+					var kinds := int(s.state.engagements.get_value(beid, &"kinds"))
+					guard_battle[beid] = kinds if (kinds & OverworldEngagements.GUARD) != 0 else -1
+				elif e.type == &"battle_resolved" and int(guard_battle.get(int(e.data.get("engagement", -1)), -1)) >= 0:
+					var won := int(e.data.get("winner", 0)) > 0
+					if won:
+						guard_won += 1
+					else:
+						guard_held += 1
+					var key := "%s/%s/k%d" % ["won" if won else "lost", str(e.data.get("reason", "?")), int(guard_battle[int(e.data.get("engagement", -1))])]
+					guard_reasons[key] = int(guard_reasons.get(key, 0)) + 1
 				if e.type == &"convoy_halted":
 					var r := str(e.data.get("reason", "?"))
 					var did := int(e.data.get("detachment", -1))
@@ -67,11 +89,16 @@ func _initialize() -> void:
 			t["garrisons"], t["detachments"], str(t["commanders_alive"])])
 		print("stranded_soak seed=%d convoy_halted_by_reason=%s convoy_delivered=%d" % [seed_value, str(reasons), delivered])
 		print("stranded_soak seed=%d standing_halted_by_last_reason=%s" % [seed_value, str(t["halted_by_reason"])])
+		print("stranded_soak seed=%d guard_battles won=%d lost=%d" % [seed_value, guard_won, guard_held])
+		print("stranded_soak seed=%d guard_battle_reasons=%s" % [seed_value, str(guard_reasons)])
+		guard_won_total += guard_won
+		guard_held_total += guard_held
 		print("stranded_soak seed=%d retargets=%d retargeted_convoys=%d commander_lost_halts_of_retargeted=%d standing_commander_lost_of_retargeted=%d" % [
 			seed_value, retargets, retargeted.size(), lost_retargeted, t["lost_retargeted"]])
 	print("stranded_soak convoy_halted_by_reason_total=%s" % str(reasons_total))
 	print("stranded_soak retargets_total=%d" % retargets_total)
 	print("stranded_soak total halted=%d" % halted_total)
+	print("stranded_soak guard_battles_total won=%d lost=%d" % [guard_won_total, guard_held_total])
 	quit(0)
 
 

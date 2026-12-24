@@ -4,7 +4,7 @@
 		"name": "Utility",
 			"difficulty": "Standard",
 		"text": "Utility processes on both layers, seeing the default fitness shaping as its mask.",
-		"overworld": {"process": "utility"},
+		"overworld": {"process": "utility", "params": {"fight_margin": "1.0"}},
 		"battle": {"process": "utility"}}},
 
 	{"id": "profile_aggressor", "kind": "controller_profile", "values": {
