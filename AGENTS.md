@@ -99,6 +99,12 @@ Instructions for every agent client, assembled from `.hx/context/units/` (edit t
   - After about 2 compactions in one session, or near the context limit, write that hand-off and continue in a fresh session that starts from the note.
   - A blocked task always gets its blocker written down.
 
+## 6. Working rules: worktrees
+- **Clean up a worktree when its work is finished** (merged, or dropped), in the same session: `hx worktree remove <path>`, run from the main checkout. It removes the folder, git's record and the uv cache entries built from it; the branch stays. Don't use plain `git worktree remove` or `rm -rf`: they leave the uv cache entries, and sometimes the folder.
+  - `hx worktree clean` lists every finished worktree and why the others are kept; `--apply` removes them. It keeps uncommitted files, commits that `main` lacks, unfinished beads and anything used in the last 24 hours.
+  - Before `--force`, look at what the folder holds. Ledger or transcript files need the owner's OK.
+  - Autopilot's merge gate already does this for the beads it merges.
+
 ## 7. Build & test (Git Bash, from the repo root)
 | Do | Command |
 |---|---|
@@ -113,6 +119,7 @@ Instructions for every agent client, assembled from `.hx/context/units/` (edit t
 | List and find by name | `hx scan <dir> [--depth N] [--name GLOB]...` (entries plus case-insensitive name matches in one call; replaces `ls && find`) |
 | Read a line range plus files | `hx slice <path>:<a>-<b> [--also <path>[:a-b]]...` (numbered lines, bounded; replaces `sed -n a,bp && cat`) |
 | Worktree peek | `hx wt-status [path] [--limit N]` (top-level entries plus `git status --short` in one call; replaces `ls dir; git -C dir status --short`) |
+| Clean up worktrees | `hx worktree clean [--apply]` (finished ones only), `hx worktree remove <path>`; folder, git record and uv cache entries |
 | Check some scripts | `hx godot check src/a.gd src/b.gd` (parse only, no import) |
 | Run one scene or script headless | `hx godot run <scene.tscn \| script.gd> [--quit-after N] [-- args]` (errors plus the output tail; `--editor` loads editor plugins). Don't call the Godot exe directly |
 | Harness tests | `cd ~/harness && uv run pytest -q` |

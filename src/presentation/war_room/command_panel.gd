@@ -149,7 +149,7 @@ func _movement_info(me: Dictionary, obs: Dictionary) -> void:
 	if int(me["engagement"]) >= 0:
 		add_child(_dim_label("In a battle: it can't move until the battle ends."))
 	else:
-		add_child(_dim_label("%d of %d movement points planned. Right click a lit hex to move; Shift+right click adds a waypoint." % [
+		add_child(_dim_label("%d of %d movement points planned. Right click a hex inside the gold line to move; Shift+right click adds a waypoint." % [
 			int(reach.get("spent", 0)), int(reach.get("budget", 0))]))
 	if not route.is_empty():
 		var clear := Button.new()

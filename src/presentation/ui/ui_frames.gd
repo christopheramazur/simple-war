@@ -10,18 +10,21 @@ extends Control
 ## Frame spec keys: id, title + panels (one page) or pages [{title,
 ## panels}] (tabs), views (the screen views it belongs to; none = all),
 ## corner (top_left | top_right | bottom_left | bottom_right), at [x, y]
-## (offset in from that corner), size [width, max height], folded, page.
+## (offset in from that corner), size [width, max height], folded, page,
+## over (it comes and goes over the view, so the view keeps no room for it).
 
 ## The arrangement changed (moved, resized, folded, grouped): save it.
 signal changed
 ## Arrange mode started or ended.
 signal arranging_changed(on: bool)
+## The frames were laid out again: what they cover may have changed.
+signal placed
 
 const CORNERS: Array[String] = ["top_left", "top_right", "bottom_left", "bottom_right"]
 const SNAP := 8.0
 ## At most this many panels share a frame as tabs (GDD 08 §8.3a).
 const MAX_PAGES := 5
-const FRAME_KEYS: Array[String] = ["id", "title", "panels", "pages", "views", "corner", "at", "size", "folded", "page", "transient"]
+const FRAME_KEYS: Array[String] = ["id", "title", "panels", "pages", "views", "corner", "at", "size", "folded", "page", "transient", "over"]
 
 var arranging: bool = false
 ## The arrange key's name: shown faintly on every frame and on the Done
@@ -252,6 +255,15 @@ func hold_key_up() -> void:
 
 
 ## Places every frame from its corner and offset, inside the window.
+## Frames docked side by side need this much width; a narrower screen (a large
+## interface scale) narrows them all alike instead of letting them overlap.
+const FULL_WIDTH: float = 1000.0
+
+
+func squeeze() -> float:
+	return clampf(size.x / FULL_WIDTH, 0.6, 1.0) if size.x > 0.0 else 1.0
+
+
 func place_all() -> void:
 	# Bottom frames first: a top frame stops above one below it.
 	for f: UiFrame in frames:
@@ -260,15 +272,42 @@ func place_all() -> void:
 	for f: UiFrame in frames:
 		if not str(f.spec.get("corner", "")).begins_with("bottom"):
 			place(f)
+	placed.emit()
+
+
+## Where this view's frames lie (this control's px), for the view under them to
+## keep clear of. A frame counts at the size its spec gives it, not at its
+## content's size now, so the view does not jump as cards fill and empty.
+func covered() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for f: UiFrame in frames:
+		var views: Array = f.spec.get("views", [])
+		if bool(f.spec.get("over", false)) or bool(f.spec.get("transient", false)) or not f.has_panels() \
+				or not (views.is_empty() or views.has(_view)):
+			continue
+		f.squeeze = squeeze()
+		var s := f.spec_size()
+		if f.is_folded():
+			s.y = UiFrame.MIN_SIZE.y * 0.6
+		var at: Array = f.spec.get("at", [0, 0])
+		var corner := str(f.spec.get("corner", "top_left"))
+		var pos := Vector2(float(at[0]) * squeeze(), float(at[1]))
+		if corner.ends_with("right"):
+			pos.x = size.x - pos.x - s.x
+		if corner.begins_with("bottom"):
+			pos.y = size.y - pos.y - s.y
+		out.append(Rect2(pos, s))
+	return out
 
 
 func place(f: UiFrame) -> void:
 	var room := size
+	f.squeeze = squeeze()
 	var s := f.spec_size()
 	var w := minf(s.x, room.x)
 	var at: Array = f.spec.get("at", [0, 0])
 	var corner := str(f.spec.get("corner", "top_left"))
-	var x := float(at[0])
+	var x := float(at[0]) * f.squeeze
 	var y := float(at[1])
 	var pos := Vector2.ZERO
 	pos.x = room.x - x - w if corner.ends_with("right") else x
@@ -326,8 +365,8 @@ func _settle(spec: Dictionary, rect: Rect2) -> void:
 	var right := r.get_center().x > size.x / 2.0
 	var bottom := r.get_center().y > size.y / 2.0
 	spec["corner"] = "%s_%s" % ["bottom" if bottom else "top", "right" if right else "left"]
-	spec["at"] = [size.x - r.end.x if right else r.position.x, size.y - r.end.y if bottom else r.position.y]
-	spec["size"] = [r.size.x, r.size.y]
+	spec["at"] = [(size.x - r.end.x if right else r.position.x) / squeeze(), size.y - r.end.y if bottom else r.position.y]
+	spec["size"] = [r.size.x / squeeze(), r.size.y]
 
 
 ## Moves all of `f`'s pages into `onto` as tabs.

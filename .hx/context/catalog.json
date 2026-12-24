@@ -146,11 +146,22 @@
    "loads": "Claude Code: SessionStart hook build; others: AGENTS.md"
   },
   {
+   "id": "worktrees",
+   "kind": "rule",
+   "path": ".hx/context/units/worktrees.md",
+   "sha": "9b18128d1b69",
+   "chars": 776,
+   "alt": false,
+   "fixed": false,
+   "experiment": "ctx.worktrees",
+   "loads": "Claude Code: SessionStart hook build; others: AGENTS.md"
+  },
+  {
    "id": "commands-core",
    "kind": "rule",
    "path": ".hx/context/units/commands-core.md",
-   "sha": "777bd48eac1f",
-   "chars": 2105,
+   "sha": "c2718ccddf20",
+   "chars": 2251,
    "alt": false,
    "fixed": false,
    "experiment": "ctx.commands-core",
@@ -1335,8 +1346,8 @@
    "id": "provider-AGENTS.md",
    "kind": "provider-file",
    "path": "AGENTS.md",
-   "sha": "64e1e613e5b0",
-   "chars": 23059,
+   "sha": "0b5cd7eeb7bf",
+   "chars": 23983,
    "experiment": null,
    "loads": "Codex, OpenCode, Cursor"
   },

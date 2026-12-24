@@ -139,6 +139,7 @@ func _build() -> void:
 	col.add_child(seed_row)
 	add_action(tr("menu.back"), close, "Back")
 	start_button = add_action(tr("menu.start"), start, "Start")
+	start_button.theme_type_variation = &"PrimaryButton"
 	if profiles.is_empty() or maps.is_empty():
 		start_button.disabled = true
 		start_button.tooltip_text = tr("menu.start.none")

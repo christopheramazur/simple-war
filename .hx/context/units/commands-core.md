@@ -17,6 +17,7 @@ fixed = false
 | List and find by name | `hx scan <dir> [--depth N] [--name GLOB]...` (entries plus case-insensitive name matches in one call; replaces `ls && find`) |
 | Read a line range plus files | `hx slice <path>:<a>-<b> [--also <path>[:a-b]]...` (numbered lines, bounded; replaces `sed -n a,bp && cat`) |
 | Worktree peek | `hx wt-status [path] [--limit N]` (top-level entries plus `git status --short` in one call; replaces `ls dir; git -C dir status --short`) |
+| Clean up worktrees | `hx worktree clean [--apply]` (finished ones only), `hx worktree remove <path>`; folder, git record and uv cache entries |
 | Check some scripts | `hx godot check src/a.gd src/b.gd` (parse only, no import) |
 | Run one scene or script headless | `hx godot run <scene.tscn \| script.gd> [--quit-after N] [-- args]` (errors plus the output tail; `--editor` loads editor plugins). Don't call the Godot exe directly |
 | Harness tests | `cd ~/harness && uv run pytest -q` |
