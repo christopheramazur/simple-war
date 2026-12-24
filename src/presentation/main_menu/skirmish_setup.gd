@@ -84,7 +84,7 @@ func _build() -> void:
 	_kind.tooltip_text = tr("menu.skirmish.kind.tip")
 	_kind.item_selected.connect(func(i: int) -> void: show_kind(i))
 	col.add_child(_kind)
-	var opp_label := UiTheme.label(tr("menu.opponent"), "DimLabel")
+	var opp_label := UiTheme.label(tr("menu.difficulty"), "DimLabel")  # the AI profile is the difficulty (sw-ll4.30)
 	col.add_child(opp_label)
 	_profile_pick = OptionButton.new()
 	_profile_pick.name = "Opponent"

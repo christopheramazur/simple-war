@@ -206,6 +206,13 @@ func _page(tab: String) -> VBoxContainer:
 				GameSettings.REVERT_SECONDS.find(_float_in(GameSettings.REVERT_SECONDS, "display_revert_seconds")),
 				func(i: int) -> void: _change("display_revert_seconds", GameSettings.REVERT_SECONDS[i]))
 			page.add_child(_row(tr("options.row.revert"), revert, "revert"))
+			page.add_child(_heading(tr("options.heading.assists")))
+			var untimed := CheckBox.new()
+			untimed.name = "Untimed"
+			untimed.text = tr("options.untimed.on")
+			untimed.button_pressed = bool(GameSettings.value("untimed"))
+			untimed.toggled.connect(func(on: bool) -> void: _change("untimed", on))
+			page.add_child(_row(tr("options.row.untimed"), untimed, "untimed"))
 	return page
 
 

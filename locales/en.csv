@@ -184,6 +184,7 @@ menu.story,Story: Angelfall
 menu.skirmish,Skirmish
 menu.creature_arena,Creature Arena
 menu.opponent,Opponent
+menu.difficulty,Difficulty
 menu.opponent.tip,How this opponent plays:
 menu.profile.fallback,{difficulty} opponent.
 menu.profile.profile_utility,Balanced: takes ground and fights when the odds favour it.
@@ -274,6 +275,9 @@ options.row.turn,A turn plays out over
 options.row.alerts,Battle alerts stay new for
 options.row.forecast,Forecast detail
 options.row.telemetry,Telemetry
+options.heading.assists,Assists
+options.row.untimed,Untimed (assist)
+options.untimed.on,On
 options.fps.unlimited,Unlimited
 options.fps.value,{fps} fps
 options.size.value,{w} × {h}
@@ -308,6 +312,7 @@ options.help.default,Point at a setting or move to it to see what it does.
 options.help.turn,How long a turn takes to play out after you end it. Instant skips the playback.
 options.help.alerts,How long a battle alert stays marked new.
 options.help.forecast,"How much a forecast marker says: a summary, or the numbers (tick and reactions)."
+options.help.untimed,"Assist: turns wait until everyone is ready, so no clock runs out. Off, the turn clock runs as usual."
 options.help.telemetry,"Off by default. Sends only allowlisted match statistics, never a player id."
 options.help.window_mode,"Windowed, borderless fullscreen or exclusive fullscreen. Asks you to keep the change."
 options.help.window_size,The window's size in Windowed mode. Asks you to keep the change.
