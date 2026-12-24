@@ -10,7 +10,10 @@ extends SceneTree
 ##   - commanders_alive: per player, how many commanders remain.
 ## It also plays one turn at a time and tallies the convoy events by reason
 ## (convoy_halted reasons, convoy_delivered), so a change in the halted count
-## can be traced to the halts that moved.
+## can be traced to the halts that moved. It also marks a convoy as retargeted
+## when its destination commander changes while it still holds squads (the
+## army_full and commander_lost retargets), and counts how many commander_lost
+## halts were of convoys that had been retargeted.
 ## Run with
 ## `hx godot run res://src/tools/stranded_soak.gd`.
 
@@ -23,6 +26,7 @@ const SEEDS := [1, 2]
 func _initialize() -> void:
 	var halted_total := 0
 	var reasons_total := {}
+	var retargets_total := 0
 	for seed_value: int in SEEDS:
 		var s := MatchDriver.play_session(MAP, seed_value)
 		if s == null:
@@ -33,33 +37,65 @@ func _initialize() -> void:
 		var reasons := {}
 		var last_reason := {}
 		var delivered := 0
+		var retargeted := {}
+		var retargets := 0
+		var lost_retargeted := 0
 		for turn in range(TURNS):
+			var before := _dests(s)
 			HeadlessOverworld.play(s, controllers, turn + 1)
+			var after := _dests(s)
+			for did: int in before:
+				if after.has(did) and int(after[did]) != int(before[did]):
+					retargeted[did] = true
+					retargets += 1
 			for e: SimEvent in s.last_events:
 				if e.type == &"convoy_halted":
 					var r := str(e.data.get("reason", "?"))
+					var did := int(e.data.get("detachment", -1))
 					reasons[r] = int(reasons.get(r, 0)) + 1
 					reasons_total[r] = int(reasons_total.get(r, 0)) + 1
-					last_reason[int(e.data.get("detachment", -1))] = r
+					last_reason[did] = r
+					if r == "commander_lost" and retargeted.has(did):
+						lost_retargeted += 1
 				elif e.type == &"convoy_delivered":
 					delivered += 1
-		var t := _tally(s, last_reason)
+		var t := _tally(s, last_reason, retargeted)
 		halted_total += int(t["halted"])
+		retargets_total += retargets
 		print("stranded_soak seed=%d turns=%d players=%s halted=%d halted_squads=%d garrisons=%d detachments=%d commanders_alive=%s" % [
 			seed_value, s.turns_resolved(), str(s.players()), t["halted"], t["halted_squads"],
 			t["garrisons"], t["detachments"], str(t["commanders_alive"])])
 		print("stranded_soak seed=%d convoy_halted_by_reason=%s convoy_delivered=%d" % [seed_value, str(reasons), delivered])
 		print("stranded_soak seed=%d standing_halted_by_last_reason=%s" % [seed_value, str(t["halted_by_reason"])])
+		print("stranded_soak seed=%d retargets=%d retargeted_convoys=%d commander_lost_halts_of_retargeted=%d standing_commander_lost_of_retargeted=%d" % [
+			seed_value, retargets, retargeted.size(), lost_retargeted, t["lost_retargeted"]])
 	print("stranded_soak convoy_halted_by_reason_total=%s" % str(reasons_total))
+	print("stranded_soak retargets_total=%d" % retargets_total)
 	print("stranded_soak total halted=%d" % halted_total)
 	quit(0)
 
 
-## The end-of-run counts for one session.
-static func _tally(s: OverworldSession, last_reason: Dictionary) -> Dictionary:
+## Destination commander of every convoy holding squads, by detachment ID.
+static func _dests(s: OverworldSession) -> Dictionary:
 	var st := s.state
 	var d := st.detachments
-	var out := {"detachments": 0, "garrisons": 0, "halted": 0, "halted_squads": 0, "commanders_alive": {}, "halted_by_reason": {}}
+	var out := {}
+	for did in d.ids():
+		var row := d.row_of(did)
+		if row < 0 or Detachments.squads_of(st, did).is_empty():
+			continue
+		var dest := int(d.dest_commander[row])
+		if dest >= 0:
+			out[did] = dest
+	return out
+
+
+## The end-of-run counts for one session.
+static func _tally(s: OverworldSession, last_reason: Dictionary, retargeted: Dictionary) -> Dictionary:
+	var st := s.state
+	var d := st.detachments
+	var out := {"detachments": 0, "garrisons": 0, "halted": 0, "halted_squads": 0, "commanders_alive": {},
+		"halted_by_reason": {}, "lost_retargeted": 0}
 	for did in d.ids():
 		var row := d.row_of(did)
 		var squads := Detachments.squads_of(st, did).size()
@@ -74,6 +110,8 @@ static func _tally(s: OverworldSession, last_reason: Dictionary) -> Dictionary:
 			var hr := str(last_reason.get(did, "none"))
 			var by: Dictionary = out["halted_by_reason"]
 			by[hr] = int(by.get(hr, 0)) + 1
+			if hr == "commander_lost" and retargeted.has(did):
+				out["lost_retargeted"] = int(out["lost_retargeted"]) + 1
 	var alive: Dictionary = out["commanders_alive"]
 	for cid in st.commanders.ids():
 		if st.commanders.is_alive(cid):

@@ -384,8 +384,7 @@ static func deliver(s: OverworldState, did: int) -> bool:
 		var next := -1 if steered else _commander_with_room(s, did, cid)
 		if next >= 0:
 			# Retarget: the squads that did not fit walk on to the next army.
-			d.set_value(did, &"dest_commander", next)
-			d.set_value(did, &"line", -1)
+			_walk_on(s, did, next)
 		else:
 			_halt(s, did, "army_full")
 	elif steered:
@@ -399,8 +398,9 @@ static func deliver(s: OverworldState, did: int) -> bool:
 	return true
 
 
-## After movement: convoys arrive, reach their commanders, halt if their
-## commander is gone, and those sharing a hex and a line merge. Then
+## After movement: convoys arrive, reach their commanders, and those whose
+## commander is gone walk on to the nearest own commander with room (sw-c5p9),
+## or halt if none has room. Those sharing a hex and a line merge. Then
 ## unguarded chests sharing a hex with hostile forces are seized.
 static func settle(s: OverworldState) -> void:
 	var d := s.detachments
@@ -410,8 +410,9 @@ static func settle(s: OverworldState) -> void:
 		if row < 0 or d.engagement[row] >= 0:
 			continue
 		if d.dest_commander[row] >= 0:
-			if not s.commanders.is_alive(d.dest_commander[row]):
-				_halt(s, did, "commander_lost")
+			var lost := d.dest_commander[row]
+			if not s.commanders.is_alive(lost):
+				_on_commander_lost(s, did, lost)
 			else:
 				deliver(s, did)
 		elif d.plot[row] == d.dest_plot[row]:
@@ -433,6 +434,26 @@ static func settle(s: OverworldState) -> void:
 			d.despawn(convoys[j])
 			a = d.row_of(convoys[i])
 	WarChest.seize_all(s)
+
+
+## The commander a convoy walks to died on the way. Its squads walk on to the
+## nearest own commander with room (sw-c5p9): before this they halted as
+## commander_lost and stood forever. Steered routes, the owner's own order,
+## and convoys with no squads keep the halt.
+static func _on_commander_lost(s: OverworldState, did: int, cid: int) -> void:
+	var steered := not (s.convoy_routes.get(did, PackedInt64Array()) as PackedInt64Array).is_empty()
+	if not steered and not Detachments.squads_of(s, did).is_empty():
+		var next := _commander_with_room(s, did, cid)
+		if next >= 0:
+			_walk_on(s, did, next)
+			return
+	_halt(s, did, "commander_lost")
+
+
+## Sets the commander a convoy now walks to, and drops its old stop line.
+static func _walk_on(s: OverworldState, did: int, cid: int) -> void:
+	s.detachments.set_value(did, &"dest_commander", cid)
+	s.detachments.set_value(did, &"line", -1)
 
 
 ## The nearest commander of the convoy's player, other than cid, with room

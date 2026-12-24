@@ -304,6 +304,30 @@ func test_a_full_army_with_no_room_elsewhere_halts_the_convoy() -> void:
 	assert_eq(Detachments.squads_of(s, did).size(), 1)
 
 
+## A convoy whose commander dies on the way walks on to the nearest own
+## commander with room, instead of halting as commander_lost (sw-c5p9). The
+## other player's commander, nearer and with room, does not count.
+func test_a_convoy_whose_commander_dies_walks_on_to_one_with_room() -> void:
+	var s := _s()
+	var rifle := _rules().squad_index("rifle_squad")
+	var lost := Commanders.spawn(s, 1, "field_commander", P(4, 9))
+	var rival := Commanders.spawn(s, 2, "field_commander", P(2, 3))
+	var other := Commanders.spawn(s, 1, "field_commander", P(7, 9))
+	var did := s.detachments.spawn({&"player": 1, &"plot": P(1, 9), &"dest_commander": lost})
+	s.squads.spawn({&"holder": -1, &"detachment": did, &"tmpl": rifle, &"alive": 8, &"size": 8})
+	s.commanders.despawn(lost)
+	var ev := OverworldTurn.resolve(s)
+	assert_eq(_of(ev, &"convoy_halted").size(), 0, "it does not halt as commander_lost")
+	assert_true(Convoys.is_convoy(s, s.detachments.row_of(did)), "it walks on")
+	assert_eq(s.detachments.get_value(did, &"dest_commander"), other, "retargeted to the own commander with room")
+	assert_ne(s.detachments.get_value(did, &"dest_commander"), rival)
+	var before := OverworldArmies.count(s, other)
+	for i in 10:
+		OverworldTurn.resolve(s)
+	assert_eq(OverworldArmies.count(s, other), before + 1, "it reaches the new commander and hands over")
+	assert_true(Detachments.squads_of(s, did).is_empty())
+
+
 ## A delivered convoy with a steered route left keeps walking it
 ## (sw-ll4.26.2): delivery hands over the load, not the movement order.
 func test_delivery_continues_a_steered_route() -> void:
