@@ -7,13 +7,13 @@ description: Model props and hard-surface objects for Simple War (crates, sites,
 
 forma turns a short script (Forma-Pipe) into a watertight model in milliseconds, with a four-view preview and a blueprint, and no GUI. It replaced Blender as the project's modelling tool on 2026-12-05 (owner's choice). Blender stays only for what forma does not do: rigging, posing, animating, painting and rendering unit sprites (`hx art skin`, `hx art touchup`, `hx art walk`).
 
-The language, primitives, selectors and recipes are in [upstream.md](upstream.md) (forma's own skill, v0.4.5). Read it before the first model of a session, or run `harness/bin/hx forma spec` for the short reference (`--topic deform|curves|uv|remesh|scene` for the rest).
+The language, primitives, selectors and recipes are in [upstream.md](upstream.md) (forma's own skill, v0.4.5). Read it before the first model of a session, or run `hx forma spec` for the short reference (`--topic deform|curves|uv|remesh|scene` for the rest).
 
 ## How to run it here
-- Always through `harness/bin/hx forma <forma arguments>`. It uses the pinned npm build in `harness/tools/forma` (installed on first use with `npm ci`). Do not use `npx forma-3d` (unpinned) or the MCP server unless the owner sets it up.
+- Always through `hx forma <forma arguments>`. It uses the pinned npm build in `~/harness/tools/forma` (installed on first use with `npm ci`). Do not use `npx forma-3d` (unpinned) or the MCP server unless the owner sets it up.
 - Paths: pass Windows paths (`C:\...` or repo-relative); the tool runs under Node.
 - One call builds, checks, previews and exports:
-  `harness/bin/hx forma eval --strict --critique --scene --out assets/models/<name>/<name>.glb --render assets/models/<name>/<name>.png --draw assets/models/<name>/<name>.svg assets/models/<name>/<name>.forma`
+  `hx forma eval --strict --critique --scene --out assets/models/<name>/<name>.glb --render assets/models/<name>/<name>.png --draw assets/models/<name>/<name>.svg assets/models/<name>/<name>.forma`
 - Keep the `.forma` script next to its outputs: the script is the source; the `.glb` is regenerated from it.
 - Look at the PNG (Read tool) before calling a model done. Never deliver a model that fails `--strict` (`WT=ok NM=0` in the output).
 

@@ -41,7 +41,7 @@ func draw_telegraphs(font: Font, pos: Dictionary) -> void:
 		var at: Vector2 = pos[b] + Vector2(14, 8 + 16 * n)
 		view.draw_rect(Rect2(at + Vector2(-3, -12), Vector2(w + 6, 16)), Color(0.08, 0.05, 0.05, 0.85))
 		view.draw_rect(Rect2(at + Vector2(-3, -12), Vector2(w + 6, 16)), Telegraph.COLOR, false, 1.0)
-		view.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+		view._say(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 
 
 ## With one own squad selected (sw-kys.7), what it can do about each visible
@@ -72,17 +72,17 @@ func draw_fire_cues(font: Font, pos: Dictionary, selected: Array) -> void:
 				for a in 4:
 					var v := Vector2.from_angle(a * TAU / 4.0)
 					view.draw_line(c + v * (r - 4.0), c + v * (r + 5.0), ContextView.BATTLE, 2.0)
-				view.draw_string(font, c + Vector2(r + 4, r + 10), "in range", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ContextView.BATTLE)
+				view._say(font, c + Vector2(r + 4, r + 10), "in range", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.BATTLE)
 				view._marks.append({"kind": StatusMarks.IN_RANGE, "rect": ring, "own": false})
 			"blocked":
 				view.battle_layer.dashed_circle(c, r, Color(ContextView.TEXT, 0.6))
-				view.draw_string(font, c + Vector2(r + 4, r + 10), "no line of fire", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(ContextView.TEXT, 0.7))
+				view._say(font, c + Vector2(r + 4, r + 10), "no line of fire", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(ContextView.TEXT, 0.7))
 				view._marks.append({"kind": StatusMarks.NO_LOS, "rect": ring, "own": false})
 		if not sees.has(id):
-			var tw := font.get_string_size("spotted", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+			var tw := font.get_string_size("spotted", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			var eye := c + Vector2(-r - 12, 0)
 			view.battle_layer.eye(eye, Color(ContextView.SELECT, 0.9))
-			view.draw_string(font, c + Vector2(-r - 22 - tw, 4), "spotted", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(ContextView.SELECT, 0.85))
+			view._say(font, c + Vector2(-r - 22 - tw, 4), "spotted", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(ContextView.SELECT, 0.85))
 			view._marks.append({"kind": StatusMarks.SPOTTED, "rect": Rect2(eye - Vector2(9, 7), Vector2(18, 14)), "own": false})
 
 
@@ -112,6 +112,10 @@ func draw_fx(area: Rect2, k: float, font: Font) -> void:
 		_ability_names(view._play.get("rules")), view.compact)
 	for p: Dictionary in view._fx.projectiles(f):
 		var col: Color = TeamPalette.color(p["player"], ContextView.TEXT)
+		# A shot into a unit already doomed by queued fire: tinted red, so the
+		# overkill shows as it happens (sw-pd2l.11).
+		if p["covered"]:
+			col = col.lerp(ContextView.OVERKILL_TINT, 0.85)
 		var head := area.position + (p["at"] as Vector2) * k
 		var tail := area.position + (p["tail"] as Vector2) * k
 		if not area.has_point(head):  # a miss leaving the field
@@ -142,7 +146,7 @@ func draw_fx(area: Rect2, k: float, font: Font) -> void:
 		var a := 1.0 if rise < 0.6 else 1.0 - (rise - 0.6) / 0.4
 		var col := Color(0.78, 0.8, 0.84, 0.8 * a) if miss else Color(1.0, 0.86, 0.35, a)
 		view.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(0, 0, 0, 0.8 * a))
-		view.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		view._say(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 
 ## The areas effects touch (sw-l1su.67): where each lob will land (a ring
@@ -203,8 +207,8 @@ func _draw_comings(area: Rect2, k: float, f: float, font: Font) -> void:
 		view.draw_arc(at, r * 0.6, 0.0, TAU, 24, Color(col.lightened(0.2), 0.6 * (1.0 - age)), 1.5)
 		if not view.compact:
 			var text := "lands" if lands else "recalled"
-			view.draw_string_outline(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8 * (1.0 - age)))
-			view.draw_string(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(col.lightened(0.5), 1.0 - age))
+			view.draw_string_outline(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8 * (1.0 - age)))
+			view._say(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(col.lightened(0.5), 1.0 - age))
 
 
 func _ability_names(rules: Variant) -> Dictionary:
@@ -291,8 +295,8 @@ func _draw_deploy_arc(font: Font, area: Rect2, k: float, a: Dictionary, mine: bo
 	var text := String(a.get("text", ""))
 	if not text.is_empty() and not view.compact:
 		var p := area.position + (c + Vector2(dir * minf(rad * 0.5, field.x * 0.5), 0.0)) * k + Vector2(-60, -8)
-		view.draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8))
-		view.draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col.lightened(0.3))
+		view.draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+		view._say(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col.lightened(0.3))
 
 
 func draw_landings(font: Font, area: Rect2, k: float) -> void:
@@ -304,8 +308,8 @@ func draw_landings(font: Font, area: Rect2, k: float) -> void:
 		view.draw_circle(at + Vector2(0, -14), 4.0, col)
 		view.draw_arc(at, maxf(k, 4.0), 0.0, TAU, 20, col, 1.5)
 		if not view.compact:
-			view.draw_string_outline(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0, 0, 0, 0.8))
-			view.draw_string(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col.lightened(0.3))
+			view.draw_string_outline(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+			view._say(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col.lightened(0.3))
 
 
 ## Lays out the queued labels (LabelLayout: none overlaps another) and draws
@@ -333,15 +337,15 @@ func draw_labels(font: Font) -> void:
 			var p := int(it["player"])
 			view.draw_circle(gc, r.size.x * 0.5, TeamPalette.color(p, ContextView.TEXT))
 			view.draw_arc(gc, r.size.x * 0.5, 0, TAU, 16, Color(ContextView.BG, 0.8), 1.0)
-			view.draw_string(font, gc + Vector2(-r.size.x * 0.5, 4), str(p), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, ContextView.BG)
+			view._say(font, gc + Vector2(-r.size.x * 0.5, 4), str(p), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, ContextView.BG)
 			continue
 		if it.has("lines"):
 			for ln: Array in it["lines"]:
-				view.draw_string(font, r.position + Vector2(0, float(ln[2])), String(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(ln[1]), fg)
+				view._say(font, r.position + Vector2(0, float(ln[2])), String(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(ln[1]), fg)
 			continue
 		var pad := float(it.get("pad", 0.0))
 		var fs := int(it["fs"])
-		view.draw_string(font, r.position + Vector2(pad, font.get_ascent(fs)), String(it["text"]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - pad, fs, fg)
+		view._say(font, r.position + Vector2(pad, font.get_ascent(fs)), String(it["text"]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - pad, fs, fg)
 		var badge: Texture2D = it.get("badge")
 		if badge != null:
 			view.draw_texture_rect(badge, Rect2(r.position + Vector2(0, (r.size.y - 16.0) * 0.5), Vector2(16, 16)), false)
@@ -431,7 +435,7 @@ func draw_deploy(font: Font, area: Rect2, k: float, pos: Dictionary, radii: Dict
 			view.draw_line(at + Vector2(-5, -5), at + Vector2(5, 5), ContextView.BATTLE, 2.0)
 			view.draw_line(at + Vector2(-5, 5), at + Vector2(5, -5), ContextView.BATTLE, 2.0)
 			if id == view._drag_anchor:
-				view.draw_string(font, at + Vector2(8, -6), "can't deploy here", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ContextView.BATTLE)
+				view._say(font, at + Vector2(8, -6), "can't deploy here", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.BATTLE)
 
 
 func draw_zones(font: Font, area: Rect2, k: float) -> void:
@@ -446,11 +450,11 @@ func draw_zones(font: Font, area: Rect2, k: float) -> void:
 		if not view.compact:
 			var who := "unheld" if owner == 0 else ("player %d" % owner) + ("" if held else " taking")
 			var text := "zone %s · %s" % [z["id"], who]
-			var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+			var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
 			var x := c.x - sz.x * 0.5
 			# Below the circle, else above it; an area label in priority.
-			view._queue_label({"text": text, "fs": 11, "fg": Color(col.lightened(0.3), 0.9), "priority": LabelLayout.AREA, "avoid": true,
-				"rects": [Rect2(Vector2(x, c.y + rad + 13 - font.get_ascent(11)), sz), Rect2(Vector2(x, c.y - rad - 4 - sz.y), sz)]})
+			view._queue_label({"text": text, "fs": 12, "fg": Color(col.lightened(0.3), 0.9), "priority": LabelLayout.AREA, "avoid": true,
+				"rects": [Rect2(Vector2(x, c.y + rad + 13 - font.get_ascent(12)), sz), Rect2(Vector2(x, c.y - rad - 4 - sz.y), sz)]})
 
 
 ## Shots fired in the last few ticks of the playback: a line from the
@@ -467,22 +471,31 @@ func draw_shots(pos: Dictionary) -> void:
 
 
 func draw_legend(font: Font, area: Rect2) -> void:
-	# Centred on the visible field, so corner panels do not hide it (sw-l1su.89).
-	var total := 0.0
-	for f in view._terrain_names:
-		total += 22.0 + font.get_string_size(String(view.terrain_labels.get(f, f)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	# Centred on the visible field, so corner panels do not hide it
+	# (sw-l1su.89); in as many rows as its width needs.
 	var seen := area.intersection(Rect2(Vector2.ZERO, view.size))
-	var x := maxf(seen.position.x + 6.0, seen.get_center().x - total * 0.5)
-	var y := minf(area.end.y, view.size.y) - 8.0
-	view._legend_items = []
+	var rows: Array = [[]]
+	var widths := PackedFloat32Array([0.0])
 	for f in view._terrain_names:
 		var label := String(view.terrain_labels.get(f, f))
-		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		view.draw_rect(Rect2(x, y - 9, 10, 10), view._terrain_color(f).lightened(0.15))
-		view.draw_string(font, Vector2(x + 13, y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ContextView.TEXT)
-		if view._terrain_rules != null:
-			view._legend_items.append({"rect": Rect2(x - 2, y - 12, w + 17, 16), "feature": view._terrain_rules.feature_ids.find(f), "label": label})
-		x += 22.0 + w
+		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		if widths[-1] > 0.0 and widths[-1] + w + 22.0 > seen.size.x - 12.0:
+			rows.append([])
+			widths.append(0.0)
+		rows[-1].append([f, label, w])
+		widths[-1] += w + 22.0
+	view._legend_items = []
+	for i in rows.size():
+		var x := maxf(seen.position.x + 6.0, seen.get_center().x - widths[i] * 0.5)
+		var y := minf(area.end.y, view.size.y) - 8.0 - 16.0 * (rows.size() - 1 - i)
+		for it: Array in rows[i]:
+			var f: String = it[0]
+			var w: float = it[2]
+			view.draw_rect(Rect2(x, y - 9, 10, 10), GroundLook.color(f, view._terrain_color(f)).lightened(0.12))
+			view._say(font, Vector2(x + 13, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.TEXT)
+			if view._terrain_rules != null:
+				view._legend_items.append({"rect": Rect2(x - 2, y - 12, w + 17, 16), "feature": view._terrain_rules.feature_ids.find(f), "label": it[1]})
+			x += 22.0 + w
 
 
 ## The map key: the terrain legend (when the terrain is textured) and the
@@ -493,10 +506,10 @@ func draw_key(font: Font, area: Rect2, textured: bool) -> void:
 	if textured:
 		draw_legend(font, area)
 	var hr := view._height_rules()
-	if hr != null:
-		view.draw_string(font, area.position + Vector2(8, 30),
+	if hr != null and view.show_heights:
+		view._say(font, area.position + Vector2(8, 30),
 			"Raised ground: L1 to L%d, %d cm a level. A unit is lifted by its cell's level." % [hr.el_max, hr.el_level_cm],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ContextView.TEXT)
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.TEXT)
 
 
 ## The coming turn's forecast (sw-l1su.96, ForecastMarks): the war room's
@@ -524,7 +537,7 @@ func draw_drafts(font: Font, area: Rect2, k: float, pos: Dictionary) -> void:
 			view.draw_line(to + Vector2(-4, -4), to + Vector2(4, 4), col, 1.5)
 			view.draw_line(to + Vector2(-4, 4), to + Vector2(4, -4), col, 1.5)
 			if pending:
-				view.draw_string(font, to + Vector2(6, -4), "queued", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, select)
+				view._say(font, to + Vector2(6, -4), "queued", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, select)
 		if o.has("facing") and pos.has(id) and not view.compact:
 			# The way the squad faces once it stands there.
 			var at: Vector2 = area.position + Vector2(o["x"] / ContextView.ONE, o["y"] / ContextView.ONE) * k if o.has("x") else pos[id]
@@ -546,7 +559,7 @@ func draw_triggers(font: Font, pos: Dictionary, selected: Array) -> void:
 			if pos.has(t):
 				view.draw_dashed_line(pos[id], pos[t], ContextView.SELECT, 1.5, 6.0)
 				view.draw_arc(pos[t], 12.0, 0, TAU, 24, ContextView.SELECT, 2.0)
-				view.draw_string(font, pos[t] + Vector2(13, -10), "trigger", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ContextView.SELECT)
+				view._say(font, pos[t] + Vector2(13, -10), "trigger", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.SELECT)
 
 
 ## The forecast contacts, labelled at the end of each ghost path.
@@ -557,7 +570,7 @@ func draw_contacts(font: Font, area: Rect2, k: float, pos: Dictionary) -> void:
 		if ghosts.has(id) and pos.has(id) and not view.compact:
 			var pts: PackedInt64Array = ghosts[id]
 			var g := area.position + Vector2(pts[pts.size() - 2] / ContextView.ONE, pts[pts.size() - 1] / ContextView.ONE) * k
-			view.draw_string(font, g + Vector2(6, 4), Telegraph.contact_label(ct, str(GameSettings.value("forecast_detail")) == "numbers"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ContextView.BATTLE)
+			view._say(font, g + Vector2(6, 4), Telegraph.contact_label(ct, str(GameSettings.value("forecast_detail")) == "numbers"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ContextView.BATTLE)
 
 
 ## The box being dragged to select squads.
@@ -570,7 +583,7 @@ func draw_box() -> void:
 ## The caveat sits on the forecast itself, not in a tooltip (sw-abk).
 func draw_caveat(font: Font, area: Rect2) -> void:
 	if not view._overlay.get("contacts", []).is_empty() and not view.compact:
-		view.draw_string(font, area.position + Vector2(8, 16), Telegraph.CAVEAT, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.TEXT)
+		view._say(font, area.position + Vector2(8, 16), Telegraph.CAVEAT, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.TEXT)
 
 
 ## The view's title: top left when compact, else top right.
@@ -582,4 +595,4 @@ func draw_title(font: Font) -> void:
 	var pad := 6.0 if view.compact else 16.0
 	var w_text := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var x := pad if view.compact else view.size.x - pad - w_text
-	view.draw_string(font, Vector2(x, pad + fs), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ContextView.TEXT)
+	view._say(font, Vector2(x, pad + fs), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ContextView.TEXT)

@@ -31,16 +31,13 @@ signal deploy_faced(ids: Array, toward: Vector2)
 ## Hex circumradius in px at zoom 1 (GDD 04 §4.8 hex view, U1Q20).
 const HEX_SIZE: float = 64.0
 ## Pixels per battlefield metre when the ground is drawn from textures (ArtSet).
-const GROUND_PX: int = ArtSet.GROUND_PX
 const ONE: float = 65536.0
-const BG: Color = Color("12151a")
-const FOG: Color = Color("1b1f26")
-const LINE: Color = Color("323a46")
-const TEXT: Color = Color("dde2ea")
-const SELECT: Color = Color("e6b450")
-const BATTLE: Color = Color("e8735f")
+const BG: Color = Color("0d1217")
+const LINE: Color = Color("2f3b46")
+const TEXT: Color = Color("e8eae4")
+const SELECT: Color = Color("edb84c")
+const BATTLE: Color = Color("ee7a5f")
 const GHOST: Color = Color(0.85, 0.9, 1.0, 0.55)
-const REACH: Color = Color(1.0, 1.0, 1.0, 0.16)
 ## A full turn of a squad's facing (binary angle).
 const TURN: float = 65536.0
 ## Side colours come from TeamPalette at draw time (sw-ijp.5): the chosen
@@ -150,6 +147,9 @@ var _label_queue: Array = []
 ## The played-back turn's effects (sw-aba), built once per playback entry.
 var _fx: BattleFx
 var _fx_src: Dictionary = {}
+## Tint of a tracer whose victim was already doomed when it fired (overkill).
+const OVERKILL_TINT := Color(1.0, 0.3, 0.25)
+
 ## Unit template ID -> white silhouette of its art, for hit flashes.
 var _silhouettes: Dictionary = {}
 ## True when the last draw showed animated art (ArtSprite): _process redraws
@@ -180,6 +180,17 @@ var _handles: Dictionary = {}
 var _terrain_rules: BattleRules
 var _terrain_tex: ImageTexture
 var _terrain_names: PackedStringArray = PackedStringArray()
+## The shaded ground behind everything drawn here (GroundLayer), and the hex
+## map's field textures with what they were built from.
+var _ground: GroundLayer
+var _hex_ground: ImageTexture
+var _hex_state: ImageTexture
+var _hex_src: Array = []
+## Where panels lie over this view (its own px): the fitted battlefield is
+## put in the largest space they leave (set_keep_clear).
+var _keep_clear: Array[Rect2] = []
+var _free_key: Array = []
+var _free: Rect2 = Rect2()
 ## Raised ground in a battle (BattleHeight): the rules it was built from and
 ## its layers (texture, contours, cliff faces, shadows, level cells).
 var _height_rules_built: BattleRules
@@ -207,6 +218,8 @@ var _at_src: Dictionary = {}
 var _lane_cmd: Dictionary = {}
 var _lane_det: Dictionary = {}
 var _lane_more: Dictionary = {}
+## Movers standing on each plot: few are drawn large, many small.
+var _lane_n: Dictionary = {}
 var _lane_src: Array = []
 ## Side k's unit vector on screen (HexLayout.side_dir), computed once.
 ## What it draws with (sw-4upn.15): each layer draws one part of the view onto
@@ -287,6 +300,8 @@ func _init() -> void:
 	clip_contents = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_ground = GroundLayer.new()
+	add_child(_ground)
 	for k in HexLayout.SIDES:
 		_sides.append(HexLayout.side_dir(k))
 	var bands: Dictionary = HexLayout.table().get("labels", {})
@@ -389,11 +404,14 @@ func _draw() -> void:
 	var sec := &"draw_pip" if compact else (&"draw_overworld" if mode == "overworld" else &"draw_battle")
 	PerfRecorder.begin(sec)
 	_animating = false
-	draw_rect(Rect2(Vector2.ZERO, size), BG)
-	if mode == "overworld":
+	# The ground lies behind this item, so only what it leaves open is filled.
+	_ground.visible = false
+	if mode == "overworld" and _width > 0:
 		overworld_layer.draw_overworld()
-	elif mode == "battle":
+	elif mode == "battle" and battle_area().size != Vector2.ZERO:
 		_draw_battle()
+	else:
+		draw_rect(Rect2(Vector2.ZERO, size), BG)
 	PerfRecorder.end(sec)
 
 
@@ -445,6 +463,23 @@ func overworld_pan() -> Vector2:
 	return _ow_pan
 
 
+## The overworld camera's centre in world pixels (at the current zoom): the
+## point under the middle of the view.
+func overworld_centre_px() -> Vector2:
+	return _centre(_camera) + _ow_pan * _zoom if _camera >= 0 else Vector2.ZERO
+
+
+## The part of the plot grid this view shows, in plot units (one plot is 1
+## wide and 1 tall; odd rows are not offset here). The minimap's view frame.
+func overworld_view_grid() -> Rect2:
+	if _width <= 0:
+		return Rect2()
+	var s := _hex_size()
+	var o := _origin()
+	var tl := Vector2(-o.x / (sqrt(3.0) * s), -o.y / (1.5 * s))
+	return Rect2(tl, Vector2(size.x / (sqrt(3.0) * s), size.y / (1.5 * s)))
+
+
 ## Highlights a site from outside (its panel row hovered; -1 clears).
 func set_hover_feature(fid: int) -> void:
 	if fid != _hover_feature:
@@ -452,8 +487,11 @@ func set_hover_feature(fid: int) -> void:
 		queue_redraw()
 
 
-func _token_radius(k: float) -> float:
-	return maxf(float(HexLayout.table().get("lane", NO_LAYOUT).get("token_radius", 100)) * k, 4.0)
+## A standing mover's token radius in px on plot `p`: large when it stands
+## alone, small enough to stand side by side when several share the hex.
+func _token_radius(p: int, k: float) -> float:
+	var n := int(_lane_n.get(p, 1))
+	return maxf((240.0 if n <= 1 else (170.0 if n == 2 else 130.0)) * k, 4.0)
 
 
 ## Lane slot `slot` of plot p, relative to the origin.
@@ -461,6 +499,40 @@ func _lane_point(p: int, slot: int, k: float) -> Vector2:
 	var lay: Dictionary = _layouts.get(p, NO_LAYOUT)
 	var lane: Array = lay["lay"]["lane"] if not lay.is_empty() else HexLayout.lane(PackedInt32Array())
 	return _centre(p) + Vector2(lane[clampi(slot, 0, lane.size() - 1)]) * k
+
+
+## draw_string with a dark outline, so text reads over any ground; dark text
+## (on a coloured badge) gets none. Shared by the layers.
+func _say(font: Font, at: Vector2, text: String, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0,
+		px: int = 12, col: Color = TEXT) -> void:
+	if col.get_luminance() > 0.25:
+		draw_string_outline(font, at, text, align, width, px, 4, Color(BG, 0.85 * col.a))
+	draw_string(font, at, text, align, width, px, col)
+
+
+## A token's plate: a shadow, the side's colour as a thick rim and a dark
+## face. Side 2's is square, so sides differ without colour (sw-ijp.5).
+## Shared by the overworld's movers and the battle's counters.
+func _draw_plate(c: Vector2, r: float, col: Color, player: int) -> void:
+	if player == 2:
+		var box := Rect2(c - Vector2(r, r) * 0.92, Vector2(r, r) * 1.84)
+		draw_rect(Rect2(box.position + Vector2(0, r * 0.16), box.size), Color(0, 0, 0, 0.45))
+		draw_rect(box.grow(1.5), Color(BG, 0.9))
+		draw_rect(box, col.lightened(0.12))
+		draw_rect(box.grow(-r * 0.17), BG.lightened(0.06))
+		return
+	draw_circle(c + Vector2(0, r * 0.16), r * 1.04, Color(0, 0, 0, 0.45))
+	draw_circle(c, r + 1.5, Color(BG, 0.9))
+	draw_circle(c, r, col.lightened(0.12), true, -1.0, true)
+	draw_circle(c, r * 0.82, BG.lightened(0.06), true, -1.0, true)
+
+
+## A site's drawn (and clicked) radius in px: a hex's only site is drawn
+## larger than the slot HexLayout gives it, as nothing is beside it.
+func _site_radius(lay: Dictionary, k: float) -> float:
+	var n := (lay["sites"] as PackedInt32Array).size()
+	var grow := 1.4 if n == 1 else (1.2 if n == 2 else 1.0)
+	return maxf(float(lay["lay"]["radius"]) * grow * k, 3.0)
 
 
 static func _shaded(col: Color, shade: float) -> Color:
@@ -574,7 +646,8 @@ func _sync_lanes() -> void:
 	_lane_cmd = {}
 	_lane_det = {}
 	_lane_more = {}
-	var used := {}
+	_lane_n = {}
+	var used := _lane_n
 	var cmd_play: Dictionary = play.get("commanders", {})
 	var det_play: Dictionary = play.get("detachments", {})
 	var movers: Array = []
@@ -685,7 +758,7 @@ func feature_at(pos: Vector2) -> int:
 	if s < _glyph_below:
 		return int(feats[sites[order[0]]]["id"]) if pos.distance_to(c) <= maxf(s * 0.38, 3.0) + 2.0 else -1
 	var k := s / 1000.0
-	var reach := maxf(float(hl["radius"]) * k, 3.0) + 2.0
+	var reach := _site_radius(lay, k) + 2.0
 	var best := -1
 	var best_d := reach * reach
 	var points: Array = hl["points"]
@@ -704,14 +777,13 @@ func mover_at(pos: Vector2) -> bool:
 		return false
 	var o := _origin()
 	var k := _hex_size() / 1000.0
-	var reach := _token_radius(k) * 1.3 + 2.0
 	for cmd: Dictionary in _obs.get("commanders", []):
 		var slot: int = _lane_cmd.get(cmd["id"], -1)
-		if slot >= 0 and (o + _lane_point(int(cmd["plot"]), slot, k)).distance_to(pos) <= reach:
+		if slot >= 0 and (o + _lane_point(int(cmd["plot"]), slot, k)).distance_to(pos) <= _token_radius(int(cmd["plot"]), k) + 3.0:
 			return true
 	for det: Dictionary in _obs.get("detachments", []):
 		var slot: int = _lane_det.get(det["id"], -1)
-		if slot >= 0 and (o + _lane_point(int(det["plot"]), slot, k)).distance_to(pos) <= reach:
+		if slot >= 0 and (o + _lane_point(int(det["plot"]), slot, k)).distance_to(pos) <= _token_radius(int(det["plot"]), k) + 3.0:
 			return true
 	return false
 
@@ -948,7 +1020,9 @@ const UNIT_PX_MAX := 160.0
 const LOD_MID_PX := 11.0
 ## From this many pixels units are drawn animated.
 const LOD_NEAR_PX := 26.0
-const COUNTER_PX := 20.0
+const COUNTER_PX := 34.0
+## A squad of one unit (a creature) is drawn at least this large.
+const LONE_PX := 32.0
 
 
 ## The detail level at `k` pixels per metre: LOD_FAR, LOD_MID or LOD_NEAR.
@@ -1058,12 +1132,66 @@ func battle_area() -> Rect2:
 		return Rect2()
 	var k := _fit_k(w, h) * (1.0 if compact else _cam_zoom)
 	var c := _clamp_centre(_cam_centre, k)
-	return Rect2(size / 2.0 - c * k, Vector2(w, h) * k)
+	return Rect2(view_centre() - c * k, Vector2(w, h) * k)
 
 
 func _fit_k(w: float, h: float) -> float:
-	var pad := 6.0 if compact else 16.0
-	return maxf(minf((size.x - pad * 2) / w, (size.y - pad * 2) / h), 0.001)
+	var pad := 6.0 if compact else 12.0
+	var room := free_rect().size
+	return maxf(minf((room.x - pad * 2) / w, (room.y - pad * 2) / h), 0.001)
+
+
+## Tells the view where panels lie over it (its own px).
+func set_keep_clear(rects: Array[Rect2]) -> void:
+	if rects != _keep_clear:
+		_keep_clear = rects
+		queue_redraw()
+
+
+## The part of the view the whole battlefield fits largest in without going
+## under a panel; all of it when compact, or when the panels leave too little.
+func free_rect() -> Rect2:
+	var whole := Rect2(Vector2.ZERO, size)
+	var w := float(_obs.get("width", 0))
+	var h := float(_obs.get("height", 0))
+	if compact or mode != "battle" or _keep_clear.is_empty() or w <= 0.0 or h <= 0.0:
+		return whole
+	var key := [size, w, h, _keep_clear]
+	if key == _free_key:
+		return _free
+	_free_key = key
+	var xs: Array[float] = [0.0, size.x]
+	var ys: Array[float] = [0.0, size.y]
+	for r in _keep_clear:
+		xs.append_array([clampf(r.position.x, 0.0, size.x), clampf(r.end.x, 0.0, size.x)])
+		ys.append_array([clampf(r.position.y, 0.0, size.y), clampf(r.end.y, 0.0, size.y)])
+	# The best rect's sides lie on the view's or a panel's: few enough to try.
+	var best := whole
+	var best_k := minf(size.x / w, size.y / h) * 0.45
+	var best_area := 0.0
+	for x0 in xs:
+		for x1 in xs:
+			for y0 in ys:
+				for y1 in ys:
+					if x1 <= x0 or y1 <= y0:
+						continue
+					var kk := minf((x1 - x0) / w, (y1 - y0) / h)
+					var cover := (x1 - x0) * (y1 - y0)
+					if kk < best_k - 0.0001 or (kk < best_k + 0.0001 and cover <= best_area):
+						continue
+					var r := Rect2(x0, y0, x1 - x0, y1 - y0)
+					if _keep_clear.any(func(q: Rect2) -> bool: return q.intersects(r)):
+						continue
+					best = r
+					best_k = kk
+					best_area = cover
+	_free = best
+	return best
+
+
+## The view point the battle camera looks at: the middle of the free space.
+func view_centre() -> Vector2:
+	return free_rect().get_center()
 
 
 ## A camera centre (metres). A compact view keeps the field filling it (an
@@ -1096,7 +1224,7 @@ func zoom_camera(factor: float, at: Vector2) -> void:
 	var m := to_battle(at)
 	var k := _fit_k(w, h) * z
 	# Zoomed all the way out, the whole field shows centred again.
-	var c := _clamp_centre(m - (at - size / 2.0) / k, k) if z > 1.0 else ViewContexts.NO_CENTRE
+	var c := _clamp_centre(m - (at - view_centre()) / k, k) if z > 1.0 else ViewContexts.NO_CENTRE
 	set_camera(z, c)
 	battle_camera.emit(z, c)
 
@@ -1112,7 +1240,7 @@ func pan_camera(delta: Vector2) -> void:
 	if area.size == Vector2.ZERO or compact:
 		return
 	var k := area.size.x / float(_obs["width"])
-	var c := _clamp_centre((size / 2.0 - area.position + delta) / k, k)
+	var c := _clamp_centre((view_centre() - area.position + delta) / k, k)
 	set_camera(_cam_zoom, c)
 	battle_camera.emit(_cam_zoom, c)
 

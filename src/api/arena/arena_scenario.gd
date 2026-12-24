@@ -16,6 +16,7 @@ static func of(m: ArenaMatch) -> Dictionary:
 	var w := int(field["width"])
 	var h := int(field["height"])
 	var squads := []
+	var deploys := []
 	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
 		var team: PackedStringArray = m.teams[p]
 		# The seat's handler trait stats (sw-l1su.33): {} without a trait, so
@@ -27,13 +28,14 @@ static func of(m: ArenaMatch) -> Dictionary:
 			if i < m.active:
 				# On its format stand; the AI's is the stand's half-turn
 				# (ArenaPreview.stand), as a switch-in lands. A point chosen in
-				# the deploy arc overrides it (sw-l1su.68).
+				# the deploy arc moves it there at turn 1's Reveal (a turn-1
+				# "deploy" entry, sw-4upn.18).
 				var x := int(stands[i]["x"]) if i < stands.size() else 4
 				var y := int(stands[i]["y"]) if i < stands.size() else 2 + 4 * i
 				s["at"] = [x, y] if p == ArenaMatch.HUMAN else [w - 1 - x, h - 1 - y]
 				if m.deploy.has(m.keys[p][i]):
 					var at: Vector2 = m.deploy[m.keys[p][i]]
-					s["at"] = [roundi(at.x), roundi(at.y)]
+					deploys.append({"deploy": p, "squad": m.keys[p][i], "x": roundi(at.x), "y": roundi(at.y)})
 				s["slot"] = i + 1
 			else:
 				s["at"] = [1 if p == ArenaMatch.HUMAN else w - 2, 2 + 3 * bench_i]
@@ -45,6 +47,8 @@ static func of(m: ArenaMatch) -> Dictionary:
 				s["patch"] = patch.duplicate()
 			squads.append(s)
 	var sc := m.commands.duplicate(true)
+	if not deploys.is_empty():
+		sc["1"] = deploys + (sc.get("1", []) as Array)
 	var hs := {}
 	for p: int in m.handlers:
 		hs[str(p)] = (m.handlers[p] as Dictionary).duplicate()

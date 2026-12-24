@@ -4,7 +4,7 @@ Status: **done** (sw-l1su.72). The competitive lineup (`08-lineup.md`) was playe
 
 ## 9.1 The runner
 
-- **The command:** `harness/bin/hx arena tourney` (verb `harness/src/hx/commands/arena.py`, report `harness/src/hx/arena.py`). It starts `--jobs` headless Godot processes on `src/tools/arena_tournament.gd`, each playing every `--jobs`-th match, and writes one JSON line per match plus `summary.json` to `harness/data/arena/<stamp>-<label>/` (ignored by git). `hx arena report [DIR]` prints a run again.
+- **The command:** `hx arena tourney` (verb `~/harness/src/hx/commands/arena.py`, report `~/harness/src/hx/arena.py`). It starts `--jobs` headless Godot processes on `src/tools/arena_tournament.gd`, each playing every `--jobs`-th match, and writes one JSON line per match plus `summary.json` to `harness/data/arena/<stamp>-<label>/` (ignored by git). `hx arena report [DIR]` prints a run again.
   - `--format 1v1|2v2|3v3` (default 2v2), `--seeds N` (or `A-B`, `a,b,c`), `--jobs N` (default 8), `--label NAME`.
   - `--mode teams` (default): every ordered pairing of `--teams` (default `A,B,C,D,E,F`) from `data/sim/arena_teams.json` (or `--sheets PATH`), mirrors included. Each pairing is played from both sides, so west/east and play order cancel out.
   - `--mode pool`: `--matches` random lineups of six per seed, drawn from the 28 lineup creatures (`--pool all` adds the 26 roster creatures). This gives per-creature win rates free of the team they sit in.
@@ -201,6 +201,12 @@ What changed, and what it showed:
 - **What is left:** most idle limits are mirrors (two Blazerunners, two Twilmantles, two Drizzlecrests). A probe shows two Blazerunners never hurting each other: they read each other hidden at 14-29 m in arena_vale's cover, overshoot each other's band every turn (13 to 29 m), and when made to close in, lock at 11.7 m under ATTACK orders and still deal no damage. That is sim-side (fire or line of sight in shared cover), filed as sw-l1su.120.
 - 2v2 with terrain-when-close and burst centring (`2v2-burst-ground`, 10 seeds): A .505 B .535 C .22 D .59 E .60 F .55, median 32, landing kills .027 / .074: no team moved out of range.
 
+## 9.8 Arena counters and the seat check (sw-l1su.36, arena 03 step 18)
+
+Every match record carries `arena`: the `SimMetrics` arena counters by side (damage share, status stack-turns, switches, forced switches, fall-backs, distance moved; arena 03 §7.2), watched read-only through `WorkshopRun.watch`. The report prints their per-side means and `seat gap` (|side-1 win - side-2 win| over non-mirror matches, want 0.05 or less, arena 03 §7.3).
+
+First reading, 2026-12-23, plain handler on both seats, 2v2, teams A-F, 6 seeds (216 matches): side-1 win 0.536 (gap 0.072, n 180); the 36 mirrors went 16 to 20 the other way (seat 1 0.44). The two lean in opposite directions and both sit inside sampling noise (about 0.075 on the gap at n 180), so no seat bias is shown; a 5-point bound needs about 1000 matches. Side 2 falls back more (6.4 against 4.7 per match), which is worth a look when stage A runs. Means: damage share 0.51/0.49, switches 3.4/3.5, forced 2.8/3.0, distance 496/500 m, status stack-turns near 0 (the A-F teams barely use status moves).
+
 ## 9.6 Tests
 
 - **New:** `tests/api/test_arena_tournament.gd` checks that:
@@ -209,7 +215,7 @@ What changed, and what it showed:
   - the handler lands a switch-in in the recalled creature's place, pulled into the arc when it stood far off;
   - traps aim at that ground;
   - a cornered creature fights.
-- **New:** `harness/tests/test_arena.py` checks that the report pools both sides, counts a creature only when it was fielded, and measures landing kills and game length.
+- **New:** `~/harness/tests/test_arena.py` checks that the report pools both sides, counts a creature only when it was fielded, and measures landing kills and game length.
 - **Changed by the tuning:**
   - `tests/sim/test_arena_switch.gd`: landing damage is 175 (was 125).
   - `tests/api/test_arena_lineup.gd`: the preference test wounds a foe through its unit's HP, which is what HP left now reads. Blusterhorn gets up to 30 turns (was 14) to bring Shellguard within Crosswind Nip's reach.

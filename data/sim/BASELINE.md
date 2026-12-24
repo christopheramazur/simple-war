@@ -1,6 +1,6 @@
 # Sim baseline eras
 
-Results in `harness/data/sim.duckdb` from before the sw-uyv merge (formations sized to
+Results in `~/harness/data/sim.duckdb` from before the sw-uyv merge (formations sized to
 spawned survivors, merged 2026-11-21, commit 15f8d32) are not comparable with later runs.
 Compare fitness only within one era.
 
@@ -54,8 +54,8 @@ Outcomes equal era 11 in every row (p1 win 0 / 0 / 0.67 both variants; turns 5.7
 Batch `b20261128-105730`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed).
 Outcomes equal era 12 in every row (p1 win 0 / 0 / 0.67 both variants; turns 5.7 (6), 5.7 (6), 5.7 (8.3)): the ruleset `fire.policy` defaults to nearest, and the rules-level DamagePipeline.preview memo (unmodified units) returns the same values. The `fire_focus` variant (every squad on focus) is the opt-in check: duel_crossroads x 8 seeds, batch `b20261128-104740`, CombatSystem 376,634 usec mean vs 328,540 for baseline (+14.6%, inside the +15% gate; the outcomes differ, so this is total combat time, not time per identical tick). The focus fire-range numbers are pinned in the workshop gates (`fire_range_*` focus probes, `fire_duel_rifle_mirror` 6-0 either side). Compare fitness only within era 13.
 
-## Era 14 (prowess default, sw-pd2l.7, U1Q33) - baseline commit: the sw-pd2l.7 commit (parent abcca95, 2026-11-28)
-Batch `b20261128-134709`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed). It ran on the sw-pd2l.7 tree before its commit, so its recorded `git_rev` is the parent, abcca95.
+## Era 14 (prowess default, sw-pd2l.7, U1Q33) - baseline commit c517affd (the sw-pd2l.7 commit, parent abcca95, 2026-11-28)
+Batch `b20261128-134709`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed). It ran on the sw-pd2l.7 tree before its commit, so its recorded `git_rev` is the parent, abcca95. Re-run on c517affd (batch `b20261224-123125`) it reproduces every number below; abcca95 (batch `b20261224-122922`) does not, so the reference commit is c517affd (sw-894l).
 The ruleset `fire.policy` is now `prowess`. The frozen rules fixture pins `nearest` (fire block added), so rule tests and the rules-fixture workshop gates are unchanged. The switch follows the Pressure Lab `fire_distribution` sweep (D6, batch `b20261128-131044`, 108 runs, one seed; `b20261128-130649` is the same sweep). At Neutral (Prowess start 52), prowess gives 7.6 to 8.6 kills per 100 damage on duel_crossroads and hangar_drill against nearest's 7.6, so it is no worse on kills. At discipline 60 and coordination 70 (nearest to the ruleset's 58 and 70) it gives 8.3.
 Outcomes differ from era 13 on purpose: fire spreads by discipline and coordination, so the duel and hangar outcomes move. Baseline p1 win 0 / 0 / 0.33 (duel / hangar / angelfall; era 13: 0 / 0 / 0.67), turns 6.3 / 6.3 / 6.7. Cautious p1 win 0.33 / 0.33 / 0.67 (era 13: 0 / 0 / 0.67), turns 5.7 / 5.7 / 7.3.
 Workshop repins (the two table B gates on core): `table_b_assault` A3 floor 8.498 -> 8.36 (its attack-move DPS is 8.369 under prowess); `table_b_heavy_weapons` attack-move 7.373 (±5%) -> 7.881 (±5%). Compare fitness only within era 14.
@@ -69,5 +69,11 @@ The utility AI, ZoneController, GuardController and EvacuationController now giv
 - hangar_drill cautious: 0.33 -> 0.67; 5.7 -> 6.7; 395 -> 270
 - angelfall_spaceport baseline: 0.67 -> 0.67; 5 -> 5; 71 -> 74
 - angelfall_spaceport cautious: 0.67 -> 0.67; 4.7 -> 6; 60 -> 68
-The control does not reproduce era 14 (its baseline p1 win is 0.67 / 0.67 / 0.67 where era 14 recorded 0 / 0 / 0.33, turns 6.7 / 6.7 / 5 where it recorded 6.3 / 6.3 / 6.7). Something between era 14 and the parent moved the outcomes; it is not traced (filed as a bead). Compare fitness only within era 15.
+The control does not reproduce era 14 (its baseline p1 win is 0.67 / 0.67 / 0.67 where era 14 recorded 0 / 0 / 0.33, turns 6.7 / 6.7 / 5 where it recorded 6.3 / 6.3 / 6.7). Something between era 14 and the parent moved the outcomes; it is traced in era 16 (sw-894l). Compare fitness only within era 15.
 Pinned AI tests: the full GUT suite passes without any change to them (1235 tests, including 4 new in `tests/sim/test_ai_clusters.gd`).
+
+## Era 16 (seat-balanced zone claims, sw-763l) - baseline commit 0f923f1f (main)
+Cause of the move between era 14 and era 15's parent: commit `d3ddc3c4` (sw-763l, 2026-11-30). It was intended: zone attack-moves are sent nearest squad first, and duel_crossroads side 2 now lists its squads as the half-turn image of side 1. Before it, seat 2 won all 108 fire_distribution runs. Found by `git bisect` over commits c517affd (good, era 14) to 2a9ce82 (bad, era 15 control), with the same batch and comparison at each step; the first bad commit is `d3ddc3c4`.
+Batch `b20261224-124530`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed), run in a worktree at 0f923f1f. The main-checkout batch `b20261224-122345` at the same commit has identical per-run state hashes (18 of 18), so this is main's output. Control: era 14 commit d224a5be (the bisect's last good commit) reproduces era 14 in batch `b20261224-124310`.
+Baseline p1 win 1 / 1 / 0.67 (duel / hangar / angelfall; era 14: 0 / 0 / 0.33), turns 8.7 / 8 / 5.7 (era 14: 6.3 / 6.3 / 6.7). Cautious p1 win 0.67 / 0.67 / 0.67 (era 14: 0.33 / 0.33 / 0.67), turns 8.7 / 8 / 5.7 (era 14: 5.7 / 5.7 / 7.3). Seat 1 now wins the duel and hangar baseline runs in all three seeds; the sw-763l commit reports 38% over 24 seeds, so three seeds are a small sample for the rate, not a contradiction.
+Compare fitness only within era 16.

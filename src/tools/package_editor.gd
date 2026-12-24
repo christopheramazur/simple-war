@@ -21,6 +21,10 @@ var files: PackedStringArray = PackedStringArray()
 var _file_of: Dictionary = {}
 ## Data file -> its text.
 var _text: Dictionary = {}
+## The definitions of the packages this one depends on (read-only context,
+## sw-4upn.12): validation and previews see them, browsing and edits do not.
+var _context: Array = []
+var _context_ids: Dictionary = {}
 
 
 static func open(package_dir: String) -> PackageEditor:
@@ -35,6 +39,8 @@ func reload() -> void:
 	files = PackedStringArray()
 	_file_of = {}
 	_text = {}
+	_context = []
+	_context_ids = {}
 	loader = null
 	var manifest: Variant = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("manifest.json")))
 	if typeof(manifest) != TYPE_DICTIONARY:
@@ -46,8 +52,14 @@ func reload() -> void:
 		_text[rel] = text
 		for id: String in spans(text):
 			_file_of[id] = rel
+	# The loader reads the declared dependencies from the folders beside this one.
 	loader = PackageLoader.load_dirs(PackedStringArray([dir]))
 	templates = loader.templates
+	for d: Dictionary in loader.defs:
+		var cid := str(d.get("id", ""))
+		if not _file_of.has(cid):
+			_context.append(d)
+			_context_ids[cid] = true
 	errors.append_array(loader.errors)
 	if templates != null and loader.errors.is_empty():
 		errors.append_array(check(templates))
@@ -55,19 +67,22 @@ func reload() -> void:
 
 # --- browsing ------------------------------------------------------------------
 
+## The kinds of this package's own templates (dependencies' are not listed).
 func kinds() -> PackedStringArray:
 	var out := {}
 	for id in templates.ids():
-		out[templates.kind_of(id)] = true
+		if _file_of.has(id):
+			out[templates.kind_of(id)] = true
 	var k := PackedStringArray(out.keys())
 	k.sort()
 	return k
 
 
+## The IDs of this package's own templates of a kind.
 func ids_of(kind: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	for id in templates.ids():
-		if templates.kind_of(id) == kind:
+		if _file_of.has(id) and templates.kind_of(id) == kind:
 			out.append(id)
 	out.sort()
 	return out
@@ -134,11 +149,11 @@ func preview(id: String, text: String, file: String = "") -> PackedStringArray:
 	if id.is_empty():
 		if str(def.get("id", "")).is_empty():
 			return PackedStringArray(["a template needs an id"])
-		if _file_of.has(str(def["id"])):
+		if _file_of.has(str(def["id"])) or _context_ids.has(str(def["id"])):
 			return PackedStringArray(["'%s' already exists" % def["id"]])
 		if not files.has(file):
 			return PackedStringArray(["unknown data file '%s'" % file])
-	var defs := []
+	var defs: Array = _context.duplicate()
 	for rel in files:
 		var data: Variant = JSON.parse_string(_text[rel])
 		for d: Dictionary in (data as Dictionary).get("templates", []):
@@ -158,8 +173,15 @@ func preview(id: String, text: String, file: String = "") -> PackedStringArray:
 ## (`over`: template ID -> definition). Nothing is written or validated;
 ## check `is_valid()` and DataSchema.validate on the result.
 func table_with(over: Dictionary) -> TemplateTable:
-	var defs := []
+	var defs: Array = []
 	var used := {}
+	for d: Dictionary in _context:
+		var cid := str(d.get("id", ""))
+		if over.has(cid):
+			used[cid] = true
+			defs.append(over[cid])
+		else:
+			defs.append(d)
 	for rel in files:
 		var data: Variant = JSON.parse_string(_text[rel])
 		for d: Dictionary in (data as Dictionary).get("templates", []):

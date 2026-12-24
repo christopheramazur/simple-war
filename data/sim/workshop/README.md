@@ -4,7 +4,7 @@ One file per scenario, `data/sim/workshop/<id>.json`: a hand-placed micro-battle
 
 - **Code:** `src/api/workshop/`: `WorkshopScenario` (load, validate, quantize), `WorkshopRun` (build and play one variant), `WorkshopProbes` (measure and check), `WorkshopReport` (grade, compare, report), `ScenarioBuilder` (placement, shared with the sim tests), `workshop_cli.gd`.
 - **Gate:** `tests/sim/test_workshop_scenarios.gd` runs every file in this folder in `hx godot test`.
-- **By hand:** `harness/bin/hx godot run res://src/api/workshop/workshop_cli.gd -- --scenario <id|all> [--variant <name>] [--json] [--verbose]`.
+- **By hand:** `hx godot run res://src/api/workshop/workshop_cli.gd -- --scenario <id|all> [--variant <name>] [--json] [--verbose]`.
 
 ## How a run works
 
@@ -50,6 +50,8 @@ All positions are metres; `at` is `[x, y]` with x east and y south. Unknown fiel
 ### Handler commands
 
 A script entry with a `handler` key is a handler command, not an order: `{"handler": player, "type": "switch", "slot": n, "in": "<bench key>"}`. It is checked as `BattleSession.submit_handler` checks it (a refusal goes to the run's `refusals`, with its reason, and does not stop the run), and the accepted switch runs after the turn's orders, as Reveal does. The scenario's `map` must name an arena scenario with a `format` (e.g. `arena_format_2v2`) for the switch rules. Example: `data/sim/workshop/arena_switch_landing.json`.
+
+`autoplay` (`{"<player>": "<controller_profile id>"}`, arena scenarios only, and a variant may override it) puts a seat on autoplay: that player's handler, built from the profile as in a match, issues its own commands (moves, attacks, switches) at the start of every turn, and its trait's placement patch goes onto its squads. Squad keys must then be the arena's (`p1_0`, `p1_1`, ... in lineup order); the script may not give that player orders, and timed (`turn@tick`) entries are refused. Example: `data/sim/workshop/arena_aggressive_first_strike.json` (the Aggressive trait gate).
 
 ### Orders
 

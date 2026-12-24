@@ -31,6 +31,14 @@ func draw_overworld() -> void:
 	var road: Dictionary = HexLayout.table().get("road", ContextView.NO_LAYOUT)
 	var half_w := maxf(float(road.get("half_width", 110)) * k, 1.0)
 	var in_view := view._plots_in_view()
+	if not reach.is_empty():
+		# Where the mover stands is part of what it can reach.
+		for cmd: Dictionary in view._obs.get("commanders", []):
+			if cmd["id"] == view._selected and not reach.has(cmd["plot"]):
+				reach = reach.duplicate()
+				reach[cmd["plot"]] = 0
+	_sync_hex_ground(plots, reach)
+	view._ground.show_hexes(view._hex_ground, view._hex_state, view.size, o, s, not reach.is_empty(), ContextView.BG)
 	for p in in_view:
 		var c := o + view._centre(p)
 		var known := plots.has(p)
@@ -40,28 +48,27 @@ func draw_overworld() -> void:
 		# With a commander selected, what it can't reach this turn is dimmed.
 		if not reach.is_empty() and not reach.has(p):
 			shade *= 0.65
-		var pts := view._hex_points(c, s * 0.97)
+		var pts := view._hex_points(c, s - 1.5)
 		var lay: Dictionary = view._layouts.get(p, ContextView.NO_LAYOUT)
-		_draw_ground(lay, c, s, pts, shade)
 		if not lay.is_empty():
 			for path: Array in lay["paths"]:
 				var col := ContextView._shaded(view._info_of(path[0])["color"], shade)
-				for side: int in path[1]:
-					view.draw_line(c, c + view._sides[side] * (HexLayout.APOTHEM * k), col, half_w * 2.0)
-				view.draw_circle(c, half_w * (1.0 if not (path[1] as PackedInt32Array).is_empty() else 1.6), col)
+				# A dark verge under a pale track, so a road reads on any ground.
+				var end_r := half_w * (0.72 if not (path[1] as PackedInt32Array).is_empty() else 1.4)
+				for pass_i in 2:
+					var w := half_w * (2.0 if pass_i == 0 else 1.35)
+					var pc := Color(0.08, 0.07, 0.05, 0.5) if pass_i == 0 else col.lightened(0.12)
+					for side: int in path[1]:
+						view.draw_line(c, c + view._sides[side] * (HexLayout.APOTHEM * k), pc, w)
+					view.draw_circle(c, end_r * (1.35 if pass_i == 0 else 1.0), pc)
 			_draw_sites(plots[p], lay, c, s, k, shade, production, font, fs)
-		if reach.has(p):
-			view.draw_colored_polygon(pts, ContextView.REACH)
-			if s >= 20.0:
-				view.draw_string(font, c + Vector2(-s * 0.5, s * 0.62), str(reach[p]), HORIZONTAL_ALIGNMENT_CENTER, s, maxi(fs - 3, 8), Color(1, 1, 1, 0.6))
 		pts.append(pts[0])
-		view.draw_polyline(pts, ContextView.LINE, 1.0)
 		if view._battles.has(p):
 			view.draw_arc(c, s * 0.62, 0, TAU, 24, ContextView.BATTLE, 3.0)
 		if p == view._selected_plot:
-			view.draw_polyline(pts, ContextView.SELECT, 2.5)
+			view.draw_polyline(pts, ContextView.SELECT, 3.0, true)
 		if p == view._hover_plot:
-			view.draw_polyline(pts, Color(1, 1, 1, 0.5), 1.5)
+			view.draw_polyline(pts, Color(1, 1, 1, 0.75), 2.0, true)
 	# Labels after every hex, so the next row's ground never covers them:
 	# at most one plate per hex (GDD 04 §4.8 detail bands).
 	for p in in_view:
@@ -91,7 +98,7 @@ func draw_overworld() -> void:
 		_draw_route_preview(o, s, font, fs)
 	# Movers stand in their hex's lane (HexLayout.lane): along the lower
 	# edge, or on the road. Up to the lane's size, then "+n".
-	var rt := view._token_radius(k)
+	var rt := 200.0 * k
 	var badges := s >= view._rings_from
 	# Garrisons (squares) and caravans (diamonds, with their destination):
 	# squads without a commander (sw-ip8.7).
@@ -99,6 +106,7 @@ func draw_overworld() -> void:
 	for det: Dictionary in view._obs.get("detachments", []):
 		var walking: bool = det_play.has(det["id"])
 		var c: Vector2
+		rt = 200.0 * k if walking else view._token_radius(int(det["plot"]), k)
 		if walking:
 			c = o + along(det_play[det["id"]], t)
 		else:
@@ -109,6 +117,7 @@ func draw_overworld() -> void:
 		var col: Color = TeamPalette.color(det["player"], ContextView.TEXT)
 		var h := rt * 0.8
 		if det.get("convoy", false) or walking:
+			_draw_diamond(c, h * 1.3 + 2.0, ContextView.BG)
 			view.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -h * 1.3), c + Vector2(h * 1.3, 0), c + Vector2(0, h * 1.3), c + Vector2(-h * 1.3, 0)]), col)
 			var dest := int(det.get("dest_plot", -1))
 			var to_cmd := int(det.get("dest_commander", -1))
@@ -126,13 +135,13 @@ func draw_overworld() -> void:
 			elif dest >= 0 and play.is_empty():
 				view.draw_dashed_line(c, o + view._centre(dest), Color(col, 0.6), 1.5, 4.0)
 		else:
-			view.draw_rect(Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), col)
-		view.draw_rect(Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), ContextView.BG, false, 1.0)
+			view._draw_plate(c, h, col, int(det["player"]))
+			_draw_shield(c, h * 0.5)
 		if det["id"] == view._selected_det:
 			view.draw_arc(c, h * 1.9, 0, TAU, 20, ContextView.SELECT, 2.5)
 		var n := (det.get("squads", []) as Array).size()
 		if n > 0 and badges:
-			view.draw_string(font, c + Vector2(h + 2, h), "P%d %d" % [int(det["player"]), n], HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 3, 8), ContextView.TEXT)
+			view._say(font, c + Vector2(h + 2, h), "P%d %d" % [int(det["player"]), n], HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 3, 8), ContextView.TEXT)
 	# Walkers that are gone when the turn ends (a convoy that reached its
 	# commander) are still seen walking there.
 	for g: Dictionary in play.get("gone", []):
@@ -146,6 +155,7 @@ func draw_overworld() -> void:
 	var cmd_play: Dictionary = play.get("commanders", {})
 	for cmd: Dictionary in view._obs.get("commanders", []):
 		var c: Vector2
+		rt = 200.0 * k if cmd_play.has(cmd["id"]) else view._token_radius(int(cmd["plot"]), k)
 		if cmd_play.has(cmd["id"]):
 			c = o + along(cmd_play[cmd["id"]], t)
 		else:
@@ -155,56 +165,82 @@ func draw_overworld() -> void:
 			c = o + view._lane_point(cmd["plot"], slot, k)
 		var r := rt
 		var pc: Color = TeamPalette.color(cmd["player"], ContextView.TEXT)
-		view.draw_circle(c, r, pc)
+		view._draw_plate(c, r, pc, int(cmd["player"]))
 		var face := _commander_icon(cmd)
 		if face != null:
-			view.draw_circle(c, r * 0.86, ContextView.BG)
-			view.draw_texture_rect(face, Rect2(c - Vector2(r, r) * 0.95, Vector2(r, r) * 1.9), false)
+			view.draw_texture_rect(face, Rect2(c - Vector2(r, r) * 0.78, Vector2(r, r) * 1.56), false)
+		else:
+			_draw_chevrons(c, r * 0.42)
 		if cmd["id"] == view._selected:
-			view.draw_arc(c, r + 3.0, 0, TAU, 20, ContextView.SELECT, 2.5)
+			view.draw_arc(c, r + 5.0, 0, TAU, 32, ContextView.SELECT, 3.0, true)
 		if not badges:
 			continue
-		var bf := maxi(int(r * 0.9), 8)
-		var br := maxf(bf * 0.55, 4.0)
-		var pb := c + Vector2(r * 0.9, -r * 0.8)  # side number: identity without colour (sw-ijp.5)
+		var bf := clampi(int(r * 0.8), 9, 16)
+		var br := bf * 0.6
+		var pb := c + Vector2(r * 1.05, -r * 0.85)  # side number: identity without colour (sw-ijp.5)
 		view.draw_circle(pb, br, pc)
-		view.draw_string(font, pb + Vector2(-bf * 0.5, bf * 0.35), str(cmd["player"]), HORIZONTAL_ALIGNMENT_CENTER, bf, bf, ContextView.BG)
+		view._say(font, pb + Vector2(-bf * 0.5, bf * 0.35), str(cmd["player"]), HORIZONTAL_ALIGNMENT_CENTER, bf, bf, ContextView.BG)
 		if cmd.has("army"):  # own and allied: squads besides the commander's own
 			var n := (cmd["army"] as Array).filter(func(q: Dictionary) -> bool: return not q.get("own", false)).size()
-			var b := c + Vector2(r * 0.85, r * 0.75)
+			var b := c + Vector2(r * 1.05, r * 0.85)
 			view.draw_circle(b, br, pc)
-			view.draw_string(font, b + Vector2(-bf * 0.5, bf * 0.35), str(n), HORIZONTAL_ALIGNMENT_CENTER, bf, bf, ContextView.BG)
+			view._say(font, b + Vector2(-bf * 0.5, bf * 0.35), str(n), HORIZONTAL_ALIGNMENT_CENTER, bf, bf, ContextView.BG)
 	# More movers than the lane holds: "+n" after the last token.
 	for p: int in view._lane_more:
 		var lay: Dictionary = view._layouts.get(p, ContextView.NO_LAYOUT)
 		var lane: Array = lay["lay"]["lane"] if not lay.is_empty() else HexLayout.lane(PackedInt32Array())
+		rt = view._token_radius(p, k)
 		var at := o + view._lane_point(p, lane.size() - 1, k) + Vector2(rt + 2.0, rt * 0.5)
-		view.draw_string(font, at, "+%d" % view._lane_more[p], HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 2, 8), ContextView.TEXT)
+		view._say(font, at, "+%d" % view._lane_more[p], HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 2, 8), ContextView.TEXT)
 
 
-## A known hex's ground: the ground feature with the highest draw_order
-## (its tile art, else its colour); an unknown hex is fog.
-func _draw_ground(lay: Dictionary, c: Vector2, s: float, pts: PackedVector2Array, shade: float) -> void:
-	if lay.is_empty():
-		view.draw_colored_polygon(pts, ContextView.FOG)
+func _draw_diamond(c: Vector2, h: float, col: Color) -> void:
+	view.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -h), c + Vector2(h, 0), c + Vector2(0, h), c + Vector2(-h, 0)]), col)
+
+
+## A garrison's mark: a shield.
+func _draw_shield(c: Vector2, u: float) -> void:
+	view.draw_colored_polygon(PackedVector2Array([c + Vector2(-u, -u), c + Vector2(u, -u), c + Vector2(u, u * 0.2), c + Vector2(0, u * 1.2), c + Vector2(-u, u * 0.2)]), ContextView.TEXT)
+
+
+## A commander without art: rank chevrons.
+func _draw_chevrons(c: Vector2, u: float) -> void:
+	for i in 2:
+		var y := (float(i) - 0.4) * u * 0.9
+		view.draw_polyline(PackedVector2Array([c + Vector2(-u, y + u * 0.35), c + Vector2(0, y - u * 0.35), c + Vector2(u, y + u * 0.35)]), ContextView.TEXT, maxf(u * 0.35, 1.5), true)
+
+
+## Rebuilds the hex map's field textures (a texel per hex; the view keeps
+## them for its GroundLayer) when what is known or in reach changed.
+func _sync_hex_ground(plots: Dictionary, reach: Dictionary) -> void:
+	var w := view._width
+	var h := view._height
+	if view._hex_ground != null and view._hex_src.size() == 4 and is_same(view._hex_src[0], plots) and view._hex_src[1] == reach \
+			and is_same(view._hex_src[2], view._info) and view._hex_src[3] == Vector2i(w, h):
 		return
-	var g: int = lay["ground"]
-	if g < 0:
-		view.draw_colored_polygon(pts, ContextView._shaded(ContextView.GROUND, shade))
-		return
-	var id := view._names[g]
-	if view.art != null and view.art.has_art(id, "tile"):
-		var tile := view.art.texture(id, "tile")
-		if view.art.shaped(id, "tile"):  # a pre-cut hex: drawn over the hex's box
-			view.draw_colored_polygon(pts, ContextView.FOG)
-			view.draw_texture_rect(tile, Rect2(c - Vector2(sqrt(3.0) * s, 2.0 * s) * 0.5, Vector2(sqrt(3.0) * s, 2.0 * s)), false, Color(shade, shade, shade))
-		else:
-			var uvs := PackedVector2Array()
-			for q in pts:
-				uvs.append((q - c) / (s * 2.0) + Vector2(0.5, 0.5))
-			view.draw_colored_polygon(pts, Color(shade, shade, shade), uvs, tile)
-		return
-	view.draw_colored_polygon(pts, ContextView._shaded(view._info_of(g)["color"], shade))
+	view._hex_src = [plots, reach.duplicate(), view._info, Vector2i(w, h)]
+	var looks := {}
+	var plain := GroundLook.pack("hex_plains", ContextView.GROUND)
+	var g_img := Image.create(w, maxi(h, 1), false, Image.FORMAT_RGBA8)
+	var s_img := Image.create(w, maxi(h, 1), false, Image.FORMAT_RGBA8)
+	g_img.fill(plain)
+	for p: int in plots:
+		@warning_ignore("integer_division")
+		var at := Vector2i(p % w, p / w)
+		if at.x < 0 or at.y < 0 or at.y >= h:
+			continue
+		var g := int((view._layouts.get(p, {"ground": -1}) as Dictionary)["ground"])
+		if g >= 0:
+			if not looks.has(g):
+				looks[g] = GroundLook.pack(view._names[g], view._info_of(g)["color"])
+			g_img.set_pixelv(at, looks[g])
+		s_img.set_pixelv(at, Color(1.0, 1.0 if plots[p]["visible"] else 0.0, 1.0 if reach.has(p) else 0.0, 1.0))
+	for p: int in reach:
+		if not plots.has(p):
+			@warning_ignore("integer_division")
+			s_img.set_pixel(p % w, p / w, Color(0.0, 0.0, 1.0, 1.0))
+	view._hex_ground = ImageTexture.create_from_image(g_img)
+	view._hex_state = ImageTexture.create_from_image(s_img)
 
 
 ## A hex's sites by detail band (GDD 04 §4.8): below _glyph_below one glyph
@@ -224,9 +260,9 @@ func _draw_sites(entry: Dictionary, lay: Dictionary, c: Vector2, s: float, k: fl
 			for i: int in sites:
 				_site_mark(int(feats[i]["id"]), c, r)
 			if sites.size() > 1 and s >= 12.0:
-				view.draw_string(font, c + Vector2(r * 0.6, r * 1.6), str(sites.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, ContextView.TEXT)
+				view._say(font, c + Vector2(r * 0.6, r * 1.6), str(sites.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, ContextView.TEXT)
 		else:
-			var r := maxf(float(hl["radius"]) * k, 3.0)
+			var r := view._site_radius(lay, k)
 			var points: Array = hl["points"]
 			for i in order:
 				var f: Dictionary = feats[sites[i]]
@@ -241,26 +277,24 @@ func _draw_sites(entry: Dictionary, lay: Dictionary, c: Vector2, s: float, k: fl
 						_progress_pip(f, production[f["id"]], at + Vector2(r * 0.8, -r * 0.8), maxf(r * 0.32, 3.0))
 			if int(hl["overflow"]) > 0:
 				var last := c + Vector2(points[order[order.size() - 1]]) * k
-				view.draw_string(font, last + Vector2(r, r), "+%d" % int(hl["overflow"]), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 3, 8), ContextView.TEXT)
+				view._say(font, last + Vector2(r, r), "+%d" % int(hl["overflow"]), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 3, 8), ContextView.TEXT)
 	if s < view._rings_from:
 		var owner := _plot_owner(entry)
 		if owner > 0:
 			_owner_mark(c + Vector2(s * 0.48, -s * 0.42), maxf(s * 0.12, 2.5), owner)
 
 
-## One site: its icon art, else its tile art, else a disc of its colour.
+## One site: its symbol on a disc of its colour (MapGlyphs); a site the look
+## table does not know keeps its package's icon or tile art.
 func _draw_site(f: Dictionary, at: Vector2, r: float, shade: float) -> void:
 	var tmpl := int(f["tmpl"])
 	var id := view._names[tmpl] if tmpl >= 0 and tmpl < view._names.size() else ""
-	var tint := Color(shade, shade, shade)
-	if view.art != null and not id.is_empty():
+	var what := MapGlyphs.kind(id)
+	MapGlyphs.draw(view, what, at, r, view._info_of(tmpl)["color"], shade)
+	if what.is_empty() and view.art != null and not id.is_empty():
 		var field := "icon" if view.art.has_art(id, "icon") else ("tile" if view.art.has_art(id, "tile") else "")
 		if not field.is_empty():
-			view.draw_circle(at, r, ContextView.BG)
-			view.draw_texture_rect(view.art.texture(id, field), Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), false, tint)
-			return
-	view.draw_circle(at, r, ContextView._shaded(view._info_of(tmpl)["color"], shade))
-	view.draw_arc(at, r, 0, TAU, 16, ContextView.BG, 1.0)
+			view.draw_texture_rect(view.art.texture(id, field), Rect2(at - Vector2(r, r) * 0.7, Vector2(r, r) * 1.4), false, Color(shade, shade, shade))
 
 
 ## The selected site gets the selection ring; the hovered one a pale ring.
@@ -323,7 +357,7 @@ func _draw_site_plate(p: int, entry: Dictionary, lay: Dictionary, c: Vector2, s:
 	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	var at := c + Vector2(-w * 0.5 - 3.0, -s * 0.86)
 	view.draw_rect(Rect2(at, Vector2(w + 6.0, px + 4.0)), Color(ContextView.BG, 0.8))
-	view.draw_string(font, at + Vector2(3.0, px), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ContextView.TEXT)
+	view._say(font, at + Vector2(3.0, px), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ContextView.TEXT)
 
 
 ## The battle's glance summary under its hex (sw-1jy.5): the worst SIMPL
@@ -340,7 +374,7 @@ func _draw_battle_summary(c: Vector2, s: float, font: Font, fs: int, eid: int) -
 	var at := c + Vector2(-w * 0.5 - 3.0, s * 0.95)
 	at.x = clampf(at.x, 2.0, maxf(view.size.x - w - 8.0, 2.0))
 	view.draw_rect(Rect2(at, Vector2(w + 6.0, px + 4.0)), Color(ContextView.BG, 0.85))
-	view.draw_string(font, at + Vector2(3.0, px), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ContextView.TEXT)
+	view._say(font, at + Vector2(3.0, px), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ContextView.TEXT)
 
 
 ## The route the selected commander would take to the hovered hex, and what
@@ -352,7 +386,7 @@ func _draw_route_preview(o: Vector2, s: float, font: Font, fs: int) -> void:
 		return
 	var at := o + view._centre(to)
 	if preview.is_empty():
-		view.draw_string(font, at + Vector2(s * 0.5, -s * 0.5), "no way there", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ContextView.BATTLE)
+		view._say(font, at + Vector2(s * 0.5, -s * 0.5), "no way there", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ContextView.BATTLE)
 		return
 	var from: int = view._extra.get("preview_from", -1)
 	var prev := o + view._centre(from) if from >= 0 else o + view._centre(preview[0])
@@ -370,7 +404,7 @@ func _draw_route_preview(o: Vector2, s: float, font: Font, fs: int) -> void:
 	var corner := at + Vector2(s * 0.5, -s * 0.5 - fs)
 	corner.x = minf(corner.x, view.size.x - w - 10.0)
 	view.draw_rect(Rect2(corner - Vector2(4, 2), Vector2(w + 8, fs + 6)), Color(ContextView.BG, 0.85))
-	view.draw_string(font, corner + Vector2(0, fs), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ContextView.TEXT)
+	view._say(font, corner + Vector2(0, fs), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ContextView.TEXT)
 
 
 ## Where a walker is at `t` (0..1) of the turn, relative to the origin.

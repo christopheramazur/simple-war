@@ -10,7 +10,7 @@ extends Control
 ## stand at from its misread distance (judged, the outlined rings), and
 ## where it believes the target is (the cross on the line to it).
 ##
-## Presentation only: CreatureArena hands it the readings (ArenaJudgement)
+## Presentation only: ArenaBattle hands it the readings (ArenaJudgement)
 ## as `items`; it never touches the match. The forecast ghosts, deploy arcs
 ## and what lasts are drawn by the battle view itself, as in every battle
 ## (ContextView: ForecastMarks, OngoingMarks; sw-l1su.94, .96).

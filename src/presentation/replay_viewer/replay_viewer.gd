@@ -25,6 +25,11 @@ const FEATURE_COLORS: Dictionary = {
 const SHOT_LIFETIME: float = 0.35
 const SPEEDS: Array[float] = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
 
+## Display text for a key in locales/en.csv (sw-0dz2 localisation sweep).
+static func _tr(key: String) -> String:
+	return String(TranslationServer.translate(key))
+
+
 @export_file("*.sav") var replay_path: String = ""
 @export var demo_seed: int = 7
 
@@ -49,7 +54,7 @@ func _ready() -> void:
 	_build_hud()
 	_load_replay()
 	if recorder == null:
-		_hud.text = "Replay viewer: %s" % _error
+		_hud.text = _tr("replay.error").format({"error": _error})
 		return
 	_build_terrain()
 	_build_camera()
@@ -274,12 +279,15 @@ func _update_hud() -> void:
 	var frame := int(position_ticks)
 	var sc := recorder.scores[frame]
 	var lines := PackedStringArray()
-	lines.append("Turn %d   tick %d/%d   %sx%s" % [recorder.frame_turn[frame], frame, recorder.frames.size() - 1,
-		str(SPEEDS[speed_index]), "" if playing else "  (paused)"])
+	lines.append(_tr("replay.hud.line").format({"turn": recorder.frame_turn[frame], "frame": frame,
+		"last": recorder.frames.size() - 1, "speed": str(SPEEDS[speed_index]),
+		"paused": "" if playing else _tr("replay.hud.paused")}))
 	for i in recorder.players.size():
-		lines.append("Player %d   influence %d   value %d" % [recorder.players[i], sc[i * 2], sc[i * 2 + 1]])
+		lines.append(_tr("replay.hud.player").format({"player": recorder.players[i],
+			"influence": sc[i * 2], "value": sc[i * 2 + 1]}))
 	if frame == recorder.frames.size() - 1 and not recorder.result.is_empty():
 		var w: int = recorder.result["winner"]
-		lines.append("Result: %s (%s)" % ["draw" if w == 0 else "player %d wins" % w, recorder.result["reason"]])
-	lines.append("Space pause   +/- speed   Left/Right turn   Home restart   wheel zoom   right-drag pan")
+		var who := _tr("replay.hud.draw") if w == 0 else _tr("replay.hud.wins").format({"player": w})
+		lines.append(_tr("replay.hud.result").format({"who": who, "reason": recorder.result["reason"]}))
+	lines.append(_tr("replay.hud.controls"))
 	_hud.text = "\n".join(lines)

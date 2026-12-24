@@ -3,7 +3,7 @@ extends SceneTree
 ## reach them, and at each stop writes a screenshot plus a layout lint of
 ## what is on screen. For UI/UX audits and before/after checks of layout fixes.
 ##
-##   harness/bin/hx godot run res://src/presentation/capture/ui_tour.gd --windowed -- \
+##   hx godot run res://src/presentation/capture/ui_tour.gd --windowed -- \
 ##       --out docs/design/ui-ux/shots/1280x720 [--size 1280x720] [--scale 1.0] \
 ##       [--only menu,options,lists,editor,arena,story,skirmish,replay] [--turns 40]
 ##
@@ -18,7 +18,8 @@ extends SceneTree
 ## folder of its own that is deleted again, and nothing is saved.
 
 const MENU := "res://src/presentation/main_menu/main_menu.tscn"
-const SETTINGS := "user://ui_tour_settings.cfg"
+## Per process, so sections of the tour can run side by side.
+static var SETTINGS := "user://ui_tour_settings_%d.cfg" % OS.get_process_id()
 const MIN_TEXT_PX := 12.0
 const MIN_TARGET_PX := 24.0
 const LIST_CAP := 30
@@ -54,7 +55,7 @@ func _initialize() -> void:
 	cfg.save(SETTINGS)
 	GameSettings.path = SETTINGS
 	# The shipped panel arrangement, never the owner's (and none saved over it).
-	UiLayout.user_dir = "user://ui_tour_layouts"
+	UiLayout.user_dir = "user://ui_tour_layouts_%d" % OS.get_process_id()
 	DirAccess.remove_absolute(UiLayout.user_dir + "/war_room.json")
 	DisplayServer.window_set_size(size)
 	_run.call_deferred()
@@ -243,80 +244,80 @@ func _arena_tour() -> void:
 	await _shot("creature_arena_recruit")
 	a.start_battle()
 	# Placing a first creature in the deploy arc (sw-l1su.68).
-	a.start_placing("lead:p1_0")
-	a.place_at(Vector2(12, 22))
-	a.start_placing("lead:p1_1")
+	a.battle.start_placing("lead:p1_0")
+	a.battle.place_at(Vector2(12, 22))
+	a.battle.start_placing("lead:p1_1")
 	await _wait(10)
 	await _shot("creature_arena_deploy")
-	a.cancel_placing()
+	a.battle.cancel_placing()
 	# The planning panel with an order for everyone and an ability chosen (sw-l1su.56).
-	a.order_everyone({"type": ArenaMatch.ADVANCE})
-	a.plan["p1_0"]["ability"] = {"id": "bedrock_brace", "target": ""}
-	a._fill_plan()
+	a.battle.order_everyone({"type": ArenaMatch.ADVANCE})
+	a.battle.plan["p1_0"]["ability"] = {"id": "bedrock_brace", "target": ""}
+	a.battle._fill_plan()
 	await _wait(10)
 	await _shot("creature_arena_plan")
 	# How the stats fuzz each intent: optimal vs judged bands (sw-l1su.61).
-	a.order_everyone({"type": ArenaMatch.AUTO})
-	a.set_show_judgement(true)
+	a.battle.order_everyone({"type": ArenaMatch.AUTO})
+	a.battle.set_show_judgement(true)
 	await _wait(10)
 	await _shot("creature_arena_judgement")
-	a.set_show_judgement(false)
-	a.fight_turn()
+	a.battle.set_show_judgement(false)
+	a.battle.fight_turn()
 	await _secs(1.0)
 	await _shot("creature_arena_turn_playing")
 	# Mid-match planning: the forecast ghosts, arrows and abilities (sw-l1su.66).
-	a.finish_playback()
-	a.fight_turn()
-	a.finish_playback()
-	a.set_show_judgement(true)
+	a.battle.finish_playback()
+	a.battle.fight_turn()
+	a.battle.finish_playback()
+	a.battle.set_show_judgement(true)
 	await _wait(10)
 	await _shot("creature_arena_forecast")
-	a.set_show_judgement(false)
+	a.battle.set_show_judgement(false)
 	# Battlefield commands (sw-l1su.87): a click opens the creature's radial;
 	# a held right press on a foe opens the radial for that foe.
 	if a.arena.creature("p1_0")["on_field"]:
-		a.left_click(a._view.to_view(a.arena.pos("p1_0")))
+		a.battle.left_click(a.battle._view.to_view(a.arena.pos("p1_0")))
 		await _wait(10)
 		await _shot("creature_arena_radial")
-		a.cancel_command()
+		a.battle.cancel_command()
 		var foe := ""
 		for c: Dictionary in a.arena.lineup(ArenaMatch.AI):
 			if c["on_field"] and foe.is_empty():
 				foe = String(c["key"])
 		if not foe.is_empty():
-			a.pick("p1_0")
-			a._right_down = true
-			a._right_at = a._view.to_view(a.arena.pos(foe))
-			a._on_hold()
-			a._right_down = false
-			if a._radial.is_open():
-				a._radial.hover_at(a._radial.centre - a._radial.offset + a._radial.direction(0) * 50.0)
+			a.battle.pick("p1_0")
+			a.battle._right_down = true
+			a.battle._right_at = a.battle._view.to_view(a.arena.pos(foe))
+			a.battle._on_hold()
+			a.battle._right_down = false
+			if a.battle._radial.is_open():
+				a.battle._radial.hover_at(a.battle._radial.centre - a.battle._radial.offset + a.battle._radial.direction(0) * 50.0)
 			await _wait(10)
 			await _shot("creature_arena_hold")
-			a.cancel_command()
-			a.cancel_command()
+			a.battle.cancel_command()
+			a.battle.cancel_command()
 	# The formats run to 80+ turns: end this one at most 30 turns on.
 	a.arena.turn_limit = mini(a.arena.turn_limit, a.arena.turn + 30)
 	var guard := 0
 	while not a.arena.is_over() and guard < 35:
-		a.finish_playback()
-		a.fight_turn()
+		a.battle.finish_playback()
+		a.battle.fight_turn()
 		guard += 1
-	a.finish_playback()
+	a.battle.finish_playback()
 	await _wait(10)
 	await _shot("creature_arena_end")
 	# The match is over: its last turn again through every view (sw-45su.8).
-	a.hide_end()
-	a.play_pos = float(a.arena.turn_start_frame(a.arena.turn) + 20)
-	a.playing = true
-	a.set_process(false)
-	a.view_as(Perspective.all_players())
+	a.battle.hide_end()
+	a.battle.play_pos = float(a.arena.turn_start_frame(a.arena.turn) + 20)
+	a.battle.playing = true
+	a.battle.set_process(false)
+	a.battle.view_as(Perspective.all_players())
 	await _shot("creature_arena_view_all_players")
-	a.set_process(true)
-	a.finish_playback()
+	a.battle.set_process(true)
+	a.battle.finish_playback()
 	# What lasts (sw-l1su.88): a weather field round its caster and rime laid
 	# on the ground, each with its time left, and a buff ring.
-	a.hide_end()
+	a.battle.hide_end()
 	a.show_recruit()
 	a.set_format("format_2v2")
 	while not a.lineup.is_empty():
@@ -325,10 +326,10 @@ func _arena_tour() -> void:
 		a.recruit(id)
 	a.start_battle()
 	var spot := a.arena.pos("p1_1") + Vector2(10, 0)
-	a.plan["p1_0"] = {"type": ArenaMatch.HOLD, "ability": {"id": "downpour", "target": ""}}
-	a.plan["p1_1"] = {"type": ArenaMatch.HOLD, "ability": {"id": "frost_field", "x": roundi(spot.x), "y": roundi(spot.y)}}
-	a.fight_turn()
-	a.finish_playback()
+	a.battle.plan["p1_0"] = {"type": ArenaMatch.HOLD, "ability": {"id": "downpour", "target": ""}}
+	a.battle.plan["p1_1"] = {"type": ArenaMatch.HOLD, "ability": {"id": "frost_field", "x": roundi(spot.x), "y": roundi(spot.y)}}
+	a.battle.fight_turn()
+	a.battle.finish_playback()
 	await _wait(10)
 	await _shot("creature_arena_ongoing")
 
@@ -423,7 +424,7 @@ func _skirmish_tour() -> void:
 
 ## A recorded match watched through each perspective (sw-45su.8).
 func _replay_tour() -> void:
-	MatchLog.dir_override = "user://ui_tour_matches"
+	MatchLog.dir_override = "user://ui_tour_matches_%d" % OS.get_process_id()
 	var w := MainMenu.skirmish_room("profile_utility", MainMenu.FACTORY_MAP, 1)
 	w.use_settings = true
 	w.autosave = false

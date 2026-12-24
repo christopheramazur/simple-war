@@ -14,12 +14,39 @@ extends RefCounted
 ##
 ## While `state.deploying`, a player sees no squad that isn't their own or an
 ## ally's, even one that would be in sight (`hides`): the build-time vision
-## result is never exposed.
+## result is never exposed. Arc battles (the Creature Arena) deploy into each
+## side's deploy arc and keep foes in sight (`hiding`).
+
+
+## Whether the battle deploys into arcs (a Creature Arena format, sw-4upn.18):
+## each side's deployment area is its deploy arc (BattleSwitch.in_arc), not
+## its side rect.
+static func arc_battle(state: BattleState) -> bool:
+	return state.rules.deploy_arc_m > 0
+
+
+## Whether deployment hides the other side right now: a deploying battle
+## that isn't an arc battle. Arena foes stay in sight while deploying, since
+## an arena attack names a creature, so turn-1 attacks stay valid; the
+## placements themselves stay secret until Reveal (sw-4upn.18).
+static func hiding(state: BattleState) -> bool:
+	return state.deploying and not arc_battle(state)
 
 
 ## The player's deployment area [x, y, w, h] (fixed), or empty if the
-## player has no side in this battle.
+## player has no side in this battle. In an arc battle: the deploy arc's
+## bounding box, clipped to the field (`in_area` tells the arc itself).
 static func area(state: BattleState, player: int) -> PackedInt64Array:
+	if arc_battle(state):
+		if not state.players.has(player):
+			return PackedInt64Array()
+		var c := BattleSwitch.arc_centre(state, player)
+		var rad := BattleSwitch.arc_radius(state, player)
+		var x0 := maxi(c[0] - rad, 0)
+		var y0 := maxi(c[1] - rad, 0)
+		var x1 := mini(c[0] + rad, Fixed.from_int(state.rules.width))
+		var y1 := mini(c[1] + rad, Fixed.from_int(state.rules.height))
+		return PackedInt64Array([x0, y0, x1 - x0, y1 - y0])
 	for side: Dictionary in state.rules.sides:
 		if int(side["player"]) == player:
 			return (side["deploy"] as PackedInt64Array).duplicate()
@@ -29,7 +56,7 @@ static func area(state: BattleState, player: int) -> PackedInt64Array:
 ## Whether squad row `row` is hidden from `player` because the battle is
 ## deploying. `allies`: players allied to `player` (none in a skirmish).
 static func hides(state: BattleState, player: int, row: int, allies: PackedInt64Array = PackedInt64Array()) -> bool:
-	if not state.deploying:
+	if not hiding(state):
 		return false
 	var owner := state.squads.player[row]
 	return owner != player and not allies.has(owner)
@@ -61,11 +88,19 @@ static func validate(state: BattleState, player: int, p: Variant, taken: Diction
 		return "no deployment area"
 	var x: int = d["x"]
 	var y: int = d["y"]
-	if x < rect[0] or y < rect[1] or x > rect[0] + rect[2] or y > rect[1] + rect[3]:
+	if not in_area(state, player, x, y, rect):
 		return "outside the deployment area"
 	if open_point_in(state.rules, state.squads.tmpl[row], x, y, rect).is_empty():
 		return "no cell the squad can enter in the deployment area"
 	return ""
+
+
+## Whether (x, y) (fixed) is inside `player`'s deployment area (`rect`, from
+## `area`): the deploy arc in an arc battle, else the rect.
+static func in_area(state: BattleState, player: int, x: int, y: int, rect: PackedInt64Array) -> bool:
+	if arc_battle(state):
+		return BattleSwitch.in_arc(state, player, x, y)
+	return not (x < rect[0] or y < rect[1] or x > rect[0] + rect[2] or y > rect[1] + rect[3])
 
 
 ## Validates a player's placements: {"kept": valid placements (copies),

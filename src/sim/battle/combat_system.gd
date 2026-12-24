@@ -323,12 +323,18 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 				# lands. The squad still counts it as covering its victim.
 				ProjectileSystem.launch(state, urow, row, trow, victim, m, w, base_dmg, is_moving)
 				if state.trace_shots:
-					state.shot_trace.append_array(PackedInt64Array([state.tick, u.id_at(urow), u.id_at(victim), 0]))
+					# Covered as on the hits path below: the victim's queued
+					# damage before this shot's own preview is queued.
+					var doomed := TargetPolicy.covered(u, victim, pending)
+					state.shot_trace.append_array(PackedInt64Array([state.tick, u.id_at(urow), u.id_at(victim), 0, 1 if doomed else 0]))
 				pending[victim] = int(pending.get(victim, 0)) + DamagePipeline.preview(state, victim, base_dmg, r.wp_type[w])
 				continue
 			var hit := _roll_hit(u, urow, acc)
 			if state.trace_shots:
-				state.shot_trace.append_array(PackedInt64Array([state.tick, u.id_at(urow), u.id_at(victim), 1 if hit else 0]))
+				# Covered: the victim's queued damage (before this shot's own
+				# hit is queued) already reached its HP, so the shot is overkill.
+				var doomed := TargetPolicy.covered(u, victim, pending)
+				state.shot_trace.append_array(PackedInt64Array([state.tick, u.id_at(urow), u.id_at(victim), 1 if hit else 0, 1 if doomed else 0]))
 			if not hit:
 				continue
 			hits_total += 1

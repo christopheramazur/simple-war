@@ -170,3 +170,17 @@ func test_toggled_on_and_focus_look_different() -> void:
 	assert_gt((t.get_stylebox("focus", "CheckBox") as StyleBoxFlat).border_width_top, 0)
 	var tab_on := t.get_stylebox("tab_selected", "TabBar") as StyleBoxFlat
 	assert_eq(tab_on.border_width_left, 0, "the selected tab is marked on top only, unlike the focus ring")
+
+
+func test_the_untimed_assist_is_an_accessibility_row_that_saves_for_the_next_match() -> void:
+	var o := _open()
+	o.show_tab(4)
+	var box := o.find_child("Untimed", true, false) as CheckBox
+	assert_not_null(box, "the Accessibility tab has the untimed assist")
+	assert_true(box.is_visible_in_tree())
+	assert_false(GameSettings.clock_config().untimed, "timed by default")
+	box.toggled.emit(true)
+	assert_true(bool(GameSettings.value("untimed")), "saved")
+	assert_true(GameSettings.clock_config().untimed, "the next match starts untimed")
+	box.toggled.emit(false)
+	assert_false(GameSettings.clock_config().untimed)

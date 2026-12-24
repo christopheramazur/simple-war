@@ -14,6 +14,12 @@ static func play(session: BattleSession, controllers: Dictionary, max_turns: int
 	var guard := 0
 	while not session.is_over() and guard < max_turns * 4:
 		guard += 1
+		if session.state.previewing:
+			# An arena team preview (sw-l1su.36): every seat readies, so each
+			# side's default pick applies and Turn 1 starts.
+			for p in session.players():
+				session.ready(p)
+			continue
 		match session.clock.phase:
 			PulseClock.Phase.PLANNING:
 				if stop_turn >= 0 and session.state.turn + 1 >= stop_turn:

@@ -772,7 +772,7 @@ Each step is small, testable on its own, and about one task-sized bead. Each ste
 
 ## 10. Open decisions
 
-These are decisions the GDD and `harness/DESIGN.md` do not settle. Each has a proposed answer. The agent should not build the item until the owner answers, except where the item is behind a switch.
+These are decisions the GDD and `~/harness/DESIGN.md` do not settle. Each has a proposed answer. The agent should not build the item until the owner answers, except where the item is behind a switch.
 
 - **D1. Elevation (blocking).** The GDD says adding height is a rules decision (02 section 2.14). Proposed: approve the numbers in section 3.4, and build behind `elevation: false`. Blocks steps 14 and 15.
 - **D2. Tunnels are public (proposed).** A tunnel is terrain, and the GDD says terrain is never hidden. The alternative is a tunnel that only the digger's side sees, which breaks that rule.

@@ -11,7 +11,8 @@ extends VBoxContainer
 ## form edits one trigger from the closed vocabulary (TriggerEdit: event,
 ## checks, actions, fire limit and delay); its Apply writes the trigger.
 ## selecting a trigger node opens its form and its template. The Maps tab paints battle
-## maps (MapPainter), the World maps tab overworld maps (OverworldPainter).
+## maps (MapPainter), the World maps tab overworld maps (OverworldPainter),
+## the Team sheets tab edits saved team sheets (TeamSheetForm; sw-4upn.12).
 ## Problems lists everything
 ## the package would fail to load with. Runs in the editor's main screen
 ## (plugin.gd) and standalone (F6).
@@ -33,6 +34,8 @@ var _dlg_empty: Label
 var _tree: Tree
 var _tabs: TabContainer
 var _info: Label
+var _chart_box: VBoxContainer
+var _chart: GridContainer
 var _values: Tree
 var _source: TextEdit
 var _new_file: ToolUi.IdPicker
@@ -73,6 +76,11 @@ var _tf_do: VBoxContainer
 var _tf_add_if: OptionButton
 var _tf_add_do: OptionButton
 var _tf_result: Label
+var _sheets: ToolUi.IdPicker
+var _sheet_form: TeamSheetForm
+var _sheet_empty: Label
+var _sheet_result: Label
+var _sheet_id := ""
 
 
 func _ready() -> void:
@@ -90,6 +98,8 @@ func open(dir: String) -> void:
 	_fill_owners()
 	_fill_dialogues()
 	_fill_problems()
+	_sheet_form.bind(BattleCatalog.new(model.loader))
+	_fill_sheets()
 	_maps.set_model(model)
 	_world.set_model(model)
 	if not selected_id.is_empty() and model.file_of(selected_id) != "":
@@ -126,9 +136,85 @@ func select(id: String) -> void:
 		it.set_text(1, JSON.stringify(row["value"]))
 		it.set_text(2, row["from"])
 	_source.text = model.definition_text(id)
+	_fill_chart(id)
 	_result.text = ""
 	_tabs.current_tab = 0
 	_open_in_maps(id)
+
+
+## The element chart's grid (sw-4upn.14): attackers down, defenders across, a
+## dropdown per cell. Shown only for an element_chart template. The grid reads
+## and writes the definition text (like the Template tab), so a grid edit is
+## checked and written by Apply, not one cell at a time.
+func _fill_chart(id: String) -> void:
+	for c in _chart.get_children():
+		_chart.remove_child(c)
+		c.queue_free()
+	var is_chart := model.templates.kind_of(id) == "element_chart" and not model.templates.is_abstract(id)
+	_chart_box.visible = is_chart
+	if not is_chart:
+		return
+	var values := _chart_values()
+	var elements := DataSchema.element_tags(model.templates)
+	if elements.is_empty():
+		return
+	_chart.columns = elements.size() + 1
+	var corner := Label.new()
+	corner.text = "Attack \\ Defence"
+	_chart.add_child(corner)
+	for d in elements:
+		_chart.add_child(_chart_label(ToolUi.name_of(model, d), d))
+	for a in elements:
+		_chart.add_child(_chart_label(ToolUi.name_of(model, a), a))
+		for d in elements:
+			var o := OptionButton.new()
+			for v: int in DataSchema.CHART_VALUES:
+				o.add_item(str(v))
+			o.select(DataSchema.CHART_VALUES.find(ElementChartEdit.cell(values, a, d)))
+			o.tooltip_text = "%s against %s: %d" % [ToolUi.name_of(model, a), ToolUi.name_of(model, d), ElementChartEdit.cell(values, a, d)]
+			o.item_selected.connect(_set_chart_cell.bind(a, d))
+			_chart.add_child(o)
+
+
+func _chart_label(text: String, id: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.tooltip_text = "Id: %s" % id
+	return l
+
+
+## The definition text parsed as PackageEditor.preview parses it, so whole
+## numbers stay ints (the schema wants TYPE_INT). null when it is not JSON.
+func _parse_definition() -> Variant:
+	var j := JSON.new()
+	return j.data if j.parse(_source.text) == OK else null
+
+
+## The chart's `values` in the definition text, or {} when the text is not one.
+func _chart_values() -> Dictionary:
+	var def: Variant = _parse_definition()
+	if typeof(def) != TYPE_DICTIONARY:
+		return {}
+	var values: Variant = (def as Dictionary).get("values", {})
+	return values as Dictionary if typeof(values) == TYPE_DICTIONARY else {}
+
+
+## A grid cell was picked: writes the value into the definition text (not the
+## package). Refused values, or text that is not a chart, leave it as it was.
+func _set_chart_cell(index: int, attack: String, defender: String) -> void:
+	var def: Variant = _parse_definition()
+	if typeof(def) != TYPE_DICTIONARY or typeof((def as Dictionary).get("values")) != TYPE_DICTIONARY:
+		_result.text = "Not changed: the definition text is not an element chart. Fix it, then pick the cell again."
+		_fill_chart(selected_id)
+		return
+	var values: Dictionary = (def as Dictionary)["values"]
+	var err := ElementChartEdit.set_cell(values, attack, defender, DataSchema.CHART_VALUES[index])
+	if not err.is_empty():
+		_result.text = "Not changed: " + err
+		_fill_chart(selected_id)
+		return
+	_source.text = JSON.stringify(def, "\t")
+	_result.text = "Changed in the definition. Validate checks the package; Apply writes it."
 
 
 ## A battle map selected on the left is opened in the Maps tab too, and a
@@ -180,6 +266,87 @@ func add_new() -> PackedStringArray:
 		selected_id = str(def["id"])
 		open(package_dir)
 	return errs
+
+
+## Fills the Team sheets tab's picker from the open package and reopens the
+## sheet being edited, if it is still there (sw-4upn.12).
+func _fill_sheets() -> void:
+	_sheets.clear()
+	var ids := model.ids_of("team_sheet")
+	for id in ids:
+		ToolUi.add_template(_sheets, model, id)
+	_sheets.disabled = ids.is_empty()
+	_sheets.tip = "The package's team sheets" if not ids.is_empty() else "This package has no team sheets"
+	if ids.has(_sheet_id):
+		open_team_sheet(_sheet_id)
+		return
+	_sheet_id = ""
+	_sheet_form.set_sheet({})
+	_sheet_form.visible = false
+	_sheet_empty.visible = ids.is_empty()
+	_sheet_result.text = ""
+
+
+## Loads one team sheet into the form: the definition as written in its file
+## (the whole team, roster or not) in the form's flat shape.
+func open_team_sheet(id: String) -> void:
+	_sheet_id = id
+	_sheet_result.text = ""
+	ToolUi.select_id(_sheets, id)
+	var def: Variant = JSON.parse_string(model.definition_text(id))
+	if not def is Dictionary or not (def as Dictionary).get("values") is Dictionary:
+		_sheet_form.visible = false
+		_sheet_empty.visible = false
+		_sheet_result.text = "%s: not readable here; edit it in the Template tab." % id
+		return
+	_sheet_empty.visible = false
+	_sheet_form.set_sheet(_flat_sheet(def as Dictionary))
+	_sheet_form.visible = true
+
+
+## Writes the edited sheet back in the definition's shape ("loadouts" a list
+## of {"abilities": [...]} aligned with "team", left out when nothing is
+## brought) if the package stays valid. Returns the errors.
+func apply_team_sheet() -> PackedStringArray:
+	if _sheet_id.is_empty():
+		return PackedStringArray()
+	var s := _sheet_form.sheet()
+	var vals := {"name": s["name"], "text": s["text"], "team": Array(s["team"])}
+	if not String(s["format"]).is_empty():
+		vals["format"] = s["format"]
+	if not String(s["handler"]).is_empty():
+		vals["handler"] = s["handler"]
+	var brings := false
+	for lo: PackedStringArray in s["loadouts"]:
+		if not lo.is_empty():
+			brings = true
+	if brings:
+		var los: Array = []
+		for lo: PackedStringArray in s["loadouts"]:
+			los.append({"abilities": Array(lo)})
+		vals["loadouts"] = los
+	var errs := model.replace(_sheet_id, JSON.stringify({"id": _sheet_id, "kind": "team_sheet", "values": vals}, "\t"))
+	if errs.is_empty():
+		open(package_dir)
+		_sheet_result.text = "Saved to %s." % model.file_of(_sheet_id)
+	else:
+		_sheet_result.text = ""
+	return errs
+
+
+## A team_sheet definition as written in its file, in the form's flat shape:
+## the loadouts aligned with the whole team ([] = that creature's default).
+static func _flat_sheet(def: Dictionary) -> Dictionary:
+	var v: Dictionary = def.get("values", {})
+	var team: Array = v.get("team", [])
+	var raw: Array = v.get("loadouts", [])
+	var los: Array[PackedStringArray] = []
+	for i in team.size():
+		var lo: Array = (raw[i] as Dictionary).get("abilities", []) if i < raw.size() and raw[i] is Dictionary else []
+		los.append(PackedStringArray(lo.map(str)))
+	return {"id": String(def.get("id", "")), "name": String(v.get("name", "")), "text": String(v.get("text", "")),
+		"team": PackedStringArray(team.map(str)), "format": String(v.get("format", "")),
+		"handler": String(v.get("handler", "")), "loadouts": los}
 
 
 ## Draws the triggers of a map or scenario. The graph is a view (GDD 04
@@ -700,6 +867,15 @@ func _build() -> void:
 	_info.mouse_filter = Control.MOUSE_FILTER_STOP  # its tooltip holds the id and file
 	_info.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_template_body.add_child(_info)
+	_chart_box = VBoxContainer.new()
+	_chart_box.visible = false
+	_template_body.add_child(_chart_box)
+	_chart_box.add_child(ToolUi.hint("Element chart: the attacking element down, the defending element across. 200 is a double, 50 a half, 0 immune; 100 is neutral and is not written. A cell changes the definition below; Apply writes it."))
+	var chart_scroll := ScrollContainer.new()
+	chart_scroll.custom_minimum_size = Vector2(0, 200)
+	_chart_box.add_child(chart_scroll)
+	_chart = GridContainer.new()
+	chart_scroll.add_child(_chart)
 	_values = Tree.new()
 	_values.columns = 3
 	_values.hide_root = true
@@ -805,6 +981,30 @@ func _build() -> void:
 	_world = OverworldPainter.new()
 	_world.saved.connect(_on_map_saved)
 	_tabs.add_child(_world)
+	var sheets := VBoxContainer.new()
+	sheets.name = "Team sheets"
+	_tabs.add_child(sheets)
+	_sheets = ToolUi.picker("The package's team sheets", "Choose a team sheet")
+	_sheets.item_selected.connect(func(i: int) -> void: open_team_sheet(ToolUi.id_at(_sheets, i)))
+	sheets.add_child(ToolUi.field("Team sheet", _sheets))
+	sheets.add_child(ToolUi.hint("A saved team's roster and the loadout each creature brings; the setup screens field these teams (Apply writes the sheet)."))
+	_sheet_empty = ToolUi.empty_state("This package has no team sheets. Add one on the Template tab (a template of kind \"team_sheet\" with a name and a team).")
+	sheets.add_child(_sheet_empty)
+	var sscroll := ScrollContainer.new()
+	sscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sheets.add_child(sscroll)
+	_sheet_form = TeamSheetForm.new()
+	_sheet_form.visible = false
+	sscroll.add_child(_sheet_form)
+	var sapply := Button.new()
+	sapply.text = "Apply"
+	sapply.tooltip_text = "Write this sheet if the package stays valid"
+	sapply.pressed.connect(apply_team_sheet)
+	sheets.add_child(sapply)
+	_sheet_result = Label.new()
+	_sheet_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sheets.add_child(_sheet_result)
 	_problems = ItemList.new()
 	_problems.name = "Problems"
 	_tabs.add_child(_problems)

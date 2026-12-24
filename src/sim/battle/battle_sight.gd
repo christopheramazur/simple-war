@@ -24,7 +24,7 @@ static func of(state: BattleState, view: Perspective, looking: int, row: int, al
 		return mine
 	if view.is_player() and BattleDeploy.hides(state, view.player, row, allies):
 		return mine
-	if view.is_all_players() and state.deploying:
+	if view.is_all_players() and BattleDeploy.hiding(state):
 		return mine
 	return s
 

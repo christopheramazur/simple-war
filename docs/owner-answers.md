@@ -161,3 +161,23 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Focus area plan perf: mortar range ~2.4x nearest per combat tick** (stalled, P4)
 
 > authorize the plan-semantics change, b
+
+## 2026-12-24 19:53 AEST · sw-hvlg · release
+**Main checkout has uncommitted files that block autopilot fast-forward of main** (decision, P1)
+
+> 1
+
+## 2026-12-24 19:53 AEST · sw-ll4.30 · close
+**Options: untimed assist and difficulty label (sw-luo audit F1/F10)** (decision, P2)
+
+> 1
+
+## 2026-12-24 19:56 AEST · sw-ym6c · release
+**Options: mid-game untimed switch and timer scaling (sw-ll4.30 deferred part)** (decision, P2)
+
+> timer scaling should be deferred for later, we'll build out a unified model for dynamic and convenient timer options the player can use and the appropriate restrictions for ranked online play once the game's human playability and enjoyability at its current defaults is more settled
+
+## 2026-12-24 19:57 AEST · sw-ekp7 · close
+**Fix or drop the dead nous model route and stop retrying it after a 404** (decision, P3)
+
+> close as covered

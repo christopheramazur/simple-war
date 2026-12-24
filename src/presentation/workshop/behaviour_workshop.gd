@@ -25,6 +25,10 @@ const SPEEDS: Array[float] = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
 ## Probe result marks.
 const MARK: Dictionary = {"pass": "✓", "fail": "✗", "report": "·", "error": "!"}
 
+## Display text for a key in locales/en.csv (sw-0dz2 localisation sweep).
+static func _tr(key: String) -> String:
+	return String(TranslationServer.translate(key))
+
 @export_file("*.json") var scenario_path: String = ""
 @export var variant: String = WorkshopScenario.BASE
 ## Lists only the scenarios whose `component` is this ("" lists them all).
@@ -113,14 +117,14 @@ func load_scenario(path: String, variant_name: String = WorkshopScenario.BASE, k
 	_select_path(path)
 	_variant_pick.clear()
 	if sc == null:
-		error = "no workshop scenario to load"
+		error = _tr("workshop.error.no_scenario")
 	elif not sc.is_valid():
 		error = "\n".join(sc.errors)
 	else:
 		var names := sc.variant_names()
 		variant = variant_name if variant_name in names else WorkshopScenario.BASE
 		for i in names.size():
-			ToolUi.add_item(_variant_pick, ToolUi.humanize(names[i]), names[i], "Id: %s" % names[i])
+			ToolUi.add_item(_variant_pick, ToolUi.humanize(names[i]), names[i], _tr("workshop.variant.id").format({"id": names[i]}))
 		ToolUi.select_id(_variant_pick, variant)
 		run = WorkshopRun.execute(sc, variant, true, true)
 		if not run.is_ok():
@@ -131,7 +135,7 @@ func load_scenario(path: String, variant_name: String = WorkshopScenario.BASE, k
 		_rec = run.playback(Perspective.omniscient())
 		view.terrain_colors = ContextView.feature_colors(WorkshopRun.loader_for(sc.package).templates)
 		view.art = art_for(sc.package)
-		view.title = "%s · %s" % [scenario_name(sc.id, component_filter), ToolUi.humanize(variant)]
+		view.title = _tr("workshop.title.run").format({"scenario": scenario_name(sc.id, component_filter), "variant": ToolUi.humanize(variant)})
 		_slider.max_value = maxi(run.frame_turn.size() - 1, 0)
 	_fill_probes()
 	playing = false
@@ -223,13 +227,13 @@ func _process(delta: float) -> void:
 # --- showing -------------------------------------------------------------------
 
 func _show() -> void:
-	_play.text = "Pause" if playing else "Play"
+	_play.text = _tr("workshop.pause") if playing else _tr("workshop.play")
 	_play.disabled = run == null
-	_play.tooltip_text = ("Pause (Space)" if playing else "Play from here (Space)") if run != null \
-		else "Nothing to play: %s" % error
+	_play.tooltip_text = (_tr("workshop.pause.tip") if playing else _tr("workshop.play.tip")) if run != null \
+		else _tr("workshop.nothing").format({"error": error})
 	if run == null:
 		view.title = screen_title(component_filter)
-		_hud.text = "%s: %s" % [screen_title(component_filter), error]
+		_hud.text = _tr("workshop.hud.error").format({"title": screen_title(component_filter), "error": error})
 		_fill_card()
 		return
 	var f := current_frame()
@@ -238,11 +242,14 @@ func _show() -> void:
 	overlay.show_frame(run.debug_frames.get(f, {}))
 	_slider.set_value_no_signal(f)
 	var k := run.frame_tick[f]
-	var when := "start" if run.frame_turn[f] == 0 else ("turn %d resolved" % run.frame_turn[f] if k < 0 else "turn %d tick %d" % [run.frame_turn[f], k])
-	var lines := PackedStringArray(["%s   frame %d/%d   %sx%s" % [when, f, n - 1, str(SPEEDS[speed_index]), "" if playing else "  (paused)"]])
+	var when := _tr("workshop.hud.start") if run.frame_turn[f] == 0 else (
+		_tr("workshop.hud.resolved").format({"turn": run.frame_turn[f]}) if k < 0
+		else _tr("workshop.hud.tick").format({"turn": run.frame_turn[f], "tick": k}))
+	var lines := PackedStringArray([_tr("workshop.hud.line").format({"when": when, "frame": f, "last": n - 1,
+		"speed": str(SPEEDS[speed_index]), "paused": "" if playing else _tr("workshop.hud.paused")})])
 	if not error.is_empty():
 		lines.append(error)
-	lines.append("Space play/pause   +/- speed   , . tick   Left/Right turn   Home start   F5 reload   wheel zoom")
+	lines.append(_tr("workshop.hud.controls"))
 	_hud.text = "\n".join(lines)
 	if f != _shown_frame:
 		_shown_frame = f
@@ -275,19 +282,19 @@ func _fill_card() -> void:
 		_card_box.remove_child(c)
 		c.queue_free()
 	if run == null or inspected < 0:
-		_card_box.add_child(UiTheme.label("Click a squad to inspect it at this tick.", "SmallLabel", true))
+		_card_box.add_child(UiTheme.label(_tr("workshop.card.pick"), "SmallLabel", true))
 		return
 	var f := current_frame()
 	var st := run.state_at(f)
 	if st == null:
-		_card_box.add_child(UiTheme.label("No exact state at this frame: %s" % run.cursor_reason(f), "SmallBadLabel", true))
+		_card_box.add_child(UiTheme.label(_tr("workshop.card.no_state").format({"reason": run.cursor_reason(f)}), "SmallBadLabel", true))
 		return
 	var entry := {}
 	for s: Dictionary in run.moment(Perspective.omniscient(), f)["squads"]:
 		if int(s["id"]) == inspected and s["on_field"]:
 			entry = s
 	if entry.is_empty():
-		_card_box.add_child(UiTheme.label("That squad is out of the battle at this tick.", "SmallLabel", true))
+		_card_box.add_child(UiTheme.label(_tr("workshop.card.out"), "SmallLabel", true))
 		return
 	var insp := Inspection.squad(st, inspected)
 	_card_box.add_child(SquadCard.build(entry, insp, int(entry["player"]), st.rules.tps, true, {"rules": st.rules}))
@@ -314,8 +321,8 @@ func _fill_probes() -> void:
 			var over := run.frames_over(p["over"])
 			f = over[0] if not over.is_empty() else -1
 		var value := JSON.stringify(WorkshopProbes.to_json(p["kind"], m["value"]))
-		var text := "%s %s  %s %s = %s%s" % [MARK[res], p["id"], p["kind"], WorkshopReport._when(p), value,
-			"  (pending)" if p["pending"] else ""]
+		var text := _tr("workshop.probe.line").format({"mark": MARK[res], "id": p["id"], "kind": p["kind"],
+			"when": WorkshopReport._when(p), "value": value, "pending": _tr("workshop.probe.pending") if p["pending"] else ""})
 		_probes.add_item(text)
 		var row := _probes.item_count - 1
 		# A long row ends in an ellipsis; its tooltip has the whole of it (GDD 08 §8.2).
@@ -380,23 +387,23 @@ func _build_ui() -> void:
 		back.pressed.connect(func() -> void: get_tree().change_scene_to_file.call_deferred(menu_scene))
 		head.add_child(back)
 	head.add_child(UiTheme.label(screen_title(component_filter), "CardHeadLabel"))
-	_scenario_pick = ToolUi.picker("The workshop scenario played", "No scenarios")
+	_scenario_pick = ToolUi.picker(_tr("workshop.picker.scenario"), _tr("workshop.picker.empty"))
 	_paths = listed(component_filter)
 	for p in _paths:
 		var sc := WorkshopScenario.load_file(p)
 		var id := p.get_file().get_basename()
 		var doc := sc.doc if sc != null else ""
 		ToolUi.add_item(_scenario_pick, scenario_name(id, component_filter), id,
-			"Id: %s%s" % [id, "" if doc.is_empty() else "\n" + doc])
+			_tr("workshop.scenario.id_doc").format({"id": id, "doc": "" if doc.is_empty() else "\n" + doc}))
 	_scenario_pick.item_selected.connect(func(i: int) -> void: load_scenario(_paths[i], WorkshopScenario.BASE))
-	side.add_child(ToolUi.field("Scenario", _scenario_pick))
-	_variant_pick = ToolUi.picker("The scenario's variant: the same setup with one thing changed")
+	side.add_child(ToolUi.field(_tr("workshop.field.scenario"), _scenario_pick))
+	_variant_pick = ToolUi.picker(_tr("workshop.picker.variant"))
 	_variant_pick.item_selected.connect(func(i: int) -> void: load_scenario(scenario_path, ToolUi.id_at(_variant_pick, i), current_frame()))
-	side.add_child(ToolUi.field("Variant", _variant_pick))
-	side.add_child(UiTheme.label("Show", "SmallLabel"))
+	side.add_child(ToolUi.field(_tr("workshop.field.variant"), _variant_pick))
+	side.add_child(UiTheme.label(_tr("workshop.show"), "SmallLabel"))
 	_layer_box = HFlowContainer.new()
 	side.add_child(_layer_box)
-	side.add_child(UiTheme.label("Probes", "SmallLabel"))
+	side.add_child(UiTheme.label(_tr("workshop.probes"), "SmallLabel"))
 	_probes = ItemList.new()
 	_probes.custom_minimum_size = Vector2(0, 160)
 	_probes.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -445,7 +452,7 @@ func _build_ui() -> void:
 	_slider.focus_mode = Control.FOCUS_NONE
 	_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_slider.tooltip_text = "Drag to scrub through the run"
+	_slider.tooltip_text = _tr("workshop.scrub_tip")
 	_slider.value_changed.connect(func(v: float) -> void: playing = false; seek_frame(int(v)))
 	transport.add_child(_slider)
 	_hud = UiTheme.label("", "SmallLabel", true)
@@ -462,8 +469,8 @@ func _plain_toggle(cb: CheckBox) -> void:
 ## The screen's heading: "Creature Arena" for the arena scenarios.
 static func screen_title(component: String) -> String:
 	if component.is_empty():
-		return "Behaviour workshop"
-	return "Creature Arena" if component == "arena" else "Workshop: %s" % ToolUi.humanize(component)
+		return _tr("workshop.title.screen")
+	return _tr("workshop.title.arena") if component == "arena" else _tr("workshop.title.component").format({"component": ToolUi.humanize(component)})
 
 
 ## A scenario's name from its id: "arena_barrier_road" -> "Barrier road"

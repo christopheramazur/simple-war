@@ -117,3 +117,28 @@ static func _transport(g: GuideKeys) -> GuideKeys:
 	g.bind(&"replay_prev_turn", "Previous turn", [GuideKeys.key(KEY_LEFT, false, false, true), GuideKeys.pad(JOY_BUTTON_DPAD_LEFT)])
 	g.bind(&"replay_restart", "Restart", [GuideKeys.key(KEY_HOME, false, false, true), GuideKeys.pad(JOY_BUTTON_BACK)])
 	return g
+
+
+## The key sets the Controls options list for rebinding (sw-ll4.10), by the
+## screens where they are on together, so a key is checked against every
+## other key it could clash with: [title, [[category, context, skip]]].
+## `skip(name)` leaves an action off the list (its key stays fixed but still
+## counts as taken): planning's numbered families (control groups 0-9 and
+## camera bookmarks), whose keys go with their numbers.
+static func rebind_groups() -> Array:
+	var keep := func(_n: StringName) -> bool: return false
+	var war := war_room()
+	var p := PlanningInput.new()
+	var planning := p.context
+	p.free()
+	var families := func(n: StringName) -> bool: return PlanningInput.command_of(n) != n
+	var arena_keys := arena()
+	var commands := arena_commands()
+	var rep := replay()
+	var shop := workshop()
+	return [
+		[TranslationServer.translate("options.keys.group.war_room"), [[war.category, war.context, keep], ["Planning", planning, families]]],
+		[TranslationServer.translate("options.keys.group.arena"), [[arena_keys.category, arena_keys.context, keep], [commands.category, commands.context, keep]]],
+		[TranslationServer.translate("options.keys.group.replay"), [[rep.category, rep.context, keep]]],
+		[TranslationServer.translate("options.keys.group.workshop"), [[shop.category, shop.context, keep]]],
+	]

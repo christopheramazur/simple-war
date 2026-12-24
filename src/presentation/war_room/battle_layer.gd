@@ -47,20 +47,22 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	for p: Vector2 in d["pts"]:
 		spread = maxf(spread, p.distance_to(d["c"]))
 	var r := spread * k + (3.0 if view.compact else 6.0)
+	if not view.compact and ContextView.lod_for(k) == ContextView.LOD_FAR:
+		r = maxf(r, ContextView.COUNTER_PX * 0.56)
 	if not view.compact and (is_selected or marked):
 		var reach := float(d.get("range", 0)) / ContextView.ONE * k
 		if reach > 0.0:
 			view.draw_arc(c, reach, 0, TAU, 64, Color(col, 0.7), 1.0)
 			view.draw_circle(c, reach, Color(col, 0.05))
 			if marked or (view._overlay.get("selected", []) as Array).size() == 1:
-				view.draw_string(font, c + Vector2(-40, -reach - 3), "range %d m" % int(float(d["range"]) / ContextView.ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 11, Color(col.lightened(0.4), 0.9))
+				view._say(font, c + Vector2(-40, -reach - 3), "range %d m" % int(float(d["range"]) / ContextView.ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color(col.lightened(0.4), 0.9))
 				view._marks.append({"kind": StatusMarks.RANGE, "rect": Rect2(c + Vector2(-40, -reach - 16), Vector2(80, 14)), "own": d.get("own", false)})
 		var sight := float(d.get("sight", 0)) / ContextView.ONE * k
 		if is_selected and sight > 0.0 and (view._overlay.get("selected", []) as Array).size() == 1:
 			view.draw_arc(c, sight, 0, TAU, 96, Color(1, 1, 1, 0.22), 1.0)
-			view.draw_string(font, c + Vector2(-40, sight + 12), "sight %d m" % int(float(d["sight"]) / ContextView.ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 11, Color(1, 1, 1, 0.5))
+			view._say(font, c + Vector2(-40, sight + 12), "sight %d m" % int(float(d["sight"]) / ContextView.ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color(1, 1, 1, 0.5))
 	# The footprint follows the formation: a soft disc under every unit.
-	var ur := maxf(1.2 if view.compact else 2.2, 0.4 * k)
+	var ur := maxf(1.2 if view.compact else 2.6, 0.45 * k)
 	var halo := ur + (2.0 if view.compact else 5.0)
 	var ang := float(d.get("facing", 0)) / ContextView.TURN * TAU
 	var dir := Vector2(cos(ang), sin(ang))
@@ -83,7 +85,8 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	# Each unit as its own art (sw-aba), on a team-coloured shadow, with
 	# its health bar and activity tray; a dot without art or when compact.
 	var bodies: Array = d.get("body", [])
-	var sz := ContextView._unit_px(k, float(bodies[0]) if not bodies.is_empty() else 0.0)
+	var least := ContextView.LONE_PX if (d["pts"] as Array).size() == 1 and not view.compact else 0.0
+	var sz := maxf(ContextView._unit_px(k, float(bodies[0]) if not bodies.is_empty() else 0.0), least)
 	var uids: Array = d.get("uids", [])
 	var uhp: Array = d.get("uhp", [])
 	var acts: Array = d.get("acts", [])
@@ -110,7 +113,7 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	for j: int in order:
 		var at := area.position + (d["pts"][j] as Vector2) * k
 		var tid := String(tmpls[j]) if j < tmpls.size() else ""
-		var u_sz := ContextView._unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0)
+		var u_sz := maxf(ContextView._unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0), least)
 		var tex: Texture2D = view.art.texture(tid) if view.art != null and not tid.is_empty() else null
 		if tex == null:
 			tex = sprite
@@ -166,10 +169,12 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 		_draw_counter(c, counter, col, d)
 	# Facing: an arrow ahead of the front rank.
 	var side := dir.orthogonal() * (3.0 if view.compact else 5.0)
+	if lod == ContextView.LOD_FAR and not view.compact:
+		front = maxf(front, ContextView.COUNTER_PX * 0.5)
 	var base := c + dir * (front + halo + 2.0)
 	view.draw_colored_polygon(PackedVector2Array([base + dir * (5.0 if view.compact else 9.0), base + side, base - side]), col.lightened(0.35))
 	if is_selected:
-		view.draw_arc(c, r + 3.0, 0, TAU, 28, ContextView.SELECT, 2.0)
+		view.draw_arc(c, r + 4.0, 0, TAU, 40, ContextView.SELECT, 2.5, true)
 	elif marked:
 		view.draw_arc(c, r + 3.0, 0, TAU, 28, Color(1, 1, 1, 0.7), 1.0)
 	var foot := Rect2(c, Vector2.ZERO)
@@ -181,7 +186,7 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	var body := foot.grow(halo)
 	for j in (d["pts"] as Array).size():
 		var at := area.position + (d["pts"][j] as Vector2) * k
-		var u := ContextView._unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0) if per_unit else ur * 2.0
+		var u := maxf(ContextView._unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0), least) if per_unit else ur * 2.0
 		var up := view._unit_lift(d["pts"][j]) + (art_h + 12.0 if per_unit else ur)
 		body = body.merge(Rect2(at.x - u * 0.5, at.y - up, u, up + u * 0.25))
 	if counter != null or (lod == ContextView.LOD_FAR and not view.compact):
@@ -196,9 +201,9 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	# The name plate is queued, not drawn: LabelLayout places it above the
 	# squad, else below it, else collapses it to a side-number glyph, else
 	# hides it (GDD 08 §8.3, sw-nlv4.12).
-	var tsz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+	var tsz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
 	var tw_drawn := minf(tsz.x, 140.0)
-	var asc := font.get_ascent(11)
+	var asc := font.get_ascent(12)
 	# No unit art: one badge left of the text, inside the label's rect.
 	var badge: Texture2D = sprite if not per_unit and counter == null else null
 	var pad := 18.0 if badge != null else 0.0
@@ -207,14 +212,14 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	var above := Rect2(Vector2(lx, top - 7 - asc), lsz)
 	var below := Rect2(Vector2(lx, foot.end.y + halo + 4.0), lsz)
 	var prio := LabelLayout.SELECTED if is_selected else (LabelLayout.HOVERED if marked else (LabelLayout.OWN if own else LabelLayout.ENEMY))
-	view._queue_label({"text": text, "rects": [above, below], "priority": prio, "fs": 11, "fg": fg, "pad": pad, "badge": badge,
+	view._queue_label({"text": text, "rects": [above, below], "priority": prio, "fs": 12, "fg": fg, "pad": pad, "badge": badge,
 		"glyph": Rect2(Vector2(c.x - 7.0, top - 7 - asc * 0.5 - 7.0), Vector2(14, 14)),
 		"squad": d["id"], "player": d["player"]})
 	var hp_max := float(d.get("hp_max", 0))
 	if hp_max > 0.0:
 		var frac := clampf(1.0 - float(d.get("hp_lost", 0)) / hp_max, 0.0, 1.0)
-		view.draw_rect(Rect2(Vector2(c.x - 15, top - 4), Vector2(30, 3)), Color(0, 0, 0, 0.6))
-		view.draw_rect(Rect2(Vector2(c.x - 15, top - 4), Vector2(30 * frac, 3)), Color("74d18a") if frac > 0.5 else ContextView.BATTLE)
+		view.draw_rect(Rect2(Vector2(c.x - 18, top - 6), Vector2(36, 5)), Color(0, 0, 0, 0.75))
+		view.draw_rect(Rect2(Vector2(c.x - 17, top - 5), Vector2(34 * frac, 3)), Color("7bd389") if frac > 0.5 else ContextView.BATTLE)
 	return r
 
 
@@ -223,13 +228,12 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 func _draw_counter(c: Vector2, icon: Texture2D, col: Color, d: Dictionary) -> void:
 	var half := ContextView.COUNTER_PX * 0.5
 	var box := Rect2(c - Vector2(half, half), Vector2(ContextView.COUNTER_PX, ContextView.COUNTER_PX))
-	view.draw_rect(box, Color(0.07, 0.08, 0.1, 0.85))
-	view.draw_rect(box, col, false, 2.0)
+	view._draw_plate(c, half, col, int(d.get("player", 1)))
 	if icon != null:
-		view.draw_texture_rect(icon, box.grow(-3.0), false)
+		view.draw_texture_rect(icon, Rect2((c - Vector2(12, 12)).round(), Vector2(24, 24)), false)
 	elif d.has("name"):
 		var font := view.get_theme_default_font()
-		view.draw_string(font, box.position + Vector2(0, half + 4), String(d["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, ContextView.COUNTER_PX, 11, col.lightened(0.4))
+		view._say(font, box.position + Vector2(0, half + 4), String(d["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, ContextView.COUNTER_PX, 12, col.lightened(0.4))
 
 
 ## One unit's art standing at `at` (its feet), tilted by `tilt` radians
@@ -348,8 +352,8 @@ func _tray_glyph(kind: String, c: Vector2, r: float, col: Color) -> void:
 			view.draw_line(c + Vector2(h, -r), c + Vector2(-h, r), col, 1.0)
 
 
-## The battle's terrain as a texture, one pixel per cell (null without
-## rules or terrain).
+## The battle's terrain as a field texture for the ground shader, one texel
+## per cell (GroundLook.pack; null without rules or terrain).
 func terrain_texture(rules: Variant) -> ImageTexture:
 	if not rules is BattleRules:
 		return null
@@ -364,13 +368,14 @@ func terrain_texture(rules: Variant) -> ImageTexture:
 	var cells := PackedInt32Array()
 	cells.resize(r.width * r.height)
 	var colors: Array[Color] = []
-	for f in r.feature_ids:
-		colors.append(view._terrain_color(f))
+	for i in r.feature_ids.size():
+		var blocks := i < r.f_impassable.size() and r.f_impassable[i] != 0
+		colors.append(GroundLook.pack(r.feature_ids[i], view._terrain_color(r.feature_ids[i]), blocks))
 	var seen := {}
 	for i in cells.size():
 		cells[i] = r.terrain[i]
 		seen[cells[i]] = true
-	view._terrain_tex = ImageTexture.create_from_image(ArtSet.ground_image(view.art, r.width, r.height, cells, r.feature_ids, colors))
+	view._terrain_tex = ImageTexture.create_from_image(ArtSet.ground_image(null, r.width, r.height, cells, r.feature_ids, colors))
 	for i in r.feature_ids.size():
 		if seen.has(i):
 			view._terrain_names.append(r.feature_ids[i])
@@ -409,8 +414,8 @@ func draw_height_ground(font: Font, area: Rect2, k: float, r: BattleRules) -> vo
 		for c: Dictionary in layers["cells"]:
 			var at := area.position + (Vector2(c["x"], c["y"]) + Vector2(0.15, 0.6)) * k
 			var label := "L%d" % int(c["level"])
-			view.draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8))
-			view.draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ContextView.TEXT)
+			view.draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+			view._say(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.TEXT)
 
 
 ## The high-ground pennant on a unit standing above level 0: a pole at its
@@ -421,22 +426,39 @@ func _draw_pennant(at: Vector2, sz: float, lvl: int, font: Font) -> void:
 	view.draw_line(pole, top, ContextView.TEXT, 1.0)
 	view.draw_colored_polygon(PackedVector2Array([top, top + Vector2(sz * 0.3, sz * 0.12), top + Vector2(0.0, sz * 0.24)]), Color("ffd25a"))
 	var label := "L%d" % lvl
-	view.draw_string_outline(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0, 0, 0, 0.8))
-	view.draw_string(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ContextView.TEXT)
+	view.draw_string_outline(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+	view._say(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.TEXT)
 
 
-## The battlefield's ground: its colour, the terrain texture, raised ground
-## and the border. True when the terrain texture was drawn.
+## The battlefield's ground: the view around it filled, the terrain shaded
+## by the view's GroundLayer (else a flat colour), raised ground and the
+## border. True when the terrain texture was drawn.
 func draw_field(font: Font, area: Rect2, k: float) -> bool:
-	view.draw_rect(area, Color("2a3029"))
+	_fill_around(area)
 	var tex := terrain_texture(view._overlay.get("terrain"))
 	if tex != null:
-		view.draw_texture_rect(tex, area, false)
+		view._ground.show_battle(tex, area, k)
+	else:
+		view.draw_rect(area, GroundLook.color("open", ContextView.GROUND))
 	var hr := view._height_rules()
 	if hr != null:
 		draw_height_ground(font, area, k, hr)
-	view.draw_rect(area, ContextView.LINE, false, 1.0)
+	view.draw_rect(area.grow(1.0), Color(0, 0, 0, 0.6), false, 2.0)
 	return tex != null
+
+
+## Fills the view around `area` (the ground is drawn behind the view's
+## canvas, so nothing here may cover it).
+func _fill_around(area: Rect2) -> void:
+	var size := view.size
+	var a := area.intersection(Rect2(Vector2.ZERO, size))
+	if a.size == Vector2.ZERO:
+		view.draw_rect(Rect2(Vector2.ZERO, size), ContextView.BG)
+		return
+	for r: Rect2 in [Rect2(0, 0, size.x, a.position.y), Rect2(0, a.end.y, size.x, size.y - a.end.y),
+			Rect2(0, a.position.y, a.position.x, a.size.y), Rect2(a.end.x, a.position.y, size.x - a.end.x, a.size.y)]:
+		if r.size.x > 0.0 and r.size.y > 0.0:
+			view.draw_rect(r, ContextView.BG)
 
 
 ## What lasts on the ground (ContextView.ongoing_items): runtime terrain
@@ -473,7 +495,7 @@ func draw_squads(font: Font, area: Rect2, k: float, pos: Dictionary, selected: A
 			var q: String = reactable[id]
 			var mark := "!" if q.is_empty() else ReactionRadial.glyph(q)
 			view.draw_arc(c, r + 7.0, 0, TAU, 20, ContextView.SELECT, 1.5)
-			view.draw_string(font, c + Vector2(r + 6, -r - 4), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ContextView.SELECT)
+			view._say(font, c + Vector2(r + 6, -r - 4), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ContextView.SELECT)
 			view._marks.append({"kind": StatusMarks.REACTION, "rect": Rect2(c + Vector2(r + 5, -r - 18), Vector2(16, 20)), "own": true})
 	return radii
 

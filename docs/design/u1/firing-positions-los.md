@@ -306,7 +306,9 @@ by about 10%.
 
 ### 4.2 Before and after
 
-ms per battle-tick (one battle), and its split:
+ms per battle-tick (one battle), and its split. Every timing in this section is serial: `los_scale.gd` steps its
+battles one after another on its own instrumented pipeline, so `--battles 4` never reaches a worker thread. The
+threaded measurements (sw-30u8) are at the end of this section.
 
 | Squads (map) | Before | After | Firing positions | Movement (rest) | Vision | Combat | Other | State hash (both) |
 |---|---|---|---|---|---|---|---|---|
@@ -322,14 +324,41 @@ slow to run, so `los_scale.gd --quality` reports its shots, damage and position 
 before and after at 12, 24 and 40 squads (424, 818 and 1019 shots), as the hashes say they must be.
 
 - **Battles add, they don't interact.** 2 and 4 battles cost 2 and 4 times one, before and after (four 160-squad battles: 216.9 ms per tick of all four before, 54.2 per battle; 126.0 after, 31.5 per battle).
-  Nothing is shared between battles, so the per-battle curve is the whole story, and battles could run on separate
-  threads (§8).
+  Nothing is shared between battles, so the per-battle curve is the whole story, and battles now run on separate
+  threads (sw-bwnd, measured below).
 - **Per battle-second** (10 ticks): 76 → 65 ms at 40 squads, 193 → 144 at 80, 532 → 317 at 160. Four 160-squad battles in real time needed 2.2 cores before and 1.3 now.
 - **Line of sight** on the real query mix (replayed): 0.34 → 0.14 ms per tick at 40 squads (1.49 → 0.65 µs per call),
   0.75 → 0.29 at 80 (1.43 → 0.59), 0.47 → 0.08 at 160 (2.87 → 0.60). The fire pass makes 10% fewer traces (48,616 →
   43,437 at 40 squads) for the same picks. Building the field: 6.7 ms once per 200 x 100 battle, 27 ms for 400 x 200.
 - **The curve.** Before: 4 times the squads (40 → 160) cost 7.0 times as much, because vision was quadratic. After:
   4.9 times, close to linear (the 160-squad map also has 4 times the cells). Every system that is left grows with units, not with pairs.
+
+#### Threaded battles (sw-bwnd, measured in sw-30u8)
+
+Battles share nothing, so the game steps them on worker threads: `OverworldSessionClock._run_battles` starts one
+`WorkerThreadPool` task per battle's turn (and per reaction forecast) and waits for all of them, when
+`parallel_battles` is on (the default). `docs/design/u1/scripts/fp/battle_threads.gd` times four 160-squad battles
+(2 x 2 tiles, the §4.1 fixture) both ways: serially, and with the same two calls the clock makes (`BattleSim.execute_turn`
+in turn, against `OverworldSessionClock._start_turn_task`). Both modes start from the same states and end on the same
+hashes. Three turns of 100 ticks, medians of 3 alternating reps, 20 logical processors, Godot 4.7.2 headless:
+
+| What | Serial (ms) | Threaded (ms) | Speedup | Final hashes |
+|---|---|---|---|---|
+| Turns (Execute), 4 battles x 3 turns | 30,155 | 13,647 | 2.21x | equal |
+| Reaction forecasts, 4 battles x 3 turns | 65,162 | 30,491 | 2.14x | equal |
+| Turns, one turn only (single rep, smoke run) | 22,335 | 12,344 | 1.81x | equal |
+
+- The ceiling is 4x (four battles), so 2.2x is about half of it. The bench does not say where the rest goes; a
+  likely cause is that the turns are not equal (the main thread waits for the slowest battle), but that is a guess.
+- The one-turn run took 22.3 s serial against 30.2 s for three turns, so turn 1 is the heaviest. Only the three-turn
+  medians are the table's figures; the one-turn row is a single run and is shown for the spread.
+- This bench uses the game's pipeline (`BattleSim`'s default runner), not `los_scale.gd`'s, so its per-tick cost is
+  not comparable with the table above. Forecasts cost about twice a turn (a clone and a scan every tick).
+- The bench calls the clock's functions directly, not `_run_battles`, so the `parallel_battles` switch itself is not
+  timed, only the work it turns on. Turning the switch on in a full game also means no tick hook and no kept playback
+  (`_threads_ok`), which the bench does not check.
+- Other agents ran Godot during the runs, so single numbers are noisy by about 10%; the speedup ratios are the
+  comparison to trust.
 
 ### 4.3 What dominates now
 
@@ -340,7 +369,8 @@ dictionary lookups, small allocations).
 
 The budget GDD §2.14 sets for separation (0.2 ms per tick at 200 units) is still met. There is no stated budget for a
 whole battle tick; at 10 ticks per second, one 160-squad battle now takes about a third of a core in real time (half a core
-before), and four take about 1.3 cores (2.2 before), so four big battles at once need threads or the follow-ups in §8.
+before), and four take about 1.3 cores (2.2 before), so four big battles at once need threads or the follow-ups in §8. The
+threads are in place now (§4.2, threaded): four 160-squad battles' turns take 2.2 times less wall time than serially.
 
 ### 4.4 Combat's target choice and fire (sw-l87e)
 
@@ -479,13 +509,16 @@ long for positions, `los_scale.gd --quality` measures it.
   moving unit.
 - **sw-ac9w** (P3): movement and small-system per-unit cost, 10.7 + 7.2 ms per tick at 160 squads. Part done (§4.5): 10.1 + 7.1 → 9.1 + 5.9 ms; the rest is listed there.
 - **sw-bwnd** (P4): step concurrent battles on worker threads; they share nothing, so k battles could cost one
-  battle's wall time on k cores.
+  battle's wall time on k cores. Done in `OverworldSessionClock` (turns and forecasts); measured in §4.2 at 2.2x for
+  four 160-squad battles, not the 4x of k cores. What holds the rest back is not measured yet.
 
 Nothing needs the owner's sign-off: every change is exact, and the one behaviour option measured (§5.1) was dropped.
 
 ## 9. Scripts
 
 - `docs/design/u1/scripts/fp/los_scale.gd`: the scaling bench (squads, battles, split, `--trace` replay, `--quality`).
+- `docs/design/u1/scripts/fp/battle_threads.gd`: serial against threaded battles (turns or `--forecasts`), with the
+  hashes checked; extends `los_scale.gd` for its battle builder (sw-30u8).
 - `docs/design/u1/scripts/fp/los_proto.gd`: replays saved traces (`los_scale.gd --save-trace <dir>`) through the
   prototypes of §5, every answer checked against the walk.
 - `docs/design/u1/scripts/fp/los_cost.gd`: µs per call, plain walk against the jump walk, on random Crossroads pairs.

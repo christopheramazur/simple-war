@@ -72,7 +72,7 @@ func test_the_reinforcement_shows_next_to_the_battle_squads() -> void:
 	assert_true(w.deploying_now(pl), "the reinforcement can be placed in Planning")
 	assert_eq(pl.placeable(), [shown], "only the reinforcement")
 	assert_eq(w.battle.planning.deploy_overlay(pl)["own"], [shown])
-	assert_eq(w._phase_text.text, WarRoom.ARRIVAL_BANNER)
+	assert_eq(w._phase_text.text, "Arrival: place your arriving squads in your arrival area; they enter the battle at the Reveal")
 	w._main.queue_redraw()
 	await get_tree().process_frame  # the battle view draws the arrival area and squad
 

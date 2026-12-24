@@ -53,7 +53,9 @@ bd update <id> --claim
 bd create "Short title" --description="Why this exists and what needs to be done" --type=task --priority=2
 ```
 
-5. Close completed work:
+   If checking it needs a non-default launch (a flag, scene, profiler or config), put the exact steps in the description: the command or menu path, what to do, and where to read the result.
+
+5. Close completed work. If all that is left is held up by work that has its own bead, name that bead in the notes and close this one:
 
 ```bash
 bd close <id> --reason="Completed"
