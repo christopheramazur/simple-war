@@ -69,7 +69,7 @@ func test_hit_and_run_squads_fall_back_sooner() -> void:
 	var obs := {"player": 1, "turn": 3, "scores": {},
 		"squads": [_sq(1, 1, 0, 100, 20), _sq(2, 1, 40), _sq(10, 2, 2, 150), _sq(11, 2, 3, 150)], "zones": []}
 	var plain := _type_of(ub.orders(obs), 1)
-	ub.trait_params = {1: _ow().traits["trait_hit_and_run"]["battle"]}
+	ub.trait_params = {1: _ow().traits["ctrait_hit_and_run"]["battle"]}
 	var traited := _type_of(ub.orders(obs), 1)
 	assert_eq(plain, "attack_move", "20% lost is under the default 30% threshold: it fights")
 	assert_eq(traited, "fall_back", "Hit-and-Run pulls out at 15% lost")
@@ -89,7 +89,7 @@ func test_profile_opts_in_to_its_commanders_traits() -> void:
 		links[100 + i] = int(army[i]["id"])
 		squads.append({"id": 100 + i, "player": 1, "template": "rifle_squad"})
 	var bobs := {"player": 1, "turn": 1, "scores": {}, "squads": squads, "zones": [], "links": links}
-	var fortress: Dictionary = x.rules.traits["trait_fortress"]["battle"]
+	var fortress: Dictionary = x.rules.traits["ctrait_fortress"]["battle"]
 	var on := ProfileController.new(1, {"overworld": {"process": "idle"},
 		"battle": {"process": "utility", "params": {"commander_traits": true}}}, 1)
 	on.plan(obs, x)
