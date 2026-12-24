@@ -41,7 +41,7 @@ func test_the_toggle_raises_the_field_hill() -> void:
 	assert_eq(Elevation.level_at(r, _c(10), _c(10)), 0, "the flat")
 	var w := r.ut_weapon[Array(r.unit_ids).find("trooper")]
 	assert_gt(r.reach(w, _c(90), _c(56), _c(120), _c(56)), r.wp_range[w], "the hill outranges the flat")
-	assert_eq(r.reach(w, _c(120), _c(56), _c(90), _c(56)), r.wp_range[w], "no bonus shooting uphill")
+	assert_lt(r.reach(w, _c(120), _c(56), _c(90), _c(56)), r.wp_range[w], "shooting up the hill reaches less (R7.2)")
 
 
 ## A battle on ow_field with squads hashes the same, turn by turn, as on a

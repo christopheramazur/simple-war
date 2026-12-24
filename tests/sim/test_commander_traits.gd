@@ -67,12 +67,11 @@ func test_trait_params_sit_under_the_profile_squad_overrides() -> void:
 func test_hit_and_run_squads_fall_back_sooner() -> void:
 	var ub := UtilityBattle.new(1, SimCriteria.Mask.new(ProfileController.default_mask()))
 	var obs := {"player": 1, "turn": 3, "scores": {},
-		"squads": [_sq(1, 1, 0, 100, 20), _sq(10, 2, 6), _sq(11, 2, 7)],
-		"zones": [{"x": Fixed.from_int(5), "y": 0, "owner": 0, "amount": 0, "threshold": 10, "locked": false}]}
+		"squads": [_sq(1, 1, 0, 100, 20), _sq(2, 1, 40), _sq(10, 2, 2, 150), _sq(11, 2, 3, 150)], "zones": []}
 	var plain := _type_of(ub.orders(obs), 1)
 	ub.trait_params = {1: _ow().traits["trait_hit_and_run"]["battle"]}
 	var traited := _type_of(ub.orders(obs), 1)
-	assert_ne(plain, "fall_back", "20% lost is under the default 30% threshold")
+	assert_eq(plain, "attack_move", "20% lost is under the default 30% threshold: it fights")
 	assert_eq(traited, "fall_back", "Hit-and-Run pulls out at 15% lost")
 
 
