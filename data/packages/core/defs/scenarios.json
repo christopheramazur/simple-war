@@ -30,6 +30,9 @@
 			],
 			"victory": {"turn_limit": 8, "primary": "value", "score_target": 0, "annihilation": true, "withdrawal": true},
 			"end_hooks": {"loser": "scatter"}}},
+		{"id": "ow_field_hills", "parent": "ow_field", "values": {
+			"name": "Overworld field, with height",
+			"ruleset": "standard_elevation"}},
 		{"id": "deploy_drill", "parent": "duel_crossroads", "values": {
 			"name": "Drill: Deployment",
 			"map": "deploy_drill_map",

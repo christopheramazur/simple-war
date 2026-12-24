@@ -56,9 +56,6 @@ tests/sim/test_battle_placed.gd.uid
 # Visual captures and golden sets (sw-tho3.13): generated per machine (U1 OQ5), never committed.
 data/visual/
 
-# forma (hx forma): installed from harness/tools/forma/package-lock.json
-harness/tools/forma/node_modules/
-
 # graphify (hx graph): rebuilt locally from source, never committed
 graphify-out/
 
@@ -67,3 +64,6 @@ graphify-out/
 /simple-war.console.exe
 /simple-war.exe
 /steam_api64.dll
+
+# The harness moved to its own repo (~/harness). What is left of the old folder on a machine (its data copy, .venv) stays out.
+/harness/

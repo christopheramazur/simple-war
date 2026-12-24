@@ -99,3 +99,41 @@ func test_a_killed_unit_topples_where_it_stood() -> void:
 	assert_eq(d.size(), 1)
 	assert_eq(d[0]["pos"], Vector2(30, 0))
 	assert_eq(fx.floaters(65.5)[0]["text"], "5", "its damage still floats")
+
+
+## The per-shot covered flag (sw-pd2l.11): set when the victim's queued damage
+## already reached its HP at the shot. Queued damage only comes from hits
+## landed earlier in the same tick, so every covered shot follows a hit in
+## that tick, and some fights have covered shots (overkill is real).
+func test_covered_flag_marks_overkill_at_fire_time() -> void:
+	var s := _battle(3)
+	s.trace_shots = true
+	_fight(s, 12)
+	var st := s.shot_trace
+	assert_eq(st.size() % BattleState.SHOT_STRIDE, 0)
+	var covered := 0
+	for o in range(0, st.size(), BattleState.SHOT_STRIDE):
+		assert_true(st[o + 4] == 0 or st[o + 4] == 1, "flag is 0 or 1")
+		if st[o + 4] != 1:
+			continue
+		covered += 1
+		var earlier_hit := false
+		for p in range(0, o, BattleState.SHOT_STRIDE):
+			if st[p] == st[o] and st[p + 3] == 1:
+				earlier_hit = true
+		assert_true(earlier_hit, "covered only after a hit queued this tick")
+	assert_gt(covered, 0, "some shots are covered in this fight")
+	assert_lt(covered, st.size() / BattleState.SHOT_STRIDE, "not every shot is covered")
+
+
+func test_covered_flag_reaches_the_projectile_tint() -> void:
+	# The hit at frame 15 was into a doomed unit; the miss at frame 40 is an
+	# older 4-element row (no flag) and reads as not covered.
+	var rec := _rec()
+	rec["volleys"] = [[15, 10, 20, true, true], [40, 10, 20, false]]
+	var fx := BattleFx.from_playback(rec)
+	var flight := 30.0 / BattleFx.SPEED
+	var mid := fx.projectiles(15.0 - flight * 0.5)
+	assert_eq(mid.size(), 1)
+	assert_true(mid[0]["covered"], "tracer into a doomed unit is flagged")
+	assert_false(fx.projectiles(41.0)[0]["covered"], "a 4-element volley row is not covered")

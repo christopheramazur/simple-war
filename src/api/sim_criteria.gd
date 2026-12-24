@@ -2,7 +2,7 @@ class_name SimCriteria
 extends RefCounted
 ## The AI factory's criteria library v1, decision side (GDD 05 §5.4, Round
 ## B1). One library, two uses (B1Q1): the harness scores FITNESS from the
-## end-of-game forms (harness/src/hx/fitness.py); a profile's utility process
+## end-of-game forms (~/harness/src/hx/fitness.py); a profile's utility process
 ## weighs the DECISION-time forms here, estimated from what its player
 ## observes, through its mask. Library: data/sim/criteria.json.
 ##

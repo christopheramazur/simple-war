@@ -149,7 +149,7 @@ func _movement_info(me: Dictionary, obs: Dictionary) -> void:
 	if int(me["engagement"]) >= 0:
 		add_child(_dim_label("In a battle: it can't move until the battle ends."))
 	else:
-		add_child(_dim_label("%d of %d movement points planned. Right click a lit hex to move; Shift+right click adds a waypoint." % [
+		add_child(_dim_label("%d of %d movement points planned. Right click a hex inside the gold line to move; Shift+right click adds a waypoint." % [
 			int(reach.get("spent", 0)), int(reach.get("budget", 0))]))
 	if not route.is_empty():
 		var clear := Button.new()
@@ -190,7 +190,9 @@ func _activity_info(me: Dictionary, obs: Dictionary) -> void:
 		for r: Dictionary in f.get("recruits", []):
 			buttons.append(_activity_button("recruit", String(r["id"]), "Recruit %s (%d Value)" % [r["name"], int(r["cost"])], planned))
 		for h: Dictionary in f.get("hires", []):
-			buttons.append(_activity_button("hire", String(h["id"]), "Hire a %s (%d Value)" % [String(h["name"]).to_lower(), int(h["cost"])], planned))
+			var trait_name := String(h.get("trait", ""))
+			buttons.append(_activity_button("hire", String(h["id"]), "Hire a %s%s (%d Value)" % [String(h["name"]).to_lower(),
+				"" if trait_name.is_empty() else ", " + trait_name, int(h["cost"])], planned))
 		for a in acts:
 			if a != "recruit" and a != "hire":
 				buttons.append(_activity_button(a, "", "%s at %s" % [a.capitalize(), f["name"]], planned))
@@ -227,6 +229,10 @@ func _army_info(me: Dictionary, obs: Dictionary) -> void:
 	var cap: int = r.cm_army_cap[int(me["tmpl"])]
 	var others := army.filter(func(q: Dictionary) -> bool: return not bool(q.get("own", false)))
 	add_child(_title("Commander %d: army %d/%d squads" % [int(me["id"]) & 0xffff, others.size(), cap]))
+	# Its personality (sw-l1su.40, arena 03 §8 item 1), read before battle.
+	var tr := r.trait_of(int(me["tmpl"]))
+	if not tr.is_empty():
+		add_child(_dim_label("%s: %s" % [tr["name"], tr["text"]]))
 	for q: Dictionary in army:
 		add_child(UiTheme.label("  %s%s  %d/%d units%s" % [EventText.squad_name(r.squad_ids[int(q["tmpl"])]), " (own)" if bool(q.get("own", false)) else "",
 			int(q["alive"]), int(q["size"]), "  · battleforce" if fighting.has(int(q["id"])) else ""],

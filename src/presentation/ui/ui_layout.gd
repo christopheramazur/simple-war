@@ -305,7 +305,19 @@ func _build_frames(panels: Dictionary, placed: Dictionary) -> void:
 				placed[str(pid)] = true
 	frames.load_frames(list, panels)
 	frames.changed.connect(save)
+	frames.placed.connect(_keep_map_clear.bind(panels.get("map")))
 	frames.reset_requested.connect(reset_frames)
+
+
+## Tells the map view which parts of it the frames cover.
+func _keep_map_clear(map: Variant) -> void:
+	var view := map as ContextView
+	if view == null or not view.is_inside_tree():
+		return
+	var out: Array[Rect2] = []
+	for r: Rect2 in frames.covered():
+		out.append(Rect2(r.position - view.position, r.size).grow(4.0))
+	view.set_keep_clear(out)
 
 
 ## Writes the player's arrangement to their layout file (if `persist`).

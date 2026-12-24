@@ -168,6 +168,15 @@ mark.spotted_text,Seen through an ally's spotting, not by this squad's own sight
 mark.in_range_text,One of our units has a shot at it: in range with a line of fire.
 mark.range_text,The reach of this squad's longest weapon.
 menu.title,Simple War
+menu.tagline,Command the front. Hold the line.
+menu.about.continue,Pick up your last game where you left it.
+menu.about.story,"The Angelfall campaign: a guided war, told as you fight it."
+menu.about.skirmish,"One war against an AI opponent, on a map and with a rival you choose."
+menu.about.creature_arena,"Recruit a lineup of creatures, then outthink a rival handler turn by turn."
+menu.about.load,Go back to any saved game.
+menu.about.replays,"Watch a match you played, from either side."
+menu.about.tools,"Map editor, test arena and behaviour workshop."
+menu.about.options,"Display, controls, interface and accessibility."
 menu.continue,"Continue: {map}, turn {turn}"
 menu.continue.tip,"Your last game{versus}, saved {when}"
 menu.continue.cannot,The last game can not be continued: {error}
