@@ -161,3 +161,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Focus area plan perf: mortar range ~2.4x nearest per combat tick** (stalled, P4)
 
 > authorize the plan-semantics change, b
+
+## 2026-12-24 19:53 AEST · sw-hvlg · release
+**Main checkout has uncommitted files that block autopilot fast-forward of main** (decision, P1)
+
+> 1
