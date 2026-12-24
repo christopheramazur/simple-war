@@ -543,3 +543,4 @@ workshop.scrub_tip,Drag to scrub through the run
 workshop.title.screen,Behaviour workshop
 workshop.title.arena,Creature Arena
 workshop.title.component,Workshop: {component}
+dialogue.continue,Continue (Space)

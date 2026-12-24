@@ -18,6 +18,7 @@ const SOURCES := [
 	"res://src/presentation/war_room/command_panel.gd",
 	"res://src/presentation/replay_viewer/replay_viewer.gd",
 	"res://src/presentation/workshop/behaviour_workshop.gd",
+	"res://src/presentation/war_room/dialogue_panel.gd",
 ]
 ## Setters and helpers that take display text: the argument must be a key.
 const LITERAL_PATTERNS := [
@@ -159,6 +160,12 @@ func test_workshop_keys_resolve_to_the_english_text() -> void:
 	assert_eq(_t("workshop.hud.paused"), "  (paused)")
 	assert_eq(_t("workshop.probe.pending"), "  (pending)")
 	assert_eq(_t("workshop.title.component").format({"component": "Duel"}), "Workshop: Duel")
+
+
+func test_dialogue_panel_key_resolves_to_the_english_text() -> void:
+	## sw-0dz2: the dialogue panel's only display literal is a key in
+	## locales/en.csv; the line and choice texts go through _say's fallback.
+	assert_eq(_t("dialogue.continue"), "Continue (Space)")
 
 
 func test_main_menu_renders_english() -> void:

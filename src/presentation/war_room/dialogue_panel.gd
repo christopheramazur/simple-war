@@ -12,6 +12,11 @@ signal closed
 ## Width of the spoken line at base resolution (GDD 08: about 80 characters).
 const LINE_WIDTH := 460.0
 
+## Display text for a key in locales/en.csv (sw-0dz2 localisation sweep).
+static func _tr(key: String) -> String:
+	return String(TranslationServer.translate(key))
+
+
 var _box: VBoxContainer
 var _choices: int = 0
 var _continue: Button
@@ -48,7 +53,7 @@ func show_view(view: Dictionary) -> void:
 	_continue = null
 	if choices.is_empty():
 		_continue = Button.new()
-		_continue.text = "Continue (Space)"
+		_continue.text = _tr("dialogue.continue")
 		_continue.custom_minimum_size.y = 36
 		_continue.pressed.connect(func() -> void: picked.emit(-1))
 		_box.add_child(_continue)
