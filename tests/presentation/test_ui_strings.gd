@@ -16,6 +16,7 @@ const SOURCES := [
 	"res://src/presentation/planning/reaction_radial.gd",
 	"res://src/presentation/war_room/war_room.gd",
 	"res://src/presentation/war_room/command_panel.gd",
+	"res://src/presentation/replay_viewer/replay_viewer.gd",
 ]
 ## Setters and helpers that take display text: the argument must be a key.
 const LITERAL_PATTERNS := [
@@ -125,6 +126,18 @@ func test_command_panel_keys_resolve_to_the_english_text() -> void:
 		"✓ Make Rifles (1 turn, 10 Value)")
 	assert_eq(_t("command.line.detail").format({"what": "Goes to", "where": "H6"}), "    Goes to H6.")
 	assert_eq(_t("command.sight.terms").format({"terms": "own, contact"}), " (own, contact)")
+
+
+func test_replay_viewer_keys_resolve_to_the_english_text() -> void:
+	## sw-0dz2: the replay viewer's HUD is a key in locales/en.csv.
+	assert_eq(_t("replay.error").format({"error": "no replay"}), "Replay viewer: no replay")
+	assert_eq(_t("replay.hud.line").format({"turn": 3, "frame": 41, "last": 90, "speed": "1.0", "paused": _t("replay.hud.paused")}),
+		"Turn 3   tick 41/90   1.0x  (paused)")
+	assert_eq(_t("replay.hud.player").format({"player": 1, "influence": 12, "value": 30}),
+		"Player 1   influence 12   value 30")
+	assert_eq(_t("replay.hud.result").format({"who": _t("replay.hud.wins").format({"player": 2}), "reason": "the turn limit"}),
+		"Result: player 2 wins (the turn limit)")
+	assert_eq(_t("replay.hud.controls"), "Space pause   +/- speed   Left/Right turn   Home restart   wheel zoom   right-drag pan")
 
 
 func test_main_menu_renders_english() -> void:

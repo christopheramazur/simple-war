@@ -503,3 +503,11 @@ command.line.makes_label,What it makes
 command.line.rally_label,Rally point
 command.sight.value,Sight {n}
 command.sight.terms," ({terms})"
+replay.error,Replay viewer: {error}
+replay.hud.line,Turn {turn}   tick {frame}/{last}   {speed}x{paused}
+replay.hud.paused,"  (paused)"
+replay.hud.player,Player {player}   influence {influence}   value {value}
+replay.hud.result,Result: {who} ({reason})
+replay.hud.draw,draw
+replay.hud.wins,player {player} wins
+replay.hud.controls,Space pause   +/- speed   Left/Right turn   Home restart   wheel zoom   right-drag pan
