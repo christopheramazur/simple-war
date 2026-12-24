@@ -447,6 +447,8 @@ func _read_order(o: Variant, f: String, keys: Dictionary) -> Variant:
 		return null
 	if (o as Dictionary).has("handler"):
 		return _read_handler(o, f, keys)
+	if (o as Dictionary).has("deploy"):
+		return _read_deploy(o, f, keys)
 	var out := {}
 	for k: String in o:
 		if not k in ORDER_KEYS:
@@ -549,6 +551,27 @@ func _read_handler(o: Dictionary, f: String, keys: Dictionary) -> Variant:
 		out["x"] = to_fixed(o["x"])
 		out["y"] = to_fixed(o["y"])
 	return out
+
+
+## A deployment placement (sw-4upn.18, a turn-1 input): {"deploy": player,
+## "squad": squad key, "x", "y": metres}. Applied at turn 1's Reveal, before
+## the orders, as BattleSession.submit_deployment's are (BattleDeploy); the
+## squad keeps its facing. Only a deploying battle takes it.
+func _read_deploy(o: Dictionary, f: String, keys: Dictionary) -> Variant:
+	for k: String in o:
+		if not k in ["deploy", "squad", "x", "y"]:
+			_err("%s.%s" % [f, k], "unknown field (deploy: deploy, squad, x, y)")
+			return null
+	if not _is_whole(o["deploy"]) or int(o["deploy"]) < 1:
+		_err(f + ".deploy", "must be a player number (1, 2, ...)")
+		return null
+	if typeof(o.get("squad")) != TYPE_STRING or not keys.has(o["squad"]):
+		_err(f + ".squad", "must be a squad key from squads")
+		return null
+	if not _is_num(o.get("x")) or not _is_num(o.get("y")):
+		_err(f + ".x", "a placement needs x and y in metres")
+		return null
+	return {"deploy": int(o["deploy"]), "squad": o["squad"], "x": to_fixed(o["x"]), "y": to_fixed(o["y"])}
 
 
 func _read_variants(v: Variant, keys: Dictionary) -> void:

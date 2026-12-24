@@ -178,6 +178,9 @@ func _build(squads: Array) -> bool:
 	state = BattleSetup.create(1, rules, scenario.seed_value)
 	for p: int in scenario.handlers:
 		BattleSwitch.set_command(state, p, int((scenario.handlers[p] as Dictionary).get("command", 3)))
+	# An arena battle deploys in turn-1 Planning, into each side's deploy arc
+	# (sw-4upn.18): its "deploy" entries apply at turn 1's Reveal (_deploy).
+	state.deploying = BattleDeploy.arc_battle(state) and rules.deployment_open
 	for i in squads.size():
 		var d: Dictionary = squads[i]
 		var f := "squads[%d] (%s)" % [i, d["key"]]
@@ -343,8 +346,8 @@ func _orders(label: String, list: Array, batch: Dictionary = {}, fill_forced: bo
 	var by_player := {}
 	var grants := []
 	for i in list.size():
-		if (list[i] as Dictionary).has("handler"):
-			continue  # handler commands: _handler_commands
+		if (list[i] as Dictionary).has("handler") or (list[i] as Dictionary).has("deploy"):
+			continue  # handler commands: _handler_commands; placements: _deploy
 		var o: Dictionary = (list[i] as Dictionary).duplicate(true)
 		o["squad"] = sids[o["squad"]]
 		if o.has("target"):
@@ -371,12 +374,39 @@ func _orders(label: String, list: Array, batch: Dictionary = {}, fill_forced: bo
 			if not plan_err.is_empty():
 				_err("%s, player %d: %s" % [label, p, plan_err])
 				return false
+	_deploy(list)
 	for p in state.players:
 		if by_player.has(p):
 			BattleOrders.apply(state, p, by_player[p])
 	batch.merge(BattleCursor.order_batch(grants, by_player), true)
 	_handler_commands(list, fill_forced)
 	return true
+
+
+## A deploying battle's placements (sw-4upn.18), as BattleSession's Reveal
+## applies them: after the orders are checked and before they apply
+## (BattleDeploy.reveal, which ends deploying). Does nothing otherwise.
+func _deploy(list: Array) -> void:
+	if not state.deploying:
+		return
+	BattleDeploy.reveal(state, deploy_inputs(state, sids, list))
+
+
+## A batch's deploy entries (read form) as BattleDeploy placements by player:
+## player -> [{squad, x, y, facing}], each squad keeping its facing.
+static func deploy_inputs(st: BattleState, keys: Dictionary, list: Array) -> Dictionary:
+	var out := {}
+	for e: Dictionary in list:
+		if not e.has("deploy"):
+			continue
+		var sid := int(keys.get(e["squad"], -1))
+		var row := st.squads.row_of(sid)
+		var facing := st.squads.facing[row] if row >= 0 else 0
+		var p := int(e["deploy"])
+		if not out.has(p):
+			out[p] = []
+		(out[p] as Array).append({"squad": sid, "x": int(e["x"]), "y": int(e["y"]), "facing": facing})
+	return out
 
 
 ## A batch's handler commands (sw-l1su.10), as BattleSession does: every

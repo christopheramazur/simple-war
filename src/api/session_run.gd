@@ -80,6 +80,8 @@ func submit_to(s: BattleSession, list: Array, label: String, refused: Array) -> 
 		orders[p] = []
 		commands[p] = []
 	for e: Dictionary in list:
+		if e.has("deploy"):
+			continue  # placements: submitted below (sw-4upn.18)
 		if e.has("handler"):
 			var c := {"type": e["type"], "slot": e["slot"], "in": sids[e["in"]]}
 			if e.has("x"):
@@ -96,6 +98,10 @@ func submit_to(s: BattleSession, list: Array, label: String, refused: Array) -> 
 				a["target"] = sids.get(a["target"], -1)
 		var row := st.squads.row_of(o["squad"])
 		(orders[st.squads.player[row]] as Array).append(o)
+	var deploys := WorkshopRun.deploy_inputs(st, sids, list)
+	for p: int in deploys:
+		for err: String in s.submit_deployment(p, deploys[p]):
+			refused.append({"turn": st.turn + 1, "player": p, "reason": "deploy: " + err})
 	for p: int in orders:
 		var errs := s.submit_orders(p, orders[p])
 		if not errs.is_empty():

@@ -159,6 +159,10 @@ func start() -> bool:
 	if not run.is_ok():
 		error = "\n".join(run.errors)
 		return false
+	# The drafted placements go to the session as turn-1 deployments
+	# (sw-4upn.18): hidden until turn 1's Reveal, which applies them.
+	for p: int in [HUMAN, AI]:
+		_submit_deploy(p)
 	return true
 
 
@@ -179,16 +183,45 @@ func in_deploy_arc(player: int, at: Vector2) -> bool:
 
 
 ## Places a first creature (on the field, before turn 1) at `at` in its
-## side's deploy arc: the match restarts from the new start. False when the
-## turn has begun, it is not a starter, or the point is outside the arc.
+## side's deploy arc (sw-4upn.18): the side's drafts go to the battle as its
+## turn-1 deployment (BattleSession.submit_deployment), applied at turn 1's
+## Reveal; the match is not restarted and the foe does not see it before.
+## False when the turn has begun, it is not a starter, or the battle refuses
+## the point (outside the arc).
 func set_deploy(key: String, at: Vector2) -> bool:
 	if run == null or turn > 0 or not creature(key)["on_field"]:
 		return false
 	var p := HUMAN if key.begins_with("p%d_" % HUMAN) else AI
-	if not in_deploy_arc(p, at):
-		return false
+	var had: Variant = deploy.get(key)
 	deploy[key] = Vector2(roundi(at.x), roundi(at.y))
-	return start()
+	if _submit_deploy(p).is_empty():
+		return true
+	if had == null:
+		deploy.erase(key)
+	else:
+		deploy[key] = had
+	_submit_deploy(p)
+	return false
+
+
+## Submits `player`'s drafted placements (deploy) as its turn-1 deployment;
+## the battle's refusals ([] when it took them all). No drafts: nothing.
+func _submit_deploy(player: int) -> PackedStringArray:
+	if run == null or turn > 0 or not run.state.deploying:
+		return PackedStringArray()
+	var placements := []
+	for k: String in keys[player]:
+		if not deploy.has(k) or not run.sids.has(k):
+			continue
+		var row := run.state.squads.row_of(int(run.sids[k]))
+		if row < 0:
+			continue
+		var at: Vector2 = deploy[k]
+		placements.append({"squad": int(run.sids[k]), "x": roundi(at.x) * Fixed.ONE,
+			"y": roundi(at.y) * Fixed.ONE, "facing": run.state.squads.facing[row]})
+	if placements.is_empty():
+		return PackedStringArray()
+	return PackedStringArray(run.session.submit_deployment(player, placements))
 
 
 ## The active abilities creature `key` brings, in priority order: its chosen
@@ -539,7 +572,8 @@ func _handler_commands(player: int) -> Array:
 ## sheet (ArenaAI.pick_leads; `leads` false keeps roster order) and each
 ## creature's loadout by `loadout_mode` (ArenaAI.DEFAULT: its own abilities;
 ## PICK: ArenaAI.pick_loadout against the foe sheet; RANDOM: drawn by the
-## seed). Restarts a placed match. Returns "" or why not.
+## seed). Clears the side's drafted placements (its leads land on their
+## stands) and restarts the match, since the lineup changed. Returns "" or why not.
 func prepare_ai(player: int, loadout_mode: String = ArenaAI.PICK, leads: bool = true) -> String:
 	if turn > 0:
 		return "the AI prepares before the first turn"

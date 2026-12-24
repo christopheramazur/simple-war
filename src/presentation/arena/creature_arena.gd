@@ -1381,6 +1381,13 @@ func _show_arcs() -> void:
 			arcs.append({"player": p, "arc": a, "mine": mine, "active": mine and not placing.is_empty(),
 				"text": ("Deploy reach %d m · command %d" % [roundi(float(a["radius"])),
 					int((arena.handlers[p] as Dictionary).get("command", 3))]) if mine else ""})
+		# Your drafted leads (sw-4upn.18): the battle keeps them hidden until
+		# turn 1's Reveal, so the creature still stands on its stand; the pin
+		# shows where it will start.
+		if arena.turn == 0:
+			for key: String in arena.keys[ArenaMatch.HUMAN]:
+				if arena.deploy.has(key):
+					marks.append({"at": arena.deploy[key], "text": "%s starts" % _name(arena.creature(key)["creature"])})
 		if plan_switch.has("at"):
 			marks.append({"at": plan_switch["at"], "text": "%s lands" % _name(arena.creature(plan_switch["in"])["creature"])})
 		for slot: int in arena.forced_slots(ArenaMatch.HUMAN):
