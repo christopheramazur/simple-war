@@ -454,6 +454,23 @@ func overworld_pan() -> Vector2:
 	return _ow_pan
 
 
+## The overworld camera's centre in world pixels (at the current zoom): the
+## point under the middle of the view.
+func overworld_centre_px() -> Vector2:
+	return _centre(_camera) + _ow_pan * _zoom if _camera >= 0 else Vector2.ZERO
+
+
+## The part of the plot grid this view shows, in plot units (one plot is 1
+## wide and 1 tall; odd rows are not offset here). The minimap's view frame.
+func overworld_view_grid() -> Rect2:
+	if _width <= 0:
+		return Rect2()
+	var s := _hex_size()
+	var o := _origin()
+	var tl := Vector2(-o.x / (sqrt(3.0) * s), -o.y / (1.5 * s))
+	return Rect2(tl, Vector2(size.x / (sqrt(3.0) * s), size.y / (1.5 * s)))
+
+
 func _draw_overworld() -> void:
 	if _width == 0:
 		return

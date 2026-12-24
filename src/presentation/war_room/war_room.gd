@@ -113,6 +113,8 @@ var contexts: ViewContexts
 var glossary: Glossary
 
 var _main: ContextView
+## The overworld minimap frame (sw-80ee): shows the whole map and moves the camera.
+var _minimap: OverworldMinimap
 var _pip_layer: Control
 var _menu: VBoxContainer
 var _cmds: VBoxContainer
@@ -298,6 +300,9 @@ func _build_ui() -> void:
 	_main.feature_hovered.connect(func(fid: int) -> void: _commander_box.set_hover_feature(fid))
 	_main.squad_hovered.connect(_on_squad_hovered)
 	panels["map"] = _main
+	_minimap = OverworldMinimap.new()
+	_minimap.plot_clicked.connect(func(p: int) -> void: contexts.look_at(p))
+	panels["minimap"] = _minimap
 	_pip_layer = Control.new()
 	_pip_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panels["pips"] = _pip_layer
@@ -758,6 +763,7 @@ func _show_main() -> void:
 		var extra := _overworld_extra()
 		extra["summaries"] = side_panels.battle_summaries()
 		_main.show_overworld(_obs(), client.rules.feature_ids, contexts, extra)
+		_minimap.show_overworld(_obs(), _main.overworld_view_grid())
 		return
 	_main.title = ""  # the top bar names the battle; the view keeps its space
 	battle.show_battle(contexts.focus, _inspected)

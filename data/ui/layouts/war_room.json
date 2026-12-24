@@ -17,6 +17,7 @@
 	],
 	"frames": [
 		{"id": "commanders", "title": "Commanders", "panels": ["commanders"], "corner": "top_left", "at": [8, 56], "size": [272, 200], "views": ["overworld"]},
+		{"id": "minimap", "title": "Minimap", "panels": ["minimap"], "corner": "top_left", "at": [8, 264], "size": [272, 184], "views": ["overworld"]},
 		{"id": "squad", "title": "Squad", "panels": ["battle_panel"], "corner": "top_left", "at": [8, 56], "size": [296, 440], "views": ["battle"]},
 		{"id": "events", "title": "Events", "panels": ["alerts", "events"], "corner": "bottom_left", "at": [8, 32], "size": [296, 176]},
 		{"id": "battles", "title": "Battles", "panels": ["battles"], "corner": "bottom_left", "at": [312, 32], "size": [280, 152]},
