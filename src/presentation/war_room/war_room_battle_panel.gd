@@ -106,7 +106,7 @@ func compare_keys() -> void:
 		return
 	var anchor := relation_anchor(eid)
 	if anchor < 0:
-		note_compare(WarRoom.COMPARE_NEED_NOTE)
+		note_compare(WarRoom._tr(WarRoom.COMPARE_NEED_KEY))
 		return
 	open_compare(eid, anchor, compare_target(eid, anchor))
 
@@ -119,7 +119,7 @@ func compare_with(hit: int) -> void:
 		return
 	var anchor := relation_anchor(eid)
 	if anchor < 0:
-		note_compare(WarRoom.COMPARE_NEED_NOTE)
+		note_compare(WarRoom._tr(WarRoom.COMPARE_NEED_KEY))
 		return
 	open_compare(eid, anchor, hit)
 
@@ -130,7 +130,7 @@ func compare_with(hit: int) -> void:
 ## menu at a time: a new one replaces the open one.
 func open_compare(eid: int, anchor: int, target: int) -> void:
 	if target < 0 or target == anchor:
-		note_compare(WarRoom.COMPARE_NONE_NOTE)
+		note_compare(WarRoom._tr(WarRoom.COMPARE_NONE_KEY))
 		return
 	var playing := not room._play.is_empty()
 	var frame := -1
@@ -147,7 +147,7 @@ func open_compare(eid: int, anchor: int, target: int) -> void:
 	if playing or not room.client.is_planning():
 		note = WarRoom.ORDERS_LOCKED_NOTE
 	elif a_own == t_own:
-		note = WarRoom.COMPARE_SIDE_NOTE
+		note = WarRoom._tr(WarRoom.COMPARE_SIDE_KEY)
 	else:
 		orders_ok = true
 	var model := RelationMenu.model(squad_title(eid, anchor), squad_title(eid, target), facts, orders_ok, note)
@@ -226,7 +226,7 @@ func card_for(eid: int, id: int) -> Control:
 ## A squad's name for the menu's title, or a placeholder for an unseen one.
 func squad_title(eid: int, id: int) -> String:
 	var template := String(shown(eid, id)[0].get("template", ""))
-	return EventText.squad_name(template) if template != "" else "Squad %d" % id
+	return EventText.squad_name(template) if template != "" else WarRoom._tr("warroom.squad.unknown").format({"id": id})
 
 
 ## The squad's position in metres as the view shows it (origin if unseen).

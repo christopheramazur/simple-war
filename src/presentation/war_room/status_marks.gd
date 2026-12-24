@@ -95,26 +95,25 @@ static func mark_tip(mark: Dictionary) -> Dictionary:
 			text = Glossary.activity_text(BattleActivity.Squad.ENGAGED, target if not target.is_empty() else "the enemy")
 		RELOADING:
 			text = Glossary.hold_text(BattleActivity.Hold.RELOADING, ticks) if own \
-				else Glossary._t("mark.reloading_enemy", "Its weapon is reloading")
+				else Glossary._w("mark.reloading_enemy")
 		HOLDING:
 			if holding_fire(hold):
 				text = Glossary.hold_text(hold, ticks)
 		COOLDOWN:
 			text = Glossary.hold_text(BattleActivity.Hold.COOLDOWN, ticks)
 		HEALTH:
-			text = Glossary._t("mark.health_text", "Share of its hit points left")
+			text = Glossary._w("mark.health_text")
 			value = "%d%% HP" % roundi(float(mark.get("value", 0.0)) * 100.0)
 		REACTION:
-			text = Glossary._t("mark.reaction_text",
-				"It can react once orders are revealed. The glyph is its queued reaction; ! means none is queued yet.")
+			text = Glossary._w("mark.reaction_text")
 		SPOTTED:
-			text = Glossary._t("mark.spotted_text", "Seen through an ally's spotting, not by this squad's own sight.")
+			text = Glossary._w("mark.spotted_text")
 		IN_RANGE:
-			text = Glossary._t("mark.in_range_text", "One of our units has a shot at it: in range, with a line of fire.")
+			text = Glossary._w("mark.in_range_text")
 		NO_LOS:
 			text = Glossary.hold_text(BattleActivity.Hold.NO_LOS)
 		RANGE:
-			text = Glossary._t("mark.range_text", "The reach of this squad's longest weapon.")
+			text = Glossary._w("mark.range_text")
 		_:
 			return {}
 	return {"title": Glossary._t("mark." + kind, kind.capitalize()), "text": text, "value": value,

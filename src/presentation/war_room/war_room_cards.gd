@@ -41,8 +41,8 @@ func hex_content(info: Dictionary) -> Control:
 		if int(f.get("owner", 0)) != room.player or room.replay != null:
 			continue
 		var b := Button.new()
-		b.text = "Orders for %s" % str(f["name"])
-		b.tooltip_text = "Select the site: what it buys, makes and where it sends it"
+		b.text = WarRoom._tr("warroom.site.orders").format({"name": str(f["name"])})
+		b.tooltip_text = WarRoom._tr("warroom.site.orders.tip")
 		b.theme_type_variation = &"CompactButton"
 		b.pressed.connect(room.select_feature.bind(int(f["id"]), int(info["plot"])))
 		col.add_child(b)
@@ -92,13 +92,13 @@ func pin_card(key: Variant, card: PinCard) -> void:
 	if content == null:
 		return
 	var k := str(key)
-	var title := "Card"
+	var title := WarRoom._tr("warroom.card.title")
 	var view := "overworld"
 	if k.begins_with("hex:"):
-		title = "Hex %s · turn %d" % [EventText.hex(int(k.get_slice(":", 1)), room.client.rules), room.client.turns_resolved() + 1]
+		title = WarRoom._tr("warroom.card.hex").format({"hex": EventText.hex(int(k.get_slice(":", 1)), room.client.rules), "turn": room.client.turns_resolved() + 1})
 	elif k.begins_with("squad:"):
 		var sq := room._squad_obs(int(k.get_slice(":", 1)), int(k.get_slice(":", 2)))
-		title = "%s · turn %d" % [str(sq.get("name", "Squad")), room.client.turns_resolved() + 1]
+		title = WarRoom._tr("warroom.card.squad").format({"name": str(sq.get("name", WarRoom._tr("warroom.card.squad.fallback"))), "turn": room.client.turns_resolved() + 1})
 		view = "battle"
 	room.layout.frames.add_pinned(title, content, at, view)
 	if card.is_shown():

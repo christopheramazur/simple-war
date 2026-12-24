@@ -13,7 +13,13 @@ extends RefCounted
 ##                     "deploy": "role" | "auto" | {"process", "params"}
 ##                     (the profile's deployment, UtilityDeploy),
 ##                     "forfeit_turn": N (leaves the game before turn N,
-##                     a harness test of forfeits, B1Q4)}},
+##                     a harness test of forfeits, B1Q4),
+##                     "team": [creature IDs] | {"active": [...], "reserve":
+##                     [...]} (the side's team sheet, roster order: active
+##                     first; G19, arena 03 §3.6), else the profile's own
+##                     "team"; "loadouts": [[ability IDs] per roster place]}},
+##    "package": "core" (default) | "arena" | a WorkshopScenario package
+##                (the content the run loads, with what it needs),
 ##    "turns": overworld turns to play (default 20; battles run to the end)}
 ## Patching rebuilds the template table, so a variant has its own data
 ## hash; replays of variant runs need the same variant (the replay viewer
@@ -117,6 +123,51 @@ static func builtin(name: String, params: Dictionary = {}) -> Dictionary:
 func forfeit_turn(player: int) -> int:
 	var spec: Dictionary = (data.get("controllers", {}) as Dictionary).get(str(player), {})
 	return int(spec.get("forfeit_turn", -1))
+
+
+## The run's package (WorkshopScenario.PACKAGES key; "core" by default).
+func package() -> String:
+	return String(data.get("package", "core"))
+
+
+## The team sheets the variant gives (BattleRules.compile's team_sheets),
+## by player: one per controller whose spec, or the controller_profile it
+## names, has a "team". Call after apply().
+func team_sheets() -> Array:
+	var out := []
+	var specs: Dictionary = data.get("controllers", {})
+	var players := []
+	for k: Variant in specs:
+		players.append(int(str(k)))
+	players.sort()
+	for p: int in players:
+		var spec: Dictionary = specs.get(str(p), {})
+		var team: Variant = spec.get("team", null)
+		var loadouts: Variant = spec.get("loadouts", null)
+		var name := String(spec.get("profile", ""))
+		if team == null and templates != null and templates.has(name) and templates.kind_of(name) == "controller_profile":
+			team = templates.values_of(name).get("team", null)
+			if loadouts == null:
+				loadouts = templates.values_of(name).get("loadouts", null)
+		if team == null:
+			continue
+		var sheet := {"player": p, "team": team_list(team)}
+		if loadouts is Array:
+			sheet["loadouts"] = loadouts
+		out.append(sheet)
+	return out
+
+
+## A team as creature IDs in roster order: a list as is, or
+## {"active": [...], "reserve": [...]} with the active ones first.
+static func team_list(team: Variant) -> Array:
+	if team is Array:
+		return (team as Array).duplicate()
+	var out := []
+	if team is Dictionary:
+		for k: String in ["active", "reserve"]:
+			out.append_array((team as Dictionary).get(k, []))
+	return out
 
 
 func turns() -> int:

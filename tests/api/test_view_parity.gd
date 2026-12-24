@@ -142,6 +142,7 @@ func test_an_arena_match_with_switches_and_faints() -> void:
 	assert_gt(hidden, 0, "the fog hid something at some moment")
 	_agree("arena", live, views, func(v: Perspective) -> Dictionary: return m.run.playback(v),
 		func(v: Perspective, f: int) -> Dictionary: return m.run.moment(v, f))
+	m.run._sim.tick_hook = inner  # the hook captures m: break the cycle
 
 
 # --- the overworld's battles: guards, withdrawals, more than two sides -----------

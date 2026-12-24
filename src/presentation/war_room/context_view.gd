@@ -31,16 +31,13 @@ signal deploy_faced(ids: Array, toward: Vector2)
 ## Hex circumradius in px at zoom 1 (GDD 04 §4.8 hex view, U1Q20).
 const HEX_SIZE: float = 64.0
 ## Pixels per battlefield metre when the ground is drawn from textures (ArtSet).
-const GROUND_PX: int = ArtSet.GROUND_PX
 const ONE: float = 65536.0
-const BG: Color = Color("12151a")
-const FOG: Color = Color("1b1f26")
-const LINE: Color = Color("323a46")
-const TEXT: Color = Color("dde2ea")
-const SELECT: Color = Color("e6b450")
-const BATTLE: Color = Color("e8735f")
+const BG: Color = Color("0d1217")
+const LINE: Color = Color("2f3b46")
+const TEXT: Color = Color("e8eae4")
+const SELECT: Color = Color("edb84c")
+const BATTLE: Color = Color("ee7a5f")
 const GHOST: Color = Color(0.85, 0.9, 1.0, 0.55)
-const REACH: Color = Color(1.0, 1.0, 1.0, 0.16)
 ## A full turn of a squad's facing (binary angle).
 const TURN: float = 65536.0
 ## Side colours come from TeamPalette at draw time (sw-ijp.5): the chosen
@@ -150,6 +147,9 @@ var _label_queue: Array = []
 ## The played-back turn's effects (sw-aba), built once per playback entry.
 var _fx: BattleFx
 var _fx_src: Dictionary = {}
+## Tint of a tracer whose victim was already doomed when it fired (overkill).
+const OVERKILL_TINT := Color(1.0, 0.3, 0.25)
+
 ## Unit template ID -> white silhouette of its art, for hit flashes.
 var _silhouettes: Dictionary = {}
 ## True when the last draw showed animated art (ArtSprite): _process redraws
@@ -180,6 +180,17 @@ var _handles: Dictionary = {}
 var _terrain_rules: BattleRules
 var _terrain_tex: ImageTexture
 var _terrain_names: PackedStringArray = PackedStringArray()
+## The shaded ground behind everything drawn here (GroundLayer), and the hex
+## map's field textures with what they were built from.
+var _ground: GroundLayer
+var _hex_ground: ImageTexture
+var _hex_state: ImageTexture
+var _hex_src: Array = []
+## Where panels lie over this view (its own px): the fitted battlefield is
+## put in the largest space they leave (set_keep_clear).
+var _keep_clear: Array[Rect2] = []
+var _free_key: Array = []
+var _free: Rect2 = Rect2()
 ## Raised ground in a battle (BattleHeight): the rules it was built from and
 ## its layers (texture, contours, cliff faces, shadows, level cells).
 var _height_rules_built: BattleRules
@@ -207,6 +218,8 @@ var _at_src: Dictionary = {}
 var _lane_cmd: Dictionary = {}
 var _lane_det: Dictionary = {}
 var _lane_more: Dictionary = {}
+## Movers standing on each plot: few are drawn large, many small.
+var _lane_n: Dictionary = {}
 var _lane_src: Array = []
 ## Side k's unit vector on screen (HexLayout.side_dir), computed once.
 var _sides: PackedVector2Array = PackedVector2Array()
@@ -278,6 +291,8 @@ func _init() -> void:
 	clip_contents = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_ground = GroundLayer.new()
+	add_child(_ground)
 	for k in HexLayout.SIDES:
 		_sides.append(HexLayout.side_dir(k))
 	var bands: Dictionary = HexLayout.table().get("labels", {})
@@ -380,11 +395,14 @@ func _draw() -> void:
 	var sec := &"draw_pip" if compact else (&"draw_overworld" if mode == "overworld" else &"draw_battle")
 	PerfRecorder.begin(sec)
 	_animating = false
-	draw_rect(Rect2(Vector2.ZERO, size), BG)
-	if mode == "overworld":
+	# The ground lies behind this item, so only what it leaves open is filled.
+	_ground.visible = false
+	if mode == "overworld" and _width > 0:
 		_draw_overworld()
-	elif mode == "battle":
+	elif mode == "battle" and battle_area().size != Vector2.ZERO:
 		_draw_battle()
+	else:
+		draw_rect(Rect2(Vector2.ZERO, size), BG)
 	PerfRecorder.end(sec)
 
 
@@ -452,6 +470,14 @@ func _draw_overworld() -> void:
 	var road: Dictionary = HexLayout.table().get("road", NO_LAYOUT)
 	var half_w := maxf(float(road.get("half_width", 110)) * k, 1.0)
 	var in_view := _plots_in_view()
+	if not reach.is_empty():
+		# Where the mover stands is part of what it can reach.
+		for cmd: Dictionary in _obs.get("commanders", []):
+			if cmd["id"] == _selected and not reach.has(cmd["plot"]):
+				reach = reach.duplicate()
+				reach[cmd["plot"]] = 0
+	_sync_hex_ground(plots, reach)
+	_ground.show_hexes(_hex_ground, _hex_state, size, o, s, not reach.is_empty(), BG)
 	for p in in_view:
 		var c := o + _centre(p)
 		var known := plots.has(p)
@@ -461,28 +487,27 @@ func _draw_overworld() -> void:
 		# With a commander selected, what it can't reach this turn is dimmed.
 		if not reach.is_empty() and not reach.has(p):
 			shade *= 0.65
-		var pts := _hex_points(c, s * 0.97)
+		var pts := _hex_points(c, s - 1.5)
 		var lay: Dictionary = _layouts.get(p, NO_LAYOUT)
-		_draw_ground(lay, c, s, pts, shade)
 		if not lay.is_empty():
 			for path: Array in lay["paths"]:
 				var col := _shaded(_info_of(path[0])["color"], shade)
-				for side: int in path[1]:
-					draw_line(c, c + _sides[side] * (HexLayout.APOTHEM * k), col, half_w * 2.0)
-				draw_circle(c, half_w * (1.0 if not (path[1] as PackedInt32Array).is_empty() else 1.6), col)
+				# A dark verge under a pale track, so a road reads on any ground.
+				var end_r := half_w * (0.72 if not (path[1] as PackedInt32Array).is_empty() else 1.4)
+				for pass_i in 2:
+					var w := half_w * (2.0 if pass_i == 0 else 1.35)
+					var pc := Color(0.08, 0.07, 0.05, 0.5) if pass_i == 0 else col.lightened(0.12)
+					for side: int in path[1]:
+						draw_line(c, c + _sides[side] * (HexLayout.APOTHEM * k), pc, w)
+					draw_circle(c, end_r * (1.35 if pass_i == 0 else 1.0), pc)
 			_draw_sites(plots[p], lay, c, s, k, shade, production, font, fs)
-		if reach.has(p):
-			draw_colored_polygon(pts, REACH)
-			if s >= 20.0:
-				draw_string(font, c + Vector2(-s * 0.5, s * 0.62), str(reach[p]), HORIZONTAL_ALIGNMENT_CENTER, s, maxi(fs - 3, 8), Color(1, 1, 1, 0.6))
 		pts.append(pts[0])
-		draw_polyline(pts, LINE, 1.0)
 		if _battles.has(p):
 			draw_arc(c, s * 0.62, 0, TAU, 24, BATTLE, 3.0)
 		if p == _selected_plot:
-			draw_polyline(pts, SELECT, 2.5)
+			draw_polyline(pts, SELECT, 3.0, true)
 		if p == _hover_plot:
-			draw_polyline(pts, Color(1, 1, 1, 0.5), 1.5)
+			draw_polyline(pts, Color(1, 1, 1, 0.75), 2.0, true)
 	# Labels after every hex, so the next row's ground never covers them:
 	# at most one plate per hex (GDD 04 §4.8 detail bands).
 	for p in in_view:
@@ -512,7 +537,7 @@ func _draw_overworld() -> void:
 		_draw_route_preview(o, s, font, fs)
 	# Movers stand in their hex's lane (HexLayout.lane): along the lower
 	# edge, or on the road. Up to the lane's size, then "+n".
-	var rt := _token_radius(k)
+	var rt := 200.0 * k
 	var badges := s >= _rings_from
 	# Garrisons (squares) and caravans (diamonds, with their destination):
 	# squads without a commander (sw-ip8.7).
@@ -520,6 +545,7 @@ func _draw_overworld() -> void:
 	for det: Dictionary in _obs.get("detachments", []):
 		var walking: bool = det_play.has(det["id"])
 		var c: Vector2
+		rt = 200.0 * k if walking else _token_radius(int(det["plot"]), k)
 		if walking:
 			c = o + _along(det_play[det["id"]], t)
 		else:
@@ -530,6 +556,7 @@ func _draw_overworld() -> void:
 		var col: Color = TeamPalette.color(det["player"], TEXT)
 		var h := rt * 0.8
 		if det.get("convoy", false) or walking:
+			_draw_diamond(c, h * 1.3 + 2.0, BG)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -h * 1.3), c + Vector2(h * 1.3, 0), c + Vector2(0, h * 1.3), c + Vector2(-h * 1.3, 0)]), col)
 			var dest := int(det.get("dest_plot", -1))
 			var to_cmd := int(det.get("dest_commander", -1))
@@ -547,13 +574,13 @@ func _draw_overworld() -> void:
 			elif dest >= 0 and play.is_empty():
 				draw_dashed_line(c, o + _centre(dest), Color(col, 0.6), 1.5, 4.0)
 		else:
-			draw_rect(Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), col)
-		draw_rect(Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), BG, false, 1.0)
+			_draw_plate(c, h, col, int(det["player"]))
+			_draw_shield(c, h * 0.5)
 		if det["id"] == _selected_det:
 			draw_arc(c, h * 1.9, 0, TAU, 20, SELECT, 2.5)
 		var n := (det.get("squads", []) as Array).size()
 		if n > 0 and badges:
-			draw_string(font, c + Vector2(h + 2, h), "P%d %d" % [int(det["player"]), n], HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 3, 8), TEXT)
+			_say(font, c + Vector2(h + 2, h), "P%d %d" % [int(det["player"]), n], HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 3, 8), TEXT)
 	# Walkers that are gone when the turn ends (a convoy that reached its
 	# commander) are still seen walking there.
 	for g: Dictionary in play.get("gone", []):
@@ -567,6 +594,7 @@ func _draw_overworld() -> void:
 	var cmd_play: Dictionary = play.get("commanders", {})
 	for cmd: Dictionary in _obs.get("commanders", []):
 		var c: Vector2
+		rt = 200.0 * k if cmd_play.has(cmd["id"]) else _token_radius(int(cmd["plot"]), k)
 		if cmd_play.has(cmd["id"]):
 			c = o + _along(cmd_play[cmd["id"]], t)
 		else:
@@ -576,56 +604,96 @@ func _draw_overworld() -> void:
 			c = o + _lane_point(cmd["plot"], slot, k)
 		var r := rt
 		var pc: Color = TeamPalette.color(cmd["player"], TEXT)
-		draw_circle(c, r, pc)
+		_draw_plate(c, r, pc, int(cmd["player"]))
 		var face := _commander_icon(cmd)
 		if face != null:
-			draw_circle(c, r * 0.86, BG)
-			draw_texture_rect(face, Rect2(c - Vector2(r, r) * 0.95, Vector2(r, r) * 1.9), false)
+			draw_texture_rect(face, Rect2(c - Vector2(r, r) * 0.78, Vector2(r, r) * 1.56), false)
+		else:
+			_draw_chevrons(c, r * 0.42)
 		if cmd["id"] == _selected:
-			draw_arc(c, r + 3.0, 0, TAU, 20, SELECT, 2.5)
+			draw_arc(c, r + 5.0, 0, TAU, 32, SELECT, 3.0, true)
 		if not badges:
 			continue
-		var bf := maxi(int(r * 0.9), 8)
-		var br := maxf(bf * 0.55, 4.0)
-		var pb := c + Vector2(r * 0.9, -r * 0.8)  # side number: identity without colour (sw-ijp.5)
+		var bf := clampi(int(r * 0.8), 9, 16)
+		var br := bf * 0.6
+		var pb := c + Vector2(r * 1.05, -r * 0.85)  # side number: identity without colour (sw-ijp.5)
 		draw_circle(pb, br, pc)
-		draw_string(font, pb + Vector2(-bf * 0.5, bf * 0.35), str(cmd["player"]), HORIZONTAL_ALIGNMENT_CENTER, bf, bf, BG)
+		_say(font, pb + Vector2(-bf * 0.5, bf * 0.35), str(cmd["player"]), HORIZONTAL_ALIGNMENT_CENTER, bf, bf, BG)
 		if cmd.has("army"):  # own and allied: squads besides the commander's own
 			var n := (cmd["army"] as Array).filter(func(q: Dictionary) -> bool: return not q.get("own", false)).size()
-			var b := c + Vector2(r * 0.85, r * 0.75)
+			var b := c + Vector2(r * 1.05, r * 0.85)
 			draw_circle(b, br, pc)
-			draw_string(font, b + Vector2(-bf * 0.5, bf * 0.35), str(n), HORIZONTAL_ALIGNMENT_CENTER, bf, bf, BG)
+			_say(font, b + Vector2(-bf * 0.5, bf * 0.35), str(n), HORIZONTAL_ALIGNMENT_CENTER, bf, bf, BG)
 	# More movers than the lane holds: "+n" after the last token.
 	for p: int in _lane_more:
 		var lay: Dictionary = _layouts.get(p, NO_LAYOUT)
 		var lane: Array = lay["lay"]["lane"] if not lay.is_empty() else HexLayout.lane(PackedInt32Array())
+		rt = _token_radius(p, k)
 		var at := o + _lane_point(p, lane.size() - 1, k) + Vector2(rt + 2.0, rt * 0.5)
-		draw_string(font, at, "+%d" % _lane_more[p], HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 2, 8), TEXT)
+		_say(font, at, "+%d" % _lane_more[p], HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 2, 8), TEXT)
 
 
-## A known hex's ground: the ground feature with the highest draw_order
-## (its tile art, else its colour); an unknown hex is fog.
-func _draw_ground(lay: Dictionary, c: Vector2, s: float, pts: PackedVector2Array, shade: float) -> void:
-	if lay.is_empty():
-		draw_colored_polygon(pts, FOG)
+func _draw_diamond(c: Vector2, h: float, col: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -h), c + Vector2(h, 0), c + Vector2(0, h), c + Vector2(-h, 0)]), col)
+
+
+## A garrison's mark: a shield.
+func _draw_shield(c: Vector2, u: float) -> void:
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-u, -u), c + Vector2(u, -u), c + Vector2(u, u * 0.2), c + Vector2(0, u * 1.2), c + Vector2(-u, u * 0.2)]), TEXT)
+
+
+## A commander without art: rank chevrons.
+func _draw_chevrons(c: Vector2, u: float) -> void:
+	for i in 2:
+		var y := (float(i) - 0.4) * u * 0.9
+		draw_polyline(PackedVector2Array([c + Vector2(-u, y + u * 0.35), c + Vector2(0, y - u * 0.35), c + Vector2(u, y + u * 0.35)]), TEXT, maxf(u * 0.35, 1.5), true)
+
+
+## Rebuilds the hex map's field textures (a texel per hex) when what is known
+## or in reach changed.
+func _sync_hex_ground(plots: Dictionary, reach: Dictionary) -> void:
+	if _hex_ground != null and _hex_src.size() == 4 and is_same(_hex_src[0], plots) and _hex_src[1] == reach \
+			and is_same(_hex_src[2], _info) and _hex_src[3] == Vector2i(_width, _height):
 		return
-	var g: int = lay["ground"]
-	if g < 0:
-		draw_colored_polygon(pts, _shaded(GROUND, shade))
+	_hex_src = [plots, reach.duplicate(), _info, Vector2i(_width, _height)]
+	var looks := {}
+	var plain := GroundLook.pack("hex_plains", GROUND)
+	var g_img := Image.create(_width, maxi(_height, 1), false, Image.FORMAT_RGBA8)
+	var s_img := Image.create(_width, maxi(_height, 1), false, Image.FORMAT_RGBA8)
+	g_img.fill(plain)
+	for p: int in plots:
+		@warning_ignore("integer_division")
+		var at := Vector2i(p % _width, p / _width)
+		if at.x < 0 or at.y < 0 or at.y >= _height:
+			continue
+		var g := int((_layouts.get(p, {"ground": -1}) as Dictionary)["ground"])
+		if g >= 0:
+			if not looks.has(g):
+				looks[g] = GroundLook.pack(_names[g], _info_of(g)["color"])
+			g_img.set_pixelv(at, looks[g])
+		s_img.set_pixelv(at, Color(1.0, 1.0 if plots[p]["visible"] else 0.0, 1.0 if reach.has(p) else 0.0, 1.0))
+	for p: int in reach:
+		if not plots.has(p):
+			@warning_ignore("integer_division")
+			s_img.set_pixel(p % _width, p / _width, Color(0.0, 0.0, 1.0, 1.0))
+	_hex_ground = ImageTexture.create_from_image(g_img)
+	_hex_state = ImageTexture.create_from_image(s_img)
+
+
+## A token's plate: a shadow, the side's colour as a thick rim and a dark
+## face. Side 2's is square, so sides differ without colour (sw-ijp.5).
+func _draw_plate(c: Vector2, r: float, col: Color, player: int) -> void:
+	if player == 2:
+		var box := Rect2(c - Vector2(r, r) * 0.92, Vector2(r, r) * 1.84)
+		draw_rect(Rect2(box.position + Vector2(0, r * 0.16), box.size), Color(0, 0, 0, 0.45))
+		draw_rect(box.grow(1.5), Color(BG, 0.9))
+		draw_rect(box, col.lightened(0.12))
+		draw_rect(box.grow(-r * 0.17), BG.lightened(0.06))
 		return
-	var id := _names[g]
-	if art != null and art.has_art(id, "tile"):
-		var tile := art.texture(id, "tile")
-		if art.shaped(id, "tile"):  # a pre-cut hex: drawn over the hex's box
-			draw_colored_polygon(pts, FOG)
-			draw_texture_rect(tile, Rect2(c - Vector2(sqrt(3.0) * s, 2.0 * s) * 0.5, Vector2(sqrt(3.0) * s, 2.0 * s)), false, Color(shade, shade, shade))
-		else:
-			var uvs := PackedVector2Array()
-			for q in pts:
-				uvs.append((q - c) / (s * 2.0) + Vector2(0.5, 0.5))
-			draw_colored_polygon(pts, Color(shade, shade, shade), uvs, tile)
-		return
-	draw_colored_polygon(pts, _shaded(_info_of(g)["color"], shade))
+	draw_circle(c + Vector2(0, r * 0.16), r * 1.04, Color(0, 0, 0, 0.45))
+	draw_circle(c, r + 1.5, Color(BG, 0.9))
+	draw_circle(c, r, col.lightened(0.12), true, -1.0, true)
+	draw_circle(c, r * 0.82, BG.lightened(0.06), true, -1.0, true)
 
 
 ## A hex's sites by detail band (GDD 04 §4.8): below _glyph_below one glyph
@@ -645,9 +713,9 @@ func _draw_sites(entry: Dictionary, lay: Dictionary, c: Vector2, s: float, k: fl
 			for i: int in sites:
 				_site_mark(int(feats[i]["id"]), c, r)
 			if sites.size() > 1 and s >= 12.0:
-				draw_string(font, c + Vector2(r * 0.6, r * 1.6), str(sites.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, TEXT)
+				_say(font, c + Vector2(r * 0.6, r * 1.6), str(sites.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, TEXT)
 		else:
-			var r := maxf(float(hl["radius"]) * k, 3.0)
+			var r := _site_radius(lay, k)
 			var points: Array = hl["points"]
 			for i in order:
 				var f: Dictionary = feats[sites[i]]
@@ -662,26 +730,32 @@ func _draw_sites(entry: Dictionary, lay: Dictionary, c: Vector2, s: float, k: fl
 						_progress_pip(f, production[f["id"]], at + Vector2(r * 0.8, -r * 0.8), maxf(r * 0.32, 3.0))
 			if int(hl["overflow"]) > 0:
 				var last := c + Vector2(points[order[order.size() - 1]]) * k
-				draw_string(font, last + Vector2(r, r), "+%d" % int(hl["overflow"]), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 3, 8), TEXT)
+				_say(font, last + Vector2(r, r), "+%d" % int(hl["overflow"]), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(fs - 3, 8), TEXT)
 	if s < _rings_from:
 		var owner := _plot_owner(entry)
 		if owner > 0:
 			_owner_mark(c + Vector2(s * 0.48, -s * 0.42), maxf(s * 0.12, 2.5), owner)
 
 
-## One site: its icon art, else its tile art, else a disc of its colour.
+## One site: its symbol on a disc of its colour (MapGlyphs); a site the look
+## table does not know keeps its package's icon or tile art.
 func _draw_site(f: Dictionary, at: Vector2, r: float, shade: float) -> void:
 	var tmpl := int(f["tmpl"])
 	var id := _names[tmpl] if tmpl >= 0 and tmpl < _names.size() else ""
-	var tint := Color(shade, shade, shade)
-	if art != null and not id.is_empty():
+	var what := MapGlyphs.kind(id)
+	MapGlyphs.draw(self, what, at, r, _info_of(tmpl)["color"], shade)
+	if what.is_empty() and art != null and not id.is_empty():
 		var field := "icon" if art.has_art(id, "icon") else ("tile" if art.has_art(id, "tile") else "")
 		if not field.is_empty():
-			draw_circle(at, r, BG)
-			draw_texture_rect(art.texture(id, field), Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), false, tint)
-			return
-	draw_circle(at, r, _shaded(_info_of(tmpl)["color"], shade))
-	draw_arc(at, r, 0, TAU, 16, BG, 1.0)
+			draw_texture_rect(art.texture(id, field), Rect2(at - Vector2(r, r) * 0.7, Vector2(r, r) * 1.4), false, Color(shade, shade, shade))
+
+
+## A site's drawn (and clicked) radius in px: a hex's only site is drawn
+## larger than the slot HexLayout gives it, as nothing is beside it.
+func _site_radius(lay: Dictionary, k: float) -> float:
+	var n := (lay["sites"] as PackedInt32Array).size()
+	var grow := 1.4 if n == 1 else (1.2 if n == 2 else 1.0)
+	return maxf(float(lay["lay"]["radius"]) * grow * k, 3.0)
 
 
 ## The selected site gets the selection ring; the hovered one a pale ring.
@@ -751,11 +825,14 @@ func _draw_site_plate(p: int, entry: Dictionary, lay: Dictionary, c: Vector2, s:
 	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	var at := c + Vector2(-w * 0.5 - 3.0, -s * 0.86)
 	draw_rect(Rect2(at, Vector2(w + 6.0, px + 4.0)), Color(BG, 0.8))
-	draw_string(font, at + Vector2(3.0, px), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, TEXT)
+	_say(font, at + Vector2(3.0, px), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, TEXT)
 
 
-func _token_radius(k: float) -> float:
-	return maxf(float(HexLayout.table().get("lane", NO_LAYOUT).get("token_radius", 100)) * k, 4.0)
+## A standing mover's token radius in px on plot `p`: large when it stands
+## alone, small enough to stand side by side when several share the hex.
+func _token_radius(p: int, k: float) -> float:
+	var n := int(_lane_n.get(p, 1))
+	return maxf((240.0 if n <= 1 else (170.0 if n == 2 else 130.0)) * k, 4.0)
 
 
 ## Lane slot `slot` of plot p, relative to the origin.
@@ -763,6 +840,15 @@ func _lane_point(p: int, slot: int, k: float) -> Vector2:
 	var lay: Dictionary = _layouts.get(p, NO_LAYOUT)
 	var lane: Array = lay["lay"]["lane"] if not lay.is_empty() else HexLayout.lane(PackedInt32Array())
 	return _centre(p) + Vector2(lane[clampi(slot, 0, lane.size() - 1)]) * k
+
+
+## draw_string with a dark outline, so text reads over any ground; dark text
+## (on a coloured badge) gets none.
+func _say(font: Font, at: Vector2, text: String, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0,
+		px: int = 12, col: Color = TEXT) -> void:
+	if col.get_luminance() > 0.25:
+		draw_string_outline(font, at, text, align, width, px, 4, Color(BG, 0.85 * col.a))
+	draw_string(font, at, text, align, width, px, col)
 
 
 static func _shaded(col: Color, shade: float) -> Color:
@@ -876,7 +962,8 @@ func _sync_lanes() -> void:
 	_lane_cmd = {}
 	_lane_det = {}
 	_lane_more = {}
-	var used := {}
+	_lane_n = {}
+	var used := _lane_n
 	var cmd_play: Dictionary = play.get("commanders", {})
 	var det_play: Dictionary = play.get("detachments", {})
 	var movers: Array = []
@@ -920,7 +1007,7 @@ func _draw_battle_summary(c: Vector2, s: float, font: Font, fs: int, eid: int) -
 	var at := c + Vector2(-w * 0.5 - 3.0, s * 0.95)
 	at.x = clampf(at.x, 2.0, maxf(size.x - w - 8.0, 2.0))
 	draw_rect(Rect2(at, Vector2(w + 6.0, px + 4.0)), Color(BG, 0.85))
-	draw_string(font, at + Vector2(3.0, px), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, TEXT)
+	_say(font, at + Vector2(3.0, px), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, TEXT)
 
 
 ## The route the selected commander would take to the hovered hex, and what
@@ -932,7 +1019,7 @@ func _draw_route_preview(o: Vector2, s: float, font: Font, fs: int) -> void:
 		return
 	var at := o + _centre(to)
 	if preview.is_empty():
-		draw_string(font, at + Vector2(s * 0.5, -s * 0.5), "no way there", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, BATTLE)
+		_say(font, at + Vector2(s * 0.5, -s * 0.5), "no way there", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, BATTLE)
 		return
 	var from: int = _extra.get("preview_from", -1)
 	var prev := o + _centre(from) if from >= 0 else o + _centre(preview[0])
@@ -950,7 +1037,7 @@ func _draw_route_preview(o: Vector2, s: float, font: Font, fs: int) -> void:
 	var corner := at + Vector2(s * 0.5, -s * 0.5 - fs)
 	corner.x = minf(corner.x, size.x - w - 10.0)
 	draw_rect(Rect2(corner - Vector2(4, 2), Vector2(w + 8, fs + 6)), Color(BG, 0.85))
-	draw_string(font, corner + Vector2(0, fs), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT)
+	_say(font, corner + Vector2(0, fs), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT)
 
 
 ## Where a walker is at `t` (0..1) of the turn, relative to the origin.
@@ -1065,7 +1152,7 @@ func feature_at(pos: Vector2) -> int:
 	if s < _glyph_below:
 		return int(feats[sites[order[0]]]["id"]) if pos.distance_to(c) <= maxf(s * 0.38, 3.0) + 2.0 else -1
 	var k := s / 1000.0
-	var reach := maxf(float(hl["radius"]) * k, 3.0) + 2.0
+	var reach := _site_radius(lay, k) + 2.0
 	var best := -1
 	var best_d := reach * reach
 	var points: Array = hl["points"]
@@ -1084,14 +1171,13 @@ func mover_at(pos: Vector2) -> bool:
 		return false
 	var o := _origin()
 	var k := _hex_size() / 1000.0
-	var reach := _token_radius(k) * 1.3 + 2.0
 	for cmd: Dictionary in _obs.get("commanders", []):
 		var slot: int = _lane_cmd.get(cmd["id"], -1)
-		if slot >= 0 and (o + _lane_point(int(cmd["plot"]), slot, k)).distance_to(pos) <= reach:
+		if slot >= 0 and (o + _lane_point(int(cmd["plot"]), slot, k)).distance_to(pos) <= _token_radius(int(cmd["plot"]), k) + 3.0:
 			return true
 	for det: Dictionary in _obs.get("detachments", []):
 		var slot: int = _lane_det.get(det["id"], -1)
-		if slot >= 0 and (o + _lane_point(int(det["plot"]), slot, k)).distance_to(pos) <= reach:
+		if slot >= 0 and (o + _lane_point(int(det["plot"]), slot, k)).distance_to(pos) <= _token_radius(int(det["plot"]), k) + 3.0:
 			return true
 	return false
 
@@ -1114,21 +1200,23 @@ func _draw_battle() -> void:
 	if area.size == Vector2.ZERO:
 		return
 	var k := area.size.x / float(_obs["width"])
-	draw_rect(area, Color("2a3029"))
+	_fill_around(area)
 	var tex := _terrain_texture(_overlay.get("terrain"))
 	if tex != null:
-		draw_texture_rect(tex, area, false)
+		_ground.show_battle(tex, area, k)
+	else:
+		draw_rect(area, GroundLook.color("open", GROUND))
 	var font := get_theme_default_font()
 	var hr := _height_rules()
 	if hr != null:
 		_draw_height_ground(font, area, k, hr)
-	draw_rect(area, LINE, false, 1.0)
+	draw_rect(area.grow(1.0), Color(0, 0, 0, 0.6), false, 2.0)
 	if tex != null and not compact:
 		_draw_legend(font, area)
-	if hr != null and not compact:
-		draw_string(font, area.position + Vector2(8, 30),
+	if hr != null and show_heights and not compact:
+		_say(font, area.position + Vector2(8, 30),
 			"Raised ground: L1 to L%d, %d cm a level. A unit is lifted by its cell's level." % [hr.el_max, hr.el_level_cm],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT)
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, TEXT)
 	var playing := not _play.is_empty()
 	_shown = _battle_squads()
 	# What lasts (sw-l1su.94): runtime terrain and fields under the squads,
@@ -1170,7 +1258,7 @@ func _draw_battle() -> void:
 			draw_line(to + Vector2(-4, -4), to + Vector2(4, 4), col, 1.5)
 			draw_line(to + Vector2(-4, 4), to + Vector2(4, -4), col, 1.5)
 			if pending:
-				draw_string(font, to + Vector2(6, -4), "queued", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, SELECT)
+				_say(font, to + Vector2(6, -4), "queued", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, SELECT)
 		if o.has("facing") and pos.has(id) and not compact:
 			# The way the squad faces once it stands there.
 			var at: Vector2 = area.position + Vector2(o["x"] / ONE, o["y"] / ONE) * k if o.has("x") else pos[id]
@@ -1195,7 +1283,7 @@ func _draw_battle() -> void:
 			var q: String = reactable[id]
 			var mark := "!" if q.is_empty() else ReactionRadial.glyph(q)
 			draw_arc(c, r + 7.0, 0, TAU, 20, SELECT, 1.5)
-			draw_string(font, c + Vector2(r + 6, -r - 4), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, SELECT)
+			_say(font, c + Vector2(r + 6, -r - 4), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, SELECT)
 			_marks.append({"kind": StatusMarks.REACTION, "rect": Rect2(c + Vector2(r + 5, -r - 18), Vector2(16, 20)), "own": true})
 	OngoingMarks.draw_rings(self, font, area.position, k, lasting["effects"], pulse, compact)
 	OngoingMarks.draw_melee(self, font, area.position, k, lasting["melee"], compact)
@@ -1222,7 +1310,7 @@ func _draw_battle() -> void:
 			if pos.has(t):
 				draw_dashed_line(pos[id], pos[t], SELECT, 1.5, 6.0)
 				draw_arc(pos[t], 12.0, 0, TAU, 24, SELECT, 2.0)
-				draw_string(font, pos[t] + Vector2(13, -10), "trigger", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, SELECT)
+				_say(font, pos[t] + Vector2(13, -10), "trigger", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, SELECT)
 	_draw_telegraphs(font, pos)
 	if not playing:
 		_draw_deploy(font, area, k, pos, radii, selected)
@@ -1232,19 +1320,19 @@ func _draw_battle() -> void:
 		if ghosts.has(id) and pos.has(id) and not compact:
 			var pts: PackedInt64Array = ghosts[id]
 			var g := area.position + Vector2(pts[pts.size() - 2] / ONE, pts[pts.size() - 1] / ONE) * k
-			draw_string(font, g + Vector2(6, 4), Telegraph.contact_label(ct, str(GameSettings.value("forecast_detail")) == "numbers"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, BATTLE)
+			_say(font, g + Vector2(6, 4), Telegraph.contact_label(ct, str(GameSettings.value("forecast_detail")) == "numbers"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, BATTLE)
 	if _box.size != Vector2.ZERO:
 		draw_rect(_box.abs(), Color(SELECT, 0.15))
 		draw_rect(_box.abs(), SELECT, false, 1.0)
 	# The caveat sits on the forecast itself, not in a tooltip (sw-abk).
 	if not _overlay.get("contacts", []).is_empty() and not compact:
-		draw_string(font, area.position + Vector2(8, 16), Telegraph.CAVEAT, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, TEXT)
+		_say(font, area.position + Vector2(8, 16), Telegraph.CAVEAT, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, TEXT)
 	if not title.is_empty():
 		var fs := 12 if compact else 15
 		var pad := 6.0 if compact else 16.0
 		var w_text := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var x := pad if compact else size.x - pad - w_text
-		draw_string(font, Vector2(x, pad + fs), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT)
+		_say(font, Vector2(x, pad + fs), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT)
 
 
 ## The forecast drawn now (ForecastMarks format, sw-l1su.96): the overlay's
@@ -1318,7 +1406,7 @@ func _draw_telegraphs(font: Font, pos: Dictionary) -> void:
 		var at: Vector2 = pos[b] + Vector2(14, 8 + 16 * n)
 		draw_rect(Rect2(at + Vector2(-3, -12), Vector2(w + 6, 16)), Color(0.08, 0.05, 0.05, 0.85))
 		draw_rect(Rect2(at + Vector2(-3, -12), Vector2(w + 6, 16)), Telegraph.COLOR, false, 1.0)
-		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+		_say(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 
 
 ## The squads to draw, each with its units' points ("pts", metres) and
@@ -1461,17 +1549,17 @@ func _draw_fire_cues(font: Font, pos: Dictionary, selected: Array) -> void:
 				for a in 4:
 					var v := Vector2.from_angle(a * TAU / 4.0)
 					draw_line(c + v * (r - 4.0), c + v * (r + 5.0), BATTLE, 2.0)
-				draw_string(font, c + Vector2(r + 4, r + 10), "in range", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, BATTLE)
+				_say(font, c + Vector2(r + 4, r + 10), "in range", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, BATTLE)
 				_marks.append({"kind": StatusMarks.IN_RANGE, "rect": ring, "own": false})
 			"blocked":
 				_dashed_circle(c, r, Color(TEXT, 0.6))
-				draw_string(font, c + Vector2(r + 4, r + 10), "no line of fire", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(TEXT, 0.7))
+				_say(font, c + Vector2(r + 4, r + 10), "no line of fire", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(TEXT, 0.7))
 				_marks.append({"kind": StatusMarks.NO_LOS, "rect": ring, "own": false})
 		if not sees.has(id):
-			var tw := font.get_string_size("spotted", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+			var tw := font.get_string_size("spotted", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			var eye := c + Vector2(-r - 12, 0)
 			_eye(eye, Color(SELECT, 0.9))
-			draw_string(font, c + Vector2(-r - 22 - tw, 4), "spotted", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(SELECT, 0.85))
+			_say(font, c + Vector2(-r - 22 - tw, 4), "spotted", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(SELECT, 0.85))
 			_marks.append({"kind": StatusMarks.SPOTTED, "rect": Rect2(eye - Vector2(9, 7), Vector2(18, 14)), "own": false})
 
 
@@ -1507,20 +1595,22 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	for p: Vector2 in d["pts"]:
 		spread = maxf(spread, p.distance_to(d["c"]))
 	var r := spread * k + (3.0 if compact else 6.0)
+	if not compact and lod_for(k) == LOD_FAR:
+		r = maxf(r, COUNTER_PX * 0.56)
 	if not compact and (is_selected or marked):
 		var reach := float(d.get("range", 0)) / ONE * k
 		if reach > 0.0:
 			draw_arc(c, reach, 0, TAU, 64, Color(col, 0.7), 1.0)
 			draw_circle(c, reach, Color(col, 0.05))
 			if marked or (_overlay.get("selected", []) as Array).size() == 1:
-				draw_string(font, c + Vector2(-40, -reach - 3), "range %d m" % int(float(d["range"]) / ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 11, Color(col.lightened(0.4), 0.9))
+				_say(font, c + Vector2(-40, -reach - 3), "range %d m" % int(float(d["range"]) / ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color(col.lightened(0.4), 0.9))
 				_marks.append({"kind": StatusMarks.RANGE, "rect": Rect2(c + Vector2(-40, -reach - 16), Vector2(80, 14)), "own": d.get("own", false)})
 		var sight := float(d.get("sight", 0)) / ONE * k
 		if is_selected and sight > 0.0 and (_overlay.get("selected", []) as Array).size() == 1:
 			draw_arc(c, sight, 0, TAU, 96, Color(1, 1, 1, 0.22), 1.0)
-			draw_string(font, c + Vector2(-40, sight + 12), "sight %d m" % int(float(d["sight"]) / ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 11, Color(1, 1, 1, 0.5))
+			_say(font, c + Vector2(-40, sight + 12), "sight %d m" % int(float(d["sight"]) / ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color(1, 1, 1, 0.5))
 	# The footprint follows the formation: a soft disc under every unit.
-	var ur := maxf(1.2 if compact else 2.2, 0.4 * k)
+	var ur := maxf(1.2 if compact else 2.6, 0.45 * k)
 	var halo := ur + (2.0 if compact else 5.0)
 	var ang := float(d.get("facing", 0)) / TURN * TAU
 	var dir := Vector2(cos(ang), sin(ang))
@@ -1543,7 +1633,8 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	# Each unit as its own art (sw-aba), on a team-coloured shadow, with
 	# its health bar and activity tray; a dot without art or when compact.
 	var bodies: Array = d.get("body", [])
-	var sz := _unit_px(k, float(bodies[0]) if not bodies.is_empty() else 0.0)
+	var least := LONE_PX if (d["pts"] as Array).size() == 1 and not compact else 0.0
+	var sz := maxf(_unit_px(k, float(bodies[0]) if not bodies.is_empty() else 0.0), least)
 	var uids: Array = d.get("uids", [])
 	var uhp: Array = d.get("uhp", [])
 	var acts: Array = d.get("acts", [])
@@ -1570,7 +1661,7 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	for j: int in order:
 		var at := area.position + (d["pts"][j] as Vector2) * k
 		var tid := String(tmpls[j]) if j < tmpls.size() else ""
-		var u_sz := _unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0)
+		var u_sz := maxf(_unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0), least)
 		var tex: Texture2D = art.texture(tid) if art != null and not tid.is_empty() else null
 		if tex == null:
 			tex = sprite
@@ -1626,10 +1717,12 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 		_draw_counter(c, counter, col, d)
 	# Facing: an arrow ahead of the front rank.
 	var side := dir.orthogonal() * (3.0 if compact else 5.0)
+	if lod == LOD_FAR and not compact:
+		front = maxf(front, COUNTER_PX * 0.5)
 	var base := c + dir * (front + halo + 2.0)
 	draw_colored_polygon(PackedVector2Array([base + dir * (5.0 if compact else 9.0), base + side, base - side]), col.lightened(0.35))
 	if is_selected:
-		draw_arc(c, r + 3.0, 0, TAU, 28, SELECT, 2.0)
+		draw_arc(c, r + 4.0, 0, TAU, 40, SELECT, 2.5, true)
 	elif marked:
 		draw_arc(c, r + 3.0, 0, TAU, 28, Color(1, 1, 1, 0.7), 1.0)
 	var foot := Rect2(c, Vector2.ZERO)
@@ -1641,7 +1734,7 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	var body := foot.grow(halo)
 	for j in (d["pts"] as Array).size():
 		var at := area.position + (d["pts"][j] as Vector2) * k
-		var u := _unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0) if per_unit else ur * 2.0
+		var u := maxf(_unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0), least) if per_unit else ur * 2.0
 		var up := _unit_lift(d["pts"][j]) + (art_h + 12.0 if per_unit else ur)
 		body = body.merge(Rect2(at.x - u * 0.5, at.y - up, u, up + u * 0.25))
 	if counter != null or (lod == LOD_FAR and not compact):
@@ -1656,9 +1749,9 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	# The name plate is queued, not drawn: LabelLayout places it above the
 	# squad, else below it, else collapses it to a side-number glyph, else
 	# hides it (GDD 08 §8.3, sw-nlv4.12).
-	var tsz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+	var tsz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
 	var tw_drawn := minf(tsz.x, 140.0)
-	var asc := font.get_ascent(11)
+	var asc := font.get_ascent(12)
 	# No unit art: one badge left of the text, inside the label's rect.
 	var badge: Texture2D = sprite if not per_unit and counter == null else null
 	var pad := 18.0 if badge != null else 0.0
@@ -1667,14 +1760,14 @@ func _draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: 
 	var above := Rect2(Vector2(lx, top - 7 - asc), lsz)
 	var below := Rect2(Vector2(lx, foot.end.y + halo + 4.0), lsz)
 	var prio := LabelLayout.SELECTED if is_selected else (LabelLayout.HOVERED if marked else (LabelLayout.OWN if own else LabelLayout.ENEMY))
-	_queue_label({"text": text, "rects": [above, below], "priority": prio, "fs": 11, "fg": fg, "pad": pad, "badge": badge,
+	_queue_label({"text": text, "rects": [above, below], "priority": prio, "fs": 12, "fg": fg, "pad": pad, "badge": badge,
 		"glyph": Rect2(Vector2(c.x - 7.0, top - 7 - asc * 0.5 - 7.0), Vector2(14, 14)),
 		"squad": d["id"], "player": d["player"]})
 	var hp_max := float(d.get("hp_max", 0))
 	if hp_max > 0.0:
 		var frac := clampf(1.0 - float(d.get("hp_lost", 0)) / hp_max, 0.0, 1.0)
-		draw_rect(Rect2(Vector2(c.x - 15, top - 4), Vector2(30, 3)), Color(0, 0, 0, 0.6))
-		draw_rect(Rect2(Vector2(c.x - 15, top - 4), Vector2(30 * frac, 3)), Color("74d18a") if frac > 0.5 else BATTLE)
+		draw_rect(Rect2(Vector2(c.x - 18, top - 6), Vector2(36, 5)), Color(0, 0, 0, 0.75))
+		draw_rect(Rect2(Vector2(c.x - 17, top - 5), Vector2(34 * frac, 3)), Color("7bd389") if frac > 0.5 else BATTLE)
 	return r
 
 
@@ -1691,7 +1784,9 @@ const UNIT_PX_MAX := 160.0
 const LOD_MID_PX := 11.0
 ## From this many pixels units are drawn animated.
 const LOD_NEAR_PX := 26.0
-const COUNTER_PX := 20.0
+const COUNTER_PX := 34.0
+## A squad of one unit (a creature) is drawn at least this large.
+const LONE_PX := 32.0
 
 
 ## The detail level at `k` pixels per metre: LOD_FAR, LOD_MID or LOD_NEAR.
@@ -1707,13 +1802,12 @@ static func lod_for(k: float) -> int:
 func _draw_counter(c: Vector2, icon: Texture2D, col: Color, d: Dictionary) -> void:
 	var half := COUNTER_PX * 0.5
 	var box := Rect2(c - Vector2(half, half), Vector2(COUNTER_PX, COUNTER_PX))
-	draw_rect(box, Color(0.07, 0.08, 0.1, 0.85))
-	draw_rect(box, col, false, 2.0)
+	_draw_plate(c, half, col, int(d.get("player", 1)))
 	if icon != null:
-		draw_texture_rect(icon, box.grow(-3.0), false)
+		draw_texture_rect(icon, Rect2((c - Vector2(12, 12)).round(), Vector2(24, 24)), false)
 	elif d.has("name"):
 		var font := get_theme_default_font()
-		draw_string(font, box.position + Vector2(0, half + 4), String(d["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, COUNTER_PX, 11, col.lightened(0.4))
+		_say(font, box.position + Vector2(0, half + 4), String(d["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, COUNTER_PX, 12, col.lightened(0.4))
 
 
 ## A unit's art size in pixels at `k` pixels per metre: its body size in
@@ -1902,6 +1996,10 @@ func _draw_fx(area: Rect2, k: float, font: Font) -> void:
 		_ability_names(_play.get("rules")), compact)
 	for p: Dictionary in _fx.projectiles(f):
 		var col: Color = TeamPalette.color(p["player"], TEXT)
+		# A shot into a unit already doomed by queued fire: tinted red, so the
+		# overkill shows as it happens (sw-pd2l.11).
+		if p["covered"]:
+			col = col.lerp(OVERKILL_TINT, 0.85)
 		var head := area.position + (p["at"] as Vector2) * k
 		var tail := area.position + (p["tail"] as Vector2) * k
 		if not area.has_point(head):  # a miss leaving the field
@@ -1932,7 +2030,7 @@ func _draw_fx(area: Rect2, k: float, font: Font) -> void:
 		var a := 1.0 if rise < 0.6 else 1.0 - (rise - 0.6) / 0.4
 		var col := Color(0.78, 0.8, 0.84, 0.8 * a) if miss else Color(1.0, 0.86, 0.35, a)
 		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(0, 0, 0, 0.8 * a))
-		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		_say(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 
 ## The areas effects touch (sw-l1su.67): where each lob will land (a ring
@@ -1993,8 +2091,8 @@ func _draw_comings(area: Rect2, k: float, f: float, font: Font) -> void:
 		draw_arc(at, r * 0.6, 0.0, TAU, 24, Color(col.lightened(0.2), 0.6 * (1.0 - age)), 1.5)
 		if not compact:
 			var text := "lands" if lands else "recalled"
-			draw_string_outline(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8 * (1.0 - age)))
-			draw_string(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(col.lightened(0.5), 1.0 - age))
+			draw_string_outline(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8 * (1.0 - age)))
+			_say(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(col.lightened(0.5), 1.0 - age))
 
 
 ## Ability ID -> display name of `rules` (cached per rules), for the marks.
@@ -2084,8 +2182,8 @@ func _draw_deploy_arc(font: Font, area: Rect2, k: float, a: Dictionary, mine: bo
 	var text := String(a.get("text", ""))
 	if not text.is_empty() and not compact:
 		var p := area.position + (c + Vector2(dir * minf(rad * 0.5, field.x * 0.5), 0.0)) * k + Vector2(-60, -8)
-		draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8))
-		draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col.lightened(0.3))
+		draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+		_say(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col.lightened(0.3))
 
 
 func _draw_landings(font: Font, area: Rect2, k: float) -> void:
@@ -2097,8 +2195,8 @@ func _draw_landings(font: Font, area: Rect2, k: float) -> void:
 		draw_circle(at + Vector2(0, -14), 4.0, col)
 		draw_arc(at, maxf(k, 4.0), 0.0, TAU, 20, col, 1.5)
 		if not compact:
-			draw_string_outline(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0, 0, 0, 0.8))
-			draw_string(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col.lightened(0.3))
+			draw_string_outline(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+			_say(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col.lightened(0.3))
 
 
 ## Queues floating text for this battle draw: {"text", "rects" (candidate
@@ -2134,15 +2232,15 @@ func _draw_labels(font: Font) -> void:
 			var p := int(it["player"])
 			draw_circle(gc, r.size.x * 0.5, TeamPalette.color(p, TEXT))
 			draw_arc(gc, r.size.x * 0.5, 0, TAU, 16, Color(BG, 0.8), 1.0)
-			draw_string(font, gc + Vector2(-r.size.x * 0.5, 4), str(p), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, BG)
+			_say(font, gc + Vector2(-r.size.x * 0.5, 4), str(p), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, BG)
 			continue
 		if it.has("lines"):
 			for ln: Array in it["lines"]:
-				draw_string(font, r.position + Vector2(0, float(ln[2])), String(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(ln[1]), fg)
+				_say(font, r.position + Vector2(0, float(ln[2])), String(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(ln[1]), fg)
 			continue
 		var pad := float(it.get("pad", 0.0))
 		var fs := int(it["fs"])
-		draw_string(font, r.position + Vector2(pad, font.get_ascent(fs)), String(it["text"]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - pad, fs, fg)
+		_say(font, r.position + Vector2(pad, font.get_ascent(fs)), String(it["text"]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - pad, fs, fg)
 		var badge: Texture2D = it.get("badge")
 		if badge != null:
 			draw_texture_rect(badge, Rect2(r.position + Vector2(0, (r.size.y - 16.0) * 0.5), Vector2(16, 16)), false)
@@ -2232,7 +2330,7 @@ func _draw_deploy(font: Font, area: Rect2, k: float, pos: Dictionary, radii: Dic
 			draw_line(at + Vector2(-5, -5), at + Vector2(5, 5), BATTLE, 2.0)
 			draw_line(at + Vector2(-5, 5), at + Vector2(5, -5), BATTLE, 2.0)
 			if id == _drag_anchor:
-				draw_string(font, at + Vector2(8, -6), "can't deploy here", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, BATTLE)
+				_say(font, at + Vector2(8, -6), "can't deploy here", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, BATTLE)
 
 
 func _draw_zones(font: Font, area: Rect2, k: float) -> void:
@@ -2247,11 +2345,11 @@ func _draw_zones(font: Font, area: Rect2, k: float) -> void:
 		if not compact:
 			var who := "unheld" if owner == 0 else ("player %d" % owner) + ("" if held else " taking")
 			var text := "zone %s · %s" % [z["id"], who]
-			var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+			var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
 			var x := c.x - sz.x * 0.5
 			# Below the circle, else above it; an area label in priority.
-			_queue_label({"text": text, "fs": 11, "fg": Color(col.lightened(0.3), 0.9), "priority": LabelLayout.AREA, "avoid": true,
-				"rects": [Rect2(Vector2(x, c.y + rad + 13 - font.get_ascent(11)), sz), Rect2(Vector2(x, c.y - rad - 4 - sz.y), sz)]})
+			_queue_label({"text": text, "fs": 12, "fg": Color(col.lightened(0.3), 0.9), "priority": LabelLayout.AREA, "avoid": true,
+				"rects": [Rect2(Vector2(x, c.y + rad + 13 - font.get_ascent(12)), sz), Rect2(Vector2(x, c.y - rad - 4 - sz.y), sz)]})
 
 
 ## Shots fired in the last few ticks of the playback: a line from the
@@ -2267,8 +2365,21 @@ func _draw_shots(pos: Dictionary) -> void:
 		draw_line(pos[sh[1]], pos[sh[2]], Color(col.lightened(0.45), 0.8 * (1.0 - age / 3.0)), 1.0)
 
 
-## The battle's terrain as a texture, one pixel per cell (null without
-## rules or terrain).
+## Fills the view around `area` (the ground is drawn behind this item, so
+## nothing here may cover it).
+func _fill_around(area: Rect2) -> void:
+	var a := area.intersection(Rect2(Vector2.ZERO, size))
+	if a.size == Vector2.ZERO:
+		draw_rect(Rect2(Vector2.ZERO, size), BG)
+		return
+	for r: Rect2 in [Rect2(0, 0, size.x, a.position.y), Rect2(0, a.end.y, size.x, size.y - a.end.y),
+			Rect2(0, a.position.y, a.position.x, a.size.y), Rect2(a.end.x, a.position.y, size.x - a.end.x, a.size.y)]:
+		if r.size.x > 0.0 and r.size.y > 0.0:
+			draw_rect(r, BG)
+
+
+## The battle's terrain as a field texture for the ground shader, one texel
+## per cell (GroundLook.pack; null without rules or terrain).
 func _terrain_texture(rules: Variant) -> ImageTexture:
 	if not rules is BattleRules:
 		return null
@@ -2283,13 +2394,14 @@ func _terrain_texture(rules: Variant) -> ImageTexture:
 	var cells := PackedInt32Array()
 	cells.resize(r.width * r.height)
 	var colors: Array[Color] = []
-	for f in r.feature_ids:
-		colors.append(_terrain_color(f))
+	for i in r.feature_ids.size():
+		var blocks := i < r.f_impassable.size() and r.f_impassable[i] != 0
+		colors.append(GroundLook.pack(r.feature_ids[i], _terrain_color(r.feature_ids[i]), blocks))
 	var seen := {}
 	for i in cells.size():
 		cells[i] = r.terrain[i]
 		seen[cells[i]] = true
-	_terrain_tex = ImageTexture.create_from_image(ArtSet.ground_image(art, r.width, r.height, cells, r.feature_ids, colors))
+	_terrain_tex = ImageTexture.create_from_image(ArtSet.ground_image(null, r.width, r.height, cells, r.feature_ids, colors))
 	for i in r.feature_ids.size():
 		if seen.has(i):
 			_terrain_names.append(r.feature_ids[i])
@@ -2335,8 +2447,8 @@ func _draw_height_ground(font: Font, area: Rect2, k: float, r: BattleRules) -> v
 		for c: Dictionary in layers["cells"]:
 			var at := area.position + (Vector2(c["x"], c["y"]) + Vector2(0.15, 0.6)) * k
 			var label := "L%d" % int(c["level"])
-			draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.8))
-			draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT)
+			draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+			_say(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, TEXT)
 
 
 ## How far a unit at metres `p` is lifted above its cell (0 when compact or flat).
@@ -2355,27 +2467,36 @@ func _draw_pennant(at: Vector2, sz: float, lvl: int, font: Font) -> void:
 	draw_line(pole, top, TEXT, 1.0)
 	draw_colored_polygon(PackedVector2Array([top, top + Vector2(sz * 0.3, sz * 0.12), top + Vector2(0.0, sz * 0.24)]), Color("ffd25a"))
 	var label := "L%d" % lvl
-	draw_string_outline(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0, 0, 0, 0.8))
-	draw_string(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, TEXT)
+	draw_string_outline(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+	_say(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, TEXT)
 
 
 func _draw_legend(font: Font, area: Rect2) -> void:
-	# Centred on the visible field, so corner panels do not hide it (sw-l1su.89).
-	var total := 0.0
-	for f in _terrain_names:
-		total += 22.0 + font.get_string_size(String(terrain_labels.get(f, f)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	# Centred on the visible field, so corner panels do not hide it
+	# (sw-l1su.89); in as many rows as its width needs.
 	var seen := area.intersection(Rect2(Vector2.ZERO, size))
-	var x := maxf(seen.position.x + 6.0, seen.get_center().x - total * 0.5)
-	var y := minf(area.end.y, size.y) - 8.0
-	_legend_items = []
+	var rows: Array = [[]]
+	var widths := PackedFloat32Array([0.0])
 	for f in _terrain_names:
 		var label := String(terrain_labels.get(f, f))
-		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		draw_rect(Rect2(x, y - 9, 10, 10), _terrain_color(f).lightened(0.15))
-		draw_string(font, Vector2(x + 13, y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT)
-		if _terrain_rules != null:
-			_legend_items.append({"rect": Rect2(x - 2, y - 12, w + 17, 16), "feature": _terrain_rules.feature_ids.find(f), "label": label})
-		x += 22.0 + w
+		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		if widths[-1] > 0.0 and widths[-1] + w + 22.0 > seen.size.x - 12.0:
+			rows.append([])
+			widths.append(0.0)
+		rows[-1].append([f, label, w])
+		widths[-1] += w + 22.0
+	_legend_items = []
+	for i in rows.size():
+		var x := maxf(seen.position.x + 6.0, seen.get_center().x - widths[i] * 0.5)
+		var y := minf(area.end.y, size.y) - 8.0 - 16.0 * (rows.size() - 1 - i)
+		for it: Array in rows[i]:
+			var f: String = it[0]
+			var w: float = it[2]
+			draw_rect(Rect2(x, y - 9, 10, 10), GroundLook.color(f, _terrain_color(f)).lightened(0.12))
+			_say(font, Vector2(x + 13, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, TEXT)
+			if _terrain_rules != null:
+				_legend_items.append({"rect": Rect2(x - 2, y - 12, w + 17, 16), "feature": _terrain_rules.feature_ids.find(f), "label": it[1]})
+			x += 22.0 + w
 
 
 ## The legend item under view point `p`, as a tooltip mark ({} if none):
@@ -2405,12 +2526,66 @@ func battle_area() -> Rect2:
 		return Rect2()
 	var k := _fit_k(w, h) * (1.0 if compact else _cam_zoom)
 	var c := _clamp_centre(_cam_centre, k)
-	return Rect2(size / 2.0 - c * k, Vector2(w, h) * k)
+	return Rect2(view_centre() - c * k, Vector2(w, h) * k)
 
 
 func _fit_k(w: float, h: float) -> float:
-	var pad := 6.0 if compact else 16.0
-	return maxf(minf((size.x - pad * 2) / w, (size.y - pad * 2) / h), 0.001)
+	var pad := 6.0 if compact else 12.0
+	var room := free_rect().size
+	return maxf(minf((room.x - pad * 2) / w, (room.y - pad * 2) / h), 0.001)
+
+
+## Tells the view where panels lie over it (its own px).
+func set_keep_clear(rects: Array[Rect2]) -> void:
+	if rects != _keep_clear:
+		_keep_clear = rects
+		queue_redraw()
+
+
+## The part of the view the whole battlefield fits largest in without going
+## under a panel; all of it when compact, or when the panels leave too little.
+func free_rect() -> Rect2:
+	var whole := Rect2(Vector2.ZERO, size)
+	var w := float(_obs.get("width", 0))
+	var h := float(_obs.get("height", 0))
+	if compact or mode != "battle" or _keep_clear.is_empty() or w <= 0.0 or h <= 0.0:
+		return whole
+	var key := [size, w, h, _keep_clear]
+	if key == _free_key:
+		return _free
+	_free_key = key
+	var xs: Array[float] = [0.0, size.x]
+	var ys: Array[float] = [0.0, size.y]
+	for r in _keep_clear:
+		xs.append_array([clampf(r.position.x, 0.0, size.x), clampf(r.end.x, 0.0, size.x)])
+		ys.append_array([clampf(r.position.y, 0.0, size.y), clampf(r.end.y, 0.0, size.y)])
+	# The best rect's sides lie on the view's or a panel's: few enough to try.
+	var best := whole
+	var best_k := minf(size.x / w, size.y / h) * 0.45
+	var best_area := 0.0
+	for x0 in xs:
+		for x1 in xs:
+			for y0 in ys:
+				for y1 in ys:
+					if x1 <= x0 or y1 <= y0:
+						continue
+					var kk := minf((x1 - x0) / w, (y1 - y0) / h)
+					var cover := (x1 - x0) * (y1 - y0)
+					if kk < best_k - 0.0001 or (kk < best_k + 0.0001 and cover <= best_area):
+						continue
+					var r := Rect2(x0, y0, x1 - x0, y1 - y0)
+					if _keep_clear.any(func(q: Rect2) -> bool: return q.intersects(r)):
+						continue
+					best = r
+					best_k = kk
+					best_area = cover
+	_free = best
+	return best
+
+
+## The view point the battle camera looks at: the middle of the free space.
+func view_centre() -> Vector2:
+	return free_rect().get_center()
 
 
 ## A camera centre (metres). A compact view keeps the field filling it (an
@@ -2443,7 +2618,7 @@ func zoom_camera(factor: float, at: Vector2) -> void:
 	var m := to_battle(at)
 	var k := _fit_k(w, h) * z
 	# Zoomed all the way out, the whole field shows centred again.
-	var c := _clamp_centre(m - (at - size / 2.0) / k, k) if z > 1.0 else ViewContexts.NO_CENTRE
+	var c := _clamp_centre(m - (at - view_centre()) / k, k) if z > 1.0 else ViewContexts.NO_CENTRE
 	set_camera(z, c)
 	battle_camera.emit(z, c)
 
@@ -2459,7 +2634,7 @@ func pan_camera(delta: Vector2) -> void:
 	if area.size == Vector2.ZERO or compact:
 		return
 	var k := area.size.x / float(_obs["width"])
-	var c := _clamp_centre((size / 2.0 - area.position + delta) / k, k)
+	var c := _clamp_centre((view_centre() - area.position + delta) / k, k)
 	set_camera(_cam_zoom, c)
 	battle_camera.emit(_cam_zoom, c)
 

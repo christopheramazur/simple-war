@@ -4,7 +4,8 @@ extends RefCounted
 ## PlanningInput): remappable actions, each with default keys, plus enable
 ## and disable tied to a node's lifecycle, and display text for help screens.
 ## `actions` maps name -> GUIDEAction (for remap UIs and tests); `keys` maps
-## name -> the default GUIDEInputKey list.
+## name -> the keyboard keys now bound (the first one is the player's to
+## rebind, see KeyBindings).
 
 const DOWN := 1
 const PRESSED := 0
@@ -22,6 +23,7 @@ var category: String = ""
 func _init(display: String) -> void:
 	context.display_name = display
 	category = display
+	KeyBindings.track(self)
 
 
 ## Adds an action fired by any of `inputs` (GUIDEInputKey list). `kind` is
@@ -38,8 +40,12 @@ func bind(name: StringName, display: String, inputs: Array, kind: int = PRESSED)
 	var ims: Array[GUIDEInputMapping] = []
 	var key_inputs: Array = []
 	var pad_inputs: Array = []
-	for input: GUIDEInput in inputs:
+	for at in inputs.size():
+		var input: GUIDEInput = inputs[at]
 		if input is GUIDEInputKey:
+			if key_inputs.is_empty():
+				KeyBindings.mark_primary(a, input, at)
+				input = KeyBindings.primary(category, name, input)
 			key_inputs.append(input)
 		else:
 			pad_inputs.append(input)
@@ -151,14 +157,7 @@ func pad_text_of(name: StringName, joiner: String = " / ") -> String:
 
 ## "Ctrl+Shift+W" for one key input.
 static func key_text(i: GUIDEInputKey) -> String:
-	var s := ""
-	if i.control:
-		s += "Ctrl+"
-	if i.shift:
-		s += "Shift+"
-	if i.alt:
-		s += "Alt+"
-	return s + OS.get_keycode_string(i.key)
+	return KeyBindings.key_text(i)
 
 
 ## The keys of an action as help text: "+ / Num +".
@@ -179,6 +178,15 @@ func disable(node: Node) -> void:
 	var g := _guide(node)
 	if g != null and g.is_mapping_context_enabled(context):
 		g.disable_mapping_context(context)
+
+
+## Rebinds the primary keys from KeyBindings (it calls this after a change).
+func refresh_bindings() -> void:
+	var now := KeyBindings.refresh_context(context, category)
+	for n: StringName in now:
+		var list: Array = keys.get(n, [])
+		if not list.is_empty():
+			list[0] = now[n]
 
 
 ## Runs `fn` whenever the action fires.

@@ -15,7 +15,7 @@ extends Control
 ## them all.
 ##
 ## Overworld orders (sw-ll4.19): with a commander selected, the hexes it
-## can enter this turn are lit and numbered with their movement cost, and
+## can enter this turn are outlined, and
 ## hovering a hex previews the route. Right click moves there, shift +
 ## right click adds a waypoint to the planned route, right click on the
 ## commander clears it. A garrison, convoy or producing feature on a
@@ -194,7 +194,8 @@ func _ready() -> void:
 		ai = driver.ai
 		map_id = ""  # no match log for a loaded game
 	else:
-		driver = MatchDriver.new(MatchDriver.demo_session() if map_id.is_empty() else MatchDriver.play_session(map_id, map_seed), player)
+		var clock := GameSettings.clock_config()  # the untimed assist (sw-ll4.30)
+		driver = MatchDriver.new(MatchDriver.demo_session(clock) if map_id.is_empty() else MatchDriver.play_session(map_id, map_seed, clock), player)
 		driver.meta = {"map": map_id, "seed": map_seed, "profile": ai_profile, "human": player}
 	end_turn_requested.connect(_end_turn)
 	client = driver.client(player)
@@ -317,14 +318,15 @@ func _build_ui() -> void:
 	# goes last to draw over the panels.
 	_gamepad_cursor = GamepadCursor.new()
 	add_child(_gamepad_cursor)
-	_hud = UiTheme.label("", "HudLabel", true)
+	_hud = UiTheme.label("", "HudLabel")
+	_hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panels["hud"] = _hud
-	_battles_title = _title("Battles")
+	_battles_title = _title(_tr("warroom.title.battles"))
 	panels["battles_title"] = _battles_title
 	_menu = VBoxContainer.new()
 	panels["battles"] = _menu
-	_commanders_title = _title("Commanders")
+	_commanders_title = _title(_tr("warroom.title.commanders"))
 	panels["commanders_title"] = _commanders_title
 	_cmds = VBoxContainer.new()
 	panels["commanders"] = _cmds
@@ -366,7 +368,7 @@ func _build_ui() -> void:
 	_phase_text = UiTheme.label("", "AccentLabel", true)
 	_phase_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Centred between the floating panels, as wide as a line needs (it wraps).
-	_phase_text.custom_minimum_size.x = 460
+	_phase_text.custom_minimum_size.x = 600
 	_phase_banner.add_child(_phase_text)
 	_phase_banner.hide()
 	panels["phase_banner"] = _phase_banner
@@ -392,15 +394,15 @@ func _build_ui() -> void:
 	bar_row.add_child(_status)
 	var menu := Button.new()
 	menu.name = "Menu"
-	menu.text = "Menu (Esc)"
-	menu.tooltip_text = "Save, controls, options, main menu"
+	menu.text = _tr("warroom.menu.button")
+	menu.tooltip_text = _tr("warroom.menu.tip")
 	menu.focus_mode = Control.FOCUS_NONE  # Space stays "end turn"
 	menu.custom_minimum_size.y = 36
 	menu.pressed.connect(toggle_menu)
 	bar_row.add_child(menu)
 	var end := Button.new()
 	end.name = "EndTurn"
-	end.text = "End turn (Space)"
+	end.text = _tr("warroom.turn.end")
 	end.theme_type_variation = &"PrimaryButton"
 	end.custom_minimum_size = Vector2(150, 36)
 	end.pressed.connect(func() -> void: end_turn_requested.emit())
@@ -410,12 +412,12 @@ func _build_ui() -> void:
 	_top_bar = bar
 	panels["replay_controls"] = null
 	if replay != null:
-		end.text = "Next turn (Space)"
+		end.text = _tr("warroom.turn.next")
 		var watch := HBoxContainer.new()
 		var auto := Button.new()
-		auto.text = "Play all"
+		auto.text = _tr("warroom.replay.play_all")
 		auto.toggle_mode = true
-		auto.tooltip_text = "Play the recorded turns one after another"
+		auto.tooltip_text = _tr("warroom.replay.play_all.tip")
 		auto.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		auto.toggled.connect(func(on: bool) -> void:
 			auto_play = on
@@ -429,7 +431,7 @@ func _build_ui() -> void:
 		watch.add_child(_view_pick)
 		var back := Button.new()
 		back.name = "StepBack"
-		back.text = "Back a turn"
+		back.text = _tr("warroom.replay.back")
 		back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		back.pressed.connect(step_back)
 		watch.add_child(back)
@@ -441,7 +443,7 @@ func _build_ui() -> void:
 		slider.value = 1
 		slider.custom_minimum_size = Vector2(120, 0)
 		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		slider.tooltip_text = "Jump to the start of a turn"
+		slider.tooltip_text = _tr("warroom.replay.slider.tip")
 		slider.value_changed.connect(func(v: float) -> void:
 			if int(v) != client.turns_resolved() + 1:
 				go_to_turn(int(v)))
@@ -529,7 +531,7 @@ func _hold_end_turn() -> void:
 		return
 	var held := input.dialogue_holds_turn()
 	_end_button.disabled = held
-	_end_button.tooltip_text = "Answer the dialogue first" if held else ""
+	_end_button.tooltip_text = _tr("warroom.dialogue.hold") if held else ""
 	_queue_refresh()
 
 
@@ -767,9 +769,9 @@ static func purse_text(obs: Dictionary) -> String:
 	var incomes: Dictionary = obs.get("incomes", {})
 	var parts := PackedStringArray()
 	for p: int in values:
-		var held := "%d (+%d a turn)" % [int(values[p]), int(incomes.get(p, 0))]
-		parts.append(held if values.size() == 1 else "P%d %s" % [p, held])
-	return "" if parts.is_empty() else "Value " + "  ·  ".join(parts)
+		var held := _tr("warroom.purse.value").format({"value": int(values[p]), "income": int(incomes.get(p, 0))})
+		parts.append(held if values.size() == 1 else _tr("warroom.purse.per_player").format({"player": p, "value": held}))
+	return "" if parts.is_empty() else _tr("warroom.purse.prefix").format({"values": "  ·  ".join(parts)})
 
 
 ## Watches through another perspective (a Perspective, or a player's ID): its
@@ -875,41 +877,41 @@ func view_next_player() -> void:
 func hints() -> String:
 	if _play.is_empty() and input.dialogue_holds_turn():
 		if _dialogue_panel.has_choices():
-			return "Dialogue: click an answer to go on (the turn waits for it)"
-		return "Dialogue: Space or Continue to go on (the turn waits for it)"
+			return _tr("warroom.hints.dialogue.choices")
+		return _tr("warroom.hints.dialogue.continue")
 	if not _play.is_empty():
 		if contexts.focus == ViewContexts.OVERWORLD:
-			return "Turn %d is playing out.  Space or Esc: skip to the end  ·  click a commander or a hex: inspect it  ·  wheel: zoom  ·  routes and orders: %s" % [int(_play["turn"]), PLANNING_ONLY_NOTE]
-		return "Turn %d is playing out.  Space or Esc: skip to the end  ·  click a squad: its card" % int(_play["turn"])
+			return _tr("warroom.hints.playback.overworld").format({"turn": int(_play["turn"]), "locked": PLANNING_ONLY_NOTE})
+		return _tr("warroom.hints.playback.battle").format({"turn": int(_play["turn"])})
 	if replay != null:
-		var where := "the recording has ended" if replay.at_end() else "turn %d of %d" % [client.turns_resolved() + 1, replay.turns()]
-		var odd := "" if replay.diverged_turn < 0 else "  ·  WARNING: turn %d did not match the recording" % replay.diverged_turn
-		return "Replay, watching %s (%s)%s  ·  Space: next turn  ·  V: the next view  ·  Tab: go to a battle  ·  click a squad, a commander or a hex to inspect it" % [PerspectivePicker.phrase(client.view), where, odd]
+		var where := _tr("warroom.hints.replay.ended") if replay.at_end() else _tr("warroom.hints.replay.where").format({"done": client.turns_resolved() + 1, "total": replay.turns()})
+		var odd := "" if replay.diverged_turn < 0 else _tr("warroom.hints.replay.diverged").format({"turn": replay.diverged_turn})
+		return _tr("warroom.hints.replay.line").format({"view": PerspectivePicker.phrase(client.view), "where": where, "odd": odd})
 	if not orders.target.is_empty():
-		return "Click the hex or one of your commanders to send %s there.  Right click or Esc: cancel" % orders.target["what"]
+		return _tr("warroom.hints.target.send").format({"what": orders.target["what"]})
 	if contexts.focus == ViewContexts.OVERWORLD:
 		if orders.own_detachment() >= 0:
-			return "Right click: send the convoy there (it keeps going on later turns; lit hexes are this turn's reach)  ·  Shift+right click: add a waypoint  ·  Right click one of your commanders: join its army  ·  Right click the convoy: halt  ·  Convoys take no hexes and do no activities"
+			return _tr("warroom.hints.overworld.convoy")
 		if orders.own_selected() >= 0:
-			return "Right click: move there (lit hexes are in reach; numbers are movement cost)  ·  Shift+right click: add a waypoint  ·  Right click the commander: clear its route  ·  F: follow  ·  Space: end turn"
-		return "Left click: select a commander or a hex  ·  Wheel: zoom (zoom into a battle to enter it)  ·  Tab: go to a battle  ·  Space: end turn"
+			return _tr("warroom.hints.overworld.commander")
+		return _tr("warroom.hints.overworld.idle")
 	if client.is_reaction():
-		return "Reaction window: click a marked squad to react  ·  Space: play the turn"
+		return _tr("warroom.hints.reaction")
 	var pl := _focused_planner()
 	if deploying_now(pl) and not pl.deploying and not battle.planning.attack_armed:
 		if pl.selection.is_empty():
-			return ARRIVAL_HINT
+			return _tr("warroom.hints.arrival")
 		if not pl.selection.filter(pl.can_place).is_empty():
-			return "Arrival: drag a selected arriving squad to place the group (offsets kept)  ·  Drag the knob or E / Shift+E: turn (8 directions)  ·  Arrows or left stick: nudge  ·  Arriving squads take orders after the Reveal  ·  Space: end turn"
+			return _tr("warroom.hints.arrival.group")
 	elif deploying_now(pl) and not battle.planning.attack_armed:
 		if pl.selection.is_empty():
-			return "Deployment: drag one of your squads inside your lit area to place it  ·  Left click or drag a box: select squads  ·  Turn-1 orders work as in Planning  ·  Space: end turn (squads you leave keep their automatic places)"
-		return "Deployment: drag a selected squad to place the group (offsets kept)  ·  Drag the knob or E / Shift+E: turn (8 directions)  ·  Arrows or left stick: nudge  ·  Right click: turn-1 move  ·  Space: end turn"
+			return _tr("warroom.hints.deploy.none")
+		return _tr("warroom.hints.deploy.group")
 	if battle.planning.attack_armed:
-		return "ATTACK-MOVE: right click where to go; the squads fight what they meet"
+		return _tr("warroom.hints.attack_move")
 	if pl != null and not pl.selection.is_empty():
-		return "Right click: move  ·  Right click an enemy: attack  ·  Alt+right click: new line  ·  E / Shift+E: turn (where the order ends)  ·  H hold  ·  A attack-move  ·  B fall back  ·  R run  ·  Ctrl+1-9: make a group  ·  Space: end turn"
-	return "Left click or drag: select squads  ·  Click any squad: its card  ·  Wheel: zoom  ·  Middle drag or arrows: pan  ·  Tab: next battle  ·  Esc: overworld  ·  Space: end turn"
+		return _tr("warroom.hints.selection")
+	return _tr("warroom.hints.idle")
 
 
 ## Reach, movement points and the hovered route for the selected commander.
@@ -1112,11 +1114,11 @@ const PAN_STEP: float = 60.0
 ## How far above the stage's bottom edge a dialogue sits (clear of the hint line).
 const DIALOGUE_LIFT: float = 72.0
 
-## The phase banner while the focused battle deploys (sw-bafi.12).
-const DEPLOY_BANNER: String = "Deployment: place your squads; the enemy can't see them until Reveal"
+## The phase banner while the focused battle deploys (sw-bafi.12); a key in
+## locales/en.csv (sw-0dz2).
+const DEPLOY_BANNER_KEY: String = "warroom.banner.deploy"
 ## The banner while only arriving squads can be placed (sw-bafi.19).
-const ARRIVAL_BANNER: String = "Arrival: place your arriving squads in your arrival area; they enter the battle at the Reveal"
-const ARRIVAL_HINT: String = "Arrival: drag an arriving squad inside your lit arrival area to place it  ·  Left click or drag a box: select squads  ·  Space: end turn (squads you leave arrive at their automatic places)"
+const ARRIVAL_BANNER_KEY: String = "warroom.banner.arrival"
 ## Display IDs of arriving squads in the battle view: this plus the overworld
 ## squad ID, above any battle squad ID (GameClientSeat.merge_arrival).
 const ARRIVAL_BASE: int = GameClientSeat.ARRIVAL_BASE
@@ -1127,9 +1129,9 @@ const ORDERS_LOCKED_NOTE: String = BattleScreen.ORDERS_LOCKED_NOTE
 ## The comparison menu's reasons (sw-bafi.8): no squad to compare from, no other
 ## squad in sight, a pair on one side (no order to give), and the zoom the
 ## camera centres a pair at.
-const COMPARE_NEED_NOTE: String = "Select a squad to compare"
-const COMPARE_NONE_NOTE: String = "No other squad in sight to compare with"
-const COMPARE_SIDE_NOTE: String = "Orders go to an enemy squad"
+const COMPARE_NEED_KEY: String = "warroom.compare.need"
+const COMPARE_NONE_KEY: String = "warroom.compare.none"
+const COMPARE_SIDE_KEY: String = "warroom.compare.side"
 const COMPARE_ZOOM: float = 2.0
 
 ## The reason on every overworld planning or activity control while a turn
@@ -1187,11 +1189,11 @@ func play_again() -> void:
 ## from the map and the turn). Returns the path or "".
 func save_game(slot: String = "") -> String:
 	if replay != null:
-		_hud_note = "a replay can't be saved"
+		_hud_note = _tr("warroom.save.replay")
 		_queue_refresh()
 		return ""
 	var path := driver.save_game(slot.strip_edges())
-	_hud_note = "could not save: " + MatchDriver.last_error if path.is_empty() else "saved as " + path.get_file().get_basename()
+	_hud_note = _tr("warroom.save.failed").format({"error": MatchDriver.last_error}) if path.is_empty() else _tr("warroom.save.done").format({"name": path.get_file().get_basename()})
 	_note(_hud_note)
 	_queue_refresh()
 	return path
@@ -1205,6 +1207,11 @@ func _name_feature(d: Dictionary, obs: Dictionary) -> void:
 	for f: Dictionary in plot.get("features", []):
 		if int(f["id"]) == int(d["feature"]):
 			d["feature_tmpl"] = int(f["tmpl"])
+
+
+## Display text for a key in locales/en.csv (sw-0dz2 localisation sweep).
+static func _tr(key: String) -> String:
+	return String(TranslationServer.translate(key))
 
 
 ## A message's translation, its text as the fallback.
@@ -1235,7 +1242,7 @@ func _end_turn() -> void:
 			driver.tally_last()
 		else:
 			auto_play = false
-			_hud_note = "the recording has ended"
+			_hud_note = _tr("warroom.hints.replay.ended")
 	else:
 		PerfRecorder.begin(&"end_turn_driver")
 		played = driver.end_turn()
@@ -1376,8 +1383,8 @@ func _show_play() -> void:
 			var e := (pip as PipPanel).engagement
 			(pip as PipPanel).view.show_playback(battles[e], t, _obs_battle(e))
 	_phase_banner.show()
-	_phase_text.text = "Turn %d is playing out (%d%%)%s.  Space or Esc to skip." % [int(_play["turn"]), int(t * 100.0),
-		"" if replay == null else ", " + PerspectivePicker.phrase(client.view)]
+	_phase_text.text = _tr("warroom.playback.progress").format({"turn": int(_play["turn"]), "pct": int(t * 100.0),
+		"extra": "" if replay == null else ", " + PerspectivePicker.phrase(client.view)})
 	hud_view.refresh_hud()
 
 

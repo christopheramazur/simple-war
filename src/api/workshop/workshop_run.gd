@@ -94,6 +94,9 @@ var _want: Dictionary = {}
 var _timed: Dictionary = {}
 ## The sim the run plays on (execute's `sim`; a fresh BattleSim by default).
 var _sim: BattleSim
+## A read-only observer called every tick after the run's own sampling
+## (SimMetrics.observe, sw-l1su.36): it must never change the state.
+var watch: Callable = Callable()
 
 
 ## The package's loader, cached per process (content is read-only).
@@ -460,6 +463,8 @@ func _on_tick(st: BattleState) -> void:
 		if record_playback:  # the turn has resolved
 			BattleCursor.seal(_start, st)
 			cursor_records[_turn] = _start
+	if watch.is_valid():
+		watch.call(st)
 
 
 func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
@@ -527,7 +532,7 @@ func playback(view: Variant) -> Dictionary:
 	var st := state.shot_trace
 	for o in range(0, st.size(), BattleState.SHOT_STRIDE):
 		if at_tick.has(st[o]):
-			volleys.append([at_tick[st[o]], st[o + 1], st[o + 2], st[o + 3] == 1])
+			volleys.append([at_tick[st[o]], st[o + 1], st[o + 2], st[o + 3] == 1, st[o + 4] == 1])
 	var hits := []
 	var ht := state.hit_trace
 	for o in range(0, ht.size(), BattleState.HIT_STRIDE):

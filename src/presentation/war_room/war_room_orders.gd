@@ -281,7 +281,7 @@ func send_to(p: int) -> String:
 		err = room.client.set_supply_line(target["id"], -1 if cid >= 0 else p, cid)
 	var dest := EventText.commander(cid) if cid >= 0 else EventText.hex(p, room.client.rules)
 	room._note("send %s to %s%s" % [target["what"], dest, "" if err.is_empty() else " - refused: " + err])
-	room._hud_note = err if not err.is_empty() else "%s goes to %s" % [String(target["what"]).capitalize(), dest]
+	room._hud_note = err if not err.is_empty() else WarRoom._tr("warroom.order.sent").format({"what": String(target["what"]).capitalize(), "dest": dest})
 	target = {}
 	room._queue_refresh()
 	return err

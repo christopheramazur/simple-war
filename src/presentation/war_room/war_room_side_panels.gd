@@ -47,13 +47,13 @@ func refresh_menu() -> void:
 	for m: Dictionary in menu:
 		var line := HBoxContainer.new()
 		var go := Button.new()
-		go.text = ("▶ " if m["focused"] else "") + "%s (%d commander%s)" % [WarRoom.battle_name(m["engagement"]), m["commanders"].size(),
-			"" if m["commanders"].size() == 1 else "s"]
+		go.text = ("▶ " if m["focused"] else "") + WarRoom._tr("warroom.battle.go").format({"name": WarRoom.battle_name(m["engagement"]),
+			"count": m["commanders"].size(), "s": "" if m["commanders"].size() == 1 else "s"})
 		go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		go.pressed.connect(room.contexts.focus_battle.bind(m["engagement"]))
 		line.add_child(go)
 		var pin := Button.new()
-		pin.text = "Unpin" if m["pinned"] else "PiP"
+		pin.text = WarRoom._tr("warroom.pin.unpin") if m["pinned"] else WarRoom._tr("warroom.pin.pip")
 		pin.disabled = m["focused"]
 		pin.pressed.connect(room.contexts.toggle_pin.bind(m["engagement"]))
 		line.add_child(pin)
@@ -62,20 +62,22 @@ func refresh_menu() -> void:
 		if not sum.is_empty():
 			var l := room._title(EventText.battle_summary(sum))
 			l.theme_type_variation = &"SmallAccentLabel"
-			l.tooltip_text = "Worst SIMPL band across your squads in this battle: %s (%s, squad %d).\nThe trend compares with the last recorded turn%s." % [
-				EventText.band_word(String(sum["band"])), EventText.pool_word(String(sum["pool"])), int(sum["squad"]) & 0xffff,
-				"" if String(sum["prev_band"]).is_empty() else " (was %s)" % EventText.band_word(String(sum["prev_band"]))]
+			l.tooltip_text = WarRoom._tr("warroom.battle.summary.tip").format({
+				"band": EventText.band_word(String(sum["band"])), "pool": EventText.pool_word(String(sum["pool"])),
+				"squad": int(sum["squad"]) & 0xffff,
+				"prev": "" if String(sum["prev_band"]).is_empty() else WarRoom._tr("warroom.battle.summary.was").format({"band": EventText.band_word(String(sum["prev_band"]))})})
 			room._menu.add_child(l)
 		var can_join := room.reserves_ready(m["engagement"])
 		if can_join > 0:
-			room._menu.add_child(UiTheme.label("%d reserve squad%s can join this battle" % [can_join, "" if can_join == 1 else "s"], "SmallAccentLabel", true))
+			room._menu.add_child(UiTheme.label(WarRoom._tr("warroom.reserve.join").format({"count": can_join, "s": "" if can_join == 1 else "s"}), "SmallAccentLabel", true))
 	# No heading over an empty list (GDD 08 §8.5).
 	room._battles_title.visible = room._menu.get_child_count() > 0 or room.contexts.focus != ViewContexts.OVERWORLD
 	if room.contexts.focus != ViewContexts.OVERWORLD:
 		var back := Button.new()
-		back.text = "Exit to overworld (Esc)"
+		back.text = WarRoom._tr("warroom.overworld.exit")
 		back.pressed.connect(room.contexts.exit)
 		room._menu.add_child(back)
+		room._menu.move_child(back, 0)  # first: a long list never scrolls it away
 
 
 ## Each of the player's battles' glance summary (battle_summary), for the
@@ -104,12 +106,12 @@ func refresh_commanders() -> void:
 		var b := Button.new()
 		var tags := []
 		if cmd["id"] == room.contexts.selected:
-			tags.append("selected")
+			tags.append(WarRoom._tr("warroom.tag.selected"))
 		if cmd["id"] == room.contexts.followed:
-			tags.append("followed")
+			tags.append(WarRoom._tr("warroom.tag.followed"))
 		if cmd["engagement"] >= 0:
-			tags.append("in battle")
-		b.text = "Commander %d%s" % [cmd["id"] & 0xffff, "" if tags.is_empty() else " (%s)" % ", ".join(tags)]
+			tags.append(WarRoom._tr("warroom.tag.in_battle"))
+		b.text = WarRoom._tr("warroom.commander.row").format({"id": cmd["id"] & 0xffff, "tags": "" if tags.is_empty() else " (%s)" % ", ".join(tags)})
 		b.pressed.connect(room.contexts.select_commander.bind(cmd["id"]))
 		room._cmds.add_child(b)
 	# No heading over an empty list (GDD 08 §8.5).

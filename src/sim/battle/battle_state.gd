@@ -140,7 +140,9 @@ var fx_had_mods: bool = false
 var squad_units: Dictionary = {}
 ## Presentation trace (sw-aba), off unless a viewer asks: when `trace_shots`,
 ## combat appends every shot (SHOT_STRIDE: tick, shooter unit, victim unit,
-## hit 0/1) to `shot_trace`, and health every hit applied (HIT_STRIDE: tick,
+## hit 0/1, covered 0/1: the victim's queued damage already reached its HP
+## when the shot was fired, so it was doomed) to `shot_trace`, and health
+## every hit applied (HIT_STRIDE: tick,
 ## victim unit, damage dealt to HP and temp HP, by unit) to `hit_trace`.
 ## Write-only for the sim: never read by a system, hashed or saved.
 var trace_shots: bool = false
@@ -150,7 +152,7 @@ var hit_trace: PackedInt64Array = PackedInt64Array()
 ## launch tick, end tick, shooter unit, from x, from y, to x, to y (fixed),
 ## victim unit or -1, lobbed 0/1, area radius (fixed)).
 var flight_trace: PackedInt64Array = PackedInt64Array()
-const SHOT_STRIDE: int = 4
+const SHOT_STRIDE: int = 5
 const HIT_STRIDE: int = 4
 const FLIGHT_STRIDE: int = 10
 

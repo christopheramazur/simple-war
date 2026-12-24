@@ -58,7 +58,7 @@ func draw_log() -> void:
 		room._log_key = log_key
 		room._clear(room._log_box)
 		if room.messages.is_empty():
-			room._log_box.add_child(UiTheme.label("Nothing has happened yet. Events of each turn appear here, newest first.", "SmallDimLabel", true))
+			room._log_box.add_child(UiTheme.label(WarRoom._tr("warroom.log.empty"), "SmallDimLabel", true))
 		else:
 			# Newest first; a line repeated in one turn reads once with a
 			# count (GDD 08 §8.3), and every line has one type size.

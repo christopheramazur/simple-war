@@ -134,7 +134,9 @@ func profile_tuning(id: String) -> Dictionary:
 
 ## The saved teams (team_sheet templates, sw-l1su.95.3), in file order:
 ## [{"id", "name", "text", "team" (creature IDs), "format" ("" any),
-## "handler" ("" none)}]. Creatures not in the roster are left out.
+## "handler" ("" none), "loadouts" ([PackedStringArray] of ability IDs, one
+## per roster place, [] = that creature's default; sw-4upn.12)}]. Creatures
+## not in the roster are left out, with their loadout entries.
 func team_sheets() -> Array:
 	var out := []
 	var t := loader.templates
@@ -144,11 +146,17 @@ func team_sheets() -> Array:
 			continue
 		var v := t.values_of(id)
 		var team := PackedStringArray()
-		for c: String in v.get("team", []):
-			if known.has(c):
-				team.append(c)
+		var loadouts: Array[PackedStringArray] = []
+		var raw: Array = v.get("loadouts", [])
+		for i: int in range((v.get("team", []) as Array).size()):
+			var c := String((v.get("team", []) as Array)[i])
+			if not known.has(c):
+				continue
+			team.append(c)
+			var lo: Array = (raw[i] as Dictionary).get("abilities", []) if i < raw.size() and raw[i] is Dictionary else []
+			loadouts.append(PackedStringArray(lo.map(str)))
 		out.append({"id": id, "name": String(v.get("name", id)), "text": String(v.get("text", "")), "team": team,
-			"format": String(v.get("format", "")), "handler": String(v.get("handler", ""))})
+			"format": String(v.get("format", "")), "handler": String(v.get("handler", "")), "loadouts": loadouts})
 	return out
 
 
@@ -164,6 +172,23 @@ func skirmish_lineup(choice: String, fmt: String, profile: String, seed_number: 
 		if s["id"] == choice:
 			return (s["team"] as PackedStringArray).slice(0, n)
 	return PackedStringArray()
+
+
+## A skirmish side's team-sheet loadouts (sw-4upn.12): the sheet `choice`
+## names, trimmed to the format's `brought`, aligned with what
+## skirmish_lineup() returns for the same choice (one ability list per
+## creature, [] = that creature's default). Empty when `choice` is not a
+## team sheet (random and blank sides draw creatures, so have no loadouts).
+func skirmish_loadouts(choice: String, fmt: String) -> Array[PackedStringArray]:
+	var n := brought(fmt)
+	for s: Dictionary in team_sheets():
+		if s["id"] == choice:
+			var out: Array[PackedStringArray] = []
+			var lo: Array = s["loadouts"]
+			for i in range(mini(n, lo.size())):
+				out.append(lo[i])
+			return out
+	return []
 
 
 ## The default AI's lineup: `size` creatures drawn from `pool` by

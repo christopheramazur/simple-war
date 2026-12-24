@@ -9,8 +9,10 @@ const TMP := "user://test_arena_package"
 ## Core's data hash on its own (sw-l1su.2 moved nothing in core). Pinned so a
 ## change to core content or to the hashed template shape shows up here.
 ## Moved by sw-iqil (sight, map sizes, the soldier sprite and rifle layer) and
-## sw-f7ud (the great cross map and its hex features).
-const CORE_HASH := "edbf493f5ed40e8a64ffe25bef804618c06101daf86ac0c2f032d8ad263325c8"
+## sw-f7ud (the great cross map and its hex features), and sw-l1su.40
+## (commander traits, the standard_elevation ruleset, the Field hill and
+## ow_field_hills; core battles on the standard ruleset hash as before).
+const CORE_HASH := "e511d737d059c4c84b40e9c56593491e4d0d73e3c5af24788c53a8a7e82009db"
 
 
 func _write(path: String, data: Variant) -> void:

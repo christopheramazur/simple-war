@@ -519,18 +519,11 @@ func pos(key: String) -> Vector2:
 	return Vector2(float(sq.cx[row]), float(sq.cy[row])) / Fixed.ONE
 
 
-## The key of the foe on the field nearest to `key`, or "".
+## The key of the foe on the field nearest to `key` that seat `player`
+## knows of (BattleView: seen, or every foe when the format lets handlers
+## watch the field), or "". Never a foe's true position it cannot see (sw-5e4v).
 func nearest_foe(player: int, key: String) -> String:
-	var me := pos(key)
-	var best := ""
-	var best_d := INF
-	for c: Dictionary in lineup(AI if player == HUMAN else HUMAN):
-		if c["on_field"]:
-			var d := me.distance_squared_to(pos(c["key"]))
-			if d < best_d:
-				best_d = d
-				best = c["key"]
-	return best
+	return ArenaHandler.nearest_foe(view(player), key)
 
 
 ## The AI handler's commands for `player` next turn (the AI's side, or the

@@ -29,10 +29,11 @@ func refresh_playback_side() -> void:
 func refresh_hud() -> void:
 	if room._turn_slider != null:
 		room._turn_slider.set_value_no_signal(room.client.turns_resolved() + 1)
-	var where := "Overworld" if room.contexts.focus == ViewContexts.OVERWORLD else WarRoom.battle_name(room.contexts.focus)
-	var status := "Turn %d  ·  %s  ·  %s" % [room.client.turns_resolved() + 1, room.client.phase_name().capitalize(), where]
+	var where := WarRoom._tr("warroom.status.overworld") if room.contexts.focus == ViewContexts.OVERWORLD else WarRoom.battle_name(room.contexts.focus)
+	var status := WarRoom._tr("warroom.status.line").format({"turn": room.client.turns_resolved() + 1,
+		"phase": room.client.phase_name().capitalize(), "where": where})
 	if room.contexts.followed >= 0:
-		status += "  ·  following %s" % EventText.commander(room.contexts.followed)
+		status += WarRoom._tr("warroom.status.following").format({"name": EventText.commander(room.contexts.followed)})
 	room._status.text = status
 	room._status.tooltip_text = status
 	refresh_purse()
@@ -47,17 +48,20 @@ func refresh_purse() -> void:
 	var obs: Dictionary = room._obs() if room._play.is_empty() else (room._play.get("starts", {}) as Dictionary).get(room.client.view.key(), {})
 	room._purse.text = WarRoom.purse_text(obs)
 	room._purse.visible = not room._purse.text.is_empty()
-	room._purse.tooltip_text = "Value: what you spend on squads, commanders, items and production.\nIn brackets: what your villages, mines and other sites pay at the end of each turn."
+	room._purse.tooltip_text = WarRoom._tr("warroom.purse.tip")
 
 
 ## The phase banner: during a reaction window, what the player can and
 ## can't do (sw-ip8.7).
 func refresh_phase_banner() -> void:
+	# As wide as fits between the panels beside it.
+	room._phase_text.custom_minimum_size.x = clampf(room.size.x - 640.0, 220.0, 600.0)
 	var ph := room.client.phase()
 	if room.client.outcome().is_empty() and room.deploying_now(room._focused_planner()):
 		room._phase_banner.visible = true
-		room._phase_text.text = WarRoom.DEPLOY_BANNER if room._focused_planner().deploying else WarRoom.ARRIVAL_BANNER
+		room._phase_text.text = WarRoom._tr(WarRoom.DEPLOY_BANNER_KEY) if room._focused_planner().deploying else WarRoom._tr(WarRoom.ARRIVAL_BANNER_KEY)
 		return
 	room._phase_banner.visible = ph == PulseClock.Phase.REACTION and room.client.outcome().is_empty()
 	if room._phase_banner.visible:
-		room._phase_text.text = "Reaction window: moves are locked. React to the marked contacts (Halt · Fall back · Retarget) or press Space to play the turn. Moves you draw now are queued and sent in the next Planning phase."
+		room._phase_text.text = WarRoom._tr("warroom.banner.reaction")
+		room._phase_text.tooltip_text = WarRoom._tr("warroom.banner.reaction.tip")

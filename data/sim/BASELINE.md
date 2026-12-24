@@ -1,6 +1,6 @@
 # Sim baseline eras
 
-Results in `harness/data/sim.duckdb` from before the sw-uyv merge (formations sized to
+Results in `~/harness/data/sim.duckdb` from before the sw-uyv merge (formations sized to
 spawned survivors, merged 2026-11-21, commit 15f8d32) are not comparable with later runs.
 Compare fitness only within one era.
 

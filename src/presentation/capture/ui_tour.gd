@@ -3,7 +3,7 @@ extends SceneTree
 ## reach them, and at each stop writes a screenshot plus a layout lint of
 ## what is on screen. For UI/UX audits and before/after checks of layout fixes.
 ##
-##   harness/bin/hx godot run res://src/presentation/capture/ui_tour.gd --windowed -- \
+##   hx godot run res://src/presentation/capture/ui_tour.gd --windowed -- \
 ##       --out docs/design/ui-ux/shots/1280x720 [--size 1280x720] [--scale 1.0] \
 ##       [--only menu,options,lists,editor,arena,story,skirmish,replay] [--turns 40]
 ##
@@ -18,7 +18,8 @@ extends SceneTree
 ## folder of its own that is deleted again, and nothing is saved.
 
 const MENU := "res://src/presentation/main_menu/main_menu.tscn"
-const SETTINGS := "user://ui_tour_settings.cfg"
+## Per process, so sections of the tour can run side by side.
+static var SETTINGS := "user://ui_tour_settings_%d.cfg" % OS.get_process_id()
 const MIN_TEXT_PX := 12.0
 const MIN_TARGET_PX := 24.0
 const LIST_CAP := 30
@@ -54,7 +55,7 @@ func _initialize() -> void:
 	cfg.save(SETTINGS)
 	GameSettings.path = SETTINGS
 	# The shipped panel arrangement, never the owner's (and none saved over it).
-	UiLayout.user_dir = "user://ui_tour_layouts"
+	UiLayout.user_dir = "user://ui_tour_layouts_%d" % OS.get_process_id()
 	DirAccess.remove_absolute(UiLayout.user_dir + "/war_room.json")
 	DisplayServer.window_set_size(size)
 	_run.call_deferred()
@@ -423,7 +424,7 @@ func _skirmish_tour() -> void:
 
 ## A recorded match watched through each perspective (sw-45su.8).
 func _replay_tour() -> void:
-	MatchLog.dir_override = "user://ui_tour_matches"
+	MatchLog.dir_override = "user://ui_tour_matches_%d" % OS.get_process_id()
 	var w := MainMenu.skirmish_room("profile_utility", MainMenu.FACTORY_MAP, 1)
 	w.use_settings = true
 	w.autosave = false

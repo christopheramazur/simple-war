@@ -14,6 +14,14 @@ const SOURCES := [
 	"res://src/presentation/options/options_screen.gd",
 	"res://src/presentation/options/game_settings.gd",
 	"res://src/presentation/planning/reaction_radial.gd",
+	"res://src/presentation/war_room/war_room.gd",
+	"res://src/presentation/war_room/command_panel.gd",
+	"res://src/presentation/replay_viewer/replay_viewer.gd",
+	"res://src/presentation/workshop/behaviour_workshop.gd",
+	"res://src/presentation/war_room/dialogue_panel.gd",
+	"res://src/presentation/war_room/controls_help.gd",
+	"res://src/presentation/war_room/battle_alerts.gd",
+	"res://src/presentation/ui/ui_layout.gd",
 ]
 ## Setters and helpers that take display text: the argument must be a key.
 const LITERAL_PATTERNS := [
@@ -82,6 +90,109 @@ func test_placeholder_keys_fill_as_the_formats_did() -> void:
 	assert_eq(_t("options.seconds").format({"n": 5}), "5 seconds")
 	assert_eq(_t("options.err.could_not_write").format({"path": "user://settings.cfg"}),
 		"could not write user://settings.cfg")
+
+
+func test_war_room_keys_resolve_to_the_english_text() -> void:
+	## sw-0dz2: the war room's display text is a key in locales/en.csv.
+	assert_eq(_t("warroom.title.battles"), "Battles")
+	assert_eq(_t("warroom.menu.tip"), "Save, controls, options, main menu")
+	assert_eq(_t("warroom.status.line").format({"turn": 3, "phase": "Planning", "where": "Overworld"}),
+		"Turn 3  ·  Planning  ·  Overworld")
+	assert_eq(_t("warroom.purse.value").format({"value": 12, "income": 3}), "12 (+3 a turn)")
+	assert_eq(_t("warroom.battle.go").format({"name": "Crossroads", "count": 1, "s": ""}), "Crossroads (1 commander)")
+	## The two tooltips that span two lines keep their newline through the CSV.
+	assert_eq(_t("warroom.purse.tip"), "Value: what you spend on squads, commanders, items and production.\nIn brackets: what your villages, mines and other sites pay at the end of each turn.")
+	assert_eq(_t("warroom.battle.summary.tip").format({"band": "steady", "pool": "fresh", "squad": 7, "prev": " (was shaken)"}),
+		"Worst SIMPL band across your squads in this battle: steady (fresh, squad 7).\nThe trend compares with the last recorded turn (was shaken).")
+	## The two rows whose values start with a space keep that space through the CSV.
+	assert_eq(_t("warroom.status.following"), "  ·  following {name}")
+	assert_eq(_t("warroom.battle.summary.was").format({"band": "shaken"}), " (was shaken)")
+
+
+func test_command_panel_keys_resolve_to_the_english_text() -> void:
+	## sw-0dz2: the command panel's display text is a key in locales/en.csv.
+	assert_eq(_t("command.battleforce.title").format({"id": "C2"}), "Commander C2: battleforce")
+	assert_eq(_t("command.movement.points").format({"spent": 3, "budget": 6}),
+		"3 of 6 movement points planned. Right click a hex inside the gold line to move; Shift+right click adds a waypoint.")
+	assert_eq(_t("command.route.clear").format({"n": 2, "es": "es"}), "Clear route (2 hexes)")
+	assert_eq(_t("command.detach.what").format({"band": "convoy", "hex": "H4", "n": 1, "s": ""}), "convoy at H4 (1 squad)")
+	assert_eq(_t("command.detach.hexes_to_go").format({"n": 2, "es": "es"}), " (2 hexes to go)")
+	assert_eq(_t("command.army.title").format({"id": "C1", "have": 2, "cap": 4}), "Commander C1: army 2/4 squads")
+	## The padding-space values survive the CSV round trip: two spaces before a
+	## squad name, one before " (own)" and the battleforce marker.
+	assert_eq(_t("command.army.squad").format({"name": "Rifles", "own": _t("command.army.own"),
+		"alive": 7, "size": 10, "force": _t("command.army.battleforce")}), "  Rifles (own)  7/10 units  · battleforce")
+	assert_eq(_t("command.hex.your_det").format({"what": "convoy", "dest": _t("command.hex.dest_to").format({"name": "H6"}), "names": "Rifles"}),
+		"  Your convoy to H6: Rifles")
+	assert_eq(_t("command.hex.last_seen"), "  (last seen; not in sight now)")
+	assert_eq(_t("command.owner.buy").format({"name": "Rifles", "price": 12, "cost": 10, "markup": 20}),
+		"Buy Rifles: 12 Value (10 plus 20% remote)")
+	assert_eq(_t("command.owner.output").format({"check": "✓ ", "name": "Rifles", "turns": 1, "s": "", "cost": 10}),
+		"✓ Make Rifles (1 turn, 10 Value)")
+	assert_eq(_t("command.line.detail").format({"what": "Goes to", "where": "H6"}), "    Goes to H6.")
+	assert_eq(_t("command.sight.terms").format({"terms": "own, contact"}), " (own, contact)")
+
+
+func test_replay_viewer_keys_resolve_to_the_english_text() -> void:
+	## sw-0dz2: the replay viewer's HUD is a key in locales/en.csv.
+	assert_eq(_t("replay.error").format({"error": "no replay"}), "Replay viewer: no replay")
+	assert_eq(_t("replay.hud.line").format({"turn": 3, "frame": 41, "last": 90, "speed": "1.0", "paused": _t("replay.hud.paused")}),
+		"Turn 3   tick 41/90   1.0x  (paused)")
+	assert_eq(_t("replay.hud.player").format({"player": 1, "influence": 12, "value": 30}),
+		"Player 1   influence 12   value 30")
+	assert_eq(_t("replay.hud.result").format({"who": _t("replay.hud.wins").format({"player": 2}), "reason": "the turn limit"}),
+		"Result: player 2 wins (the turn limit)")
+	assert_eq(_t("replay.hud.controls"), "Space pause   +/- speed   Left/Right turn   Home restart   wheel zoom   right-drag pan")
+
+
+func test_workshop_keys_resolve_to_the_english_text() -> void:
+	## sw-0dz2: the behaviour workshop's display text is a key in locales/en.csv.
+	assert_eq(_t("workshop.error.no_scenario"), "no workshop scenario to load")
+	assert_eq(_t("workshop.title.run").format({"scenario": "Barrier road", "variant": "Baseline"}),
+		"Barrier road · Baseline")
+	assert_eq(_t("workshop.nothing").format({"error": "no workshop scenario to load"}),
+		"Nothing to play: no workshop scenario to load")
+	assert_eq(_t("workshop.hud.line").format({"when": _t("workshop.hud.tick").format({"turn": 3, "tick": 41}),
+		"frame": 41, "last": 90, "speed": "1.0", "paused": _t("workshop.hud.paused")}),
+		"turn 3 tick 41   frame 41/90   1.0x  (paused)")
+	assert_eq(_t("workshop.hud.controls"),
+		"Space play/pause   +/- speed   , . tick   Left/Right turn   Home start   F5 reload   wheel zoom")
+	assert_eq(_t("workshop.probe.line").format({"mark": "✓", "id": "s2", "kind": "morale", "when": "end",
+		"value": 12, "pending": _t("workshop.probe.pending")}), "✓ s2  morale end = 12  (pending)")
+	## The two rows whose values start with a space keep that space through the CSV.
+	assert_eq(_t("workshop.hud.paused"), "  (paused)")
+	assert_eq(_t("workshop.probe.pending"), "  (pending)")
+	assert_eq(_t("workshop.title.component").format({"component": "Duel"}), "Workshop: Duel")
+
+
+func test_dialogue_panel_key_resolves_to_the_english_text() -> void:
+	## sw-0dz2: the dialogue panel's only display literal is a key in
+	## locales/en.csv; the line and choice texts go through _say's fallback.
+	assert_eq(_t("dialogue.continue"), "Continue (Space)")
+
+
+func test_help_alerts_and_layout_keys_resolve_to_the_english_text() -> void:
+	## sw-0dz2: the controls help, battle alerts and layout tooltips.
+	assert_eq(_t("help.title"), "Controls")
+	assert_eq(_t("help.section.reaction"), "Reaction window")
+	assert_eq(_t("help.reaction"), "Marked squads can react to an enemy: click one, or use the Reactions list on the right. Moves are locked until the turn has played")
+	assert_eq(_t("help.arena.abilities").format({"a1": "Q", "a2": "W", "a3": "R"}), "Q W R abilities")
+	assert_eq(_t("help.playback").format({"end": "Space", "cancel": "Esc", "compare": "C"}).get_slice("
+", 0),
+		"While a turn plays out: Space or Esc skips to its end")
+	assert_true(_t("help.overworld").contains("press \"Send to\" or \"Set rally point…\""), "quotes survive the CSV")
+	assert_eq(_t("alerts.title_new").format({"count": 2}), "Battle alerts (2 new)")
+	assert_eq(_t("alerts.row_new").format({"mark": _t("alerts.kind.start"), "turn": 3, "text": "Ford"}),
+		"NEW  ⚔ Battle start · T3 · Ford")
+	assert_eq(_t("alerts.tip_new"), "New since you last looked. Click to go to this battle")
+	assert_eq(_t("layout.strip.hide").format({"title": "map"}), "Hide the map (more room for the view)")
+	assert_eq(_t("layout.grip.tip"), "Drag to make the panel wider or narrower")
+
+
+func test_controls_help_has_no_unfilled_placeholders() -> void:
+	for part: Array in ControlsHelp.help():
+		assert_false(String(part[0]).begins_with("help."), "section title resolved: %s" % part[0])
+		assert_false(String(part[1]).contains("{"), "body filled: %s" % part[0])
 
 
 func test_main_menu_renders_english() -> void:
