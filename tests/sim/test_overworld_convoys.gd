@@ -257,6 +257,53 @@ func test_delivery_halts_the_empty_shell_on_the_hex() -> void:
 	assert_false(s.detachments.is_alive(did), "seized: the shell is disbanded")
 
 
+## A convoy whose commander's army is full does not stay a garrison: the
+## squads that do not fit walk on to the nearest own commander with room
+## (sw-c5p9). The far commander is spawned first, so the nearest one wins
+## over the lowest ID.
+func test_a_full_army_sends_the_convoy_on_to_one_with_room() -> void:
+	var s := _s()
+	var rifle := _rules().squad_index("rifle_squad")
+	var a := Commanders.spawn(s, 1, "field_commander", P(2, 9))
+	while OverworldArmies.cap(s, a) - OverworldArmies.count(s, a) > 0:
+		OverworldArmies.add(s, a, rifle)
+	var far := Commanders.spawn(s, 1, "field_commander", P(9, 9))
+	var near := Commanders.spawn(s, 1, "field_commander", P(4, 9))
+	assert_gt(OverworldArmies.cap(s, near) - OverworldArmies.count(s, near), 0, "precondition: room")
+	var did := s.detachments.spawn({&"player": 1, &"plot": P(1, 9), &"dest_commander": a})
+	s.squads.spawn({&"holder": -1, &"detachment": did, &"tmpl": rifle, &"alive": 8, &"size": 8})
+	var ev := OverworldTurn.resolve(s)
+	assert_eq(_of(ev, &"convoy_delivered").size(), 1)
+	assert_eq(_of(ev, &"convoy_halted").size(), 0, "it does not halt as a garrison")
+	assert_true(Convoys.is_convoy(s, s.detachments.row_of(did)), "it is still a convoy")
+	assert_eq(s.detachments.get_value(did, &"dest_commander"), near, "retargeted to the nearest with room")
+	assert_eq(Detachments.squads_of(s, did).size(), 1, "the squad that did not fit is still aboard")
+	var before := OverworldArmies.count(s, near)
+	for i in 3:
+		OverworldTurn.resolve(s)
+	assert_eq(OverworldArmies.count(s, near), before + 1, "it reaches the new commander and hands over")
+	assert_true(Detachments.squads_of(s, did).is_empty())
+
+
+## With no own commander that has room, the convoy halts as before: the
+## other player's commander with room does not count (sw-c5p9).
+func test_a_full_army_with_no_room_elsewhere_halts_the_convoy() -> void:
+	var s := _s()
+	var rifle := _rules().squad_index("rifle_squad")
+	var a := Commanders.spawn(s, 1, "field_commander", P(2, 9))
+	while OverworldArmies.cap(s, a) - OverworldArmies.count(s, a) > 0:
+		OverworldArmies.add(s, a, rifle)
+	Commanders.spawn(s, 2, "field_commander", P(4, 9))
+	var did := s.detachments.spawn({&"player": 1, &"plot": P(1, 9), &"dest_commander": a})
+	s.squads.spawn({&"holder": -1, &"detachment": did, &"tmpl": rifle, &"alive": 8, &"size": 8})
+	var ev := OverworldTurn.resolve(s)
+	var halted := _of(ev, &"convoy_halted")
+	assert_eq(halted.size(), 1)
+	assert_eq(halted[0].data["reason"], "army_full")
+	assert_false(Convoys.is_convoy(s, s.detachments.row_of(did)), "no room anywhere: it halts")
+	assert_eq(Detachments.squads_of(s, did).size(), 1)
+
+
 ## A delivered convoy with a steered route left keeps walking it
 ## (sw-ll4.26.2): delivery hands over the load, not the movement order.
 func test_delivery_continues_a_steered_route() -> void:
