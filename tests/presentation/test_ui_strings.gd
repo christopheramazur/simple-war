@@ -14,6 +14,7 @@ const SOURCES := [
 	"res://src/presentation/options/options_screen.gd",
 	"res://src/presentation/options/game_settings.gd",
 	"res://src/presentation/planning/reaction_radial.gd",
+	"res://src/presentation/war_room/war_room.gd",
 ]
 ## Setters and helpers that take display text: the argument must be a key.
 const LITERAL_PATTERNS := [
@@ -82,6 +83,20 @@ func test_placeholder_keys_fill_as_the_formats_did() -> void:
 	assert_eq(_t("options.seconds").format({"n": 5}), "5 seconds")
 	assert_eq(_t("options.err.could_not_write").format({"path": "user://settings.cfg"}),
 		"could not write user://settings.cfg")
+
+
+func test_war_room_keys_resolve_to_the_english_text() -> void:
+	## sw-0dz2: the war room's display text is a key in locales/en.csv.
+	assert_eq(_t("warroom.title.battles"), "Battles")
+	assert_eq(_t("warroom.menu.tip"), "Save, controls, options, main menu")
+	assert_eq(_t("warroom.status.line").format({"turn": 3, "phase": "Planning", "where": "Overworld"}),
+		"Turn 3  ·  Planning  ·  Overworld")
+	assert_eq(_t("warroom.purse.value").format({"value": 12, "income": 3}), "12 (+3 a turn)")
+	assert_eq(_t("warroom.battle.go").format({"name": "Crossroads", "count": 1, "s": ""}), "Crossroads (1 commander)")
+	## The two tooltips that span two lines keep their newline through the CSV.
+	assert_eq(_t("warroom.purse.tip"), "Value: what you spend on squads, commanders, items and production.\nIn brackets: what your villages, mines and other sites pay at the end of each turn.")
+	assert_eq(_t("warroom.battle.summary.tip").format({"band": "steady", "pool": "fresh", "squad": 7, "prev": " (was shaken)"}),
+		"Worst SIMPL band across your squads in this battle: steady (fresh, squad 7).\nThe trend compares with the last recorded turn (was shaken).")
 
 
 func test_main_menu_renders_english() -> void:

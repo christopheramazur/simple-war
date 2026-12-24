@@ -365,3 +365,74 @@ options.keys.taken,"{key} is already the key for {action}. Swap them?"
 options.keys.taken_fixed,"{key} is already used for {action}, which keeps its key. Pick another key."
 options.keys.err.reserved,{key} cannot be bound: it always goes back.
 options.heading.how_controls_work,How the controls work
+warroom.title.battles,Battles
+warroom.title.commanders,Commanders
+warroom.menu.button,Menu (Esc)
+warroom.menu.tip,"Save, controls, options, main menu"
+warroom.turn.end,End turn (Space)
+warroom.turn.next,Next turn (Space)
+warroom.replay.play_all,Play all
+warroom.replay.play_all.tip,Play the recorded turns one after another
+warroom.replay.back,Back a turn
+warroom.replay.slider.tip,Jump to the start of a turn
+warroom.dialogue.hold,Answer the dialogue first
+warroom.status.overworld,Overworld
+warroom.status.line,Turn {turn}  ·  {phase}  ·  {where}
+warroom.status.following,  ·  following {name}
+warroom.purse.tip,"Value: what you spend on squads, commanders, items and production.
+In brackets: what your villages, mines and other sites pay at the end of each turn."
+warroom.purse.value,{value} (+{income} a turn)
+warroom.purse.per_player,P{player} {value}
+warroom.purse.prefix,Value {values}
+warroom.hints.dialogue.choices,Dialogue: click an answer to go on (the turn waits for it)
+warroom.hints.dialogue.continue,Dialogue: Space or Continue to go on (the turn waits for it)
+warroom.hints.playback.overworld,Turn {turn} is playing out.  Space or Esc: skip to the end  ·  click a commander or a hex: inspect it  ·  wheel: zoom  ·  routes and orders: {locked}
+warroom.hints.playback.battle,Turn {turn} is playing out.  Space or Esc: skip to the end  ·  click a squad: its card
+warroom.hints.replay.ended,the recording has ended
+warroom.hints.replay.where,turn {done} of {total}
+warroom.hints.replay.diverged,  ·  WARNING: turn {turn} did not match the recording
+warroom.hints.replay.line,"Replay, watching {view} ({where}){odd}  ·  Space: next turn  ·  V: the next view  ·  Tab: go to a battle  ·  click a squad, a commander or a hex to inspect it"
+warroom.hints.target.send,Click the hex or one of your commanders to send {what} there.  Right click or Esc: cancel
+warroom.hints.overworld.convoy,Right click: send the convoy there (it keeps going on later turns; the gold line is this turn's reach)  ·  Shift+right click: add a waypoint  ·  Right click one of your commanders: join its army  ·  Right click the convoy: halt  ·  Convoys take no hexes and do no activities
+warroom.hints.overworld.commander,Right click: move there (the gold line is this turn's reach)  ·  Shift+right click: add a waypoint  ·  Right click the commander: clear its route  ·  F: follow  ·  Space: end turn
+warroom.hints.overworld.idle,Left click: select a commander or a hex  ·  Wheel: zoom (zoom into a battle to enter it)  ·  Tab: go to a battle  ·  Space: end turn
+warroom.hints.reaction,Reaction window: click a marked squad to react  ·  Space: play the turn
+warroom.hints.arrival,Arrival: drag an arriving squad inside your lit arrival area to place it  ·  Left click or drag a box: select squads  ·  Space: end turn (squads you leave arrive at their automatic places)
+warroom.hints.arrival.group,Arrival: drag a selected arriving squad to place the group (offsets kept)  ·  Drag the knob or E / Shift+E: turn (8 directions)  ·  Arrows or left stick: nudge  ·  Arriving squads take orders after the Reveal  ·  Space: end turn
+warroom.hints.deploy.none,Deployment: drag one of your squads inside your lit area to place it  ·  Left click or drag a box: select squads  ·  Turn-1 orders work as in Planning  ·  Space: end turn (squads you leave keep their automatic places)
+warroom.hints.deploy.group,Deployment: drag a selected squad to place the group (offsets kept)  ·  Drag the knob or E / Shift+E: turn (8 directions)  ·  Arrows or left stick: nudge  ·  Right click: turn-1 move  ·  Space: end turn
+warroom.hints.attack_move,ATTACK-MOVE: right click where to go; the squads fight what they meet
+warroom.hints.selection,"Right click: move, or attack an enemy  ·  Alt+right click: new line  ·  E: turn  ·  H hold  ·  A attack-move  ·  B fall back  ·  R run  ·  Space: end turn"
+warroom.hints.idle,Left click or drag: select squads  ·  Click any squad: its card  ·  Wheel: zoom  ·  Middle drag or arrows: pan  ·  Tab: next battle  ·  Esc: overworld  ·  Space: end turn
+warroom.site.orders,Orders for {name}
+warroom.site.orders.tip,"Select the site: what it buys, makes and where it sends it"
+warroom.card.title,Card
+warroom.card.hex,Hex {hex} · turn {turn}
+warroom.card.squad,{name} · turn {turn}
+warroom.card.squad.fallback,Squad
+warroom.squad.unknown,Squad {id}
+warroom.banner.deploy,Deployment: place your squads. The enemy can't see them until Reveal
+warroom.banner.arrival,Arrival: place your arriving squads in your arrival area; they enter the battle at the Reveal
+warroom.banner.reaction,"Reaction: answer the marked contacts, or press Space to play the turn"
+warroom.banner.reaction.tip,"Moves are locked. Marked squads can Halt, Fall back or Retarget. Moves you draw now are sent in the next Planning phase."
+warroom.compare.need,Select a squad to compare
+warroom.compare.none,No other squad in sight to compare with
+warroom.compare.side,Orders go to an enemy squad
+warroom.battle.go,{name} ({count} commander{s})
+warroom.pin.unpin,Unpin
+warroom.pin.pip,PiP
+warroom.battle.summary.tip,"Worst SIMPL band across your squads in this battle: {band} ({pool}, squad {squad}).
+The trend compares with the last recorded turn{prev}."
+warroom.battle.summary.was, (was {band})
+warroom.reserve.join,{count} reserve squad{s} can join this battle
+warroom.overworld.exit,Exit to overworld (Esc)
+warroom.tag.selected,selected
+warroom.tag.followed,followed
+warroom.tag.in_battle,in battle
+warroom.commander.row,Commander {id}{tags}
+warroom.order.sent,{what} goes to {dest}
+warroom.log.empty,"Nothing has happened yet. Events of each turn appear here, newest first."
+warroom.save.replay,a replay can't be saved
+warroom.save.failed,could not save: {error}
+warroom.save.done,saved as {name}
+warroom.playback.progress,Turn {turn} is playing out ({pct}%){extra}.  Space or Esc to skip.
