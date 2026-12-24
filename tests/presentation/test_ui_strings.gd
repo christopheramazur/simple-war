@@ -15,6 +15,7 @@ const SOURCES := [
 	"res://src/presentation/options/game_settings.gd",
 	"res://src/presentation/planning/reaction_radial.gd",
 	"res://src/presentation/war_room/war_room.gd",
+	"res://src/presentation/war_room/command_panel.gd",
 ]
 ## Setters and helpers that take display text: the argument must be a key.
 const LITERAL_PATTERNS := [
@@ -97,6 +98,33 @@ func test_war_room_keys_resolve_to_the_english_text() -> void:
 	assert_eq(_t("warroom.purse.tip"), "Value: what you spend on squads, commanders, items and production.\nIn brackets: what your villages, mines and other sites pay at the end of each turn.")
 	assert_eq(_t("warroom.battle.summary.tip").format({"band": "steady", "pool": "fresh", "squad": 7, "prev": " (was shaken)"}),
 		"Worst SIMPL band across your squads in this battle: steady (fresh, squad 7).\nThe trend compares with the last recorded turn (was shaken).")
+	## The two rows whose values start with a space keep that space through the CSV.
+	assert_eq(_t("warroom.status.following"), "  ·  following {name}")
+	assert_eq(_t("warroom.battle.summary.was").format({"band": "shaken"}), " (was shaken)")
+
+
+func test_command_panel_keys_resolve_to_the_english_text() -> void:
+	## sw-0dz2: the command panel's display text is a key in locales/en.csv.
+	assert_eq(_t("command.battleforce.title").format({"id": "C2"}), "Commander C2: battleforce")
+	assert_eq(_t("command.movement.points").format({"spent": 3, "budget": 6}),
+		"3 of 6 movement points planned. Right click a hex inside the gold line to move; Shift+right click adds a waypoint.")
+	assert_eq(_t("command.route.clear").format({"n": 2, "es": "es"}), "Clear route (2 hexes)")
+	assert_eq(_t("command.detach.what").format({"band": "convoy", "hex": "H4", "n": 1, "s": ""}), "convoy at H4 (1 squad)")
+	assert_eq(_t("command.detach.hexes_to_go").format({"n": 2, "es": "es"}), " (2 hexes to go)")
+	assert_eq(_t("command.army.title").format({"id": "C1", "have": 2, "cap": 4}), "Commander C1: army 2/4 squads")
+	## The padding-space values survive the CSV round trip: two spaces before a
+	## squad name, one before " (own)" and the battleforce marker.
+	assert_eq(_t("command.army.squad").format({"name": "Rifles", "own": _t("command.army.own"),
+		"alive": 7, "size": 10, "force": _t("command.army.battleforce")}), "  Rifles (own)  7/10 units  · battleforce")
+	assert_eq(_t("command.hex.your_det").format({"what": "convoy", "dest": _t("command.hex.dest_to").format({"name": "H6"}), "names": "Rifles"}),
+		"  Your convoy to H6: Rifles")
+	assert_eq(_t("command.hex.last_seen"), "  (last seen; not in sight now)")
+	assert_eq(_t("command.owner.buy").format({"name": "Rifles", "price": 12, "cost": 10, "markup": 20}),
+		"Buy Rifles: 12 Value (10 plus 20% remote)")
+	assert_eq(_t("command.owner.output").format({"check": "✓ ", "name": "Rifles", "turns": 1, "s": "", "cost": 10}),
+		"✓ Make Rifles (1 turn, 10 Value)")
+	assert_eq(_t("command.line.detail").format({"what": "Goes to", "where": "H6"}), "    Goes to H6.")
+	assert_eq(_t("command.sight.terms").format({"terms": "own, contact"}), " (own, contact)")
 
 
 func test_main_menu_renders_english() -> void:

@@ -378,7 +378,7 @@ warroom.replay.slider.tip,Jump to the start of a turn
 warroom.dialogue.hold,Answer the dialogue first
 warroom.status.overworld,Overworld
 warroom.status.line,Turn {turn}  ·  {phase}  ·  {where}
-warroom.status.following,  ·  following {name}
+warroom.status.following,"  ·  following {name}"
 warroom.purse.tip,"Value: what you spend on squads, commanders, items and production.
 In brackets: what your villages, mines and other sites pay at the end of each turn."
 warroom.purse.value,{value} (+{income} a turn)
@@ -423,7 +423,7 @@ warroom.pin.unpin,Unpin
 warroom.pin.pip,PiP
 warroom.battle.summary.tip,"Worst SIMPL band across your squads in this battle: {band} ({pool}, squad {squad}).
 The trend compares with the last recorded turn{prev}."
-warroom.battle.summary.was, (was {band})
+warroom.battle.summary.was," (was {band})"
 warroom.reserve.join,{count} reserve squad{s} can join this battle
 warroom.overworld.exit,Exit to overworld (Esc)
 warroom.tag.selected,selected
@@ -436,3 +436,70 @@ warroom.save.replay,a replay can't be saved
 warroom.save.failed,could not save: {error}
 warroom.save.done,saved as {name}
 warroom.playback.progress,Turn {turn} is playing out ({pct}%){extra}.  Space or Esc to skip.
+command.battleforce.title,Commander {id}: battleforce
+command.battleforce.strongest,Strongest first
+command.battleforce.none,No battleforce (disperses Angels)
+command.battleforce.lead,Commander's own squad fights
+command.supply.title,Supply lines
+command.supply.to_me,✓ {name} sends to this commander
+command.supply.send,{name}: send output here
+command.movement.title,Movement
+command.movement.in_battle,In a battle: it can't move until the battle ends.
+command.movement.points,{spent} of {budget} movement points planned. Right click a hex inside the gold line to move; Shift+right click adds a waypoint.
+command.route.clear,Clear route ({n} hex{es})
+command.detach.what,{band} at {hex} ({n} squad{s})
+command.detach.on_its_way,On its way here: {what}
+command.detach.call,Call here: {what}
+command.detach.call_tip,"It becomes a convoy that walks to where this commander's route ends each turn, and joins the army when they meet."
+command.activity.recruit,Recruit {name} ({cost} Value)
+command.activity.hire,Hire a {name}{trait} ({cost} Value)
+command.activity.button,{activity} at {site}
+command.activity.title,Activity at {hex}
+command.activity.value,"Value: {value}. Performed after moving, if the commander ends its route here."
+command.activity.cancel,Cancel planned {activity}
+command.army.title,Commander {id}: army {have}/{cap} squads
+command.army.squad,"  {name}{own}  {alive}/{size} units{force}"
+command.army.own," (own)"
+command.army.battleforce,"  · battleforce"
+command.army.pick_up,Pick up {n} squad{s} from the {band} here
+command.detach.title,{band} {id} at {hex}
+command.detach.squad,"  {name}  {alive}/{size} units"
+command.detach.heading_commander,"Heading to {name}, to join its army."
+command.detach.heading_hex,Heading to {hex}{rest}.
+command.detach.hexes_to_go," ({n} hex{es} to go)"
+command.detach.holding,Holding this hex.
+command.detach.moves,Moves {n} points a turn. Right click a hex to send it; it keeps going on later turns. Convoys take no hexes and do no activities.
+command.detach.halt_here,Halt here
+command.detach.halt,Halt
+command.detach.send_to,Send this {what} to…
+command.detach.send_to_tip,"Then click a hex, or one of your commanders to have it join that army."
+command.hex.title,Hex {hex}
+command.hex.unexplored,Unexplored.
+command.hex.dest_to," to {name}"
+command.hex.your_det,"  Your {what}{dest}: {names}"
+command.hex.empty,empty
+command.hex.last_seen,"  (last seen; not in sight now)"
+command.feature.select_tip,Select this site.
+command.feature.selected_tip,Selected.
+command.feature.rally_hint,"    Right click a hex, or one of your commanders, to set its rally point."
+command.owner.title,Owner actions
+command.owner.off,Owner actions are off: {reason}.
+command.owner.planned_buy,Planned: buy {name} for {price} Value
+command.owner.cancel,Cancel
+command.owner.cancel_tip,Cancel this planned buy. Nothing is paid.
+command.owner.buy,Buy {name}: {price} Value ({cost} plus {markup}% remote)
+command.owner.buy_tip,"Bought from here, paid when the turn resolves."
+command.owner.cant_buy,"    Can't buy: {reason}."
+command.owner.output,"{check}Make {name} ({turns} turn{s}, {cost} Value)"
+command.owner.rally,Rally point: {where}.
+command.line.goes_to,goes to {name}
+command.line.stays,stays here as a garrison
+command.line.set,Set rally point…
+command.line.set_tip,"Then click a hex, or one of your commanders to supply that army."
+command.line.makes_payload,what the {name} makes
+command.line.clear,Clear
+command.line.detail,"    {what} {where}."
+command.line.makes_label,What it makes
+command.line.rally_label,Rally point
+command.sight.value,Sight {n}
+command.sight.terms," ({terms})"
