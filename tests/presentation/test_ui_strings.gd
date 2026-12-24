@@ -19,6 +19,9 @@ const SOURCES := [
 	"res://src/presentation/replay_viewer/replay_viewer.gd",
 	"res://src/presentation/workshop/behaviour_workshop.gd",
 	"res://src/presentation/war_room/dialogue_panel.gd",
+	"res://src/presentation/war_room/controls_help.gd",
+	"res://src/presentation/war_room/battle_alerts.gd",
+	"res://src/presentation/ui/ui_layout.gd",
 ]
 ## Setters and helpers that take display text: the argument must be a key.
 const LITERAL_PATTERNS := [
@@ -166,6 +169,30 @@ func test_dialogue_panel_key_resolves_to_the_english_text() -> void:
 	## sw-0dz2: the dialogue panel's only display literal is a key in
 	## locales/en.csv; the line and choice texts go through _say's fallback.
 	assert_eq(_t("dialogue.continue"), "Continue (Space)")
+
+
+func test_help_alerts_and_layout_keys_resolve_to_the_english_text() -> void:
+	## sw-0dz2: the controls help, battle alerts and layout tooltips.
+	assert_eq(_t("help.title"), "Controls")
+	assert_eq(_t("help.section.reaction"), "Reaction window")
+	assert_eq(_t("help.reaction"), "Marked squads can react to an enemy: click one, or use the Reactions list on the right. Moves are locked until the turn has played")
+	assert_eq(_t("help.arena.abilities").format({"a1": "Q", "a2": "W", "a3": "R"}), "Q W R abilities")
+	assert_eq(_t("help.playback").format({"end": "Space", "cancel": "Esc", "compare": "C"}).get_slice("
+", 0),
+		"While a turn plays out: Space or Esc skips to its end")
+	assert_true(_t("help.overworld").contains("press \"Send to\" or \"Set rally point…\""), "quotes survive the CSV")
+	assert_eq(_t("alerts.title_new").format({"count": 2}), "Battle alerts (2 new)")
+	assert_eq(_t("alerts.row_new").format({"mark": _t("alerts.kind.start"), "turn": 3, "text": "Ford"}),
+		"NEW  ⚔ Battle start · T3 · Ford")
+	assert_eq(_t("alerts.tip_new"), "New since you last looked. Click to go to this battle")
+	assert_eq(_t("layout.strip.hide").format({"title": "map"}), "Hide the map (more room for the view)")
+	assert_eq(_t("layout.grip.tip"), "Drag to make the panel wider or narrower")
+
+
+func test_controls_help_has_no_unfilled_placeholders() -> void:
+	for part: Array in ControlsHelp.help():
+		assert_false(String(part[0]).begins_with("help."), "section title resolved: %s" % part[0])
+		assert_false(String(part[1]).contains("{"), "body filled: %s" % part[0])
 
 
 func test_main_menu_renders_english() -> void:

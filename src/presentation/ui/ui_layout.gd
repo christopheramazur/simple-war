@@ -53,6 +53,11 @@ var regions: Dictionary = {}
 var _views: Dictionary = {}
 
 
+## Display text for a key in locales/en.csv (sw-0dz2 localisation sweep).
+static func _tr(key: String) -> String:
+	return String(TranslationServer.translate(key))
+
+
 ## The layout `id`: the player's own if it is valid for these panels, else
 ## the shipped one. {} (with an error pushed) if neither is.
 static func spec(id: String, panel_ids: Array) -> Dictionary:
@@ -229,7 +234,7 @@ func _show_region(region: Control) -> void:
 	strip.visible = in_view
 	strip.set_pressed_no_signal(not fold)
 	strip.text = "▸" if fold else "◂"
-	strip.tooltip_text = ("Show the %s" if fold else "Hide the %s (more room for the view)") % title
+	strip.tooltip_text = _tr("layout.strip.show" if fold else "layout.strip.hide").format({"title": title})
 
 
 func _add_collapse(reg: Dictionary, region: Control, row: HBoxContainer, host: Control) -> void:
@@ -493,7 +498,7 @@ static func _feed(reg: Dictionary, col: Control, box: VBoxContainer, panels: Dic
 	head.focus_mode = Control.FOCUS_NONE  # Space stays the screen's
 	head.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	head.custom_minimum_size.y = 28
-	head.tooltip_text = "Show or hide the %s" % title.to_lower()
+	head.tooltip_text = _tr("layout.feed.tip").format({"title": title.to_lower()})
 	box.add_child(head)
 	var scroll := ScrollContainer.new()
 	scroll.name = "%sFeed" % col.name
@@ -523,7 +528,7 @@ static func _grip(col: Control, lo: float, hi: float, key: String) -> Control:
 	grip.theme_type_variation = &"GripPanel"
 	grip.custom_minimum_size = Vector2(5, 0)
 	grip.mouse_default_cursor_shape = Control.CURSOR_HSIZE
-	grip.tooltip_text = "Drag to make the panel wider or narrower"
+	grip.tooltip_text = _tr("layout.grip.tip")
 	grip.gui_input.connect(func(e: InputEvent) -> void:
 		var mm := e as InputEventMouseMotion
 		if mm != null and (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:

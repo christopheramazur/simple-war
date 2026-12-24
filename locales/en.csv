@@ -544,3 +544,94 @@ workshop.title.screen,Behaviour workshop
 workshop.title.arena,Creature Arena
 workshop.title.component,Workshop: {component}
 dialogue.continue,Continue (Space)
+help.title,Controls
+help.orders,Battle orders (hover for details)
+help.close,Close
+help.section.anywhere,Anywhere
+help.section.overworld,Overworld
+help.section.battle,Battle
+help.section.deployment,Deployment
+help.section.controller,Controller
+help.section.reaction,Reaction window
+help.section.arena,Creature Arena
+help.section.playback,Playback
+help.anywhere,"{end}: end the turn (or skip a turn that is playing out)
+{next} / {prev}: next / previous battle (with no button focused)
+{focus}: focus the buttons; then Tab / Shift+Tab walk them and Space or Enter presses one. While a button has focus, Tab and Space belong to it; Escape lets go
+{cancel}: leave a battle for the overworld (or skip a turn that is playing out)
+Mouse wheel: zoom; zooming in on a battle hex enters it
+{deselect}: deselect everything"
+help.overworld,"Left click: select a commander or a hex (the panel on the right says what is there)
+Left click a site: select it (or click its row in the panel); a commander or convoy token on top of it is picked first. Remembered sites show as last seen; enemy sites are for inspection
+Right click with one of your producing sites selected: set its rally point (a hex, or one of your commanders)
+Right click: move the selected commander there. The gold line is what it can reach this turn; pointing at a hex shows the route and its cost
+{route_via} + right click: add a waypoint, so the route goes there next
+Right click the commander itself: clear its route
+{follow}: follow the selected commander
+Garrisons, convoys and producing sites: select them, press ""Send to"" or ""Set rally point…"", then click a hex or one of your commanders"
+help.battle,"Left click or drag a box: select your squads (Shift adds, Ctrl toggles, double click selects the type)
+Left click any squad: show its card on the left. Hovering shows its weapon range
+Right click: move the selection there (Alt: in a new line). Right click an enemy: attack it
+E / Shift+E: turn the selection an eighth: the way it faces once it stands (a squad with no order holds and turns; a move turns at its point; an attack faces its target)
+{planning}
+1-9: recall a control group · Ctrl+1-9: make one · Shift+1-9: add to one
+F1-F4: go to a camera bookmark · Ctrl+F1-F4: set one
+{compare}: compare the selected squad with the one under the cursor (the relation menu: every fact between them, both cards, centre the camera, and the orders in Planning)"
+help.deployment,"Turn 1 of a battle: place your squads anywhere in your lit area; the hatched areas are the enemy's, and neither side sees the other until Reveal
+Drag one of your squads to place it (a drop outside your area lands on its edge; a cross marks ground it can't stand on, the ghost shows where it goes instead)
+Select several (box or Shift) and drag one of them: the group moves and keeps its shape
+Drag the knob in front of a selected squad, or press E / Shift+E: turn it (eight directions)
+Arrows or the left stick: nudge the selected squads · {next} / {prev}: next / previous squad
+""Reset to automatic"" puts every squad back. Squads you leave keep their automatic places; turn-1 orders work as in Planning"
+help.reaction,"Marked squads can react to an enemy: click one, or use the Reactions list on the right. Moves are locked until the turn has played"
+help.playback,"While a turn plays out: {end} or {cancel} skips to its end
+Left click a squad (yours or a visible enemy): its card shows for the moment being shown
+Right click a squad: the relation menu compares it with the selected squad (no orders: the turn has already resolved). {compare} also opens it
+Clicks issue no orders — the turn has already resolved"
+help.arena,"Right-drag from your creature to a foe, the ground or an ally: attack, move or guard (one stroke, no selection needed); pause on the target to open its ring, release on a wedge to pick
+Right click with a creature selected: the same at what is clicked. Right click your creature: its ring (never an order)
+Hold right click: the ring where you press; flick and release to pick, release in the middle to cancel
+{keys} (with the pointer on a target it acts at once, else click one)
+{next} / {prev}: next / previous creature · {s1}, {s2}, {s3}: select creature 1-3
+Abilities say whether they reach: in range, closes in first, or out of reach (greyed)"
+help.arena.abilities,{a1} {a2} {a3} abilities
+help.arena.maneuver,maneuver
+help.arena.attack,attack
+help.arena.move,move
+help.arena.guard,guard
+help.arena.hold,hold
+help.arena.free,fight freely
+help.arena.fall_back,fall back
+help.arena.advance,advance
+help.arena.high_ground,high ground
+help.arena.ring,command ring
+help.controller,"Pan: {pan_up}, {pan_down}, {pan_left}, {pan_right} (left stick)
+Zoom: {zoom_in} / {zoom_out}
+Cursor (right stick): a pointer for the battle. {click} clicks where it stands; hold it and move to drag a box or a squad; {right_click} is a right click (move or attack)
+{end}: end the turn or skip playback · {next} / {prev}: next / previous battle · {cancel}: leave a battle · {follow}: follow commander
+{next_squad} / {prev_squad}: select next / previous own squad (battle) · {inspect}: show or hide its card
+{focus}: focus the buttons and the Reactions list, then the Dpad walks them and {press} presses one
+{deselect}: deselect everything · Hold {route_via}: route via the planned route
+{compare}: compare the selected squad with the one in sight (relation menu)
+Orders: {orders}"
+help.order.hold,hold
+help.order.attack_move,attack-move
+help.order.attack_move_then,attack-move (then right click)
+help.order.fall_back,fall back
+help.order.run,run
+help.order.withdraw,withdraw
+help.order.abilities,abilities
+alerts.title,Battle alerts
+alerts.title_new,Battle alerts ({count} new)
+alerts.dismiss,Dismiss
+alerts.row,{mark} · T{turn} · {text}
+alerts.row_new,NEW  {mark} · T{turn} · {text}
+alerts.kind.start,⚔ Battle start
+alerts.kind.end,■ Battle end
+alerts.kind.alert,⚠ Losses
+alerts.tip,Click to go to this battle
+alerts.tip_new,New since you last looked. Click to go to this battle
+layout.strip.show,Show the {title}
+layout.strip.hide,Hide the {title} (more room for the view)
+layout.feed.tip,Show or hide the {title}
+layout.grip.tip,Drag to make the panel wider or narrower
