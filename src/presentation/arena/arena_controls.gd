@@ -3,7 +3,7 @@ extends Node
 ## The Creature Arena's command controls (sw-l1su.97 to .102, docs/design/
 ## arena/12-controls-research.md): the fixed 8-slot command rings, the
 ## remappable keys (DefaultKeys.arena_commands) and the right-drag gesture.
-## It only turns input into the screen's commands (CreatureArena.command):
+## It only turns input into the screen's commands (ArenaBattle.command):
 ## what an order does, and whether an ability can reach, is the API's
 ## (ArenaMatch orders, ArenaMatch.use_check).
 ##
@@ -21,8 +21,8 @@ const SLOT_BACK := 5
 const SLOT_MANEUVER := 6
 const SLOT_ADVANCE := 7
 
-## The screen this commands (set by CreatureArena before it enters the tree).
-var screen: CreatureArena
+## The screen this commands (set by ArenaBattle before it enters the tree).
+var screen: ArenaBattle
 var keys: GuideKeys
 ## Where the pointer last was over the battlefield (view coordinates), for
 ## quick cast; null when it is not over the battlefield.
@@ -62,7 +62,7 @@ func key_hint(action: StringName) -> String:
 ## ArenaRadial ({"text", "glyph", "tip", "enabled", "act"}; an empty slot has
 ## text ""). An act is {"order": {...}} (may carry "maneuver"), {"ability":
 ## {...}}, {"maneuver": bool}, {"everyone": {...}} or {"aim": {...}} (waits
-## for a click: CreatureArena.aim_at).
+## for a click: ArenaBattle.aim_at).
 func ring(key: String, target: String, point: Variant = null) -> Array:
 	var m: ArenaMatch = screen.arena
 	var out := []
