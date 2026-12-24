@@ -8,6 +8,13 @@ extends RefCounted
 
 ## Object shapes (`obj:<name>`) for this domain.
 const OBJECTS: Dictionary = {
+	## A commander trait's utility battle params (UtilityBattle.SQUAD_KEYS).
+	"commander_trait_battle": {
+		"run": {"type": "bool"},
+		"fall_back_pct": {"type": "int", "min": 0, "max": 100},
+		"outcome_weight": {"type": "string"},
+		"leader_margin": {"type": "string"},
+	},
 	## A squad a feature's recruit activity offers, and its price in Value
 	## (separate from the squad's battle value, R6Q15).
 	"recruit_option": {
@@ -185,6 +192,20 @@ const KINDS: Dictionary = {
 		"army": {"type": "list:ref:squad"},
 		## Most squads the army holds, besides the commander's own.
 		"army_cap": {"type": "int", "min": 0},
+		## Its personality (sw-l1su.40, arena 03 §8 item 1): a commander_trait
+		## shown on its card, which a controller profile may play by.
+		"trait": {"type": "ref:commander_trait"},
+	},
+	## A commander's personality (sw-l1su.40, arena 03 §8): what the card says
+	## (name, text), and `battle`, overrides of the utility battle params
+	## (run, fall_back_pct, outcome_weight, leader_margin) for the squads of
+	## that commander's army. Only a controller profile whose battle params
+	## set `commander_traits` plays by them (an AI option, not a rule), under
+	## the profile's own per-squad overrides.
+	"commander_trait": {
+		"name": {"type": "string", "required": true},
+		"text": {"type": "string"},
+		"battle": {"type": "obj:commander_trait_battle"},
 	},
 	## A band kind (U1Q27): the kinds of commander-less squad groups. The core
 	## kinds are band_garrison (holding a hex) and band_caravan (sent

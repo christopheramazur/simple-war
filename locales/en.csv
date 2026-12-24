@@ -184,6 +184,7 @@ menu.story,Story: Angelfall
 menu.skirmish,Skirmish
 menu.creature_arena,Creature Arena
 menu.opponent,Opponent
+menu.difficulty,Difficulty
 menu.opponent.tip,How this opponent plays:
 menu.profile.fallback,{difficulty} opponent.
 menu.profile.profile_utility,Balanced: takes ground and fights when the odds favour it.
@@ -274,6 +275,9 @@ options.row.turn,A turn plays out over
 options.row.alerts,Battle alerts stay new for
 options.row.forecast,Forecast detail
 options.row.telemetry,Telemetry
+options.heading.assists,Assists
+options.row.untimed,Untimed (assist)
+options.untimed.on,On
 options.fps.unlimited,Unlimited
 options.fps.value,{fps} fps
 options.size.value,{w} × {h}
@@ -303,11 +307,12 @@ options.keep.countdown,Keep these display settings? Reverting in {n} seconds.
 options.keep.keep,Keep settings
 options.keep.revert,Revert
 options.scale.too_small,"{percent}% in a {w} × {h} window leaves less than {min_w} × {min_h} of room, so screens would not fit."
-options.controls.note,"The war room's controls. Changing the keys is not available yet."
+options.controls.note,"Click a key, or move to it and press Enter, then press the new key. Escape cancels."
 options.help.default,Point at a setting or move to it to see what it does.
 options.help.turn,How long a turn takes to play out after you end it. Instant skips the playback.
 options.help.alerts,How long a battle alert stays marked new.
 options.help.forecast,"How much a forecast marker says: a summary, or the numbers (tick and reactions)."
+options.help.untimed,"Assist: turns wait until everyone is ready, so no clock runs out. Off, the turn clock runs as usual."
 options.help.telemetry,"Off by default. Sends only allowlisted match statistics, never a player id."
 options.help.window_mode,"Windowed, borderless fullscreen or exclusive fullscreen. Asks you to keep the change."
 options.help.window_size,The window's size in Windowed mode. Asks you to keep the change.
@@ -329,3 +334,34 @@ options.err.no_such_setting,no such setting
 options.err.could_not_write,could not write {path}
 planner.close,Close
 event.one_volley_kill,{by} dropped a unit of {of} in one volley.
+event.entry,{who} entered the field.
+event.target_lost,{who} lost its target: {target} was recalled.
+event.ability_hit,{who}'s {ability} reached {target}.
+event.ability_missed,{who}'s {ability} missed.
+event.ability_landed,{who}'s {ability} came down ({hit} hit).
+event.sidestep,{who} sidestepped.
+event.shots_met,Shots of {a} and {b} met in the air.
+event.shot_warded,{who}'s ward stopped a shot from {by}.
+event.shot_reflected,{who}'s ward threw a shot back at {by}.
+event.ward_broken,{who}'s ward broke ({reason}).
+event.shot_pierced,{by} pierced {who}'s guard.
+event.melee_contact,{who} closed with {foe}.
+event.pushed,{by} pushed {who} back {m} m.
+event.push_held,{who} held against {by}'s push ({reason}).
+event.trigger,"{who} reacted: {if}, so {then}."
+event.trigger_failed,{who}'s reaction failed: {reason}.
+options.keys.group.war_room,War room and battles
+options.keys.group.arena,Creature Arena
+options.keys.group.replay,Replay viewer
+options.keys.group.workshop,Behaviour workshop
+options.keys.press,Press a key…
+options.keys.reset,Reset
+options.keys.reset_all,Reset all keys
+options.keys.swap,Swap keys
+options.keys.cancel,Cancel
+options.keys.hint,"{action}: click, or press Enter, then press the new key. Escape cancels."
+options.keys.capturing,"Press the new key for {action}. Escape cancels."
+options.keys.taken,"{key} is already the key for {action}. Swap them?"
+options.keys.taken_fixed,"{key} is already used for {action}, which keeps its key. Pick another key."
+options.keys.err.reserved,{key} cannot be bound: it always goes back.
+options.heading.how_controls_work,How the controls work

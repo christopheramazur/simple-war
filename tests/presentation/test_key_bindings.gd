@@ -1,0 +1,159 @@
+extends GutTest
+## Rebinding keys (sw-ll4.10, GDD 08 §8.6): KeyBindings saves one key per
+## action, contexts built later and open ones both use it, and the Controls
+## tab's KeyRebindList captures a key, offers swaps and refuses fixed keys.
+
+const KEYS := "user://test_keys_rebinding.cfg"
+
+
+func before_each() -> void:
+	DirAccess.remove_absolute(KEYS)
+	KeyBindings.path = KEYS
+	KeyBindings._loaded_from = ""
+
+
+func after_all() -> void:
+	DirAccess.remove_absolute(KEYS)
+	KeyBindings.path = "user://keys.cfg"
+	KeyBindings._loaded_from = ""
+
+
+func _press(k: Key, shift: bool = false) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.keycode = k
+	e.pressed = true
+	e.shift_pressed = shift
+	return e
+
+
+func test_a_saved_key_replaces_the_primary_key_of_contexts_built_later() -> void:
+	assert_eq(DefaultKeys.war_room().text_of(&"follow"), "F")
+	assert_eq(KeyBindings.set_key("War room", &"follow", GuideKeys.key(KEY_G)), "")
+	var k := DefaultKeys.war_room()
+	assert_eq(k.text_of(&"follow"), "G")
+	assert_true(KeyBindings.is_rebound("War room", &"follow"))
+	KeyBindings._loaded_from = ""
+	assert_eq(DefaultKeys.war_room().text_of(&"follow"), "G", "kept in the file")
+	KeyBindings.set_key("Replay viewer", &"replay_faster", GuideKeys.key(KEY_X))
+	var faster: Array = DefaultKeys.replay().keys[&"replay_faster"]
+	assert_eq(faster.map(func(i: GUIDEInputKey) -> Key: return i.key), [KEY_X, KEY_KP_ADD], "the second key stays")
+
+
+func test_a_bare_key_keeps_allowing_extra_modifiers() -> void:
+	KeyBindings.set_key("War room", &"end_turn", GuideKeys.key(KEY_ENTER))
+	var k: GUIDEInputKey = DefaultKeys.war_room().keys[&"end_turn"][0]
+	assert_eq(k.key, KEY_ENTER)
+	assert_true(k.allow_additional_modifiers, "Shift+Enter still ends the turn, as Shift+Space did")
+	KeyBindings.set_key("War room", &"end_turn", GuideKeys.key(KEY_ENTER, true))
+	k = DefaultKeys.war_room().keys[&"end_turn"][0]
+	assert_false(k.allow_additional_modifiers, "a chord needs exactly its modifiers")
+
+
+func test_open_contexts_rebind_at_once() -> void:
+	var k := DefaultKeys.war_room()
+	var p := PlanningInput.new()
+	add_child_autofree(p)
+	KeyBindings.set_key("War room", &"follow", GuideKeys.key(KEY_J))
+	KeyBindings.set_key("Planning", &"hold", GuideKeys.key(KEY_K))
+	assert_eq(k.text_of(&"follow"), "J", "help text follows")
+	var bound: Array = []
+	for m: GUIDEActionMapping in k.context.mappings:
+		if m.action.name == &"follow":
+			bound.append((m.input_mappings[0].input as GUIDEInputKey).key)
+	assert_eq(bound, [KEY_J], "the mapping GUIDE reads is rebound")
+	for m: GUIDEActionMapping in p.context.mappings:
+		if m.action.name == &"hold":
+			assert_eq((m.input_mappings[0].input as GUIDEInputKey).key, KEY_K)
+			assert_true(m.input_mappings[1].input is GUIDEInputJoyButton, "the pad button stays")
+	KeyBindings.reset_all()
+	assert_eq(k.text_of(&"follow"), "F")
+
+
+func test_escape_and_lone_modifiers_are_not_keys() -> void:
+	assert_ne(KeyBindings.set_key("War room", &"follow", GuideKeys.key(KEY_ESCAPE)), "")
+	assert_false(KeyBindings.is_rebound("War room", &"follow"))
+	assert_null(KeyBindings.from_event(_press(KEY_SHIFT, true)))
+	var k := KeyBindings.from_event(_press(KEY_T, true))
+	assert_eq(GuideKeys.key_text(k), "Shift+T")
+
+
+func _list() -> KeyRebindList:
+	var l := KeyRebindList.new()
+	add_child_autofree(l)
+	return l
+
+
+func test_the_list_captures_the_next_key() -> void:
+	var l := _list()
+	var e := l.entry("War room", &"follow")
+	assert_false(e.is_empty())
+	assert_eq((e.button as Button).text, "F")
+	assert_true((e.reset as Button).disabled)
+	(e.button as Button).pressed.emit()
+	assert_eq((e.button as Button).text, tr("options.keys.press"))
+	l._input(_press(KEY_SHIFT, true))
+	assert_false(l.capturing.is_empty(), "a lone modifier waits for the key")
+	l._input(_press(KEY_U))
+	assert_true(l.capturing.is_empty())
+	assert_eq((e.button as Button).text, "U")
+	assert_false((e.reset as Button).disabled)
+	(e.reset as Button).pressed.emit()
+	assert_eq((e.button as Button).text, "F")
+
+
+func test_escape_cancels_a_capture() -> void:
+	var l := _list()
+	var e := l.entry("War room", &"follow")
+	l.begin_capture(e)
+	l._input(_press(KEY_ESCAPE))
+	assert_true(l.capturing.is_empty())
+	assert_false(KeyBindings.is_rebound("War room", &"follow"))
+
+
+func test_a_key_another_action_has_is_offered_as_a_swap() -> void:
+	var l := _list()
+	var follow := l.entry("War room", &"follow")
+	# H is planning's Hold, on together with the war room's keys.
+	l.choose(follow, GuideKeys.key(KEY_H))
+	assert_false(l.offer.is_empty(), "a swap is offered")
+	assert_false(KeyBindings.is_rebound("War room", &"follow"), "nothing changes before the answer")
+	l.accept_offer()
+	assert_eq(GuideKeys.key_text(KeyRebindList.key_of(follow)), "H")
+	assert_eq(GuideKeys.key_text(KeyRebindList.key_of(l.entry("Planning", &"hold"))), "F", "Hold takes Follow's old key")
+
+
+func test_a_fixed_key_is_refused() -> void:
+	var l := _list()
+	var follow := l.entry("War room", &"follow")
+	assert_true(l.entry("Planning", &"recall_group_1").is_empty(), "control groups are not listed")
+	l.choose(follow, GuideKeys.key(KEY_1))
+	assert_true(l.offer.is_empty(), "no swap with a fixed key")
+	assert_false(KeyBindings.is_rebound("War room", &"follow"))
+	l.choose(follow, GuideKeys.key(KEY_H))
+	l.cancel()
+	assert_false(KeyBindings.is_rebound("Planning", &"hold"), "cancel drops the swap")
+
+
+func test_keys_on_other_screens_do_not_clash() -> void:
+	var l := _list()
+	# The arena's keys are never on together with the war room's.
+	l.choose(l.entry("War room", &"follow"), GuideKeys.key(KEY_M))
+	assert_true(l.offer.is_empty())
+	assert_eq(GuideKeys.key_text(KeyRebindList.key_of(l.entry("War room", &"follow"))), "M", "M is the arena's Move, a different screen")
+
+
+func test_the_options_controls_tab_lists_the_keys() -> void:
+	var s := Control.new()
+	s.size = Vector2(1280, 720)
+	add_child_autofree(s)
+	var o := OptionsScreen.open_over(s)
+	o.show_tab(1)
+	assert_not_null(o.keys)
+	assert_true(o.keys.is_visible_in_tree())
+	assert_not_null(o.find_child("Key_war_room_end_turn", true, false))
+	o.keys.choose(o.keys.entry("War room", &"follow"), GuideKeys.key(KEY_G))
+	var found := false
+	for c in o.keys.get_parent().get_children():
+		if c.is_in_group(&"controls_help") and c is Label and (c as Label).text.contains("G: follow the selected commander"):
+			found = true
+	assert_true(found, "the help under the keys names the new key")

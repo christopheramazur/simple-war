@@ -27,6 +27,9 @@ extends RefCounted
 ## template name to its own overrides of these four (sw-l1su.4, arena 03
 ## G2): params_for(squad_id) gives each squad its set, and a squad with no
 ## entry plays the default set, so default battles decide as they always did.
+## A commander trait (sw-l1su.40; `trait_params`, set by ProfileController
+## when the profile's battle param commander_traits is on) gives the squads
+## of that commander's army its battle params, beneath the "squads" entry.
 
 var player: int
 var mask: SimCriteria.Mask
@@ -43,6 +46,8 @@ var leaders: Dictionary = {}
 var by_template: Dictionary = {}
 ## Per-squad overrides by battle squad ID, bound from by_template each decision.
 var squad_params: Dictionary = {}
+## Commander trait params by battle squad ID (set by ProfileController).
+var trait_params: Dictionary = {}
 
 const SQUAD_KEYS := ["run", "fall_back_pct", "outcome_weight", "leader_margin"]
 
@@ -76,8 +81,16 @@ func params_for(squad_id: int) -> Dictionary:
 func _bind_squads(obs: Dictionary) -> void:
 	squad_params = {}
 	for q: Dictionary in obs["squads"]:
-		if int(q["player"]) == player and by_template.has(String(q.get("template", ""))):
-			squad_params[int(q["id"])] = by_template[String(q["template"])]
+		if int(q["player"]) != player:
+			continue
+		var id := int(q["id"])
+		var tmpl := String(q.get("template", ""))
+		if trait_params.has(id):
+			var merged: Dictionary = (trait_params[id] as Dictionary).duplicate()
+			merged.merge(by_template.get(tmpl, {}), true)
+			squad_params[id] = merged
+		elif by_template.has(tmpl):
+			squad_params[id] = by_template[tmpl]
 
 
 func _value(q: Dictionary) -> float:

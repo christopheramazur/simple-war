@@ -66,9 +66,9 @@ func start_log(info: Dictionary) -> MatchLog:
 
 ## A demo: test_vale with player 1 fighting the bandit camp and player 2's
 ## commander at once (the war room's F6 view, its mock and benchmarks).
-static func demo_session() -> OverworldSession:
+static func demo_session(clock_config: ClockConfig = null) -> OverworldSession:
 	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
-	var s := OverworldSession.create(l.templates, l.data_hash, "test_vale", 7)
+	var s := OverworldSession.create(l.templates, l.data_hash, "test_vale", 7, clock_config)
 	var w := s.rules.width
 	var a := Commanders.spawn(s.state, 1, "field_commander", Hex.plot(12, 4, w))
 	s.set_route(1, a, PackedInt64Array([Hex.plot(11, 3, w)]))
@@ -81,10 +81,11 @@ static func demo_session() -> OverworldSession:
 	return s
 
 
-## A session on a map from the core package, at turn 1.
-static func play_session(map: String, seed_value: int) -> OverworldSession:
+## A session on a map from the core package, at turn 1, on `clock_config`
+## (null: the default clock).
+static func play_session(map: String, seed_value: int, clock_config: ClockConfig = null) -> OverworldSession:
 	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
-	return OverworldSession.create(l.templates, l.data_hash, map, seed_value)
+	return OverworldSession.create(l.templates, l.data_hash, map, seed_value, clock_config)
 
 
 ## Every player but `human_player` played by a controller profile (unknown

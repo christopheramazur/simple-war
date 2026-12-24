@@ -189,7 +189,8 @@ func _ready() -> void:
 		ai = driver.ai
 		map_id = ""  # no match log for a loaded game
 	else:
-		driver = MatchDriver.new(MatchDriver.demo_session() if map_id.is_empty() else MatchDriver.play_session(map_id, map_seed), player)
+		var clock := GameSettings.clock_config()  # the untimed assist (sw-ll4.30)
+		driver = MatchDriver.new(MatchDriver.demo_session(clock) if map_id.is_empty() else MatchDriver.play_session(map_id, map_seed, clock), player)
 		driver.meta = {"map": map_id, "seed": map_seed, "profile": ai_profile, "human": player}
 	end_turn_requested.connect(_end_turn)
 	client = driver.client(player)

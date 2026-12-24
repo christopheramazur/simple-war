@@ -40,6 +40,8 @@ var _theme: OptionButton
 var _palette: OptionButton
 var _turn: OptionButton
 var _alert: OptionButton
+## The key rows on the Controls tab.
+var keys: KeyRebindList
 var _sizes: Array[Vector2i] = []
 ## What a risky change replaced, by setting key, while "Keep these
 ## settings?" waits for an answer (empty when nothing waits).
@@ -143,11 +145,12 @@ func _page(tab: String) -> VBoxContainer:
 			telem.toggled.connect(func(on: bool) -> void: _change("telemetry_opt_in", on))
 			page.add_child(_row(tr("options.row.telemetry"), telem, "telemetry"))
 		"controls":
-			for part: Array in ControlsHelp.help():
-				page.add_child(_heading(str(part[0])))
-				var body := UiTheme.label(str(part[1]), "SmallLabel", true)
-				body.custom_minimum_size.x = WIDTH - 90.0
-				page.add_child(body)
+			keys = KeyRebindList.new()
+			keys.custom_minimum_size.x = WIDTH - 90.0
+			keys.hint.connect(_say)
+			keys.changed.connect(_fill_help.bind(page))
+			page.add_child(keys)
+			_fill_help(page)
 		"display":
 			_mode = _choice("Mode", GameSettings.MODES.map(func(m: String) -> String: return tr(GameSettings.MODE_NAMES[m])),
 				GameSettings.MODES.find(str(GameSettings.value("window_mode"))),
@@ -203,6 +206,13 @@ func _page(tab: String) -> VBoxContainer:
 				GameSettings.REVERT_SECONDS.find(_float_in(GameSettings.REVERT_SECONDS, "display_revert_seconds")),
 				func(i: int) -> void: _change("display_revert_seconds", GameSettings.REVERT_SECONDS[i]))
 			page.add_child(_row(tr("options.row.revert"), revert, "revert"))
+			page.add_child(_heading(tr("options.heading.assists")))
+			var untimed := CheckBox.new()
+			untimed.name = "Untimed"
+			untimed.text = tr("options.untimed.on")
+			untimed.button_pressed = bool(GameSettings.value("untimed"))
+			untimed.toggled.connect(func(on: bool) -> void: _change("untimed", on))
+			page.add_child(_row(tr("options.row.untimed"), untimed, "untimed"))
 	return page
 
 
@@ -374,9 +384,31 @@ func _window_px() -> Vector2i:
 	return DisplayServer.screen_get_size(get_window().current_screen)
 
 
+## The Controls tab's help under the keys, read again after a key changes
+## (the help names the keys bound now).
+func _fill_help(page: Control) -> void:
+	for c in page.get_children():
+		if c.is_in_group(&"controls_help"):
+			page.remove_child(c)
+			c.queue_free()
+	var head := _heading(tr("options.heading.how_controls_work"))
+	head.add_to_group(&"controls_help")
+	page.add_child(head)
+	for part: Array in ControlsHelp.help():
+		var h := _heading(str(part[0]))
+		h.add_to_group(&"controls_help")
+		page.add_child(h)
+		var body := UiTheme.label(str(part[1]), "SmallLabel", true)
+		body.custom_minimum_size.x = WIDTH - 90.0
+		body.add_to_group(&"controls_help")
+		page.add_child(body)
+
+
 ## Closing with a display change unanswered reverts it (the default).
 func close() -> void:
 	revert(false)
+	if keys != null:
+		keys.cancel()
 	super()
 
 

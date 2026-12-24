@@ -84,7 +84,7 @@ func _build() -> void:
 	_kind.tooltip_text = tr("menu.skirmish.kind.tip")
 	_kind.item_selected.connect(func(i: int) -> void: show_kind(i))
 	col.add_child(_kind)
-	var opp_label := UiTheme.label(tr("menu.opponent"), "DimLabel")
+	var opp_label := UiTheme.label(tr("menu.difficulty"), "DimLabel")  # the AI profile is the difficulty (sw-ll4.30)
 	col.add_child(opp_label)
 	_profile_pick = OptionButton.new()
 	_profile_pick.name = "Opponent"
@@ -249,7 +249,11 @@ func battle_choice() -> Dictionary:
 	var seed_number := int(_seed.value)
 	return {"format": fmt, "profile": handler, "seed": seed_number,
 		"mine": BattleCatalog.arena().skirmish_lineup(_selected(mine_choices, _mine_pick), fmt, BattleCatalog.DEFAULT_PROFILE, seed_number * 31 + 7),
-		"theirs": BattleCatalog.arena().skirmish_lineup(_selected(their_choices, _theirs_pick), fmt, handler, seed_number)}
+		"theirs": BattleCatalog.arena().skirmish_lineup(_selected(their_choices, _theirs_pick), fmt, handler, seed_number),
+		# A saved team sheet's per-creature loadouts (sw-4upn.12), aligned
+		# with each side's lineup; [] when a side is not a saved team.
+		"mine_loadouts": BattleCatalog.arena().skirmish_loadouts(_selected(mine_choices, _mine_pick), fmt),
+		"theirs_loadouts": BattleCatalog.arena().skirmish_loadouts(_selected(their_choices, _theirs_pick), fmt)}
 
 
 ## Picks battle-only choices by ID (for the tour and tests); an empty
