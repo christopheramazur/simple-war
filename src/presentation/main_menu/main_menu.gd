@@ -28,6 +28,10 @@ var maps: PackedStringArray = PackedStringArray()
 var _templates: TemplateTable
 var _error: Label
 var _quit: Button
+var _about: Label
+var _tagline: Label
+var _title: Label
+var _gap: Control
 ## The menu's entries, in order; the first one has the focus.
 var _column: VBoxContainer
 ## The menu's windows: options, the skirmish setup, tools, the lists.
@@ -91,35 +95,36 @@ func _versus(profile: String) -> String:
 
 func _build_ui() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(UiTheme.backdrop("ScreenBackgroundPanel"))
-	# Centred; scrolls only when the window is shorter than the menu (a tiny
-	# window): at 1280x720, 100% and 150%, it fits (GDD 08 §8.2).
+	add_child(MenuBackdrop.new())
+	# On the left, over the dark side of the picture; scrolls only when the
+	# window is shorter than the menu (GDD 08 §8.2).
 	var scroll := ScrollContainer.new()
 	scroll.name = "Scroll"
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(scroll)
-	var centre := CenterContainer.new()
-	centre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	centre.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.add_child(centre)
-	var panel := PanelContainer.new()
-	panel.name = "Menu"
-	panel.custom_minimum_size = Vector2(440, 0)
-	panel.theme_type_variation = &"MenuPanel"
-	centre.add_child(panel)
+	var side := MarginContainer.new()
+	side.theme_type_variation = &"MenuSide"
+	side.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(side)
 	var col := VBoxContainer.new()
-	col.theme_type_variation = &"MenuGap"
-	panel.add_child(col)
-	var title := Label.new()
-	title.text = tr("menu.title")
-	title.theme_type_variation = &"BrandLabel"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(title)
-	col.add_child(HSeparator.new())
+	col.name = "Menu"
+	col.custom_minimum_size = Vector2(540, 0)
+	col.theme_type_variation = &"TightGap"
+	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	side.add_child(col)
+	_title = UiTheme.label(tr("menu.title"), "WordmarkLabel")
+	_title.uppercase = true
+	col.add_child(_title)
+	_tagline = UiTheme.label(tr("menu.tagline"), "SubheadDimLabel")
+	col.add_child(_tagline)
+	resized.connect(_fit_window)
+	_gap = Control.new()
+	_gap.custom_minimum_size = Vector2(0, 14)
+	col.add_child(_gap)
 	_column = VBoxContainer.new()
 	_column.name = "Entries"
-	_column.theme_type_variation = &"MenuGap"
+	_column.theme_type_variation = &"TightGap"
 	col.add_child(_column)
 	var auto := autosave_info()
 	if not auto.is_empty():
@@ -135,30 +140,58 @@ func _build_ui() -> void:
 	_entry("Replays", tr("menu.replays"), open_replays)
 	_entry("Tools", tr("menu.tools"), open_tools)
 	_entry("Options", tr("menu.options"), func() -> void: if ui.find(&"options") == null: OptionsScreen.open_over(self))
-	col.add_child(HSeparator.new())
 	_quit = Button.new()
 	_quit.name = "Quit"
 	_quit.text = tr("menu.quit")
-	_quit.custom_minimum_size = Vector2(0, 36)
+	_style_entry(_quit)
 	_quit.pressed.connect(func() -> void: get_tree().quit())
 	col.add_child(_quit)
+	# What the entry under the pointer (or the focus) is for.
+	_about = UiTheme.label(" ", "SoftLabel", true)
+	_about.name = "About"
+	_about.custom_minimum_size = Vector2(0, 46)
+	_about.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	col.add_child(_about)
 	_error = UiTheme.label("", "BadLabel", true)
 	_error.name = "Error"
 	_error.visible = false
 	col.add_child(_error)
 	ui = UiRoot.new()
 	add_child(ui)
+	_fit_window()
 
 
 func _entry(node_name: String, text: String, on_press: Callable) -> Button:
 	var b := Button.new()
 	b.name = node_name
 	b.text = text
-	b.custom_minimum_size = Vector2(0, 36)
+	_style_entry(b)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(func() -> void: on_press.call())
+	var about := "menu.about.%s" % node_name.to_snake_case()
+	b.focus_entered.connect(func() -> void: _about.text = tr(about))
+	b.mouse_entered.connect(func() -> void: _about.text = tr(about))
 	_column.add_child(b)
 	return b
+
+
+## A short window (a large interface scale) gets the entries alone, closer
+## together, so the menu still shows without scrolling.
+func _fit_window() -> void:
+	var short := size.y < 620.0
+	_title.theme_type_variation = &"TitleLabel" if short else &"WordmarkLabel"
+	_tagline.visible = not short
+	_gap.visible = not short
+	_about.visible = not short
+	for b: Node in _column.get_children() + [_quit]:
+		if b is Button:
+			(b as Button).custom_minimum_size.y = 32.0 if short else 40.0
+
+
+static func _style_entry(b: Button) -> void:
+	b.theme_type_variation = &"EntryButton"
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(0, 40)
 
 
 func _focus_first() -> void:

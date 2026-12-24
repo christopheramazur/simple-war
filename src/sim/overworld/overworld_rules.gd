@@ -120,6 +120,12 @@ var cm_own_squad: PackedInt64Array = PackedInt64Array()
 ## Starting squads besides its own (squad indices).
 var cm_army: Array[PackedInt64Array] = []
 var cm_army_cap: PackedInt64Array = PackedInt64Array()
+## Each commander's personality (sw-l1su.40): its commander_trait template ID
+## ("" = none). Public: the card shows it, and a controller profile with the
+## battle param commander_traits plays its squads by the trait's `battle`.
+var cm_trait: PackedStringArray = PackedStringArray()
+## commander_trait ID -> {"name", "text", "battle": utility battle params}.
+var traits: Dictionary = {}
 
 # --- bands (U1Q27): kinds of commander-less squad groups ---
 var band_ids: PackedStringArray = PackedStringArray()
@@ -193,6 +199,14 @@ func plot_count() -> int:
 
 func commander_index(id: String) -> int:
 	return commander_ids.find(id)
+
+
+## Commander template index cm's trait record ({"name", "text", "battle"}),
+## empty when it has none.
+func trait_of(cm: int) -> Dictionary:
+	if cm < 0 or cm >= cm_trait.size():
+		return {}
+	return traits.get(cm_trait[cm], {})
 
 
 func squad_index(id: String) -> int:
@@ -354,6 +368,15 @@ func _compile(t: TemplateTable, map: String) -> void:
 			army.append(squad_index(sq))
 		cm_army.append(army)
 		cm_army_cap.append(int(v.get("army_cap", DEFAULT_ARMY_CAP)))
+		var trait_id := String(v.get("trait", ""))
+		cm_trait.append(trait_id)
+		if not trait_id.is_empty() and not traits.has(trait_id):
+			if t.has(trait_id) and t.kind_of(trait_id) == "commander_trait":
+				var tv := t.values_of(trait_id)
+				traits[trait_id] = {"name": String(tv.get("name", trait_id)), "text": String(tv.get("text", "")),
+					"battle": (tv.get("battle", {}) as Dictionary).duplicate()}
+			else:
+				errors.append("%s: unknown commander trait '%s'" % [tid, trait_id])
 		if army.size() > cm_army_cap[cm_army_cap.size() - 1]:
 			errors.append("%s: starts with more squads than its army_cap" % tid)
 	_compile_bands(t)

@@ -51,6 +51,11 @@ var _rng: SimRng
 var _mask_spec: Dictionary = {}
 var _hold := 3
 var _leaders: Dictionary = {}  # overworld squad ID of each own commander's own squad
+## Commander traits (sw-l1su.40, arena 03 §8 items 1 and 5): with the battle
+## param commander_traits, overworld squad ID -> its commander's trait battle
+## params (OverworldRules.trait_of), rebuilt with _leaders each plan.
+var _commander_traits := false
+var _traits: Dictionary = {}
 var _deployer: UtilityDeploy  # null = automatic places
 var _arena: ArenaHandler  # the Creature Arena battle process, made on first use
 
@@ -69,6 +74,7 @@ func _init(player_id: int, profile_in: Dictionary = {}, seed_value: int = 0) -> 
 	_hold = int(profile.get("hold_turns", 3))
 	_overworld = _make_overworld(profile.get("overworld", {}))
 	_battle_section = profile.get("battle", {})
+	_commander_traits = bool((_battle_section.get("params", {}) as Dictionary).get("commander_traits", false))
 	var bproc := String(_battle_section.get("process", "utility"))
 	reinforce = bproc != "idle" and bproc != "evacuation" 		and float((_battle_section.get("params", {}) as Dictionary).get("reinforce", 1)) > 0.0
 	if _overworld is UtilityOverworld:
@@ -223,11 +229,15 @@ static func _utility(proc: Object) -> UtilityBattle:
 
 func plan(obs: Dictionary, session: OverworldSession) -> Array:
 	_leaders = {}
+	_traits = {}
 	for c: Dictionary in obs["commanders"]:
 		if int(c["player"]) == player:
+			var tr: Dictionary = session.rules.trait_of(int(c["tmpl"])) if _commander_traits and session != null else {}
 			for q: Dictionary in c.get("army", []):
 				if bool(q.get("own", false)):
 					_leaders[int(q["id"])] = true
+				if not tr.is_empty():
+					_traits[int(q["id"])] = tr["battle"]
 	return _timed(func() -> Variant: return _overworld.plan(obs, session), int(obs.get("turn", 0)))
 
 
@@ -284,10 +294,14 @@ func battle_orders(obs: Dictionary) -> Array:
 	if ub != null:
 		var links: Dictionary = obs.get("links", {})
 		var leaders := {}
+		var traits := {}
 		for bid: int in links:
 			if _leaders.has(int(links[bid])):
 				leaders[bid] = true
+			if _traits.has(int(links[bid])):
+				traits[bid] = _traits[int(links[bid])]
 		ub.leaders = leaders
+		ub.trait_params = traits
 	return _timed(func() -> Variant: return proc.orders(obs), int(obs.get("turn", 0)))
 
 

@@ -1,8 +1,0 @@
-#!/usr/bin/env bash
-# Claude Code UserPromptSubmit hook (sw-vh75.5): a prompt "rate: good|ok|bad [note]" is the owner rating
-# this session. It is logged (via hx experiment rate --hook) and blocked, so the model never sees it.
-# Plain bash so ordinary prompts cost no Python start-up: only a rating prompt reaches hx.
-input=$(cat)
-printf '%s' "$input" | grep -qiE '"prompt"[[:space:]]*:[[:space:]]*"[[:space:]]*rate:[[:space:]]*(good|ok|bad)' || exit 0
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-printf '%s' "$input" | bash "$here/bin/hx" experiment rate --hook

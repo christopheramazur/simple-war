@@ -204,3 +204,73 @@ func test_splash_squared_test_matches_the_rooted_distance() -> void:
 	for r in [5, 9, 40]:
 		assert_true(TargetPolicy._within(r, 0, r))
 		assert_false(TargetPolicy._within(r + 1, r, r))
+
+
+## The plan's running scores (sw-lo50) choose what summing every score afresh
+## chooses: random clusters, hurt and dead units, one or two kinds of hit.
+func test_area_plan_matches_the_plain_scores() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 50
+	var planned_shots := 0
+	# Own rules: the mortar gets a crit, so a squad can hold two kinds of hit.
+	var rules := BattleRules.compile(_l().templates, "duel_crossroads", _l().data_hash)
+	var mixed := 0
+	for trial in 60:
+		var s := BattleState.new(1, rules, 1)
+		var a := _place(s, 1, "mortar_team", 50, 80)
+		var b := _place(s, 2, "bare_rifle_squad", 86, 80)
+		s.squads.fire_policy[s.squads.row_of(a)] = TargetPolicy.FOCUS
+		var targets := _units(s, b)
+		for t in targets:
+			s.units.x[t] = 86 * ONE + rng.randi_range(-9 * ONE, 9 * ONE)
+			s.units.y[t] = 80 * ONE + rng.randi_range(-9 * ONE, 9 * ONE)
+			s.units.hp[t] = rng.randi_range(0, s.units.hp[t])
+		var m := int(_shooter(s, a)[2])
+		rules.md_crit_every[m] = 5
+		rules.md_crit_bonus[m] = 100
+		if trial % 2 == 1:
+			var first := _units(s, a)[0]
+			s.units.hits[first] = 4
+			assert_ne(TargetPolicy.hit_damage(s, first, m), TargetPolicy.hit_damage(s, _units(s, a)[1], m))
+			mixed += 1
+		var v := TargetPolicy.begin_volley(s, s.squads.row_of(a), targets)
+		var want := _plain_plan(s, a, targets)
+		assert_eq(v.plan, want, "trial %d" % trial)
+		planned_shots += want.size()
+	assert_gt(planned_shots, 60, "the trials plan shots")
+	assert_eq(mixed, 30, "half the trials mix two kinds of hit")
+
+
+## The area plan by definition: greedy, then one round of moving each shot to
+## its best victim given the others, every score summed from scratch.
+func _plain_plan(s: BattleState, sid: int, targets: PackedInt64Array) -> Dictionary:
+	var r := s.rules
+	var shooters := []
+	for urow in _units(s, sid):
+		var w := s.units.weapon[urow]
+		if w < 0 or s.units.hp[urow] <= 0 or s.units.reload[urow] > 0 or s.units.cooldown[urow] > 0:
+			continue
+		var m := CombatSystem.fire_mode(s, urow, CombatSystem.fires_moving(s, urow))
+		if m >= 0 and r.md_aoe[m] > 0:
+			shooters.append([urow, w, m, TargetPolicy.hit_damage(s, urow, m), TargetPolicy._area_cands(s, urow, targets, w, m)])
+	var choice := {}
+	for round_no in 1 + TargetPolicy.PLAN_PASSES:
+		for sh: Array in shooters:
+			if round_no > 0 and not choice.has(sh[0]):
+				continue
+			var pending := {}
+			for other: Array in shooters:
+				if other[0] == sh[0] or not choice.has(other[0]):
+					continue
+				var hit_set: PackedInt64Array = TargetPolicy._reach(s, null, targets, r.md_aoe[other[2]])[choice[other[0]]]
+				for o in hit_set:
+					pending[o] = int(pending.get(o, 0)) + DamagePipeline.preview(s, o, other[3], r.wp_type[other[1]])
+			var reach := TargetPolicy._reach(s, null, targets, r.md_aoe[sh[2]])
+			var best := TargetPolicy._best_area(s, sh[4], sh[1], sh[3], pending, reach, {})
+			if best < 0:
+				continue
+			if round_no > 0 and TargetPolicy._area_score(s, reach[best], sh[3], r.wp_type[sh[1]], pending, {}) \
+					<= TargetPolicy._area_score(s, reach[choice[sh[0]]], sh[3], r.wp_type[sh[1]], pending, {}):
+				continue
+			choice[sh[0]] = best
+	return choice

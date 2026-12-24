@@ -15,7 +15,7 @@ extends Control
 ## them all.
 ##
 ## Overworld orders (sw-ll4.19): with a commander selected, the hexes it
-## can enter this turn are lit and numbered with their movement cost, and
+## can enter this turn are outlined, and
 ## hovering a hex previews the route. Right click moves there, shift +
 ## right click adds a waypoint to the planned route, right click on the
 ## commander clears it. A garrison, convoy or producing feature on a
@@ -302,7 +302,8 @@ func _build_ui() -> void:
 	# goes last to draw over the panels.
 	_gamepad_cursor = GamepadCursor.new()
 	add_child(_gamepad_cursor)
-	_hud = UiTheme.label("", "HudLabel", true)
+	_hud = UiTheme.label("", "HudLabel")
+	_hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panels["hud"] = _hud
 	_battles_title = _title("Battles")
@@ -351,7 +352,7 @@ func _build_ui() -> void:
 	_phase_text = UiTheme.label("", "AccentLabel", true)
 	_phase_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Centred between the floating panels, as wide as a line needs (it wraps).
-	_phase_text.custom_minimum_size.x = 460
+	_phase_text.custom_minimum_size.x = 600
 	_phase_banner.add_child(_phase_text)
 	_phase_banner.hide()
 	panels["phase_banner"] = _phase_banner
@@ -913,9 +914,9 @@ func hints() -> String:
 		return "Click the hex or one of your commanders to send %s there.  Right click or Esc: cancel" % _target["what"]
 	if contexts.focus == ViewContexts.OVERWORLD:
 		if _own_detachment() >= 0:
-			return "Right click: send the convoy there (it keeps going on later turns; lit hexes are this turn's reach)  ·  Shift+right click: add a waypoint  ·  Right click one of your commanders: join its army  ·  Right click the convoy: halt  ·  Convoys take no hexes and do no activities"
+			return "Right click: send the convoy there (it keeps going on later turns; the gold line is this turn's reach)  ·  Shift+right click: add a waypoint  ·  Right click one of your commanders: join its army  ·  Right click the convoy: halt  ·  Convoys take no hexes and do no activities"
 		if _own_selected() >= 0:
-			return "Right click: move there (lit hexes are in reach; numbers are movement cost)  ·  Shift+right click: add a waypoint  ·  Right click the commander: clear its route  ·  F: follow  ·  Space: end turn"
+			return "Right click: move there (the gold line is this turn's reach)  ·  Shift+right click: add a waypoint  ·  Right click the commander: clear its route  ·  F: follow  ·  Space: end turn"
 		return "Left click: select a commander or a hex  ·  Wheel: zoom (zoom into a battle to enter it)  ·  Tab: go to a battle  ·  Space: end turn"
 	if client.is_reaction():
 		return "Reaction window: click a marked squad to react  ·  Space: play the turn"
@@ -932,7 +933,7 @@ func hints() -> String:
 	if battle.planning.attack_armed:
 		return "ATTACK-MOVE: right click where to go; the squads fight what they meet"
 	if pl != null and not pl.selection.is_empty():
-		return "Right click: move  ·  Right click an enemy: attack  ·  Alt+right click: new line  ·  E / Shift+E: turn (where the order ends)  ·  H hold  ·  A attack-move  ·  B fall back  ·  R run  ·  Ctrl+1-9: make a group  ·  Space: end turn"
+		return "Right click: move, or attack an enemy  ·  Alt+right click: new line  ·  E: turn  ·  H hold  ·  A attack-move  ·  B fall back  ·  R run  ·  Space: end turn"
 	return "Left click or drag: select squads  ·  Click any squad: its card  ·  Wheel: zoom  ·  Middle drag or arrows: pan  ·  Tab: next battle  ·  Esc: overworld  ·  Space: end turn"
 
 
@@ -1338,6 +1339,8 @@ func _battle_rules(eid: int) -> BattleRules:
 ## The phase banner: during a reaction window, what the player can and
 ## can't do (sw-ip8.7).
 func _refresh_phase_banner() -> void:
+	# As wide as fits between the panels beside it.
+	_phase_text.custom_minimum_size.x = clampf(size.x - 640.0, 220.0, 600.0)
 	var ph := client.phase()
 	if client.outcome().is_empty() and deploying_now(_focused_planner()):
 		_phase_banner.visible = true
@@ -1345,7 +1348,8 @@ func _refresh_phase_banner() -> void:
 		return
 	_phase_banner.visible = ph == PulseClock.Phase.REACTION and client.outcome().is_empty()
 	if _phase_banner.visible:
-		_phase_text.text = "Reaction window: moves are locked. React to the marked contacts (Halt · Fall back · Retarget) or press Space to play the turn. Moves you draw now are queued and sent in the next Planning phase."
+		_phase_text.text = "Reaction: answer the marked contacts, or press Space to play the turn"
+		_phase_text.tooltip_text = "Moves are locked. Marked squads can Halt, Fall back or Retarget. Moves you draw now are sent in the next Planning phase."
 
 
 func _refresh_pips() -> void:
@@ -1414,6 +1418,7 @@ func _refresh_menu() -> void:
 		back.text = "Exit to overworld (Esc)"
 		back.pressed.connect(contexts.exit)
 		_menu.add_child(back)
+		_menu.move_child(back, 0)  # first: a long list never scrolls it away
 
 
 ## A short, stable name for a battle while it lasts (its engagement slot).
@@ -1763,7 +1768,7 @@ const PAN_STEP: float = 60.0
 const DIALOGUE_LIFT: float = 72.0
 
 ## The phase banner while the focused battle deploys (sw-bafi.12).
-const DEPLOY_BANNER: String = "Deployment: place your squads; the enemy can't see them until Reveal"
+const DEPLOY_BANNER: String = "Deployment: place your squads. The enemy can't see them until Reveal"
 ## The banner while only arriving squads can be placed (sw-bafi.19).
 const ARRIVAL_BANNER: String = "Arrival: place your arriving squads in your arrival area; they enter the battle at the Reveal"
 const ARRIVAL_HINT: String = "Arrival: drag an arriving squad inside your lit arrival area to place it  ·  Left click or drag a box: select squads  ·  Space: end turn (squads you leave arrive at their automatic places)"

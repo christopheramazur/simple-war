@@ -59,7 +59,7 @@ func test_panning_moves_a_zoomed_battle_and_stops_at_its_edge() -> void:
 	for _i in 200:
 		v.pan_camera(Vector2(100, 0))
 	var area := v.battle_area()
-	assert_almost_eq(area.end.x, v.size.x / 2.0, 0.5, "the field's edge stops at the view's centre (sw-l1su.93)")
+	assert_almost_eq(area.end.x, v.view_centre().x, 0.5, "the field's edge stops at the centre of the free part of the view (sw-l1su.93)")
 	w.contexts.exit()
 	assert_eq(w.contexts.zoom, 1.0)
 	assert_eq(w.contexts.battle_centre, ViewContexts.NO_CENTRE, "leaving a battle resets its camera")

@@ -147,7 +147,7 @@ func test_the_fitted_field_pans_until_its_edge_reaches_the_centre() -> void:
 	assert_almost_eq(v.battle_area().position.x, fit.position.x + CreatureArena.PAN_STEP, 0.5, "the arrows pan a fitted field")
 	for _i in 100:
 		v.pan_camera(Vector2(-100, 0))
-	assert_almost_eq(v.battle_area().position.x, v.size.x / 2.0, 0.5, "until its west edge is at the view's centre")
+	assert_almost_eq(v.battle_area().position.x, v.view_centre().x, 0.5, "until its west edge is at the centre of the free part of the view")
 
 
 func _find(n: Node, name: String) -> Node:

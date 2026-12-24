@@ -168,6 +168,15 @@ mark.spotted_text,Seen through an ally's spotting, not by this squad's own sight
 mark.in_range_text,One of our units has a shot at it: in range with a line of fire.
 mark.range_text,The reach of this squad's longest weapon.
 menu.title,Simple War
+menu.tagline,Command the front. Hold the line.
+menu.about.continue,Pick up your last game where you left it.
+menu.about.story,"The Angelfall campaign: a guided war, told as you fight it."
+menu.about.skirmish,"One war against an AI opponent, on a map and with a rival you choose."
+menu.about.creature_arena,"Recruit a lineup of creatures, then outthink a rival handler turn by turn."
+menu.about.load,Go back to any saved game.
+menu.about.replays,"Watch a match you played, from either side."
+menu.about.tools,"Map editor, test arena and behaviour workshop."
+menu.about.options,"Display, controls, interface and accessibility."
 menu.continue,"Continue: {map}, turn {turn}"
 menu.continue.tip,"Your last game{versus}, saved {when}"
 menu.continue.cannot,The last game can not be continued: {error}
@@ -294,7 +303,7 @@ options.keep.countdown,Keep these display settings? Reverting in {n} seconds.
 options.keep.keep,Keep settings
 options.keep.revert,Revert
 options.scale.too_small,"{percent}% in a {w} × {h} window leaves less than {min_w} × {min_h} of room, so screens would not fit."
-options.controls.note,"The war room's controls. Changing the keys is not available yet."
+options.controls.note,"Click a key, or move to it and press Enter, then press the new key. Escape cancels."
 options.help.default,Point at a setting or move to it to see what it does.
 options.help.turn,How long a turn takes to play out after you end it. Instant skips the playback.
 options.help.alerts,How long a battle alert stays marked new.
@@ -320,3 +329,34 @@ options.err.no_such_setting,no such setting
 options.err.could_not_write,could not write {path}
 planner.close,Close
 event.one_volley_kill,{by} dropped a unit of {of} in one volley.
+event.entry,{who} entered the field.
+event.target_lost,{who} lost its target: {target} was recalled.
+event.ability_hit,{who}'s {ability} reached {target}.
+event.ability_missed,{who}'s {ability} missed.
+event.ability_landed,{who}'s {ability} came down ({hit} hit).
+event.sidestep,{who} sidestepped.
+event.shots_met,Shots of {a} and {b} met in the air.
+event.shot_warded,{who}'s ward stopped a shot from {by}.
+event.shot_reflected,{who}'s ward threw a shot back at {by}.
+event.ward_broken,{who}'s ward broke ({reason}).
+event.shot_pierced,{by} pierced {who}'s guard.
+event.melee_contact,{who} closed with {foe}.
+event.pushed,{by} pushed {who} back {m} m.
+event.push_held,{who} held against {by}'s push ({reason}).
+event.trigger,"{who} reacted: {if}, so {then}."
+event.trigger_failed,{who}'s reaction failed: {reason}.
+options.keys.group.war_room,War room and battles
+options.keys.group.arena,Creature Arena
+options.keys.group.replay,Replay viewer
+options.keys.group.workshop,Behaviour workshop
+options.keys.press,Press a key…
+options.keys.reset,Reset
+options.keys.reset_all,Reset all keys
+options.keys.swap,Swap keys
+options.keys.cancel,Cancel
+options.keys.hint,"{action}: click, or press Enter, then press the new key. Escape cancels."
+options.keys.capturing,"Press the new key for {action}. Escape cancels."
+options.keys.taken,"{key} is already the key for {action}. Swap them?"
+options.keys.taken_fixed,"{key} is already used for {action}, which keeps its key. Pick another key."
+options.keys.err.reserved,{key} cannot be bound: it always goes back.
+options.heading.how_controls_work,How the controls work

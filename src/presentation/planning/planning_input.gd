@@ -28,6 +28,7 @@ var pad_names: Dictionary = {}
 func _init() -> void:
 	context = GUIDEMappingContext.new()
 	context.display_name = "Planning"
+	KeyBindings.track(self)
 	_bind(&"hold", "Hold", 0, [_key(KEY_H), GuideKeys.pad(JOY_BUTTON_DPAD_UP)])
 	_bind(&"attack_move", "Attack-move", 0, [_key(KEY_A), GuideKeys.stick(JOY_AXIS_TRIGGER_RIGHT, true)])
 	_bind(&"fall_back", "Fall back", 0, [_key(KEY_B), GuideKeys.pad(JOY_BUTTON_DPAD_DOWN)])
@@ -77,7 +78,11 @@ func _bind(name: StringName, display: String, arg: int, inputs: Array) -> void:
 	var m := GUIDEActionMapping.new()
 	m.action = a
 	var ims: Array[GUIDEInputMapping] = []
-	for input: GUIDEInput in inputs:
+	for at in inputs.size():
+		var input: GUIDEInput = inputs[at]
+		if input is GUIDEInputKey and not a.has_meta(&"default_key"):
+			KeyBindings.mark_primary(a, input, at)
+			input = KeyBindings.primary(context.display_name, name, input)
 		var im := GUIDEInputMapping.new()
 		im.input = input
 		var trig: Array[GUIDETrigger] = [GUIDETriggerPressed.new()]
@@ -95,6 +100,11 @@ func _bind(name: StringName, display: String, arg: int, inputs: Array) -> void:
 	pad_names[name] = pads
 	var cmd := command_of(name)
 	a.triggered.connect(func() -> void: command.emit(cmd, arg))
+
+
+## Rebinds the primary keys from KeyBindings (it calls this after a change).
+func refresh_bindings() -> void:
+	KeyBindings.refresh_context(context, context.display_name)
 
 
 static func _key(k: Key, ctrl: bool = false, shift: bool = false) -> GUIDEInputKey:

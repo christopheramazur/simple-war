@@ -435,6 +435,7 @@ func _build_recruit() -> Control:
 	go.add_child(saved)
 	_start = Button.new()
 	_start.name = "Start"
+	_start.theme_type_variation = &"PrimaryButton"
 	_start.text = "Start battle"
 	_start.pressed.connect(start_battle)
 	go.add_child(_start)
@@ -1118,6 +1119,7 @@ func _build_battle() -> Control:
 	top.add_child(_judge_toggle)
 	_fight = Button.new()
 	_fight.name = "Fight"
+	_fight.theme_type_variation = &"PrimaryButton"
 	_fight.text = "Fight turn"
 	_fight.tooltip_text = "Play the turn with these orders (Space)"
 	_fight.pressed.connect(fight_turn)
@@ -1169,6 +1171,7 @@ func _battle_card(c: Dictionary) -> Control:
 	var row := HBoxContainer.new()
 	var p := CreaturePortrait.new()
 	p.custom_minimum_size = Vector2(56, 44)
+	p.size_flags_vertical = Control.SIZE_SHRINK_BEGIN  # beside the name, not lost down a tall card
 	p.pedestal = false
 	p.facing = 3 if int(c["player"]) == ArenaMatch.HUMAN else 1
 	p.show_creature(c["creature"], art, templates)
@@ -1194,7 +1197,7 @@ func _battle_card(c: Dictionary) -> Control:
 	col.add_child(_with_badge(UiTheme.label(head, "SmallLabel" if not c["fainted"] else "SmallDimLabel", true), el))
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(140, 8)
+	bar.custom_minimum_size = Vector2(120, 8)
 	bar.max_value = int(c["hp_max"])
 	bar.value = int(c["hp"])
 	bar.tooltip_text = "HP %d/%d" % [int(c["hp"]), int(c["hp_max"])]
@@ -1665,7 +1668,7 @@ func _fill_plan() -> void:
 			field.append(c)
 		elif not c["fainted"]:
 			bench.append(c)
-	var costs := UiTheme.label("Abilities cost each creature's own pools (in brackets)", "SmallAccentLabel")
+	var costs := UiTheme.label("Abilities cost each creature's own pools (in brackets)", "SmallDimLabel", true)
 	costs.tooltip_text = ("An ability costs the creature's own Stamina, Instinct or Prowess (sw-l1su.70). Fighting freely, it uses "
 		+ "its ability when it sees a use and its pools stay out of Broken. Ordered, it spends what it has; Morale pays the "
 		+ "deficit back and drains itself, so using abilities faster than about one a turn wears a creature's Morale down. "
@@ -2138,6 +2141,7 @@ func _build_end() -> Control:
 		seed_value += 1
 		start_battle())
 	again.name = "Rematch"
+	again.theme_type_variation = &"PrimaryButton"
 	acts.add_child(again)
 	var other := _small_button("New lineup", "Back to the recruit window", show_recruit)
 	other.name = "NewLineup"
