@@ -31,6 +31,13 @@ signal card_refresh_requested
 signal focus_requested(eid: int)
 ## A right click with nothing selected: the host clears its selection.
 signal deselect_requested
+## A seat with its own order vocabulary (sw-3gop, the arena): a command ring
+## wedge was picked for creature `key`; the host carries out `act` (ArenaPlan
+## ring acts: an order, an ability use, a maneuver, everyone, or an aim).
+signal creature_acted(key: String, act: Dictionary)
+## A command key of the seat's vocabulary went (ArenaPlan.key_pressed); the
+## host resolves it against its selection and pointer (ArenaPlan.key_act).
+signal creature_key(cmd: StringName, arg: int)
 
 ## An order action refused during playback (sw-bafi.2).
 const ORDERS_LOCKED_NOTE: String = "Orders open in Planning"
@@ -83,15 +90,18 @@ func _init() -> void:
 	radial = ReactionRadial.new()
 	radial.hide()
 	radial.chosen.connect(reactions.on_reaction_chosen)
+	radial.picked.connect(planning.on_ring_picked)
 
 
 func _ready() -> void:
 	if seat == null:
 		_start_standalone()
+	planning.listen_vocabulary()
 
 
 func _exit_tree() -> void:
 	planning.wait_forecasts()
+	planning.quiet_vocabulary()
 
 
 ## Wires the battlefield view's pointer signals to the planning controller.
@@ -167,10 +177,18 @@ func refresh_panels() -> void:
 	reactions.refresh_panel(reactions_box)
 
 
-## Hides the radial outside the reaction window.
+## Hides the radial outside the reaction window (a seat's own command ring
+## stays: it is planning); follows the seat's vocabulary.
 func sync_radial() -> void:
-	if not seat.is_reaction():
+	planning.listen_vocabulary()
+	if not seat.is_reaction() and planning.ring_for.is_empty():
 		radial.hide()
+
+
+## Opens the seat vocabulary's command ring (BattlePlanning.open_ring) for
+## creature `key` about `target` or battlefield point `point`, at `at`.
+func open_creature_ring(key: String, target: String, point: Variant, at: Vector2, how: String = "click") -> bool:
+	return planning.open_ring(key, target, point, at, how)
 
 
 ## A new turn: forecasts and reactions start over; drafts too, except those

@@ -98,10 +98,14 @@ var _hold_timer: Timer
 var _right_down: bool = false
 var _right_at: Vector2 = Vector2.ZERO
 var _left_at: Vector2 = Vector2.ZERO
-## The command rings, keys and right-drag (ArenaControls); the own creature
-## a right press started on ("" none: the press was elsewhere).
-var controls: ArenaControls
+## Where the pointer last was over the battlefield (view coordinates), for
+## quick cast; null when it is not over the battlefield. The rings, acts and
+## command keys are the seat's vocabulary's (ArenaPlan, sw-3gop).
+var hover: Variant = null
+## The own creature a right press started on ("" none: the press was elsewhere).
 var _right_from: String = ""
+## The vocabulary whose command keys this screen listens to (port()).
+var _keyed: ArenaPlan
 ## The arrangement of the battle screen's frames (sw-l1su.89).
 var _layout: UiLayout
 ## The selected creature's card: the war room's BattlePanel (sw-l1su.89).
@@ -141,11 +145,6 @@ func _ready() -> void:
 	_radial.name = "Radial"
 	add_child(_radial)
 	_radial.picked.connect(_on_radial_chosen)
-	# Rings, keys and the right-drag (sw-l1su.97 to .102).
-	controls = ArenaControls.new()
-	controls.name = "Controls"
-	controls.screen = self
-	add_child(controls)
 	keys = DefaultKeys.arena()
 	keys.on(&"end_turn", _on_end_turn_key)
 	keys.on(&"deselect_all", func() -> void: _battle_key(func() -> void: select_keys([])))
@@ -201,7 +200,25 @@ func _orders() -> ArenaPlan:
 func port() -> ArenaSeat:
 	if seat == null or seat.arena != arena:
 		seat = ArenaSeat.new(arena)
+		seat.orders.name_of = func(k: String) -> String: return _name(String(arena.creature(k)["creature"]))
+	_listen_keys(seat.orders)
 	return seat
+
+
+## Takes the command keys (rings, Q W E, D, orders; sw-l1su.97 to .102) from
+## vocabulary `v` while in the tree: the last match's go quiet.
+func _listen_keys(v: ArenaPlan) -> void:
+	if v == _keyed:
+		return
+	if _keyed != null:
+		_keyed.key_pressed.disconnect(key_command)
+		if is_inside_tree():
+			_keyed.command_keys().disable(self)
+	_keyed = v
+	if v != null:
+		v.key_pressed.connect(key_command)
+		if is_inside_tree():
+			v.command_keys().enable(self)
 
 
 ## Leaves the battle (the recruit window opens): playback stops, the screen hides.
@@ -219,6 +236,13 @@ func note(text: String) -> void:
 func _exit_tree() -> void:
 	if keys != null:
 		keys.disable(self)
+	if _keyed != null:
+		_keyed.command_keys().disable(self)
+
+
+func _enter_tree() -> void:
+	if _keyed != null:
+		_keyed.command_keys().enable(self)
 
 
 ## Runs a battle key's `fn` while the battle screen shows and the keyboard
@@ -703,7 +727,7 @@ func _command_input(event: InputEvent) -> void:
 		return
 	var mm := event as InputEventMouseMotion
 	if mm != null:
-		controls.hover = mm.position
+		hover = mm.position
 		if _radial.is_open():
 			_radial.hover_at(mm.position)
 		elif _right_down and not _right_from.is_empty():
@@ -1437,9 +1461,37 @@ func pick(key: String) -> void:
 
 ## What creature `key` may be told about `target` (a creature key; itself
 ## for its own ring) or about battlefield point `point` (target ""): the
-## fixed 8-slot ring of ArenaControls.ring (sw-l1su.102).
+## fixed 8-slot ring of the seat's vocabulary (ArenaPlan.ring, sw-l1su.102).
 func radial_options(key: String, target: String, point: Variant = null) -> Array:
-	return controls.ring(key, target, point)
+	return _orders().ring(key, target, point)
+
+
+## A command key (ArenaPlan.key_pressed) for the selected creature, the
+## first on the field when none is (ArenaPlan.key_act): quick cast on what
+## is under the pointer when it is valid, else the next click is armed.
+func key_command(cmd: StringName, arg: int) -> void:
+	if not can_command():
+		return
+	var hit := ""
+	var at := Vector2(-1, -1)
+	if hover is Vector2:
+		hit = creature_at(hover)
+		at = _view.to_battle(hover)
+	var r := _orders().key_act(cmd, arg, picked, hit, at, hover is Vector2)
+	if r.has("pick"):
+		pick(String(r["pick"]))
+		return
+	if not r.has("key"):
+		return
+	var key := String(r["key"])
+	if picked != key:
+		pick(key)
+	if r.has("note"):
+		_notes.text = String(r["note"])
+	elif r.has("ring"):
+		open_radial(key, key, null, _view.to_view(arena.pos(key)), "click")
+	elif r.has("act"):
+		command(key, r["act"])
 
 
 ## Opens the radial for creature `key` about `target` or `point` at
@@ -1448,10 +1500,8 @@ func open_radial(key: String, target: String, point: Variant, screen: Vector2, h
 	var list := radial_options(key, target, point)
 	if list.is_empty():
 		return false
-	var me := _name(arena.creature(key)["creature"])
-	var title := me if target == key else ("%s → %s" % [me, _name(arena.creature(target)["creature"])] if not target.is_empty() else "%s → here" % me)
 	_radial_for = {"key": key, "items": list}
-	_radial.open_ring(screen, list, title, how, _view.get_global_rect().position - _radial.get_global_rect().position)
+	_radial.open_ring(screen, list, _orders().ring_title(key, target), how, _view.get_global_rect().position - _radial.get_global_rect().position)
 	return true
 
 
@@ -1575,15 +1625,15 @@ func aim_at(hit: String, m: Vector2) -> bool:
 			# A dash or charge into a move, an attack or a guard (sw-l1su.98).
 			if hit == key:
 				return false
-			act = ArenaControls.maneuver_act(_is_mine(hit), hit, m)
+			act = ArenaPlan.maneuver_act(_is_mine(hit), hit, m)
 		"ability":
 			# Aimed where it may not reach yet: it closes in first when it can
 			# this turn, and an aim it clearly cannot reach is refused
 			# (ArenaMatch.use_check, sw-l1su.100).
-			var use := controls.aimed_use(key, String(aiming["id"]), hit, m)
+			var use := _orders().aimed_use(key, String(aiming["id"]), hit, m)
 			if use.is_empty():
 				return false
-			act = controls.ability_act(key, use)
+			act = _orders().ability_act(key, use)
 			if act.has("refused"):
 				_notes.text = "%s: %s. %s" % [String(arena.moves().ability(key, String(aiming["id"])).get("name", "ability")), act["refused"],
 					_aim_prompt(_name(arena.creature(key)["creature"]))]
@@ -1660,11 +1710,11 @@ func right_click(screen: Vector2) -> void:
 
 
 ## A right-drag from own creature `from` released at `screen` (sw-l1su.102):
-## attack the foe, guard the ally or move to the ground there (ArenaControls
+## attack the foe, guard the ally or move to the ground there (ArenaPlan
 ## .drag_act); released back on itself, its ring opens.
 func drag_release(from: String, screen: Vector2) -> void:
 	var hit := creature_at(screen)
-	var act := controls.drag_act(from, hit, _view.to_battle(screen))
+	var act := _orders().drag_act(from, hit, _view.to_battle(screen))
 	if act.is_empty():
 		open_radial(from, from, null, screen, "click")
 		return
@@ -1679,8 +1729,8 @@ func drag_release(from: String, screen: Vector2) -> void:
 func _on_hold() -> void:
 	if not _right_down or _radial.is_open() or not can_command():
 		return
-	if not _right_from.is_empty() and controls.hover is Vector2:
-		var at: Vector2 = controls.hover
+	if not _right_from.is_empty() and hover is Vector2:
+		var at: Vector2 = hover
 		var over := creature_at(at)
 		if picked != _right_from:
 			pick(_right_from)

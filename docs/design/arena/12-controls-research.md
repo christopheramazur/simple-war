@@ -123,6 +123,6 @@ them into the arena's control scheme; section 5 is what was built.
 | Hold, fall back, fight freely, maneuver | 1 key, or a ring flick (press, flick, release) |
 | Complex: dash to a spot, charge a foe, ability on a target | 2: drag to the target, pause, release on the wedge |
 
-See `src/presentation/arena/arena_controls.gd` for the rings and keys,
+See `src/presentation/arena/arena_plan.gd` (the seat's order vocabulary) for the rings and keys,
 `ArenaMatch.use_check` for feasibility and `BattleState.pending_casts` for
 approach-then-cast.

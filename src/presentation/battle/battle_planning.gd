@@ -27,10 +27,73 @@ var pending: Dictionary = {}
 var attack_armed: bool = false
 ## Hash of what the orders panel last showed (refresh_panel); null = rebuild.
 var _panel_key: Variant = null
+## The seat's own order vocabulary this listens to (BattleSeat.order_vocabulary,
+## sw-3gop; null: the battle takes the squad planner's orders). One with
+## command rings and keys (ArenaPlan: ring, ring_title, command_keys,
+## key_pressed) drives creatures through open_ring and creature_key.
+var vocabulary: Variant = null
+## The command ring open for a creature of the vocabulary: {"key", "items"}.
+var ring_for: Dictionary = {}
 
 
 func _init(s: BattleScreen) -> void:
 	screen = s
+
+
+# --- a seat's own order vocabulary (sw-3gop) ------------------------------------
+
+## Follows the seat's vocabulary: its command keys go on while the screen is
+## in the tree (the host leaves its squad PlanningInput off meanwhile: the
+## keys overlap) and their presses go up as BattleScreen.creature_key.
+func listen_vocabulary() -> void:
+	var v: Variant = screen.seat.order_vocabulary() if screen.seat != null else null
+	if v == vocabulary:
+		return
+	quiet_vocabulary()
+	vocabulary = v
+	if v == null or not v.has_method("command_keys"):
+		return
+	v.key_pressed.connect(screen.creature_key.emit)
+	if screen.is_inside_tree():
+		v.command_keys().enable(screen)
+
+
+## Stops listening to the vocabulary's command keys.
+func quiet_vocabulary() -> void:
+	if vocabulary != null and vocabulary.has_method("command_keys"):
+		if vocabulary.key_pressed.is_connected(screen.creature_key.emit):
+			vocabulary.key_pressed.disconnect(screen.creature_key.emit)
+		if screen.is_inside_tree():
+			vocabulary.command_keys().disable(screen)
+	vocabulary = null
+	ring_for = {}
+
+
+## Opens the vocabulary's command ring for creature `key` about `target` (a
+## creature key; itself for its own ring) or battlefield point `point`, at
+## `at` in the radial's parent coordinates, "click" or "hold"
+## (ReactionRadial.mode). False when the seat has no rings or nothing to say.
+func open_ring(key: String, target: String, point: Variant, at: Vector2, how: String, origin: Vector2 = Vector2.ZERO) -> bool:
+	listen_vocabulary()
+	if vocabulary == null or not vocabulary.has_method("ring") or screen.refused_in_playback():
+		return false
+	var list: Array = vocabulary.ring(key, target, point)
+	if list.is_empty():
+		return false
+	ring_for = {"key": key, "items": list}
+	screen.radial.open_ring(at, list, vocabulary.ring_title(key, target), how, origin)
+	return true
+
+
+## A wedge of the open command ring picked: its act goes up to the host
+## (BattleScreen.creature_acted), which carries it out.
+func on_ring_picked(i: int) -> void:
+	var list: Array = ring_for.get("items", [])
+	if i < 0 or i >= list.size():
+		return
+	var key := String(ring_for["key"])
+	ring_for = {}
+	screen.creature_acted.emit(key, list[i]["act"])
 
 
 ## The planner for one of the player's battles (made on first use).

@@ -63,12 +63,12 @@ func test_a_left_click_selects_a_creature_and_opens_its_radial() -> void:
 		assert_gt(_item(a, t), -1, "its own menu offers " + t)
 	assert_eq(_item(a, "Guard…"), -1, "no ally on the field to guard")
 	# Fixed compass slots (sw-l1su.102): the same command, the same direction.
-	assert_eq(a.battle._radial.items.size(), ArenaControls.SLOTS)
-	assert_eq(_item(a, "Fight freely"), ArenaControls.SLOT_MAIN)
-	assert_eq(_item(a, "Hold"), ArenaControls.SLOT_SOUTH)
-	assert_eq(_item(a, "Fall back"), ArenaControls.SLOT_BACK)
-	assert_eq(_item(a, "Advance"), ArenaControls.SLOT_ADVANCE)
-	assert_string_contains(String(a.battle._radial.items[ArenaControls.SLOT_SOUTH]["text"]), "[H]", "the key is in the label")
+	assert_eq(a.battle._radial.items.size(), ArenaPlan.SLOTS)
+	assert_eq(_item(a, "Fight freely"), ArenaPlan.SLOT_MAIN)
+	assert_eq(_item(a, "Hold"), ArenaPlan.SLOT_SOUTH)
+	assert_eq(_item(a, "Fall back"), ArenaPlan.SLOT_BACK)
+	assert_eq(_item(a, "Advance"), ArenaPlan.SLOT_ADVANCE)
+	assert_string_contains(String(a.battle._radial.items[ArenaPlan.SLOT_SOUTH]["text"]), "[H]", "the key is in the label")
 	assert_false(a.battle._layer.command.is_empty(), "the selection ring is drawn")
 	# A click on a wedge picks it.
 	a.battle.left_click(_wedge(a, _item(a, "Hold")))
@@ -120,7 +120,7 @@ func test_holding_the_right_button_opens_the_radial_and_the_release_picks() -> v
 	assert_gt(_item(a, "Everyone: focus"), -1)
 	var bolt := _item(a, "Thunderhead")
 	assert_gt(bolt, -1, "a foe-aimed ability on the foe under the press")
-	assert_eq(bolt, ArenaControls.SLOT_ABILITY[0], "the first ability's slot")
+	assert_eq(bolt, ArenaPlan.SLOT_ABILITY[0], "the first ability's slot")
 	# Whether it reaches is the API's call (sw-l1su.100), and the wedge says so.
 	var chk := a.arena.moves().use_check("p1_0", {"id": "thunderhead", "target": foe})
 	assert_eq(bool(a.battle._radial.items[bolt]["enabled"]), bool(chk["ok"]))
@@ -154,8 +154,8 @@ func test_an_order_from_its_own_radial_waits_for_its_target() -> void:
 	var a := await _battle("format_1v1", ["coilback"])
 	var foe := _foe(a)
 	a.battle.pick("p1_0")
-	a.battle.controls.hover = null
-	a.battle.controls.key_command(&"attack", 0)
+	a.battle.hover = null
+	a.battle.port().orders.key_pressed.emit(&"attack", 0)
 	assert_eq(String(a.battle.aiming.get("kind", "")), "attack", "the key arms the next click")
 	assert_eq((a.battle._layer.command["targets"] as Array).size(), 1, "the foe is ringed as a target")
 	a.battle.left_click(a.battle._view.to_view(a.arena.pos("p1_0") + Vector2(0, 15)))
@@ -289,34 +289,35 @@ func test_a_pause_on_the_drag_target_opens_its_ring_for_the_dragged_creature() -
 	assert_eq(a.battle._radial.mode, "hold")
 	assert_eq(String(a.battle._radial_for["key"]), "p1_0")
 	var hit := _item(a, "Attack")
-	assert_eq(hit, ArenaControls.SLOT_MAIN)
+	assert_eq(hit, ArenaPlan.SLOT_MAIN)
 	a.battle._on_view_input(_mouse(MOUSE_BUTTON_RIGHT, false, _wedge(a, hit)))
 	assert_eq(String(a.battle.plan["p1_0"]["type"]), ArenaMatch.ATTACK)
 
 
 func test_keys_command_the_selected_creature() -> void:
 	var a := await _battle("format_2v2", ["coilback", "tidewisp"])
-	var c := a.battle.controls
+	var c: ArenaBattle = a.battle
+	var keys: ArenaPlan = a.battle.port().orders
 	c.hover = null
-	c.key_command(&"hold", 0)
+	keys.key_pressed.emit(&"hold", 0)
 	assert_eq(a.battle.picked, "p1_0", "with none selected, the first on the field")
 	assert_eq(String(a.battle.plan["p1_0"]["type"]), ArenaMatch.HOLD)
-	c.key_command(&"select", 1)
+	keys.key_pressed.emit(&"select", 1)
 	assert_eq(a.battle.picked, "p1_1")
-	c.key_command(&"next", 0)
+	keys.key_pressed.emit(&"next", 0)
 	assert_eq(a.battle.picked, "p1_0", "Tab wraps round")
-	c.key_command(&"previous", 0)
+	keys.key_pressed.emit(&"previous", 0)
 	assert_eq(a.battle.picked, "p1_1")
 	# Quick cast: the foe under the pointer is attacked at once.
 	var foe := _foe(a)
 	c.hover = _screen(a, foe)
-	c.key_command(&"attack", 0)
+	keys.key_pressed.emit(&"attack", 0)
 	assert_eq(String(a.battle.plan["p1_1"]["type"]), ArenaMatch.ATTACK)
 	assert_eq(String(a.battle.plan["p1_1"]["target"]), foe)
 	# The maneuver: a dodge or brace goes on at once, a dash or charge aims.
 	var man := a.arena.moves().maneuver("p1_1")
 	c.hover = null
-	c.key_command(&"maneuver", 0)
+	keys.key_pressed.emit(&"maneuver", 0)
 	if man.is_empty():
 		pass
 	elif man["moves"]:
@@ -329,10 +330,10 @@ func test_keys_command_the_selected_creature() -> void:
 	# Ability 1 with the pointer on a foe: used, approached, or refused, as
 	# the API judges it.
 	a.battle.cancel_command()
-	c.key_command(&"select", 0)
+	keys.key_pressed.emit(&"select", 0)
 	c.hover = _screen(a, foe)
 	var chk := a.arena.moves().use_check("p1_0", {"id": "thunderhead", "target": foe, "approach": true})
-	c.key_command(&"ability", 0)
+	keys.key_pressed.emit(&"ability", 0)
 	var o: Dictionary = a.battle.plan["p1_0"]
 	if not chk["ok"]:
 		assert_false(o.has("ability"), "an aim it cannot reach is refused")

@@ -233,7 +233,7 @@ func _draw() -> void:
 		var dir := direction(i)
 		var text := String(items[i].get("text", ""))
 		if text.is_empty():
-			# An empty slot (ArenaControls' fixed slots): no label.
+			# An empty slot (ArenaPlan.ring's fixed slots): no label.
 			continue
 		var on: bool = items[i].get("enabled", true)
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x

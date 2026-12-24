@@ -97,3 +97,47 @@ func test_a_refused_turn_says_why() -> void:
 	assert_false(p.play())
 	assert_false(p.error.is_empty())
 	assert_eq(ArenaPlan.trigger_words("foe_winds_up", 15), "a foe winds up within 15 m")
+
+
+func test_the_vocabulary_builds_rings_and_resolves_keys() -> void:
+	var m := _match()
+	var v: ArenaPlan = ArenaSeat.new(m).order_vocabulary()
+	var own := v.ring("p1_0", "p1_0")
+	assert_eq(own.size(), ArenaPlan.SLOTS)
+	assert_eq(own[ArenaPlan.SLOT_SOUTH]["act"], {"order": {"type": ArenaMatch.HOLD}})
+	var at_foe := v.ring("p1_0", "p2_0")
+	assert_eq(at_foe[ArenaPlan.SLOT_MAIN]["act"], {"order": {"type": ArenaMatch.ATTACK, "target": "p2_0"}})
+	assert_eq(v.ring("p1_0", ""), [], "no target, no point: no ring")
+	assert_eq(v.ring_title("p1_0", ""), "cindermole → here")
+	assert_eq(v.key_act(&"hold", 0, "", "", Vector2.ZERO, false), {"key": "p1_0", "act": {"order": {"type": ArenaMatch.HOLD}}},
+		"none selected: the first on the field")
+	assert_eq(v.key_act(&"select", 1, "", "", Vector2.ZERO, false), {"pick": "p1_1"})
+	assert_eq(v.key_act(&"attack", 0, "p1_1", "p2_0", Vector2.ZERO, true)["act"],
+		{"order": {"type": ArenaMatch.ATTACK, "target": "p2_0"}}, "quick cast on the foe under the pointer")
+	assert_eq(v.key_act(&"attack", 0, "p1_1", "p2_0", Vector2.ZERO, false)["act"], {"aim": {"kind": "attack"}},
+		"not hovering: the next click is armed")
+	assert_eq(v.drag_act("p1_0", "p1_1", Vector2.ZERO), {"order": {"type": ArenaMatch.GUARD, "target": "p1_1"}})
+
+
+func test_the_battle_screen_opens_a_vocabulary_ring_and_sends_the_act_up() -> void:
+	var m := _match()
+	var screen := BattleScreen.new()
+	screen.seat = ArenaSeat.new(m)
+	add_child_autofree(screen)
+	screen.add_child(screen.radial)
+	autofree(screen.orders_box)
+	autofree(screen.reactions_box)
+	assert_true(screen.open_creature_ring("p1_0", "p1_0", null, Vector2(100, 100)), "a creature's own ring opens")
+	assert_true(screen.radial.is_open())
+	watch_signals(screen)
+	screen.radial.picked.emit(ArenaPlan.SLOT_SOUTH)
+	assert_signal_emitted_with_parameters(screen, "creature_acted", ["p1_0", {"order": {"type": ArenaMatch.HOLD}}])
+	(screen.seat.order_vocabulary() as ArenaPlan).key_pressed.emit(&"hold", 0)
+	assert_signal_emitted_with_parameters(screen, "creature_key", [&"hold", 0])
+	var plain := BattleScreen.new()
+	plain.seat = BattleSeat.new()
+	add_child_autofree(plain)
+	autofree(plain.orders_box)
+	autofree(plain.reactions_box)
+	autofree(plain.radial)
+	assert_false(plain.open_creature_ring("p1_0", "p1_0", null, Vector2.ZERO), "a seat without a vocabulary has no rings")
