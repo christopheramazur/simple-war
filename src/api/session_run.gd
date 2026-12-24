@@ -20,20 +20,35 @@ var session: BattleSession
 static func begin_session(sc: WorkshopScenario, with_playback: bool = true) -> SessionRun:
 	var run := SessionRun.new()
 	run.record_playback = with_playback
-	run.scenario = sc
-	if not sc.is_valid():
-		run.errors.append_array(sc.errors)
-		return run
-	var setup := sc.resolved(WorkshopScenario.BASE)
-	if setup.is_empty() or not run._build(setup["squads"]):
-		if run.errors.is_empty():
-			run.errors.append("%s: no base variant" % sc.path)
-		return run
-	run.session = BattleSession.adopt(run.rules, run.state, sc.map, sc.seed_value, run.data_hash)
-	run._sim = run.session.sim
-	run._begin()
-	run.final_hash = run.state.state_hash_hex()
+	run.begin_on(sc)
 	return run
+
+
+## Builds and places `sc`'s variant `variant_name` (or `setup`, a resolved
+## setup to place instead: {"squads", ...}) and adopts it into a new
+## session, ready for play_next. Errors on the run when it cannot. The
+## workshop's autoplay path (ArenaWorkshop) sets debug and the view first.
+func begin_on(sc: WorkshopScenario, variant_name: String = WorkshopScenario.BASE, setup: Dictionary = {}) -> bool:
+	scenario = sc
+	variant = variant_name
+	if not sc.is_valid():
+		errors.append_array(sc.errors)
+		return false
+	if setup.is_empty():
+		setup = sc.resolved(variant_name)
+	if setup.is_empty() or not _build(setup["squads"]):
+		if errors.is_empty():
+			errors.append("%s: no variant '%s'" % [sc.path, variant_name])
+		return false
+	# Probes read at a tick want a snapshot there (as WorkshopRun._play).
+	for p: Dictionary in sc.probes:
+		if p.has("at") and p["at"]["tick"] >= 0:
+			_want["%d:%d" % [p["at"]["turn"], p["at"]["tick"]]] = true
+	session = BattleSession.adopt(rules, state, sc.map, sc.seed_value, data_hash)
+	_sim = session.sim
+	_begin()
+	final_hash = state.state_hash_hex()
+	return true
 
 
 ## Plays the next turn with `list` (WorkshopScenario's read form, as

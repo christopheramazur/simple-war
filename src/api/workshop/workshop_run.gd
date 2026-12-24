@@ -135,6 +135,10 @@ static func execute(sc: WorkshopScenario, variant_name: String = WorkshopScenari
 	if setup.is_empty():
 		run.errors.append("%s: no variant '%s' (%s)" % [sc.path, variant_name, ", ".join(sc.variant_names())])
 		return run
+	# Autoplay seats (sw-l1su.126): an arena battle whose handlers play
+	# themselves, turn by turn over a session (ArenaWorkshop).
+	if play and not (setup["autoplay"] as Dictionary).is_empty():
+		return ArenaWorkshop.execute(sc, variant_name, with_debug, with_playback, view)
 	if run._build(setup["squads"]) and play:
 		run._play(setup["script"])
 	return run

@@ -46,10 +46,15 @@ const RELS: Array[String] = [">=", "<=", ">", "<", "=="]
 ## Patch stats: per unit (hp fixed, ammo whole) or a squad pool (fixed).
 const PATCH_STATS: Array[String] = ["hp", "ammo", "stamina", "instinct", "morale", "prowess", "legend", "fire_policy", "pin", "bundle"]
 const ORDER_KEYS: Array[String] = ["squad", "type", "x", "y", "target", "run", "keep", "abilities", "unchecked", "dodge", "when"]
-const VARIANT_KEYS: Array[String] = ["script", "patch", "place", "doc"]
+const VARIANT_KEYS: Array[String] = ["script", "patch", "place", "doc", "autoplay"]
 
 ## Handlers (sw-l1su.68): player -> {"command": 1-5}.
 var handlers: Dictionary = {}
+## Autoplay seats (sw-l1su.126, arena only): player -> controller_profile id.
+## Each turn that seat's handler issues its own commands (ArenaWorkshop), so
+## a gate can watch a trait play; a variant's `autoplay` replaces it per player
+## ("" turns a seat back to scripted).
+var autoplay: Dictionary = {}
 var path: String = ""
 var id: String = ""
 var component: String = ""
@@ -159,7 +164,13 @@ func resolved(variant: String) -> Dictionary:
 			if v["place"].has(d["key"]):
 				d["x"] = v["place"][d["key"]][0]
 				d["y"] = v["place"][d["key"]][1]
-	return {"squads": sq, "script": sc}
+	var ap: Dictionary = autoplay.duplicate()
+	if variant != BASE:
+		ap.merge(variants[variant].get("autoplay", {}), true)
+	for p: int in ap.keys():
+		if String(ap[p]).is_empty():
+			ap.erase(p)
+	return {"squads": sq, "script": sc, "autoplay": ap}
 
 
 ## The turn a script key belongs to: an int turn, or the turn of a (turn, tick).
@@ -205,7 +216,7 @@ func _read(d: Variant) -> void:
 		_err("(root)", "must be an object")
 		return
 	var known := ["id", "component", "doc", "status", "package", "map", "open", "seed", "turns",
-		"probe_stride", "squads", "script", "variants", "probes", "compare", "handlers"]
+		"probe_stride", "squads", "script", "variants", "probes", "compare", "handlers", "autoplay"]
 	for k: String in d:
 		if not k in known:
 			_err(k, "unknown field (known: %s)" % ", ".join(known))
@@ -243,7 +254,9 @@ func _read(d: Variant) -> void:
 	for s: Dictionary in squads:
 		keys[s["key"]] = s
 	orders = _read_script(d.get("script", {}), "script", keys)
+	autoplay = _read_autoplay(d.get("autoplay", {}), "autoplay", false)
 	_read_variants(d.get("variants", {}), keys)
+	_check_autoplay()
 	_read_probes(d.get("probes", []), keys)
 	_read_compare(d.get("compare", []))
 	if status == "explore" and not probes.is_empty():
@@ -613,7 +626,47 @@ func _read_variants(v: Variant, keys: Dictionary) -> void:
 					_err("%s.patch.%s" % [f, key], "not a squad key")
 				else:
 					patch[key] = _read_patch(pv[key], "%s.patch.%s" % [f, key])
-		variants[name] = {"script": _read_script(d.get("script", {}), f + ".script", keys), "patch": patch, "place": place}
+		variants[name] = {"script": _read_script(d.get("script", {}), f + ".script", keys), "patch": patch, "place": place,
+			"autoplay": _read_autoplay(d.get("autoplay", {}), f + ".autoplay", true)}
+
+
+## Autoplay seats: {"<player>": "<controller_profile id>"}; in a variant ""
+## is allowed (that seat goes back to its script).
+func _read_autoplay(v: Variant, f: String, allow_off: bool) -> Dictionary:
+	var out := {}
+	if typeof(v) != TYPE_DICTIONARY:
+		_err(f, "must be an object: player -> controller_profile id")
+		return out
+	for k: Variant in v:
+		var pv: Variant = v[k]
+		if not str(k).is_valid_int() or not int(str(k)) in [1, 2]:
+			_err("%s.%s" % [f, str(k)], "must be player 1 or 2")
+		elif typeof(pv) != TYPE_STRING or (not allow_off and (pv as String).is_empty()):
+			_err("%s.%s" % [f, str(k)], "must be a controller_profile id")
+		else:
+			out[int(str(k))] = pv
+	return out
+
+
+## Autoplay runs the battle as an arena match: arena scenarios only, and every
+## squad keyed "p<player>_<i>" (the match's own keys, i from 0 per player in
+## file order) so the seat's handler can name its creatures.
+func _check_autoplay() -> void:
+	var any := not autoplay.is_empty()
+	for n: String in variants:
+		any = any or not (variants[n]["autoplay"] as Dictionary).is_empty()
+	if not any:
+		return
+	if component != "arena":
+		_err("autoplay", "only arena scenarios have autoplay seats (component \"arena\")")
+	var next := {}
+	for i in squads.size():
+		var s: Dictionary = squads[i]
+		var p := int(s["player"])
+		var want := "p%d_%d" % [p, int(next.get(p, 0))]
+		next[p] = int(next.get(p, 0)) + 1
+		if s["key"] != want:
+			_err("squads[%d].key" % i, "with autoplay seats the keys are the arena's: '%s' here" % want)
 
 
 ## "end" | "t<turn>" (after it resolved) | "t<turn>:<tick>" -> {turn, tick};
