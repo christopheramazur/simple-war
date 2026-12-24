@@ -294,7 +294,8 @@ static func _feature_facts(s: OverworldSession, obs: Dictionary, fid: int, t: in
 	var hires := []
 	for i in range(0, s.rules.hf_hires[t].size(), 2):
 		var cm := s.rules.hf_hires[t][i]
-		hires.append({"id": s.rules.commander_ids[cm], "name": s.rules.cm_names[cm], "cost": s.rules.hf_hires[t][i + 1]})
+		hires.append({"id": s.rules.commander_ids[cm], "name": s.rules.cm_names[cm], "cost": s.rules.hf_hires[t][i + 1],
+			"trait": String(s.rules.trait_of(cm).get("name", ""))})
 	var produces := []
 	var opts := s.rules.hf_produces[t]
 	var made: Dictionary = production.get(fid, {})

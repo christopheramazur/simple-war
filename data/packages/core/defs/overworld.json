@@ -74,13 +74,23 @@
 
 	{"id": "field_commander", "kind": "commander", "values": {"icon": "commander_field_commander", 
 		"name": "Field commander", "movement_points": 50, "sight": 4, "squad": "rifle_squad",
-		"army": ["rifle_squad", "rifle_squad"], "army_cap": 6}},
+		"army": ["rifle_squad", "rifle_squad"], "army_cap": 6, "trait": "trait_fortress"}},
 	{"id": "outrider", "kind": "commander", "values": {"icon": "commander_outrider", 
 		"name": "Outrider", "movement_points": 80, "sight": 5, "squad": "scout_team",
-		"army": ["scout_team"], "army_cap": 2}},
+		"army": ["scout_team"], "army_cap": 2, "trait": "trait_hit_and_run"}},
 	{"id": "siege_captain", "kind": "commander", "values": {"icon": "commander_siege_captain", 
 		"name": "Siege captain", "movement_points": 40, "sight": 4,
-		"squad": "engineer_team", "army": ["mortar_team"], "army_cap": 4}},
+		"squad": "engineer_team", "army": ["mortar_team"], "army_cap": 4, "trait": "trait_opportunist"}},
+
+	{"id": "trait_fortress", "kind": "commander_trait", "values": {"name": "Fortress",
+		"text": "Its line holds: squads stand their ground until badly hurt, and the commander stays well back.",
+		"battle": {"run": false, "fall_back_pct": 60, "leader_margin": "2.5"}}},
+	{"id": "trait_hit_and_run", "kind": "commander_trait", "values": {"name": "Hit-and-Run",
+		"text": "Scouts strike and fall back: squads move at a run and pull out at the first real losses.",
+		"battle": {"run": true, "fall_back_pct": 15}}},
+	{"id": "trait_opportunist", "kind": "commander_trait", "values": {"name": "Opportunist",
+		"text": "Waits for an opening, then presses it: squads value winning outright and the commander joins in once ahead.",
+		"battle": {"outcome_weight": "1.8", "leader_margin": "1.2"}}},
 
 	{"id": "band_garrison", "kind": "band", "values": {
 		"name": "Garrison", "sight": 1, "movement_points": 30, "payload_stats": [], "caps": {}}},
