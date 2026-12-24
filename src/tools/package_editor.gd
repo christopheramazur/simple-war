@@ -52,9 +52,8 @@ func reload() -> void:
 		_text[rel] = text
 		for id: String in spans(text):
 			_file_of[id] = rel
-	var dirs := PackedStringArray([dir])
-	dirs.append_array(_dependency_dirs(manifest))
-	loader = PackageLoader.load_dirs(dirs)
+	# The loader reads the declared dependencies from the folders beside this one.
+	loader = PackageLoader.load_dirs(PackedStringArray([dir]))
 	templates = loader.templates
 	for d: Dictionary in loader.defs:
 		var cid := str(d.get("id", ""))
@@ -64,28 +63,6 @@ func reload() -> void:
 	errors.append_array(loader.errors)
 	if templates != null and loader.errors.is_empty():
 		errors.append_array(check(templates))
-
-
-## The folders of the packages this one depends on, transitively. A package
-## is found beside this one in the same parent folder, named by its id
-## (official content and the test copies are laid out that way); a missing
-## one is left for the loader to report.
-func _dependency_dirs(manifest: Dictionary) -> PackedStringArray:
-	var out := PackedStringArray()
-	var seen := {str(manifest.get("id", "")): true}
-	var todo: Array = (manifest.get("dependencies", []) as Array).duplicate()
-	while not todo.is_empty():
-		var dep: Variant = todo.pop_front()
-		if typeof(dep) != TYPE_DICTIONARY or typeof(dep.get("id")) != TYPE_STRING or seen.has(dep["id"]):
-			continue
-		seen[dep["id"]] = true
-		var ddir := dir.get_base_dir().path_join(dep["id"])
-		var m: Variant = JSON.parse_string(FileAccess.get_file_as_string(ddir.path_join("manifest.json")))
-		if typeof(m) != TYPE_DICTIONARY:
-			continue
-		out.append(ddir)
-		todo.append_array((m as Dictionary).get("dependencies", []))
-	return out
 
 
 # --- browsing ------------------------------------------------------------------

@@ -79,6 +79,30 @@ func test_arena_loads_beside_core() -> void:
 	assert_eq(l.templates.kind_of("arena_field"), "battle_map")
 
 
+## sw-3hse: the arena manifest names core, and arena_height names core's
+## 'standard' as its parent. Loading arena alone must find core beside it.
+func test_arena_loads_on_its_own() -> void:
+	var l := PackageLoader.load_dirs(PackedStringArray([ARENA]))
+	assert_eq(l.errors, PackedStringArray(), "no parent-resolution or dependency errors")
+	assert_eq(l.package_ids(), PackedStringArray(["core", "arena"]), "core is read from beside arena")
+	assert_eq(l.templates.kind_of("arena_height"), "ruleset")
+	assert_eq(l.templates.kind_of("arena_chart"), "element_chart")
+
+
+func test_arena_opens_alone_in_the_editor() -> void:
+	var e := PackageEditor.open(ARENA)
+	assert_eq(e.errors, PackedStringArray(), "the editor sees the same package")
+	assert_true(e.ids_of("element_chart").has("arena_chart"), "the element chart grid has its template")
+
+
+func test_missing_dependency_is_still_reported() -> void:
+	var dir := TMP.path_join("ghost_base")
+	_write(dir.path_join("manifest.json"), {"format": 1, "id": "ghost_base", "version": "1.0.0",
+		"dependencies": [{"id": "ghost"}]})
+	var l := PackageLoader.load_dirs(PackedStringArray([dir]))
+	assert_true(_has(l.errors, "missing dependency 'ghost'"), "\n".join(l.errors))
+
+
 func test_core_hash_does_not_move() -> void:
 	var core := PackageLoader.load_dirs(PackedStringArray([CORE]))
 	assert_true(core.is_valid(), "\n".join(core.errors))

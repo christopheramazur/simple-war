@@ -79,6 +79,7 @@ func _load(dirs: PackedStringArray) -> void:
 			errors.append("package '%s' found twice" % m["id"])
 			continue
 		by_id[m["id"]] = m
+	_add_sibling_dependencies(by_id)
 	var order := _order(by_id)
 	var defs: Array = []
 	var index: Dictionary = {}
@@ -98,6 +99,28 @@ func _load(dirs: PackedStringArray) -> void:
 		_check_art()
 	if errors.is_empty():
 		data_hash = _hash(templates)
+
+
+## A package's declared dependencies that were not passed in are read from the
+## folder beside it, named by their id (the layout of official content, which
+## PackageEditor also uses), so a package loads on its own and can name its
+## base. A dependency with no such folder is left for _order to report.
+func _add_sibling_dependencies(by_id: Dictionary) -> void:
+	var todo: Array = by_id.values()
+	while not todo.is_empty():
+		var m: Dictionary = todo.pop_front()
+		for dep: Variant in m.get("dependencies", []):
+			if typeof(dep) != TYPE_DICTIONARY or typeof(dep.get("id")) != TYPE_STRING or by_id.has(dep["id"]):
+				continue
+			var ddir := (m["_dir"] as String).get_base_dir().path_join(dep["id"])
+			# Probe quietly: a missing sibling is reported by _order, not here.
+			if not FileAccess.file_exists(ddir.path_join("manifest.json")):
+				continue
+			var found := _read_manifest(ddir)
+			if found.is_empty() or found["id"] != dep["id"]:
+				continue
+			by_id[dep["id"]] = found
+			todo.append(found)
 
 
 func _read_manifest(dir: String) -> Dictionary:
