@@ -38,6 +38,9 @@ signal creature_acted(key: String, act: Dictionary)
 ## A command key of the seat's vocabulary went (ArenaPlan.key_pressed); the
 ## host resolves it against its selection and pointer (ArenaPlan.key_act).
 signal creature_key(cmd: StringName, arg: int)
+## The perspective picker changed whose view the seat observes (sw-3kdx);
+## the host redraws (and rewatches a turn playing out).
+signal perspective_changed(view: Perspective)
 
 ## An order action refused during playback (sw-bafi.2).
 const ORDERS_LOCKED_NOTE: String = "Orders open in Planning"
@@ -58,6 +61,16 @@ var reactions: BattleReactions
 var orders_box: VBoxContainer
 var reactions_box: VBoxContainer
 var radial: ReactionRadial
+## Whose view is shown (sw-3kdx): offered while the seat has more than its
+## own (BattleSeat.perspectives, the arena once the match is over); the host
+## places it in its layout.
+var view_pick: PerspectivePicker
+## The seat's intents, ground tags and command marks over the view
+## (BattleSeat.overlay_items; made by draw_into/attach).
+var layer: JudgementLayer
+## The seat's overlay items of the last show_battle ({} none): its panels'
+## extras ("chips", "ground", "readings") are read from here.
+var overlay: Dictionary = {}
 
 ## Host queries (defaults: a lone battle with no playback or replay).
 ## () -> int: the focused battle's id, -1 outside a battle.
@@ -91,6 +104,10 @@ func _init() -> void:
 	radial.hide()
 	radial.chosen.connect(reactions.on_reaction_chosen)
 	radial.picked.connect(planning.on_ring_picked)
+	view_pick = PerspectivePicker.new()
+	view_pick.tooltip_text = "Whose view of the battle is shown"
+	view_pick.visible = false
+	view_pick.picked.connect(pick_perspective)
 
 
 func _ready() -> void:
@@ -104,13 +121,36 @@ func _exit_tree() -> void:
 	planning.quiet_vocabulary()
 
 
+func _notification(what: int) -> void:
+	# The parts a host never placed (the arena places only view_pick until
+	# sw-iyvk; a lone screen in a test none) go with the screen.
+	if what == NOTIFICATION_PREDELETE:
+		for n: Node in [orders_box, reactions_box, radial, view_pick]:
+			if is_instance_valid(n) and n.get_parent() == null:
+				n.free()
+
+
 ## Wires the battlefield view's pointer signals to the planning controller.
 func attach(v: ContextView) -> void:
-	view = v
+	draw_into(v)
 	view.battle_pressed.connect(planning.on_battle_pressed)
 	view.battle_box.connect(planning.on_battle_box)
 	view.deploy_dragged.connect(planning.on_deploy_dragged)
 	view.deploy_faced.connect(planning.on_deploy_faced)
+
+
+## Draws into view `v` (the seat's layer over it) without taking its pointer:
+## a host that keeps its own battlefield input (the arena, until sw-iyvk).
+func draw_into(v: ContextView) -> void:
+	view = v
+	if layer != null and layer.get_parent() != null:
+		layer.get_parent().remove_child(layer)
+		layer.queue_free()
+	layer = JudgementLayer.new()
+	layer.name = "Judgement"
+	layer.view = v
+	v.add_child(layer)
+	v.draw.connect(layer.queue_redraw)
 
 
 # --- queries -------------------------------------------------------------------
@@ -162,13 +202,83 @@ func show_battle(eid: int, inspected: int = -1) -> void:
 	var pl := planning.planner(eid)
 	pl.sync(obs)
 	var fc: Dictionary = planning.forecasts.get(eid, {})
-	var deploy := planning.deploy_overlay(pl)
-	if not deploy.is_empty():
+	# The seat's own overlay (sw-3kdx): its deploy arcs replace the planner's.
+	overlay = seat.overlay_items(eid, is_playing())
+	var deploy: Dictionary = overlay["deploy"] if overlay.has("deploy") else planning.deploy_overlay(pl)
+	if not deploy.is_empty() and not overlay.has("deploy"):
 		obs = pl.deploy_view(obs)
-	view.show_battle(obs, {"deploy": deploy, "selected": pl.selection, "drafts": pl.drafts, "ghosts": fc.get("ghosts", {}),
+	var marks := {"deploy": deploy, "selected": pl.selection, "drafts": pl.drafts, "ghosts": fc.get("ghosts", {}),
 		"contacts": fc.get("contacts", []), "reactable": reactions.reactable(eid), "inspected": inspected,
 		"triggers": reactions.triggers(eid), "telegraphs": seat.telegraphs(eid), "terrain": seat.rules_of(eid),
-		"pending": planning.pending.has(eid)})
+		"pending": planning.pending.has(eid)}
+	for k: String in ["forecast", "telegraphs", "terrain"]:
+		if overlay.has(k):
+			marks[k] = overlay[k]
+	view.show_battle(obs, marks)
+	_show_layer(overlay)
+	sync_perspectives()
+
+
+## Draws playback of record `rec` at `t` (0..1) of battle eid with the
+## seat's observation `obs` of that moment ({}: observe_battle): the seat's
+## layer items stay off while a turn plays out.
+func show_frame(eid: int, rec: Dictionary, t: float, obs: Dictionary = {}, inspected: int = -1) -> void:
+	var pl := planning.planner(eid)
+	view.show_playback(rec, t, obs if not obs.is_empty() else observe_battle(eid), inspected, pl.selection)
+	overlay = seat.overlay_items(eid, true)
+	_show_layer(overlay)
+	sync_perspectives()
+
+
+## Sets the battle's selection (squad ids) the view rings and the panels follow.
+func select_squads(eid: int, sids: Array) -> void:
+	var sel: Array[int] = []
+	for s: int in sids:
+		sel.append(s)
+	planning.planner(eid).selection = sel
+
+
+## The command marks on the layer: the picked creature, an aim's targets and
+## area ({} none; JudgementLayer.command).
+func show_command(cmd: Dictionary) -> void:
+	if layer != null:
+		layer.show_command(cmd)
+
+
+## Whether the layer draws the judgement bands and the opponent's intents.
+func set_show_judgement(on: bool) -> void:
+	if layer != null:
+		layer.set_show_judgement(on)
+
+
+func _show_layer(items: Dictionary) -> void:
+	if layer == null:
+		return
+	layer.show_items(items.get("intents", []))
+	layer.show_grounds(items.get("grounds", []))
+
+
+## Offers the seat's perspectives on view_pick (hidden while it has only its own).
+func sync_perspectives() -> void:
+	if seat == null:
+		return
+	var offered := seat.perspectives()
+	view_pick.visible = not offered.is_empty()
+	if offered.is_empty():
+		return
+	if offered.size() != view_pick.views.size():
+		view_pick.offer(offered, seat.perspective_names())
+	var now := seat.perspective()
+	if now != null:
+		view_pick.show_view(now)
+
+
+## Watches through `to` (the picker's choice) when the seat allows it.
+func pick_perspective(to: Perspective) -> void:
+	if seat == null or not seat.view_as(to):
+		return
+	view_pick.show_view(to)
+	perspective_changed.emit(to)
 
 
 ## Rebuilds the orders panel and the reactions queue.

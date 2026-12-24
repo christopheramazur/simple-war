@@ -20,6 +20,11 @@ var plan_switch: Dictionary = {}
 var plan_fills: Dictionary = {}
 ## Why the last play() refused ("" when it played).
 var error: String = ""
+## Placing a creature in the deploy arc (sw-l1su.68; part of the plan since
+## sw-3kdx, so the seat's overlay shows the arc active): "" (not placing),
+## "lead:<key>" (a first creature, before turn 1), "switch" (where the
+## switch-in lands) or "fill:<slot>" (who fills a slot a faint emptied).
+var placing: String = ""
 
 
 func _init(m: ArenaMatch = null) -> void:
@@ -32,6 +37,7 @@ func reset() -> void:
 	plan_switch = {}
 	plan_fills = {}
 	error = ""
+	placing = ""
 
 
 ## Sets `key`'s order (an ability use it had planned stays unless `o` names one).

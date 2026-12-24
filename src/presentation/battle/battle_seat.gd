@@ -108,5 +108,37 @@ func end_turn() -> bool:
 	return false
 
 
+## Overlay items a seat draws over its battle (sw-3kdx), merged by
+## BattleScreen.show_battle; {} for a seat with nothing of its own. Keys the
+## battle view knows ("forecast", "deploy", "terrain", "telegraphs") replace
+## the screen's own; "intents" and "grounds" go to the screen's
+## JudgementLayer; anything else ("chips", "ground", "readings": the arena's)
+## stays in BattleScreen.overlay for the host's panels. `playing`: a resolved
+## turn is playing out.
+func overlay_items(_eid: int, _playing: bool) -> Dictionary:
+	return {}
+
+
+## The perspectives the seat may watch through now (BattleScreen.view_pick
+## offers them); [] while it has only its own.
+func perspectives() -> Array[Perspective]:
+	return []
+
+
+## Player ID -> name for the perspective picker.
+func perspective_names() -> Dictionary:
+	return {}
+
+
+## The perspective the seat observes through (null: its player's own).
+func perspective() -> Perspective:
+	return null
+
+
+## Observes through `view` from now on; false (nothing changed) when refused.
+func view_as(_view: Perspective) -> bool:
+	return false
+
+
 func squad_name(_tmpl: int) -> String:
 	return ""

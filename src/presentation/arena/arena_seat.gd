@@ -26,12 +26,18 @@ var staged: Dictionary:
 		return orders.plan
 	set(v):
 		orders.plan = v
+## The content the overlays name things by (sw-3kdx; default the arena catalogue's).
+var templates: TemplateTable
+## Whose view the seat observes through (sw-45su.8): its own, or once the
+## match is over any perspective it offers (view_as).
+var view: Perspective
 
 
 func _init(m: ArenaMatch) -> void:
 	super(m.battle_session(), ArenaMatch.HUMAN)
 	arena = m
 	orders = ArenaPlan.new(m)
+	view = Perspective.of_player(ArenaMatch.HUMAN)
 
 
 func order_vocabulary() -> RefCounted:
@@ -65,7 +71,58 @@ func turns_resolved() -> int:
 
 
 func observe(id: int) -> Dictionary:
-	return arena.observe(Perspective.of_player(player)) if id == eid else {}
+	return observe_frame(id, -1)
+
+
+## The battle as `view` saw it at playback frame `frame` (-1: now), the
+## creatures under their display names (ArenaOverlays.named).
+func observe_frame(id: int, frame: int) -> Dictionary:
+	if id != eid:
+		return {}
+	return ArenaOverlays.named(arena, _templates(), arena.observe(view, frame))
+
+
+## The arena draws no telegraphs (its forecast is ArenaForecast's marks).
+func telegraphs(_id: int) -> Array:
+	return []
+
+
+## The arena's overlay items for BattleScreen.show_battle (sw-3kdx,
+## ArenaOverlays.items): forecast marks, deploy arcs and pins, intents,
+## ground tags and matchup chips.
+func overlay_items(id: int, playing: bool) -> Dictionary:
+	return ArenaOverlays.items(arena, orders, _templates(), playing) if id == eid else {}
+
+
+## Every side's view once the match is over; only its own before.
+func perspectives() -> Array[Perspective]:
+	if not arena.is_over():
+		return []
+	return PerspectivePicker.offered([ArenaMatch.HUMAN, ArenaMatch.AI])
+
+
+## Their names on the picker.
+func perspective_names() -> Dictionary:
+	return {ArenaMatch.HUMAN: "you", ArenaMatch.AI: "opponent"}
+
+
+func perspective() -> Perspective:
+	return view
+
+
+## Observes through `to` from now on; refused (false) while the match runs
+## (ArenaMatch.may_view).
+func view_as(to: Perspective) -> bool:
+	if not arena.may_view(to):
+		return false
+	view = to
+	return true
+
+
+func _templates() -> TemplateTable:
+	if templates == null:
+		templates = BattleCatalog.arena().loader.templates
+	return templates
 
 
 ## Stages the planner's drafts as arena orders (orders_to_arena); the

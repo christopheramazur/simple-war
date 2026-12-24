@@ -56,9 +56,17 @@ var _end: Control
 var _view: ContextView
 var _rec: Dictionary = {}
 ## Whose view the battlefield shows (sw-45su.8): the player's own, or, once the
-## match is over, any the picker offers.
-var view: Perspective = Perspective.of_player(ArenaMatch.HUMAN)
-var _view_pick: PerspectivePicker
+## match is over, any the picker offers. The seat's (ArenaSeat.view, sw-3kdx).
+var view: Perspective:
+	get:
+		return seat.view if seat != null and seat.arena == arena and arena != null else Perspective.of_player(ArenaMatch.HUMAN)
+## The shared battle screen the overlays are drawn through (sw-3kdx): not
+## hosted (sw-iyvk), it draws into _view with the seat's overlay items.
+var _screen: BattleScreen
+## Its perspective picker, in the top bar.
+var _view_pick: PerspectivePicker:
+	get:
+		return _screen.view_pick if _screen != null else null
 ## The playback frame the card was last built for (-1 none).
 var _card_frame: int = -1
 var _turn_label: Label
@@ -73,7 +81,10 @@ var _end_line: Label
 var intents: Dictionary = {}
 var _intent_labels: Dictionary = {}
 var _bars: Dictionary = {}
-var _layer: JudgementLayer
+## The screen's layer over the view (intents, ground tags, command marks).
+var _layer: JudgementLayer:
+	get:
+		return _screen.layer if _screen != null else null
 var _judge_toggle: CheckButton
 ## Draw how the stats fuzz each intent (optimal vs judged bands) on the field.
 var show_judgement: bool = false
@@ -81,8 +92,13 @@ var show_judgement: bool = false
 ## "lead:<key>" (a first creature, before turn 1), "switch" (where the
 ## switch-in lands) or "fill:<slot>" (who fills a slot a faint emptied).
 ## Chosen points: the lead's in ArenaMatch.deploy, the switch's as
-## plan_switch["at"], a fill's as plan_fills["at_<slot>"].
-var placing: String = ""
+## plan_switch["at"], a fill's as plan_fills["at_<slot>"]. Part of the plan
+## (ArenaPlan.placing, sw-3kdx), so the seat's deploy overlay sees it.
+var placing: String:
+	get:
+		return _orders().placing
+	set(v):
+		_orders().placing = v
 ## Battlefield commands (sw-l1su.87): the own creature selected on the
 ## field ("" none), and an order or ability chosen from the radial that
 ## still waits for its target ({} none; see aim_at).
@@ -184,7 +200,6 @@ func open(m: ArenaMatch, note: String, replay: bool = false) -> void:
 		_rec = arena.watch(view)
 		play_pos = 0.0
 		playing = true
-		_layer.show_items([])
 	_notes.text = note
 	_refresh_battle()
 	if not playing and arena.is_over():
@@ -200,7 +215,11 @@ func _orders() -> ArenaPlan:
 func port() -> ArenaSeat:
 	if seat == null or seat.arena != arena:
 		seat = ArenaSeat.new(arena)
+		seat.templates = templates
 		seat.orders.name_of = func(k: String) -> String: return _name(String(arena.creature(k)["creature"]))
+		if _screen != null:
+			_screen.seat = seat
+			_screen.planning.planners.clear()
 	_listen_keys(seat.orders)
 	return seat
 
@@ -243,6 +262,12 @@ func _exit_tree() -> void:
 func _enter_tree() -> void:
 	if _keyed != null:
 		_keyed.command_keys().enable(self)
+
+
+func _notification(what: int) -> void:
+	# The screen is not hosted (sw-iyvk): it and the parts it made go with this.
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_screen) and not _screen.is_inside_tree():
+		_screen.free()
 
 
 ## Runs a battle key's `fn` while the battle screen shows and the keyboard
@@ -319,7 +344,7 @@ func _enter_battle() -> void:
 	_orders().reset()
 	placing = ""
 	_rec = {}
-	view = Perspective.of_player(ArenaMatch.HUMAN)
+	port().view = Perspective.of_player(ArenaMatch.HUMAN)
 	selection = PackedStringArray()
 	picked = ""
 	inspected = ""
@@ -363,12 +388,11 @@ func _build_battle() -> Control:
 	top.add_child(_banner)
 	# Whose view (sw-45su.8): offered once the match is over, also in a replay
 	# of it. While it runs the player has only their own.
-	_view_pick = PerspectivePicker.new()
-	_view_pick.tooltip_text = "Whose view of the battle is shown"
-	_view_pick.offer(PerspectivePicker.offered([ArenaMatch.HUMAN, ArenaMatch.AI]), {ArenaMatch.HUMAN: "you", ArenaMatch.AI: "opponent"})
-	_view_pick.picked.connect(view_as)
-	_view_pick.visible = false
-	top.add_child(_view_pick)
+	_screen = BattleScreen.new()
+	_screen.playing = func() -> bool: return playing
+	_screen.observer = func(_eid: int) -> Dictionary: return observed()
+	_screen.perspective_changed.connect(_on_perspective_changed)
+	top.add_child(_screen.view_pick)
 	var arrange := _small_button("Arrange panels", "Move, resize, fold and group the panels (F10); again to finish", func() -> void:
 		if _layout != null and _layout.frames != null:
 			_layout.frames.toggle_arranging())
@@ -393,11 +417,7 @@ func _build_battle() -> Control:
 	_view.name = "View"
 	_view.art = BehaviourWorkshop.art_for(BattleCatalog.PACKAGE)
 	_view.title = ""
-	_layer = JudgementLayer.new()
-	_layer.name = "Judgement"
-	_layer.view = _view
-	_view.add_child(_layer)
-	_view.draw.connect(_layer.queue_redraw)
+	_screen.draw_into(_view)
 	_view.gui_input.connect(_on_view_input)
 	_view.battle_pressed.connect(_on_battle_pressed)
 	_view.battle_box.connect(_on_battle_box)
@@ -448,7 +468,7 @@ func _battle_card(c: Dictionary) -> Control:
 	row.add_child(col)
 	var where := "fainted" if c["fainted"] else ("slot %d" % int(c["slot"]) if c["on_field"] else (
 		"arriving in slot %d" % int(c.get("arriving_slot", 0)) if c.get("arriving", false) else "bench"))
-	var on := ground_tag(String(c["key"])) if c["on_field"] and _sees(String(c["key"])) else ""
+	var on := String((_overlay().get("ground", {}) as Dictionary).get(String(c["key"]), ""))
 	if not on.is_empty():
 		where += " · on %s" % on
 	if c.get("locked", false) and not String(c.get("contact", "")).is_empty() and _sees(String(c["key"])):
@@ -472,7 +492,7 @@ func _battle_card(c: Dictionary) -> Control:
 	bar.add_theme_stylebox_override("fill", fill)
 	col.add_child(bar)
 	col.add_child(UiTheme.label("HP %d/%d" % [int(c["hp"]), int(c["hp_max"])], "CaptionDimLabel"))
-	var chips := matchup_chips(String(c["key"]))
+	var chips := String((_overlay().get("chips", {}) as Dictionary).get(String(c["key"]), ""))
 	if not chips.is_empty():
 		var ml := UiTheme.label(chips, "CaptionDimLabel", true)
 		ml.name = "Matchup_" + String(c["key"])
@@ -506,37 +526,15 @@ func _battle_card(c: Dictionary) -> Control:
 	return row
 
 
-## Matchup chips for opponent creature `key` on the field (sw-l1su.39):
-## each of your creatures on the field, how hard it hits this one and how
-## hard this one hits it, as text ("Glintwing ×2 / ×½"), so the chart reads
-## without colour. "" for your own creatures or one off the field.
+## Matchup chips for opponent creature `key` on the field (sw-l1su.39;
+## ArenaOverlays.matchup_chips, the seat's overlay "chips").
 func matchup_chips(key: String) -> String:
-	if arena == null or _is_mine(key) or not arena.creature(key).get("on_field", false):
-		return ""
-	var parts := PackedStringArray()
-	for m: Dictionary in arena.lineup(ArenaMatch.HUMAN):
-		if not m["on_field"]:
-			continue
-		var mk := String(m["key"])
-		var deal := arena.matchup(mk, key)
-		var take := arena.matchup(key, mk)
-		if deal == 1000 and take == 1000:
-			continue
-		parts.append("%s %s / %s" % [display_name(mk), _times(deal), _times(take)])
-	return ("Yours hit / it hits: " + " · ".join(parts)) if not parts.is_empty() else ""
+	return ArenaOverlays.matchup_chips(arena, templates, key)
 
 
-static func _times(pm: int) -> String:
-	match pm:
-		0:
-			return "×0"
-		500:
-			return "×½"
-		1000:
-			return "×1"
-		2000:
-			return "×2"
-	return "×%s" % str(snappedf(pm / 1000.0, 0.01))
+## The seat's overlay items of the last draw (BattleScreen.overlay).
+func _overlay() -> Dictionary:
+	return _screen.overlay if _screen != null else {}
 
 
 ## The forced-switch banner's text (sw-l1su.38): "" unless a faint emptied
@@ -562,9 +560,7 @@ func _refresh_battle() -> void:
 	_turn_label.text = "Turn %d of %d · %s" % [arena.turn + 1 if not arena.is_over() else arena.turn, arena.turn_limit,
 		String(templates.values_of(arena.format_id).get("name", arena.format_id))]
 	# Over: there is no turn left to fight, only views to watch it through.
-	_view_pick.visible = arena.is_over()
 	_fight.visible = not arena.is_over()
-	_view_pick.show_view(view)
 	_banner.text = forced_banner()
 	_banner.visible = not _banner.text.is_empty()
 	for box: VBoxContainer in [_mine_box, _theirs_box]:
@@ -572,13 +568,16 @@ func _refresh_battle() -> void:
 			c.queue_free()
 	_intent_labels = {}
 	_bars = {}
+	# The seat's overlay items first: the cards read their ground tags and
+	# matchup chips from them (BattleScreen.overlay).
+	_show_view()
 	for c: Dictionary in arena.lineup(ArenaMatch.HUMAN):
 		_mine_box.add_child(_battle_card(c))
 	for c: Dictionary in arena.lineup(ArenaMatch.AI):
 		_theirs_box.add_child(_battle_card(c))
 	_fill_plan()
 	_fight.disabled = playing or arena.is_over()
-	refresh_intents()
+	refresh_intents(true)
 	_refit_frames()
 
 
@@ -594,73 +593,26 @@ func _refit_frames() -> void:
 ## the cards and the battlefield layer. While planning: how each would judge
 ## the order it is given now (the opponent's: fighting freely, as its handler
 ## orders); while a turn plays: the readings that turn was fought on.
-func refresh_intents() -> void:
+## `drawn`: the view was just drawn with the current plan (skip redrawing).
+func refresh_intents(drawn: bool = false) -> void:
 	if arena == null:
 		return
-	intents = {}
-	var items := []
-	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
-		for c: Dictionary in arena.lineup(p):
-			if not c["on_field"]:
-				continue
-			var key: String = c["key"]
-			var rd: Dictionary
-			if playing or arena.is_over():
-				rd = arena.readings.get(key, {})
-			else:
-				var want: Dictionary = plan.get(key, {"type": ArenaMatch.AUTO}) if p == ArenaMatch.HUMAN else {"type": ArenaMatch.AUTO}
-				rd = arena.reading(key, want)
-			if rd.is_empty():
-				continue
-			intents[key] = rd
-			if _bars.has(key) and is_instance_valid(_bars[key]):
-				(_bars[key] as SimplBars).set_pools(rd.get("pools", {}))
-			if _intent_labels.has(key) and is_instance_valid(_intent_labels[key]):
-				var l: Label = _intent_labels[key]
-				l.text = intent_line(rd)
-				l.tooltip_text = "\n".join(rd.get("why", PackedStringArray()))
-				l.add_theme_color_override("font_color", JudgementLayer.OBEY_COLORS.get(String(rd.get("obey", "obeys")), Color.WHITE))
-			items.append(_layer_item(key, p == ArenaMatch.HUMAN, rd))
-	_layer.show_items([] if playing else items)
-	# The battle view draws the forecast and the arcs (sw-l1su.96).
-	forecast_marks = {} if playing or arena.is_over() else forecast_view(ArenaForecast.of(arena, plan, plan_switch, plan_fills))
-	_show_arcs()
-	_show_command()
-	_show_grounds()
-	_refresh_card()
-
-
-## The deploy arcs (sw-l1su.68) while there is something to place: before
-## the first turn, with a switch or a fill planned, or while placing.
-## The opponent's arc shows faintly; chosen landing points get a pin.
-func _show_arcs() -> void:
-	var arcs := []
-	var marks := []
-	if not playing and not arena.is_over() and (arena.turn == 0 or not plan_switch.is_empty()
-			or not arena.forced_slots(ArenaMatch.HUMAN).is_empty() or not placing.is_empty()):
-		for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
-			var a := arena.deploy_arc(p)
-			if float(a["radius"]) <= 0.0:
-				continue
-			var mine := p == ArenaMatch.HUMAN
-			arcs.append({"player": p, "arc": a, "mine": mine, "active": mine and not placing.is_empty(),
-				"text": ("Deploy reach %d m · command %d" % [roundi(float(a["radius"])),
-					int((arena.handlers[p] as Dictionary).get("command", 3))]) if mine else ""})
-		# Your drafted leads (sw-4upn.18): the battle keeps them hidden until
-		# turn 1's Reveal, so the creature still stands on its stand; the pin
-		# shows where it will start.
-		if arena.turn == 0:
-			for key: String in arena.keys[ArenaMatch.HUMAN]:
-				if arena.deploy.has(key):
-					marks.append({"at": arena.deploy[key], "text": "%s starts" % _name(arena.creature(key)["creature"])})
-		if plan_switch.has("at"):
-			marks.append({"at": plan_switch["at"], "text": "%s lands" % _name(arena.creature(plan_switch["in"])["creature"])})
-		for slot: int in arena.forced_slots(ArenaMatch.HUMAN):
-			if plan_fills.has("at_%d" % slot) and plan_fills.has(slot):
-				marks.append({"at": plan_fills["at_%d" % slot], "text": "%s lands" % _name(arena.creature(plan_fills[slot])["creature"])})
-	deploy_marks = {} if arcs.is_empty() and marks.is_empty() else {"player": ArenaMatch.HUMAN, "own": [], "areas": arcs, "landings": marks}
-	if not playing:
+	# The seat supplies the readings, the forecast, the arcs and the ground
+	# tags; the shared screen draws them (sw-3kdx, ArenaOverlays).
+	if not drawn:
 		_show_view()
+	intents = _overlay().get("readings", {})
+	for key: String in intents:
+		var rd: Dictionary = intents[key]
+		if _bars.has(key) and is_instance_valid(_bars[key]):
+			(_bars[key] as SimplBars).set_pools(rd.get("pools", {}))
+		if _intent_labels.has(key) and is_instance_valid(_intent_labels[key]):
+			var l: Label = _intent_labels[key]
+			l.text = intent_line(rd)
+			l.tooltip_text = "\n".join(rd.get("why", PackedStringArray()))
+			l.add_theme_color_override("font_color", JudgementLayer.OBEY_COLORS.get(String(rd.get("obey", "obeys")), Color.WHITE))
+	_show_command()
+	_refresh_card()
 
 
 ## Starts placing `what` (see `placing`): the next click inside your arc on
@@ -668,13 +620,13 @@ func _show_arcs() -> void:
 func start_placing(what: String) -> void:
 	placing = what
 	_notes.text = "Click inside your blue deploy arc to place it. Right-click to cancel."
-	_show_arcs()
+	_show_view()
 
 
 func cancel_placing() -> void:
 	placing = ""
 	_notes.text = ""
-	_show_arcs()
+	_show_view()
 
 
 ## Places what is being placed at `m` (battlefield metres). False, and
@@ -775,76 +727,10 @@ func _command_input(event: InputEvent) -> void:
 		_view.accept_event()
 
 
-## The forecast (ArenaForecast.of) laid out for the battlefield layer
-## (sw-l1su.66): paths with HP changes, one arrow a shooter and victim with
-## hits of shots, where lobs land, and ability uses with their names.
+## The forecast (ArenaForecast.of) laid out for the battle view
+## (ArenaOverlays.forecast_view, the seat's overlay "forecast").
 func forecast_view(fc: Dictionary) -> Dictionary:
-	if fc.is_empty():
-		return {}
-	var out := {"paths": [], "attacks": [], "lobs": [], "abilities": []}
-	var ends := {}
-	# The opponent's plan is a guess (sw-l1su.82): its marks say so.
-	var guess: Array = fc.get("predicted", [])
-	var sids: Dictionary = arena.run.sids
-	for k: String in fc["paths"]:
-		var pts: PackedVector2Array = fc["paths"][k]
-		ends[k] = pts[pts.size() - 1]
-		var hp: Array = fc["hp"][k]
-		(out["paths"] as Array).append({"squad": int(sids.get(k, -1)), "pts": pts, "mine": k.begins_with("p%d_" % ArenaMatch.HUMAN),
-			"predicted": guess.has(k), "fainted": k in fc["fainted"], "dhp": int(hp[1]) - int(hp[0])})
-	var pairs := {}
-	for s: Dictionary in fc["shots"]:
-		var from := String(s["from"])
-		if from.is_empty() or not ends.has(from):
-			continue
-		if s["lobbed"]:
-			(out["lobs"] as Array).append({"squad": int(sids.get(from, -1)), "at": s["to"], "radius": maxf(float(s["aoe"]), 1.0), "mine": from.begins_with("p%d_" % ArenaMatch.HUMAN)})
-		var v := String(s["victim"])
-		var pk := "%s>%s" % [from, v]
-		if not pairs.has(pk):
-			pairs[pk] = {"from": from, "victim": v, "shots": 0, "hits": 0, "to": s["to"]}
-		pairs[pk]["shots"] += 1
-		if not v.is_empty():
-			pairs[pk]["hits"] += 1
-	# Misses fold into the shooter's arrow at its most-hit victim.
-	var by_shooter := {}
-	for pk: String in pairs:
-		var d: Dictionary = pairs[pk]
-		if String(d["victim"]).is_empty():
-			continue
-		var cur: Variant = by_shooter.get(d["from"])
-		if cur == null or int(d["hits"]) > int((cur as Dictionary)["hits"]):
-			by_shooter[d["from"]] = d
-	for pk: String in pairs:
-		var d: Dictionary = pairs[pk]
-		var shots: int = d["shots"]
-		var hits: int = d["hits"]
-		if String(d["victim"]).is_empty():
-			if by_shooter.has(d["from"]):
-				continue
-		var misses := 0
-		if pairs.has("%s>" % d["from"]) and by_shooter.get(d["from"]) == d:
-			misses = int(pairs["%s>" % d["from"]]["shots"])
-		var to: Vector2 = ends.get(d["victim"], d["to"])
-		(out["attacks"] as Array).append({"squad": int(sids.get(d["from"], -1)), "predicted": guess.has(d["from"]), "from": ends[d["from"]], "to": to, "mine": String(d["from"]).begins_with("p%d_" % ArenaMatch.HUMAN),
-			"text": "%d/%d hit" % [hits, shots + misses] if not String(d["victim"]).is_empty() else "%d missed" % shots})
-	for u: Dictionary in fc["abilities"]:
-		var k := String(u["key"])
-		if not ends.has(k):
-			continue
-		var aid := String(u["ability"])
-		var name := String(templates.values_of(aid).get("name", aid)) if templates.has(aid) else aid
-		var mine := k.begins_with("p%d_" % ArenaMatch.HUMAN)
-		var tgt := String(u["target"])
-		if u["point"] != null:
-			(out["abilities"] as Array).append({"squad": int(sids.get(k, -1)), "kind": "point", "at": u["point"], "radius": u["radius"], "text": name, "mine": mine,
-				"ally": String(u["affects"]) == "allies"})
-		elif not tgt.is_empty() and tgt != k and ends.has(tgt):
-			(out["abilities"] as Array).append({"squad": int(sids.get(k, -1)), "kind": "target", "at": ends[k], "to": ends[tgt], "text": name, "mine": mine,
-				"ally": tgt.get_slice("_", 0) == k.get_slice("_", 0)})
-		else:
-			(out["abilities"] as Array).append({"squad": int(sids.get(k, -1)), "kind": "self", "at": ends[k], "text": name, "mine": mine, "ally": true})
-	return out
+	return ArenaOverlays.forecast_view(arena, templates, fc)
 
 
 ## A creature's reading as one line: whether it obeys, what it does, the band
@@ -878,50 +764,13 @@ func intent_line(rd: Dictionary) -> String:
 	return line[0].to_upper() + line.substr(1)
 
 
-## A short tag for the battlefield, and what the layer draws for `rd`.
-func _layer_item(key: String, mine: bool, rd: Dictionary) -> Dictionary:
-	var it := {"pos": arena.pos(key), "obey": String(rd.get("obey", "obeys")), "mine": mine}
-	var bits := PackedStringArray()
-	if String(rd["obey"]) != "obeys":
-		bits.append(String(rd["obey"]))
-	var target := String(rd.get("target", ""))
-	var jd: Dictionary = rd.get("judged", {})
-	var od: Dictionary = rd.get("optimal", {})
-	var named := -1
-	if not target.is_empty():
-		named = bits.size()
-		bits.append("→ %s" % _name(arena.creature(target)["creature"]))
-		var band: Array = jd.get("band", [])
-		if band.size() == 2:
-			bits.append("%d-%d m" % [roundi(float(band[0])), roundi(float(band[1]))])
-		it["target_pos"] = arena.pos(target)
-		it["optimal"] = od.get("band", [])
-		it["judged"] = band
-		it["dist"] = float(od.get("dist", 0.0))
-		it["seen"] = float(jd.get("dist", 0.0))
-	else:
-		bits.append(String(rd.get("act", "")).replace("_", " "))
-	if bool(jd.get("run", false)):
-		bits.append("run")
-	if not String(rd.get("maneuver", "")).is_empty():
-		var m := String(rd["maneuver"])
-		bits.append(String(templates.values_of(m).get("name", m)) if templates.has(m) else m)
-	if not String(rd.get("evolution", "")).is_empty():
-		bits.append("EVOLVES")
-	it["text"] = " ".join(bits)
-	if named >= 0:
-		bits[named] = "→"
-	it["short"] = " ".join(bits)
-	return it
-
-
 ## Turns the battlefield's judgement overlay on or off.
 func set_show_judgement(on: bool) -> void:
 	show_judgement = on
 	if _judge_toggle != null:
 		_judge_toggle.set_pressed_no_signal(on)
-	if _layer != null:
-		_layer.set_show_judgement(on)
+	if _screen != null:
+		_screen.set_show_judgement(on)
 
 
 ## The planning controls (sw-l1su.56): the side's energy; one order for
@@ -1268,7 +1117,6 @@ func fight_turn() -> bool:
 	_rec = arena.watch(view)
 	play_pos = float(arena.turn_start_frame(arena.turn))
 	playing = true
-	_layer.show_items([])
 	var lines := PackedStringArray(["Turn %d." % arena.turn])
 	lines.append_array(arena.notes)
 	lines.append_array(turn_log_lines(arena.turn))
@@ -1324,7 +1172,8 @@ func _process(delta: float) -> void:
 	for k: String in selection:
 		if arena.run.sids.has(k):
 			sids.append(int(arena.run.sids[k]))
-	_view.show_playback(_rec, play_pos / maxf(last, 1.0), observed(), -1, sids)
+	_screen.select_squads(port().eid, sids)
+	_screen.show_frame(port().eid, _rec, play_pos / maxf(last, 1.0), observed())
 	if play_frame() != _card_frame:
 		_card_frame = play_frame()
 		_refresh_card()  # the card follows the moment shown
@@ -1749,7 +1598,7 @@ func _on_hold() -> void:
 
 ## The selection ring, the aim's valid targets and the hint on the layer.
 func _show_command() -> void:
-	if _layer == null:
+	if _screen == null:
 		return
 	if arena != null and not picked.is_empty() and not arena.creature(picked)["on_field"]:
 		picked = ""
@@ -1778,7 +1627,7 @@ func _show_command() -> void:
 			if kind == "ability":
 				cmd.merge(targeting(picked, String(aiming.get("id", ""))))
 		cmd["targets"] = targets
-	_layer.show_command(cmd)
+	_screen.show_command(cmd)
 
 
 ## What an ability aim shows before it is committed (sw-l1su.37): {"range"
@@ -1818,7 +1667,7 @@ func targeting(key: String, id: String) -> Dictionary:
 ## that frame of the turn being played back first.
 func ongoing_view(frame: int = -1) -> Dictionary:
 	if frame >= 0 and not _rec.is_empty():
-		_view.show_playback_frame(_rec, frame, _named(arena.observe(view, frame)))
+		_view.show_playback_frame(_rec, frame, port().observe_frame(port().eid, frame))
 		var out := _view.ongoing_items()
 		_show_view()
 		return out
@@ -1833,31 +1682,34 @@ var inspected: String = ""
 ## The coming turn's forecast and the deploy arcs, as the battle view draws
 ## them (ForecastMarks format; ContextView "deploy" with arc areas and
 ## landing pins; sw-l1su.96). {} none.
-var forecast_marks: Dictionary = {}
-var deploy_marks: Dictionary = {}
+var forecast_marks: Dictionary:
+	get:
+		return _overlay().get("forecast", {})
+var deploy_marks: Dictionary:
+	get:
+		return _overlay().get("deploy", {})
 
 
 ## The battlefield as the player sees it (sw-l1su.90): the HUMAN side's
 ## observation (fog as in any battle), the selected creatures ringed with
 ## their weapon range and sight and the fire cues, as the war room draws them.
 func _show_view() -> void:
-	if arena == null or _view == null:
+	if arena == null or _view == null or _screen == null:
 		return
 	var sids := []
 	for k: String in selection:
 		if arena.run.sids.has(k):
 			sids.append(int(arena.run.sids[k]))
-	var overlay := {"terrain": arena.state().rules, "selected": sids,
-		"inspected": int(arena.run.sids[inspected]) if arena.run.sids.has(inspected) else -1,
-		"forecast": forecast_marks, "deploy": deploy_marks}
-	_view.show_battle(observed(), overlay)
+	port()
+	_screen.select_squads(seat.eid, sids)
+	_screen.show_battle(seat.eid, int(arena.run.sids[inspected]) if arena.run.sids.has(inspected) else -1)
 
 
 ## What the shown view knows of the match: now, or while a turn plays out at
 ## the moment shown (sw-45su.5). Squads are named so two of the same creature
 ## are told apart (sw-l1su.92).
 func observed() -> Dictionary:
-	return _named(arena.observe(view, play_frame()))
+	return port().observe_frame(port().eid, play_frame())
 
 
 ## The playback frame shown, -1 while nothing plays.
@@ -1867,27 +1719,17 @@ func play_frame() -> int:
 	return RelationTip.frame_at(_rec, play_pos / maxf(float(arena.run.frame_turn.size() - 1), 1.0))
 
 
-## A copy of observation `obs` with the creatures' display names.
-func _named(obs: Dictionary) -> Dictionary:
-	var key_of := {}
-	for k: String in arena.run.sids:
-		key_of[int(arena.run.sids[k])] = k
-	var out := obs.duplicate()
-	out["squads"] = (obs.get("squads", []) as Array).map(func(sq: Dictionary) -> Dictionary:
-		var d := sq.duplicate()
-		if key_of.has(int(sq["id"])):
-			d["name"] = display_name(String(key_of[int(sq["id"])]))
-		return d)
-	return out
-
-
 ## Shows the battle through another perspective: the moment, the camera and
 ## the selection stay. Refused while the match runs (ArenaMatch.may_view).
 func view_as(to: Perspective) -> void:
-	if arena == null or not arena.may_view(to):
+	if arena == null or _screen == null:
 		return
-	view = to
-	_view_pick.show_view(to)
+	_screen.pick_perspective(to)
+
+
+## The seat now observes through `to` (BattleScreen.perspective_changed):
+## the turn playing out is watched again through it.
+func _on_perspective_changed(_to: Perspective) -> void:
 	_card_frame = -1
 	if not _rec.is_empty():
 		_rec = arena.watch(view)
@@ -1902,28 +1744,7 @@ func view_as(to: Perspective) -> void:
 ## mark when the same kind is fielded more than once: "(foe)" on the
 ## opponent's when both sides have it, and a number for copies on one side.
 func display_name(key: String) -> String:
-	if arena == null:
-		return key
-	var c := arena.creature(key)
-	var id := String(c["creature"])
-	var base := _name(id)
-	var mine := int(c["player"]) == ArenaMatch.HUMAN
-	var same_side := []
-	var other_side := false
-	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
-		for o: Dictionary in arena.lineup(p):
-			if String(o["creature"]) != id:
-				continue
-			if int(o["player"]) == int(c["player"]):
-				same_side.append(String(o["key"]))
-			else:
-				other_side = true
-	var out := base
-	if same_side.size() > 1:
-		out += " %d" % (same_side.find(key) + 1)
-	if other_side and not mine:
-		out += " (foe)"
-	return out
+	return ArenaOverlays.display_name(arena, templates, key)
 
 
 ## Selects own creatures `keys` (sw-l1su.90): `add` keeps the selection,
@@ -2018,50 +1839,13 @@ func _refresh_card() -> void:
 
 # --- ground under the creatures (sw-l1su.92) -----------------------------------
 
-var _feature_names: Dictionary = {}
-
-
-## The ground under creature `key`: its feature (placed terrain included)
-## and, on raised ground, its level: "Mud", "Open ground · L2".
+## The ground under creature `key` (ArenaOverlays.ground_tag): "Mud",
+## "Open ground · L2". The seat's overlay draws it beside the creature.
 func ground_tag(key: String) -> String:
-	if arena == null or not arena.creature(key)["on_field"]:
-		return ""
-	if _feature_names.is_empty():
-		_feature_names = TerrainText.names_of(templates)
-	var st := arena.state()
-	var m := arena.pos(key)
-	var cx := clampi(int(floor(m.x)), 0, st.rules.width - 1)
-	var cy := clampi(int(floor(m.y)), 0, st.rules.height - 1)
-	var cell := cy * st.rules.width + cx
-	return TerrainText.cell_tag(st.rules, st.effective_feature(cell), cell, _feature_names)
+	return ArenaOverlays.ground_tag(arena, templates, key)
 
 
-## Whether the player sees creature `key` now (own, or a foe in sight).
+## Whether the player sees creature `key` now (own, or a foe in sight): the
+## seat's overlay tags the ground of exactly those.
 func _sees(key: String) -> bool:
-	if _is_mine(key):
-		return true
-	var st := arena.state()
-	if _seen_at != [st, st.tick]:
-		_seen_at = [st, st.tick]
-		_seen = {}
-		for sq: Dictionary in BattleSession.observe_state(st, ArenaMatch.HUMAN).get("squads", []):
-			_seen[int(sq["id"])] = true
-	return _seen.has(int(arena.run.sids.get(key, -1)))
-
-
-var _seen_at: Array = []
-var _seen: Dictionary = {}
-
-
-## The ground tags beside every creature the player sees, while planning.
-func _show_grounds() -> void:
-	if _layer == null:
-		return
-	var list := []
-	if not playing and arena != null and not arena.is_over():
-		for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
-			for c: Dictionary in arena.lineup(p):
-				var key := String(c["key"])
-				if c["on_field"] and _sees(key):
-					list.append({"pos": arena.pos(key), "text": ground_tag(key)})
-	_layer.show_grounds(list)
+	return (_overlay().get("ground", {}) as Dictionary).has(key)
