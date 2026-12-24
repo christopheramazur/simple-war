@@ -177,6 +177,12 @@ func deploy_arc(player: int) -> Dictionary:
 		"field": Vector2(run.rules.width, run.rules.height)}
 
 
+## The match's BattleSession (null before start): what a BattleSeat over the
+## match plays on (ArenaSeat, sw-4upn.11).
+func battle_session() -> BattleSession:
+	return run.session if run != null else null
+
+
 ## Whether `at` (metres) is inside `player`'s deploy arc.
 func in_deploy_arc(player: int, at: Vector2) -> bool:
 	return run != null and BattleSwitch.in_arc(run.state, player, roundi(at.x) * Fixed.ONE, roundi(at.y) * Fixed.ONE)

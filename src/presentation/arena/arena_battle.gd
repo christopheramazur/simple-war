@@ -105,6 +105,9 @@ const PAN_STEP: float = 48.0
 
 var templates: TemplateTable
 var arena: ArenaMatch
+## The match as a BattleSeat (sw-4upn.11): the port the shared battle screen
+## reads and deploys through (port() keeps it on the current match).
+var seat: ArenaSeat
 ## The end panel offers the main menu (the setup screen has one to go to).
 var offer_menu: bool = false
 
@@ -174,6 +177,13 @@ func open(m: ArenaMatch, note: String, replay: bool = false) -> void:
 	_refresh_battle()
 	if not playing and arena.is_over():
 		show_end()
+
+
+## The seat over the current match (made again when the match changed).
+func port() -> ArenaSeat:
+	if seat == null or seat.arena != arena:
+		seat = ArenaSeat.new(arena)
+	return seat
 
 
 ## Leaves the battle (the recruit window opens): playback stops, the screen hides.
@@ -634,7 +644,9 @@ func place_at(m: Vector2) -> bool:
 		return false
 	var at := Vector2(roundi(m.x), roundi(m.y))
 	if placing.begins_with("lead:"):
-		if not arena.set_deploy(placing.substr(5), at):
+		# Through the seat port the shared battle screen deploys with (sw-4upn.11).
+		var sid := int(arena.run.sids.get(placing.substr(5), -1))
+		if not port().submit_deployment(port().eid, [{"squad": sid, "x": int(at.x) * Fixed.ONE, "y": int(at.y) * Fixed.ONE}]).is_empty():
 			return false
 		_show_view()
 	elif placing == "switch":
