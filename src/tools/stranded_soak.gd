@@ -48,9 +48,11 @@ func _initialize() -> void:
 		var guard_won := 0
 		var guard_held := 0
 		var guard_reasons := {}
+		var guard_logs := {}
 		for turn in range(TURNS):
 			var before := _dests(s)
 			HeadlessOverworld.play(s, controllers, turn + 1)
+			_log_guard_turns(s, guard_battle, guard_logs, turn + 1)
 			var after := _dests(s)
 			for did: int in before:
 				if after.has(did) and int(after[did]) != int(before[did]):
@@ -69,7 +71,12 @@ func _initialize() -> void:
 						guard_won += 1
 					else:
 						guard_held += 1
-					var key := "%s/%s/k%d" % ["won" if won else "lost", str(e.data.get("reason", "?")), int(guard_battle[int(e.data.get("engagement", -1))])]
+					var reason := str(e.data.get("reason", "?"))
+					if reason == "turn_limit":
+						# The guard held to the end: print what each side did, turn by turn.
+						for line: String in guard_logs.get(int(e.data.get("engagement", -1)), []):
+							print("stranded_soak seed=%d %s" % [seed_value, line])
+					var key := "%s/%s/k%d" % ["won" if won else "lost", reason, int(guard_battle[int(e.data.get("engagement", -1))])]
 					guard_reasons[key] = int(guard_reasons.get(key, 0)) + 1
 				if e.type == &"convoy_halted":
 					var r := str(e.data.get("reason", "?"))
@@ -100,6 +107,37 @@ func _initialize() -> void:
 	print("stranded_soak total halted=%d" % halted_total)
 	print("stranded_soak guard_battles_total won=%d lost=%d" % [guard_won_total, guard_held_total])
 	quit(0)
+
+
+## One line per squad of every guard battle still running after this turn
+## (sw-v6e2): the side, position in tiles, living units, HP lost, the order it
+## holds, its target, and the distance to the nearest living enemy squad.
+## Buffered per engagement; printed only if the battle ends on turn_limit.
+static func _log_guard_turns(s: OverworldSession, guard_battle: Dictionary, logs: Dictionary, turn: int) -> void:
+	for eid: int in s.battles:
+		if int(guard_battle.get(eid, -1)) < 0:
+			continue
+		var b: OverworldBattle = s.battles[eid]
+		var sq := b.state.squads
+		var lines: Array = logs.get(eid, [])
+		for sid: int in sq.ids():
+			var row := sq.row_of(sid)
+			var p := int(sq.player[row])
+			var nearest := -1
+			for oid: int in sq.ids():
+				var orow := sq.row_of(oid)
+				if orow == row or sq.alive[orow] <= 0 or (int(sq.player[orow]) == p):
+					continue
+				var d := Fixed.distance(sq.cx[row], sq.cy[row], sq.cx[orow], sq.cy[orow])
+				if nearest < 0 or d < nearest:
+					nearest = d
+			lines.append("t=%d eid=%d sid=%d p=%d pos=(%.1f,%.1f) alive=%d hp_lost=%d/%d order=%s target=%d nearest_enemy=%.1f reach=%.1f%s" % [
+				turn, eid, sid, p, float(sq.cx[row]) / Fixed.ONE, float(sq.cy[row]) / Fixed.ONE,
+				sq.alive[row], sq.hp_lost[row], sq.hp_max[row],
+				str(BattleOrders.TYPES.find_key(sq.order[row])), sq.target[row],
+				float(nearest) / Fixed.ONE if nearest >= 0 else -1.0, float(sq.reach[row]) / Fixed.ONE,
+				" DESTROYED" if sq.destroyed[row] != 0 else ""])
+		logs[eid] = lines
 
 
 ## Destination commander of every convoy holding squads, by detachment ID.
