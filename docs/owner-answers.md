@@ -166,3 +166,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Main checkout has uncommitted files that block autopilot fast-forward of main** (decision, P1)
 
 > 1
+
+## 2026-12-24 19:53 AEST · sw-ll4.30 · close
+**Options: untimed assist and difficulty label (sw-luo audit F1/F10)** (decision, P2)
+
+> 1
