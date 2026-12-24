@@ -260,6 +260,10 @@ func _standalone_refresh() -> void:
 ## Standalone: the player's window is done; the battle runs on to their next
 ## decision (BattleDriver.end_turn).
 func end_turn() -> void:
+	# A seat with its own vocabulary plays its own turns (sw-4upn.21: the arena).
+	if seat != null and seat.order_vocabulary() != null:
+		seat.end_turn()
+		return
 	if _driver == null:
 		return
 	planning.wait_forecasts()

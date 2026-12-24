@@ -16,14 +16,32 @@ extends SessionSeat
 const NO_ARENA_ORDER: String = "creatures take no %s order"
 
 var arena: ArenaMatch
+## The handler's order vocabulary: the plan, the switch and the fills
+## (sw-4upn.21); `staged` is its plan.
+var orders: ArenaPlan
 ## Staged orders for the coming turn: squad key -> ArenaMatch order
-## ({"type", "target", "x", "y"}).
-var staged: Dictionary = {}
+## ({"type", "target", "x", "y"}); the same dictionary as orders.plan.
+var staged: Dictionary:
+	get:
+		return orders.plan
+	set(v):
+		orders.plan = v
 
 
 func _init(m: ArenaMatch) -> void:
 	super(m.battle_session(), ArenaMatch.HUMAN)
 	arena = m
+	orders = ArenaPlan.new(m)
+
+
+func order_vocabulary() -> RefCounted:
+	return orders
+
+
+## Plays the turn with the staged orders, the switch and the fills
+## (ArenaPlan.play: ArenaMatch.play_turn).
+func end_turn() -> bool:
+	return orders.play()
 
 
 func has_battle(id: int) -> bool:

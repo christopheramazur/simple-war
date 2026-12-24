@@ -95,5 +95,18 @@ func reinforce(_commander: int, _squad: int) -> String:
 
 
 ## A squad template's display name by template index.
+## The seat's own order vocabulary (sw-4upn.21), or null when the battle takes
+## the shared planner's orders. A seat with one (ArenaSeat: ArenaPlan) plans
+## and plays its turns through it; BattleScreen.end_turn calls end_turn().
+func order_vocabulary() -> RefCounted:
+	return null
+
+
+## Plays the coming turn with the seat's own vocabulary; false, with nothing
+## changed, for a seat whose turns another driver ends (or that refused).
+func end_turn() -> bool:
+	return false
+
+
 func squad_name(_tmpl: int) -> String:
 	return ""

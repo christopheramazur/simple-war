@@ -55,3 +55,45 @@ func test_deployment_goes_through_the_match() -> void:
 	var ok := s.submit_deployment(0, [{"squad": lead, "x": roundi(c.x) * Fixed.ONE, "y": roundi(c.y) * Fixed.ONE}])
 	assert_eq(ok, PackedStringArray(), "inside the arc lands")
 	assert_eq(m.deploy.get("p1_0"), Vector2(roundi(c.x), roundi(c.y)), "the match keeps the draft")
+
+
+func test_the_seat_supplies_its_own_vocabulary() -> void:
+	var m := _match()
+	var s := ArenaSeat.new(m)
+	assert_true(s.order_vocabulary() is ArenaPlan, "the arena seat plans in arena orders")
+	assert_null(BattleSeat.new().order_vocabulary(), "a plain seat takes the planner's orders")
+	assert_false(BattleSeat.new().end_turn())
+	s.submit_orders(0, [{"squad": int(m.run.sids["p1_0"]), "type": "hold"}])
+	assert_eq(s.orders.plan["p1_0"], {"type": ArenaMatch.HOLD}, "staged orders are the plan")
+
+
+func test_the_seat_ends_the_turn_with_its_plan() -> void:
+	var m := _match()
+	var s := ArenaSeat.new(m)
+	s.orders.order("p1_0", {"type": ArenaMatch.HOLD})
+	s.orders.set_when("p1_0", 0, {"if": "foe_in_reach", "then": "hold", "n": 0})
+	assert_eq(s.orders.when_of("p1_0", 0)["if"], "foe_in_reach")
+	s.orders.order("p1_0", {"type": ArenaMatch.ADVANCE})
+	assert_false(s.orders.when_of("p1_0", 0).is_empty(), "a new order keeps the triggers")
+	(s.orders.plan["p1_0"] as Dictionary)["maneuver"] = true
+	assert_true(s.end_turn(), s.orders.error)
+	assert_eq(m.turn, 1)
+	assert_false((s.orders.plan["p1_0"] as Dictionary).has("maneuver"), "a maneuver is for one turn")
+	assert_eq(String(s.orders.plan["p1_0"]["type"]), ArenaMatch.ADVANCE, "an order stands")
+	assert_true(s.orders.plan_switch.is_empty())
+
+
+func test_the_battle_screen_ends_an_arena_turn_through_the_seat() -> void:
+	var m := _match()
+	var screen: BattleScreen = (load("res://src/presentation/battle/battle_screen.tscn") as PackedScene).instantiate()
+	add_child_autofree(screen)
+	screen.seat = ArenaSeat.new(m)
+	screen.end_turn()
+	assert_eq(m.turn, 1, "BattleScreen.end_turn plays the arena turn")
+
+
+func test_a_refused_turn_says_why() -> void:
+	var p := ArenaPlan.new()
+	assert_false(p.play())
+	assert_false(p.error.is_empty())
+	assert_eq(ArenaPlan.trigger_words("foe_winds_up", 15), "a foe winds up within 15 m")

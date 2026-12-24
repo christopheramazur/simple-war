@@ -27,13 +27,26 @@ signal turn_shown(turn: int)
 ## Playback speed, battle ticks per second shown.
 const PLAY_TPS: float = 20.0
 
-## Planning: squad key -> {"type", "target", "ability": {"id", "target"} or
-## {"none": true} or absent};
-## the switch {"slot", "in"} or {}.
-var plan: Dictionary = {}
-var plan_switch: Dictionary = {}
-## Who fills each field slot a faint emptied: slot -> bench key.
-var plan_fills: Dictionary = {}
+## Planning lives in the seat's order vocabulary (ArenaPlan, sw-4upn.21):
+## squad key -> order, the switch {"slot", "in"} or {}, and who fills each
+## field slot a faint emptied (slot -> bench key). These read and write it.
+var plan: Dictionary:
+	get:
+		return _orders().plan
+	set(v):
+		_orders().plan = v
+var plan_switch: Dictionary:
+	get:
+		return _orders().plan_switch
+	set(v):
+		_orders().plan_switch = v
+var plan_fills: Dictionary:
+	get:
+		return _orders().plan_fills
+	set(v):
+		_orders().plan_fills = v
+## Stands in for the vocabulary while no match is open.
+var _no_orders := ArenaPlan.new()
 ## Playback of the latest turn: frame position (float) and the last frame.
 var playing: bool = false
 var play_pos: float = 0.0
@@ -179,6 +192,11 @@ func open(m: ArenaMatch, note: String, replay: bool = false) -> void:
 		show_end()
 
 
+## The order vocabulary of the current match's seat.
+func _orders() -> ArenaPlan:
+	return _no_orders if arena == null else port().orders
+
+
 ## The seat over the current match (made again when the match changed).
 func port() -> ArenaSeat:
 	if seat == null or seat.arena != arena:
@@ -274,9 +292,7 @@ func _small_button(text: String, tip: String, on_press: Callable) -> Button:
 ## and selection cleared, the view's colours and names from the content.
 func _enter_battle() -> void:
 	_end.visible = false
-	plan = {}
-	plan_switch = {}
-	plan_fills = {}
+	_orders().reset()
 	placing = ""
 	_rec = {}
 	view = Perspective.of_player(ArenaMatch.HUMAN)
@@ -1012,14 +1028,7 @@ func _fill_plan() -> void:
 func order_everyone(o: Dictionary) -> void:
 	if arena == null:
 		return
-	for c: Dictionary in arena.lineup(ArenaMatch.HUMAN):
-		if not c["on_field"]:
-			continue
-		var now: Dictionary = plan.get(c["key"], {})
-		var next := o.duplicate()
-		if now.has("ability"):
-			next["ability"] = now["ability"]
-		plan[c["key"]] = next
+	_orders().order_everyone(o)
 	_fill_plan()
 	refresh_intents()
 
@@ -1199,43 +1208,18 @@ func when_picks(c: Dictionary) -> Array:
 
 ## The trigger in slot `i` of `key`'s plan ({} none).
 func when_of(key: String, i: int) -> Dictionary:
-	var w: Array = (plan.get(key, {}) as Dictionary).get("when", [])
-	return w[i] if i < w.size() and w[i] is Dictionary else {}
+	return _orders().when_of(key, i)
 
 
-## Sets trigger slot `i` of `key`'s plan to `row` ({} clears it). Empty slots
-## stay as {} so each picker keeps its slot; the judgement drops them.
+## Sets trigger slot `i` of `key`'s plan to `row` ({} clears it).
 func set_when(key: String, i: int, row: Dictionary) -> void:
-	var next: Dictionary = (plan.get(key, {"type": ArenaMatch.AUTO}) as Dictionary).duplicate(true)
-	var w: Array = next.get("when", [])
-	while w.size() <= i:
-		w.append({})
-	w[i] = row
-	var kept := w.filter(func(t: Variant) -> bool: return t is Dictionary and not (t as Dictionary).is_empty())
-	if kept.is_empty():
-		next.erase("when")
-	else:
-		next["when"] = w
-	plan[key] = next
+	_orders().set_when(key, i, row)
 	refresh_intents()
 
 
-## A trigger in words ("a foe winds up within 15 m").
+## A trigger in words (ArenaPlan.trigger_words).
 static func trigger_words(id: String, n: int) -> String:
-	match id:
-		"foe_winds_up":
-			return "a foe winds up within %d m" % n
-		"shot_incoming":
-			return "a shot will hit within %d ticks" % n
-		"foe_lands":
-			return "a foe lands"
-		"ally_below_pct":
-			return "an ally drops below %d%% HP" % n
-		"foe_in_reach":
-			return "a foe comes into reach"
-		"foe_ward_down":
-			return "a foe's ward goes down"
-	return id.replace("_", " ")
+	return ArenaPlan.trigger_words(id, n)
 
 
 ## A planning picker that keeps to the side panel's width (long choices clip;
@@ -1252,22 +1236,11 @@ func _picker() -> OptionButton:
 func fight_turn() -> bool:
 	if arena == null or playing or arena.is_over():
 		return false
-	if not arena.play_turn(plan, plan_switch, plan_fills):
-		_notes.text = "That turn could not be played: %s" % arena.error
+	# The seat plays it (ArenaPlan.play: the plan, the switch and the fills),
+	# as BattleScreen.end_turn would.
+	if not port().end_turn():
+		_notes.text = "That turn could not be played: %s" % port().orders.error
 		return false
-	plan_switch = {}
-	plan_fills = {}
-	# Orders stand until changed; an ability use is for one turn only. Drop
-	# the orders of creatures no longer on the field.
-	for k: String in plan.keys():
-		if not arena.creature(k)["on_field"]:
-			plan.erase(k)
-		else:
-			(plan[k] as Dictionary).erase("ability")
-			(plan[k] as Dictionary).erase("maneuver")
-			if String((plan[k] as Dictionary).get("type", "")) == ArenaMatch.USE:
-				# The ability order was for that turn: it fights freely next.
-				plan[k] = {"type": ArenaMatch.AUTO}
 	_rec = arena.watch(view)
 	play_pos = float(arena.turn_start_frame(arena.turn))
 	playing = true
