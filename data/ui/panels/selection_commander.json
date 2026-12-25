@@ -13,7 +13,7 @@
 		{"kind": "list", "bind": "offers.rows", "each": [
 			{"kind": "button", "bind": "text", "style": "RowButton", "on": "on", "tip": "tip", "disabled": "why", "action": "activity", "args": ["do", "with"]}
 		]},
-		{"kind": "label", "bind": "army", "style": "DimLabel", "linked": true},
+		{"kind": "label", "bind": "army", "style": "SmallDimLabel", "linked": true},
 		{"kind": "chips", "bind": "chips", "disabled": "why", "action": "fights", "args": ["id", "to"]},
 		{"kind": "label", "bind": "fighting", "style": "CaptionDimLabel", "show": "fighting"},
 		{"kind": "pick", "bind": "presets", "value": "preset", "show": "presets", "tip_text": "command.battleforce.tip", "action": "battleforce"},

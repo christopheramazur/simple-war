@@ -142,6 +142,23 @@ func test_a_commander_in_a_battle_claims_nothing() -> void:
 	assert_eq(Bed.owner_of(s, mine), 0)
 
 
+## An ally's site is not there for the taking; an enemy's is.
+func test_entering_a_held_site_takes_it_from_an_enemy_and_leaves_it_to_an_ally() -> void:
+	for allied: bool in [false, true]:
+		var s := _s()
+		if allied:
+			s.teams = {1: 1, 2: 1}
+		var mine := Bed.feature(s, "hex_mine", 5, 6)
+		s.features.set_value(mine, &"owner", 2)
+		var a := Bed.commander(s, 1, 4, 6)
+		var route := Bed.route([Vector2i(5, 6)])
+		_go(s, 1, a, [Vector2i(5, 6)])
+		assert_eq(OverworldOutlook.takes(s, 1, a, route).has(mine), not allied, "what the plan says it brings (allied: %s)" % allied)
+		OverworldTurn.resolve(s)
+		assert_eq(s.commanders.get_value(a, &"plot"), Bed.plot(5, 6), "it went there")
+		assert_eq(Bed.owner_of(s, mine), 2 if allied else 1, "who holds it (allied: %s)" % allied)
+
+
 func test_an_allys_claim_does_not_contest() -> void:
 	var s := _s()
 	s.teams = {1: 1, 2: 1}

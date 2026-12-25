@@ -293,9 +293,10 @@ static func claimable(r: OverworldRules, t: int, owner: int) -> bool:
 	return (r.hf_controllable[t] == 1 and owner == 0) or r.hf_cache_value[t] > 0 or not r.hf_items[t].is_empty()
 
 
-## Whether a commander of `player` takes it by entering its hex.
-static func takeable(r: OverworldRules, t: int, owner: int, player: int) -> bool:
-	return claimable(r, t, owner) or (r.hf_controllable[t] == 1 and owner != player)
+## Whether a commander of `player` takes it by entering its hex: a cache, or a
+## site that is nobody's or an enemy's. An ally keeps what it holds.
+static func takeable(s: OverworldState, t: int, owner: int, player: int) -> bool:
+	return claimable(s.rules, t, owner) or (s.rules.hf_controllable[t] == 1 and s.hostile(player, owner))
 
 
 ## Whether a free hostile commander is as close to claiming plot p, or
@@ -310,17 +311,19 @@ static func claim_contested(s: OverworldState, player: int, p: int, seen: Packed
 	return OverworldOwnerActions.contested(s, player, p)
 
 
-## The commander's side takes plot p's controllable features (with `unowned`
-## only those nobody holds) and the commander picks up its caches.
+## The commander's player takes plot p's controllable features that are nobody's
+## or an enemy's (with `unowned` only nobody's) and the commander picks up its
+## caches.
 static func _take(s: OverworldState, row: int, p: int, unowned: bool) -> void:
 	var player := s.commanders.player[row]
 	var f := s.features
 	var caches := PackedInt64Array()
 	for fr in s.features_at(p):
 		var t := f.tmpl[fr]
-		if s.rules.hf_controllable[t] == 1 and f.owner[fr] != player and (not unowned or f.owner[fr] == 0):
+		var owner := f.owner[fr]
+		if s.rules.hf_controllable[t] == 1 and (owner == 0 or (not unowned and s.hostile(player, owner))):
 			var fid := f.id_at(fr)
-			s.events.push(&"feature_captured", {"feature": fid, "feature_tmpl": t, "plot": p, "player": player, "from": f.owner[fr]}, s.tick)
+			s.events.push(&"feature_captured", {"feature": fid, "feature_tmpl": t, "plot": p, "player": player, "from": owner}, s.tick)
 			f.set_value(fid, &"owner", player)
 			Convoys.on_captured(s, fid)
 		if s.rules.hf_cache_value[t] > 0 or not s.rules.hf_items[t].is_empty():

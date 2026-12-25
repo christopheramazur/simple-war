@@ -11,7 +11,8 @@ extends UiWindow
 ## window size and UI scale apply too, then ask "Keep these settings?": the
 ## answer defaults to Revert, which happens by itself when the countdown
 ## (a setting; it can be off) runs out, or when the screen closes unanswered.
-## Runs standalone (F6).
+## It has no scene of its own; to see it alone, run the options mock
+## (src/presentation/mocks/options_mock.gd), which opens it over the menu.
 
 signal setting_changed(key: String)
 

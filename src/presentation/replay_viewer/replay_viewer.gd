@@ -271,8 +271,9 @@ func _draw() -> void:
 		if owner == 0:
 			continue
 		var c := _iso * (Vector2(r.zn_x[z], r.zn_y[z]) / float(Fixed.ONE))
-		draw_string_outline(ThemeDB.fallback_font, c + Vector2(-9, 4), "P%d" % owner, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
-		draw_string(ThemeDB.fallback_font, c + Vector2(-9, 4), "P%d" % owner, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.95))
+		var who := _tr("replay.zone.holder").format({"player": owner})
+		draw_string_outline(ThemeDB.fallback_font, c + Vector2(-9, 4), who, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+		draw_string(ThemeDB.fallback_font, c + Vector2(-9, 4), who, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.95))
 
 
 func _update_hud() -> void:

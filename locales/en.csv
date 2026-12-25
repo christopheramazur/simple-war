@@ -750,6 +750,7 @@ replay.error,Replay viewer: {error}
 replay.hud.line,Turn {turn}   tick {frame}/{last}   {speed}x{paused}
 replay.hud.paused,"  (paused)"
 replay.hud.player,Player {player}   influence {influence}   value {value}
+replay.zone.holder,P{player}
 replay.hud.result,Result: {who} ({reason})
 replay.hud.draw,draw
 replay.hud.wins,player {player} wins

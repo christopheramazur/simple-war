@@ -29,7 +29,7 @@ static func takes(s: OverworldState, player: int, cid: int, route: PackedInt64Ar
 			for i in range(1, entry.size(), 3):
 				var t := entry[i + 1]
 				var owner := entry[i + 2]
-				var taken := OverworldMovement.takeable(r, t, owner, player) if entered \
+				var taken := OverworldMovement.takeable(s, t, owner, player) if entered \
 					else OverworldMovement.claimable(r, t, maxi(owner, 0))
 				if taken:
 					var sure := open and (entered or owner != OverworldSurvey.UNKNOWN_OWNER)
