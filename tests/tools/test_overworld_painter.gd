@@ -4,15 +4,16 @@ extends GutTest
 ## on a copy of the core package.
 
 const CORE := "res://data/packages/core"
-const COPY := "user://test_pkg_ow_painter"
+## Unique per process: concurrent GUT runs share user:// (sw-yxd2).
+var copy := PkgCopyHelper.unique("user://test_pkg_ow_painter")
 
 
 func before_each() -> void:
-	_copy(CORE, COPY)
+	PkgCopyHelper.copy(CORE, copy)
 
 
 func after_all() -> void:
-	_remove(COPY)
+	PkgCopyHelper.remove(copy)
 
 
 func _copy(from: String, to: String) -> void:
@@ -41,7 +42,7 @@ func _painter() -> OverworldPainter:
 	var p := OverworldPainter.new()
 	p.size = Vector2(900, 600)
 	add_child_autofree(p)
-	p.set_model(PackageEditor.open(COPY))
+	p.set_model(PackageEditor.open(copy))
 	return p
 
 
@@ -193,7 +194,7 @@ func test_the_view_finds_the_hex_under_the_mouse() -> void:
 
 func test_the_panel_opens_an_overworld_map_in_the_world_tab() -> void:
 	var p := WarDataPanel.new()
-	p.package_dir = COPY
+	p.package_dir = copy
 	add_child_autofree(p)
 	p.select("test_vale")
 	assert_not_null(p.world_painter().canvas)

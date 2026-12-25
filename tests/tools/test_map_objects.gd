@@ -4,48 +4,27 @@ extends GutTest
 ## Saves run on a copy of the core package.
 
 const CORE := "res://data/packages/core"
-const COPY := "user://test_pkg_objects"
+## Unique per process: concurrent GUT runs share user:// (sw-yxd2).
+var copy := PkgCopyHelper.unique("user://test_pkg_objects")
 
 
 func before_each() -> void:
-	_copy(CORE, COPY)
+	PkgCopyHelper.copy(CORE, copy)
 
 
 func after_all() -> void:
-	_remove(COPY)
-
-
-func _copy(from: String, to: String) -> void:
-	_remove(to)
-	DirAccess.make_dir_recursive_absolute(to)
-	var d := DirAccess.open(from)
-	for f in d.get_files():
-		if not f.ends_with(".import"):
-			DirAccess.copy_absolute(from.path_join(f), to.path_join(f))
-	for sub in d.get_directories():
-		_copy(from.path_join(sub), to.path_join(sub))
-
-
-func _remove(path: String) -> void:
-	var d := DirAccess.open(path)
-	if d == null:
-		return
-	for f in d.get_files():
-		d.remove(f)
-	for sub in d.get_directories():
-		_remove(path.path_join(sub))
-	DirAccess.remove_absolute(path)
+	PkgCopyHelper.remove(copy)
 
 
 func _panel() -> WarDataPanel:
 	var p := WarDataPanel.new()
-	p.package_dir = COPY
+	p.package_dir = copy
 	add_child_autofree(p)
 	return p
 
 
 func test_a_scenario_opens_with_its_zones_and_sides() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := ScenarioCanvas.open(m.templates, JSON.parse_string(m.definition_text("duel_crossroads")))
 	assert_eq([c.id, c.map_id, c.zones.size(), c.sides.size()], ["duel_crossroads", "crossroads_map", 3, 2])
 	assert_eq(c.zones[1], {"id": "centre", "x": 150, "y": 75, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 2})
@@ -67,7 +46,7 @@ func test_a_scenario_opens_with_its_zones_and_sides() -> void:
 
 
 func test_edits_and_undo() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := ScenarioCanvas.create(m.templates, "t_scn", "field_map", 120, 80)
 	assert_eq([c.zones.size(), c.sides.size()], [1, 2])
 	assert_eq(c.area_rect(0), Rect2i(5, 12, 20, 56))
@@ -150,7 +129,7 @@ func test_the_objects_tool_moves_resizes_and_saves() -> void:
 	assert_eq(mp.scenario.zones.size(), 1)
 	assert_eq(mp.save(), PackedStringArray())
 	assert_false(mp.scenario.dirty)
-	var saved: Dictionary = PackageEditor.open(COPY).templates.values_of("ow_field")
+	var saved: Dictionary = PackageEditor.open(copy).templates.values_of("ow_field")
 	assert_eq([int(saved["zones"][0]["x"]), int(saved["zones"][0]["y"])], [100, 55])
 	assert_eq(int(saved["sides"][0]["deploy"]["w"]), r.size.x + 6)
 	assert_true(mp.open_map("crossroads_map"))
@@ -170,7 +149,7 @@ func test_a_new_scenario_on_a_new_map_is_saved_with_it() -> void:
 	mp.scenario.begin()
 	mp.scenario.add_squad(0, "rifle_squad")
 	assert_eq(mp.save(), PackedStringArray())
-	var t := PackageEditor.open(COPY).templates
+	var t := PackageEditor.open(copy).templates
 	assert_eq(t.kind_of("yard_fight"), "scenario")
 	assert_eq(t.values_of("yard_fight")["map"], "yard")
 	assert_eq(t.values_of("yard_fight")["sides"][0]["squads"], ["rifle_squad"])
@@ -211,8 +190,8 @@ func test_play_this_map_uses_the_open_scenario() -> void:
 			theirs += 1
 	assert_eq(mine, ["scout_team", "scout_team"], "the side fields exactly the squads it lists")
 	assert_gt(theirs, 0, "a side that lists none fields its commander's force")
-	assert_false(PackageEditor.open(COPY).templates.has(MapPlaytest.SCENARIO), "nothing was written")
-	assert_eq(PackageEditor.open(COPY).templates.values_of("ow_field")["zones"][0]["x"], 90)
+	assert_false(PackageEditor.open(copy).templates.has(MapPlaytest.SCENARIO), "nothing was written")
+	assert_eq(PackageEditor.open(copy).templates.values_of("ow_field")["zones"][0]["x"], 90)
 
 
 ## Playtest feedback (sw-ll4.26): a battle map or scenario selected in the
@@ -235,7 +214,7 @@ func test_selecting_a_map_on_the_left_opens_it_for_play() -> void:
 ## Victory settings (Data Model 03 'victory', GDD 04 §4.9, sw-bel): read, set
 ## with checks, and written as the scenario's own keys only.
 func test_victory_settings_are_read_set_and_written() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := ScenarioCanvas.open(m.templates, JSON.parse_string(m.definition_text("duel_crossroads")))
 	assert_eq([c.victory_value("turn_limit"), c.victory_value("primary"), c.victory_value("score_target")], [10, "influence", 10])
 	assert_eq(c.set_victory("turn_limit", 0), "the turn limit is at least 1")
@@ -257,7 +236,7 @@ func test_victory_settings_are_read_set_and_written() -> void:
 
 
 func test_an_inherited_victory_setting_writes_only_the_change() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var drill := ScenarioCanvas.open(m.templates, JSON.parse_string(m.definition_text("hangar_drill")))
 	assert_eq(drill.victory_value("turn_limit"), 10, "inherited from duel_crossroads")
 	assert_false(drill.values().has("victory"), "nothing is written until a setting changes")
@@ -289,7 +268,7 @@ func test_the_victory_form_edits_the_open_scenario() -> void:
 	mp.undo()
 	assert_eq(mp.scenario.victory_value("withdrawal"), true, "undo acts on the form's change too")
 	assert_eq(mp.save(), PackedStringArray())
-	var saved: Dictionary = PackageEditor.open(COPY).templates.values_of("duel_crossroads")["victory"]
+	var saved: Dictionary = PackageEditor.open(copy).templates.values_of("duel_crossroads")["victory"]
 	assert_eq([saved["turn_limit"], saved["primary"], saved["withdrawal"]], [6, "value", true])
 	assert_true(mp.open_scenario(""))
 	assert_null(mp._object_box.find_child("VictoryTurnLimit", true, false), "no form without a scenario")
@@ -299,7 +278,7 @@ func test_the_victory_form_edits_the_open_scenario() -> void:
 ## to its mirror cell or area with players 1 and 2 swapped, facing turned the
 ## same way, and its squads copied.
 func test_a_zone_and_a_side_repeat_on_the_mirror_side() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := ScenarioCanvas.create(m.templates, "t_scn", "field_map", 120, 80)
 	c.begin()
 	assert_eq(c.repeat_on_mirror("zone", 0, MapCanvas.Mirror.NONE, 120, 80), "the map has no mirror: pick one in the map's settings first")
@@ -357,7 +336,7 @@ func test_the_painter_repeats_the_selected_zone_and_undoes_it() -> void:
 
 
 func _crossroads() -> ScenarioCanvas:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	return ScenarioCanvas.open(m.templates, JSON.parse_string(m.definition_text("duel_crossroads")))
 
 
@@ -409,7 +388,7 @@ func test_removing_a_squad_side_or_player_moves_its_placements() -> void:
 
 
 func test_placed_squads_are_checked_and_saved_as_the_loader_reads_them() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := ScenarioCanvas.open(m.templates, JSON.parse_string(m.definition_text("duel_crossroads")))
 	var r := c.area_rect(0)
 	var sq: String = c.sides[0]["squads"][0]
@@ -452,5 +431,5 @@ func test_the_painter_places_drags_and_unplaces_a_squad() -> void:
 	mp.remove_selected()
 	assert_eq(mp.scenario.placed.size(), 0, "Unplace takes it back to its automatic place")
 	assert_eq(mp.save(), PackedStringArray(), "the scenario saves")
-	var saved := PackageEditor.open(COPY).templates.values_of("duel_crossroads")
+	var saved := PackageEditor.open(copy).templates.values_of("duel_crossroads")
 	assert_false(saved.has("placed") and not (saved["placed"] as Array).is_empty())

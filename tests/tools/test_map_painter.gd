@@ -3,37 +3,16 @@ extends GutTest
 ## the Maps tab (MapPainter). Saves run on a copy of the core package.
 
 const CORE := "res://data/packages/core"
-const COPY := "user://test_pkg_painter"
+## Unique per process: concurrent GUT runs share user:// (sw-yxd2).
+var copy := PkgCopyHelper.unique("user://test_pkg_painter")
 
 
 func before_each() -> void:
-	_copy(CORE, COPY)
+	PkgCopyHelper.copy(CORE, copy)
 
 
 func after_all() -> void:
-	_remove(COPY)
-
-
-func _copy(from: String, to: String) -> void:
-	_remove(to)
-	DirAccess.make_dir_recursive_absolute(to)
-	var d := DirAccess.open(from)
-	for f in d.get_files():
-		if not f.ends_with(".import"):
-			DirAccess.copy_absolute(from.path_join(f), to.path_join(f))
-	for sub in d.get_directories():
-		_copy(from.path_join(sub), to.path_join(sub))
-
-
-func _remove(path: String) -> void:
-	var d := DirAccess.open(path)
-	if d == null:
-		return
-	for f in d.get_files():
-		d.remove(f)
-	for sub in d.get_directories():
-		_remove(path.path_join(sub))
-	DirAccess.remove_absolute(path)
+	PkgCopyHelper.remove(copy)
 
 
 func _open(m: PackageEditor, id: String) -> MapCanvas:
@@ -60,7 +39,7 @@ func _compiled(t: TemplateTable, scenario: String) -> Array:
 
 
 func test_the_canvas_shows_what_the_game_compiles() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := _open(m, "crossroads_map")
 	assert_eq([c.width, c.height, c.features[c.base]], [300, 150, "open"])
 	assert_eq(c.stamps.size(), 2, "stamps stay objects")
@@ -69,7 +48,7 @@ func test_the_canvas_shows_what_the_game_compiles() -> void:
 
 
 func test_saving_an_untouched_map_changes_no_terrain() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var before := _compiled(m.templates, "duel_crossroads")
 	var c := _open(m, "crossroads_map")
 	var text := c.definition_text()
@@ -81,7 +60,7 @@ func test_saving_an_untouched_map_changes_no_terrain() -> void:
 
 
 func test_painted_cells_merge_into_rectangles_in_row_order() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := MapCanvas.create(m.templates, "t_map", 20, 10, "open")
 	var forest := c.features.find("forest")
 	var road := c.features.find("road")
@@ -100,7 +79,7 @@ func test_painted_cells_merge_into_rectangles_in_row_order() -> void:
 
 
 func test_brush_size_fill_and_undo() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := MapCanvas.create(m.templates, "t_map", 12, 12, "open")
 	var wall := c.features.find("wall")
 	var water := c.features.find("water")
@@ -128,7 +107,7 @@ func test_brush_size_fill_and_undo() -> void:
 
 
 func test_mirrors_paint_the_other_side_and_turn_facings() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := MapCanvas.create(m.templates, "t_map", 10, 6, "open")
 	var road := c.features.find("road")
 	c.mirror = MapCanvas.Mirror.LEFT_RIGHT
@@ -146,7 +125,7 @@ func test_mirrors_paint_the_other_side_and_turn_facings() -> void:
 
 
 func test_stamps_and_resizing() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := MapCanvas.create(m.templates, "t_map", 40, 30, "open")
 	assert_ne(c.add_stamp("t_map", 0, 0, 0), "", "not itself")
 	c.begin()
@@ -168,7 +147,7 @@ func test_stamps_and_resizing() -> void:
 ## Paint lands on top of a stamp: the stamp becomes painted cells, the map
 ## looks the same everywhere else, and undo brings the stamp back.
 func test_paint_over_a_stamp_flattens_it() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := MapCanvas.create(m.templates, "t_map", 40, 30, "open")
 	var forest := c.features.find("forest")
 	c.begin()
@@ -197,7 +176,7 @@ func test_paint_over_a_stamp_flattens_it() -> void:
 ## Flattening a stamp takes the stamps below it that it overlaps, so what was
 ## hidden under it stays hidden; right-painting a stamped cell shows the base.
 func test_flatten_takes_overlapped_stamps_below() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := MapCanvas.create(m.templates, "t_map", 40, 30, "open")
 	c.begin()
 	c.add_stamp("ruin_block", 2, 2, 0)
@@ -225,7 +204,7 @@ func test_flatten_takes_overlapped_stamps_below() -> void:
 
 
 func test_fill_goes_by_what_the_map_shows() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := MapCanvas.create(m.templates, "t_map", 40, 30, "open")
 	var forest := c.features.find("forest")
 	c.begin()
@@ -240,7 +219,7 @@ func test_fill_goes_by_what_the_map_shows() -> void:
 
 func test_the_maps_tab_paints_and_saves_a_new_map() -> void:
 	var p := WarDataPanel.new()
-	p.package_dir = COPY
+	p.package_dir = copy
 	add_child_autofree(p)
 	var mp: MapPainter = p._maps
 	assert_true(mp.open_map("field_map"))
@@ -263,7 +242,7 @@ func test_the_maps_tab_paints_and_saves_a_new_map() -> void:
 	assert_eq(mp.save(), PackedStringArray())
 	assert_false(mp.canvas.dirty)
 	assert_eq(p.model.templates.values_of("test_yard")["cells"].size(), 2)
-	var text := FileAccess.get_file_as_string(COPY.path_join(p.model.file_of("test_yard")))
+	var text := FileAccess.get_file_as_string(copy.path_join(p.model.file_of("test_yard")))
 	assert_string_contains(text, "\t\t\t\t{\"feature\": \"wall\", \"x\": 5, \"y\": 5, \"w\": 9},\n\t\t\t\t{\"feature\": \"road\", \"x\": 0, \"y\": 10, \"w\": 30, \"facing\": \"e\"}\n")
 	assert_eq(JSON.parse_string(text) is Dictionary, true, "the file is still JSON")
 	assert_true(mp.open_map("field_map"))
@@ -271,7 +250,7 @@ func test_the_maps_tab_paints_and_saves_a_new_map() -> void:
 
 func test_a_map_that_breaks_the_package_is_not_saved() -> void:
 	var p := WarDataPanel.new()
-	p.package_dir = COPY
+	p.package_dir = copy
 	add_child_autofree(p)
 	var mp: MapPainter = p._maps
 	mp.open_map("ruin_block")
@@ -281,11 +260,11 @@ func test_a_map_that_breaks_the_package_is_not_saved() -> void:
 	var errs := mp.save()
 	assert_gt(errs.size(), 0, "crossroads stamps ruin_block, so this is a loop")
 	assert_true(mp.canvas.dirty)
-	assert_eq((PackageEditor.open(COPY).templates.values_of("ruin_block")["cells"] as Array).size(), 1)
+	assert_eq((PackageEditor.open(copy).templates.values_of("ruin_block")["cells"] as Array).size(), 1)
 
 
 func test_moving_a_stamp_undoes() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := _open(m, "crossroads_map")
 	var before: Dictionary = c.stamps[0].duplicate()
 	c.begin()
@@ -297,7 +276,7 @@ func test_moving_a_stamp_undoes() -> void:
 
 
 func test_a_selection_becomes_a_stamp_map() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := MapCanvas.create(m.templates, "t_src", 20, 10, "open")
 	var wall := c.features.find("wall")
 	c.begin()
@@ -332,7 +311,7 @@ func test_ground_is_textured_where_the_package_has_art() -> void:
 
 func test_the_maps_tab_draws_the_package_art() -> void:
 	var p := WarDataPanel.new()
-	p.package_dir = COPY
+	p.package_dir = copy
 	add_child_autofree(p)
 	var mp: MapPainter = p._maps
 	assert_not_null(mp.art, "the edited package's art")
@@ -357,7 +336,7 @@ func test_wall_pieces_round_trip_their_sides() -> void:
 
 
 func test_the_maps_tab_draws_a_wall_piece_per_cell() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := MapCanvas.create(m.templates, "t_wall_pieces", 5, 5, "open")
 	var wall := c.features.find("wall")
 	c.begin()
@@ -379,7 +358,7 @@ func test_the_maps_tab_draws_a_wall_piece_per_cell() -> void:
 ## into rectangles, mirror and undo like features, and are saved as
 ## `elevation` entries before the stamps (so a stamp's levels win, as in the game).
 func test_the_elevation_brush_paints_merges_and_saves_before_stamps() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := MapCanvas.create(m.templates, "t_map", 20, 10, "open")
 	c.begin()
 	c.paint_level(2, 1, 2, 2)
@@ -399,7 +378,7 @@ func test_the_elevation_brush_paints_merges_and_saves_before_stamps() -> void:
 
 
 func test_elevation_mirrors_and_undoes() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := MapCanvas.create(m.templates, "t_map", 20, 10, "open")
 	c.mirror = MapCanvas.Mirror.LEFT_RIGHT
 	c.begin()
@@ -415,7 +394,7 @@ func test_elevation_mirrors_and_undoes() -> void:
 ## A map's levels open as they are: a saved elevation entry reads back as the
 ## same painted level, and the level a stamp brings is drawn on top.
 func test_an_opened_map_keeps_its_levels_and_saves_them() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var hill := MapCanvas.create(m.templates, "t_hill", 6, 6, "open")
 	hill.begin()
 	hill.paint_level(2, 2, 2, 3)
@@ -431,7 +410,7 @@ func test_an_opened_map_keeps_its_levels_and_saves_them() -> void:
 ## stamp's raised cells become painted levels, flat paint clears one, and undo
 ## brings the stamp back.
 func test_flat_paint_over_a_stamp_level_flattens_it() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var hill := MapCanvas.create(m.templates, "t_hill", 6, 6, "open")
 	hill.begin()
 	hill.paint_level(2, 2, 2, 3)
@@ -456,7 +435,7 @@ func test_flat_paint_over_a_stamp_level_flattens_it() -> void:
 ## status line names the level under the cursor.
 func test_the_maps_tab_paints_levels_and_saves_them() -> void:
 	var p := WarDataPanel.new()
-	p.package_dir = COPY
+	p.package_dir = copy
 	add_child_autofree(p)
 	var mp: MapPainter = p._maps
 	assert_true(mp.open_map("field_map"))
@@ -475,7 +454,7 @@ func test_the_maps_tab_paints_levels_and_saves_them() -> void:
 	mp.show_cell(Vector2i(2, 0))
 	assert_string_contains(mp._status.text, "level 2")
 	assert_eq(mp.save(), PackedStringArray())
-	var text := FileAccess.get_file_as_string(COPY.path_join(p.model.file_of("field_map")))
+	var text := FileAccess.get_file_as_string(copy.path_join(p.model.file_of("field_map")))
 	assert_string_contains(text, "{\"elevation\": 2, \"x\": 0, \"y\": 0, \"w\": 4}")
 	assert_true(mp.open_map("field_map"))
 	assert_eq(mp.canvas.composite()["elev"][2], 2)

@@ -4,15 +4,16 @@ extends GutTest
 ## Task sw-cgl.3. Edits run on a copy of the core package in user://.
 
 const CORE := "res://data/packages/core"
-const COPY := "user://test_pkg_core"
+## Unique per process: concurrent GUT runs share user:// (sw-yxd2).
+var copy := PkgCopyHelper.unique("user://test_pkg_core")
 
 
 func before_each() -> void:
-	_copy(CORE, COPY)
+	PkgCopyHelper.copy(CORE, copy)
 
 
 func after_all() -> void:
-	_remove(COPY)
+	PkgCopyHelper.remove(copy)
 
 
 func _copy(from: String, to: String) -> void:
@@ -52,7 +53,7 @@ func test_browsing_the_core_package() -> void:
 
 
 func test_edits_are_validated_against_the_package() -> void:
-	var e := PackageEditor.open(COPY)
+	var e := PackageEditor.open(copy)
 	var lake := e.definition_text("hex_lake")
 	assert_eq(e.preview("hex_lake", lake), PackedStringArray(), "unchanged is fine")
 	assert_gt(e.preview("hex_lake", "{nope").size(), 0)
@@ -67,25 +68,25 @@ func test_edits_are_validated_against_the_package() -> void:
 
 
 func test_replace_changes_only_that_template() -> void:
-	var e := PackageEditor.open(COPY)
-	var before := FileAccess.get_file_as_string(COPY.path_join("defs/overworld.json"))
+	var e := PackageEditor.open(copy)
+	var before := FileAccess.get_file_as_string(copy.path_join("defs/overworld.json"))
 	var forest := e.definition_text("hex_forest")
 	var edited := forest.replace("\"move_cost\": 5", "\"move_cost\": 7")
 	assert_eq(e.replace("hex_forest", edited), PackedStringArray())
-	var after := FileAccess.get_file_as_string(COPY.path_join("defs/overworld.json"))
+	var after := FileAccess.get_file_as_string(copy.path_join("defs/overworld.json"))
 	assert_eq(after, before.replace(forest, edited), "the rest of the file is untouched")
 	assert_eq(e.templates.values_of("hex_forest")["move_cost"], 7, "reloaded")
 
 
 func test_adding_a_template() -> void:
-	var e := PackageEditor.open(COPY)
+	var e := PackageEditor.open(copy)
 	var swamp := "{\"id\": \"hex_swamp\", \"kind\": \"hex_feature\", \"values\": {\"name\": \"Swamp\", \"move_cost\": 15}}"
 	assert_eq(e.add(swamp, "defs/nope.json"), PackedStringArray(["unknown data file 'defs/nope.json'"]))
 	assert_eq(e.add(swamp, "defs/overworld.json"), PackedStringArray())
 	assert_eq(e.file_of("hex_swamp"), "defs/overworld.json")
 	assert_eq(e.errors, PackedStringArray(), "still a valid package")
 	assert_eq(e.add(swamp, "defs/overworld.json"), PackedStringArray(["'hex_swamp' already exists"]))
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(COPY.path_join("defs/overworld.json")))
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(copy.path_join("defs/overworld.json")))
 	assert_eq(typeof(data), TYPE_DICTIONARY, "the file is still JSON")
 
 
@@ -126,7 +127,7 @@ func test_dialogue_graphs() -> void:
 
 func test_the_panel_runs_standalone() -> void:
 	var p := WarDataPanel.new()
-	p.package_dir = COPY
+	p.package_dir = copy
 	add_child_autofree(p)
 	p.select("hex_forest")
 	assert_string_contains(p._source.text, "hex_forest")
@@ -148,7 +149,7 @@ func test_the_trigger_graph_is_a_view() -> void:
 	# sw-ow6: a node drawn in the trigger graph is not saved; the graph is drawn
 	# again from the definition with a note.
 	var p := WarDataPanel.new()
-	p.package_dir = COPY
+	p.package_dir = copy
 	add_child_autofree(p)
 	p.show_triggers("trigger_vale")
 	await get_tree().process_frame

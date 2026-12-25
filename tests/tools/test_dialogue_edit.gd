@@ -4,15 +4,16 @@ extends GutTest
 ## Edits run on a copy of the core package in user://.
 
 const CORE := "res://data/packages/core"
-const COPY := "user://test_pkg_dialogue_edit"
+## Unique per process: concurrent GUT runs share user:// (sw-yxd2).
+var copy := PkgCopyHelper.unique("user://test_pkg_dialogue_edit")
 
 
 func before_each() -> void:
-	_copy(CORE, COPY)
+	PkgCopyHelper.copy(CORE, copy)
 
 
 func after_all() -> void:
-	_remove(COPY)
+	PkgCopyHelper.remove(copy)
 
 
 func _copy(from: String, to: String) -> void:
@@ -124,7 +125,7 @@ func _find(graph: Dictionary, name: String) -> int:
 
 func test_the_panel_saves_graph_edits() -> void:
 	var p := WarDataPanel.new()
-	p.package_dir = COPY
+	p.package_dir = copy
 	add_child_autofree(p)
 	p.show_dialogue("af_jeff_briefing")
 	await get_tree().process_frame
@@ -166,7 +167,7 @@ func _nodes(p: WarDataPanel) -> Dictionary:
 
 func test_a_refused_graph_edit_is_undone_on_screen() -> void:
 	var p := WarDataPanel.new()
-	p.package_dir = COPY
+	p.package_dir = copy
 	add_child_autofree(p)
 	p.show_dialogue("af_jeff_briefing")
 	await get_tree().process_frame
@@ -224,7 +225,7 @@ func test_set_line_sets_speaker_and_text_and_keeps_the_rest() -> void:
 
 func test_the_inspector_renames_and_edits_a_node() -> void:
 	var p := WarDataPanel.new()
-	p.package_dir = COPY
+	p.package_dir = copy
 	add_child_autofree(p)
 	p.show_dialogue("af_jeff_briefing")
 	await get_tree().process_frame
@@ -255,7 +256,7 @@ func test_the_inspector_renames_and_edits_a_node() -> void:
 
 func test_selecting_a_dialogue_node_in_the_graph_opens_the_inspector() -> void:
 	var p := WarDataPanel.new()
-	p.package_dir = COPY
+	p.package_dir = copy
 	add_child_autofree(p)
 	p.show_dialogue("af_jeff_briefing")
 	await get_tree().process_frame

@@ -7,44 +7,23 @@ extends GutTest
 ## a copy of core (arena depends on it; the editor finds it in the same folder).
 
 const ARENA := "res://data/packages/arena"
-const ROOT := "user://test_pkg_arena_sheets"
-const COPY := "user://test_pkg_arena_sheets/arena"
+## Unique per process: concurrent GUT runs share user:// (sw-yxd2).
+var root := PkgCopyHelper.unique("user://test_pkg_arena_sheets")
+var copy := root.path_join("arena")
 const CORE := "res://data/packages/core"
 
 
 func before_each() -> void:
-	_remove(ROOT)
-	_copy(CORE, ROOT.path_join("core"))
-	_copy(ARENA, COPY)
+	PkgCopyHelper.remove(root)
+	PkgCopyHelper.copy(CORE, root.path_join("core"))
+	PkgCopyHelper.copy(ARENA, copy)
 
 
 func after_all() -> void:
-	_remove(ROOT)
+	PkgCopyHelper.remove(root)
 
 
-func _copy(from: String, to: String) -> void:
-	_remove(to)
-	DirAccess.make_dir_recursive_absolute(to)
-	var d := DirAccess.open(from)
-	for f in d.get_files():
-		if not f.ends_with(".import"):
-			DirAccess.copy_absolute(from.path_join(f), to.path_join(f))
-	for sub in d.get_directories():
-		_copy(from.path_join(sub), to.path_join(sub))
-
-
-func _remove(path: String) -> void:
-	var d := DirAccess.open(path)
-	if d == null:
-		return
-	for f in d.get_files():
-		d.remove(f)
-	for sub in d.get_directories():
-		_remove(path.path_join(sub))
-	DirAccess.remove_absolute(path)
-
-
-func _panel(dir := COPY) -> WarDataPanel:
+func _panel(dir := copy) -> WarDataPanel:
 	var p := WarDataPanel.new()
 	p.package_dir = dir
 	add_child_autofree(p)
@@ -52,7 +31,7 @@ func _panel(dir := COPY) -> WarDataPanel:
 
 
 func _def(p: WarDataPanel, id: String) -> Dictionary:
-	var f := FileAccess.open(COPY.path_join("defs/teams.json"), FileAccess.READ)
+	var f := FileAccess.open(copy.path_join("defs/teams.json"), FileAccess.READ)
 	var file: Dictionary = JSON.parse_string(f.get_as_text())
 	for def: Dictionary in file["templates"]:
 		if def["id"] == id:
@@ -71,7 +50,7 @@ func _spare(p: WarDataPanel) -> String:
 
 
 func test_the_arena_package_opens_with_its_core() -> void:
-	var e := PackageEditor.open(COPY)
+	var e := PackageEditor.open(copy)
 	assert_eq(e.errors, PackedStringArray(), "no missing dependency")
 	assert_true(e.ids_of("team_sheet").has("team_starter"), "the package's own sheets")
 	assert_false(e.ids_of("weapon").has("old_revolver"), "core's templates are context, not listed")
@@ -79,7 +58,7 @@ func test_the_arena_package_opens_with_its_core() -> void:
 
 func test_the_tab_lists_the_sheets_and_opens_one() -> void:
 	var p := _panel()
-	assert_eq(p._sheets.item_count, PackageEditor.open(COPY).ids_of("team_sheet").size(), "one entry per sheet")
+	assert_eq(p._sheets.item_count, PackageEditor.open(copy).ids_of("team_sheet").size(), "one entry per sheet")
 	assert_false(p._sheet_empty.visible)
 	p.open_team_sheet("team_starter")
 	assert_true(p._sheet_form.visible)
@@ -108,7 +87,7 @@ func test_apply_writes_the_loadouts_back_in_the_file_shape() -> void:
 	for i in team.size():
 		if i > 0:
 			assert_true((los[i]["abilities"] as Array).is_empty(), "the others stay empty")
-	var cat := BattleCatalog.new(PackageEditor.open(COPY).loader)
+	var cat := BattleCatalog.new(PackageEditor.open(copy).loader)
 	for s: Dictionary in cat.team_sheets():
 		if s["id"] == "team_starter":
 			assert_eq(s["loadouts"][0], PackedStringArray([spare]), "and the catalog reads it back")

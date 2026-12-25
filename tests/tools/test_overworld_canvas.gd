@@ -4,15 +4,16 @@ extends GutTest
 ## copy of the core package.
 
 const CORE := "res://data/packages/core"
-const COPY := "user://test_pkg_ow_canvas"
+## Unique per process: concurrent GUT runs share user:// (sw-yxd2).
+var copy := PkgCopyHelper.unique("user://test_pkg_ow_canvas")
 
 
 func before_each() -> void:
-	_copy(CORE, COPY)
+	PkgCopyHelper.copy(CORE, copy)
 
 
 func after_all() -> void:
-	_remove(COPY)
+	PkgCopyHelper.remove(copy)
 
 
 func _copy(from: String, to: String) -> void:
@@ -42,7 +43,7 @@ func _open(m: PackageEditor, id: String) -> OverworldCanvas:
 
 
 func test_a_map_opens_and_saves_back_to_the_same_game() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := _open(m, "test_vale")
 	assert_eq([c.width, c.height, c.fills], [16, 12, PackedStringArray(["hex_plains"])])
 	assert_eq(c.features[c.ground_at(3, 2)], "hex_forest")
@@ -71,7 +72,7 @@ func test_a_map_opens_and_saves_back_to_the_same_game() -> void:
 
 
 func test_painting_merges_into_rectangles_and_undoes() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := OverworldCanvas.create(m.templates, "t_ow", 6, 4, "hex_plains")
 	var forest := c.features.find("hex_forest")
 	c.begin()
@@ -94,7 +95,7 @@ func test_painting_merges_into_rectangles_and_undoes() -> void:
 
 
 func test_a_line_and_a_brush_use_hexes() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := OverworldCanvas.create(m.templates, "t_ow", 8, 6, "hex_plains")
 	var road := c.features.find("hex_road")
 	c.begin()
@@ -111,7 +112,7 @@ func test_a_line_and_a_brush_use_hexes() -> void:
 
 
 func test_objects_have_owners_and_mirror_ghosts() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := OverworldCanvas.create(m.templates, "t_ow", 10, 8, "hex_plains")
 	c.mirror = true
 	assert_eq(c.place("hex_village", 1, 2, 1), "")
@@ -132,7 +133,7 @@ func test_objects_have_owners_and_mirror_ghosts() -> void:
 
 
 func test_a_new_map_joins_the_package_and_plays() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := OverworldCanvas.create(m.templates, "t_ow_new", 8, 6, "hex_plains")
 	c.place("hex_village", 1, 2, 1)
 	c.place("hex_village", 6, 3, 2)
@@ -158,7 +159,7 @@ func test_connect_shapes_follow_the_neighbours() -> void:
 
 
 func test_a_battle_map_wall_draws_from_its_neighbours() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := MapCanvas.create(m.templates, "t_wall", 5, 5, "open")
 	var wall := c.features.find("wall")
 	c.begin()
@@ -171,7 +172,7 @@ func test_a_battle_map_wall_draws_from_its_neighbours() -> void:
 
 
 func test_a_road_hex_joins_the_road_neighbours_it_connects_to() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var road: Dictionary = JSON.parse_string(m.definition_text("hex_road"))
 	road["values"]["connects"] = []
 	assert_eq(m.replace("hex_road", JSON.stringify(road, "\t")), PackedStringArray())
@@ -202,7 +203,7 @@ func _sorted(hexes: Array[Vector2i]) -> Array:
 ## holds the forest, and both survive a save and a reopen. An object's layout
 ## point round-trips too, and a point outside the hex is refused.
 func test_a_road_over_forest_and_a_layout_point_round_trip() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := OverworldCanvas.create(m.templates, "t_ow_fr", 6, 4, "hex_plains")
 	var forest := c.features.find("hex_forest")
 	var road := c.features.find("hex_road")
@@ -233,7 +234,7 @@ func test_a_road_over_forest_and_a_layout_point_round_trip() -> void:
 ## A layout point outside the hex is a load error (OverworldRules), and only
 ## a place pass may carry one.
 func test_an_at_outside_the_hex_is_a_load_error() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := OverworldCanvas.create(m.templates, "t_ow_bad", 6, 4, "hex_plains")
 	c.place("hex_village", 2, 1, 0)
 	c.objects[0]["at"] = Vector2i(700, 700)
@@ -245,7 +246,7 @@ func test_an_at_outside_the_hex_is_a_load_error() -> void:
 ## A road can't cross a lake: the path is refused on a lake hex, and painting
 ## a lake over a road takes the road away.
 func test_a_road_cannot_cross_a_lake() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var c := OverworldCanvas.create(m.templates, "t_ow_lake", 5, 3, "hex_plains")
 	var lake := c.features.find("hex_lake")
 	var road := c.features.find("hex_road")
@@ -269,7 +270,7 @@ func test_a_road_cannot_cross_a_lake() -> void:
 ## skirmish mirror map: the partner hex's centre is the reflection of this
 ## hex's centre through the map centre, and so is the point in it.
 func test_a_mirror_partner_point_is_the_half_turn_on_skirmish_mirror() -> void:
-	var m := PackageEditor.open(COPY)
+	var m := PackageEditor.open(copy)
 	var r := OverworldRules.compile(m.templates, "skirmish_mirror")
 	assert_true(r.mirror, "skirmish_mirror is a mirror map")
 	var k := _centre(0, 0) + _centre(r.width - 1, r.height - 1)

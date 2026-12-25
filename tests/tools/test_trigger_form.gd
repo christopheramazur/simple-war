@@ -5,15 +5,16 @@ extends GutTest
 ## package in user://.
 
 const CORE := "res://data/packages/core"
-const COPY := "user://test_pkg_trigger_form"
+## Unique per process: concurrent GUT runs share user:// (sw-yxd2).
+var copy := PkgCopyHelper.unique("user://test_pkg_trigger_form")
 
 
 func before_each() -> void:
-	_copy(CORE, COPY)
+	PkgCopyHelper.copy(CORE, copy)
 
 
 func after_all() -> void:
-	_remove(COPY)
+	PkgCopyHelper.remove(copy)
 
 
 func _copy(from: String, to: String) -> void:
@@ -40,7 +41,7 @@ func _remove(path: String) -> void:
 
 func _panel() -> WarDataPanel:
 	var p := WarDataPanel.new()
-	p.package_dir = COPY
+	p.package_dir = copy
 	add_child_autofree(p)
 	return p
 
@@ -158,7 +159,7 @@ func test_a_where_filter_is_added_saved_and_loaded_back() -> void:
 	assert_eq(p._tf_result.text, "", "the filter is accepted")
 	assert_eq(p._tf_where.get_child_count(), filters + 1, "the filter is drawn")
 	assert_eq(p.apply_trigger(), PackedStringArray(), "the package stays valid")
-	assert_eq(PackageEditor.open(COPY).templates.values_of("drill_hangar_opens")["where"]["player"], 2, "saved in the file")
+	assert_eq(PackageEditor.open(copy).templates.values_of("drill_hangar_opens")["where"]["player"], 2, "saved in the file")
 	var q := await _loaded("drill_hangar_opens", "hangar_drill")
 	assert_eq(q._tf_where.get_child_count(), filters + 1, "the saved filter is drawn when the trigger is loaded")
 	assert_eq(q._tf_values()["where"]["player"], 2, "its value is typed as it was saved")
@@ -174,7 +175,7 @@ func test_a_check_inside_an_any_is_added_saved_and_loaded_back() -> void:
 	assert_eq(p._tf_result.text, "", "the inner check is accepted")
 	p._set_sub_field("2", index, 0, "value")
 	assert_eq(p.apply_trigger(), PackedStringArray(), "the package stays valid")
-	var saved: Array = PackageEditor.open(COPY).templates.values_of("drill_hangar_opens")["if"]
+	var saved: Array = PackageEditor.open(copy).templates.values_of("drill_hangar_opens")["if"]
 	assert_eq(saved[index]["check"], "any")
 	assert_eq(saved[index]["of"][0]["check"], "turn", "the inner check is saved inside the any")
 	assert_eq(saved[index]["of"][0]["value"], 2)
@@ -191,7 +192,7 @@ func test_a_new_trigger_is_added_to_the_owner_and_loaded_back() -> void:
 	assert_eq(id, "hangar_drill_trigger", "named after its owner")
 	assert_true(p._tf_body.visible, "the form opens on the new trigger")
 	assert_string_contains(p._tf_result.text, "Added to hangar_drill")
-	var saved := PackageEditor.open(COPY)
+	var saved := PackageEditor.open(copy)
 	assert_true(saved.templates.has(id), "the trigger is saved in the package")
 	assert_true(id in saved.templates.values_of("hangar_drill")["triggers"], "the owner lists it")
 	assert_eq(saved.templates.values_of(id)["on"], TriggerEdit.event_kinds("battle")[0], "with the first event")
