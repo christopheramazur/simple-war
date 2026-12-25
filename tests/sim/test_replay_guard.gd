@@ -18,7 +18,8 @@ const CORE_SCENARIO := "duel_crossroads"
 const CORE_SEED := 3
 const CORE_TURNS := 6
 ## state_hash_hex after CORE_TURNS turns of HeadlessDuel with the zone controllers.
-const CORE_PIN := "3acde416b5afeec7be7673f401dd5a23e19912b13cc4bd7ff9324507d0649f17"
+## Repinned by sw-d5za: centroid ties round away from the deployment-box centre.
+const CORE_PIN := "c519f607d0a6f90ad1b7aaa387d989d1c90559b371d6d4653c56ca98b54fb947"
 
 const ARENA_MINE := ["cindermole", "tidewisp", "mossbound"]
 const ARENA_THEIRS := ["shellguard", "mossbound", "tidewisp"]

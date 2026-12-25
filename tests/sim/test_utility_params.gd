@@ -8,8 +8,9 @@ const ONE := Fixed.ONE
 ## profile, 50 turns (the duel ends at turn 6). Captured before the per-squad
 ## params and the enemy HP landed; they must not move. Repinned by
 ## sw-txnj.20 (squad-mates keep their separation; was 807cbc1a..., 5a4428a1...).
-const DUEL_HASH := {1: "ef6f38263f4a34a10c9e8e110b57a46e59b1df206a15b956be4ee13d846ef05b",
-	2: "6cddc0c5dc6de03699b82647d0a514f53b2bf9094b499626394e615edd72e0f5"}
+## Repinned by sw-d5za: centroid ties round away from the deployment-box centre.
+const DUEL_HASH := {1: "3d963830d88aa00104223fc2e8cf1efe4fa6772eeabba0744e1099e80617f90f",
+	2: "e20a76b9574a7d668ee250e11b78733e8f3dfaf92ad7af6953bf4a135fb7664a"}
 
 static var _loader: PackageLoader
 

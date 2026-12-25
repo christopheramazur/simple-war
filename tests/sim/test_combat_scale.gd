@@ -13,8 +13,10 @@ const MIX := ["rifle_squad", "rifle_squad", "heavy_weapons_team", "marksman_team
 ## Repinned by sw-iqil: sight about twice rifle range and the 300 x 150 m
 ## Crossroads change what the battle does (was 0e7cdabcbac6, a14cd7a9e298,
 ## 82211bad5798). Repinned by sw-txnj.20: squad-mates keep their separation
-## (was aca91061cc28, 227a256210c9, 22d9e1cc047b).
-const GOLDEN := {40: "9e93234c9cba", 80: "a23593b1f1ed", 160: "985c3c0b0151"}
+## (was aca91061cc28, 227a256210c9, 22d9e1cc047b). Repinned by sw-d5za: squad
+## centroids round ties away from the deployment-box centre, not zero (was
+## a23593b1f1ed, 985c3c0b0151 at 80 and 160 squads; 40 squads has no tie).
+const GOLDEN := {40: "9e93234c9cba", 80: "db1e34be8cf1", 160: "749c47b258ce"}
 
 static var _core: PackageLoader
 
