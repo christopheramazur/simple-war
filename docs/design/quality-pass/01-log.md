@@ -125,11 +125,32 @@ Every text on a battlefield or the overworld now goes through one queue (`LabelQ
 - **Movers stand in a row** (`HexLayout.lane`, `stand`): on the road, under the sites, or in the middle of a hex without any. As one comes, the others make room by the part it is there, so nothing jumps. The viewer's own stand on the left and an enemy on the right; however many of one's own are there, an enemy among them is shown before "+1".
 - **Sites on a road hex settle together.** Each used to be pushed off the road alone, so three on a straight road ended up on top of each other and shrank to half size. Pushed off each other as well, all 63 road shapes with 1 to 7 sites fit (`test_hex_layout.gd` checks every one at the sizes drawn).
 
+## Sound (L1)
+The game had none. It now has 85 cues in 145 files, all synthesised (`.hx/tools/sound/`), and hears itself through one table (`data/ui/sound.json`). GDD 08 §8.9 says what is heard; GDD 04 §4.8 names the parts.
+- **Structure:** screens and rules make no sound. Controls get theirs by watching the tree, the map from told events, a battle from the same `BattleFx` that draws it, content from its stats. Orders in the war room now all end in one function (`WarRoomOrders._answer`: status line, log, sound, refresh) instead of eleven copies of it.
+- **Mix, measured on 30 s recordings** (`sound_tour.gd`, `measure.py`; LUFS at the shipped volume):
+
+| | first mix | now |
+|---|---|---|
+| battle: whole / loudest | -29.7 / -22.0 (End turn was the loudest thing) | -26.3 / -18.9 (gunfire is) |
+| map | -30.0 / -21.5 | -26.1 / -19.6 |
+| arena | -33.4 / -28.8 | -28.8 / -20.7 |
+| menu | -30.6 / -24.7 | -31.1 / -26.9 |
+| highest peak | -6.7 dBFS | -6.3 dBFS |
+
+- Godot halves a sound that has a place on the screen (it shares it between the two sides), which had put every shot 6 dB under every button.
+- **Nobody has listened to it yet.** Whether a sound is pleasant or right cannot be measured: Tools, Sound board plays each one and sets its loudness.
+- Settings: four volumes and "Sound in the background" (Options, Sound). A setting now applies only what it touches, so dragging a volume does not set the window up again at every step. Sliders are part of the theme.
+
+### Found on the way
+- **Shots in flight were never drawn in the Creature Arena.** Since the overkill tint (sw-pd2l.11), drawing asked every shot for `covered`, which a simulated bolt or lob did not have, so drawing stopped at the first one with an error. Fixed in `BattleFx`; a test draws flights now.
+- Five tool scripts each had a copy of the same argument reader: one now (`CliArgs`).
+
 ## Plan (order of work)
 1. **Overworld sight and pace (O1, O4, O5, O6).** Done.
 2. **Playback truth (O2, O3, O7).** Done.
 3. **Camera (O8).** Done.
 4. **Names (I1, I2).** Done.
-5. **Sound (L1).** Cue table as data, buses, volume settings in Options.
+5. **Sound (L1).** Done; needs the owner's ear.
 6. **Look (L2 to L4).** Done.
 7. **Panels and setup (I3 to I6).**

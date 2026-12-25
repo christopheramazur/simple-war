@@ -10,7 +10,8 @@ extends RefCounted
 ##   "obj:<name>" (object checked against OBJECTS[name]).
 ## Spec keys: type, required (default false), min, max (ints), enum (strings),
 ## keys (allowed keys of a map), unit (display unit of a stat), stat (false
-## keeps a numeric field out of the stat registry; see StatRegistry).
+## keeps a numeric field out of the stat registry; see StatRegistry), look (true:
+## only how it looks or sounds; the content hash leaves it out, look_fields).
 
 ## The core damage types. Damage types are data (tags flagged damage_type, O1Q10);
 ## this list only fixes the order of the core four so type indexes stay stable.
@@ -226,6 +227,12 @@ static func _resolve(v: Variant, types: Array[String], pools: Array[String]) -> 
 		if v == DYN_POOLS:
 			return pools
 	return v
+
+
+## The fields of a `kind` that say only how it looks or sounds ("look").
+static func look_fields(kind: String) -> Array:
+	var fields: Dictionary = KINDS.get(kind, {})
+	return fields.keys().filter(func(f: String) -> bool: return bool((fields[f] as Dictionary).get("look", false)))
 
 
 ## Validates every non-abstract template. Returns error strings.

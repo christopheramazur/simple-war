@@ -16,8 +16,10 @@ const TMP := "user://test_arena_package"
 ## changes no behaviour), and sw-686e (the sapper_legend flag on explosive's
 ## tag; the sapper legend reads it, so behaviour is unchanged), and the
 ## quality pass of 2026-12 (the overworld pace: movement, sight, survey,
-## claims, landmarks; docs/design/quality-pass/01-log.md).
-const CORE_HASH := "697524ae8a350b31ddf66736c27b4926b1dbc1e5cbc2db6eca20670151a99399"
+## claims, landmarks; docs/design/quality-pass/01-log.md), which also took the
+## fields that only say how something looks or sounds out of the hash, so new
+## art or a new sound no longer moves it.
+const CORE_HASH := "87510eefb175b2fe291606e4da59906bc0ac1afdf477a3e290b4ce1a80bc4b17"
 
 
 func _write(path: String, data: Variant) -> void:

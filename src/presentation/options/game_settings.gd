@@ -1,8 +1,8 @@
 class_name GameSettings
 extends RefCounted
 ## The player's saved settings (sw-ll4.19; the display part of sw-ll4.10):
-## window mode and size, vsync, UI scale, and how long a turn takes to play
-## out. Kept in `user://settings.cfg`. Presentation only: nothing here
+## window mode and size, vsync, UI scale, how loud it is, and how long a turn
+## takes to play out. Kept in `user://settings.cfg`. Presentation only: nothing here
 ## touches a match.
 
 const SECTION := "settings"
@@ -21,6 +21,7 @@ const DEFAULTS: Dictionary = {
 	"ui_theme": "default", "side_width": 300, "team_palette": "okabe_ito", "alert_seconds": 6.0,
 	"forecast_detail": "summary", "telemetry_opt_in": false, "tooltip_delay": 0.4, "display_revert_seconds": 15.0,
 	"untimed": false, "reduced_motion": false, "pan_speed": 1.0, "follow_moves": true,
+	"volume": 0.8, "volume_effects": 1.0, "volume_interface": 1.0, "volume_ambience": 1.0, "background_sound": false,
 }
 ## How fast held keys and the stick pan a view (KeyPan), times its usual speed.
 const PAN_SPEEDS: Array[float] = [0.5, 0.75, 1.0, 1.5, 2.0]
@@ -29,6 +30,10 @@ const TOOLTIP_DELAYS: Array[float] = [0.0, 0.2, 0.4, 0.7, 1.0, 1.5]
 ## How long "Keep these settings?" waits before it reverts a display change;
 ## 0 = it waits for an answer (the untimed option, GDD 08 §8.5, sw-nlv4.8).
 const REVERT_SECONDS: Array[float] = [10.0, 15.0, 30.0, 0.0]
+## What apply() has to do something for when it changes; the others are read
+## where they are needed.
+const SOUND_KEYS: Array[String] = ["volume", "volume_effects", "volume_interface", "volume_ambience", "background_sound"]
+const DISPLAY_KEYS: Array[String] = ["window_mode", "width", "height", "vsync", "max_fps", "ui_scale", "ui_theme"]
 ## Display settings that apply with a revert prompt (the rest apply at once).
 const RISKY: Array[String] = ["window_mode", "width", "height", "ui_scale"]
 ## The smallest logical view a UI scale may leave (GDD 08 §8.2: "about
@@ -109,11 +114,15 @@ static func scale_fits(scale: float, window_px: Vector2i) -> bool:
 	return window_px.x / scale >= MIN_VIEW.x - 0.5 and window_px.y / scale >= MIN_VIEW.y - 0.5
 
 
-## Applies the display settings to a window. Does nothing without a real
-## display (headless runs) or for a window embedded in another.
-static func apply(window: Window) -> void:
+## Applies the display settings to a window, and the volumes: all of them, or
+## what a change of `key` asks for (a volume being dragged must not set the
+## window up again at every step). The display is left alone without a real one
+## (headless runs) and for a window embedded in another.
+static func apply(window: Window, key: String = "") -> void:
 	_load()
-	if window == null:
+	if key.is_empty() or key in SOUND_KEYS:
+		SoundDeck.apply_levels()
+	if window == null or not (key.is_empty() or key in DISPLAY_KEYS):
 		return
 	window.content_scale_factor = float(value("ui_scale"))
 	UiTheme.apply(window)

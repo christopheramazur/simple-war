@@ -116,12 +116,12 @@ Owner direction 2026-12-04 (decision log, "Floating panels"): in the war room th
 - **Disabled controls say why.** Every disabled button keeps hover and focus and shows its reason (as the owner actions already do: "not enough Value (costs n, you have m)").
 
 ## 8.5 Menus and flow
-- **Main menu:** five to seven entries. **Continue** first and focused when an autosave exists; then Story, Skirmish, Load game, Replays, Tools (Map editor, Creature Arena, behaviour workshop), Options, Quit. Authoring and test tools sit behind Tools.
+- **Main menu:** five to seven entries. **Continue** first and focused when an autosave exists; then Story, Skirmish, Load game, Replays, Tools (Map editor, arena workshop, behaviour workshop, sound board), Options, Quit. Authoring and test tools sit behind Tools.
 - **Skirmish setup is its own screen**, reached from the menu, with defaults filled in: opponent (a one-line player-facing description at rest, the profile's details on hover), map (with a preview), and the seed under "Advanced". One large Start button, pinned.
   - **Kind** (sw-l1su.95.3): a campaign on a world map, or **battle only**: one battle of two teams on one field, as in the Creature Arena. Battle only sets a format, your team (a saved team sheet, a random draw, or recruit in the arena), the opponent's AI handler and its team (saved, random, or drawn by its handler). Teams and handlers are package data (`team_sheet` and `controller_profile` templates), editable in the War Data editor.
 - **Esc or controller B goes back one level** everywhere. At the main menu it focuses Quit rather than quitting.
 - **Confirm only destructive or costly actions** (delete or overwrite a save, abandon a match, quit with unsaved progress). The default focus is Cancel; the buttons name the action ("Delete save"), not "Yes".
-- **Options** are grouped into tabs: Gameplay, Controls, Display, Interface, Accessibility, Language. A fixed help area shows a one-line description of the focused setting. Risky display changes (window mode, size, UI scale) apply with a "Keep these settings?" revert prompt (default Revert, the countdown can be turned off for the untimed option); safe settings apply at once.
+- **Options** are grouped into tabs: Gameplay, Controls, Display, Sound, Interface, Accessibility, Language. A fixed help area shows a one-line description of the focused setting. Risky display changes (window mode, size, UI scale) apply with a "Keep these settings?" revert prompt (default Revert, the countdown can be turned off for the untimed option); safe settings apply at once.
 - **Lists** (saves, replays, maps) show readable names and friendly dates. Per-item actions (rename, delete) appear for the selected row or behind a "…" button, not on every row.
 - **Empty states** say what is missing and what to do ("No saves yet. A skirmish saves every turn." with a Skirmish button). An empty heading is never shown alone.
 - **Errors** say what failed, why, and what to do, and keep the player's input.
@@ -137,7 +137,7 @@ Owner direction 2026-12-04 (decision log, "Floating panels"): in the war room th
 
 ## 8.7 Accessibility checklist
 From the Game Accessibility Guidelines tiers, the items that apply to Simple War. A screen passes when every Basic item holds.
-- **Basic:** remappable controls; readable default text and high contrast; no information by colour alone (teams, ownership, status, damage); large, well-spaced targets; every UI reachable with the gameplay input; interactive tutorial; adjustable game speed (turn playback) and the untimed option.
+- **Basic:** remappable controls; readable default text and high contrast; no information by colour alone (teams, ownership, status, damage) or by sound alone; separate volumes for effects, interface and ambience; large, well-spaced targets; every UI reachable with the gameplay input; interactive tutorial; adjustable game speed (turn playback) and the untimed option.
 - **Intermediate:** contrast option (the high-contrast theme); resizable UI; colour-blind-safe team palette with alternatives (already in Options); difficulty changeable between matches; key actions on digital controls.
 - **Advanced:** separate text-size scale; screen reader for menus and the selected squad or hex; reduce motion; no flashing above three per second.
 - **Strategy-specific:** a persistent turn log and a "since your last turn" summary, so memory is never required; playback skippable.
@@ -148,3 +148,20 @@ From the Game Accessibility Guidelines tiers, the items that apply to Simple War
   It uses a temporary settings file and writes no save, autosave or match log.
 - **Matrix:** 1280×720 at 100% and 150%; 1280×800; 1920×1080 at 100% and 200%; 2560×1080. A change to a screen's layout reruns the tour on the first three.
 - **A screen passes** with zero `outside` and `cut_text` findings at 1280×720 and 1280×800, no `small_text` anywhere, and a look at the PNG for overlap the lint cannot see (floating labels, banners over the view).
+
+## 8.9 Sound (quality pass, 2026-12)
+- **What sound is for:** it answers the player (an order taken or refused), says that something happened and where (a site taken, an enemy in sight, a battle), and gives a fight weight. **Nothing is said by sound alone:** whatever is heard also shows, so the game plays the same muted.
+- **One table** says what is heard: `data/ui/sound.json` (Data Model 03 §3.5). Its *cues* have a loudness, a group, how often they may repeat and how many may sound at once. Everything that makes a sound names a cue.
+- **What is heard:**
+  - **Controls** by their theme style, else their class: a new button style gets its sound in the table, and no screen has to ask for one. A dialog opens and closes with a sound. A value set by code is silent.
+  - **Orders:** taken, taken back or refused, wherever they are given; a squad's selection; End turn, planning and a reaction window.
+  - **The map:** what the player was told of a turn, by whose it is (a site taken, a site lost, an enemy's flag going up), at the hex and the moment it is shown. An enemy commander coming into sight is heard. The player's own forces are heard on the march.
+  - **Battles:** every shot where it is fired and where it lands, hits, misses, deaths, abilities, landings and recalls, wards and clashes. The battle being watched is heard; picture-in-picture views are silent. Quieter when seen from far off.
+- **Content sounds like what it does.** The table's rules look at a weapon's or an ability's own stats: a lobbed shot with a wide burst, an energy weapon, a long rifle, a heal. A new weapon or creature sounds right without anybody giving it a sound. A template may name its own (`sound`), and a mod can bring its own files.
+- **A crowd is not a wall of noise:** each cue has a least gap and a most voices, and of the interface's sounds only the weightiest of a frame is heard (a refusal beats the press that caused it).
+- **A turn that is not played out** (Instant) is heard as one thing: the most important event in the table's order.
+- **Volumes** (Options, Sound): the whole, battle and map, buttons and orders, surroundings. Setting one plays a sample. The game is silent while another window is in use, unless **Sound in the background** is on.
+- **The sound board** (Tools) plays every cue, says what it is heard for and sets its loudness in the mix; Save writes the table. **The mix is judged by ear, there.**
+- **Measuring:** `src/presentation/capture/sound_tour.gd` plays the menu, a skirmish, a battle and an arena match and records what a player would hear, without making a noise; `.hx/tools/sound/measure.py` says how loud it is. Aim: battles and events around -26 LUFS at the shipped volume with the loudest moments near -19, the surroundings 10 dB below them, no peak above -1 dBFS.
+- **The sounds are made, not recorded:** `.hx/tools/sound/make_sounds.py` synthesises all of them (nothing to license), each equally loud and checked for clicks, clipping, seams in loops and for being heard on small speakers.
+- **Not yet:** music (`data/music/`, `hx music`), voices, and closed captions for sounds (nothing needs them while the first rule holds).

@@ -327,6 +327,20 @@ static func build(p: Dictionary) -> Theme:
 		t.set_stylebox("grabber", type, _box(color(p, "button_border"), Color(0, 0, 0, 0), 0, 4, 4))
 		t.set_stylebox("grabber_highlight", type, _box(color(p, "field_border"), Color(0, 0, 0, 0), 0, 4, 4))
 		t.set_stylebox("grabber_pressed", type, _box(accent, Color(0, 0, 0, 0), 0, 4, 4))
+	# Sliders: a groove filled up to a grabber you can see, brighter in hand.
+	for type: String in ["HSlider", "VSlider"]:
+		var groove := _box(color(p, "field"), color(p, "field_border"), 1, 4, 0)
+		var filled := _box(accent.darkened(0.25), Color(0, 0, 0, 0), 0, 4, 0)
+		for sb: StyleBoxFlat in [groove, filled]:
+			for side: Side in ([SIDE_TOP, SIDE_BOTTOM] if type == "HSlider" else [SIDE_LEFT, SIDE_RIGHT]):
+				sb.set_content_margin(side, 4)
+		t.set_stylebox("slider", type, groove)
+		t.set_stylebox("grabber_area", type, filled)
+		t.set_stylebox("grabber_area_highlight", type, _box(accent, Color(0, 0, 0, 0), 0, 4, 0))
+		t.set_stylebox("focus", type, focus)
+		t.set_icon("grabber", type, _knob_icon(soft, color(p, "background"), box_size))
+		t.set_icon("grabber_highlight", type, _knob_icon(accent, color(p, "background"), box_size))
+		t.set_icon("grabber_disabled", type, _knob_icon(Color(soft, 0.4), color(p, "background"), box_size))
 	t.set_font("font", "TabBar", font("strong"))
 	t.set_font("font", "TabContainer", font("strong"))
 	t.set_type_variation("MenuSide", "MarginContainer")
@@ -512,6 +526,19 @@ static func _check_icon(on: bool, line: Color, fill: Color, tick: Color, px: int
 						var q := Vector2i(int(pt.x) + dx, int(pt.y) + dy)
 						if q.x >= 0 and q.y >= 0 and q.x < px and q.y < px:
 							img.set_pixelv(q, Color(tick, alpha))
+	return ImageTexture.create_from_image(img)
+
+
+## A slider's grabber: a round knob with a dark rim.
+static func _knob_icon(face: Color, rim: Color, px: int) -> ImageTexture:
+	var img := Image.create_empty(px, px, false, Image.FORMAT_RGBA8)
+	var c := Vector2.ONE * (px - 1) / 2.0
+	var r := px / 2.0
+	for y in px:
+		for x in px:
+			var d := Vector2(x, y).distance_to(c)
+			var col := rim.lerp(face, clampf(r - 1.5 - d, 0.0, 1.0))
+			img.set_pixel(x, y, Color(col, clampf(r - d, 0.0, 1.0) * face.a))
 	return ImageTexture.create_from_image(img)
 
 

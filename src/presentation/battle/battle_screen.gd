@@ -202,9 +202,16 @@ func squad_name(eid: int, squad: int) -> String:
 func refused_in_playback() -> bool:
 	if not is_playing():
 		return false
-	hud_noted.emit(PLANNING_ONLY_NOTE)
+	answer(PLANNING_ONLY_NOTE)
 	refresh_requested.emit()
 	return true
+
+
+## What came of something the player asked for: `err` shows in the status line
+## ("" clears it), and a refusal is heard.
+func answer(err: String) -> void:
+	hud_noted.emit(err)
+	SoundDeck.play("order" if err.is_empty() else "refuse")
 
 
 # --- drawing -------------------------------------------------------------------

@@ -16,6 +16,7 @@ static func open_over(parent: Node, result: String, reason: String, stats: Dicti
 	r.id = &"results"
 	r._build(result, reason, stats, viewer, offer)
 	UiRoot.of(parent).open(r)
+	SoundDeck.play({"won": "victory", "lost": "defeat"}.get(result, "fell"))
 	return r
 
 

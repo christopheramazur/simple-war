@@ -1,6 +1,7 @@
 class_name MenuBackdrop
 extends ColorRect
-## The main menu's picture (menu_backdrop.gdshader), filling the screen.
+## The main menu's picture (menu_backdrop.gdshader), filling the screen, and its
+## sound.
 
 
 func _init() -> void:
@@ -11,3 +12,8 @@ func _init() -> void:
 	m.shader = preload("res://src/presentation/main_menu/menu_backdrop.gdshader")
 	material = m
 	resized.connect(func() -> void: m.set_shader_parameter("px", size))
+
+
+func _process(_delta: float) -> void:
+	if is_visible_in_tree():
+		SoundDeck.place("menu")

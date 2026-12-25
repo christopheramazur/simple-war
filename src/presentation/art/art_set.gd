@@ -14,6 +14,9 @@ const GROUND_PX: int = 4
 
 static var _core: ArtSet
 
+## How the same packages' weapons and abilities sound.
+var sounds := SoundSet.new()
+
 var _loader: PackageLoader
 ## "<template>|<field>" -> asset ID as written.
 var _refs: Dictionary = {}
@@ -34,6 +37,7 @@ var _looks: Dictionary = {}
 static func from_loader(loader: PackageLoader) -> ArtSet:
 	var a := ArtSet.new()
 	a._loader = loader
+	a.sounds = SoundSet.from_loader(loader)
 	var t := loader.templates
 	if t == null:
 		return a

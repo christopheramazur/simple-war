@@ -151,7 +151,7 @@ func _build_flights(flights: Array) -> void:
 		var kind := "lob" if fl[6] else ("strike" if land <= launch else "bolt")
 		var s := {"launch": launch, "land": land, "end": land, "from": fl[3], "to": fl[4], "past": fl[4],
 			"shooter": fl[2], "victim": fl[5], "hit": hit, "player": _player_of(fl[2], maxi(int(launch) - 1, 0)),
-			"kind": kind, "aoe": float(fl[7]), "true_path": true}
+			"kind": kind, "aoe": float(fl[7]), "covered": false, "true_path": true}
 		shots.append(s)
 		if not hit and float(fl[7]) <= 0.0:
 			var mk := "%d|%d" % [int(land), fl[2]]
@@ -226,6 +226,18 @@ func _player_of(uid: int, i: int) -> int:
 	return 0
 
 
+## A unit's template at a frame ("" if not seen around then).
+func template_of(uid: int, f: float) -> String:
+	if _units.is_empty():
+		return ""
+	var i := clampi(int(floor(f)), 0, _units.size() - 1)
+	for j: int in [i, mini(i + 1, _units.size() - 1), maxi(i - 1, 0)]:
+		var u: Variant = (_units[j] as Dictionary).get(uid)
+		if u != null:
+			return String(u[1])
+	return ""
+
+
 ## A unit's point (metres) at a frame (float), or null if never seen around
 ## then: between frames it is interpolated; a unit missing on one side is
 ## taken where it was on the other.
@@ -262,7 +274,7 @@ func projectiles(f: float) -> Array:
 			var lob: bool = s["kind"] == "lob"
 			var rise := clampf(d * LOB_RISE, LOB_RISE_MIN, LOB_RISE_MAX) * 4.0 * q * (1.0 - q) if lob else 0.0
 			out.append({"at": head, "tail": head + ((s["from"] as Vector2) - head).limit_length(0.6 if lob else 1.6),
-				"alpha": 1.0, "player": s["player"], "hit": s["hit"], "kind": s["kind"], "height": rise})
+				"alpha": 1.0, "player": s["player"], "hit": s["hit"], "covered": s["covered"], "kind": s["kind"], "height": rise})
 			continue
 		if f < s["launch"] or f >= s["end"] or (s["hit"] and f >= s["land"]):
 			continue

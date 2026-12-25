@@ -14,7 +14,8 @@ extends RefCounted
 ##              template's values (recursive; null removes), in load order.
 ##
 ## Load order: dependencies first; otherwise by package id. The merged data is
-## flattened, schema-validated and hashed (the hash goes into saves/replays).
+## flattened, schema-validated and hashed (the hash goes into saves/replays;
+## fields that say only how something looks or sounds are not in it).
 ## Packages never run code: there is no script loading and no .pck support.
 
 const FORMAT: int = 1
@@ -97,6 +98,7 @@ func _load(dirs: PackedStringArray) -> void:
 	if templates.is_valid():
 		errors.append_array(DataSchema.validate(templates))
 		_check_art()
+		_check_sounds()
 	if errors.is_empty():
 		data_hash = _hash(templates)
 
@@ -278,6 +280,29 @@ func _check_art() -> void:
 					errors.append("%s: sprite %s '%s' is not an asset of any package" % [id, anim, sheet["anims"][anim]])
 
 
+## A sound named with its package ("pkg:id") must be there. A bare name may be a
+## cue of the game's own table, which the simulation doesn't know.
+func _check_sounds() -> void:
+	for id in templates.ids():
+		var own: Variant = templates.values_of(id).get("sound")
+		for ref: Variant in ((own as Dictionary).values() if own is Dictionary else [own]):
+			if ref is String and (ref as String).contains(":") and resolve_asset(ref).is_empty():
+				errors.append("%s: sound '%s' is not an asset of any package" % [id, ref])
+
+
+## Loads a sound asset, read by us like an image (load_texture). Null if missing.
+func load_sound(asset_id: String) -> AudioStream:
+	var path: String = assets.get(resolve_asset(asset_id), "")
+	match path.get_extension().to_lower():
+		"wav":
+			return AudioStreamWAV.load_from_file(path)
+		"ogg":
+			return AudioStreamOggVorbis.load_from_file(path)
+		"mp3":
+			return AudioStreamMP3.load_from_file(path)
+	return null
+
+
 ## Loads an image asset through our own loader (never ResourceLoader on mod
 ## content, so packages can't smuggle scripts). Takes a full or bare asset
 ## ID (resolve_asset). Returns null if missing.
@@ -338,6 +363,9 @@ static func _hash(t: TemplateTable) -> String:
 	var h := HashingContext.new()
 	h.start(HashingContext.HASH_SHA256)
 	for tid in ids:
-		var line := "%s|%s|%s\n" % [tid, t.kind_of(tid), JSON.stringify(t.values_of(tid), "", true)]
+		var v := t.values_of(tid).duplicate()
+		for f: String in DataSchema.look_fields(t.kind_of(tid)):
+			v.erase(f)
+		var line := "%s|%s|%s\n" % [tid, t.kind_of(tid), JSON.stringify(v, "", true)]
 		h.update(line.to_utf8_buffer())
 	return h.finish().hex_encode()

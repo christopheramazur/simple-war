@@ -394,3 +394,13 @@ The owner answered OQ-1 to OQ-6. Owner's words and readings: `docs/design/u1/ans
   - An event is told to whoever saw its hex at the moment it happened, not at any time that turn.
 - **Not decided:** whether terrain blocks overworld sight, a "halt when an enemy comes into sight" order, and a watchtower site.
 - The owner can amend any of this in a new bead. The numbers are data (`data/packages/core/defs/overworld.json`), and `data/sim/variants/pace_*.json` repeats the comparison.
+
+## Decision: Quality pass, sound (2026-12-25)
+- **Asked:** the same request as the entry above. The audit found that the game had no sound at all.
+- **Decided (our calls, under the owner's free rein):**
+  - Sounds are synthesised by a script in the repo rather than taken from a library: nothing to license, and every one can be changed and made again.
+  - What is heard is data: one table, with rules over the stats that content already has. No template needs a sound; any may have one.
+  - Fields that say only how something looks or sounds no longer count in the content hash. Saves and replays made before this do not load (the pass's rule changes had already ended them).
+  - Sound carries nothing alone, and volumes are per group.
+- **Not judged by ear.** The mix was set by measurement (recordings of real turns, loudness and spectrum). The owner's ear decides: Tools, Sound board.
+- **Not decided:** music, and which pieces from `hx music` would be used.

@@ -33,7 +33,7 @@ var _missed: PackedStringArray = PackedStringArray()
 
 
 func _initialize() -> void:
-	var args := _user_args()
+	var args := CliArgs.read()
 	var size_s := String(args.get("size", "1280x720")).split("x")
 	var size := Vector2i(int(size_s[0]), int(size_s[1]))
 	_out = String(args.get("out", "docs/design/ui-ux/shots/%dx%d" % [size.x, size.y]))
@@ -100,7 +100,7 @@ func _to_menu() -> void:
 	await _wait(20)
 
 
-## The menu, its Tools submenu, and the skirmish setup (sw-nlv4.7): the
+## The menu, its Tools submenu with the sound board, and the skirmish setup (sw-nlv4.7): the
 ## opponent's details on hover, the picker open, another opponent, Advanced
 ## open.
 func _menu_tour() -> void:
@@ -108,6 +108,10 @@ func _menu_tour() -> void:
 	await _shot("main_menu")
 	if await _press("Tools"):
 		await _shot("main_menu_tools")
+		if await _press("Sound board"):
+			await _shot("sound_board")
+			_key(KEY_ESCAPE)
+			await _wait()
 		_key(KEY_ESCAPE)
 		await _wait()
 	if not await _press("Skirmish"):
@@ -757,19 +761,3 @@ static func _text_of(c: Control) -> String:
 
 static func _rect(r: Rect2) -> String:
 	return "[%d,%d %dx%d]" % [int(r.position.x), int(r.position.y), int(r.size.x), int(r.size.y)]
-
-
-func _user_args() -> Dictionary:
-	var out := {}
-	var a := OS.get_cmdline_user_args()
-	var i := 0
-	while i < a.size():
-		if a[i].begins_with("--"):
-			var k := a[i].substr(2)
-			if i + 1 < a.size() and not a[i + 1].begins_with("--"):
-				out[k] = a[i + 1]
-				i += 1
-			else:
-				out[k] = "1"
-		i += 1
-	return out

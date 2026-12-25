@@ -102,7 +102,7 @@ func planner(eid: int) -> BattlePlanner:
 		var pl := BattlePlanner.new(screen.seat.player)
 		pl.rules = screen.seat.rules_of(eid)
 		pl.sync(screen.observe_battle(eid))
-		pl.changed.connect(on_draft.bind(eid))
+		pl.changed.connect(on_order.bind(eid))
 		pl.deploy_changed.connect(on_deploy.bind(eid))
 		pl.selection_changed.connect(on_selection.bind(eid))
 		planners[eid] = pl
@@ -138,10 +138,17 @@ func forget_panel() -> void:
 ## has (submit and forecast, which keeps the forecast warm); elsewhere it only
 ## redraws, so a selection never queues orders (sw-bafi.2).
 func on_selection(eid: int) -> void:
+	SoundDeck.play("select")
 	if not screen.is_playing() and screen.seat.is_planning():
 		on_draft(eid)
 	else:
 		screen.refresh_requested.emit()
+
+
+## The player gave or changed an order: it goes out, and is heard.
+func on_order(eid: int) -> void:
+	SoundDeck.play("radio" if screen.seat.order_vocabulary() == null else "order")
+	on_draft(eid)
 
 
 ## Drafts changed: submit them and refresh the forecast. Outside Planning
@@ -204,7 +211,7 @@ func on_deploy(eid: int) -> void:
 		parts.append("arrival: %s%s" % [placements_text(placements), "" if e.is_empty() else " - refused: " + "; ".join(e)])
 	if not screen.observe_battle(eid).get("arrival", false):
 		forecast(eid, pl.orders())  # the ghosts start from the placed squads (sw-bafi.17)
-	screen.hud_noted.emit("" if errs.is_empty() else "placement refused: " + "; ".join(errs))
+	screen.answer("" if errs.is_empty() else "placement refused: " + "; ".join(errs))
 	screen.noted.emit("%s %s" % [screen.seat.battle_name(eid), "; ".join(parts)])
 	screen.refresh_requested.emit()
 
@@ -418,7 +425,7 @@ func selectable(pl: BattlePlanner) -> Array[int]:
 ## An order action during playback is refused, with the reason shown in the
 ## status line (sw-bafi.2).
 func refuse_orders() -> void:
-	screen.hud_noted.emit(BattleScreen.ORDERS_LOCKED_NOTE)
+	screen.answer(BattleScreen.ORDERS_LOCKED_NOTE)
 	screen.refresh_requested.emit()
 
 
@@ -498,7 +505,7 @@ func send_reserve(cid: int, squad: int) -> String:
 	if screen.refused_in_playback():
 		return BattleScreen.PLANNING_ONLY_NOTE
 	var err := screen.seat.reinforce(cid, squad)
-	screen.hud_noted.emit(err)
+	screen.answer(err)
 	screen.noted.emit("%s: send in squad %d%s" % [screen.seat.commander_name(cid), squad & 0xffff, "" if err.is_empty() else " - refused: " + err])
 	screen.refresh_requested.emit()
 	return err

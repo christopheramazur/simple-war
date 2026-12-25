@@ -62,3 +62,33 @@ func test_an_arena_playback_carries_flights() -> void:
 	var rec := m.run.playback(Perspective.omniscient())
 	assert_false((rec["flights"] as Array).is_empty(), "the turns' flights are in the playback")
 	assert_true(rec.has("abilities"))
+
+
+## Every shot in the air is drawn from the same record, whichever way it was
+## recorded: a flight without a key the drawing asks for was once not drawn.
+func test_flights_in_the_air_are_drawn() -> void:
+	var m := ArenaMatch.create("format_1v1", PackedStringArray(["glintwing"]), PackedStringArray(["sparkhound"]), 3)
+	assert_true(m.start(), m.error)
+	var v := ContextView.new()
+	v.size = Vector2(800, 500)
+	add_child_autofree(v)
+	var drawn := 0
+	for i in 8:
+		m.play_turn({})
+		var rec := m.run.playback(Perspective.omniscient())
+		var fx := BattleFx.from_playback(rec)
+		var n := (rec["frames"] as Array).size()
+		for f in n:
+			if fx.projectiles(f + 0.5).is_empty() or drawn >= 3:
+				continue
+			drawn += 1
+			v.show_playback(rec, (f + 0.5) / maxf(n - 1, 1.0), BattleSession.observe_state(m.state(), ArenaMatch.HUMAN), -1, [])
+			await wait_process_frames(2)
+	assert_gt(drawn, 0, "something flies")
+	var keys := {}
+	for p: Dictionary in BattleFx.from_playback(_rec()).projectiles(2.5) + BattleFx.from_playback({"frames": _rec()["frames"], "hits": [],
+			"volleys": [[3, 1, 2, false]]}).projectiles(2.5):
+		for k: String in ["at", "tail", "alpha", "player", "hit", "covered"]:
+			assert_true(p.has(k), "a projectile says '%s'" % k)
+		keys[p.get("kind", "shot")] = true
+	assert_eq(keys.size(), 3, "bolts, lobs and plain shots: %s" % [keys])

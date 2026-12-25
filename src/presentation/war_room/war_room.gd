@@ -1190,6 +1190,7 @@ func _end_turn() -> void:
 		skip_playback()
 		return
 	wait_forecasts()
+	SoundDeck.play("commit")
 	_hud_note = ""
 	orders.target = {}
 	_note("end turn (%s)" % client.phase_name())
@@ -1217,7 +1218,16 @@ func _end_turn() -> void:
 		_start_play(starts, resolved + 1)
 		return
 	contexts.sync(_obs())
+	if played:
+		_main.sounds.at_once(starts.get(client.view.key(), {}), _obs())
+	_sound_phase()
 	_queue_refresh()
+
+
+## Lets it be heard that the player may act again, and on what.
+func _sound_phase() -> void:
+	if replay == null and (_obs().get("outcome", {}) as Dictionary).is_empty():
+		SoundDeck.play("react" if client.is_reaction() else "turn")
 
 
 ## Seconds a resolved turn plays out over (0 = at once).
@@ -1247,8 +1257,10 @@ func _turn_starts() -> Dictionary:
 ## not synced until it ends, so a battle that ended can still be watched.
 func _start_play(starts: Dictionary, turn: int) -> void:
 	if not playback.start(turn, starts, client):
+		_main.sounds.at_once(starts.get(client.view.key(), {}), _obs())
 		skip_playback()
 		return
+	_main.sounds.map.learn(starts.get(client.view.key(), {}))
 	_play_card_frame = -1
 	camera.start_turn()
 	battle.radial.hide()
@@ -1278,6 +1290,8 @@ func _show_play() -> void:
 	if eid == ViewContexts.OVERWORLD:
 		_show_map(playback.obs(), {"walkers": playback.walkers()})
 		camera.follow_walkers()
+		_main.sounds.overworld(playback.news(), playback.obs())
+		_main.sounds.walking(playback.walkers(), player)
 	elif battles.has(eid):
 		_main.title = ""
 		_main.set_camera(contexts.zoom, contexts.battle_centre)
@@ -1313,6 +1327,7 @@ func skip_playback() -> void:
 	cards.refresh_hover_card()
 	set_process(false)
 	contexts.sync(_obs())
+	_sound_phase()
 	_queue_refresh()
 	if auto_play and replay != null and not replay.at_end():
 		end_turn_requested.emit.call_deferred()

@@ -2042,6 +2042,7 @@ func hide_end() -> void:
 func show_end() -> void:
 	var w := arena.winner()
 	_end_title.text = "Victory" if w == ArenaMatch.HUMAN else ("Defeat" if w == ArenaMatch.AI else "Draw")
+	SoundDeck.play({ArenaMatch.HUMAN: "victory", ArenaMatch.AI: "defeat"}.get(w, "fell"))
 	var mine := arena.standing(ArenaMatch.HUMAN)
 	var theirs := arena.standing(ArenaMatch.AI)
 	_end_line.text = "After %d turns: %s.\nCreatures standing: yours %d, theirs %d. HP left: yours %d/%d (%d%%), theirs %d/%d (%d%%)." % [

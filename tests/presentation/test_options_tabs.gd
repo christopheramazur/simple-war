@@ -31,7 +31,7 @@ func test_settings_are_grouped_in_tabs_with_the_common_one_first() -> void:
 	var titles: Array = []
 	for i in bar.tab_count:
 		titles.append(bar.get_tab_title(i))
-	assert_eq(titles, ["Gameplay", "Controls", "Display", "Interface", "Accessibility"],
+	assert_eq(titles, ["Gameplay", "Controls", "Display", "Sound", "Interface", "Accessibility"],
 		"Language is left out while English is the only language")
 	assert_true(o.find_child("Turn", true, false).is_visible_in_tree(), "Gameplay shows first")
 	assert_false(o.find_child("Mode", true, false).is_visible_in_tree())
@@ -174,7 +174,7 @@ func test_toggled_on_and_focus_look_different() -> void:
 
 func test_the_untimed_assist_is_an_accessibility_row_that_saves_for_the_next_match() -> void:
 	var o := _open()
-	o.show_tab(4)
+	o.show_tab(OptionsScreen.TABS.find("accessibility"))
 	var box := o.find_child("Untimed", true, false) as CheckBox
 	assert_not_null(box, "the Accessibility tab has the untimed assist")
 	assert_true(box.is_visible_in_tree())

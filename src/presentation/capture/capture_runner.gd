@@ -49,7 +49,7 @@ var _colors: Dictionary = {}
 
 func _initialize() -> void:
 	UiMotion.still = true  # stills of a settled screen
-	var args := _user_args()
+	var args := CliArgs.read()
 	_out = String(args.get("out", ""))
 	var src := _source(args)
 	if _out.is_empty() or src.is_empty():
@@ -263,21 +263,3 @@ static func _options(a: Dictionary) -> Dictionary:
 		var p := String(a["size"]).split("x")
 		o["size"] = [int(p[0]), int(p[1])]
 	return o
-
-
-static func _user_args() -> Dictionary:
-	var out := {}
-	var a := OS.get_cmdline_user_args()
-	var i := 0
-	while i < a.size():
-		if not a[i].begins_with("--"):
-			i += 1
-			continue
-		var k: String = a[i].substr(2)
-		if i + 1 < a.size() and not a[i + 1].begins_with("--"):
-			out[k] = a[i + 1]
-			i += 2
-		else:
-			out[k] = true
-			i += 1
-	return out

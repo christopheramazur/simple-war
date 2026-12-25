@@ -14,7 +14,7 @@ extends SceneTree
 
 
 func _initialize() -> void:
-	var args := _args()
+	var args := CliArgs.read()
 	var which: String = args.get("scenario", "")
 	if which == "":
 		printerr("workshop_cli: --scenario <id|path|all> is required")
@@ -37,20 +37,3 @@ static func _path(which: String) -> String:
 	if which.ends_with(".json"):
 		return which
 	return WorkshopScenario.DIR.path_join(which + ".json")
-
-
-static func _args() -> Dictionary:
-	var out := {}
-	var a := OS.get_cmdline_user_args()
-	var i := 0
-	while i < a.size():
-		var k := a[i]
-		if k.begins_with("--"):
-			k = k.substr(2)
-			if i + 1 < a.size() and not a[i + 1].begins_with("--"):
-				out[k] = a[i + 1]
-				i += 1
-			else:
-				out[k] = true
-		i += 1
-	return out

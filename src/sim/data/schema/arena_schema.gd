@@ -93,7 +93,7 @@ const KINDS: Dictionary = {
 		"turns": {"type": "int", "min": 1},
 		"bundle": {"type": "ref:bundle"},
 		## Drawing only.
-		"color": {"type": "string"},
+		"color": {"type": "string", "look": true},
 	},
 	## Element reactions (arena 04 §2.9, G13; 11 §3a; sw-l1su.24): when a hit
 	## of `element` lands on a creature standing on (or within `within_m` of)
@@ -160,8 +160,8 @@ const KINDS: Dictionary = {
 	## value for the score and one to four moves. Compiled by _check_creature.
 	"creature": {
 		## Drawing only: a portrait asset and animated art (sw-l1su.51).
-		"icon": {"type": "string"},
-		"sprite": {"type": "obj:sprite_set"},
+		"icon": {"type": "string", "look": true},
+		"sprite": {"type": "obj:sprite_set", "look": true},
 		"name": {"type": "string", "required": true},
 		"text": {"type": "string"},
 		"element": {"type": "string", "required": true},

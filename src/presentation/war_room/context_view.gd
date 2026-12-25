@@ -177,6 +177,8 @@ var _handles: Dictionary = {}
 var _terrain_rules: BattleRules
 var _terrain_tex: ImageTexture
 var _terrain_names: PackedStringArray = PackedStringArray()
+## Lets what it shows be heard.
+var sounds := ViewSounds.new(self)
 ## The shaded ground behind everything drawn here (GroundLayer).
 var _ground: GroundLayer
 ## Where panels lie over this view (its own px): the fitted battlefield is
@@ -316,6 +318,7 @@ func show_playback(rec: Dictionary, t: float, obs: Dictionary = {}, inspected: i
 		_fx = BattleFx.from_playback(rec)
 		PerfRecorder.end(&"fx_build")
 		_fx_src = rec
+	sounds.battle(rec, _fx, _frame_f())
 	_clear_hover()
 	queue_redraw()
 
@@ -712,6 +715,7 @@ static func anim_for(acts: int, fired: bool) -> String:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	sounds.ambience()
 	if mode == "overworld":
 		_move_map(delta)
 	elif field_lag.step(delta, _field_goal().z):

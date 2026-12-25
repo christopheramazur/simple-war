@@ -22,7 +22,7 @@ const DEPLOY_JITTER := 2
 
 
 func _initialize() -> void:
-	var args := _args()
+	var args := CliArgs.read()
 	var out_dir: String = args.get("out", "user://sim")
 	var run_id: String = args.get("run-id", "run")
 	var report := {"run_id": run_id, "scenario": args.get("scenario", ""), "seed": int(args.get("seed", "1")),
@@ -161,16 +161,3 @@ static func _save(path: String, bytes: PackedByteArray) -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	f.store_buffer(bytes)
 	f.close()
-
-
-static func _args() -> Dictionary:
-	var out := {}
-	var a := OS.get_cmdline_user_args()
-	var i := 0
-	while i < a.size():
-		if a[i].begins_with("--") and i + 1 < a.size():
-			out[a[i].substr(2)] = a[i + 1]
-			i += 2
-		else:
-			i += 1
-	return out

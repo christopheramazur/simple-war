@@ -41,6 +41,8 @@ func add(kind: String, text: String, eid: int, turn: int, watched: bool) -> void
 	entries.append({"kind": kind, "text": text, "eid": eid, "turn": turn, "age": 0.0, "new": not watched})
 	while entries.size() > KEEP:
 		entries.pop_front()
+	if kind == "alert" and not watched:
+		SoundDeck.play("note")
 	_rebuild()
 
 

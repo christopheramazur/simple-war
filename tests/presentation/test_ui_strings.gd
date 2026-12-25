@@ -212,7 +212,7 @@ func test_main_menu_renders_english() -> void:
 	for want: String in ["Skirmish", "Opponent", "Map", "Seed", "Random", "Back", "Start skirmish"]:
 		assert_has(texts, want)
 	texts = _texts(m.open_tools(), [])
-	for want: String in ["Tools", "Map editor", "Arena workshop (test)", "Behaviour workshop", "Back"]:
+	for want: String in ["Tools", "Map editor", "Arena workshop (test)", "Behaviour workshop", "Sound board", "Back"]:
 		assert_has(texts, want)
 
 
@@ -227,7 +227,7 @@ func test_options_render_english_labels_and_choices() -> void:
 		assert_has(texts, want)
 	var bar := o.find_child("Tabs", true, false) as TabBar
 	assert_eq(range(bar.tab_count).map(func(i: int) -> String: return bar.get_tab_title(i)),
-		["Gameplay", "Controls", "Display", "Interface", "Accessibility"])
+		["Gameplay", "Controls", "Display", "Sound", "Interface", "Accessibility"])
 	assert_eq(_items(o.find_child("Mode", true, false)), ["Windowed", "Borderless fullscreen", "Exclusive fullscreen"])
 	assert_has(_items(o.find_child("MaxFps", true, false)), "Unlimited")
 	assert_has(_items(o.find_child("Turn", true, false)), "Instant")

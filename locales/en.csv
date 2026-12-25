@@ -176,7 +176,7 @@ menu.about.creature_arena,"Recruit a lineup of creatures, then outthink a rival 
 menu.about.load,Go back to any saved game.
 menu.about.replays,"Watch a match you played, from either side."
 menu.about.tools,"Map editor, test arena and behaviour workshop."
-menu.about.options,"Display, controls, interface and accessibility."
+menu.about.options,"Display, sound, controls, interface and accessibility."
 menu.continue,"Continue: {map}, turn {turn}"
 menu.continue.tip,"Your last game{versus}, saved {when}"
 menu.continue.cannot,The last game can not be continued: {error}
@@ -219,6 +219,14 @@ menu.arena,Arena workshop (test)
 menu.arena.tip,"Watch the Creature Arena test scenarios: switching, landing and creature duels."
 menu.workshop,Behaviour workshop
 menu.workshop.line,Step through a test scenario to see why units act as they do.
+menu.sounds,Sound board
+menu.sounds.line,"Hear every sound of the game, see what it is heard for and set how loud it is in the mix."
+sounds.title,Sound board
+sounds.line,"Press a sound to hear it, drag its slider to set how loud it is next to the others. Your own volumes (Options) still apply."
+sounds.more,{named} and {n} more
+sounds.save,Save the mix
+sounds.saved,Saved in data/ui/sound.json.
+sounds.changed,"{n} changed, not saved yet."
 menu.options,Options
 menu.quit,Quit
 menu.back,Back
@@ -294,9 +302,15 @@ options.close,Close (Esc)
 options.tab.gameplay,Gameplay
 options.tab.controls,Controls
 options.tab.display,Display
+options.tab.sound,Sound
 options.tab.interface,Interface
 options.tab.accessibility,Accessibility
 options.tab.language,Language
+options.row.volume,Volume
+options.row.volume_effects,Battle and map
+options.row.volume_interface,Buttons and orders
+options.row.volume_ambience,Surroundings
+options.row.background_sound,Sound in the background
 options.row.own_themes,Your own themes
 options.row.tooltip_delay,Tooltips show after
 options.row.revert,Display changes revert after
@@ -324,6 +338,11 @@ options.help.window_size,The window's size in Windowed mode. Asks you to keep th
 options.help.vsync,"Waits for the screen to refresh before drawing, so the picture does not tear."
 options.help.frame_limit,The most frames drawn each second. A lower limit keeps the computer cooler while you plan.
 options.help.ui_scale,Makes every menu and panel larger or smaller. Asks you to keep the change.
+options.help.volume,How loud the whole game is.
+options.help.volume_effects,"How loud shots, abilities and what happens on the map are."
+options.help.volume_interface,"How loud buttons, menus and the answers to your orders are."
+options.help.volume_ambience,"How loud the wind and the far-off sounds of a place are."
+options.help.background_sound,"The game goes on being heard while you use another window. Off, it is silent until you come back."
 options.help.theme,The colours and text size of every screen. High contrast is the easiest to read.
 options.help.own_themes,"Opens the folder for your own themes: put a .json file like the ones in data/ui/themes there."
 options.help.tooltip_delay,How long the pointer rests on something before its tooltip shows.

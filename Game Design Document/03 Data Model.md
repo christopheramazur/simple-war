@@ -149,6 +149,12 @@ Gameplay lives in data, never in scenes (AGENTS.md §5). Official content ships 
   - **Roads:** the road half-width, the group shift and scale on a road hex, and the clearance a pushed site keeps.
   - **Movers** (`lane`): a token's radius by how many stand on the hex (`token_radius`; as many are shown as it has entries), the `gap` between them, and how low their row lies with sites above it (`below_sites`) or without (`without_sites`). Whatever is drawn on a hex takes its size from this table.
   - **Labels:** the zoom bands where labels appear.
+- **Sound table** (`data/ui/sound.json`, quality pass, 2026-12; GDD 08 §8.9): what is heard for what. UI data, never part of a package or a replay.
+  - `groups`: what has a volume of its own: `setting`, `db` (against the other groups), `sample`, `one_a_frame`.
+  - `cues`: `group`, `db`, `pitch` (each time up or down by up to this share), `gap` (least seconds between two), `voices` (at once), `weight`, `loop` and `fade`, `file`, `what`. The files are `data/ui/sound/<cue>.wav`, or `<cue>_1.wav`, `<cue>_2.wav` and so on, one picked each time; adding a take needs no change to the table.
+  - `controls`, `places`, `events`, `map`, `battle`, `marks`: which cue each is.
+  - `weapons`, `abilities`: rules, first match wins. `when` names fields of the template as this document does (a weapon's own and its first mode's; an ability's own, its activation's, `op` for its effects and `element`) with a value, a list of values or `{min, max}`.
+  - **A template's own sound:** a weapon's `sound` (`fire`, `land`) or an ability's `sound`: a cue, or a sound asset of a package (`"pkg:id"`, or a bare id; `.wav`, `.ogg`, `.mp3`), which is mixed like the cue its stats would have given. An unknown asset named with its package is a load error.
 - **Ground look table** (`data/ui/terrain_look.json`, quality pass, 2026-12): how each terrain and hex ground is painted. UI data, never part of a package or a replay.
   - Per terrain: `color`, `rough` (0..1), `pattern` (`plain`, `woods`, `ruins`, `water`, `stones`, `tufts`, `hills`, `dunes`), `hard` (its edge is drawn exactly). Per site: `glyph`.
   - `_fog`: how hexes out of sight look. `_surround`: the country around a battlefield.
@@ -170,8 +176,8 @@ A profile is data: a decision process + parameters + a fuzz seed.
 See [Harness and AI Factory](05%20Harness%20and%20AI%20Factory.md).
 
 ## 3.7 Mod packages (R6Q25, R6Q26)
-- **v1 contents:** data plus assets. Each package has a manifest, schema validation and declared dependencies and load order. The game uses its own asset loader, not `.pck` files, because `.pck` files can contain scripts.
-- **Patching:** data packages patch through parent/override rules. The merged data is hashed.
+- **v1 contents:** data plus assets (images and sounds). Each package has a manifest, schema validation and declared dependencies and load order. The game uses its own asset loader, not `.pck` files, because `.pck` files can contain scripts.
+- **Patching:** data packages patch through parent/override rules. The merged data is hashed, except the fields that say only how something looks or sounds (`look` in the schema: `icon`, `tile`, `texture`, `color`, `sprite`, `sprite_layer`, `sound`): changing those breaks no save or replay.
 - **"Play with Mods" mode:** separate saves, no achievements, no ranked. Replays record the mod list.
 - **Later:** Lua 5.4 scripting behind an opt-in, with instruction budgets and a declared serialisable store (see research notes).
 - **Never:** executing untrusted `.gd` from mods.

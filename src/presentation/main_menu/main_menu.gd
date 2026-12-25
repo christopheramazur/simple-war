@@ -265,7 +265,8 @@ func open_tools() -> UiWindow:
 	col.add_child(_heading(tr("menu.tools.title")))
 	for t: Array in [["MapEditor", "menu.map_editor", "menu.map_editor.line", start_editor],
 			["Arena", "menu.arena", "menu.arena.tip", start_arena],
-			["Workshop", "menu.workshop", "menu.workshop.line", start_workshop]]:
+			["Workshop", "menu.workshop", "menu.workshop.line", start_workshop],
+			["Sounds", "menu.sounds", "menu.sounds.line", SoundBoard.open_over.bind(self)]]:
 		var b := Button.new()
 		b.name = t[0]
 		b.text = tr(t[1])

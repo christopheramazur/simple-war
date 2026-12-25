@@ -27,6 +27,8 @@ var battles: Dictionary = {}
 ## What each view it can be watched through knew before it (Perspective.key ->
 ## observation).
 var _starts: Dictionary = {}
+## How far the events were told (news).
+var _told: float = -1.0
 ## Movement points the whole of it stands for.
 var _length: float = PACE_MP
 
@@ -37,6 +39,7 @@ func start(n: int, starts: Dictionary, client: GameClient) -> bool:
 	turn = n
 	t = 0.0
 	_starts = starts
+	_told = -1.0
 	_length = 1.0
 	watch(client)
 	return not (film.is_still() and battles.is_empty())
@@ -89,6 +92,14 @@ func obs() -> Dictionary:
 
 func walkers() -> Array:
 	return film.walkers(points())
+
+
+## The overworld events that happened since this was last asked, up to the
+## moment shown.
+func news() -> Array:
+	var since := _told
+	_told = points()
+	return film.events_between(since, _told)
 
 
 ## Whether battle `eid` is in it, and the frame of its record shown now.

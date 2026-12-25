@@ -19,7 +19,7 @@ var _mock: Control
 
 func _initialize() -> void:
 	UiMotion.still = true  # stills of a settled screen
-	var args := _user_args()
+	var args := CliArgs.read()
 	_out = args.get("out", "")
 	var script: Script = load(args.get("mock", "")) if args.has("mock") else null
 	if script == null or _out.is_empty() or not script.can_instantiate():
@@ -116,16 +116,3 @@ func _hide_others() -> void:
 			(sub as CanvasLayer).visible = false
 		if c is CanvasItem:
 			(c as CanvasItem).visible = false
-
-
-static func _user_args() -> Dictionary:
-	var out := {}
-	var a := OS.get_cmdline_user_args()
-	var i := 0
-	while i < a.size():
-		if a[i].begins_with("--") and i + 1 < a.size():
-			out[a[i].substr(2)] = a[i + 1]
-			i += 2
-		else:
-			i += 1
-	return out

@@ -3,7 +3,7 @@ extends UiWindow
 ## The options screen (sw-ll4.19; display part of sw-ll4.10; tabs, help line
 ## and the display revert prompt sw-nlv4.8, GDD 08 §8.5). An overlay any
 ## screen can open over itself (`open_over`; Esc closes it). Settings are
-## grouped in tabs (Gameplay, Controls, Display, Interface, Accessibility;
+## grouped in tabs (Gameplay, Controls, Display, Sound, Interface, Accessibility;
 ## Language joins when there is a second language). A fixed help line under
 ## the tab says what the pointed-at or focused setting does.
 ##
@@ -17,7 +17,7 @@ signal setting_changed(key: String)
 
 ## The tabs in order, the most used first. A tab with nothing in it is left
 ## out (Language, while English is the only language).
-const TABS: Array[String] = ["gameplay", "controls", "display", "interface", "accessibility"]
+const TABS: Array[String] = ["gameplay", "controls", "display", "sound", "interface", "accessibility"]
 const WIDTH: float = 560.0
 const LABEL_WIDTH: float = 240.0
 ## Every tab is at least this tall (the Controls list scrolls in it).
@@ -150,6 +150,11 @@ func _page(tab: String) -> VBoxContainer:
 			_scale = _choice("Scale", GameSettings.UI_SCALES.map(_percent), -1,
 				func(i: int) -> void: _risky({"ui_scale": GameSettings.UI_SCALES[i]}))
 			add.call("ui_scale", _scale)
+		"sound":
+			add.call("volume", _level("Volume", "volume", "effects"))
+			for group: String in SoundTable.groups():
+				add.call("volume_" + group, _level(("volume_" + group).to_pascal_case(), String(SoundTable.groups()[group]["setting"]), group))
+			add.call("background_sound", _toggle("BackgroundSound", "background_sound"))
 		"interface":
 			add.call("theme", _pick("Theme", "ui_theme", Array(UiTheme.ids()), func(t: String) -> String: return str(UiTheme.profile(t)["name"])))
 			var folder := Button.new()
@@ -206,7 +211,7 @@ func _build_ask(foot: Control) -> void:
 
 func _change(key: String, v: Variant) -> void:
 	var err := GameSettings.set_value(key, v)
-	GameSettings.apply(get_window())
+	GameSettings.apply(get_window(), key)
 	_sync()
 	if not err.is_empty():
 		_say(err)
@@ -406,8 +411,10 @@ func _row(text: String, control: Control, help: String) -> HBoxContainer:
 	row.add_child(control)
 	var said := tr("options.help." + help)
 	_help_of[control] = said
+	var held: Control = (control as LevelSlider).slider if control is LevelSlider else control
+	_help_of[held] = said
 	var tell := func() -> void: _say(str(_help_of.get(control, said)))
-	control.focus_entered.connect(tell)
+	held.focus_entered.connect(tell)
 	control.mouse_entered.connect(tell)
 	l.mouse_entered.connect(tell)
 	control.mouse_exited.connect(_say.bind(""))
@@ -435,6 +442,19 @@ func _pick(node_name: String, key: String, values: Array, say: Callable) -> Opti
 			at = i
 			break
 	return _choice(node_name, values.map(say), at, func(i: int) -> void: _change(key, values[i]))
+
+
+## A slider for volume `key`; what `group` sounds like is heard as it is set.
+func _level(node_name: String, key: String, group: String) -> LevelSlider:
+	var s := LevelSlider.new()
+	s.name = node_name
+	s.value = float(GameSettings.value(key))
+	s.say = _percent
+	s.slider.set_meta(UiSounds.CUE, "")  # the sample is its sound
+	s.changed.connect(func(v: float) -> void:
+		_change(key, v)
+		SoundDeck.sample(group))
+	return s
 
 
 ## A check box for on/off setting `key`.

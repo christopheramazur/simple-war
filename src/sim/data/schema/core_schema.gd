@@ -386,6 +386,12 @@ const OBJECTS: Dictionary = {
 	## the body's frame grid (same w, h, frames and facings), painted with the
 	## body as a holdout so the body hides what is behind it. `slot` (weapon,
 	## pack, ...) says what it replaces; higher `z` draws later.
+	## Cues of data/ui/sound.json or sound assets ("pkg:id", or a bare id): when
+	## it fires, and where its shot comes down ("" = as a hit or a miss).
+	"weapon_sound": {
+		"fire": {"type": "string"},
+		"land": {"type": "string"},
+	},
 	"sprite_layer": {
 		"slot": {"type": "string", "required": true},
 		"anims": {"type": "map:string", "required": true, "keys": ["idle", "move", "attack"]},
@@ -542,7 +548,7 @@ const KINDS: Dictionary = {
 	},
 	"feature": {
 		## Drawing only (sw-kys.3): a package asset ID ("pkg:id", or a bare id).
-		"texture": {"type": "string"},
+		"texture": {"type": "string", "look": true},
 		"name": {"type": "string"},
 		"blocks_los": {"type": "bool"},
 		## Blocks sight on its own, even one cell thick (sw-l1su.25: a thrown
@@ -553,7 +559,7 @@ const KINDS: Dictionary = {
 		## (Rules Spec 2.14): the default cost becomes 0 instead of 100.
 		"impassable": {"type": "bool"},
 		## Drawing only: the colour maps and the map editor show it in ("4a4840").
-		"color": {"type": "string"},
+		"color": {"type": "string", "look": true},
 		## Drawing only: other features this one joins to, besides itself, so
 		## walls and roads draw as straights, corners and tees (ConnectShape).
 		"connects": {"type": "list:ref:feature"},
@@ -586,11 +592,13 @@ const KINDS: Dictionary = {
 		"magazine": {"type": "int", "min": 0},
 		"reload_ticks": {"type": "int", "min": 0},
 		## Drawing only: the weapon as a layer over its carrier's body (sw-iqil).
-		"sprite_layer": {"type": "obj:sprite_layer"},
+		"sprite_layer": {"type": "obj:sprite_layer", "look": true},
+		## How it sounds, when its stats should not say (GDD 08 §8.9).
+		"sound": {"type": "obj:weapon_sound", "look": true},
 	},
 	"defense": {
 		## Drawing only: the armour as a layer over its wearer's body (sw-iqil).
-		"sprite_layer": {"type": "obj:sprite_layer"},
+		"sprite_layer": {"type": "obj:sprite_layer", "look": true},
 		"evasion_pct": {"type": "int", "min": 0, "max": 100},
 		"block_chance_pct": {"type": "int", "min": 0, "max": 100},
 		"block_amount_pct": {"type": "int", "min": 0, "max": 100},
@@ -620,12 +628,15 @@ const KINDS: Dictionary = {
 		"bundle": {"type": "ref:bundle", "required": true},
 		"activation": {"type": "obj:activation"},
 		"delivery": {"type": "obj:delivery"},
+		## How it sounds, when what it does should not say (GDD 08 §8.9): a cue
+		## of data/ui/sound.json or a sound asset ("pkg:id", or a bare id).
+		"sound": {"type": "string", "look": true},
 	},
 	"unit": {
 		## Drawing only (sw-kys.3): a package asset ID ("pkg:id", or a bare id).
-		"icon": {"type": "string"},
+		"icon": {"type": "string", "look": true},
 		## Drawing only: animated art in eight facings (sw-l1su.51).
-		"sprite": {"type": "obj:sprite_set"},
+		"sprite": {"type": "obj:sprite_set", "look": true},
 		"name": {"type": "string"},
 		"hp": {"type": "fixed", "required": true, "min": 1},
 		"size_class": {"type": "string", "enum": DataSchema.SIZE_CLASSES},
@@ -642,7 +653,7 @@ const KINDS: Dictionary = {
 	},
 	"squad": {
 		## Drawing only (sw-kys.3): a package asset ID ("pkg:id", or a bare id).
-		"icon": {"type": "string"},
+		"icon": {"type": "string", "look": true},
 		"name": {"type": "string"},
 		"faction": {"type": "string", "required": true},
 		"doctrine": {"type": "string"},

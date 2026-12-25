@@ -24,6 +24,7 @@ run/max_fps=144
 
 GUIDE="*uid://p2jwrgjcbexr"
 Dialogic="*uid://ds2q0uclmolvu"
+Sound="*res://src/presentation/sound/sound_deck.gd"
 
 [debug]
 

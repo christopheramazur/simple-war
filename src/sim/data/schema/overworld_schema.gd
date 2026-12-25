@@ -107,8 +107,8 @@ const KINDS: Dictionary = {
 	## feature into (owned by the converting player).
 	"hex_feature": {
 		## Drawing only (sw-kys.3): a package asset ID ("pkg:id", or a bare id).
-		"icon": {"type": "string"},
-		"tile": {"type": "string"},
+		"icon": {"type": "string", "look": true},
+		"tile": {"type": "string", "look": true},
 		## Drawing only (U1Q20-U1Q22, sw-63wt.4; the rules never read them):
 		## ground features tile the hex (highest draw_order wins), paths draw
 		## strips to sides whose neighbour holds a feature they connect with
@@ -119,7 +119,7 @@ const KINDS: Dictionary = {
 		"draw_order": {"type": "int"},
 		"layout_priority": {"type": "int"},
 		"connects": {"type": "list:ref:hex_feature"},
-		"color": {"type": "string"},
+		"color": {"type": "string", "look": true},
 		"name": {"type": "string"},
 		## The pool that names the hex such a site stands on (OverworldNames).
 		"names": {"type": "ref:name_pool"},
@@ -180,7 +180,7 @@ const KINDS: Dictionary = {
 	"item": {
 		"name": {"type": "string"},
 		"text": {"type": "string"},
-		"icon": {"type": "string"},
+		"icon": {"type": "string", "look": true},
 		"tags": {"type": "list:string"},
 		"value": {"type": "int", "min": 0},
 		"weapon": {"type": "ref:weapon"},
@@ -199,7 +199,7 @@ const KINDS: Dictionary = {
 	## enters). squad: the commander's own squad in battles.
 	"commander": {
 		## Drawing only (sw-kys.3): a package asset ID ("pkg:id", or a bare id).
-		"icon": {"type": "string"},
+		"icon": {"type": "string", "look": true},
 		"name": {"type": "string"},
 		## The pool its own name comes from (OverworldNames); without one it
 		## goes by `name`, as a story character does.
@@ -236,7 +236,7 @@ const KINDS: Dictionary = {
 	## units. payload_stats: the overworld stats its payload
 	## may raise; caps: stat -> most its payload may add (sw-63wt.3).
 	"band": {
-		"icon": {"type": "string"},
+		"icon": {"type": "string", "look": true},
 		"name": {"type": "string"},
 		"sight": {"type": "int", "min": 0},
 		"survey": {"type": "int", "min": 0},

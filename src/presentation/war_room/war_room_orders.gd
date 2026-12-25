@@ -19,6 +19,16 @@ func _init(r: WarRoom) -> void:
 	room = r
 
 
+## What every order ends with: `err` ("" = taken) shows in the status line, the
+## log gets `what` and why not, and it is heard. Returns `err`.
+func _answer(what: String, err: String, cue: String = "order") -> String:
+	room._hud_note = err
+	room._note(what if err.is_empty() else "%s - refused: %s" % [what, err])
+	SoundDeck.play(cue if err.is_empty() else "refuse")
+	room._queue_refresh()
+	return err
+
+
 ## An overworld click on hex p; `feature` is the site picked under the
 ## cursor (ContextView.pick_at: -1 when a mover token or open ground is
 ## there, so a token wins over a site, and a site over the hex).
@@ -68,6 +78,7 @@ func on_hex_clicked(p: int, button: int, shift: bool = false, feature: int = -1)
 ## there (sw-kys.8); else the hex.
 func select_at(p: int, feature: int = -1) -> void:
 	var obs := room._obs()
+	SoundDeck.play("select")
 	if feature >= 0:
 		room.contexts.select_feature(feature, p, obs)
 		return
@@ -154,11 +165,7 @@ func steer_to(p: int, append: bool = false) -> String:
 	var via := convoy_route_of(did) if append else PackedInt64Array()
 	var path := room.client.convoy_path(did, p, via)
 	var err := "no way there" if path.size() <= via.size() else room.client.set_convoy_route(did, path)
-	room._hud_note = err
-	room._note("%s caravan %d to %s%s" % ["waypoint for" if append else "route", did & 0xffff, room.client.names.place(p),
-		(" - refused: " + err) if not err.is_empty() else ""])
-	room._queue_refresh()
-	return err
+	return _answer("%s caravan %d to %s" % ["waypoint for" if append else "route", did & 0xffff, room.client.names.place(p)], err)
 
 
 ## Halts the selected detachment where it is. "" or why not.
@@ -168,10 +175,7 @@ func halt_detachment() -> String:
 	var did := own_detachment()
 	if did < 0:
 		return "no caravan selected"
-	room._hud_note = room.client.set_convoy_route(did, PackedInt64Array())
-	room._note("caravan %d halted%s" % [did & 0xffff, "" if room._hud_note.is_empty() else " - refused: " + room._hud_note])
-	room._queue_refresh()
-	return room._hud_note
+	return _answer("caravan %d halted" % (did & 0xffff), room.client.set_convoy_route(did, PackedInt64Array()), "order_off")
 
 
 func convoy_route_of(did: int) -> PackedInt64Array:
@@ -204,12 +208,8 @@ func route_to(p: int, append: bool = false) -> String:
 		err = "no movement left this turn for another waypoint"
 	else:
 		err = room.client.set_route(cid, path)
-	room._hud_note = err
-	var reach := "" if path.is_empty() or path[path.size() - 1] == p else " (gets to %s this turn)" % room.client.names.place(path[path.size() - 1])
-	room._note("%s %s to %s%s" % ["waypoint for" if append else "route", room.client.names.commander(cid), room.client.names.place(p),
-		(" - refused: " + err) if not err.is_empty() else reach])
-	room._queue_refresh()
-	return err
+	var reach := "" if not err.is_empty() or path[path.size() - 1] == p else " (gets to %s this turn)" % room.client.names.place(path[path.size() - 1])
+	return _answer("%s %s to %s%s" % ["waypoint for" if append else "route", room.client.names.commander(cid), room.client.names.place(p), reach], err)
 
 
 ## Clears the selected commander's route. "" or why not.
@@ -219,10 +219,7 @@ func clear_route() -> String:
 	var cid := own_selected()
 	if cid < 0:
 		return "no commander selected"
-	room._hud_note = room.client.set_route(cid, PackedInt64Array())
-	room._note("route of %s cleared%s" % [room.client.names.commander(cid), "" if room._hud_note.is_empty() else " - refused: " + room._hud_note])
-	room._queue_refresh()
-	return room._hud_note
+	return _answer("route of %s cleared" % room.client.names.commander(cid), room.client.set_route(cid, PackedInt64Array()), "order_off")
 
 
 ## Sends one of the player's detachments to a plot or a commander (both -1
@@ -230,10 +227,7 @@ func clear_route() -> String:
 func rally(detachment: int, to_plot: int, to_commander: int, what: String) -> String:
 	if room._refused_in_playback():
 		return WarRoom.PLANNING_ONLY_NOTE
-	room._hud_note = room.client.rally(detachment, to_plot, to_commander)
-	room._note("send %s to %s%s" % [what, dest_text(to_plot, to_commander), "" if room._hud_note.is_empty() else " - refused: " + room._hud_note])
-	room._queue_refresh()
-	return room._hud_note
+	return _answer("send %s to %s" % [what, dest_text(to_plot, to_commander)], room.client.rally(detachment, to_plot, to_commander))
 
 
 ## Sends a producing feature's output to a plot or a commander (both -1
@@ -241,10 +235,7 @@ func rally(detachment: int, to_plot: int, to_commander: int, what: String) -> St
 func supply_line(feature: int, to_plot: int, to_commander: int, what: String) -> String:
 	if room._refused_in_playback():
 		return WarRoom.PLANNING_ONLY_NOTE
-	room._hud_note = room.client.set_supply_line(feature, to_plot, to_commander)
-	room._note("supply line: %s sends to %s%s" % [what, dest_text(to_plot, to_commander), "" if room._hud_note.is_empty() else " - refused: " + room._hud_note])
-	room._queue_refresh()
-	return room._hud_note
+	return _answer("supply line: %s sends to %s" % [what, dest_text(to_plot, to_commander)], room.client.set_supply_line(feature, to_plot, to_commander))
 
 
 func dest_text(to_plot: int, to_commander: int) -> String:
@@ -280,10 +271,11 @@ func send_to(p: int) -> String:
 	else:
 		err = room.client.set_supply_line(target["id"], -1 if cid >= 0 else p, cid)
 	var dest := room.client.names.commander(cid) if cid >= 0 else room.client.names.place(p)
-	room._note("send %s to %s%s" % [target["what"], dest, "" if err.is_empty() else " - refused: " + err])
-	room._hud_note = err if not err.is_empty() else WarRoom._tr("warroom.order.sent").format({"what": String(target["what"]).capitalize(), "dest": dest})
+	var what := String(target["what"])
 	target = {}
-	room._queue_refresh()
+	_answer("send %s to %s" % [what, dest], err)
+	if err.is_empty():
+		room._hud_note = WarRoom._tr("warroom.order.sent").format({"what": what.capitalize(), "dest": dest})
 	return err
 
 
@@ -295,12 +287,8 @@ func set_battleforce(preset: String, lead: bool) -> String:
 	var cid := own_selected()
 	if cid < 0:
 		return "no commander selected"
-	var err := room.client.set_battleforce(cid, preset, PackedInt64Array(), lead)
-	room._hud_note = err
-	room._note("battleforce of %s: %s, own squad %s%s" % [room.client.names.commander(cid), "strongest first" if preset.is_empty() else preset,
-		"fights" if lead else "stays out", "" if err.is_empty() else " - refused: " + err])
-	room._queue_refresh()
-	return err
+	return _answer("battleforce of %s: %s, own squad %s" % [room.client.names.commander(cid), "strongest first" if preset.is_empty() else preset,
+		"fights" if lead else "stays out"], room.client.set_battleforce(cid, preset, PackedInt64Array(), lead))
 
 
 ## Plans the selected commander's activity where its route ends (recruit,
@@ -311,12 +299,8 @@ func set_activity(activity: String, option: String = "") -> String:
 	var cid := own_selected()
 	if cid < 0:
 		return "no commander selected"
-	var err := room.client.set_activity(cid, activity, option)
-	room._hud_note = err
-	room._note("%s: %s%s" % [room.client.names.commander(cid), "activity cleared" if activity.is_empty() else "%s %s" % [activity, option.replace("_", " ")],
-		"" if err.is_empty() else " - refused: " + err])
-	room._queue_refresh()
-	return err
+	return _answer("%s: %s" % [room.client.names.commander(cid), "activity cleared" if activity.is_empty() else "%s %s" % [activity, option.replace("_", " ")]],
+		room.client.set_activity(cid, activity, option), "order_off" if activity.is_empty() else "order")
 
 
 ## An owner action on the selected feature (U1Q24, sw-63wt.10): a buy or hire
@@ -326,24 +310,18 @@ func owner_action(fid: int, action: String, option: String) -> String:
 	if room._refused_in_playback():
 		return WarRoom.PLANNING_ONLY_NOTE
 	var err := room.client.set_output(fid, int(option)) if action == "output" else room.client.set_owner_action(fid, action, option)
-	owner_note(fid, "output %s" % option if action == "output" else "%s %s" % [action, option.replace("_", " ")], err)
-	return err
+	return owner_note(fid, "output %s" % option if action == "output" else "%s %s" % [action, option.replace("_", " ")], err)
 
 
 ## Cancels one planned buy of the selected feature (sw-63wt.10). "" or why not.
 func cancel_owner_buy(fid: int, index: int) -> String:
 	if room._refused_in_playback():
 		return WarRoom.PLANNING_ONLY_NOTE
-	var err := room.client.cancel_owner_buy(fid, index)
-	owner_note(fid, "planned buy cancelled", err)
-	return err
+	return owner_note(fid, "planned buy cancelled", room.client.cancel_owner_buy(fid, index), "order_off")
 
 
-func owner_note(fid: int, what: String, err: String) -> void:
-	room._hud_note = err
-	var name := String(room.client.feature(fid).get("name", "site"))
-	room._note("%s: %s%s" % [name, what, "" if err.is_empty() else " - refused: " + err])
-	room._queue_refresh()
+func owner_note(fid: int, what: String, err: String, cue: String = "order") -> String:
+	return _answer("%s: %s" % [String(room.client.feature(fid).get("name", "site")), what], err, cue)
 
 
 ## Moves a detachment's squads on the selected commander's hex into its
@@ -363,8 +341,5 @@ func pick_up(detachment_id: int) -> String:
 				if not err.is_empty():
 					break
 				n += 1
-	room._hud_note = err
-	room._note("pick up: %s took %d squad%s%s" % [room.client.names.commander(cid), n, "" if n == 1 else "s", "" if err.is_empty() else " - stopped: " + err])
 	room.contexts.sync(room._obs())
-	room._queue_refresh()
-	return err
+	return _answer("pick up: %s took %d squad%s" % [room.client.names.commander(cid), n, "" if n == 1 else "s"], err)
