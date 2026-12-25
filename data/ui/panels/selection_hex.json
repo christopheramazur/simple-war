@@ -1,0 +1,39 @@
+{
+	"gap": "ListGap",
+	"sections": [
+		{"kind": "label", "bind": "heading", "style": "CardHeadLabel"},
+		{"kind": "label", "bind": "ground", "style": "SmallDimLabel", "show": "ground"},
+		{"kind": "lines", "bind": "notes", "default_style": "SmallLabel"},
+		{"kind": "list", "bind": "bands", "each": [
+			{"kind": "button", "bind": "text", "tip_text": "command.hex.band_tip", "style": "RowButton", "inspect": true, "action": "select_band", "args": ["id"]}
+		]},
+		{"kind": "list", "bind": "sites", "each": [
+			{"kind": "row", "sections": [
+				{"kind": "icon", "bind": "template", "size": 26},
+				{"kind": "button", "bind": "text", "tip": "tip", "style": "RowButton", "fill": true, "on": "on", "inspect": true,
+				 "action": "site", "args": ["id", "plot"], "hover": "point_site"}
+			]},
+			{"kind": "lines", "bind": "lines", "default_style": "SmallDimLabel", "styles": {"text": "SmallLabel"}},
+			{"kind": "label", "bind": "line", "style": "SmallLabel", "show": "line"},
+			{"kind": "row", "show": "sends", "sections": [
+				{"kind": "button", "text": "command.line.set", "tip_text": "command.line.set_tip", "style": "CompactButton", "action": "rally_site", "args": ["id", "what"]},
+				{"kind": "button", "text": "command.line.clear", "tip_text": "command.line.clear_tip", "style": "CompactButton", "show": "sent", "action": "clear_rally", "args": ["id", "what"]}
+			]},
+			{"kind": "label", "text": "command.owner.title", "style": "DimLabel", "show": "owner"},
+			{"kind": "label", "bind": "off", "style": "CaptionDimLabel", "show": "off"},
+			{"kind": "list", "bind": "buys", "each": [
+				{"kind": "row", "sections": [
+					{"kind": "label", "bind": "text", "style": "SmallAccentLabel", "wrap": true, "fill": true},
+					{"kind": "button", "text": "command.owner.cancel", "tip_text": "command.owner.cancel_tip", "style": "CompactButton", "action": "cancel_buy", "args": ["id", "nth"]}
+				]}
+			]},
+			{"kind": "list", "bind": "sells", "each": [
+				{"kind": "button", "bind": "text", "tip": "tip", "style": "RowButton", "disabled": "why", "action": "owner", "args": ["id", "do", "option"]}
+			]},
+			{"kind": "label", "bind": "cant", "style": "CaptionDimLabel", "show": "cant"},
+			{"kind": "list", "bind": "makes", "each": [
+				{"kind": "button", "bind": "text", "style": "RowButton", "on": "on", "action": "make", "args": ["id", "option"]}
+			]}
+		]}
+	]
+}

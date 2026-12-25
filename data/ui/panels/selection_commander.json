@@ -1,0 +1,29 @@
+{
+	"gap": "ListGap",
+	"sections": [
+		{"kind": "row", "sections": [
+			{"kind": "icon", "bind": "template", "size": 28},
+			{"kind": "label", "bind": "heading", "style": "CardHeadLabel", "linked": true}
+		]},
+		{"kind": "label", "bind": "trait", "style": "CaptionDimLabel", "show": "trait"},
+		{"kind": "label", "bind": "held", "style": "SmallAccentLabel", "show": "held"},
+		{"kind": "bar", "bind": "movement", "show": "movement"},
+		{"kind": "button", "bind": "route", "show": "route", "style": "RowButton", "action": "clear_route"},
+		{"kind": "label", "bind": "offers.heading", "show": "offers", "style": "DimLabel"},
+		{"kind": "list", "bind": "offers.rows", "each": [
+			{"kind": "button", "bind": "text", "style": "RowButton", "on": "on", "tip": "tip", "disabled": "why", "action": "activity", "args": ["do", "with"]}
+		]},
+		{"kind": "label", "bind": "army", "style": "DimLabel", "linked": true},
+		{"kind": "chips", "bind": "chips", "disabled": "why", "action": "fights", "args": ["id", "to"]},
+		{"kind": "label", "bind": "fighting", "style": "CaptionDimLabel", "show": "fighting"},
+		{"kind": "pick", "bind": "presets", "value": "preset", "show": "presets", "tip_text": "command.battleforce.tip", "action": "battleforce"},
+		{"kind": "list", "bind": "pickups", "each": [
+			{"kind": "button", "bind": "text", "style": "RowButton", "disabled": "why", "action": "pick_up", "args": ["band"]}
+		]},
+		{"kind": "section", "id": "help", "text": "command.help.title", "note": "help_count", "folded": true, "show": "help", "sections": [
+			{"kind": "list", "bind": "help", "each": [
+				{"kind": "button", "bind": "text", "style": "RowButton", "on": "on", "tip": "tip", "action": "summon", "args": ["kind", "id", "to", "what"]}
+			]}
+		]}
+	]
+}

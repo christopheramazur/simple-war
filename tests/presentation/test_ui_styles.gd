@@ -7,7 +7,6 @@ const SCREENS: Array[String] = [
 	"res://src/presentation/main_menu/main_menu.gd",
 	"res://src/presentation/options/options_screen.gd",
 	"res://src/presentation/war_room/battle_panel.gd",
-	"res://src/presentation/war_room/command_panel.gd",
 	"res://src/presentation/war_room/controls_help.gd",
 	"res://src/presentation/war_room/hex_card.gd",
 	"res://src/presentation/war_room/pip_panel.gd",

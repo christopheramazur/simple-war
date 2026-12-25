@@ -7,7 +7,7 @@ const TIP := "Morale: net change by source this battle\nWounds: -7\nDrift toward
 
 
 func _row() -> Control:
-	var row := UiPanel._meter({"pool": "morale", "label": "Morale", "pct": 50.0,
+	var row := UiBars.meter({"pool": "morale", "label": "Morale", "pct": 50.0,
 		"floors": [0, 25, 75], "text": "50", "tip": TIP})
 	row.position = Vector2(100, 100)
 	row.size = Vector2(300, 20)
@@ -59,7 +59,7 @@ func test_cancel_dismisses_accept_restores_focus_loss_hides() -> void:
 
 
 func test_a_row_without_a_tip_shows_nothing() -> void:
-	var row := UiPanel._meter({"pool": "hp", "label": "HP", "pct": 10.0, "floors": [0], "text": "1"})
+	var row := UiBars.meter({"pool": "hp", "label": "HP", "pct": 10.0, "floors": [0], "text": "1"})
 	add_child_autofree(row)
 	row.grab_focus()
 	await get_tree().process_frame

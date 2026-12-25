@@ -44,7 +44,8 @@ func test_supply_lines_and_the_banner() -> void:
 	var jeff: int = w.driver.session.state.commanders.ids()[0]
 	w.contexts.select_commander(jeff)
 	await get_tree().process_frame
-	assert_gt(w._commander_box.get_child_count(), 3, "battleforce and supply line controls")
+	assert_not_null(w._selection.control_for("battleforce"), "who fights")
+	assert_not_null(w._selection.control_for("summon"), "and the town's supply line")
 	var town := w.driver.session.state.features.id_at(w.driver.session.state.feature_row(P(1, 4), w.driver.session.rules.feature_index("hex_frontier_town")))
 	assert_eq(w.driver.session.set_supply_line(1, town, -1, jeff), "")
 	w.driver.session.state.outcome = {"outcome": "won", "key": "", "text": "Done.", "turn": 1}

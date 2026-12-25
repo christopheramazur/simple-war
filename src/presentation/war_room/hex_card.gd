@@ -34,18 +34,38 @@ static func lines(info: Dictionary, names: MapNames, viewer: int) -> Array:
 		out.append([Words.say("hexcard.battle"), "text"])
 	for f: Dictionary in info.get("features", []):
 		out.append_array(feature_lines(f, names, viewer))
+		var to := output_to(f, names)
+		if not to.is_empty():
+			out.append([Words.say("hexcard.output", {"to": to}), "dim"])
+	for who: Array in present(info, names, viewer):
+		out.append([who[0], "text"])
+	if out.size() == 1 + (0 if bool(info.get("visible", false)) else 1):
+		out.append([Words.say("hexcard.nothing" if not bool(info.get("surveyed", false)) else "hexcard.surveyed.nothing"), "dim"])
+	return out
+
+
+## Who stands on the hex, as far as the player knows: [text, whose (a player)].
+static func present(info: Dictionary, names: MapNames, viewer: int) -> Array:
+	var out := []
 	for c: Dictionary in info.get("commanders", []):
 		var n := int(c["squads"])
 		out.append([MapNames.sentence(Words.say("hexcard.commander", {"whose": names.whose(int(c["player"]), viewer),
 			"rank": MapNames.within(names.rank(int(c.get("tmpl", -1)), int(c["id"]))), "name": names.commander(int(c["id"])),
-			"army": "" if n < 0 else Words.say("hexcard.army", _count(n)), "fight": Words.say("hexcard.in_battle") if int(c["engagement"]) >= 0 else ""})), "text"])
+			"army": "" if n < 0 else Words.say("hexcard.army", _count(n)), "fight": Words.say("hexcard.in_battle") if int(c["engagement"]) >= 0 else ""})), int(c["player"])])
 	for d: Dictionary in info.get("detachments", []):
 		var squads: PackedStringArray = d["squads"]
 		out.append([MapNames.sentence(Words.say("hexcard.band", {"whose": names.whose(int(d["player"]), viewer), "band": names.band(d),
-			"squads": "" if squads.is_empty() else ": " + ", ".join(squads)})), "text"])
-	if out.size() == 1 + (0 if bool(info.get("visible", false)) else 1):
-		out.append([Words.say("hexcard.nothing" if not bool(info.get("surveyed", false)) else "hexcard.surveyed.nothing"), "dim"])
+			"squads": "" if squads.is_empty() else ": " + ", ".join(squads)})), int(d["player"])])
 	return out
+
+
+## Where a site's supply line sends what it makes: a commander or a place, ""
+## while it stays there.
+static func output_to(f: Dictionary, names: MapNames) -> String:
+	var line: Dictionary = f.get("line", {})
+	if int(line.get("commander", -1)) >= 0:
+		return names.commander(int(line["commander"]))
+	return names.place(int(line["plot"])) if int(line.get("plot", -1)) >= 0 else ""
 
 
 ## Where a hostile force out of sight was last seen (OverworldContacts.view).
@@ -81,15 +101,12 @@ static func feature_lines(f: Dictionary, names: MapNames, viewer: int) -> Array:
 		var on := bool(p["selected"])
 		out.append([Words.say("hexcard.makes" if on else "hexcard.can_make", _count(int(p["turns"]), {"name": p["name"], "cost": int(p["cost"]),
 			"progress": "" if int(p["progress"]) < 0 else Words.say("hexcard.progress", {"done": int(p["progress"]), "n": int(p["turns"])})})), "text" if on else "dim"])
-	var line: Dictionary = f.get("line", {})
-	if int(line.get("commander", -1)) >= 0:
-		out.append([Words.say("hexcard.output", {"to": names.commander(int(line["commander"]))}), "dim"])
-	elif int(line.get("plot", -1)) >= 0:
-		out.append([Words.say("hexcard.output", {"to": names.place(int(line["plot"]))}), "dim"])
-	for r: Dictionary in f.get("recruits", []):
-		out.append([Words.say("hexcard.recruit", {"what": MapNames.a(r["name"]), "n": int(r["cost"])}), "dim"])
-	for h: Dictionary in f.get("hires", []):
-		out.append([Words.say("hexcard.hire", {"what": MapNames.a(h["name"]), "n": int(h["cost"])}), "dim"])
+	for pair: Array in [["recruits", "hexcard.recruit"], ["hires", "hexcard.hire"]]:
+		var offers := PackedStringArray()
+		for o: Dictionary in f.get(pair[0], []):
+			offers.append(Words.say("hexcard.priced", {"what": MapNames.a(o["name"]), "n": int(o["cost"])}))
+		if not offers.is_empty():
+			out.append([Words.say(pair[1], {"what": ", ".join(offers)}), "dim"])
 	var other := Array(f["activities"]).filter(func(a: String) -> bool: return a != "recruit" and a != "hire")
 	if not other.is_empty():
 		out.append([Words.say("hexcard.activities", {"list": ", ".join(other)}), "dim"])

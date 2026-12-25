@@ -139,7 +139,9 @@ var hud_view := WarRoomHudPresenter.new(self)  ## top bar, purse and phase banne
 var _turn_seen: int = -1
 var _planning_input: PlanningInput
 var _gamepad_cursor: GamepadCursor
-var _commander_box: CommandPanel
+## What is selected on the overworld (SelectionModel, by a spec of its own).
+var _selection: UiPanel
+var actions := WarRoomActions.new(self)  ## what a press on a data panel does (sw-mv0m.4)
 var _log_box: VBoxContainer
 var _alerts: BattleAlerts
 var _banner: PanelContainer
@@ -296,7 +298,7 @@ func _build_ui() -> void:
 	_main.map_moved.connect(camera.on_map_moved)
 	_main.battle_camera.connect(func(z: float, c: Vector2) -> void: contexts.set_battle_camera(z, c))
 	_main.hex_hovered.connect(_on_hex_hovered)
-	_main.feature_hovered.connect(func(fid: int) -> void: _commander_box.set_hover_feature(fid))
+	_main.feature_hovered.connect(_light_site)
 	_main.squad_hovered.connect(_on_squad_hovered)
 	panels["map"] = _main
 	_minimap = OverworldMinimap.new()
@@ -334,20 +336,8 @@ func _build_ui() -> void:
 	panels["commanders_title"] = _commanders_title
 	_cmds = VBoxContainer.new()
 	panels["commanders"] = _cmds
-	_commander_box = CommandPanel.new()
-	_commander_box.glossary = glossary
-	_commander_box.battleforce_chosen.connect(set_battleforce)
-	_commander_box.pick_up_requested.connect(pick_up)
-	_commander_box.route_clear_requested.connect(clear_route)
-	_commander_box.target_armed.connect(arm_target)
-	_commander_box.rally_requested.connect(rally)
-	_commander_box.supply_line_requested.connect(supply_line)
-	_commander_box.activity_requested.connect(set_activity)
-	_commander_box.feature_selected.connect(select_feature)
-	_commander_box.owner_action_requested.connect(owner_action)
-	_commander_box.owner_buy_cancel_requested.connect(cancel_owner_buy)
-	_commander_box.feature_hovered.connect(func(fid: int) -> void: _main.set_hover_feature(fid))
-	panels["commander"] = _commander_box
+	_selection = _data_panel()
+	panels["commander"] = _selection
 	panels["orders"] = battle.orders_box
 	panels["reactions"] = battle.reactions_box
 	_log_box = VBoxContainer.new()
@@ -603,7 +593,7 @@ func _sync_ui_context() -> void:
 	# The side panel shows the context's content only (GDD 08 §8.3): in a
 	# battle, the overworld's commanders and their orders step aside.
 	var on_map := view == &"overworld"
-	for c: Control in [_cmds, _commander_box]:
+	for c: Control in [_cmds, _selection]:
 		c.visible = on_map
 	_commanders_title.visible = on_map and _cmds.get_child_count() > 0
 	ui.context = &"playback" if playing() else view
@@ -630,6 +620,32 @@ func _clear(parent: Node) -> void:
 	for c in parent.get_children():
 		parent.remove_child(c)
 		c.queue_free()
+
+
+## A panel whose content is a spec of data/ui/panels: what is pressed on it goes
+## to WarRoomActions, and what is folded stays so.
+func _data_panel() -> UiPanel:
+	var p := UiPanel.new()
+	p.glossary = glossary
+	p.remember = use_settings
+	p.action_invoked.connect(actions.run)
+	return p
+
+
+## Shows what is selected on the overworld. `locked`: why nothing can be
+## ordered now ("" when it can); looking still works.
+func show_selection(locked: String = "") -> void:
+	var m := SelectionModel.new(client, _obs(), locked).of(orders.own_selected(), contexts.selected_plot, orders.own_detachment(), contexts.selected_feature)
+	_selection.locked_reason = locked
+	_selection.show_model(UiPanel.spec(m["spec"]) if m.has("spec") else {}, m)
+
+
+## A site the pointer is on on the map (-1: none) lights its row in the panel.
+func _light_site(fid: int) -> void:
+	if fid < 0:
+		_selection.point_at()
+	else:
+		_selection.point_at("site", [fid, int(client.feature(fid).get("plot", -1))])
 
 
 ## A panel heading; defined terms in it are hoverable.
@@ -742,8 +758,7 @@ func _refresh_inner() -> void:
 	_refresh_menu()
 	_refresh_commanders()
 	battle.refresh_panels()
-	_commander_box.locked_reason = ""
-	_commander_box.show_selection(client, orders.own_selected(), contexts.selected_plot, orders.own_detachment(), contexts.selected_feature)
+	show_selection()
 	_refresh_log()
 	hud_view.refresh_phase_banner()
 	battle_panel.refresh_battle_panel()

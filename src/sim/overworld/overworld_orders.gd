@@ -44,37 +44,53 @@ static func set_activity(s: OverworldState, player: int, commander_id: int, acti
 		return "unknown activity '%s'" % activity
 	if c.engagement[row] >= 0:
 		return "is in a battle"
-	var route: PackedInt64Array = s.routes.get(commander_id, PackedInt64Array())
-	var dest := c.plot[row] if route.is_empty() else route[route.size() - 1]
+	var dest := route_end(s, commander_id)
 	# What the player knows of the hex (fog of war); resolving uses the truth.
 	var t := OverworldVision.known_offering(s, player, dest, activity)
 	if t < 0:
 		return "the route must end on a hex offering %s" % activity
+	var why := String(weigh_activity(s, commander_id, t, activity, option)["why"])
+	if why.is_empty():
+		s.activities[commander_id] = {"activity": activity, "plot": dest, "option": option}
+	return why
+
+
+## Where a commander stands once it has walked its planned route.
+static func route_end(s: OverworldState, commander_id: int) -> int:
+	var route: PackedInt64Array = s.routes.get(commander_id, PackedInt64Array())
+	return int(s.commanders.get_value(commander_id, &"plot")) if route.is_empty() else route[route.size() - 1]
+
+
+## What `activity` (its `option` as in set_activity) costs this commander at a
+## site of template t, and what stands in its way now: {"cost", "why" ("" for
+## nothing)}. The order and the panel that offers it both ask here.
+static func weigh_activity(s: OverworldState, commander_id: int, t: int, activity: String, option: String = "") -> Dictionary:
 	var cost := s.rules.hf_activity_cost[t]
+	var why := ""
 	match activity:
 		"recruit":
 			var sq := s.rules.squad_index(option)
 			var price := s.rules.recruit_cost(t, sq) if sq >= 0 else -1
 			if price < 0:
-				return "this hex does not recruit '%s'" % option
-			if OverworldArmies.count(s, commander_id) >= OverworldArmies.cap(s, commander_id):
-				return "the army is full (%d squads)" % OverworldArmies.cap(s, commander_id)
-			cost += price
+				why = "this hex does not recruit '%s'" % option
+			elif OverworldArmies.count(s, commander_id) >= OverworldArmies.cap(s, commander_id):
+				why = "the army is full (%d squads)" % OverworldArmies.cap(s, commander_id)
+			cost += maxi(price, 0)
 		"hire":
 			var cm := s.rules.commander_index(option)
 			var fee := s.rules.hire_cost(t, cm) if cm >= 0 else -1
 			if fee < 0:
-				return "this hex does not hire '%s'" % option
-			cost += fee
+				why = "this hex does not hire '%s'" % option
+			cost += maxi(fee, 0)
 		"refit":
 			var lost := OverworldArmies.losses(s, commander_id)
 			if lost == 0:
-				return "the army has no losses to refit"
+				why = "the army has no losses to refit"
 			cost += lost * s.rules.hf_refit_cost[t]
-	if s.value_of(player) < cost:
-		return "%s costs %d Value, you have %d" % [activity, cost, s.value_of(player)]
-	s.activities[commander_id] = {"activity": activity, "plot": dest, "option": option}
-	return ""
+	var held := s.value_of(int(s.commanders.get_value(commander_id, &"player")))
+	if why.is_empty() and held < cost:
+		why = "%s costs %d Value, you have %d" % [activity, cost, held]
+	return {"cost": cost, "why": why}
 
 
 ## Friendly commanders sharing a hex trade squads freely during planning

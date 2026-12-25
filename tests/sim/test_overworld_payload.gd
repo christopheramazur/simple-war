@@ -183,6 +183,6 @@ func test_enemy_observation_does_not_reveal_the_terms() -> void:
 
 func test_the_band_card_lists_the_terms() -> void:
 	var sight := {"value": 4, "terms": [_base_term(), _term("scout_team", "Scout team", 1)]}
-	assert_eq(CommandPanel.sight_text(sight), "Sight 4 (caravan 3, scout team +1).")
-	assert_eq(CommandPanel.sight_text({"value": 1, "terms": [{"source": "band_garrison", "name": "Garrison", "amount": 1}]}),
+	assert_eq(SelectionModel.sight_text(sight), "Sight 4 (caravan 3, scout team +1).")
+	assert_eq(SelectionModel.sight_text({"value": 1, "terms": [{"source": "band_garrison", "name": "Garrison", "amount": 1}]}),
 		"Sight 1 (garrison 1).")

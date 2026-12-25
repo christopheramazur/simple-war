@@ -48,7 +48,7 @@ func test_the_war_room_is_laid_out_from_its_file() -> void:
 	assert_eq(fr.frame_of("battles").id(), "battles")
 	assert_true(fr.frame("battles").is_ancestor_of(w._menu))
 	assert_true(fr.frame("events").is_ancestor_of(w._log_box), "events have their own panel")
-	assert_true(fr.frame("selection").is_ancestor_of(w._commander_box))
+	assert_true(fr.frame("selection").is_ancestor_of(w._selection))
 	assert_true(fr.frame("squad").is_ancestor_of(w._battle_box))
 	assert_true(w.layout.regions["stage"].is_ancestor_of(w._end_button), "End turn is in the top bar (GDD 08 §8.3)")
 	assert_true(w.layout.regions["stage"].is_ancestor_of(fr), "the panels sit over the stage")

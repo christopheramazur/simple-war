@@ -63,7 +63,7 @@ func test_actions_list_price_with_markup_and_the_reason_not_to() -> void:
 	assert_false(_action(info["actions"], "rally").is_empty(), "the village allows a rally point")
 	s.state.value[1] = 4
 	scout = _action(s.inspect_feature(1, village)["actions"], "buy", "scout_team")
-	assert_eq(scout["reason"], "not enough Value (costs 5, you have 4)", "a Value shortfall says why")
+	assert_eq(scout["reason"], OverworldOwnerActions.NO_VALUE, "a Value shortfall says why, as a code")
 
 
 func test_a_planned_buy_takes_the_limit_and_shows_as_pending() -> void:

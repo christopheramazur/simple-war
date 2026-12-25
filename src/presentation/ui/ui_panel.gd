@@ -312,6 +312,9 @@ func _label(s: Dictionary, model: Dictionary, in_row: bool) -> Control:
 		g.glossary = glossary
 		g.theme_type_variation = style
 		g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if in_row:
+			g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		g.tooltip_text = _tip(s, model)
 		g.set_linked(words)
 		return g
 	# Wrap by default so a long line never widens the column it sits

@@ -43,7 +43,7 @@ func test_hire_from_the_commander_panel() -> void:
 	for b in _buttons(w):
 		if b.text.begins_with("Hire a field commander"):
 			hire = b
-		if b.text.begins_with("Recruit Engineer team"):
+		if b.text.begins_with("Recruit an engineer team"):
 			recruit_engineers = true
 	assert_true(recruit_engineers, "the village recruits engineers")
 	assert_not_null(hire, "a hire button")

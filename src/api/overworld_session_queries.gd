@@ -264,7 +264,7 @@ static func inspect_plot(s: OverworldSession, view: Variant, plot: int, moment: 
 			var names := PackedStringArray()
 			for q: Dictionary in d.get("squads", []):
 				names.append(MapNames.new(s.rules).squad(q))
-			out["detachments"].append({"id": d["id"], "player": d["player"], "convoy": d.get("convoy", false), "squads": names})
+			out["detachments"].append({"id": d["id"], "player": d["player"], "convoy": d.get("convoy", false), "band": d.get("band", ""), "squads": names})
 	for b: Dictionary in obs.get("battles", []):
 		if int(b["plot"]) == plot:
 			out["battle"] = true
@@ -341,7 +341,7 @@ static func _feature_facts(s: OverworldSession, obs: Dictionary, fid: int, t: in
 		produces.append({"name": what, "turns": opts[o + 1], "cost": opts[o + 2], "selected": chosen,
 			"progress": int(made["progress"]) if chosen else -1})
 	var own := owner > 0 and owner == int(obs.get("player", -1))
-	return {"id": fid, "name": s.rules.hf_names[t], "owner": owner,
+	return {"id": fid, "tmpl": t, "name": s.rules.hf_names[t], "owner": owner,
 		"controllable": s.rules.hf_controllable[t] == 1, "guard": guard, "value_per_turn": s.rules.hf_value_per_turn[t],
 		"cache_value": s.rules.hf_cache_value[t], "activities": acts, "recruits": recruits, "hires": hires, "produces": produces,
 		"line": (lines.get(fid, {}) as Dictionary).duplicate(),
@@ -382,7 +382,7 @@ static func _owner_actions(s: OverworldSession, obs: Dictionary, fid: int, t: in
 		if why.is_empty() and planned.size() >= s.rules.hf_buys[t]:
 			why = OverworldOwnerActions.LIMIT
 		if why.is_empty() and value < int(o["price"]):
-			why = "not enough Value (costs %d, you have %d)" % [o["price"], value]
+			why = OverworldOwnerActions.NO_VALUE
 		o.merge({"action": s.rules.purchase_action(id), "option": id, "markup": s.rules.hf_markup[t], "reason": why})
 		out.append(o)
 	if s.rules.has_owner_action(t, "output"):
@@ -430,6 +430,38 @@ static func _sell_cost(s: OverworldSession, t: int, item: int) -> int:
 		if opts[i] == item:
 			return opts[i + 2]
 	return -1
+
+
+static func activity_offers(s: OverworldSession, player: int, commander_id: int) -> Array:
+	var out := []
+	var c := s.state.commanders
+	var row := c.row_of(commander_id)
+	if row < 0 or c.player[row] != player or c.engagement[row] >= 0:
+		return out
+	var r := s.rules
+	var here := OverworldVision.known_tmpls(s.state, player, OverworldOrders.route_end(s.state, commander_id), OverworldVision.sight(s.state, player))
+	for activity in OverworldRules.ACTIVITIES:
+		for t in here:
+			if not r.has_activity(t, activity):
+				continue
+			var options := PackedStringArray([""])
+			if activity == "recruit":
+				options = _options(r.hf_recruits[t], r.squad_ids)
+			elif activity == "hire":
+				options = _options(r.hf_hires[t], r.commander_ids)
+			for option in options:
+				var bill := OverworldOrders.weigh_activity(s.state, commander_id, t, activity, option)
+				out.append({"activity": activity, "option": option, "site": r.hf_names[t], "cost": bill["cost"], "why": bill["why"]})
+			break  # the first site that offers it is the one an order uses
+	return out
+
+
+## The IDs in a site's [index, price, ...] list.
+static func _options(list: PackedInt64Array, ids: PackedStringArray) -> PackedStringArray:
+	var out := PackedStringArray()
+	for i in range(0, list.size(), 2):
+		out.append(ids[list[i]])
+	return out
 
 
 static func reach(s: OverworldSession, player: int, commander_id: int) -> Dictionary:

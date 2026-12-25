@@ -15,7 +15,8 @@ const SOURCES := [
 	"res://src/presentation/options/game_settings.gd",
 	"res://src/presentation/planning/reaction_radial.gd",
 	"res://src/presentation/war_room/war_room.gd",
-	"res://src/presentation/war_room/command_panel.gd",
+	"res://src/presentation/war_room/selection_model.gd",
+	"res://src/presentation/war_room/war_room_actions.gd",
 	"res://src/presentation/replay_viewer/replay_viewer.gd",
 	"res://src/presentation/workshop/behaviour_workshop.gd",
 	"res://src/presentation/war_room/dialogue_panel.gd",
@@ -117,27 +118,20 @@ func test_war_room_keys_resolve_to_the_english_text() -> void:
 	assert_eq(_t("warroom.battle.summary.was").format({"band": "shaken"}), " (was shaken)")
 
 
-func test_command_panel_keys_resolve_to_the_english_text() -> void:
-	## sw-0dz2: the command panel's display text is a key in locales/en.csv.
-	assert_eq(_t("command.movement.points").format({"spent": 3, "budget": 6}),
-		"3 of 6 movement points planned. Right click a hex inside the gold line to move; {key.route_via}+right click adds a waypoint.")
-	assert_eq(_t("command.route.clear").format({"n": 2, "es": "es"}), "Clear route (2 hexes)")
-	assert_eq(_t("command.detach.what").format({"band": "caravan", "at": "at Ashford", "n": 1, "s": ""}), "caravan at Ashford (1 squad)")
-	assert_eq(_t("command.detach.hexes_to_go").format({"n": 2, "es": "es"}), " (2 hexes to go)")
+func test_selection_panel_keys_resolve_to_the_english_text() -> void:
+	## sw-0dz2: the Selection panel's display text is a key in locales/en.csv.
+	assert_eq(_t("command.movement.points").format({"spent": 3, "budget": 6}), "3 of 6 planned")
+	assert_eq(Words.count("command.route.clear", 2), "Clear route (2 hexes)")
+	assert_eq(Words.count("command.detach.what", 1, {"band": "caravan", "at": "at Ashford"}), "caravan at Ashford (1 squad)")
+	assert_eq(Words.count("command.detach.hexes_to_go", 2), " (2 hexes to go)")
 	assert_eq(_t("command.army.title").format({"name": "Voss", "rank": "outrider"}), "Voss, outrider")
 	assert_eq(_t("command.army.squads").format({"have": 2, "cap": 4}), "Army: 2 of 4 squads")
-	## The padding-space values survive the CSV round trip: two spaces before a
-	## squad name, one before the battleforce marker.
-	assert_eq(_t("command.army.squad").format({"name": "2nd Rifle squad",
-		"alive": 7, "size": 10, "force": _t("command.army.battleforce")}), "  2nd Rifle squad  7/10 units  · battleforce")
-	assert_eq(_t("command.hex.your_det").format({"what": "convoy", "dest": _t("command.hex.dest_to").format({"name": "H6"}), "names": "Rifles"}),
-		"  Your convoy to H6: Rifles")
-	assert_eq(_t("command.hex.last_seen"), "  (last seen; not in sight now)")
+	assert_eq(_t("command.chip.tip").format({"name": "2nd Rifle squad", "alive": 7, "size": 10, "strength": 9}), "2nd Rifle squad · 7 of 10 units · strength 9")
 	assert_eq(_t("command.owner.buy").format({"name": "Rifles", "price": 12, "cost": 10, "markup": 20}),
 		"Buy Rifles: 12 Value (10 plus 20% remote)")
-	assert_eq(_t("command.owner.output").format({"check": "✓ ", "name": "Rifles", "turns": 1, "s": "", "cost": 10}),
-		"✓ Make Rifles (1 turn, 10 Value)")
-	assert_eq(_t("command.line.detail").format({"what": "Goes to", "where": "H6"}), "    Goes to H6.")
+	assert_eq(Words.count("command.owner.output", 1, {"name": "Rifles", "cost": 10}), "Make Rifles (1 turn, 10 Value)")
+	assert_eq(_t("command.line.detail").format({"what": "Goes to", "where": "H6"}), "Goes to H6.")
+	## The value that starts with a space keeps it through the CSV.
 	assert_eq(_t("command.sight.terms").format({"terms": "own, contact"}), " (own, contact)")
 
 

@@ -23,6 +23,11 @@ func _town(w: WarRoom) -> int:
 	return w.driver.session.state.features.id_at(w.driver.session.state.feature_row(P(1, 4), w.driver.session.rules.feature_index("hex_frontier_town")))
 
 
+## The site's row in the Selection panel, or null.
+func _row(w: WarRoom, fid: int) -> Button:
+	return w._selection.control_for("site", [fid, P(1, 4)]) as Button
+
+
 func test_clicking_a_site_selects_it_on_the_map_and_in_the_panel() -> void:
 	var w := _room()
 	var town := _town(w)
@@ -35,18 +40,16 @@ func test_clicking_a_site_selects_it_on_the_map_and_in_the_panel() -> void:
 	assert_eq(w.contexts.selected, -1, "the panel shows the site")
 	w._refresh()
 	assert_eq(w._main._selected_feature, town, "the map rings it")
-	var row: Button = w._commander_box._rows[town]
-	assert_true(row.button_pressed, "its row is the selected one")
-	var on_row := row.get_parent().get_children().map(func(c: Node) -> String: return (c as Button).text)
-	assert_has(on_row, "Set rally point…", "the rally button sits on the feature's row")
+	assert_true(_row(w, town).button_pressed, "its row is the selected one")
+	assert_not_null(w._selection.control_for("rally_site"), "its rally button is there")
 	# Its row selects it too.
 	w.contexts.deselect_all()
 	assert_eq(w.contexts.selected_feature, -1, "deselect-all clears it")
 	w._refresh()
-	assert_false(w._commander_box._rows.has(town))
+	assert_null(_row(w, town))
 	w.contexts.select_hex(P(1, 4))
 	w._refresh()
-	(w._commander_box._rows[town] as Button).pressed.emit()
+	_row(w, town).pressed.emit()
 	assert_eq(w.contexts.selected_feature, town)
 
 
@@ -65,12 +68,12 @@ func test_hover_links_row_and_map_both_ways() -> void:
 	w.contexts.select_hex(P(1, 4))
 	w._refresh()
 	w._main.feature_hovered.emit(town)
-	assert_true(w._commander_box.row_hovered(town), "a site hovered on the map lights its row")
+	assert_true(w._selection.is_lit("site", [town, P(1, 4)]), "a site hovered on the map lights its row")
 	w._main.feature_hovered.emit(-1)
-	assert_false(w._commander_box.row_hovered(town))
-	w._commander_box.feature_hovered.emit(town)
+	assert_false(w._selection.is_lit("site", [town, P(1, 4)]))
+	_row(w, town).mouse_entered.emit()
 	assert_eq(w._main._hover_feature, town, "a row hovered rings its site")
-	w._commander_box.feature_hovered.emit(-1)
+	_row(w, town).mouse_exited.emit()
 	assert_eq(w._main._hover_feature, -1)
 
 
@@ -93,15 +96,10 @@ func test_panel_rows_stay_selectable_while_locked() -> void:
 	var w := _room()
 	var town := _town(w)
 	w.select_feature(town, P(1, 4))
-	var box: CommandPanel = w._commander_box
-	box.locked_reason = WarRoom.PLANNING_ONLY_NOTE
-	box.show_selection(w.client, -1, P(1, 4), -1, town)
-	var row: Button = box._rows[town]
-	assert_false(row.disabled, "selecting is inspection, not an order")
-	for c: Node in row.get_parent().get_children():
-		if c != row:
-			assert_true((c as Button).disabled, "the rally buttons are orders")
-	box.locked_reason = ""
+	w.show_selection(WarRoom.PLANNING_ONLY_NOTE)
+	assert_false(_row(w, town).disabled, "selecting is inspection, not an order")
+	assert_true((w._selection.control_for("rally_site") as Button).disabled, "the rally buttons are orders")
+	w.show_selection()
 
 
 func test_selected_site_lists_what_it_does() -> void:
@@ -109,13 +107,10 @@ func test_selected_site_lists_what_it_does() -> void:
 	var town := _town(w)
 	w.select_feature(town, P(1, 4))
 	w._refresh()
-	var texts := []
-	for c: Node in w._commander_box.get_children():
-		if c is Label:
-			texts.append((c as Label).text)
+	var texts := w._selection.find_children("*", "Label", true, false).map(func(l: Node) -> String: return (l as Label).text)
 	var all := "\n".join(texts)
 	assert_string_contains(all, "every", "its production, from HexCard.feature_lines")
-	assert_string_contains(all, "Right click a hex", "how to set its rally point")
+	assert_string_contains(all, "What it makes stays here as a garrison.", "where that goes")
 
 
 func test_selection_notes_say_last_seen_and_enemy() -> void:

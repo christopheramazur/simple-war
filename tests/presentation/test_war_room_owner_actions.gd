@@ -86,26 +86,26 @@ func _garrison_squads(w: WarRoom, plot: int) -> int:
 func test_the_selected_village_lists_its_buys_and_a_shortfall_says_why() -> void:
 	var w := _room()
 	_select(w, 0)
-	var buys := _buttons(w._commander_box, "Buy ")
+	var buys := _buttons(w._selection, "Buy ")
 	assert_eq(buys.size(), 3, "a buy per recruits squad")
 	for b in buys:
 		assert_true(b.disabled, "no Value, so none can be bought")
 		assert_string_contains(b.text, "remote)", "the price shows the markup")
-	assert_true(_has_text(w._commander_box, "Can't buy: not enough Value (costs"), "the shortfall is the reason")
-	assert_true(_has_text(w._commander_box, "Rally point"), "the rally point is listed")
+	assert_true(_has_text(w._selection, "Can't buy: not enough Value."), "the shortfall is the reason")
+	assert_true(_has_text(w._selection, "stays here as a garrison."), "where it goes is listed")
 
 
 func test_a_planned_buy_is_pending_and_can_be_cancelled() -> void:
 	var w := _room()
 	var village := _select(w, 30)
-	var buy := _buttons(w._commander_box, "Buy ")[0]
+	var buy := _buttons(w._selection, "Buy ")[0]
 	assert_false(buy.disabled)
 	buy.pressed.emit()
 	assert_eq((w.driver.session.inspect_feature(1, village)["buys"] as Array).size(), 1, "the buy is planned")
 	w._refresh()
-	assert_true(_has_text(w._commander_box, "Planned: buy"), "a pending line")
-	assert_true(_has_text(w._commander_box, "Can't buy: the limit for this turn is reached"), "one buy a turn")
-	var cancel := _buttons(w._commander_box, "Cancel")
+	assert_true(_has_text(w._selection, "Planned: buy"), "a pending line")
+	assert_true(_has_text(w._selection, "Can't buy: the limit for this turn is reached"), "one buy a turn")
+	var cancel := _buttons(w._selection, "Cancel")
 	assert_eq(cancel.size(), 1)
 	cancel[0].pressed.emit()
 	assert_true((w.driver.session.inspect_feature(1, village)["buys"] as Array).is_empty(), "cancelled")
@@ -117,7 +117,7 @@ func test_buy_then_end_turn_grows_the_garrison() -> void:
 	var village := _select(w, 30)
 	var plot := _plot(w)
 	var before := _garrison_squads(w, plot)
-	var buy := _buttons(w._commander_box, "Buy ")[0]
+	var buy := _buttons(w._selection, "Buy ")[0]
 	buy.pressed.emit()
 	var price := int((w.driver.session.inspect_feature(1, village)["buys"] as Array)[0]["price"])
 	var turns := w.driver.session.turns_resolved()
@@ -130,7 +130,7 @@ func test_buy_then_end_turn_grows_the_garrison() -> void:
 func test_playback_disables_owner_actions_with_the_reason() -> void:
 	var w := _room()
 	var village := _select(w, 30)
-	(_buttons(w._commander_box, "Buy ")[0]).pressed.emit()
+	(_buttons(w._selection, "Buy ")[0]).pressed.emit()
 	assert_false((w.driver.session.inspect_feature(1, village)["buys"] as Array).is_empty())
 	# A turn in which nothing is seen to happen has no playback: send a force off.
 	for c: Dictionary in w.client.observe()["commanders"]:
@@ -144,25 +144,25 @@ func test_playback_disables_owner_actions_with_the_reason() -> void:
 		w.end_turn_requested.emit()
 	assert_true(w.playing(), "the turn plays back")
 	w._refresh()
-	var buys := _buttons(w._commander_box, "Buy ")
+	var buys := _buttons(w._selection, "Buy ")
 	assert_false(buys.is_empty())
 	for b in buys:
 		assert_true(b.disabled, "disabled during playback")
 		assert_eq(b.tooltip_text, WarRoom.PLANNING_ONLY_NOTE, "the reason is the tooltip")
-	for c in _buttons(w._commander_box, "Cancel"):
+	for c in _buttons(w._selection, "Cancel"):
 		assert_true(c.disabled)
-	assert_true(_has_text(w._commander_box, "Owner actions are off"), "and says so")
+	assert_true(_has_text(w._selection, "Off: available in planning."), "and says so")
 	w.skip_playback()
 
 
 func test_a_replay_shows_no_owner_actions() -> void:
 	var w := _room()
 	_select(w, 30)
-	assert_false(_buttons(w._commander_box, "Buy ").is_empty(), "shown while the player plans")
+	assert_false(_buttons(w._selection, "Buy ").is_empty(), "shown while the player plans")
 	w.driver.session.locked = true
 	w._refresh()
-	assert_true(_buttons(w._commander_box, "Buy ").is_empty(), "a replay takes no owner actions")
-	assert_false(_has_text(w._commander_box, "Owner actions"))
+	assert_true(_buttons(w._selection, "Buy ").is_empty(), "a replay takes no owner actions")
+	assert_false(_has_text(w._selection, "Owner actions"))
 	w.driver.session.locked = false
 
 

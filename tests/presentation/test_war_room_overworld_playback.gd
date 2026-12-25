@@ -134,17 +134,17 @@ func test_a_click_selects_to_inspect_with_the_actions_disabled() -> void:
 	w._on_hex_clicked(int(cmd["plot"]), MOUSE_BUTTON_LEFT)
 	assert_eq(w.contexts.selected, int(cmd["id"]), "a left click selects the commander to inspect it")
 	await get_tree().process_frame
-	var buttons := _buttons(w._commander_box)
+	var buttons := w._selection.controls().filter(func(b: Control) -> bool: return b.get_meta(&"action") != "fold")
 	assert_gt(buttons.size(), 0, "the commander panel shows its controls")
 	for b: BaseButton in buttons:
 		assert_true(b.disabled, "%s is disabled" % b.name)
-		assert_eq(b.tooltip_text, "Available in Planning", "with the reason")
+		assert_string_ends_with(b.tooltip_text, "Available in Planning", "with the reason")
 	assert_eq(_snapshot(w), before, "selecting changed nothing in the session")
 	assert_true(w.playing())
 	# In Planning the same controls work again.
 	w.skip_playback()
 	await get_tree().process_frame
-	var enabled := _buttons(w._commander_box).filter(func(b: BaseButton) -> bool: return not b.disabled)
+	var enabled := w._selection.controls().filter(func(b: BaseButton) -> bool: return not b.disabled)
 	assert_gt(enabled.size(), 0, "the controls are enabled in Planning")
 
 
@@ -171,11 +171,12 @@ func test_every_planning_action_is_refused_and_changes_nothing() -> void:
 	assert_eq(w.send_reserve(cid, 0), note, "reinforcements")
 	w.arm_target("rally", cid, "x")
 	assert_true(w._target.is_empty(), "send-to does not arm")
-	# The panel's signals (its buttons) land on the same refusals.
-	w._commander_box.battleforce_chosen.emit(OverworldBattleforce.NONE, false)
-	w._commander_box.activity_requested.emit("refit", "")
-	w._commander_box.route_clear_requested.emit()
-	w._commander_box.target_armed.emit("line", cid, "x")
+	# The panel's actions land on the same refusals.
+	w.actions.run("battleforce", [OverworldBattleforce.NONE])
+	w.actions.run("fights", [int(cmd["army"][0]["id"]), false])
+	w.actions.run("activity", ["refit", ""])
+	w.actions.run("clear_route", [])
+	w.actions.run("rally_site", [cid, "x"])
 	assert_true(w._target.is_empty())
 	assert_eq(_snapshot(w), before, "no draft changed and nothing was submitted")
 	await get_tree().process_frame

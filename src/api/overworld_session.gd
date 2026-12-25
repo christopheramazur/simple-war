@@ -601,6 +601,13 @@ func reach(player: int, commander_id: int) -> Dictionary:
 	return OverworldSessionQueries.reach(self, player, commander_id)
 
 
+## What the player's commander can do where its planned route ends: [{"activity",
+## "option" (the squad to recruit, the commander to hire), "site" (its name),
+## "cost", "why" (what stops it now, "" for nothing)}]. [] while it fights.
+func activity_offers(player: int, commander_id: int) -> Array:
+	return OverworldSessionQueries.activity_offers(self, player, commander_id)
+
+
 ## The cheapest route for a commander to plot `to`, as the player knows the
 ## map, cut to what it can afford this turn. Empty if none. With `via` (a
 ## route it already plans), the way continues from that route's end and the

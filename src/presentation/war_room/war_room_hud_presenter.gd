@@ -21,8 +21,7 @@ func refresh_playback_side() -> void:
 	room._refresh_menu()
 	room._refresh_commanders()
 	room.battle.refresh_panels()
-	room._commander_box.locked_reason = WarRoom.PLANNING_ONLY_NOTE
-	room._commander_box.show_selection(room.client, room.orders.own_selected(), room.contexts.selected_plot, room.orders.own_detachment(), room.contexts.selected_feature)
+	room.show_selection(WarRoom.PLANNING_ONLY_NOTE)
 
 
 ## The status line and what the mouse and keys do right now.

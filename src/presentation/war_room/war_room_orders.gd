@@ -291,6 +291,61 @@ func set_battleforce(preset: String, lead: bool) -> String:
 		"fights" if lead else "stays out"], room.client.set_battleforce(cid, preset, PackedInt64Array(), lead))
 
 
+## The Selection panel's preset list. A named preset (or "" for strongest first)
+## takes the place of squads picked by hand. "none" keeps the commander's own
+## squad out too, and any other choice after it lets it fight again. "" or why
+## not.
+func choose_preset(preset: String) -> String:
+	if preset == SelectionModel.HAND:
+		return ""  # it is that already
+	var plan: Dictionary = _selected_record().get("battleforce_plan", {})
+	var was_none := String(plan.get("preset", "")) == OverworldBattleforce.NONE
+	return set_battleforce(preset, preset != OverworldBattleforce.NONE and (was_none or bool(plan.get("lead", true))))
+
+
+## Whether one squad of the selected commander fights when a battle begins (its
+## chip in the Selection panel). The others stay as they are now, so from here
+## on they are picked by hand, and with none left there is no battleforce. The
+## commander's own squad is asked for apart, so it leaves a preset as it is.
+func set_fights(squad: int, on: bool) -> String:
+	if room._refused_in_playback():
+		return WarRoom.PLANNING_ONLY_NOTE
+	var me := _selected_record()
+	if me.is_empty():
+		return "no commander selected"
+	var plan: Dictionary = me["battleforce_plan"]
+	var preset := String(plan["preset"])
+	var picked: PackedInt64Array = plan["squads"]
+	var lead := bool(plan["lead"])
+	var others := PackedInt64Array()
+	var its_own := false
+	var called := ""
+	for q: Dictionary in me["army"]:
+		var id := int(q["id"])
+		var fights: bool = on if id == squad else (me["battleforce"] as PackedInt64Array).has(id)
+		if id == squad:
+			called = room.client.names.squad(q)
+			its_own = bool(q["own"])
+		if fights and not bool(q["own"]):
+			others.append(id)
+	if its_own:
+		lead = on
+	else:
+		picked = others
+		preset = OverworldBattleforce.NONE if others.is_empty() else ""
+	return _answer("%s: %s %s" % [room.client.names.commander(int(me["id"])), called, "fights" if on else "stays out"],
+		room.client.set_battleforce(int(me["id"]), preset, picked, lead), "order" if on else "order_off")
+
+
+## The selected own commander as the player sees it now ({} for none).
+func _selected_record() -> Dictionary:
+	var cid := own_selected()
+	for cmd: Dictionary in room._obs().get("commanders", []):
+		if int(cmd["id"]) == cid:
+			return cmd
+	return {}
+
+
 ## Plans the selected commander's activity where its route ends (recruit,
 ## hire, refit, ...; "" clears it). Returns "" or why it was refused.
 func set_activity(activity: String, option: String = "") -> String:

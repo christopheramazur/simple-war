@@ -195,6 +195,10 @@ func reach(cid: int) -> Dictionary:
 	return _s.reach(player, cid)
 
 
+func activity_offers(cid: int) -> Array:
+	return _s.activity_offers(player, cid)
+
+
 func path(cid: int, to: int, via: PackedInt64Array = PackedInt64Array()) -> PackedInt64Array:
 	return _s.path(player, cid, to, via)
 

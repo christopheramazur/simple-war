@@ -1,0 +1,14 @@
+{
+	"gap": "ListGap",
+	"sections": [
+		{"kind": "label", "bind": "heading", "style": "CardHeadLabel", "linked": true},
+		{"kind": "chips", "bind": "chips"},
+		{"kind": "label", "bind": "going", "style": "SmallLabel"},
+		{"kind": "label", "bind": "sight", "style": "SmallDimLabel", "show": "sight"},
+		{"kind": "label", "bind": "moves", "style": "CaptionDimLabel"},
+		{"kind": "row", "show": "ready", "sections": [
+			{"kind": "button", "text": "command.detach.send_to", "tip_text": "command.detach.send_to_tip", "style": "CompactButton", "action": "send_band", "args": ["id", "what"]},
+			{"kind": "button", "text": "command.detach.halt_here", "style": "CompactButton", "show": "halts", "action": "halt_band", "args": ["id", "what"]}
+		]}
+	]
+}

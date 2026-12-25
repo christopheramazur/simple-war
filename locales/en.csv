@@ -593,45 +593,52 @@ warroom.save.replay,a replay can't be saved
 warroom.save.failed,could not save: {error}
 warroom.save.done,saved as {name}
 warroom.playback.progress,Turn {turn} is playing out ({pct}%){extra}.  {key.end_turn} or {key.cancel} to skip.
-command.battleforce.title,Battleforce
 command.battleforce.strongest,Strongest first
 command.battleforce.none,No battleforce (disperses Angels)
-command.battleforce.lead,Commander's own squad fights
-command.supply.title,Supply lines
-command.supply.to_me,✓ {name} sends to this commander
-command.supply.send,{name}: send output here
-command.movement.title,Movement
+command.battleforce.alone,Only its own squad
+command.battleforce.hand,Picked by hand
+command.battleforce.tip,Which of its squads fight when a battle begins
+command.supply.to_me,{name}: its output comes here
+command.supply.send,{name}: send its output here
+command.supply.tip,Everything it makes comes to this commander and joins its army.
+command.supply.stop_tip,Press again to keep what it makes there.
 command.movement.in_battle,In a battle: it can't move until the battle ends.
-command.movement.points,{spent} of {budget} movement points planned. Right click a hex inside the gold line to move; {key.route_via}+right click adds a waypoint.
-command.route.clear,Clear route ({n} hex{es})
-command.detach.what,{band} {at} ({n} squad{s})
-command.detach.on_its_way,On its way here: {what}
+command.movement.title,Movement
+command.movement.points,{spent} of {budget} planned
+command.route.clear,Clear route ({n} hexes)
+command.route.clear.one,Clear route (1 hex)
+command.detach.what,{band} {at} ({n} squads)
+command.detach.what.one,{band} {at} (1 squad)
+command.detach.on_its_way,On its way: {what}
 command.detach.call,Call here: {what}
 command.detach.call_tip,"It becomes a caravan that walks to where this commander's route ends each turn, and joins the army when they meet."
-command.detach.this,this caravan
-command.activity.recruit,Recruit {name} ({cost} Value)
-command.activity.hire,Hire a {name}{trait} ({cost} Value)
-command.activity.button,{activity} at {site}
-command.activity.title,Activity {at}
-command.activity.value,"Value: {value}. Performed after moving, if the commander ends its route here."
-command.activity.cancel,Cancel planned {activity}
+command.detach.this,this {band}
+command.activity.recruit,Recruit {name}
+command.activity.hire,Hire {name}{trait}
+command.activity.refit,Refit the army
+command.activity.battle,Give battle
+command.activity.convert,Convert the {site}
+command.activity.tip,"Done after moving, if the commander's route ends here. Paid when the turn resolves."
+command.activity.planned_tip,Planned. Press again to cancel.
+command.activity.off_route,{what}: its route no longer ends there
 command.army.title,"{name}, {rank}"
-command.army.squad,"  {name}  {alive}/{size} units{force}"
-command.army.battleforce,"  · battleforce"
-command.army.pick_up,Pick up {n} squad{s} from the {band} here
-command.detach.title,{band} {at}
-command.detach.squad,"  {name}  {alive}/{size} units"
+command.army.pick_up,Take in {n} squads from the {band} here
+command.army.pick_up.one,Take in 1 squad from the {band} here
 command.detach.heading_commander,"Heading to {name}, to join its army."
 command.detach.heading_hex,Heading to {place}{rest}.
-command.detach.hexes_to_go," ({n} hex{es} to go)"
+command.detach.hexes_to_go," ({n} hexes to go)"
+command.detach.hexes_to_go.one," (1 hex to go)"
 command.detach.holding,Holding this hex.
 command.detach.moves,Moves {n} points a turn. Right click a hex to send it; it keeps going on later turns. Caravans take no hexes and do no activities.
 command.detach.halt_here,Halt here
-command.detach.halt,Halt
-command.detach.send_to,Send this {what} to…
+command.detach.send_to,Send to…
 command.detach.send_to_tip,"Then click a hex, or one of your commanders to have it join that army."
+command.detach.called_tip,It joins this army when they meet. Press again to halt it.
 command.hex.unexplored,Unexplored.
-command.hex.surveyed,"  (made out from afar: the ground and landmarks only)"
+command.hex.ground,{what}  ·  {cost}
+command.hex.band,{band}: {n} squads
+command.hex.band.one,{band}: 1 squad
+command.hex.band_tip,"Select it: its squads, and where it goes."
 hexcard.head,{place}  ·  {cost}
 hexcard.cost,costs {n} movement
 hexcard.impassable,impassable
@@ -655,8 +662,8 @@ hexcard.makes,Makes {name} every {n} turn{s} for {cost} Value{progress}
 hexcard.can_make,Can make {name} every {n} turn{s} for {cost} Value{progress}
 hexcard.progress,  (turn {done} of {n})
 hexcard.output,Its output goes to {to}.
-hexcard.recruit,A commander here can recruit {what} for {n} Value.
-hexcard.hire,A commander here can hire {what} for {n} Value.
+hexcard.recruit,A commander here can recruit {what}.
+hexcard.hire,A commander here can hire {what}.
 hexcard.activities,A commander ending its move here can: {list}.
 hexcard.enemy_site,An enemy site: selected to inspect only.
 map.route.none,no way there
@@ -665,20 +672,18 @@ map.route.beyond,out of reach this turn: stops at the ring ({cost} of {budget})
 map.route.takes,{route}  ·  takes {n}
 battle.reaction.row,{squad} ↔ {foe}  ·  {battle}{queued}
 command.army.squads,Army: {have} of {cap} squads
+command.army.squads.own,Army: its own squad and {have} of {cap} others
+command.army.full,The army is full.
 hexcard.surveyed,Made out from afar: only the ground and landmarks are known.
 hexcard.surveyed.nothing,No landmarks. Whatever else is here has not been seen yet.
 hexcard.contact,{whose} {what} was last seen here{when}.
 hexcard.owner_unknown,owner unknown
 hexcard.take_near,Move a commander onto it or past it to take it.
-command.hex.dest_to," to {name}"
-command.hex.your_det,"  Your {what}{dest}: {names}"
-command.hex.empty,empty
-command.hex.last_seen,"  (last seen; not in sight now)"
-command.feature.select_tip,Select this site.
+hexcard.priced,{what} for {n} Value
+command.feature.select_tip,Select this site: a right click then sets where its output goes.
 command.feature.selected_tip,Selected.
-command.feature.rally_hint,"    Right click a hex, or one of your commanders, to set its rally point."
 command.owner.title,Owner actions
-command.owner.off,Owner actions are off: {reason}.
+command.owner.off,Off: {reason}.
 command.owner.planned_buy,Planned: buy {name} for {price} Value
 command.owner.cancel,Cancel
 command.owner.cancel_tip,Cancel this planned buy. Nothing is paid.
@@ -686,20 +691,31 @@ command.owner.buy,Buy {name}: {price} Value ({cost} plus {markup}% remote)
 command.owner.buy_tip,"Bought from here, paid when the turn resolves."
 command.owner.hire,Hire a {name}: {price} Value ({cost} plus {markup}% remote)
 command.owner.hire_tip,"Hired from here, paid when the turn resolves. The commander starts on this hex."
-command.owner.cant_buy,"    Can't buy: {reason}."
-command.owner.output,"{check}Make {name} ({turns} turn{s}, {cost} Value)"
-command.owner.rally,Rally point: {where}.
+command.owner.cant_buy,Can't buy: {reason}.
+command.owner.output,"Make {name} ({n} turns, {cost} Value)"
+command.owner.output.one,"Make {name} (1 turn, {cost} Value)"
 command.line.goes_to,goes to {name}
 command.line.stays,stays here as a garrison
 command.line.set,Set rally point…
 command.line.set_tip,"Then click a hex, or one of your commanders to supply that army."
 command.line.makes_payload,what the {name} makes
 command.line.clear,Clear
-command.line.detail,"    {what} {where}."
+command.line.detail,{what} {where}.
 command.line.makes_label,What it makes
-command.line.rally_label,Rally point
+command.line.rally_label,What is bought here
+command.line.clear_tip,What it makes stays there again.
 command.sight.value,Sight {n}
 command.sight.terms," ({terms})"
+command.later,Available in Planning.
+command.fights,{n} of {cap} squads fight. Click one to choose.
+command.fights.strength,"{n} of {cap} squads fight, strength {used} of {most}"
+command.chip.tip,{name} · {alive} of {size} units · strength {strength}
+command.chip.fights,Fights when a battle begins. Click: it stays out.
+command.chip.stays,Stays out when a battle begins. Click: it fights.
+command.chip.in,Fighting in this battle.
+command.chip.reserve,Not in this battle.
+command.priced,{what}: {cost} Value
+command.help.title,Reinforcements
 replay.error,Replay viewer: {error}
 replay.hud.line,Turn {turn}   tick {frame}/{last}   {speed}x{paused}
 replay.hud.paused,"  (paused)"

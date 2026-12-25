@@ -75,8 +75,9 @@ func test_army_panel_and_garrison_pick_up() -> void:
 	var before := OverworldArmies.count(s.state, cid)
 	w.contexts.select_commander(cid)
 	await get_tree().process_frame
-	var texts := w._commander_box.get_children().map(func(n: Node) -> String: return n.text if "text" in n else "")
-	assert_true(texts.any(func(t: String) -> bool: return t.begins_with("Pick up 1 squad")), str(texts))
+	var take := w._selection.control_for("pick_up", [did]) as Button
+	assert_not_null(take)
+	assert_eq(take.text, "Take in 1 squad from the garrison here")
 	assert_eq(w.pick_up(did), "")
 	assert_eq(OverworldArmies.count(s.state, cid), before + 1)
 
