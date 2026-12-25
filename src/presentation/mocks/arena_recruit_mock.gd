@@ -2,7 +2,7 @@ extends RefCounted
 ## Mock: the Creature Arena recruit window (sw-l1su.52) with Cindermole
 ## chosen and a lineup of three for a Double. Render with
 ## `hx godot mock res://src/presentation/mocks/arena_recruit_mock.gd`.
-## arena_battle_mock.gd shows the battle step (build(true)).
+## arena_turn_mock.gd shows the battle step (build(true)).
 
 const SCENE := "res://src/presentation/arena/creature_arena.tscn"
 
@@ -19,7 +19,7 @@ static func build(battle: bool = false) -> Control:
 		if battle:
 			a.start_battle()
 			for i in 4:
-				a.battle.fight_turn()
-				a.battle.finish_playback()
-			a.battle.hide_end())
+				a.fight_turn()
+				a.finish_playback()
+			a.hide_end())
 	return a

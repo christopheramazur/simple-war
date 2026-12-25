@@ -130,14 +130,16 @@ func test_matchup_chips_name_your_creatures_on_foes() -> void:
 	assert_eq(ArenaOverlays.times(2000), "×2")
 
 
-func test_arena_battle_draws_through_the_screen() -> void:
-	var battle := ArenaBattle.new()
-	add_child_autofree(battle)
-	battle.open(_match(), "")
-	assert_not_null(battle._screen)
-	assert_eq(battle._layer, battle._screen.layer, "the layer is the screen's")
-	assert_eq(battle._layer.get_parent(), battle._view)
-	assert_eq(battle._screen.seat, battle.seat)
-	assert_eq(battle.deploy_marks, battle._screen.overlay.get("deploy"), "the arcs come from the seat's overlay")
-	assert_eq(battle.intents, battle._screen.overlay.get("readings"))
-	assert_eq(battle._view_pick.get_parent().name, "TopBar", "the picker sits in the top bar")
+func test_creature_arena_hosts_the_battle_screen() -> void:
+	var a: CreatureArena = load("res://src/presentation/arena/creature_arena.tscn").instantiate()
+	add_child_autofree(a)
+	a.open_battle(_match(), "")
+	assert_true(a.battle is BattleScreen)
+	assert_true(a.battle.is_inside_tree(), "the screen is hosted in the arena's tree")
+	assert_eq(a.battle.layer.get_parent(), a.battle.view)
+	assert_eq(a.battle.seat, a.seat)
+	assert_eq(a.battle.planning.vocabulary, a.seat.orders, "the screen listens to the seat's vocabulary")
+	assert_eq(a.battle.radial.get_parent(), a, "the ring sits over the whole arena")
+	assert_eq(a.deploy_marks, a.battle.overlay.get("deploy"), "the arcs come from the seat's overlay")
+	assert_eq(a.intents, a.battle.overlay.get("readings"))
+	assert_eq(a.battle.view_pick.get_parent().name, "TopBar", "the picker sits in the top bar")

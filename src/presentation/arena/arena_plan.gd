@@ -137,7 +137,7 @@ func play() -> bool:
 # The fixed 8-slot command rings (sw-l1su.97 to .102, docs/design/arena/
 # 12-controls-research.md) and the remappable keys (DefaultKeys.
 # arena_commands). They only turn input into acts for whoever hosts the seat
-# (ArenaBattle.command, BattleScreen.creature_acted): what an order does, and
+# (CreatureArena.command, BattleScreen.creature_acted): what an order does, and
 # whether an ability can reach, is the API's (ArenaMatch orders,
 # ArenaMatch.use_check).
 #
@@ -205,7 +205,7 @@ func _who(key: String) -> String:
 ## ReactionRadial.open_ring ({"text", "glyph", "tip", "enabled", "act"}; an
 ## empty slot has text ""). An act is {"order": {...}} (may carry
 ## "maneuver"), {"ability": {...}}, {"maneuver": bool}, {"everyone": {...}}
-## or {"aim": {...}} (waits for a click: ArenaBattle.aim_at).
+## or {"aim": {...}} (waits for a click: CreatureArena.aim_at).
 func ring(key: String, target: String, point: Variant = null) -> Array:
 	var m := arena
 	var out := []

@@ -1,7 +1,7 @@
 class_name ArenaOverlays
 extends RefCounted
 ## What a Creature Arena seat draws over the shared battle view (sw-3kdx, out
-## of ArenaBattle): the overlay items ArenaSeat.overlay_items hands to
+## of the old arena battle screen): the overlay items ArenaSeat.overlay_items hands to
 ## BattleScreen.show_battle. Read-only over the match and the seat's plan.
 ##
 ## items(m, plan, templates, playing) ->

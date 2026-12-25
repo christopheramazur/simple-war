@@ -244,80 +244,80 @@ func _arena_tour() -> void:
 	await _shot("creature_arena_recruit")
 	a.start_battle()
 	# Placing a first creature in the deploy arc (sw-l1su.68).
-	a.battle.start_placing("lead:p1_0")
-	a.battle.place_at(Vector2(12, 22))
-	a.battle.start_placing("lead:p1_1")
+	a.start_placing("lead:p1_0")
+	a.place_at(Vector2(12, 22))
+	a.start_placing("lead:p1_1")
 	await _wait(10)
 	await _shot("creature_arena_deploy")
-	a.battle.cancel_placing()
+	a.cancel_placing()
 	# The planning panel with an order for everyone and an ability chosen (sw-l1su.56).
-	a.battle.order_everyone({"type": ArenaMatch.ADVANCE})
-	a.battle.plan["p1_0"]["ability"] = {"id": "bedrock_brace", "target": ""}
-	a.battle._fill_plan()
+	a.order_everyone({"type": ArenaMatch.ADVANCE})
+	a.plan["p1_0"]["ability"] = {"id": "bedrock_brace", "target": ""}
+	a._fill_plan()
 	await _wait(10)
 	await _shot("creature_arena_plan")
 	# How the stats fuzz each intent: optimal vs judged bands (sw-l1su.61).
-	a.battle.order_everyone({"type": ArenaMatch.AUTO})
-	a.battle.set_show_judgement(true)
+	a.order_everyone({"type": ArenaMatch.AUTO})
+	a.set_show_judgement(true)
 	await _wait(10)
 	await _shot("creature_arena_judgement")
-	a.battle.set_show_judgement(false)
-	a.battle.fight_turn()
+	a.set_show_judgement(false)
+	a.fight_turn()
 	await _secs(1.0)
 	await _shot("creature_arena_turn_playing")
 	# Mid-match planning: the forecast ghosts, arrows and abilities (sw-l1su.66).
-	a.battle.finish_playback()
-	a.battle.fight_turn()
-	a.battle.finish_playback()
-	a.battle.set_show_judgement(true)
+	a.finish_playback()
+	a.fight_turn()
+	a.finish_playback()
+	a.set_show_judgement(true)
 	await _wait(10)
 	await _shot("creature_arena_forecast")
-	a.battle.set_show_judgement(false)
+	a.set_show_judgement(false)
 	# Battlefield commands (sw-l1su.87): a click opens the creature's radial;
 	# a held right press on a foe opens the radial for that foe.
 	if a.arena.creature("p1_0")["on_field"]:
-		a.battle.left_click(a.battle._view.to_view(a.arena.pos("p1_0")))
+		a.left_click(a.battle.view.to_view(a.arena.pos("p1_0")))
 		await _wait(10)
 		await _shot("creature_arena_radial")
-		a.battle.cancel_command()
+		a.cancel_command()
 		var foe := ""
 		for c: Dictionary in a.arena.lineup(ArenaMatch.AI):
 			if c["on_field"] and foe.is_empty():
 				foe = String(c["key"])
 		if not foe.is_empty():
-			a.battle.pick("p1_0")
-			a.battle._right_down = true
-			a.battle._right_at = a.battle._view.to_view(a.arena.pos(foe))
-			a.battle._on_hold()
-			a.battle._right_down = false
-			if a.battle._radial.is_open():
-				a.battle._radial.hover_at(a.battle._radial.centre - a.battle._radial.offset + a.battle._radial.direction(0) * 50.0)
+			a.pick("p1_0")
+			a._right_down = true
+			a._right_at = a.battle.view.to_view(a.arena.pos(foe))
+			a._on_hold()
+			a._right_down = false
+			if a.battle.radial.is_open():
+				a.battle.radial.hover_at(a.battle.radial.centre - a.battle.radial.offset + a.battle.radial.direction(0) * 50.0)
 			await _wait(10)
 			await _shot("creature_arena_hold")
-			a.battle.cancel_command()
-			a.battle.cancel_command()
+			a.cancel_command()
+			a.cancel_command()
 	# The formats run to 80+ turns: end this one at most 30 turns on.
 	a.arena.turn_limit = mini(a.arena.turn_limit, a.arena.turn + 30)
 	var guard := 0
 	while not a.arena.is_over() and guard < 35:
-		a.battle.finish_playback()
-		a.battle.fight_turn()
+		a.finish_playback()
+		a.fight_turn()
 		guard += 1
-	a.battle.finish_playback()
+	a.finish_playback()
 	await _wait(10)
 	await _shot("creature_arena_end")
 	# The match is over: its last turn again through every view (sw-45su.8).
-	a.battle.hide_end()
-	a.battle.play_pos = float(a.arena.turn_start_frame(a.arena.turn) + 20)
-	a.battle.playing = true
-	a.battle.set_process(false)
-	a.battle.view_as(Perspective.all_players())
+	a.hide_end()
+	a.play_pos = float(a.arena.turn_start_frame(a.arena.turn) + 20)
+	a.playing = true
+	a.set_process(false)
+	a.view_as(Perspective.all_players())
 	await _shot("creature_arena_view_all_players")
-	a.battle.set_process(true)
-	a.battle.finish_playback()
+	a.set_process(true)
+	a.finish_playback()
 	# What lasts (sw-l1su.88): a weather field round its caster and rime laid
 	# on the ground, each with its time left, and a buff ring.
-	a.battle.hide_end()
+	a.hide_end()
 	a.show_recruit()
 	a.set_format("format_2v2")
 	while not a.lineup.is_empty():
@@ -326,10 +326,10 @@ func _arena_tour() -> void:
 		a.recruit(id)
 	a.start_battle()
 	var spot := a.arena.pos("p1_1") + Vector2(10, 0)
-	a.battle.plan["p1_0"] = {"type": ArenaMatch.HOLD, "ability": {"id": "downpour", "target": ""}}
-	a.battle.plan["p1_1"] = {"type": ArenaMatch.HOLD, "ability": {"id": "frost_field", "x": roundi(spot.x), "y": roundi(spot.y)}}
-	a.battle.fight_turn()
-	a.battle.finish_playback()
+	a.plan["p1_0"] = {"type": ArenaMatch.HOLD, "ability": {"id": "downpour", "target": ""}}
+	a.plan["p1_1"] = {"type": ArenaMatch.HOLD, "ability": {"id": "frost_field", "x": roundi(spot.x), "y": roundi(spot.y)}}
+	a.fight_turn()
+	a.finish_playback()
 	await _wait(10)
 	await _shot("creature_arena_ongoing")
 
@@ -490,12 +490,12 @@ func _battle_stops(w: WarRoom, eid: int, k: int) -> void:
 		w._squad_card.auto_tick = true
 	if pl != null and not pl.own_squads().is_empty():
 		pl.select([pl.own_squads()[0]])
-		w.battle.planning.on_selection(eid)
+		w.planning.on_selection(eid)
 		w.layout.reveal("battle")  # as clicking the squad does: its card opens
 		await _wait(8)
 		await _shot("battle%d_squad_selected" % k)
 		pl.select(pl.own_squads())
-		w.battle.planning.on_selection(eid)
+		w.planning.on_selection(eid)
 		await _wait(8)
 		await _shot("battle%d_all_selected" % k)
 		pl.deselect()

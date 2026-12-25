@@ -51,6 +51,9 @@ const PLANNING_ONLY_NOTE: String = "Available in Planning"
 @export var scenario: String = "duel_crossroads"
 @export var player: int = 1
 @export var seed_value: int = 1
+## A host gives the seat later (the arena, at each match): no standalone
+## battle starts without one.
+var hosted: bool = false
 
 var seat: BattleSeat
 ## The battlefield view the controllers read hits from and draw to.
@@ -111,7 +114,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	if seat == null:
+	if seat == null and not hosted:
 		_start_standalone()
 	planning.listen_vocabulary()
 
@@ -122,8 +125,8 @@ func _exit_tree() -> void:
 
 
 func _notification(what: int) -> void:
-	# The parts a host never placed (the arena places only view_pick until
-	# sw-iyvk; a lone screen in a test none) go with the screen.
+	# The parts a host never placed (the arena places view_pick and radial;
+	# a lone screen in a test none) go with the screen.
 	if what == NOTIFICATION_PREDELETE:
 		_free_unplaced(orders_box)
 		_free_unplaced(reactions_box)
@@ -148,7 +151,8 @@ func attach(v: ContextView) -> void:
 
 
 ## Draws into view `v` (the seat's layer over it) without taking its pointer:
-## a host that keeps its own battlefield input (the arena, until sw-iyvk).
+## a host that keeps its own battlefield input (the arena: its creature
+## commands are not BattlePlanning's squad orders).
 func draw_into(v: ContextView) -> void:
 	view = v
 	if layer != null and layer.get_parent() != null:
@@ -305,8 +309,9 @@ func sync_radial() -> void:
 
 ## Opens the seat vocabulary's command ring (BattlePlanning.open_ring) for
 ## creature `key` about `target` or battlefield point `point`, at `at`.
-func open_creature_ring(key: String, target: String, point: Variant, at: Vector2, how: String = "click") -> bool:
-	return planning.open_ring(key, target, point, at, how)
+## `origin` is the view's offset in the radial's parent (ReactionRadial.open_ring).
+func open_creature_ring(key: String, target: String, point: Variant, at: Vector2, how: String = "click", origin: Vector2 = Vector2.ZERO) -> bool:
+	return planning.open_ring(key, target, point, at, how, origin)
 
 
 ## A new turn: forecasts and reactions start over; drafts too, except those
