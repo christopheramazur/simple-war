@@ -63,6 +63,17 @@ Batch `b20261225-081713`: `skirmish_seeded`, 8 seeds a variant, utility AI on bo
 - Cost: 2 to 8 ms a turn on the small maps, up to 74 ms on the great cross; a frame under 1 ms for a player.
 - Events now carry what they changed (`cache_picked`, `items_picked`, `feature_converted`, `commander_moved`), so a client can show the state before them.
 
+## View side: design (in progress)
+`ContextView` is 1,500 lines and mixes overworld and battle. The overworld state moves out of it first, so the new parts do not grow it further. Tests use few of its internals (`_layouts`, `_centre`, `_extra`, `_info`, `_hover_*`).
+
+1. **`HexCamera`** (RefCounted): the overworld camera's maths. Where it should look (camera hex + pan, zoom) and where it looks now, which glides there (`glide` seconds; 0 = at once, as in tests and with reduced motion). Hex centre, origin, plot at a point, plots in view, clamping, the minimap's frame, zoom about the cursor. Takes over `_hex_size`, `_centre`, `_origin`, `_plots_in_view`, `_clamp_ow_pan`, `_ow_pan`, `overworld_*`, `plot_at`.
+2. **`HexLayouts`** (RefCounted): the per-hex layout cache and the lanes movers stand in. Takes over `_sync_layouts`, `_stale_around`, `_ids_on`, `_sync_lanes`, `_lane_*`. Lays out surveyed hexes too, and gives contacts a place in the lane.
+3. **`HexFog`** (RefCounted): how clearly each hex shows, one number from 0 (unknown) through 1 (surveyed) and 2 (explored) to 3 (in sight) that eases towards its target. Feeds the shader's state texture and the shade of glyphs, so ground and sites fade together. Looks (`fog` in `data/ui/terrain_look.json`) are data.
+4. **`WarRoomPlayback`** replaces the `_play` dictionary of `war_room.gd` (read by the battle panel, HUD, input, log and orders helpers, and by tests): time, turn, film per view, battles. The overworld shows `film.frame(points)` plus `film.walkers(points)`; the minimap shows the same frame. Length: (last step + tail) at the common pace, the full `turn_seconds` only when battles play, none when nothing moved.
+5. **Drawing:** tokens through one function for standing and walking forces (alpha for walkers coming into or going out of sight); contacts as faded tokens with a dashed ring, "?" and their age; sites on surveyed hexes as ghost glyphs without an owner; hexes a route would claim ringed in the preview.
+6. **Following a turn:** the camera keeps the player's walkers in view while they move, by a setting.
+7. Readers of `obs["plots"]` that need surveyed ground or contacts: `view_contexts.gd` (`_feature_entry`), `command_panel.gd`, `overworld_minimap.gd`, `war_room.gd` (`_name_feature`).
+
 ## Plan (order of work)
 1. **Overworld sight and pace (O1, O4, O5, O6).** Rules and content done (above); the view still has to draw surveyed ground, contacts and claims.
 2. **Playback truth (O2, O3, O7).** The film is done (above); the war room still has to play it, and the camera to follow.
