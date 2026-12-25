@@ -147,13 +147,20 @@ The game had none. It now has 85 cues in 145 files, all synthesised (`.hx/tools/
 - Five tool scripts each had a copy of the same argument reader: one now (`CliArgs`).
 
 ## Panels: the groundwork (I3)
-Nothing on screen has changed yet: no war room panel uses the new widgets. The panels themselves are designed in `02-handoff.md`.
+What the panels below are built from; it changed nothing on screen by itself.
 
 - **More of a panel can be data.** A `UiPanel` spec can now hold buttons, toggles, check boxes, dropdowns, chips, icons, lists, rows and sections that fold and stay as the player left them. A control only names an action and its arguments; the screen decides what it does. Button looks are a table too (`buttons` in `styles.json`).
 - **A player's layout holds only what they changed.** Any fold used to save the whole arrangement, so the player stayed on that version's layout, and the file was refused as soon as the game gained a panel. Old files still work: a new panel looks for a free place beside what the player moved.
 - **Frames can follow each other** (`after`), have their own arrangement in a small window (`small`), and show a word beside the title (`set_note`).
 - **Fixed:** the Selection panel stayed hidden after a commander was picked until the mouse moved, because a hidden control does not report that it grew.
 - **Fixed:** a panel's `reload()` ran Godot's own `GDScript.reload()`. It is `forget()` now, here and in the theme and sound tables.
+
+## The war room's panels (I3, I4)
+- **Each panel is a table and a model.** `data/ui/panels/*.json` says which widgets it has; a model that only reads (`SelectionModel`, `CommanderList`, `EventFeed`) gives the words and numbers; `WarRoomActions` turns a press into an order. `command_panel.gd` with its eleven signals and `battle_alerts.gd` are gone.
+- **Selection:** an army is a row of pictures, lit when the squad fights. What the site at a route's end offers is a list of toggles, each with its reason when it cannot be done. A hex with one site shows it without selecting it, so a right click no longer sets that site's rally point by accident.
+- **Events by turn,** newest first, what matters at the head. A line goes to its place.
+- **"2 without orders (N)"** beside End turn goes to the next commander that waits.
+- **Arrangement:** what you command on the left, where it happens on the right. The map's texts and hover cards keep clear of the panels.
 
 ## Owner's requests of 26 December
 - **Options keep their size.** The help line under the settings reserved a guessed 46 px; three-line texts made the dialog grow and jump on hover. `UiHelpLine` measures every text it may say at its own width and keeps that much room. The main menu and the skirmish setup had the same fault and use it too. `test_the_dialog_never_changes_size` points at every setting of every tab, at two window sizes.
@@ -194,11 +201,12 @@ Measuring the difficulties showed it: with the Aggressive style on both seats, p
 | Both sides dealt their squads from the top of the field: a reflection, not a half turn. Only `duel_crossroads` was right, its second list reversed by hand. Deployment areas also sat half a metre north of the centre, and a tie beside a taken point went to the top left corner | tick 1 |
 | Searches for a firing position (2 a tick) came from one list, side 1's units first, and units looked again on ticks set by their row in the table | contact (tick 87 to 251) |
 | A dead unit's row was filled with the last row, always one of side 2's, which shuffled who fires first in side 2's squads | the first death |
-| None left: five different squads a side, running or walking, end as exact mirror images | |
+| Two sides walking to one zone centre, which lies on the corner of four cells, took the same cell of the map instead of mirrored ones | tick 304, the first bend of a route |
+| None left: five different squads a side, running or walking, for the enemy or for the zones, end as exact mirror images | |
 
 - **After:** seat 1 to seat 2 won 9 to 7 (Aggressive), 7 to 9 (Balanced), 8 to 8 (Defensive). `test_fair_sides` keeps it so and names the tick, the units and the column that break it.
 - A workshop gate had written the bias down as a known residual ("side b keeps five of eight, one fewer than side a"). It is gone: both keep six.
-- **Left:** the open field's woods and ruins mirror left to right, not by a half turn, so equal armies with scouts are not exactly even there; and a duel of the zone controllers drifts apart by rounding from tick 304.
+- **Left:** the open field's woods and ruins mirror left to right, not by a half turn, so equal armies with scouts are not exactly even there (`sw-mv0m.9`).
 - **Found on the way:** reading a battle that had just ended by score or time could read another squad's units, or none (a script error), because the loser's units had left and the lists by squad were old.
 
 ## Plan (order of work)
@@ -208,4 +216,7 @@ Measuring the difficulties showed it: with the Aggressive style on both seats, p
 4. **Names (I1, I2).** Done.
 5. **Sound (L1).** Done; needs the owner's ear.
 6. **Look (L2 to L4).** Done.
-7. **Panels and setup (I3 to I6).** Groundwork done; the rest is in `02-handoff.md`.
+7. **Panels and setup (I3 to I6).** Done.
+8. **Fair battlefields.** Done; found while measuring the difficulties.
+
+What is left is in `02-handoff.md`.

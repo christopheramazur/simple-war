@@ -76,7 +76,7 @@ static func update(state: BattleState) -> void:
 
 
 ## Groups the unit rows by squad again, after units left outside a tick (the
-## loser scatters at a battle's end): the last row fills each gap, so the old
+## loser scatters at a battle's end): the rows behind them move up, so the old
 ## lists name other squads' units or none. Changes no column.
 static func regroup(state: BattleState) -> void:
 	var sq := state.squads

@@ -17,9 +17,10 @@ const MIX := ["rifle_squad", "rifle_squad", "heavy_weapons_team", "marksman_team
 ## centroids round ties away from the deployment-box centre, not zero (was
 ## a23593b1f1ed, 985c3c0b0151 at 80 and 160 squads; 40 squads has no tie).
 ## Repinned by sw-mv0m.8, fair sides: each side deals from its own left, the
-## per-tick budgets are shared out by side, and units keep their order when one
-## dies (was 9e93234c9cba, db1e34be8cf1, 749c47b258ce).
-const GOLDEN := {40: "d5b29bf36bd5", 80: "0b996facabf9", 160: "84f0a1ebc69f"}
+## per-tick budgets are shared out by side, units keep their order when one
+## dies, and routes read a point between two cells from the side's own end (was
+## 9e93234c9cba, db1e34be8cf1, 749c47b258ce).
+const GOLDEN := {40: "04c747cc026e", 80: "967dfa681014", 160: "3d0cf91cbdaf"}
 
 static var _core: PackageLoader
 

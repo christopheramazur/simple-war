@@ -77,6 +77,8 @@ func _plan_routes(state: BattleState, leads: Dictionary = {}) -> void:
 		var dest := _destination(state, row)
 		if dest.is_empty():
 			continue
+		var frame: int = frames.get(sq.player[row], 0)
+		var flip := frame == Fixed.ANGLE_HALF
 		if dest[0] == sq.tx[row] and dest[1] == sq.ty[row]:
 			on_point[row] = true
 		var lead := _lead_of(state, leads, row)
@@ -114,7 +116,7 @@ func _plan_routes(state: BattleState, leads: Dictionary = {}) -> void:
 		# R9.3): a leg the new terrain cuts is planned again, within the
 		# per-tick replan budget. A row past the budget keeps its leg for now
 		# and the pass is not finished, so the next tick checks it again.
-		if not plan and stale and not r.routes.straight_clear(r, r.sq_route_class[sq.tmpl[row]], sq.ax[row], sq.ay[row], wx[row], wy[row]):
+		if not plan and stale and not r.routes.straight_clear(r, r.sq_route_class[sq.tmpl[row]], sq.ax[row], sq.ay[row], wx[row], wy[row], flip):
 			if budget > 0:
 				budget -= 1
 				plan = true
@@ -125,7 +127,7 @@ func _plan_routes(state: BattleState, leads: Dictionary = {}) -> void:
 		if not plan:
 			continue
 		planned[row] = true
-		if chasing and Fixed.distance(sq.ax[row], sq.ay[row], dest[0], dest[1]) <= CHASE_STRAIGHT 				and r.routes.straight_clear(r, r.sq_route_class[sq.tmpl[row]], sq.ax[row], sq.ay[row], dest[0], dest[1]):
+		if chasing and Fixed.distance(sq.ax[row], sq.ay[row], dest[0], dest[1]) <= CHASE_STRAIGHT 				and r.routes.straight_clear(r, r.sq_route_class[sq.tmpl[row]], sq.ax[row], sq.ay[row], dest[0], dest[1], flip):
 			# A short chase on clear ground walks straight: a fresh plan from
 			# a new cell each time is uncached (~2 ms, sw-txnj.5).
 			wx[row] = dest[0]
@@ -134,7 +136,7 @@ func _plan_routes(state: BattleState, leads: Dictionary = {}) -> void:
 			rx[row] = dest[0]
 			ry[row] = dest[1]
 			continue
-		var leg := r.routes.next_waypoint(r, r.sq_route_class[sq.tmpl[row]], sq.ax[row], sq.ay[row], dest[0], dest[1], frames.get(sq.player[row], 0))
+		var leg := r.routes.next_waypoint(r, r.sq_route_class[sq.tmpl[row]], sq.ax[row], sq.ay[row], dest[0], dest[1], frame)
 		wx[row] = leg[0]
 		wy[row] = leg[1]
 		route[row] = 2 if leg[2] == 1 else 1
@@ -302,6 +304,7 @@ static func _follow_leg(state: BattleState, row: int, lead: int, lx: int, ly: in
 	var r := state.rules
 	var sq := state.squads
 	var cls: int = r.sq_route_class[sq.tmpl[row]]
+	var flip := r.turned(sq.player[row])
 	var ox := sq.tx[row] - sq.tx[lead]
 	var oy := sq.ty[row] - sq.ty[lead]
 	var w := Fixed.from_int(r.width)
@@ -309,9 +312,9 @@ static func _follow_leg(state: BattleState, row: int, lead: int, lx: int, ly: in
 	for k in range(FOLLOW_STEPS, -1, -1):
 		var px := lx + ox * k / FOLLOW_STEPS
 		var py := ly + oy * k / FOLLOW_STEPS
-		if px < 0 or py < 0 or px >= w or py >= h or not r.routes.passable(r, cls, px, py):
+		if px < 0 or py < 0 or px >= w or py >= h or not r.routes.passable(r, cls, px, py, flip):
 			continue
-		if r.routes.straight_clear(r, cls, sq.ax[row], sq.ay[row], px, py):
+		if r.routes.straight_clear(r, cls, sq.ax[row], sq.ay[row], px, py, flip):
 			return PackedInt64Array([px, py])
 	return PackedInt64Array()
 
@@ -678,8 +681,9 @@ func _move_units(state: BattleState) -> void:
 		# is blocked.
 		var blocked := mv_cost[profile * fcount + _feature_at(terrain, grid_w, grid_h, nx, ny)] <= 0 and not here_blocked
 		var route_class := sq_route_class[sq_tmpl[srow]]
-		if blocked or (straggling and not routes.straight_clear(r, route_class, px, py, gx, gy)):
-			var leg := routes.next_waypoint(r, route_class, px, py, gx, gy, frames.get(sq_player[srow], 0))
+		var frame: int = frames.get(sq_player[srow], 0)
+		if blocked or (straggling and not routes.straight_clear(r, route_class, px, py, gx, gy, frame == Fixed.ANGLE_HALF)):
+			var leg := routes.next_waypoint(r, route_class, px, py, gx, gy, frame)
 			var lx := leg[0] - px
 			var ly := leg[1] - py
 			var ld := Fixed.length(lx, ly)

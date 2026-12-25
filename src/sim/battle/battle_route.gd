@@ -68,11 +68,8 @@ func next_waypoint(r: BattleRules, route_class: int, from_x: int, from_y: int, t
 	var baked := nav(r, route_class)
 	var costs := baked.costs[1 if flip else 0]
 	var regions := baked.regions[1 if flip else 0]
-	var start := _cell(r, from_x, from_y)
-	var goal := _cell(r, to_x, to_y)
-	if flip:
-		start = n - 1 - start
-		goal = n - 1 - goal
+	var start := _cell(r, from_x, from_y, flip)
+	var goal := _cell(r, to_x, to_y, flip)
 	if costs[start] == 0:
 		# Standing where it can't be (a map change, a spawn): step out first.
 		var out := _nearest(r, costs, PackedInt32Array(), start, -1)
@@ -104,23 +101,32 @@ func next_waypoint(r: BattleRules, route_class: int, from_x: int, from_y: int, t
 
 ## True if the anchor of this route class can walk straight from one point to
 ## the other: every cell on the line passable, no corner cut (sw-txnj.5: a
-## short chase skips the planner).
-func straight_clear(r: BattleRules, route_class: int, from_x: int, from_y: int, to_x: int, to_y: int) -> bool:
-	var costs := _costs_of(r, route_class)
-	var a := _cell(r, from_x, from_y)
-	var b := _cell(r, to_x, to_y)
+## short chase skips the planner). `flip`: read in the frame of a side that
+## faces 180° (_cell).
+func straight_clear(r: BattleRules, route_class: int, from_x: int, from_y: int, to_x: int, to_y: int, flip: bool = false) -> bool:
+	var costs := _costs_of(r, route_class, flip)
+	var a := _cell(r, from_x, from_y, flip)
+	var b := _cell(r, to_x, to_y, flip)
 	if a == b:
 		return costs[a] > 0
 	return _straight_ok(costs, r.width, a, b, 1 << 40)
 
 
 ## True if the route class can stand on the cell under (x, y), which must lie
-## on the battlefield (sw-txnj.13: spread points must be enterable).
-func passable(r: BattleRules, route_class: int, x: int, y: int) -> bool:
-	return _costs_of(r, route_class)[_cell(r, x, y)] > 0
+## on the battlefield (sw-txnj.13: spread points must be enterable). `flip`
+## as for straight_clear.
+func passable(r: BattleRules, route_class: int, x: int, y: int, flip: bool = false) -> bool:
+	return _costs_of(r, route_class, flip)[_cell(r, x, y, flip)] > 0
 
 
-static func _cell(r: BattleRules, x: int, y: int) -> int:
+## The cell under a point, with `flip` on the map turned half round (the frame
+## of a side facing 180°). The point is turned, not its cell: a point on the
+## line between two cells belongs to the farther one as each side sees it, so
+## two sides that walk to one zone centre (a whole number, so the corner of
+## four cells) aim for mirrored cells (GDD 02 §2.4, Fair sides).
+static func _cell(r: BattleRules, x: int, y: int, flip: bool = false) -> int:
+	if flip:
+		return cell_in(r.width, r.height, Fixed.from_int(r.width) - x, Fixed.from_int(r.height) - y)
 	return cell_in(r.width, r.height, x, y)
 
 

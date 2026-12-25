@@ -22,7 +22,8 @@ func before_each() -> void:
 	_broken = ""
 
 
-## Plays `scenario` with the same AI on both sides, and the same `squads` when
+## Plays `scenario` with the same AI on both sides (`profile`, or "" for the
+## zone controllers the harness measures against), and the same `squads` when
 ## the scenario leaves the armies open.
 func _play(scenario: String, profile: String, squads: Array = []) -> BattleSession:
 	if _loader == null:
@@ -41,7 +42,8 @@ func _play(scenario: String, profile: String, squads: Array = []) -> BattleSessi
 	s.sim.tick_hook = _check_mirror
 	var controllers := {}
 	for p: int in [1, 2]:
-		controllers[p] = ProfileController.new(p, t.values_of(profile).duplicate(true), 1)
+		controllers[p] = ZoneController.new(p) if profile.is_empty() \
+			else ProfileController.new(p, t.values_of(profile).duplicate(true), 1)
 	HeadlessDuel.play(s, controllers, 30)
 	assert_true(s.is_over(), "the battle ran to its end")
 	return s
@@ -87,7 +89,7 @@ func _check_mirror(state: BattleState) -> void:
 
 
 ## The first fight of a match between two Aggressive AIs: two rifle squads
-## each, at a run. The east won it 15 times in 16.
+## each, at a run. Before sw-mv0m.8 the east won 14 of the 15 that were decided.
 func test_two_rifle_squads_a_side_at_a_run_are_even() -> void:
 	var s := _play("ow_field", "profile_aggressor", ["rifle_squad", "rifle_squad"])
 	assert_eq(_broken, "", "the battle stays a mirror image")
@@ -98,6 +100,15 @@ func test_two_rifle_squads_a_side_at_a_run_are_even() -> void:
 ## Five different squads a side over a map with roads, woods and ruins.
 func test_the_stock_duel_is_even() -> void:
 	var s := _play("duel_crossroads", "profile_aggressor")
+	assert_eq(_broken, "", "the battle stays a mirror image")
+	assert_eq(int(s.state.result["winner"]), 0, "nobody wins it")
+
+
+## The zone controllers walk to zone centres, which lie on the corner of four
+## cells: the point is turned for the side facing 180°, not the cell under it
+## (BattleRoute._cell).
+func test_a_duel_for_the_zone_centres_is_even() -> void:
+	var s := _play("duel_crossroads", "")
 	assert_eq(_broken, "", "the battle stays a mirror image")
 	assert_eq(int(s.state.result["winner"]), 0, "nobody wins it")
 

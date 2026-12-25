@@ -423,3 +423,11 @@ The owner answered OQ-1 to OQ-6. Owner's words and readings: `docs/design/u1/ans
   - The styles no longer say "Hard" or "Standard": measured, the aggressive one is not harder. "Utility" is called Balanced, as its description already did.
   - The map preview says how many neutral sites a map has, not where they are.
 - **Not decided:** what Hard is. No change found makes every style stronger, so there is no Hard to choose yet.
+
+## Decision: Fair sides of a battlefield (2026-12-26)
+- **Asked:** nobody; measuring the difficulties showed that player 2 won 15 of 16 decided matches between two Aggressive AIs.
+- **Decided (our calls):**
+  - The two ends of a battlefield are half-turn images, not left-right mirrors, because formations have a left and a right. Each side deals its squads from its own left (02 §2.4 Fair sides).
+  - Exact equality is the test, not a win rate: equal armies with equal orders on a point-symmetric map must fight the same battle from both ends, tick by tick.
+  - Battle results changed on purpose. Saved games and replays from before do not load; the changed core package had already made that so on this branch.
+- **Not decided:** whether the open battlefield gets a point-symmetric layout (`sw-mv0m.9`).

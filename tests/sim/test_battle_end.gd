@@ -14,7 +14,7 @@ func _battle() -> BattleSession:
 
 
 ## Player 1's squads hold the first unit rows, so when they scatter player 2's
-## units fill the gaps and every one of them has another row.
+## units move up and every one of them has another row.
 func test_the_winners_units_are_still_its_own_after_the_loser_scatters() -> void:
 	var s := _battle()
 	s.state.begin_turn()

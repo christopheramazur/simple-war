@@ -170,7 +170,7 @@ static func _free_ring_point(state: BattleState, row: int, x: int, y: int, fp: i
 	var w := Fixed.from_int(r.width)
 	var h := Fixed.from_int(r.height)
 	var reach := maxi(r.width, r.height) * Fixed.ONE / fp + 1
-	var from := -1 if r.turned(sq.player[row]) else 1
+	var flip := r.turned(sq.player[row])
 	for k in range(1, reach + 1):
 		var best := PackedInt64Array()
 		var best_key := PackedInt64Array()
@@ -183,10 +183,10 @@ static func _free_ring_point(state: BattleState, row: int, x: int, y: int, fp: i
 				if qx < 0 or qy < 0 or qx >= w or qy >= h:
 					continue
 				var cell := Fixed.to_int_floor(qy) * r.width + Fixed.to_int_floor(qx)
-				var key := PackedInt64Array([dx * dx + dy * dy, Fixed.distance(qx, qy, sq.ax[row], sq.ay[row]), cell * from])
+				var key := PackedInt64Array([dx * dx + dy * dy, Fixed.distance(qx, qy, sq.ax[row], sq.ay[row]), -cell if flip else cell])
 				if not best_key.is_empty() and not _key_less(key, best_key):
 					continue
-				if not r.routes.passable(r, cls, qx, qy):
+				if not r.routes.passable(r, cls, qx, qy, flip):
 					continue
 				if _point_taken(state, row, qx, qy, fp, pending):
 					continue

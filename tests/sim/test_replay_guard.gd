@@ -27,7 +27,9 @@ const ARENA_THEIRS := ["shellguard", "mossbound", "tidewisp"]
 const ARENA_SEED := 3
 const ARENA_TURNS := 8
 ## state_hash_hex of the arena match after ARENA_TURNS autoplay turns.
-const ARENA_PIN := "07f812db6cd618041e204139b9fa54a10e78384a05895d7c528ddc42ce3e609d"
+## Repinned by sw-mv0m.8: routes of the side facing 180° read a point between
+## two cells from its own end.
+const ARENA_PIN := "06760e979d806afb24e43e703e874129be6fd04d2fce2beb7574144f9169dbd3"
 
 static var _loader: PackageLoader
 
