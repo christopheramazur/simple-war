@@ -77,3 +77,9 @@ Cause of the move between era 14 and era 15's parent: commit `d3ddc3c4` (sw-763l
 Batch `b20261224-124530`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed), run in a worktree at 0f923f1f. The main-checkout batch `b20261224-122345` at the same commit has identical per-run state hashes (18 of 18), so this is main's output. Control: era 14 commit d224a5be (the bisect's last good commit) reproduces era 14 in batch `b20261224-124310`.
 Baseline p1 win 1 / 1 / 0.67 (duel / hangar / angelfall; era 14: 0 / 0 / 0.33), turns 8.7 / 8 / 5.7 (era 14: 6.3 / 6.3 / 6.7). Cautious p1 win 0.67 / 0.67 / 0.67 (era 14: 0.33 / 0.33 / 0.67), turns 8.7 / 8 / 5.7 (era 14: 5.7 / 5.7 / 7.3). Seat 1 now wins the duel and hangar baseline runs in all three seeds; the sw-763l commit reports 38% over 24 seeds, so three seeds are a small sample for the rate, not a contradiction.
 Compare fitness only within era 16.
+
+## Era 17 (fair sides, sw-mv0m.8) - the commit that adds this section
+Outcomes differ from era 16 on purpose (GDD 02 §2.4 Fair sides): each side deals its squads from its own left, budgets per tick are shared out by side, units keep their order when one dies, and the core deployment areas are centred on their maps. `duel_crossroads` lists both sides' squads in the same order now.
+Batch `b20261225-223352`: duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed). Baseline p1 win 0.67 / 0.67 / 0.67, turns 8.7 / 8.7 / 5.7; cautious p1 win 0.67 / 0.67 / 0.67, turns 9 / 9 / 5.7.
+Seats over 40 seeds of the duel (`b20261225-223424`): the utility AI on both, p1 win 0.55, value lost 420 to 431; the zone controllers (baseline), p1 win 0.63, value lost 275 to 363, so a little is left there. Without deployment jitter (a game, not a harness run) the utility AI's duel is an exact mirror and ends in a draw.
+Compare fitness only within era 17.

@@ -49,3 +49,26 @@ func _init() -> void:
 			&"acc_block", &"acc_focus", &"acc_coord", &"hits", &"fpos", &"fx", &"fy", &"crowded"]:
 		declare(c, 0)
 	declare(&"fired_tick", -1)
+
+
+## Units leave in order: the rows behind the one that goes move up by one, so
+## row order stays the order the units were spawned in. The base table fills
+## the gap with its last row, which is always a unit of the last side: that
+## side's squads then fired and were hit in a shuffled order while the first
+## side's kept theirs (GDD 02 §2.4, Fair sides). Costs one pass over the rows
+## behind, for a death only.
+func despawn(id: int) -> bool:
+	if not is_alive(id):
+		return false
+	var slot := slot_of(id)
+	var row := _slot_row[slot]
+	for name in _column_names:
+		var col: Variant = take_column(name)
+		col.remove_at(row)
+		put_column(name, col)
+	_row_slot.remove_at(row)
+	for r in range(row, _row_slot.size()):
+		_slot_row[_row_slot[r]] = r
+	_slot_row[slot] = -1
+	_free_slots.append(slot)
+	return true

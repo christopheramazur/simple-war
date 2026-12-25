@@ -183,6 +183,24 @@ Nothing on screen has changed yet: no war room panel uses the new widgets. The p
   - **Players 3 and 4 had no colour:** on the great cross both were off-white on the map, and the gold of one's own on the minimap. They are lilac and white now, chosen by measured distance (also for colour-blind eyes) from both sides, the neutral, the gold and every ground; player 4 is square like player 2.
   - **"Continue" offered a save that could not be loaded.** A save holds orders, so it only plays out with the content it was made with. Saves and match logs now say which that was, and the menu greys out what it can't open, with the reason.
 
+## Fair sides: the seat that won before the first shot
+Measuring the difficulties showed it: with the Aggressive style on both seats, player 2 won 15 of 16 decided matches (20 seeds of `skirmish_seeded`). The player is always seat 1, and the Aggressive opponent runs.
+
+- **Where it was decided:** in the first battle of nearly every match, two rifle squads against two on the open field (`ow_field`). One squad against one was exactly even; two were not, from the first tick.
+- **How it was found:** a battle between equal sides, with every unit compared to its twin at the other end after every tick, prints the first difference in each column. Each cause moved that tick further back, until there was none.
+
+| Cause | First difference |
+|---|---|
+| Both sides dealt their squads from the top of the field: a reflection, not a half turn. Only `duel_crossroads` was right, its second list reversed by hand. Deployment areas also sat half a metre north of the centre, and a tie beside a taken point went to the top left corner | tick 1 |
+| Searches for a firing position (2 a tick) came from one list, side 1's units first, and units looked again on ticks set by their row in the table | contact (tick 87 to 251) |
+| A dead unit's row was filled with the last row, always one of side 2's, which shuffled who fires first in side 2's squads | the first death |
+| None left: five different squads a side, running or walking, end as exact mirror images | |
+
+- **After:** seat 1 to seat 2 won 9 to 7 (Aggressive), 7 to 9 (Balanced), 8 to 8 (Defensive). `test_fair_sides` keeps it so and names the tick, the units and the column that break it.
+- A workshop gate had written the bias down as a known residual ("side b keeps five of eight, one fewer than side a"). It is gone: both keep six.
+- **Left:** the open field's woods and ruins mirror left to right, not by a half turn, so equal armies with scouts are not exactly even there; and a duel of the zone controllers drifts apart by rounding from tick 304.
+- **Found on the way:** reading a battle that had just ended by score or time could read another squad's units, or none (a script error), because the loser's units had left and the lists by squad were old.
+
 ## Plan (order of work)
 1. **Overworld sight and pace (O1, O4, O5, O6).** Done.
 2. **Playback truth (O2, O3, O7).** Done.

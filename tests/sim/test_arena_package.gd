@@ -19,8 +19,9 @@ const TMP := "user://test_arena_package"
 ## claims, landmarks; docs/design/quality-pass/01-log.md), which also took the
 ## fields that only say how something looks or sounds out of the hash, so new
 ## art or a new sound no longer moves it; and its difficulty levels and plainer
-## names for styles and the great cross (sw-mv0m.5).
-const CORE_HASH := "57ab2afa986c3e99f8c5cd7732bf39482974118c92b5f3ec544e6f0c8c437ddf"
+## names for styles and the great cross (sw-mv0m.5), and the deployment areas
+## centred on their maps (sw-mv0m.8).
+const CORE_HASH := "40ab1573d7d010208e63b6f4df0cbef675dc2265f1a6c1a81dfc159669f055f9"
 
 
 func _write(path: String, data: Variant) -> void:

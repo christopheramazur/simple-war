@@ -422,7 +422,7 @@ static func arrival(s: OverworldSession, player: int, engagement_id: int) -> Dic
 	for i in ids.size():
 		var id: int = ids[i]
 		var st := b.rules.squad_index(s.rules.squad_ids[s.state.squads.get_value(id, &"tmpl")])
-		var spot := OverworldBattles.default_spot(d, i, ids.size() if joining else 0)
+		var spot := OverworldBattles.default_spot(d, i, ids.size() if joining else 0, a["facing"])
 		var e := {"squad": id, "tmpl": st, "x": spot[0], "y": spot[1], "facing": a["facing"], "placed": false}
 		var pc: Dictionary = b.places.get(id, {})
 		if not pc.is_empty():

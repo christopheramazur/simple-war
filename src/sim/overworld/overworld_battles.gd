@@ -154,8 +154,8 @@ static func reinforce(s: OverworldState, b: OverworldBattle) -> void:
 		var alive := s.squads.get_value(id, &"alive")
 		var i := int(placed.get(pl, 0))
 		placed[pl] = i + 1
-		var spot := default_spot(d, i, int(joining.get(pl, 0)))
 		var facing: int = side["facing"]
+		var spot := default_spot(d, i, int(joining.get(pl, 0)), facing)
 		var pc: Dictionary = b.places.get(id, {})
 		if not pc.is_empty():
 			var at := BattleDeploy.open_point_in(b.rules, st, int(pc["x"]), int(pc["y"]), d)
@@ -186,15 +186,16 @@ static func arriving(s: OverworldState, b: OverworldBattle) -> Array:
 
 ## The automatic place [x, y] of the i-th arriving squad in area d: the
 ## centre, or for a joining side (`joining` = how many of its squads
-## arrive, 0 for an existing side) spread evenly along the area's long axis.
-static func default_spot(d: PackedInt64Array, i: int, joining: int) -> PackedInt64Array:
+## arrive, 0 for an existing side) spread evenly along the area's long axis,
+## from the side's own left (BattleSetup.deal).
+static func default_spot(d: PackedInt64Array, i: int, joining: int, facing: int) -> PackedInt64Array:
 	var x := d[0] + d[2] / 2
 	var y := d[1] + d[3] / 2
 	if joining > 0:
 		if d[2] > d[3]:
-			x = d[0] + Fixed.round_div(d[2] * (2 * i + 1), 2 * joining)
+			x = d[0] + BattleSetup.deal(d[2], i, joining, facing == Fixed.ANGLE_HALF >> 1)
 		else:
-			y = d[1] + Fixed.round_div(d[3] * (2 * i + 1), 2 * joining)
+			y = d[1] + BattleSetup.deal(d[3], i, joining, facing == Fixed.ANGLE_HALF)
 	return PackedInt64Array([x, y])
 
 

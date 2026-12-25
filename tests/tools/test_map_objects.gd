@@ -28,7 +28,7 @@ func test_a_scenario_opens_with_its_zones_and_sides() -> void:
 	var c := ScenarioCanvas.open(m.templates, JSON.parse_string(m.definition_text("duel_crossroads")))
 	assert_eq([c.id, c.map_id, c.zones.size(), c.sides.size()], ["duel_crossroads", "crossroads_map", 3, 2])
 	assert_eq(c.zones[1], {"id": "centre", "name": "the crossroads", "x": 150, "y": 75, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 2})
-	assert_eq(c.area_rect(1), Rect2i(254, 22, 38, 105))
+	assert_eq(c.area_rect(1), Rect2i(254, 22, 38, 106))
 	assert_eq((c.sides[0]["squads"] as Array).size(), 5)
 	assert_eq(c.object_at(150, 80), {"kind": "zone", "index": 1})
 	assert_eq(c.object_at(15, 30), {"kind": "side", "index": 0})

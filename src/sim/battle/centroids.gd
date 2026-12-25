@@ -75,6 +75,23 @@ static func update(state: BattleState) -> void:
 	state.squad_units = by_squad
 
 
+## Groups the unit rows by squad again, after units left outside a tick (the
+## loser scatters at a battle's end): the last row fills each gap, so the old
+## lists name other squads' units or none. Changes no column.
+static func regroup(state: BattleState) -> void:
+	var sq := state.squads
+	var u := state.units
+	var by_squad := {}
+	for urow in u.count():
+		var srow := sq.row_of(u.squad[urow])
+		if srow < 0:
+			continue
+		var rows: PackedInt64Array = by_squad.get(srow, PackedInt64Array())
+		rows.append(urow)
+		by_squad[srow] = rows
+	state.squad_units = by_squad
+
+
 ## The point the battle is mirrored about, raw [x, y]: the centre of the
 ## deployment boxes (the half-turn seats stand in them), else the map centre.
 ## For duel_crossroads the boxes span x 8..292 and y 22..127 (cells), so the

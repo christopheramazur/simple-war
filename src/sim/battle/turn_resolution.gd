@@ -246,6 +246,7 @@ static func _finish(state: BattleState, winner: int, reason: String) -> void:
 			_scatter(state, row)
 			continue
 		(survivors[p] as Array).append(sq.id_at(row))
+	Centroids.regroup(state)  # the scattered units left their rows
 	var scores := {}
 	for p in state.players:
 		scores[p] = {"influence": state.influence[p], "value": state.value_score[p]}

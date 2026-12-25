@@ -9,8 +9,9 @@ const ONE := Fixed.ONE
 ## params and the enemy HP landed; they must not move. Repinned by
 ## sw-txnj.20 (squad-mates keep their separation; was 807cbc1a..., 5a4428a1...).
 ## Repinned by sw-d5za: centroid ties round away from the deployment-box centre.
-const DUEL_HASH := {1: "3d963830d88aa00104223fc2e8cf1efe4fa6772eeabba0744e1099e80617f90f",
-	2: "e20a76b9574a7d668ee250e11b78733e8f3dfaf92ad7af6953bf4a135fb7664a"}
+## Repinned by sw-mv0m.8: fair sides (GDD 02 §2.4).
+const DUEL_HASH := {1: "610cdf27578833af9af7f9ed021966de73f52556a9833e2197a1439cfc29c831",
+	2: "b539512ded01cbebd6c2990e5bf43cd0c4bbfce071cb3d706c05ef8e2a04be4c"}
 
 static var _loader: PackageLoader
 

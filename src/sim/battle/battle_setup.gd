@@ -1,7 +1,8 @@
 class_name BattleSetup
 extends RefCounted
 ## Builds a fresh BattleState from compiled rules: deploys each side's squads
-## evenly down its deployment rectangle, in formation. GDD 02 §2.4.
+## evenly down its deployment rectangle, in formation, from the side's own
+## left to its right (deal). GDD 02 §2.4.
 ## Nothing deploys on a cell it can't enter (§2.14): a squad's anchor, and
 ## each unit, moves to the nearest cell the squad's slowest member can.
 
@@ -62,7 +63,7 @@ static func deploy_side(state: BattleState, side: Dictionary, jitter: int = 0, j
 			ay = pt[1] if not pt.is_empty() else fixed_at["y"]
 			facing = fixed_at["facing"]
 		else:
-			ay = d[1] + Fixed.round_div(d[3] * (2 * k + 1), 2 * rest)
+			ay = d[1] + deal(d[3], k, rest, facing == Fixed.ANGLE_HALF)
 			k += 1
 			if rng != null:
 				var jx := mini(jitter * Fixed.ONE, d[2] / 2)
@@ -75,6 +76,15 @@ static func deploy_side(state: BattleState, side: Dictionary, jitter: int = 0, j
 			state.pinned[sid] = true
 		ids.append(sid)
 	return ids
+
+
+## How far along a stretch of `length` the k-th of n squads stands, spread
+## evenly. `from_end` deals from the far end: a side that faces the other way
+## has its left there, so two sides with the same list stand as half-turn
+## images of each other (GDD 02 §2.4, Fair sides).
+static func deal(length: int, k: int, n: int, from_end: bool) -> int:
+	var at := Fixed.round_div(length * (2 * k + 1), 2 * n)
+	return length - at if from_end else at
 
 
 ## Spawns one squad and its units; returns the squad ID. `units` < 0 = all

@@ -521,6 +521,16 @@ static func compile(t: TemplateTable, scenario: String, hash_hex: String = "", t
 	return r
 
 
+## True for a player whose side faces 180°. Its own frame is the map turned
+## half round: a tie broken by position counts from the other corner there, so
+## it is the mirror image of its rival's choice (GDD 02 §2.4, Fair sides).
+func turned(player: int) -> bool:
+	for side: Dictionary in sides:
+		if int(side["player"]) == player:
+			return int(side["facing"]) == Fixed.ANGLE_HALF
+	return false
+
+
 func is_valid() -> bool:
 	return errors.is_empty()
 

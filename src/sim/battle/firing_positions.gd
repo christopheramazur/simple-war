@@ -24,16 +24,18 @@ extends RefCounted
 ##   fire trace to the nearest such unit (sw-txnj.3: ~same find rate as tracing
 ##   every unit, 2.3x cheaper).
 ## - Cost (sw-txnj.3 recommendations): a unit is re-evaluated every CADENCE
-##   ticks, staggered by row. A unit holding a position re-checks only that
-##   point. At most SEARCH_CAP full searches per tick per battle, taken from
-##   the due list rotated by the tick (stateless round robin). A unit whose
+##   ticks, staggered by its slot and its squad's number on its side. A unit
+##   holding a position re-checks only that point. At most SEARCH_CAP full
+##   searches per tick per battle. The caps are dealt out one side at a time
+##   (_serve), so neither side waits for the other's units, and a side's own
+##   list is rotated by the tick (stateless round robin). A unit whose
 ##   slot is beyond range + coherency + REACH_SLACK of the target centroid
 ##   lacks a position without a search. The own spot and the slot are tried
 ##   on a unit's first evaluation uncapped (so a squad that engages standing
 ##   doesn't step forward first). Re-evaluations of units that lack a
 ##   position or can't have one are capped at EVAL_CAP per tick per battle
-##   (sw-txnj.15, sw-0jm5), taken from the list of those due rotated by the
-##   tick; a deferred unit keeps its code until a later tick picks it. A unit
+##   (sw-txnj.15, sw-0jm5), dealt out the same way; a deferred unit keeps
+##   its code until a later tick picks it. A unit
 ##   losing its position is re-evaluated under the same cap.
 ## - Cost, exact (sw-0jm5): columns and each target squad's living positions
 ##   are read once per tick, engaging() runs batched (_engaging_rows), slots
@@ -60,7 +62,8 @@ const CADENCE: int = BattleRules.BH_CADENCE
 const SEARCH_CAP: int = 2
 ## Re-evaluations (units that already lack a position or can't have one) per
 ## tick per battle; first evaluations are never capped (sw-txnj.15, sw-0jm5).
-const EVAL_CAP: int = 3
+## Both caps are even, so two sides get equal shares (sw-mv0m.8).
+const EVAL_CAP: int = 4
 ## _evaluate's code for "lacks, and its ring search is due" (never stored).
 const DUE: int = 4
 const STAND_OFF: int = BattleRules.BH_STAND_OFF
@@ -210,8 +213,9 @@ static func update(state: BattleState) -> void:
 	var uslot := u.slot
 	var stand := _standing_modes(r)
 	var shots := {}
-	var due := PackedInt64Array()
-	var again := PackedInt64Array()
+	var due := {}  # player -> unit rows whose ring search is due
+	var again := {}  # player -> unit rows due for another look
+	var number := {}  # player -> squads of that side counted so far
 	var targets := {}
 	var engage := _engaging_rows(state)
 	# Living armed units per squad that lack a position (LACKS or NONE), kept
@@ -221,6 +225,9 @@ static func update(state: BattleState) -> void:
 	for row in sq.count():
 		var trow := engage[row]
 		var units := Centroids.units_of(state, row)
+		var side := sq.player[row]
+		var nth: int = number.get(side, 0)
+		number[side] = nth + 1
 		if trow < 0:
 			for urow in units:
 				fpos[urow] = NONE
@@ -248,7 +255,7 @@ static func update(state: BattleState) -> void:
 				fpos[urow] = UNACHIEVABLE
 				continue
 			var p := fpos[urow]
-			var on_cadence := (tick + urow) % cadence == 0
+			var on_cadence := (tick + nth + uslot[urow]) % cadence == 0
 			if p == HAS:
 				var dx := fx[urow] - ax
 				var dy := fy[urow] - ay
@@ -268,18 +275,15 @@ static func update(state: BattleState) -> void:
 				p = _evaluate(state, urow, row, trow, tgt, _shooter(r, w, m, stand_off), _slot_at(frame, uslot[urow]), fx, fy)
 				if p == DUE:
 					p = LACKS
-					due.append(urow)
+					_add(due, side, urow)
 			elif p != HAS and on_cadence:
 				# A re-evaluation is budgeted (EVAL_CAP per tick); a deferred
 				# unit keeps its code.
-				again.append(urow)
+				_add(again, side, urow)
 			if p == LACKS:
 				lacking[row] += 1
 			fpos[urow] = p
-	var n_again := again.size()
-	var start := tick % maxi(n_again, 1)
-	for i in mini(EVAL_CAP, n_again):
-		var urow := again[(start + i) % n_again]
+	for urow in _serve(again, EVAL_CAP, tick):
 		var row := sq.row_of(u.squad[urow])
 		var trow := engage[row]
 		var w := weapon[urow]
@@ -288,26 +292,52 @@ static func update(state: BattleState) -> void:
 		var p := _evaluate(state, urow, row, trow, shots[trow], sh, slot, fx, fy)
 		if p == DUE:
 			p = LACKS
-			due.append(urow)
+			_add(due, sq.player[row], urow)
 		lacking[row] += int(p == LACKS) - int(fpos[urow] == LACKS)
 		fpos[urow] = p
-	var n := due.size()
-	if n > 0:
-		var first := tick % n
-		for i in mini(SEARCH_CAP, n):
-			var urow := due[(first + i) % n]
-			var row := sq.row_of(u.squad[urow])
-			var trow := engage[row]
-			var w := weapon[urow]
-			var sh := _shooter(r, w, stand[w], r.bh_stand_off[bh(state, row)])
-			var p := _search(state, urow, row, trow, shots[trow], sh, fx, fy)
-			if p != LACKS:
-				lacking[row] -= 1
-			fpos[urow] = p
+	for urow in _serve(due, SEARCH_CAP, tick):
+		var row := sq.row_of(u.squad[urow])
+		var trow := engage[row]
+		var w := weapon[urow]
+		var sh := _shooter(r, w, stand[w], r.bh_stand_off[bh(state, row)])
+		var p := _search(state, urow, row, trow, shots[trow], sh, fx, fy)
+		if p != LACKS:
+			lacking[row] -= 1
+		fpos[urow] = p
 	u.put_column(&"fpos", fpos)
 	u.put_column(&"fx", fx)
 	u.put_column(&"fy", fy)
 	_anchors(state, targets, lacking)
+
+
+static func _add(by_side: Dictionary, side: int, urow: int) -> void:
+	var rows: PackedInt64Array = by_side.get(side, PackedInt64Array())
+	rows.append(urow)
+	by_side[side] = rows
+
+
+## The unit rows that get this tick's budget: `cap` in all, dealt out one per
+## side in turn, so sides with as many units waiting get the same share, and
+## what one side does not need goes to the other. The side that is dealt first
+## changes with the tick (it matters only with three sides or more), and each
+## side's own list is rotated by the tick (stateless round robin).
+static func _serve(by_side: Dictionary, cap: int, tick: int) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	if by_side.is_empty():
+		return out
+	var sides := by_side.keys()
+	sides.sort()
+	var given := 0
+	var dealt := true
+	while out.size() < cap and dealt:
+		dealt = false
+		for i in sides.size():
+			var rows: PackedInt64Array = by_side[sides[(tick + i) % sides.size()]]
+			if given < rows.size() and out.size() < cap:
+				out.append(rows[(tick + given) % rows.size()])
+				dealt = true
+		given += 1
+	return out
 
 
 ## Hysteresis per squad: fp_stop = 1 holds the anchor for firing positions.

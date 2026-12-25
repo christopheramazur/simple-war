@@ -160,7 +160,9 @@ static func _point_taken(state: BattleState, row: int, x: int, y: int, fp: int, 
 ## lowest ring with a free, enterable point wins. Within a ring the point
 ## nearest to (x, y) wins, then the one nearest the squad's anchor (its
 ## approach side, so a follower doesn't walk round the point), then the
-## lowest cell index. Empty if none lies on the battlefield.
+## lowest cell index in the side's own frame (counted from the other corner
+## for a side facing 180°, so mirror seats spread mirrored ways). Empty if
+## none lies on the battlefield.
 static func _free_ring_point(state: BattleState, row: int, x: int, y: int, fp: int, pending: Dictionary) -> PackedInt64Array:
 	var r := state.rules
 	var sq := state.squads
@@ -168,6 +170,7 @@ static func _free_ring_point(state: BattleState, row: int, x: int, y: int, fp: i
 	var w := Fixed.from_int(r.width)
 	var h := Fixed.from_int(r.height)
 	var reach := maxi(r.width, r.height) * Fixed.ONE / fp + 1
+	var from := -1 if r.turned(sq.player[row]) else 1
 	for k in range(1, reach + 1):
 		var best := PackedInt64Array()
 		var best_key := PackedInt64Array()
@@ -180,7 +183,7 @@ static func _free_ring_point(state: BattleState, row: int, x: int, y: int, fp: i
 				if qx < 0 or qy < 0 or qx >= w or qy >= h:
 					continue
 				var cell := Fixed.to_int_floor(qy) * r.width + Fixed.to_int_floor(qx)
-				var key := PackedInt64Array([dx * dx + dy * dy, Fixed.distance(qx, qy, sq.ax[row], sq.ay[row]), cell])
+				var key := PackedInt64Array([dx * dx + dy * dy, Fixed.distance(qx, qy, sq.ax[row], sq.ay[row]), cell * from])
 				if not best_key.is_empty() and not _key_less(key, best_key):
 					continue
 				if not r.routes.passable(r, cls, qx, qy):
