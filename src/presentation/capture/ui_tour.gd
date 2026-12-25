@@ -60,6 +60,7 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(UiLayout.user_dir + "/war_room.json")
 	DisplayServer.window_set_size(size)
 	root.mouse_passthrough = true  # the tour's own pointer only, not whoever is at the computer
+	root.add_child.call_deferred(PointerShield.new())
 	_run.call_deferred()
 
 
@@ -248,14 +249,42 @@ func _arena_tour() -> void:
 	a.select("cragbulk")
 	await _wait(10)
 	await _shot("creature_arena_recruit")
+	# The strip is arranged by dragging: the third creature to the front and back.
+	for places: Array in [[2, 0], [0, 2]]:
+		var was := a.lineup.duplicate()
+		var from := a._strip.get_child(places[0]) as Control
+		await _drag(from.get_global_rect().get_center(), (a._strip.get_child(places[1]) as Control).get_global_rect().get_center())
+		_let_go()
+		await _wait()
+		if a.lineup == was:
+			_missed.append("creature_arena_drag_slot")
 	a.start_battle()
-	# Placing a first creature in the deploy arc (sw-l1su.68).
-	a.start_placing("lead:p1_0")
-	a.place_at(Vector2(12, 22))
-	a.start_placing("lead:p1_1")
+	# Where the first creatures start (sw-mv0m.3): one dragged on the field
+	# with the pointer, one from its card, each looked at before it is let go.
 	await _wait(10)
+	var on_field := a._view.get_global_transform() * a._view.to_view(a.arena.start_pos("p1_0"))
+	await _drag(on_field, a._view.get_global_transform() * a._view.to_view(Vector2(12, 22)))
 	await _shot("creature_arena_deploy")
-	a.cancel_placing()
+	_let_go()
+	await _wait()
+	if a.arena.start_pos("p1_0").distance_to(Vector2(12, 22)) > 1.5:
+		_missed.append("creature_arena_drag_on_field")
+	var card := a._mine_box.get_child(2) as Control
+	var list: Node = card
+	while list != null and not list is ScrollContainer:
+		list = list.get_parent()
+	if list != null:
+		(list as ScrollContainer).ensure_control_visible(card.get_child(0))
+		await _wait()
+	card = card.get_child(0)  # its portrait: the card may be taller than the list
+	await _drag(card.get_global_rect().get_center(), a._view.get_global_transform() * a._view.to_view(a.arena.start_pos("p1_1")))
+	await _shot("creature_arena_drag_card")
+	_let_go()
+	await _wait()
+	if a.plan_switch.get("in") != "p1_2" or a.plan_switch.get("at") != a.arena.start_pos("p1_1"):
+		_missed.append("creature_arena_drag_card_drop")
+	a.plan_switch = {}
+	a._refresh_battle()
 	# The planning panel with an order for everyone and an ability chosen (sw-l1su.56).
 	a.order_everyone({"type": ArenaMatch.ADVANCE})
 	a.plan["p1_0"]["ability"] = {"id": "bedrock_brace", "target": ""}
@@ -602,10 +631,62 @@ func _key(code: Key) -> void:
 func _hover(c: Control) -> void:
 	var p := root.get_final_transform() * c.get_global_rect().get_center()
 	var ev := InputEventMouseMotion.new()
+	ev.device = POINTER
 	ev.position = p
 	ev.global_position = p
 	Input.parse_input_event(ev)
 	await _wait(2)
+
+
+## Drags with the left button from `from` to `to` (screen points) and holds it there.
+func _drag(from: Vector2, to: Vector2) -> void:
+	_point(from, 0)
+	_button(from, true)
+	for i in 8:
+		_point(from.lerp(to, (i + 1) / 8.0), MOUSE_BUTTON_MASK_LEFT)
+		await _wait(2)
+	_dragged_to = to
+	await _wait(4)
+
+
+var _dragged_to := Vector2.ZERO
+var _pointed := Vector2.ZERO
+## The device number of the tour's own pointer events.
+const POINTER := 77
+
+
+## Swallows mouse events that are not the tour's: a pointer resting over the
+## window still sends some, which moved a drag in progress.
+class PointerShield extends Node:
+	func _input(event: InputEvent) -> void:
+		if event is InputEventMouse and event.device != POINTER:
+			get_viewport().set_input_as_handled()
+
+
+func _let_go() -> void:
+	_button(_dragged_to, false)
+
+
+func _point(at: Vector2, held: int) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.position = at
+	ev.global_position = at
+	ev.button_mask = held
+	ev.relative = at - _pointed  # Godot counts how far a press has moved by it
+	_pointed = at
+	ev.device = POINTER
+	root.push_input(ev, true)
+
+
+func _button(at: Vector2, down: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = down
+	ev.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	ev.device = POINTER
+	ev.position = at
+	ev.global_position = at
+	root.push_input(ev, true)
 
 
 func _press(text: String) -> bool:

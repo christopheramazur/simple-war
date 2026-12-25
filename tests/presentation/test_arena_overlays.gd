@@ -85,8 +85,9 @@ func test_landing_pins_follow_the_plan() -> void:
 		if not placed and m.in_deploy_arc(ArenaMatch.HUMAN, at):
 			placed = m.set_deploy(lead, at)
 	assert_true(placed, "a point in the arc")
-	var landings: Array = s.overlay_items(0, false)["deploy"]["landings"]
-	assert_true(landings.any(func(l: Dictionary) -> bool: return String(l["text"]).ends_with("starts")), "the lead's pin")
+	var dep: Dictionary = s.overlay_items(0, false)["deploy"]
+	assert_false((dep["own"] as Array).is_empty(), "the first creatures can be dragged")
+	assert_true((dep["landings"] as Array).is_empty(), "a placed lead stands on its place, it needs no pin")
 	s.orders.placing = "switch"
 	assert_true((s.overlay_items(0, false)["deploy"]["areas"] as Array).any(func(a: Dictionary) -> bool: return a["active"]),
 		"placing makes your arc active")

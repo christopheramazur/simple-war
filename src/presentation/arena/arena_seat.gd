@@ -75,11 +75,22 @@ func observe(id: int) -> Dictionary:
 
 
 ## The battle as `view` saw it at playback frame `frame` (-1: now), the
-## creatures under their display names (ArenaOverlays.named).
+## creatures under their display names (ArenaOverlays.named). Before the first
+## turn the seat's own stand where they were placed: the battle keeps drafts
+## hidden until turn 1's Reveal, so only this seat's picture moves them.
 func observe_frame(id: int, frame: int) -> Dictionary:
 	if id != eid:
 		return {}
-	return ArenaOverlays.named(arena, _templates(), arena.observe(view, frame))
+	var obs := ArenaOverlays.named(arena, _templates(), arena.observe(view, frame))
+	if frame >= 0 or arena.turn > 0:
+		return obs
+	var at := {}
+	for sq: Dictionary in obs.get("squads", []):
+		var key := arena.key_of(int(sq["id"]))
+		if arena.deploy.has(key) and arena.side_of(key) == player:
+			at[int(sq["id"])] = {"x": roundi(arena.deploy[key].x) * Fixed.ONE, "y": roundi(arena.deploy[key].y) * Fixed.ONE,
+				"facing": int(sq.get("facing", 0))}
+	return BattlePlanner.placed_view(obs, at)
 
 
 ## The arena draws no telegraphs (its forecast is ArenaForecast's marks).

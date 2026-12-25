@@ -317,6 +317,48 @@ static func random_loadout(cid: String, seed_value: int, key: String) -> PackedS
 	return out
 
 
+## A full loadout for creature kind `cid` drawn by `seed_value` (the recruit
+## window's Random lineup, sw-mv0m.2): its own abilities, then library moves up
+## to DataSchema.LOADOUT_MAX. Each is drawn with a chance that follows its worth
+## (ability_value against no foe in particular, every class discounted by
+## repeat_pm for each pick of it), so a creature comes with other moves each
+## time and still with moves that suit it. Deterministic.
+static func drawn_loadout(cid: String, seed_value: int, active: int, fmt: String = "") -> PackedStringArray:
+	var doc := doctrine(fmt)
+	var ch := chart()
+	var catalog := BattleCatalog.arena()
+	var out := catalog.default_loadout(cid).slice(0, DataSchema.LOADOUT_MAX)
+	var pool := catalog.learnable(cid)
+	var repeat := float(doc["loadout"]["repeat_pm"]) / 1000.0
+	var per_class := {}
+	for id: String in out:
+		var cls := ability_class(id, doc)
+		per_class[cls] = int(per_class.get(cls, 0)) + 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(["arena_drawn_loadout", seed_value, cid])
+	while out.size() < mini(DataSchema.LOADOUT_MAX, pool.size()):
+		var left := PackedStringArray()
+		var weights := PackedInt64Array()
+		var total := 0
+		for id: String in pool:
+			if out.has(id):
+				continue
+			var worth := ability_value(id, cid, PackedStringArray(), active, doc, ch)
+			var w := maxi(roundi(worth * pow(repeat, int(per_class.get(ability_class(id, doc), 0))) * 1000.0), 1)
+			left.append(id)
+			weights.append(w)
+			total += w
+		var roll := rng.randi_range(0, total - 1)
+		var at := 0
+		while roll >= weights[at]:
+			roll -= weights[at]
+			at += 1
+		var cls := ability_class(left[at], doc)
+		per_class[cls] = int(per_class.get(cls, 0)) + 1
+		out.append(left[at])
+	return out
+
+
 # --- leads (sw-l1su.78) -------------------------------------------------------------------
 
 ## What a field or ally-wide buff does for whom: {"pace_fast", "pace_slow"}

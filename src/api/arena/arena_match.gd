@@ -210,6 +210,59 @@ func set_deploy(key: String, at: Vector2) -> bool:
 	return false
 
 
+## Where creature `key` starts the coming turn (metres): its drafted place
+## before the first turn, else where it stands.
+func start_pos(key: String) -> Vector2:
+	return deploy[key] if turn == 0 and deploy.has(key) else pos(key)
+
+
+## The point nearest to `at` (whole metres) in its side's deploy arc where
+## creature `key` can stand; `at` itself, rounded, without an arc. What a drag
+## lands on (sw-mv0m.3), so a drop is never refused for being a little outside.
+func deploy_point(key: String, at: Vector2) -> Vector2:
+	var p := side_of(key)
+	var arc := deploy_arc(p)
+	var rad := float(arc["radius"])
+	var field: Vector2 = arc["field"]
+	var c: Vector2 = arc["centre"]
+	var to := at
+	if rad > 0.0 and to.distance_to(c) > rad:
+		to = c + (to - c).normalized() * rad
+	to = to.clamp(Vector2.ZERO, field - Vector2.ONE).round()
+	if rad <= 0.0 or _can_land(p, key, to):
+		return to
+	var best := to
+	var best_d := INF
+	var reach := ceili(rad)
+	for y in range(maxi(int(c.y) - reach, 0), mini(int(c.y) + reach, int(field.y) - 1) + 1):
+		for x in range(maxi(int(c.x) - reach, 0), mini(int(c.x) + reach, int(field.x) - 1) + 1):
+			var m := Vector2(x, y)
+			var d := m.distance_squared_to(to)
+			if d < best_d and _can_land(p, key, m):
+				best = m
+				best_d = d
+	return best
+
+
+## deploy_point for squad `sid`: how a view snaps a creature that is dragged.
+func snap_squad(sid: int, at: Vector2) -> Vector2:
+	return deploy_point(key_of(sid), at)
+
+
+## Whether `at` (whole metres) is in `player`'s arc on ground `key` can enter.
+func _can_land(player: int, key: String, at: Vector2) -> bool:
+	if not in_deploy_arc(player, at):
+		return false
+	var r := run.rules
+	if r.terrain.size() < r.width * r.height:
+		return true
+	var row := run.state.squads.row_of(int(run.sids.get(key, -1)))
+	if row < 0:
+		return true
+	var costs: PackedInt32Array = r.rt_cost[r.sq_route_class[run.state.squads.tmpl[row]]]
+	return costs[r.terrain[int(at.y) * r.width + int(at.x)]] > 0
+
+
 ## Submits `player`'s drafted placements (deploy) as its turn-1 deployment;
 ## the battle's refusals ([] when it took them all). No drafts: nothing.
 func _submit_deploy(player: int) -> PackedStringArray:
@@ -328,6 +381,15 @@ func result_reason() -> String:
 
 ## One creature of the lineup as the UI shows it: {"key", "player",
 ## "creature", "slot" (0 = bench), "hp", "hp_max" (whole HP), "fainted", "on_field"}.
+## The creature key of squad `sid` ("" when it is none of the match's).
+func key_of(sid: int) -> String:
+	if run != null:
+		for k: String in run.sids:
+			if int(run.sids[k]) == sid:
+				return k
+	return ""
+
+
 func creature(key: String) -> Dictionary:
 	var p := HUMAN if key.begins_with("p1_") else AI
 	var i := int(key.get_slice("_", 1))

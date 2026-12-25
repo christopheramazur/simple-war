@@ -399,6 +399,7 @@ func _roster_card(id: String) -> Control:
 	col.add_child(role)
 	for c: Control in [n, line, role]:
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.set_drag_forwarding(_roster_drag.bind(id, b), Callable(), Callable())
 	return b
 
 
@@ -486,6 +487,9 @@ func ability_terms(aid: String) -> String:
 ## order (ArenaMatch.set_loadout); absent: its default `abilities`. Kept per
 ## kind, so two of one kind bring the same moves.
 var loadouts: Dictionary = {}
+## Creature template ID -> true: its loadout is the player's own choice, which
+## Random lineup leaves alone.
+var _hand_picked: Dictionary = {}
 ## The shared picker (LoadoutPicker) of the selected creature's loadout.
 var _loadout_box: LoadoutPicker
 ## The last refusal ("" once a pick is taken); shown under the boxes.
@@ -513,7 +517,9 @@ func choose_loadout(id: String, ids: PackedStringArray) -> String:
 		loadouts.erase(id)
 	else:
 		loadouts[id] = ids.duplicate()
+	_hand_picked[id] = true
 	_refusal = ""
+	_refresh_recruit()
 	if _loadout_box != null:
 		_loadout_box.set_note("")
 	if selected == id and _loadout_box != null:
@@ -713,10 +719,17 @@ func move_earlier(index: int) -> void:
 	lineup_changed.emit(lineup)
 
 
+## Fills the lineup by chance, each creature with a full loadout
+## (ArenaAI.drawn_loadout); a kind whose loadout the player chose keeps it.
 func random_lineup() -> void:
 	lineup = BattleCatalog.arena().ai_team(roster, _brought(), seed_value + lineup.size() * 31 + 7)
 	seed_value += 1
+	for id: String in lineup:
+		if not _hand_picked.has(id):
+			loadouts[id] = ArenaAI.drawn_loadout(id, seed_value, _active(), format_id)
 	_refresh_recruit()
+	if lineup.has(selected):
+		_fill_loadout(selected)
 	lineup_changed.emit(lineup)
 
 
@@ -738,7 +751,7 @@ func _refresh_recruit() -> void:
 	for i in _brought():
 		_strip.add_child(_lineup_slot(i, active))
 	var need := active - lineup.size()
-	_strip_note.text = "Lineup %d/%d · the first %d start on the field (slot 1 leads), the rest wait on the bench%s" % [
+	_strip_note.text = "Lineup %d/%d · the first %d start on the field (slot 1 leads), the rest wait on the bench · drag to add or rearrange%s" % [
 		lineup.size(), _brought(), active, "" if need <= 0 else " · recruit %d more to start" % need]
 	_start.disabled = need > 0
 	_start.tooltip_text = "Fight an AI handler with this lineup" if need <= 0 else "Recruit at least %d creature(s)" % active
@@ -752,6 +765,7 @@ func _lineup_slot(i: int, active: int) -> Control:
 	var box := VBoxContainer.new()
 	box.name = "Slot%d" % (i + 1)
 	box.custom_minimum_size = Vector2(84, 0)
+	box.set_drag_forwarding(_slot_drag.bind(i), _slot_can_drop, _slot_drop.bind(i))
 	var tag := "Lead" if i == 0 else ("Field %d" % (i + 1) if i < active else "Bench")
 	var head := UiTheme.label(tag, "SmallAccentLabel" if i < active else "SmallDimLabel")
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -765,18 +779,26 @@ func _lineup_slot(i: int, active: int) -> Control:
 		p.element = ""
 		p.dimmed = true
 		box.add_child(UiTheme.label("empty", "SmallDimLabel"))
+		_let_drags_through(box)
 		return box
 	p.show_creature(lineup[i], art, templates)
 	# Clicking the portrait brings its card back up on the right (sw-l1su.92).
 	var id: String = lineup[i]
-	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	p.tooltip_text = "%s: show it on the right" % _name(id)
+	var brings := loadout_of(id)
+	p.tooltip_text = "%s brings %s. Click to show it on the right." % [_name(id),
+		", ".join(Array(brings).map(func(a: String) -> String: return _name(a))) if not brings.is_empty() else "no abilities"]
 	p.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			select(id))
 	var n := UiTheme.label(_name(lineup[i]), "SmallLabel")
 	box.add_child(ElementBadge.labelled(n, String(templates.values_of(id).get("element", "")) if templates.has(id) else "", templates, true))
+	# How full its loadout is, brighter while there is room for more.
+	var room := mini(DataSchema.LOADOUT_MAX, BattleCatalog.arena().learnable(id).size())
+	var moves := UiTheme.label("%d of %d abilities" % [brings.size(), room], "CaptionDimLabel" if brings.size() >= room else "SmallAccentLabel")
+	moves.name = "Brings"
+	moves.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(moves)
 	var acts := HBoxContainer.new()
 	acts.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(acts)
@@ -787,7 +809,150 @@ func _lineup_slot(i: int, active: int) -> Control:
 	var out := _small_button("✕", "Take it out of the lineup", func() -> void: dismiss(i))
 	out.name = "Dismiss"
 	acts.add_child(out)
+	_let_drags_through(box)
 	return box
+
+
+# --- dragging creatures (sw-mv0m.3) --------------------------------------------
+# What is dragged is a Dictionary: {"recruit": creature template ID} from the
+# roster, {"slot": index} from the lineup strip, or {"creature": key} from a
+# card in battle.
+
+
+## What the pointer carries while creature kind `id` is dragged.
+func _drag_picture(id: String) -> Control:
+	var hold := Control.new()
+	var p := CreaturePortrait.new()
+	p.size = Vector2(84, 60)
+	p.position = -p.size * 0.5
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.pedestal = false
+	p.show_creature(id, art, templates)
+	hold.add_child(p)
+	return hold
+
+
+func _roster_drag(_at: Vector2, id: String, from: Control) -> Variant:
+	from.set_drag_preview(_drag_picture(id))
+	return {"recruit": id}
+
+
+func _slot_drag(_at: Vector2, i: int) -> Variant:
+	if i >= lineup.size():
+		return null
+	_strip.set_drag_preview(_drag_picture(lineup[i]))
+	return {"slot": i}
+
+
+func _slot_can_drop(_at: Vector2, data: Variant) -> bool:
+	return data is Dictionary and ((data as Dictionary).has("recruit") or (data as Dictionary).has("slot"))
+
+
+## Dropped on slot `i`: a creature of the roster takes the slot, one of the
+## lineup changes places with the slot's.
+func _slot_drop(_at: Vector2, data: Variant, i: int) -> void:
+	var d: Dictionary = data
+	if d.has("recruit"):
+		if i >= lineup.size():
+			recruit(String(d["recruit"]))
+			return
+		lineup[i] = String(d["recruit"])
+	else:
+		var from := int(d["slot"])
+		var to := mini(i, lineup.size() - 1)
+		if from >= lineup.size() or from == to:
+			return
+		var id := lineup[from]
+		lineup[from] = lineup[to]
+		lineup[to] = id
+	_refresh_recruit()
+	lineup_changed.emit(lineup)
+
+
+## The own creature a card is being dragged for ("" none).
+var dragging: String = ""
+
+
+## A lineup card in battle can be dragged onto the field: a first creature to
+## where it starts, a benched one to go in (ArenaPlan.drop_at says what a drop does).
+func _make_draggable(card: Control, c: Dictionary) -> void:
+	if int(c["player"]) != ArenaMatch.HUMAN or c["fainted"] or (c["on_field"] and arena.turn > 0) or arena.is_over():
+		return
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.mouse_default_cursor_shape = Control.CURSOR_MOVE
+	card.tooltip_text = "Drag it onto the field: %s" % ("where it starts" if c["on_field"] else "it goes in for the creature you drop it on")
+	card.set_drag_forwarding(_card_drag.bind(String(c["key"]), card), Callable(), Callable())
+	_let_drags_through(card)
+
+
+## A drag that begins or ends on any part of `box` but a button reaches `box`
+## itself: a control that stops the pointer keeps the drag to itself too.
+func _let_drags_through(box: Control) -> void:
+	for part: Control in box.find_children("*", "Control", true, false):
+		if part.mouse_filter == Control.MOUSE_FILTER_STOP and not part is BaseButton:
+			part.mouse_filter = Control.MOUSE_FILTER_PASS
+
+
+func _card_drag(_at: Vector2, key: String, card: Control) -> Variant:
+	if not can_command():
+		return null
+	dragging = key
+	placing = "drag"  # lights your deploy arc
+	card.set_drag_preview(_drag_picture(String(arena.creature(key)["creature"])))
+	_show_view()
+	return {"creature": key}
+
+
+func _field_can_drop(at: Vector2, data: Variant) -> bool:
+	if not (data is Dictionary) or not (data as Dictionary).has("creature") or arena == null:
+		return false
+	var key := String((data as Dictionary)["creature"])
+	var d := _orders().drop_at(key, _view.to_battle(at))
+	if d.is_empty():
+		return false
+	if String(d["do"]) == "lead":
+		var sid := int(arena.run.sids[key])
+		_view.carry([sid], sid, at)
+	else:
+		_view.drop_mark = {"at": d["at"], "text": d["text"]}
+	return true
+
+
+func _field_drop(at: Vector2, data: Variant) -> void:
+	put_down(String((data as Dictionary)["creature"]), _view.to_battle(at))
+
+
+## Puts own creature `key` down at battlefield point `m` (ArenaPlan.put_down).
+func put_down(key: String, m: Vector2) -> bool:
+	var said := _orders().drop_at(key, m)
+	if not _orders().put_down(key, m):
+		battle_note("%s cannot be put down there." % display_name(key))
+		return false
+	battle_note("%s." % String(said["text"]))
+	_refresh_battle()
+	return true
+
+
+## Own creatures `ids` (squad IDs) dragged on the field by `delta` metres
+## before the first turn (ContextView.deploy_dragged).
+func _on_deploy_dragged(ids: Array, _anchor: int, delta: Vector2) -> void:
+	if arena == null or arena.turn > 0 or not can_command():
+		return
+	for sid: int in ids:
+		var key := arena.key_of(sid)
+		if _is_mine(key):
+			arena.set_deploy(key, arena.deploy_point(key, arena.start_pos(key) + delta))
+	_refresh_battle()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_END and not dragging.is_empty():
+		dragging = ""
+		if placing == "drag":
+			placing = ""
+		_view.carry([])
+		_view.drop_mark = {}
+		_show_view()
 
 
 func show_recruit() -> void:
@@ -821,6 +986,7 @@ func apply_skirmish(setup: Dictionary) -> void:
 	for i in lineup.size():
 		if i < sheet_loadouts.size() and not (sheet_loadouts[i] as PackedStringArray).is_empty():
 			loadouts[lineup[i]] = PackedStringArray(sheet_loadouts[i])
+			_hand_picked[lineup[i]] = true
 	if lineup.size() >= _active():
 		start_battle()
 	else:
@@ -849,8 +1015,8 @@ func start_battle() -> bool:
 		_strip_note.text = "Could not start: %s" % arena.error
 		return false
 	_recruit.visible = false
-	open_battle(arena, "Your lineup (west) against the AI's (east). Place your first creatures inside your blue deploy arc "
-		+ "if you like, give orders, then Fight turn.")
+	open_battle(arena, "Your lineup (west) against the AI's (east). Drag your creatures to where they start, inside your blue arc, "
+		+ "give orders, then Fight turn.")
 	return true
 
 
@@ -1221,6 +1387,8 @@ func _build_battle() -> Control:
 	_view.gui_input.connect(_on_view_input)
 	_view.battle_pressed.connect(_on_battle_pressed)
 	_view.battle_box.connect(_on_battle_box)
+	_view.deploy_dragged.connect(_on_deploy_dragged)
+	_view.set_drag_forwarding(Callable(), _field_can_drop, _field_drop)
 	_hold_timer = Timer.new()
 	_hold_timer.one_shot = true
 	_hold_timer.wait_time = HOLD_S
@@ -1286,6 +1454,7 @@ func _battle_card(c: Dictionary) -> Control:
 	bar.max_value = int(c["hp_max"])
 	bar.value = int(c["hp"])
 	bar.tooltip_text = "HP %d/%d" % [int(c["hp"]), int(c["hp_max"])]
+	bar.mouse_filter = Control.MOUSE_FILTER_PASS
 	var fill := StyleBoxFlat.new()
 	var frac := float(c["hp"]) / maxf(float(c["hp_max"]), 1.0)
 	fill.bg_color = Color("74d18a") if frac > 0.5 else (Color("f2c14e") if frac > 0.25 else Color("e5534b"))
@@ -1323,6 +1492,7 @@ func _battle_card(c: Dictionary) -> Control:
 		intent.mouse_filter = Control.MOUSE_FILTER_PASS
 		col.add_child(intent)
 		_intent_labels[c["key"]] = intent
+	_make_draggable(row, c)
 	return row
 
 
@@ -1620,6 +1790,9 @@ func _fill_plan() -> void:
 		# Before the first turn: place each first creature in the deploy arc.
 		var leads := HFlowContainer.new()
 		leads.name = "Leads"
+		var how := UiTheme.label("Drag your creatures on the field to where they start, or:", "SmallDimLabel", true)
+		how.name = "DragHint"
+		_plan_box.add_child(how)
 		for c: Dictionary in field:
 			var key := String(c["key"])
 			var b := _small_button("Place %s" % _name(c["creature"]),
@@ -2088,7 +2261,7 @@ func creature_at(screen: Vector2) -> String:
 		for c: Dictionary in arena.lineup(p):
 			if not c["on_field"]:
 				continue
-			var d := _view.to_view(arena.pos(String(c["key"]))).distance_to(screen)
+			var d := _view.to_view(arena.start_pos(String(c["key"]))).distance_to(screen)
 			if d < best_d:
 				best_d = d
 				best = String(c["key"])
@@ -2139,7 +2312,7 @@ func key_command(cmd: StringName, arg: int) -> void:
 	if r.has("note"):
 		_notes.text = String(r["note"])
 	elif r.has("ring"):
-		open_radial(key, key, null, _view.to_view(arena.pos(key)), "click")
+		open_radial(key, key, null, _view.to_view(arena.start_pos(key)), "click")
 	elif r.has("act"):
 		command(key, r["act"])
 
@@ -2400,7 +2573,7 @@ func _show_command() -> void:
 		aiming = {}
 	var cmd := {}
 	if arena != null and not picked.is_empty() and can_command():
-		cmd["picked"] = arena.pos(picked)
+		cmd["picked"] = arena.start_pos(picked)
 		var targets := []
 		if not aiming.is_empty():
 			var kind := String(aiming["kind"])
@@ -2414,7 +2587,7 @@ func _show_command() -> void:
 						or (kind == "ability" and ((aim == "foe" and not mine) or (aim == "ally" and mine))) \
 						or (kind == "maneuver" and c["key"] != picked)
 					if ok:
-						targets.append(arena.pos(String(c["key"])))
+						targets.append(arena.start_pos(String(c["key"])))
 			cmd["aim"] = String(aiming.get("kind", ""))
 			if kind == "ability":
 				cmd.merge(targeting(picked, String(aiming.get("id", ""))))
@@ -2446,7 +2619,7 @@ func targeting(key: String, id: String) -> Dictionary:
 	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
 		for c: Dictionary in arena.lineup(p):
 			if c["on_field"] and seen.has(int(arena.run.sids.get(c["key"], -1))):
-				units.append({"at": arena.pos(String(c["key"])), "mine": p == ArenaMatch.HUMAN})
+				units.append({"at": arena.start_pos(String(c["key"])), "mine": p == ArenaMatch.HUMAN})
 	return {"range": float(info["range"]), "radius": float(info["radius"]), "line_m": line, "units": units,
 		"affects": "allies" if aim == "ally" else ("foes" if aim == "foe" else "all")}
 
@@ -2583,7 +2756,7 @@ func _on_battle_box(rect: Rect2, add: bool) -> void:
 		return
 	var keys := []
 	for c: Dictionary in arena.lineup(ArenaMatch.HUMAN):
-		if c["on_field"] and rect.has_point(arena.pos(String(c["key"]))):
+		if c["on_field"] and rect.has_point(arena.start_pos(String(c["key"]))):
 			keys.append(String(c["key"]))
 	if keys.is_empty() and not add:
 		select_keys([])

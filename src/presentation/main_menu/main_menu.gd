@@ -28,7 +28,8 @@ var maps: PackedStringArray = PackedStringArray()
 var _templates: TemplateTable
 var _error: Label
 var _quit: Button
-var _about: Label
+var _about: UiHelpLine
+var _abouts: PackedStringArray = []
 var _tagline: Label
 var _title: Label
 var _gap: Control
@@ -147,11 +148,12 @@ func _build_ui() -> void:
 	_quit.pressed.connect(func() -> void: get_tree().quit())
 	col.add_child(_quit)
 	# What the entry under the pointer (or the focus) is for.
-	_about = UiTheme.label(" ", "SoftLabel", true)
+	_about = UiHelpLine.new()
 	_about.name = "About"
-	_about.custom_minimum_size = Vector2(0, 46)
+	_about.theme_type_variation = &"SoftLabel"
 	_about.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	col.add_child(_about)
+	_about.reserve(_abouts)
 	_error = UiTheme.label("", "BadLabel", true)
 	_error.name = "Error"
 	_error.visible = false
@@ -168,9 +170,10 @@ func _entry(node_name: String, text: String, on_press: Callable) -> Button:
 	_style_entry(b)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(func() -> void: on_press.call())
-	var about := "menu.about.%s" % node_name.to_snake_case()
-	b.focus_entered.connect(func() -> void: _about.text = tr(about))
-	b.mouse_entered.connect(func() -> void: _about.text = tr(about))
+	var about := tr("menu.about.%s" % node_name.to_snake_case())
+	_abouts.append(about)
+	b.focus_entered.connect(func() -> void: _about.say(about))
+	b.mouse_entered.connect(func() -> void: _about.say(about))
 	_column.add_child(b)
 	return b
 

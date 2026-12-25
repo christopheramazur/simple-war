@@ -25,6 +25,8 @@ var error: String = ""
 ## "lead:<key>" (a first creature, before turn 1), "switch" (where the
 ## switch-in lands) or "fill:<slot>" (who fills a slot a faint emptied).
 var placing: String = ""
+## A benched creature dropped this near to one on the field (metres) takes its place.
+const SWAP_M: float = 4.0
 
 
 func _init(m: ArenaMatch = null) -> void:
@@ -38,6 +40,63 @@ func reset() -> void:
 	plan_fills = {}
 	error = ""
 	placing = ""
+
+
+## What putting own creature `key` down at battlefield point `m` (metres)
+## would do now (sw-mv0m.3): {"do", "at" (where it lands), "slot", "text"}, or
+## {} when it cannot be put down (fainted, or on the field once the first turn
+## has begun). "do" is
+## - "lead": a first creature starts there (before the first turn);
+## - "fill": a benched one goes into a slot that a faint emptied;
+## - "switch": a benched one relieves the own creature nearest to the point
+##   (in its place when dropped on it): the turn's one switch.
+func drop_at(key: String, m: Vector2) -> Dictionary:
+	if arena == null or arena.run == null or arena.is_over() or not is_mine(key):
+		return {}
+	var c := arena.creature(key)
+	if c["fainted"]:
+		return {}
+	var at := arena.deploy_point(key, m)
+	if c["on_field"]:
+		return {"do": "lead", "at": at, "slot": int(c["slot"]), "text": "%s starts here" % _who(key)} if arena.turn == 0 else {}
+	var slot := -1
+	for s: int in arena.forced_slots(ArenaMatch.HUMAN):
+		if String(plan_fills.get(s, "")) == key:
+			slot = s
+			break
+		if slot < 0 or (plan_fills.has("at_%d" % slot) and not plan_fills.has("at_%d" % s)):
+			slot = s
+	if slot >= 0:
+		return {"do": "fill", "at": at, "slot": slot, "text": "%s goes in" % _who(key)}
+	var out := ""
+	for o: String in field_keys():
+		if out.is_empty() or arena.pos(o).distance_to(m) < arena.pos(out).distance_to(m):
+			out = o
+	if out.is_empty():
+		return {}
+	if arena.pos(out).distance_to(m) < SWAP_M:
+		at = arena.deploy_point(key, arena.pos(out))
+	return {"do": "switch", "at": at, "slot": int(arena.creature(out)["slot"]),
+		"text": "%s for %s, this turn's switch" % [_who(key), _who(out)]}
+
+
+## Puts own creature `key` down at `m`: plans what drop_at says. False when it
+## cannot be put down.
+func put_down(key: String, m: Vector2) -> bool:
+	var d := drop_at(key, m)
+	match String(d.get("do", "")):
+		"lead":
+			return arena.set_deploy(key, d["at"])
+		"fill":
+			plan_fills[d["slot"]] = key
+			plan_fills["at_%d" % d["slot"]] = d["at"]
+			if String(plan_switch.get("in", "")) == key:
+				plan_switch = {}
+			return true
+		"switch":
+			plan_switch = {"slot": d["slot"], "in": key, "at": d["at"]}
+			return true
+	return false
 
 
 ## Sets `key`'s order (an ability use it had planned stays unless `o` names one).

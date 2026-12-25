@@ -171,6 +171,12 @@ var _drag_kind: String = ""
 var _drag_ids: Array = []
 var _drag_anchor: int = -1
 var _drag_at: Vector2 = Vector2.ZERO
+## Where something carried from outside the view would land: {"at" (metres),
+## "text"}; {} none. Drawn like a landing.
+var drop_mark: Dictionary = {}:
+	set(v):
+		drop_mark = v
+		queue_redraw()
 ## Facing handle knobs of the last draw: squad ID -> view point.
 var _handles: Dictionary = {}
 ## The battle terrain texture, built once per BattleRules.
@@ -475,6 +481,7 @@ func _draw_battle() -> void:
 	var textured := battle_layer.draw_field(font, area, k)
 	overlay_layer.draw_key(font, area, textured)
 	_shown = _battle_squads()
+	_carry_dragged()
 	# What lasts (sw-l1su.94): runtime terrain and fields under the squads,
 	# buffs and debuffs over them.
 	var lasting := ongoing_items(_shown)
@@ -1136,6 +1143,39 @@ func _begin_deploy_drag(at: Vector2, modified: bool) -> void:
 		_drag_ids = selected.duplicate() if selected.has(hit) else [hit]
 
 
+## Shows squads `ids` carried with `anchor` under view point `at`: a drag that
+## began outside the view (a card of the arena's lineup, sw-mv0m.3). Without
+## ids nothing is carried.
+func carry(ids: Array, anchor: int = -1, at: Vector2 = Vector2.ZERO) -> void:
+	_end_deploy_drag()
+	for d: Dictionary in _shown:
+		if d["id"] == anchor:
+			_press_at = to_view(d.get("from", d["c"]))
+			_drag_kind = "squad"
+			_drag_ids = ids.duplicate()
+			_drag_anchor = anchor
+			_drag_at = at
+	queue_redraw()
+
+
+## Squads being placed are drawn where they would land; "from" is where they
+## stand and "want" where the pointer asks for.
+func _carry_dragged() -> void:
+	if _drag_kind != "squad" or _drag_at == Vector2.ZERO:
+		return
+	var snap: Callable = (_overlay.get("deploy", {}) as Dictionary).get("snap", Callable())
+	var delta := to_battle(_drag_at) - to_battle(_press_at)
+	for d: Dictionary in _shown:
+		if not _drag_ids.has(d["id"]):
+			continue
+		var from: Vector2 = d["c"]
+		var land: Vector2 = snap.call(d["id"], from + delta) if snap.is_valid() else from + delta
+		d["from"] = from
+		d["want"] = from + delta
+		d["c"] = land
+		d["pts"] = (d["pts"] as Array).map(func(p: Vector2) -> Vector2: return p + land - from)
+
+
 func _end_deploy_drag() -> void:
 	if not _drag_kind.is_empty() and _drag_at != Vector2.ZERO:
 		queue_redraw()
@@ -1174,6 +1214,9 @@ func _gui_input(event: InputEvent) -> void:
 			var mark := StatusMarks.mark_at(_marks, mm.position)
 			_show_mark_tip(mark if not mark.is_empty() else legend_at(mm.position))
 			_refresh_relation_tip()
+			# What can be dragged says so.
+			var movable: Array = (_overlay.get("deploy", {}) as Dictionary).get("own", []) if _play.is_empty() else []
+			mouse_default_cursor_shape = CURSOR_MOVE if movable.has(sq) else CURSOR_ARROW
 		return
 	var mb := event as InputEventMouseButton
 	if mb == null:

@@ -304,7 +304,7 @@ func _draw_deploy_arc(font: Font, area: Rect2, k: float, a: Dictionary, mine: bo
 
 func draw_landings(area: Rect2, k: float) -> void:
 	var dep: Dictionary = view._overlay.get("deploy", {})
-	for l: Dictionary in dep.get("landings", []):
+	for l: Dictionary in dep.get("landings", []) + ([view.drop_mark] if not view.drop_mark.is_empty() else []):
 		var at := area.position + (l["at"] as Vector2) * k
 		var col := ForecastMarks.side(true)
 		view.draw_line(at, at + Vector2(0, -14), col, 2.0)
@@ -346,9 +346,10 @@ func _hatch(r: Rect2, col: Color, step: float) -> void:
 
 
 ## Deployment marks over the squads: a facing handle on each selected own
-## squad, and while dragging, the ghosts where the squads would land (snapped
-## to a cell they can enter; a cross marks a refused drop point) or the
-## facing they would turn to.
+## squad (unless the seat takes no facings: deploy "turns" false), and while
+## dragging, a ring round each squad where it would land (snapped to a cell it
+## can enter; a cross marks a refused drop point) and a faint one where it was
+## picked up, or the facing they would turn to.
 func draw_deploy(area: Rect2, k: float, pos: Dictionary, radii: Dictionary, selected: Array) -> void:
 	view._handles = {}
 	var dep: Dictionary = view._overlay.get("deploy", {})
@@ -357,7 +358,7 @@ func draw_deploy(area: Rect2, k: float, pos: Dictionary, radii: Dictionary, sele
 	var own: Array = dep.get("own", [])
 	for d: Dictionary in view._shown:
 		var id: int = d["id"]
-		if not selected.has(id) or not own.has(id) or not pos.has(id):
+		if not selected.has(id) or not own.has(id) or not pos.has(id) or not dep.get("turns", true):
 			continue
 		var ang := float(d.get("facing", 0)) / ContextView.TURN * TAU
 		var dir := Vector2(cos(ang), sin(ang))
@@ -368,9 +369,8 @@ func draw_deploy(area: Rect2, k: float, pos: Dictionary, radii: Dictionary, sele
 		view.draw_arc(knob, 5.0, 0, TAU, 12, ContextView.BG, 1.0)
 	if view._box.size != Vector2.ZERO or view._drag_kind.is_empty() or view._drag_at == Vector2.ZERO:
 		return
-	var snap: Callable = dep.get("snap", Callable())
-	var cursor := view.to_battle(view._drag_at)
 	if view._drag_kind == "face":
+		var cursor := view.to_battle(view._drag_at)
 		for id: int in view._drag_ids:
 			if not pos.has(id):
 				continue
@@ -381,17 +381,17 @@ func draw_deploy(area: Rect2, k: float, pos: Dictionary, radii: Dictionary, sele
 			view.draw_line(pos[id], tip, ContextView.GHOST, 2.0)
 			view.draw_circle(tip, 4.0, ContextView.GHOST)
 		return
-	var delta := cursor - view.to_battle(view._press_at)
 	for d: Dictionary in view._shown:
 		var id: int = d["id"]
-		if not view._drag_ids.has(id):
+		if not d.has("from"):
 			continue
-		var want: Vector2 = (d["c"] as Vector2) + delta
-		var land: Vector2 = snap.call(id, want) if snap.is_valid() else want
+		var want: Vector2 = d["want"]
+		var land: Vector2 = d["c"]
 		var g := area.position + land * k
 		var rad := float(radii.get(id, 8.0))
 		view.draw_arc(g, rad, 0, TAU, 24, ContextView.GHOST, 2.0)
-		view.draw_circle(g, 2.5, ContextView.GHOST)
+		# Where it was picked up.
+		view.draw_arc(area.position + (d["from"] as Vector2) * k, rad, 0, TAU, 24, Color(ContextView.GHOST, 0.35), 1.0)
 		if land.distance_to(want) > 0.5:
 			var at := area.position + want * k
 			view.draw_dashed_line(at, g, ContextView.GHOST, 1.0, 3.0)

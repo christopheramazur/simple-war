@@ -40,7 +40,7 @@ static func items(m: ArenaMatch, p: ArenaPlan, templates: TemplateTable, playing
 				var tag := ground_tag(m, templates, key)
 				ground[key] = tag
 				if live and not _on_plain_ground(m, key):
-					grounds.append({"squad": int(m.run.sids.get(key, -1)), "pos": m.pos(key), "text": tag})
+					grounds.append({"squad": int(m.run.sids.get(key, -1)), "pos": m.start_pos(key), "text": tag})
 			var ch := matchup_chips(m, templates, key)
 			if not ch.is_empty():
 				chips[key] = ch
@@ -95,13 +95,13 @@ static func deploy(m: ArenaMatch, p: ArenaPlan, templates: TemplateTable, playin
 		arcs.append({"player": pl, "arc": a, "mine": mine, "active": mine and not p.placing.is_empty(),
 			"text": ("Deploy reach %d m · command %d" % [roundi(float(a["radius"])),
 				int((m.handlers[pl] as Dictionary).get("command", 3))]) if mine else ""})
-	# Your drafted leads (sw-4upn.18): the battle keeps them hidden until
-	# turn 1's Reveal, so the creature still stands on its stand; the pin
-	# shows where it will start.
+	# Before the first turn your creatures can be dragged to where they start
+	# (sw-mv0m.3); the seat shows each on its drafted place (ArenaSeat.observe_frame).
+	var own := []
 	if m.turn == 0:
 		for key: String in m.keys[ArenaMatch.HUMAN]:
-			if m.deploy.has(key):
-				marks.append({"at": m.deploy[key], "text": "%s starts" % kind_name(m, templates, key)})
+			if m.creature(key)["on_field"]:
+				own.append(int(m.run.sids[key]))
 	if p.plan_switch.has("at"):
 		marks.append({"at": p.plan_switch["at"], "text": "%s lands" % kind_name(m, templates, String(p.plan_switch["in"]))})
 	for slot: int in m.forced_slots(ArenaMatch.HUMAN):
@@ -109,7 +109,8 @@ static func deploy(m: ArenaMatch, p: ArenaPlan, templates: TemplateTable, playin
 			marks.append({"at": p.plan_fills["at_%d" % slot], "text": "%s lands" % kind_name(m, templates, String(p.plan_fills[slot]))})
 	if arcs.is_empty() and marks.is_empty():
 		return {}
-	return {"player": ArenaMatch.HUMAN, "own": [], "areas": arcs, "landings": marks}
+	return {"player": ArenaMatch.HUMAN, "own": own, "areas": arcs, "landings": marks, "turns": false,
+		"snap": m.snap_squad}
 
 
 ## The forecast (ArenaForecast.of) laid out for the battle view (sw-l1su.66):
@@ -188,7 +189,7 @@ static func forecast_view(m: ArenaMatch, templates: TemplateTable, fc: Dictionar
 ## A short tag for the battlefield, and what the JudgementLayer draws for
 ## reading `rd` of creature `key`.
 static func layer_item(m: ArenaMatch, templates: TemplateTable, key: String, mine: bool, rd: Dictionary) -> Dictionary:
-	var it := {"squad": int(m.run.sids.get(key, -1)), "pos": m.pos(key), "obey": String(rd.get("obey", "obeys")), "mine": mine}
+	var it := {"squad": int(m.run.sids.get(key, -1)), "pos": m.start_pos(key), "obey": String(rd.get("obey", "obeys")), "mine": mine}
 	var bits := PackedStringArray()
 	if String(rd["obey"]) != "obeys":
 		bits.append(String(rd["obey"]))
@@ -202,7 +203,7 @@ static func layer_item(m: ArenaMatch, templates: TemplateTable, key: String, min
 		var band: Array = jd.get("band", [])
 		if band.size() == 2:
 			bits.append("%d-%d m" % [roundi(float(band[0])), roundi(float(band[1]))])
-		it["target_pos"] = m.pos(target)
+		it["target_pos"] = m.start_pos(target)
 		it["optimal"] = od.get("band", [])
 		it["judged"] = band
 		it["dist"] = float(od.get("dist", 0.0))
@@ -244,7 +245,7 @@ static func _on_plain_ground(m: ArenaMatch, key: String) -> bool:
 
 static func _cell_under(m: ArenaMatch, key: String) -> int:
 	var r := m.state().rules
-	var at := m.pos(key)
+	var at := m.start_pos(key)
 	return clampi(int(floor(at.y)), 0, r.height - 1) * r.width + clampi(int(floor(at.x)), 0, r.width - 1)
 
 

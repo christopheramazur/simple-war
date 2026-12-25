@@ -124,6 +124,16 @@ static func key_of(e: Dictionary) -> GUIDEInputKey:
 	return KeyBindings.primary(str(e.category), e.name, e.default)
 
 
+## Every hint the rows may give (what shows them takes room for the longest).
+func hints() -> PackedStringArray:
+	var out := PackedStringArray()
+	for g: Array in groups:
+		for e: Dictionary in g[1]:
+			for id: String in ["options.keys.hint", "options.keys.capturing"]:
+				out.append(tr(id).format({"action": str(e.display)}))
+	return out
+
+
 ## The listed entry for an action (empty when it is not listed).
 func entry(category: String, action: StringName) -> Dictionary:
 	for g: Array in groups:

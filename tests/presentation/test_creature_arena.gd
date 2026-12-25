@@ -221,9 +221,8 @@ func test_leads_and_switch_ins_are_placed_in_the_deploy_arc() -> void:
 	assert_true(a.place_at(Vector2(9, 20)))
 	assert_eq(a.arena.deploy[key], Vector2(9, 20))
 	assert_eq(a.placing, "")
-	var drafts: Array = a.deploy_marks.get("landings", [])
-	assert_eq(drafts.size(), 1, "the drafted lead gets a pin before the Reveal (sw-4upn.18)")
-	assert_eq(drafts[0]["at"], Vector2(9, 20))
+	assert_eq(_shown_at(a, key), Vector2(9, 20), "it shows where it will start, before the Reveal (sw-4upn.18)")
+	assert_ne(a.arena.pos(key), Vector2(9, 20), "the battle itself has not moved it yet")
 	a.fight_turn()
 	a.finish_playback()
 	assert_true(a.deploy_marks.is_empty(), "no arcs with nothing to place")
@@ -235,6 +234,109 @@ func test_leads_and_switch_ins_are_placed_in_the_deploy_arc() -> void:
 	assert_true(a.place_at(Vector2(8, 40)))
 	assert_eq(a.plan_switch["at"], Vector2(8, 40))
 	assert_eq((a.deploy_marks["landings"] as Array).size(), 1, "its landing pin")
+
+
+## Where the player's picture of the battle has creature `key`, in metres.
+func _shown_at(a: CreatureArena, key: String) -> Vector2:
+	for sq: Dictionary in a.observed()["squads"]:
+		if int(sq["id"]) == int(a.arena.run.sids[key]):
+			return (Vector2(sq["x"], sq["y"]) / Fixed.ONE).round()
+	return Vector2.INF
+
+
+## Random lineup (sw-mv0m.2): every creature comes with a full loadout, and a
+## kind whose loadout the player chose keeps that one.
+func test_a_random_lineup_brings_full_loadouts() -> void:
+	var a := _arena()
+	a.set_format("format_4v4")
+	var mine := BattleCatalog.arena().learnable("cindermole").slice(0, 2)
+	a.choose_loadout("cindermole", mine)
+	var drawn := {}
+	for i in 12:
+		a.random_lineup()
+		for id: String in a.lineup:
+			if id == "cindermole":
+				assert_eq(a.loadout_of(id), mine, "the player's own choice stays")
+				continue
+			assert_eq(a.loadout_of(id).size(), DataSchema.LOADOUT_MAX, "%s brings a full loadout" % id)
+			assert_eq(BattleCatalog.arena().loadout_error(id, a.loadout_of(id)), "", "that it may bring")
+			(drawn.get_or_add(id, {}) as Dictionary)[a.loadout_of(id)] = true
+	assert_true(drawn.values().any(func(d: Dictionary) -> bool: return d.size() > 1), "a kind drawn again comes with other moves")
+	assert_true(a.start_battle())
+	for c: Dictionary in a.arena.lineup(ArenaMatch.HUMAN):
+		assert_eq(a.arena.loadout(String(c["key"])), a.loadout_of(String(c["creature"])), "and brings it to the battle")
+
+
+func test_creatures_are_dragged_to_where_they_start() -> void:
+	var a := _arena()
+	a.set_format("format_2v2")
+	for id: String in ["glintwing", "sparkhound", "cindermole"]:
+		a.recruit(id)
+	assert_true(a.start_battle())
+	var key := "p1_0"
+	var sid := int(a.arena.run.sids[key])
+	assert_has(a.deploy_marks["own"], sid, "a first creature can be dragged")
+	var from := a.arena.pos(key)
+	a._view.deploy_dragged.emit([sid], sid, Vector2(9, 20) - from)
+	assert_eq(_shown_at(a, key), Vector2(9, 20))
+	a._view.deploy_dragged.emit([sid], sid, Vector2(2, 3))
+	assert_eq(_shown_at(a, key), Vector2(11, 23), "a second drag starts from where it is shown")
+	a._view.deploy_dragged.emit([sid], sid, Vector2(500, 0))
+	assert_true(a.arena.in_deploy_arc(ArenaMatch.HUMAN, _shown_at(a, key)), "a drop outside the arc lands at its edge")
+	a.fight_turn()
+	a.finish_playback()
+	assert_does_not_have(a.deploy_marks.get("own", []), sid, "after the first turn they take orders instead")
+
+
+## A drag begun on any part of a card reaches the card (only its buttons keep theirs).
+func test_nothing_on_a_card_holds_a_drag_back() -> void:
+	var a := _arena()
+	a.set_format("format_2v2")
+	for id: String in ["glintwing", "sparkhound", "cindermole"]:
+		a.recruit(id)
+	var cards: Array = a._strip.get_children().slice(0, 3)
+	assert_true(a.start_battle())
+	cards.append_array(a._mine_box.get_children().filter(func(c: Node) -> bool: return not c.is_queued_for_deletion()))
+	assert_gt(cards.size(), 5)
+	for card: Control in cards:
+		for part: Control in card.find_children("*", "Control", true, false):
+			assert_true(part is BaseButton or part.mouse_filter != Control.MOUSE_FILTER_STOP, "%s in %s" % [part.name, card.name])
+
+
+## Lineup cards are dropped on the field: a first creature where it starts, a
+## benched one in the place of the creature it is dropped on.
+func test_lineup_cards_are_dropped_on_the_field() -> void:
+	var a := _arena()
+	a.set_format("format_2v2")
+	for id: String in ["glintwing", "sparkhound", "cindermole"]:
+		a.recruit(id)
+	assert_true(a.start_battle())
+	await wait_process_frames(2)  # the view has a size once it is laid out
+	var at := a._view.to_view(Vector2(9, 20))
+	assert_true(a._field_can_drop(at, {"creature": "p1_1"}))
+	a._field_drop(at, {"creature": "p1_1"})
+	assert_eq(_shown_at(a, "p1_1"), Vector2(9, 20))
+	assert_true(a.plan_switch.is_empty())
+	var out := a._view.to_view(a.arena.pos("p1_0"))
+	assert_true(a._field_can_drop(out, {"creature": "p1_2"}))
+	assert_string_contains(String(a._view.drop_mark["text"]), "switch", "the mark says what the drop does")
+	a._field_drop(out, {"creature": "p1_2"})
+	assert_eq(a.plan_switch["in"], "p1_2")
+	assert_eq(a.plan_switch["slot"], int(a.arena.creature("p1_0")["slot"]), "in for the creature it was dropped on")
+	assert_false(a._field_can_drop(out, {"creature": "p2_0"}), "a foe's cannot be put down")
+	assert_false(a._field_can_drop(out, "something else"))
+
+
+func test_the_lineup_is_arranged_by_dragging() -> void:
+	var a := _arena()
+	a.set_format("format_2v2")
+	a._slot_drop(Vector2.ZERO, {"recruit": "glintwing"}, 0)
+	a._slot_drop(Vector2.ZERO, {"recruit": "sparkhound"}, 3)
+	assert_eq(a.lineup, PackedStringArray(["glintwing", "sparkhound"]), "an empty slot takes the next one")
+	a._slot_drop(Vector2.ZERO, {"slot": 1}, 0)
+	assert_eq(a.lineup, PackedStringArray(["sparkhound", "glintwing"]), "two change places")
+	a._slot_drop(Vector2.ZERO, {"recruit": "cindermole"}, 1)
+	assert_eq(a.lineup, PackedStringArray(["sparkhound", "cindermole"]), "a new one takes a filled slot")
 
 
 ## Battle loadout (sw-l1su.103): the detail panel lists every move a kind

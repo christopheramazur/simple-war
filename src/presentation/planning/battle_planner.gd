@@ -494,17 +494,26 @@ static func snap_facing(a: int) -> int:
 ## turned to its facing, marked "placed". Presentation only; the units' own
 ## snapping at the Reveal may differ by a cell.
 func deploy_view(obs: Dictionary) -> Dictionary:
-	if placements.is_empty():
+	return placed_view(obs, placements)
+
+
+## Observation `obs` with squads moved to `at` (squad ID -> {"x", "y",
+## "facing"}, fixed point): what deploy_view does, for any seat's drafts (the
+## arena's too, sw-mv0m.3).
+static func placed_view(obs: Dictionary, at: Dictionary) -> Dictionary:
+	if at.is_empty():
 		return obs
+	var width := Fixed.from_int(int(obs.get("width", 0)))
+	var height := Fixed.from_int(int(obs.get("height", 0)))
 	var out := obs.duplicate()
 	var shift := {}
 	var squads := []
 	for sq: Dictionary in obs.get("squads", []):
 		var id: int = sq["id"]
-		if not placements.has(id):
+		if not at.has(id):
 			squads.append(sq)
 			continue
-		var p: Dictionary = placements[id]
+		var p: Dictionary = at[id]
 		var d := sq.duplicate()
 		d.merge({"x": p["x"], "y": p["y"], "facing": p["facing"], "placed": true}, true)
 		shift[id] = {"from": Vector2(sq["x"], sq["y"]), "to": Vector2(p["x"], p["y"]),
@@ -520,8 +529,8 @@ func deploy_view(obs: Dictionary) -> Dictionary:
 		var to: Vector2 = t["to"]
 		var off := (Vector2(u["x"], u["y"]) - (t["from"] as Vector2)).rotated(t["turn"])
 		var d := u.duplicate()
-		d["x"] = clampi(roundi(to.x + off.x), 0, Fixed.from_int(_width) - 1)
-		d["y"] = clampi(roundi(to.y + off.y), 0, Fixed.from_int(_height) - 1)
+		d["x"] = clampi(roundi(to.x + off.x), 0, width - 1)
+		d["y"] = clampi(roundi(to.y + off.y), 0, height - 1)
 		units.append(d)
 	out["units"] = units
 	return out

@@ -25,9 +25,11 @@ const MIN_PAGE_HEIGHT: float = 300.0
 
 var _tabs: TabBar
 var _pages: Array[Control] = []
-var _help: Label
+var _help: UiHelpLine
+## Holds the help line and the "Keep these settings?" prompt in one place.
+var _foot: MarginContainer
 var _ask: HBoxContainer
-var _ask_text: Label
+var _ask_text: UiHelpLine
 var _keep: Button
 var _revert: Button
 var _tick: Timer
@@ -77,11 +79,18 @@ func _ready() -> void:
 	foot.name = "Footer"
 	pin_below(foot)
 	foot.add_child(HSeparator.new())
-	_help = UiTheme.label("", "SoftLabel", true)
+	_foot = MarginContainer.new()
+	foot.add_child(_foot)
+	_help = UiHelpLine.new()
 	_help.name = "Help"
-	_help.custom_minimum_size = Vector2(WIDTH - 60.0, 46)
-	foot.add_child(_help)
-	_build_ask(foot)
+	_help.theme_type_variation = &"SoftLabel"
+	_help.custom_minimum_size.x = WIDTH - 60.0
+	_foot.add_child(_help)
+	_build_ask(_foot)
+	_help.reserve(_said())
+	for c: Control in [_help, _ask]:
+		c.minimum_size_changed.connect(_steady_foot)
+	_steady_foot()
 	add_action(tr("options.close"), close_screen, "Close")
 	_tick = Timer.new()
 	_tick.wait_time = 1.0
@@ -99,6 +108,21 @@ func _ready() -> void:
 	body_max_height = tallest
 	show_tab(0)
 	_sync()
+
+
+## Every text the help line may say.
+func _said() -> PackedStringArray:
+	var out := PackedStringArray(_help_of.values())
+	out.append_array([tr("options.help.default"), tr("options.controls.note"), tr("options.said.fullscreen")])
+	if keys != null:
+		out.append_array(keys.hints())
+	return out
+
+
+## The foot is as tall as the taller of what it can hold, the prompt or the
+## help line, so the dialog keeps its size when one takes the other's place.
+func _steady_foot() -> void:
+	_foot.custom_minimum_size.y = maxf(_help.get_combined_minimum_size().y, _ask.get_combined_minimum_size().y)
 
 
 ## Shows tab `i` (an index into the tab bar).
@@ -190,10 +214,12 @@ func _build_ask(foot: Control) -> void:
 	_ask.name = "KeepPrompt"
 	_ask.theme_type_variation = &"MenuGap"
 	_ask.visible = false
-	_ask_text = UiTheme.label("", "AccentLabel", true)
+	_ask_text = UiHelpLine.new()
+	_ask_text.theme_type_variation = &"AccentLabel"
 	_ask_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_ask_text.custom_minimum_size = Vector2(200, 0)
+	_ask_text.custom_minimum_size.x = 240.0
 	_ask.add_child(_ask_text)
+	_ask_text.reserve([tr("options.keep.question"), tr("options.keep.countdown").format({"n": 88})])
 	_keep = Button.new()
 	_keep.name = "Keep"
 	_keep.text = tr("options.keep.keep")
@@ -260,7 +286,7 @@ func _ask_keep() -> void:
 
 
 func _show_left() -> void:
-	_ask_text.text = tr("options.keep.question") if _left <= 0 else tr("options.keep.countdown").format({"n": _left})
+	_ask_text.say(tr("options.keep.question") if _left <= 0 else tr("options.keep.countdown").format({"n": _left}))
 
 
 ## One second of the countdown; reverts at zero.
@@ -395,7 +421,7 @@ func _say(text: String) -> void:
 		var f := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 		var on_controls := _tabs != null and _tabs.current_tab >= 0 and _pages[_tabs.current_tab].name == "Controls"
 		text = str(_help_of.get(f, tr("options.controls.note") if on_controls else tr("options.help.default")))
-	_help.text = text
+	_help.say(text)
 
 
 func _heading(text: String) -> Label:

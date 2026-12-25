@@ -153,3 +153,24 @@ func test_creature_arena_opens_the_workshop_on_the_arena_scenarios() -> void:
 		assert_eq(WorkshopScenario.load_file(p).component, "arena", p)
 	assert_true(w.run != null and w.run.is_ok(), "the first arena scenario runs: %s" % w.error)
 	assert_not_null(w.find_child("Menu", true, false), "a button goes back to the menu")
+
+
+## The entries stay where they are whichever one is pointed at: the line that
+## says what an entry is for keeps room for the longest (sw-mv0m.1).
+func test_pointing_at_an_entry_moves_nothing() -> void:
+	for view: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		var vp := SubViewport.new()
+		vp.size = view
+		add_child_autofree(vp)
+		var m: MainMenu = load("res://src/presentation/main_menu/main_menu.tscn").instantiate()
+		vp.add_child(m)
+		await wait_process_frames(3)
+		var entries := m.find_child("Entries", true, false)
+		var was := (entries as Control).get_global_rect()
+		var moved := []
+		for b: Button in entries.get_children():
+			b.mouse_entered.emit()
+			await wait_process_frames(1)
+			if (entries as Control).get_global_rect() != was:
+				moved.append(b.text)
+		assert_eq(moved, [], "at %s" % view)

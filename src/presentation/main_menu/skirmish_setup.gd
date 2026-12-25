@@ -31,7 +31,7 @@ var start_button: Button
 var _templates: TemplateTable
 var _factory_map: String = ""
 var _profile_pick: OptionButton
-var _profile_line: Label
+var _profile_line: UiHelpLine
 var _map_pick: OptionButton
 var _advanced: Button
 var _advanced_box: Control
@@ -92,10 +92,12 @@ func _build() -> void:
 		_profile_pick.add_item(_name(id))
 	_profile_pick.item_selected.connect(func(_i: int) -> void: _describe())
 	col.add_child(_profile_pick)
-	_profile_line = UiTheme.label("", "DimLabel", true)
+	_profile_line = UiHelpLine.new()
 	_profile_line.name = "OpponentLine"
-	_profile_line.mouse_filter = Control.MOUSE_FILTER_PASS
+	_profile_line.theme_type_variation = &"DimLabel"
 	col.add_child(_profile_line)
+	if _templates != null:
+		_profile_line.reserve(PackedStringArray(profiles_in_words()))
 	var map_label := UiTheme.label(tr("menu.map"), "DimLabel")
 	col.add_child(map_label)
 	_map_pick = OptionButton.new()
@@ -229,6 +231,11 @@ func _describe() -> void:
 	var tip := tr("menu.opponent.tip") + "\n" + ProfileCard.text(values)
 	_profile_line.tooltip_text = tip
 	_profile_pick.tooltip_text = tip
+
+
+## What each opponent offered is like, one line each.
+func profiles_in_words() -> Array:
+	return Array(profiles).map(func(id: String) -> String: return ProfileCard.line(id, _templates.values_of(id)))
 
 
 func _describe_map() -> void:

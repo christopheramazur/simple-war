@@ -184,3 +184,56 @@ func test_the_untimed_assist_is_an_accessibility_row_that_saves_for_the_next_mat
 	assert_true(GameSettings.clock_config().untimed, "the next match starts untimed")
 	box.toggled.emit(false)
 	assert_false(GameSettings.clock_config().untimed)
+
+
+## Everything on the dialog that says something when it is pointed at.
+func _pointed_at(o: OptionsScreen) -> Array[Control]:
+	var out: Array[Control] = []
+	for c: Control in o.find_children("*", "Control", true, false):
+		if c.is_visible_in_tree() and (c.mouse_entered.get_connections().size() > 0 or c.focus_entered.get_connections().size() > 0):
+			out.append(c)
+	return out
+
+
+func _panel_rect(o: OptionsScreen) -> Rect2:
+	return o._panel.get_global_rect()
+
+
+## The dialog keeps its size and place whatever is pointed at, whichever tab
+## shows, while it asks to keep a display change and while it waits for a key
+## (sw-mv0m.1).
+func test_the_dialog_never_changes_size() -> void:
+	for view: Vector2 in [Vector2(1280, 720), Vector2(853, 480)]:
+		var s := Control.new()
+		s.size = view
+		add_child_autofree(s)
+		var o := OptionsScreen.open_over(s)
+		await wait_process_frames(3)
+		var was := _panel_rect(o)
+		var moved := {}
+		for i in o._pages.size():
+			o.show_tab(i)
+			await wait_process_frames(2)
+			if _panel_rect(o) != was:
+				moved["tab %s" % o._pages[i].name] = _panel_rect(o)
+			for c in _pointed_at(o):
+				c.mouse_entered.emit()
+				await wait_process_frames(1)
+				if _panel_rect(o) != was:
+					moved["%s: %s" % [c.name, o.help_text()]] = _panel_rect(o)
+				c.mouse_exited.emit()
+		o.show_tab(OptionsScreen.TABS.find("display"))
+		(o.find_child("Scale", true, false) as OptionButton).item_selected.emit(1)
+		await wait_process_frames(2)
+		if _panel_rect(o) != was:
+			moved["keep prompt"] = _panel_rect(o)
+		o.revert()
+		o.show_tab(OptionsScreen.TABS.find("controls"))
+		var e: Dictionary = o.keys.groups[0][1][0]
+		o.keys.begin_capture(e)
+		await wait_process_frames(2)
+		if _panel_rect(o) != was:
+			moved["waiting for a key"] = _panel_rect(o)
+		o.keys.cancel()
+		assert_true(moved.is_empty(), "%s: %s, but %s" % [view, was, "\n".join(moved.keys().map(func(k: String) -> String: return "%s -> %s" % [k, moved[k]]))])
+		o.close()
