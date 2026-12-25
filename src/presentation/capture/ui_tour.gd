@@ -402,6 +402,7 @@ func _skirmish_tour() -> void:
 	# The AI plays the human's side too, so battles come without clicking.
 	w.driver.seat_everyone("profile_utility", 1)
 	var shot_battle := 0
+	await _playback_stops(w, "playback_overworld")
 	for t in _turns:
 		w.end_turn_requested.emit()
 		await _wait(8)
@@ -411,6 +412,8 @@ func _skirmish_tour() -> void:
 		if not battles.is_empty() and shot_battle < 2:
 			shot_battle += 1
 			await _battle_stops(w, battles[0], shot_battle)
+			if shot_battle == 2:
+				await _playback_stops(w, "playback_battle", battles[0])
 		if t == 5 or t == 15:
 			w.contexts.exit()
 			await _wait()
@@ -490,12 +493,12 @@ func _battle_stops(w: WarRoom, eid: int, k: int) -> void:
 		w._squad_card.auto_tick = true
 	if pl != null and not pl.own_squads().is_empty():
 		pl.select([pl.own_squads()[0]])
-		w.planning.on_selection(eid)
+		w.battle.planning.on_selection(eid)
 		w.layout.reveal("battle")  # as clicking the squad does: its card opens
 		await _wait(8)
 		await _shot("battle%d_squad_selected" % k)
 		pl.select(pl.own_squads())
-		w.planning.on_selection(eid)
+		w.battle.planning.on_selection(eid)
 		await _wait(8)
 		await _shot("battle%d_all_selected" % k)
 		pl.deselect()
@@ -508,6 +511,30 @@ func _battle_stops(w: WarRoom, eid: int, k: int) -> void:
 		await _wait()
 	w.contexts.exit()
 	await _wait(8)
+
+
+## The turn just ended, frozen at three moments of its playback: what the
+## player watches between plans (overworld walks and fog; `eid` >= 0: that
+## battle's fighting).
+func _playback_stops(w: WarRoom, stop: String, eid: int = -1) -> void:
+	w.use_settings = false
+	w.turn_seconds = 5.0
+	if eid >= 0:
+		w.contexts.focus_battle(eid)
+	w.end_turn_requested.emit()
+	w.set_process(false)
+	for t: float in [0.05, 0.45, 0.85]:
+		if not w.playing():
+			_missed.append("%s_%d" % [stop, int(t * 100.0)])
+			break
+		w._play["t"] = t
+		w._show_play()
+		await _wait(4)
+		await _shot("%s_%d" % [stop, int(t * 100.0)])
+	w.set_process(true)
+	w.skip_playback()
+	w.use_settings = true
+	await _wait(4)
 
 
 func _swap(scene: Node) -> void:

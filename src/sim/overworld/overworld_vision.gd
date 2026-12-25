@@ -227,6 +227,14 @@ static func explored(s: OverworldState, player: int, p: int) -> bool:
 	return (s.memory.get(player, {}) as Dictionary).has(p) or sight(s, player)[p] == 1
 
 
+## Plots whose ground the player knows (1 per plot): explored or in sight.
+static func ground_known(s: OverworldState, player: int) -> PackedByteArray:
+	var out := sight(s, player)
+	for p: int in s.memory.get(player, {}):
+		out[p] = 1
+	return out
+
+
 ## The turn plot p was last recorded for the player, or -1 if never.
 static func last_seen(s: OverworldState, player: int, p: int) -> int:
 	var e: Variant = (s.memory.get(player, {}) as Dictionary).get(p)

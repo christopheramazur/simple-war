@@ -44,7 +44,9 @@ extends RefCounted
 ##   battles (run and per player), first_battle_turn, first_capture_turn,
 ##   first_contact_turn (run and per player); every battle's metrics summed
 ##   per player under
-##   "battle." (battle.vp, battle.value_destroyed.player, battle.band...).
+##   "battle." (battle.vp, battle.value_destroyed.player, battle.band...);
+##   feel.*: what players knew when planning against what then happened
+##   (OverworldFeel: blind steps, backtracking, surprises).
 ## Series (`series`, {"metric", "player", "turn", "value"}), sampled at the
 ##   end of every turn: battles vp, force, zones, contact (0/1); overworld
 ##   value, force, enemy_force_seen, features_owned, hexes_explored,
@@ -81,6 +83,7 @@ var _first: Dictionary = {}  # "kind|player" -> turn (player 0 = the run)
 var _feature_turns: Dictionary = {}
 var _commanders_start: Dictionary = {}
 var _battles_of: Dictionary = {}  # player -> battles fought
+var _feel: OverworldFeel = null
 
 
 ## Records that a player left the game (forfeit, B1Q4): kept apart from
@@ -147,6 +150,8 @@ func watch_overworld(x: OverworldSession) -> void:
 	_sim.tick_hook = _overworld_tick
 	for p in x.players():
 		_commanders_start[p] = _commanders(x.state, p)
+	_feel = OverworldFeel.new()
+	_feel.before_turn(x)
 	_pick_up_battles()
 
 
@@ -201,6 +206,9 @@ func after_turn(x: OverworldSession) -> void:
 				["features_owned", owned], ["hexes_explored", explored], ["fog_pct", 100.0 * explored / plots],
 				["contact", 1 if _first.has("contact|%d" % p) else 0], ["threat", threat(s, p)]]:
 			series.append({"metric": kv[0], "player": p, "turn": turn, "value": float(kv[1])})
+	if _feel != null:
+		_feel.after_turn(x)
+		_feel.before_turn(x)
 
 
 ## Overworld metrics for a played session. `events` is only needed when
@@ -245,6 +253,8 @@ func overworld(x: OverworldSession, events: Array = []) -> Array:
 			out.append(_row("first_%s_turn" % k, p, _first.get("%s|%d" % [k, p], -1)))
 	out.append(_row("turns", 0, s.turn))
 	out.append(_row("battles", 0, battles))
+	if _feel != null:
+		out.append_array(_feel.rows())
 	for k in ["battle", "capture", "contact"]:
 		out.append(_row("first_%s_turn" % k, 0, _first.get("%s|0" % k, -1)))
 	# Every battle fought, summed per player (G2).
