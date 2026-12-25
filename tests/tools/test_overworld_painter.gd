@@ -16,28 +16,6 @@ func after_all() -> void:
 	PkgCopyHelper.remove(copy)
 
 
-func _copy(from: String, to: String) -> void:
-	_remove(to)
-	DirAccess.make_dir_recursive_absolute(to)
-	var d := DirAccess.open(from)
-	for f in d.get_files():
-		if not f.ends_with(".import"):
-			DirAccess.copy_absolute(from.path_join(f), to.path_join(f))
-	for sub in d.get_directories():
-		_copy(from.path_join(sub), to.path_join(sub))
-
-
-func _remove(path: String) -> void:
-	var d := DirAccess.open(path)
-	if d == null:
-		return
-	for f in d.get_files():
-		d.remove(f)
-	for sub in d.get_directories():
-		_remove(path.path_join(sub))
-	DirAccess.remove_absolute(path)
-
-
 func _painter() -> OverworldPainter:
 	var p := OverworldPainter.new()
 	p.size = Vector2(900, 600)

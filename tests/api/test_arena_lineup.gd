@@ -259,35 +259,16 @@ func test_team_sheets_expose_one_loadout_entry_per_creature() -> void:
 ## made over the package: edits run on a copy of the arena package (with its
 ## core dependency) in user://, the way tests/tools/test_data_tools.gd edits
 ## the core package.
-const PKG_ROOT := "user://test_sw4upn_pkg"
-
-
-func _copy_pkg(from: String, to: String) -> void:
-	DirAccess.make_dir_recursive_absolute(to)
-	var d := DirAccess.open(from)
-	for f in d.get_files():
-		DirAccess.copy_absolute(from.path_join(f), to.path_join(f))
-	for sub in d.get_directories():
-		_copy_pkg(from.path_join(sub), to.path_join(sub))
-
-
-func _rmtree(path: String) -> void:
-	var d := DirAccess.open(path)
-	if d == null:
-		return
-	for f in d.get_files():
-		d.remove(f)
-	for sub in d.get_directories():
-		_rmtree(path.path_join(sub))
-	DirAccess.remove_absolute(path)
 
 
 func test_saved_loadouts_read_off_a_copied_package() -> void:
-	_rmtree(PKG_ROOT)
-	_copy_pkg("res://data/packages/core", PKG_ROOT.path_join("core"))
-	_copy_pkg("res://data/packages/arena", PKG_ROOT.path_join("arena"))
+	# Unique per process: concurrent GUT runs share user:// (sw-yxd2).
+	var root := PkgCopyHelper.unique("user://test_sw4upn_pkg")
+	PkgCopyHelper.remove(root)
+	PkgCopyHelper.copy("res://data/packages/core", root.path_join("core"))
+	PkgCopyHelper.copy("res://data/packages/arena", root.path_join("arena"))
 	var live := BattleCatalog.arena()
-	var teams_path := PKG_ROOT.path_join("arena/defs/teams.json")
+	var teams_path := root.path_join("arena/defs/teams.json")
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(teams_path))
 	var injected := ""
 	for t: Dictionary in data["templates"]:
@@ -300,7 +281,7 @@ func test_saved_loadouts_read_off_a_copied_package() -> void:
 	var f := FileAccess.open(teams_path, FileAccess.WRITE)
 	f.store_string(JSON.stringify(data))
 	f.close()
-	var loader := PackageLoader.load_dirs(PackedStringArray([PKG_ROOT.path_join("core"), PKG_ROOT.path_join("arena")]))
+	var loader := PackageLoader.load_dirs(PackedStringArray([root.path_join("core"), root.path_join("arena")]))
 	assert_eq(loader.errors, PackedStringArray(), "the copied package loads with the saved loadouts")
 	var cat := BattleCatalog.new(loader)
 	var sheet: Dictionary = {}
@@ -318,7 +299,7 @@ func test_saved_loadouts_read_off_a_copied_package() -> void:
 		assert_eq(trimmed[i], live.default_loadout(team[i]), "the %dth place keeps its loadout" % i)
 	assert_eq(cat.skirmish_loadouts(BattleCatalog.RANDOM_TEAM, "format_2v2"), [], "a random draw has no loadouts")
 	assert_eq(cat.skirmish_loadouts("no_such_sheet", "format_2v2"), [], "an unknown choice has none")
-	_rmtree(PKG_ROOT)
+	PkgCopyHelper.remove(root)
 
 
 func test_team_sheets_name_six_real_creatures_each() -> void:
