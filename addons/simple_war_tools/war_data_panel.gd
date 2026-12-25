@@ -62,6 +62,7 @@ var _maps: MapPainter
 var _world: OverworldPainter
 var _trig_page: Control
 var _trig_pick: ToolUi.IdPicker
+var _trig_new: Button
 var _tf_head: Label
 var _tf_body: VBoxContainer
 var _tf_id: String = ""
@@ -447,12 +448,38 @@ func _fill_trigger_pick() -> void:
 	var has_owner := not _graph_owner.is_empty() and model != null and model.templates.has(_graph_owner)
 	_trig_pick.disabled = not has_owner
 	_trig_pick.tip = "The trigger the form edits" if has_owner else "Choose a map or scenario above first"
+	_trig_new.disabled = not has_owner
 	if has_owner:
 		for id in model.templates.values_of(_graph_owner).get("triggers", []):
 			var tid := String(id)
 			var text := str(model.templates.values_of(tid).get("text", "")) if model.templates.has(tid) else ""
 			ToolUi.add_item(_trig_pick, tid, tid, text if not text.is_empty() else tid)
 	ToolUi.select_id(_trig_pick, "")
+
+
+## Adds a new trigger to the shown map or scenario (sw-r6fe): one validated
+## write (PackageEditor.add_trigger), then the form opens on it. The trigger
+## starts with the context's first event and no actions; the package has to
+## accept it, or nothing is written.
+func _new_trigger() -> void:
+	_tf_result.text = ""
+	var context := ""
+	if model != null and model.templates.has(_graph_owner):
+		context = TriggerEdit.context_of(model.templates.kind_of(_graph_owner))
+	if context.is_empty():
+		_tf_result.text = "Not saved: choose a map or scenario above first."
+		return
+	var id := model.unused_id("%s_trigger" % _graph_owner)
+	var def := {"id": id, "kind": "trigger", "values": {"on": TriggerEdit.event_kinds(context)[0], "do": []}}
+	var errs := model.add_trigger(_graph_owner, JSON.stringify(def, "\t"))
+	if not errs.is_empty():
+		_tf_result.text = "Not saved:\n" + "\n".join(errs)
+		return
+	_fill_problems()
+	_draw_triggers()
+	_fill_trigger_pick()
+	open_trigger(id)
+	_tf_result.text = "Added to %s; saved to %s." % [_graph_owner, model.file_of(id)]
 
 
 ## Fills the form's pickers for the loaded trigger and sets its event, fire
@@ -708,6 +735,11 @@ func _build_trigger_form(parent: Control) -> void:
 	_trig_pick = ToolUi.picker("", "Choose a trigger")
 	_trig_pick.item_selected.connect(func(i: int) -> void: open_trigger(ToolUi.id_at(_trig_pick, i)))
 	col.add_child(ToolUi.field("Trigger", _trig_pick))
+	_trig_new = Button.new()
+	_trig_new.text = "New trigger"
+	_trig_new.tooltip_text = "Adds a trigger to the shown map or scenario and opens it in the form"
+	_trig_new.pressed.connect(_new_trigger)
+	col.add_child(_trig_new)
 	_tf_body = VBoxContainer.new()
 	_tf_body.visible = false
 	col.add_child(_tf_body)

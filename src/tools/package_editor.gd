@@ -218,11 +218,149 @@ func add(text: String, file: String) -> PackedStringArray:
 	if not errs.is_empty():
 		return errs
 	var old: String = _text[file]
-	var close := _list_end(old)
-	var head := old.substr(0, close).rstrip(" \t\r\n")
-	var sep := "," if not head.ends_with("[") else ""
-	_write(file, head + sep + "\n\t\t" + text + "\n\t" + old.substr(close))
+	_write(file, _appended(old, text))
 	return errs
+
+
+## A template ID used neither in this package nor in its dependencies: `stem`,
+## or `stem_2`, `stem_3`, ... when that one is taken.
+func unused_id(stem: String) -> String:
+	var id := stem
+	var n := 2
+	while templates.has(id) or _context_ids.has(id):
+		id = "%s_%d" % [stem, n]
+		n += 1
+	return id
+
+
+## Adds a trigger to a map or scenario of this package in one validated write
+## (sw-r6fe): the owner's top-level "triggers" list gets the new ID, and the
+## trigger is appended to the owner's data file. Nothing is written when the
+## owner is not in this package, the ID is taken, or the package would break.
+func add_trigger(owner_id: String, trigger_text: String) -> PackedStringArray:
+	var rel := file_of(owner_id)
+	if rel.is_empty():
+		return PackedStringArray(["unknown template '%s'" % owner_id])
+	var j := JSON.new()
+	if j.parse(trigger_text) != OK or typeof(j.data) != TYPE_DICTIONARY:
+		return PackedStringArray(["not a JSON object"])
+	var trigger: Dictionary = j.data
+	var tid := str(trigger.get("id", ""))
+	if tid.is_empty():
+		return PackedStringArray(["a template needs an id"])
+	if templates.has(tid) or _context_ids.has(tid):
+		return PackedStringArray(["'%s' already exists" % tid])
+	var old: String = _text[rel]
+	var span: Array = spans(old)[owner_id]
+	var owner_old: String = old.substr(span[0], span[1] - span[0])
+	var owner_def: Variant = JSON.parse_string(owner_old)
+	if typeof(owner_def) != TYPE_DICTIONARY:
+		return PackedStringArray(["'%s' is not a template object" % owner_id])
+	var values: Variant = (owner_def as Dictionary).get("values")
+	if typeof(values) != TYPE_DICTIONARY:
+		return PackedStringArray(["'%s' has no values to list a trigger in" % owner_id])
+	if (values as Dictionary).has("triggers") and typeof(values["triggers"]) != TYPE_ARRAY:
+		return PackedStringArray(["'%s' has a triggers value that is not a list" % owner_id])
+	var owner_text := _listing(owner_old, tid)
+	var owner: Variant = JSON.parse_string(owner_text)
+	var t := table_with({owner_id: owner, tid: trigger})
+	if not t.is_valid():
+		return t.errors
+	var errs := DataSchema.validate(t)
+	if errs.is_empty():
+		errs = check(t)
+	if not errs.is_empty():
+		return errs
+	var text := old.substr(0, span[0]) + owner_text + old.substr(span[1])
+	_write(rel, _appended(text, trigger_text.strip_edges().replace("\n", "\n\t\t")))
+	return PackedStringArray()
+
+
+## The text with `item` (a JSON value's text) appended to the "templates" list.
+static func _appended(text: String, item: String) -> String:
+	var close := _list_end(text)
+	var head := text.substr(0, close).rstrip(" \t\r\n")
+	var sep := "," if not head.ends_with("[") else ""
+	return head + sep + "\n\t\t" + item + "\n\t" + text.substr(close)
+
+
+## A template's text with `trigger_id` added to the "triggers" list of its
+## "values" object (the list is made when there is none). Nothing else changes.
+static func _listing(owner_text: String, trigger_id: String) -> String:
+	var vk := _key_at(owner_text, "values")
+	if vk < 0:
+		return owner_text
+	var obj := owner_text.find("{", vk)
+	var end := _close_at(owner_text, obj + 1)
+	var values_text := owner_text.substr(obj, end + 1 - obj)
+	return owner_text.substr(0, obj) + _listed(values_text, trigger_id) + owner_text.substr(end + 1)
+
+
+## An object's text (the "values" object) with `trigger_id` added to its
+## "triggers" list.
+static func _listed(values_text: String, trigger_id: String) -> String:
+	var lit := JSON.stringify(trigger_id)
+	var k := _key_at(values_text, "triggers")
+	if k < 0:
+		return values_text.insert(values_text.find("{") + 1, "\n\t\t\"triggers\": [%s]," % lit)
+	var open := values_text.find("[", k)
+	var close := _close_at(values_text, open + 1)
+	var items := values_text.substr(open + 1, close - open - 1).strip_edges()
+	var head := values_text.substr(0, close).rstrip(" \t\r\n")
+	return head + (", " if not items.is_empty() else "") + lit + values_text.substr(close)
+
+
+## Index of the "]" that closes the array whose items start at `from`
+## (strings skipped), or -1.
+static func _close_at(text: String, from: int) -> int:
+	var depth := 0
+	var in_str := false
+	var i := from
+	while i < text.length():
+		var c := text[i]
+		if in_str:
+			if c == "\\":
+				i += 1
+			elif c == "\"":
+				in_str = false
+		elif c == "\"":
+			in_str = true
+		elif c == "{" or c == "[":
+			depth += 1
+		elif c == "}" or c == "]":
+			if depth == 0:
+				return i
+			depth -= 1
+		i += 1
+	return -1
+
+
+## Index of the top-level key `key` (a quoted name followed by ":") in an
+## object's text, or -1. Keys of nested objects do not match.
+static func _key_at(text: String, key: String) -> int:
+	var depth := 0
+	var in_str := false
+	var start := -1
+	var i := 0
+	while i < text.length():
+		var c := text[i]
+		if in_str:
+			if c == "\\":
+				i += 1
+			elif c == "\"":
+				in_str = false
+				var after := text.substr(i + 1).lstrip(" \t\r\n")
+				if depth == 1 and text.substr(start + 1, i - start - 1) == key and after.begins_with(":"):
+					return start
+		elif c == "\"":
+			in_str = true
+			start = i
+		elif c == "{" or c == "[":
+			depth += 1
+		elif c == "}" or c == "]":
+			depth -= 1
+		i += 1
+	return -1
 
 
 func _write(rel: String, text: String) -> void:

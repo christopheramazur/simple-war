@@ -182,3 +182,21 @@ func test_a_check_inside_an_any_is_added_saved_and_loaded_back() -> void:
 	assert_eq(q._tf_if.get_child_count(), checks + 1, "the any is drawn when the trigger is loaded")
 	assert_eq(q._tf_values()["if"][index]["of"].size(), 1, "its inner check is read back")
 	assert_eq(q._tf_values()["if"][index]["of"][0]["value"], 2)
+
+
+func test_a_new_trigger_is_added_to_the_owner_and_loaded_back() -> void:
+	var p := await _loaded("drill_hangar_opens", "hangar_drill")
+	p._new_trigger()
+	var id := p._tf_id
+	assert_eq(id, "hangar_drill_trigger", "named after its owner")
+	assert_true(p._tf_body.visible, "the form opens on the new trigger")
+	assert_string_contains(p._tf_result.text, "Added to hangar_drill")
+	var saved := PackageEditor.open(COPY)
+	assert_true(saved.templates.has(id), "the trigger is saved in the package")
+	assert_true(id in saved.templates.values_of("hangar_drill")["triggers"], "the owner lists it")
+	assert_eq(saved.templates.values_of(id)["on"], TriggerEdit.event_kinds("battle")[0], "with the first event")
+	p._new_trigger()
+	assert_eq(p._tf_id, "hangar_drill_trigger_2", "a taken ID gets a number")
+	var q := await _loaded(id, "hangar_drill")
+	assert_true(q._tf_body.visible, "the saved trigger loads in the form")
+	assert_eq(q._tf_values()["do"], [], "with no actions yet")
