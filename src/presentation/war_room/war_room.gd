@@ -65,6 +65,8 @@ const PIP_SIZE: Vector2 = Vector2(240, 160)
 ## controller_profile (data, kind controller_profile) through ProfileController,
 ## the same AI the factory evolves.
 @export var ai_profile: String = ""
+## How hard it is: a `difficulty` template laid over it ("": as it is).
+@export var ai_difficulty: String = ""
 ## Seconds a resolved turn takes to play out; 0 shows the result at once.
 @export var turn_seconds: float = 0.0
 ## Take `turn_seconds` from the player's saved settings (GameSettings)
@@ -197,15 +199,16 @@ func _ready() -> void:
 	else:
 		var clock := GameSettings.clock_config()  # the untimed assist (sw-ll4.30)
 		driver = MatchDriver.new(MatchDriver.demo_session(clock) if map_id.is_empty() else MatchDriver.play_session(map_id, map_seed, clock), player)
-		driver.meta = {"map": map_id, "seed": map_seed, "profile": ai_profile, "human": player}
+		driver.meta = {"map": map_id, "seed": map_seed, "profile": ai_profile, "difficulty": ai_difficulty, "human": player}
 	end_turn_requested.connect(_end_turn)
 	client = driver.client(player)
 	if ai.is_empty() and not ai_profile.is_empty():
-		ai = driver.seat_opponents(ai_profile, map_seed)
+		ai = driver.seat_opponents(ai_profile, map_seed, ai_difficulty)
 	driver.ai = ai
 	driver.autosave = autosave
 	if record_match and not map_id.is_empty() and match_log == null:
-		match_log = driver.start_log({"human": player, "opponent": ai_profile if not ai.is_empty() else "story"})
+		match_log = driver.start_log({"human": player, "opponent": ai_profile if not ai.is_empty() else "story",
+			"difficulty": ai_difficulty if not ai.is_empty() else ""})
 		if match_log != null:  # developer information: the console, not the feed (GDD 08 §8.1)
 			print("Match log: " + match_log.os_path())
 	driver.match_log = match_log
@@ -844,9 +847,9 @@ func _player_names() -> Dictionary:
 	var other := String(replay.info.get("opponent", ""))
 	for p in client.players():
 		if p == human:
-			out[p] = "you"
+			out[p] = Words.say("view.you")
 		elif not other.is_empty() and other != "story":
-			out[p] = other.trim_prefix("profile_").capitalize()
+			out[p] = String(client.templates.values_of(other).get("name", other)) if client.templates.has(other) else other
 	return out
 
 
@@ -1142,7 +1145,8 @@ func _open_results(result: String, reason: String) -> void:
 
 ## A new game on the same map, seed and opponent, in place of this one.
 func play_again() -> void:
-	var w := MainMenu.skirmish_room(String(driver.meta["profile"]), String(driver.meta["map"]), int(driver.meta["seed"]))
+	var w := MainMenu.skirmish_room(String(driver.meta["profile"]), String(driver.meta["map"]), int(driver.meta["seed"]),
+		String(driver.meta.get("difficulty", "")))
 	w.use_settings = use_settings
 	w.autosave = autosave
 	w.menu_scene = menu_scene

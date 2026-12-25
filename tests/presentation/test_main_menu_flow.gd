@@ -14,12 +14,14 @@ func before_each() -> void:
 	_wipe()
 	MatchDriver.save_dir = SAVES
 	SkirmishSetup.advanced_open = false
+	SkirmishSetup.last = {}
 
 
 func after_all() -> void:
 	_wipe()
 	MatchDriver.save_dir = "user://saves"
 	SkirmishSetup.advanced_open = false
+	SkirmishSetup.last = {}
 
 
 func _wipe() -> void:
@@ -36,9 +38,9 @@ func _menu() -> MainMenu:
 	return m
 
 
-func _save(slot: String, profile: String = "profile_turtle") -> String:
+func _save(slot: String, profile: String = "profile_turtle", difficulty: String = "") -> String:
 	var d := MatchDriver.new(MatchDriver.play_session("skirmish_mirror", 3), 1)
-	d.meta = {"map": "skirmish_mirror", "seed": 3, "profile": profile, "human": 1}
+	d.meta = {"map": "skirmish_mirror", "seed": 3, "profile": profile, "difficulty": difficulty, "human": 1}
 	return d.save_game(slot)
 
 
@@ -71,9 +73,40 @@ func test_continue_comes_first_and_focused_when_an_autosave_exists() -> void:
 	assert_eq(_entries(m)[0], "Continue")
 	var go_on := m.find_child("Continue", true, false) as Button
 	assert_eq(go_on.text, "Continue: Mirror skirmish, turn 1")
-	assert_string_contains(go_on.tooltip_text, "vs Turtle")
+	assert_string_contains(go_on.tooltip_text, "vs Defensive")
 	await wait_physics_frames(2)
 	assert_eq(get_viewport().gui_get_focus_owner(), go_on)
+
+
+## A save made with other content can't be loaded (its orders would play out
+## differently), so the menu says so instead of offering it.
+func test_a_game_of_another_version_is_not_offered() -> void:
+	_save(MatchDriver.AUTOSAVE)
+	_save("mine")
+	for slot: String in [MatchDriver.AUTOSAVE, "mine"]:
+		var path := SAVES + "/%s.sav" % slot
+		var data: Dictionary = MatchDriver._read(path)
+		data["meta"].erase("content")  # as saves had none before
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_buffer(MatchDriver.MAGIC.to_utf8_buffer())
+		f.store_buffer(var_to_bytes(data))
+		f.close()
+	_save("new")
+	var m := _menu()
+	var go_on := m.find_child("Continue", true, false) as Button
+	assert_true(go_on.disabled)
+	assert_string_contains(go_on.tooltip_text, "another version")
+	await wait_physics_frames(2)
+	assert_eq(get_viewport().gui_get_focus_owner(), m.find_child("Story", true, false), "the first entry that does something")
+	go_on.mouse_entered.emit()
+	assert_string_contains(m._about.text, "can't go on", "said under the menu too")
+	var over := m.open_saves()
+	var list := over.find_child("List", true, false) as MenuList
+	for row in list.rows():
+		var old := not String(row.name).ends_with("new")
+		assert_eq(MenuList.item_of(row).text.ends_with("older version"), old, row.name)
+		assert_eq((row.find_child("Load", true, false) as Button).disabled, old, row.name)
+		assert_false((row.find_child("Delete", true, false) as Button).disabled, "it can still be deleted")
 
 
 func test_esc_at_the_menu_focuses_quit_and_closes_a_window_first() -> void:
@@ -102,21 +135,77 @@ func test_skirmish_setup_shows_a_player_line_and_hides_the_internals() -> void:
 	var w := m.open_skirmish()
 	assert_eq(m.ui.find(&"skirmish"), w)
 	var line := w.find_child("OpponentLine", true, false) as Label
-	assert_eq(line.text, "Standard · Balanced: takes ground and fights when the odds favour it.")
+	assert_eq(line.text, "Takes ground and fights when the odds favour it.")
 	for internal: String in ["fitness", "Think limit", "Fuzz"]:
 		assert_false(line.text.contains(internal), "not at rest: " + internal)
 	assert_string_contains(line.tooltip_text, "Think limit", "the details are on hover")
-	assert_string_contains(line.tooltip_text, "fitness shaping")
 	w.pick_profile("profile_aggressor")
-	assert_string_contains(line.text, "Hard · Aggressive")
+	assert_eq(line.text, "Hunts your forces and keeps up the pressure.", "a style, not how hard it is")
 	assert_eq((w.find_child("Map", true, false) as OptionButton).get_item_text(0), "Seeded skirmish", "no developer suffix at rest")
+
+
+## How hard the opponent is is a choice of its own (sw-mv0m.5): in order, the
+## default first chosen, said in words at rest with its limits on hover.
+func test_the_difficulty_is_picked_apart_from_the_style() -> void:
+	var m := _menu()
+	var w := m.open_skirmish()
+	var pick := w.find_child("Difficulty", true, false) as OptionButton
+	assert_eq(range(pick.item_count).map(func(i: int) -> String: return pick.get_item_text(i)), ["Easy", "Normal"])
+	assert_eq(w.choice()["difficulty"], "difficulty_normal")
+	var said := w.find_child("DifficultyLine", true, false) as Label
+	assert_eq(said.text, "Plays its style as it was made: every squad, every reserve.")
+	w.pick_profile("profile_turtle", "difficulty_easy")
+	assert_eq([w.choice()["profile"], w.choice()["difficulty"]], ["profile_turtle", "difficulty_easy"])
+	assert_eq(said.text, "Looks after two squads at a time and sends no reserves into its battles.")
+	for limit: String in ["Gives new orders to 2 squads a battle turn.", "Sends no reserves into its battles."]:
+		assert_string_contains(said.tooltip_text, limit, "read from what it plays by")
+
+
+## The setup keeps its size whatever is chosen (the owner's report on menus
+## that jump), and opens on what was played last.
+func test_the_setup_stays_put_and_opens_on_the_last_choice() -> void:
+	var m := _menu()
+	var w := m.open_skirmish()
+	await wait_process_frames(3)
+	var panel := w._panel
+	var rect := panel.get_global_rect()
+	for style in w.profiles:
+		for level in w.difficulties:
+			w.pick_profile(style, level)
+			await wait_process_frames(1)
+			assert_eq(panel.get_global_rect(), rect, "%s, %s" % [style, level])
+	for map in w.maps:
+		w.pick_map(map)
+		await wait_process_frames(1)
+		assert_eq(panel.get_global_rect(), rect, map)
+	w.pick_map("skirmish_mirror")
+	w.pick_profile("profile_turtle", "difficulty_easy")
+	var before := w.choice()
+	w.start_requested.disconnect(m.start_skirmish)
+	w.start()
+	assert_eq(SkirmishSetup.last, before)
+	var holder := Control.new()
+	add_child_autofree(holder)
+	var again := SkirmishSetup.open_over(holder, m._templates, m.profiles, m.maps, m.difficulties)
+	for k: String in ["profile", "difficulty", "map"]:
+		assert_eq(again.choice()[k], before[k], k)
+
+
+func test_the_preview_follows_the_map_and_the_seed() -> void:
+	var m := _menu()
+	var w := m.open_skirmish()
+	assert_eq(w.preview._size_line.text, "20 × 10 hexes")
+	var shown := w.preview._wanted
+	w.preview.roll_requested.emit()
+	assert_ne(w.preview._wanted, shown, "another seed, another ground")
+	assert_string_contains(w.preview._wanted, str(w.choice()["seed"]), "the ground of the seed it will start with")
 
 
 func test_skirmish_seed_is_under_advanced_and_start_is_pinned_and_focused() -> void:
 	var holder := Control.new()
 	add_child_autofree(holder)
 	var m := _menu()
-	var w := SkirmishSetup.open_over(holder, m._templates, m.profiles, m.maps, MainMenu.FACTORY_MAP)
+	var w := SkirmishSetup.open_over(holder, m._templates, m.profiles, m.maps, m.difficulties)
 	var seed_row := w.find_child("SeedRow", true, false) as Control
 	assert_false(seed_row.visible, "Advanced is closed by default")
 	(w.find_child("Advanced", true, false) as Button).button_pressed = true
@@ -127,7 +216,7 @@ func test_skirmish_seed_is_under_advanced_and_start_is_pinned_and_focused() -> v
 	assert_eq(w.focus_target, w.start_button)
 	watch_signals(w)
 	w.start_button.pressed.emit()
-	assert_signal_emitted_with_parameters(w, "start_requested", ["profile_utility", MainMenu.FACTORY_MAP, 42])
+	assert_signal_emitted_with_parameters(w, "start_requested", ["profile_utility", MainMenu.FACTORY_MAP, 42, "difficulty_normal"])
 	var again := SkirmishSetup.open_over(holder, m._templates, m.profiles, m.maps)
 	assert_true((again.find_child("SeedRow", true, false) as Control).visible, "opens as it was left")
 
@@ -139,7 +228,7 @@ func test_a_battle_only_skirmish_is_set_up_from_data() -> void:
 	var holder := Control.new()
 	add_child_autofree(holder)
 	var m := _menu()
-	var w := SkirmishSetup.open_over(holder, m._templates, m.profiles, m.maps, MainMenu.FACTORY_MAP)
+	var w := SkirmishSetup.open_over(holder, m._templates, m.profiles, m.maps, m.difficulties)
 	assert_false((w.find_child("BattleOnly", true, false) as Control).visible, "a campaign by default")
 	w.pick_battle("format_1v1", "team_starter", BattleCatalog.RANDOM_TEAM, "arena_handler_careful")
 	assert_true((w.find_child("BattleOnly", true, false) as Control).visible)
@@ -229,7 +318,7 @@ func test_save_rows_show_actions_for_the_selected_row_only() -> void:
 	var rows := list.rows()
 	assert_eq(rows.size(), 3)
 	var texts := rows.map(func(r: Control) -> String: return MenuList.item_of(r).text)
-	assert_true(texts.has("Autosave  ·  Mirror skirmish, turn 1 vs Turtle  ·  " + MenuList.friendly_date(Time.get_datetime_string_from_system(false, true))), str(texts))
+	assert_true(texts.has("Autosave  ·  Mirror skirmish, turn 1 vs Defensive  ·  " + MenuList.friendly_date(Time.get_datetime_string_from_system(false, true))), str(texts))
 	assert_true(texts.any(func(t: String) -> bool: return t.begins_with("first  ·  Mirror skirmish")), str(texts))
 	assert_true(texts.any(func(t: String) -> bool: return t.begins_with("Mirror skirmish, turn 1")), "a generated slot shows no slug: %s" % str(texts))
 	for r in rows:

@@ -18,8 +18,9 @@ const TMP := "user://test_arena_package"
 ## quality pass of 2026-12 (the overworld pace: movement, sight, survey,
 ## claims, landmarks; docs/design/quality-pass/01-log.md), which also took the
 ## fields that only say how something looks or sounds out of the hash, so new
-## art or a new sound no longer moves it.
-const CORE_HASH := "87510eefb175b2fe291606e4da59906bc0ac1afdf477a3e290b4ce1a80bc4b17"
+## art or a new sound no longer moves it; and its difficulty levels and plainer
+## names for styles and the great cross (sw-mv0m.5).
+const CORE_HASH := "57ab2afa986c3e99f8c5cd7732bf39482974118c92b5f3ec544e6f0c8c437ddf"
 
 
 func _write(path: String, data: Variant) -> void:

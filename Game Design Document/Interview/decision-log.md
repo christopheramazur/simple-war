@@ -414,3 +414,12 @@ The owner answered OQ-1 to OQ-6. Owner's words and readings: `docs/design/u1/ans
   - A line of the feed is either a button that goes to its place, or text with glossary links, never both.
   - Which squads of an army fight is chosen by pressing their pictures. The presets stay beside them.
 - **Not decided:** whether a commander told to hold should count as having orders (there is no "hold" order on the overworld today).
+
+## Decision: Quality pass, the opponent's style and its difficulty (2026-12-26)
+- **Asked:** the same request as the entries above; the hand-off asked for a difficulty level apart from the style, held as data, and shown to differ in strength.
+- **Decided (our calls, under the owner's free rein):**
+  - Style and difficulty are two choices. **Normal is the AI exactly as it was, and the default**: recent matches against it were even, so a weaker default would have been a step back.
+  - Easy limits what the AI looks after (two squads a battle turn, no reserves). It is measured: 0.06 to 0.23 against the same style at Normal (05 §5.4).
+  - The styles no longer say "Hard" or "Standard": measured, the aggressive one is not harder. "Utility" is called Balanced, as its description already did.
+  - The map preview says how many neutral sites a map has, not where they are.
+- **Not decided:** what Hard is. No change found makes every style stronger, so there is no Hard to choose yet.

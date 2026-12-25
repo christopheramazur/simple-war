@@ -388,7 +388,7 @@ func _draw_plate(c: Vector2, r: float, col: Color, player: int, alpha: float = 1
 	var edge := Color(BG, 0.9 * alpha)
 	var rim := Color(col.lightened(0.12), alpha)
 	var face := Color(BG.lightened(0.06), alpha)
-	if player == 2:
+	if TeamPalette.square(player):
 		var box := Rect2(c - Vector2(r, r) * 0.92, Vector2(r, r) * 1.84)
 		draw_rect(Rect2(box.position + Vector2(0, r * 0.16), box.size), shadow)
 		draw_rect(box.grow(1.5), edge)

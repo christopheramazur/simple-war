@@ -15,6 +15,9 @@ extends Control
 ## The player pressed or dragged on this plot.
 signal plot_clicked(plot: int)
 
+## Whether a press asks for the plot under it (off: a picture to look at).
+var clickable: bool = true
+
 const BG: Color = Color("0d1217")
 ## The view's rectangle and own commanders, and battles (ContextView's colours).
 const FRAME: Color = Color("edb84c")
@@ -66,6 +69,44 @@ func show_overworld(obs: Dictionary, board: HexBoard, view: Rect2) -> void:
 	queue_redraw()
 
 
+## Shows a map before a match on it (MapPreview; `infos`: HexBoard.infos_of):
+## its ground, the sites each side owns, and where commanders start, those of
+## player `me` as own ones.
+func show_preview(map: MapPreview, infos: Dictionary, me: int) -> void:
+	clear()
+	_w = map.width
+	_h = map.height
+	var colours: Array[Color] = []
+	for id in map.feature_ids:
+		colours.append(_ground_shade(GroundLook.color(id, (infos.get(id, HexBoard.NO_INFO) as Dictionary)["color"])))
+	var bare := _ground_shade(GroundLook.color(HexBoard.BARE, HexBoard.NO_INFO["color"]))
+	_img = Image.create_empty(_w, _h, false, Image.FORMAT_RGBA8)
+	for p in map.ground.size():
+		_img.set_pixel(p % _w, p / _w, colours[map.ground[p]] if map.ground[p] >= 0 else bare)
+	for p: int in map.owned:
+		var under := _img.get_pixel(p % _w, p / _w)
+		_img.set_pixel(p % _w, p / _w, _side_shade(under, int(map.owned[p]), true))
+	_tex = ImageTexture.create_from_image(_img)
+	for own: bool in [false, true]:  # own ones on top
+		for st: Array in map.starts:
+			if (int(st[1]) == me) == own:
+				_marks.append([int(st[0]), FRAME if own else TeamPalette.color(int(st[1]), FRAME).lightened(0.25), false])
+
+
+## Shows no map.
+func clear() -> void:
+	_img = null
+	_tex = null
+	_w = 0
+	_h = 0
+	_whose = []
+	_plots = {}
+	_surveyed = {}
+	_view = Rect2()
+	_marks = []
+	queue_redraw()
+
+
 ## Only the view's rectangle moved (a pan or a zoom): the terrain stays.
 func set_view(view: Rect2) -> void:
 	_view = view
@@ -93,6 +134,8 @@ func centre_of(p: int) -> Vector2:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if not clickable:
+		return
 	var at := Vector2.ZERO
 	var mb := event as InputEventMouseButton
 	var mm := event as InputEventMouseMotion
@@ -185,10 +228,20 @@ func _paint(obs: Dictionary, board: HexBoard) -> void:
 
 ## A plot's pixel: its ground, a road over it, whose site stands there.
 static func _colour(board: HexBoard, p: int, entry: Dictionary, clarity: float) -> Color:
-	var col := board.ground_color(p).lerp(BG, 0.25)
+	var col := _ground_shade(board.ground_color(p))
 	var shade := HexFog.shade_of(clarity)
 	col = Color(col.r * shade, col.g * shade, col.b * shade)
 	for f: Dictionary in entry.get("features", []):
 		if int(f.get("owner", 0)) > 0:
-			return col.lerp(TeamPalette.color(int(f["owner"]), col), 0.75 if clarity >= HexFog.SEEN else 0.5)
+			return _side_shade(col, int(f["owner"]), clarity >= HexFog.SEEN)
 	return col
+
+
+## The ground's colour as the minimap has it, a little darker than on the map.
+static func _ground_shade(col: Color) -> Color:
+	return col.lerp(BG, 0.25)
+
+
+## `col` as the site of `player` colours it; less where it is only remembered.
+static func _side_shade(col: Color, player: int, seen: bool) -> Color:
+	return col.lerp(TeamPalette.color(player, col), 0.75 if seen else 0.5)

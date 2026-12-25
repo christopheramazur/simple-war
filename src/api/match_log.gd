@@ -3,7 +3,8 @@ extends RefCounted
 ## A record of one played game (sw-ip8.7), for reviewing a match afterwards:
 ## user://matches/<started>-<map>-s<seed>/ (user://matches_headless/ for
 ## runs without a display: tests and scripts) holds
-##   match.json  what was played (map, seed, the human's side, AI profile)
+##   match.json  what was played (map, seed, the human's side, AI profile,
+##               the data hash it was played with)
 ##   log.md      per turn, in order: the player's clicks and what they did
 ##               (UI notes, including orders the game refused), every
 ##               player's accepted inputs, and everything that happened (all
@@ -40,7 +41,7 @@ static func start(session: OverworldSession, meta: Dictionary) -> MatchLog:
 	m._names = MapNames.new(session.rules)
 	var info := meta.duplicate()
 	info.merge({"map": session.map_id, "seed": session.seed_value, "started": Time.get_datetime_string_from_system(),
-		"players": Array(session.players())})
+		"players": Array(session.players()), "content": session.data_hash})
 	m._write("match.json", JSON.stringify(info, "\t"))
 	m._write("log.md", "# Match %s\n\n%s\n" % [name, _meta_line(info)])
 	m._inputs_seen = session.input_log.size()
@@ -165,7 +166,7 @@ static func _brief(v: Variant) -> String:
 
 static func _meta_line(info: Dictionary) -> String:
 	var parts := PackedStringArray()
-	for k: String in ["map", "seed", "human", "opponent", "started"]:
+	for k: String in ["map", "seed", "human", "opponent", "difficulty", "started"]:
 		if info.has(k):
 			parts.append("%s: %s" % [k, str(info[k])])
 	return " · ".join(parts)

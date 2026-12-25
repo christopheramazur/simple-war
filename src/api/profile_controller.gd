@@ -11,7 +11,8 @@ extends RefCounted
 ##   {"overworld": {"process", "params"}, "battle": {"process", "params"},
 ##    "mask": criterion -> {"base", "gates"} (default: the default fitness
 ##      spec's shaping), "hold_turns" (3), "fuzz" (0-100, % of the best
-##      score), "fuzz_seed", "think_ms" (2000)}
+##      score), "fuzz_seed", "think_ms" (2000), "attention" (0, how many of
+##      its squads it gives new orders to in a battle turn; 0 = all of them)}
 ## Processes: overworld utility (default), expand, scripted, idle; battle
 ## utility (default), zone, evacuation, scripted, idle. A utility battle's
 ## params may set run, fall_back_pct, outcome_weight, leader_margin, and
@@ -47,6 +48,10 @@ var _fuzz := 0.0
 ## The fuzz as the whole percent the profile actually plays with (the
 ## skirmish profile card shows this, so it shows what is used).
 var fuzz_pct := 0
+## How many squads get a new order in one battle turn (0 = every one): the
+## limit a difficulty puts on what it can look after at once (B1Q9). They take
+## turns; the others carry on with the order they have.
+var attention := 0
 var _rng: SimRng
 var _mask_spec: Dictionary = {}
 var _hold := 3
@@ -72,6 +77,7 @@ func _init(player_id: int, profile_in: Dictionary = {}, seed_value: int = 0) -> 
 	_rng = SimRng.new(hash([int(profile.get("fuzz_seed", 0)), seed_value, player_id]))
 	_mask_spec = profile.get("mask", default_mask())
 	_hold = int(profile.get("hold_turns", 3))
+	attention = maxi(int(profile.get("attention", 0)), 0)
 	_overworld = _make_overworld(profile.get("overworld", {}))
 	_battle_section = profile.get("battle", {})
 	_commander_traits = bool((_battle_section.get("params", {}) as Dictionary).get("commander_traits", false))
@@ -116,6 +122,18 @@ func _make_battle(section: Dictionary) -> Object:
 		"idle":
 			return SimVariant.IdleController.new(player)
 	return UtilityBattle.new(player, SimCriteria.Mask.new(_mask_spec, _hold), params, _fuzz, _rng)
+
+
+## `values` with a difficulty's `changes` laid over them: what the changes name
+## replaces what the profile says, within sections too (GDD 05 §5.4, B1Q9).
+static func overlaid(values: Dictionary, changes: Dictionary) -> Dictionary:
+	var out := values.duplicate(true)
+	for k: String in changes:
+		if out.get(k) is Dictionary and changes[k] is Dictionary:
+			out[k] = overlaid(out[k], changes[k])
+		else:
+			out[k] = changes[k].duplicate(true) if changes[k] is Dictionary or changes[k] is Array else changes[k]
+	return out
 
 
 ## The default fitness spec's shaping: the criteria a profile sees when its
@@ -302,7 +320,21 @@ func battle_orders(obs: Dictionary) -> Array:
 				traits[bid] = _traits[int(links[bid])]
 		ub.leaders = leaders
 		ub.trait_params = traits
-	return _timed(func() -> Variant: return proc.orders(obs), int(obs.get("turn", 0)))
+	var turn := int(obs.get("turn", 0))
+	return _attended(_timed(func() -> Variant: return proc.orders(obs), turn), turn)
+
+
+## The orders it gets round to this turn: those of `attention` squads, which
+## take turns by ID, so each is looked after every few turns.
+func _attended(given: Array, turn: int) -> Array:
+	if attention <= 0 or given.size() <= attention:
+		return given
+	var by_id := given.duplicate()
+	by_id.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["squad"]) < int(b["squad"]))
+	var out := []
+	for i in attention:
+		out.append(by_id[(turn * attention + i) % by_id.size()])
+	return out
 
 
 func orders(obs: Dictionary) -> Array:

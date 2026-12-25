@@ -1,0 +1,14 @@
+{
+	"name": "difficulty_easy_p1",
+	"text": "Balanced at Easy as player 1 against Balanced at Normal. Run both seats: how much easier Easy is (GDD 05 §5.4).",
+	"controllers": {
+		"1": {
+			"profile": "profile_utility",
+			"difficulty": "difficulty_easy"
+		},
+		"2": {
+			"profile": "profile_utility",
+			"difficulty": "difficulty_normal"
+		}
+	}
+}

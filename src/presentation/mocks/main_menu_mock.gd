@@ -1,5 +1,5 @@
 extends RefCounted
-## Mock (sw-ip8.6): the main menu next to a skirmish against the Utility
+## Mock (sw-ip8.6): the main menu next to a skirmish against the Balanced
 ## profile on the AI factory's map after six turns with no orders from the
 ## player. Render with `hx godot mock res://src/presentation/mocks/main_menu_mock.gd`.
 

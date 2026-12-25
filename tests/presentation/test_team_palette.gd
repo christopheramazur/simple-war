@@ -39,6 +39,27 @@ func test_every_preset_carries_both_sides_and_a_distinct_neutral() -> void:
 		assert_gt(absf(TeamPalette.luminance(n) - TeamPalette.luminance(b)), 0.05, "%s: grey vs side 2" % id)
 
 
+## A four-player match (skirmish_great_cross): nobody shares a colour with
+## another side, with the neutral, or with the gold that marks what is the
+## player's own; nor with the ground they stand on.
+func test_four_sides_can_be_told_apart() -> void:
+	for id in TeamPalette.ids():
+		GameSettings.set_value("team_palette", id)
+		var seen := {}
+		for p: int in [1, 2, 3, 4, TeamPalette.NEUTRAL_ID]:
+			assert_true(TeamPalette.has(p), "%s side %d" % [id, p])
+			seen[p] = TeamPalette.color(p, OverworldMinimap.FRAME)
+		for p: int in [3, 4]:
+			for q: int in seen:
+				if q != p:
+					assert_gt(_distance(seen[p], seen[q]), 0.25, "%s: %d and %d" % [id, p, q])
+			assert_gt(_distance(seen[p], OverworldMinimap.FRAME), 0.25, "%s: %d and one's own" % [id, p])
+			assert_gt(_distance(seen[p], ContextView.BG), 0.5, "%s: %d on the map" % [id, p])
+	# Two sides of one shape have the colours that differ most.
+	assert_eq([1, 2, 3, 4].map(TeamPalette.square), [false, true, false, true])
+	GameSettings.set_value("team_palette", TeamPalette.DEFAULT_ID)
+
+
 func _distance(a: Color, b: Color) -> float:
 	return Vector3(a.r, a.g, a.b).distance_to(Vector3(b.r, b.g, b.b))
 

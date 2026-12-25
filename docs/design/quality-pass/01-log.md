@@ -161,6 +161,28 @@ Nothing on screen has changed yet: no war room panel uses the new widgets. The p
 - **Creatures are dragged into place** in the Creature Arena, on the field and from their cards; the recruit window's lineup is arranged the same way. The view could already do it (the main game's deployment): the arena had never told it which squads may be dragged.
 - **The UI tour drags with real pointer events** and ignores the pointer of whoever is at the computer. That found what the unit tests could not: a portrait kept drags from reaching its card.
 
+## The opponent: style and difficulty (I5)
+- **Two choices instead of one**, side by side, each with one line at rest and its details on hover. The setup opens on the last choice of the session, and its size no longer depends on what is chosen.
+- **Every map has a preview:** the minimap's own picture with starts and owned sites, size, players, number of sites, and "New terrain" for maps the seed makes. The great cross takes a second to generate, so large maps are made on a worker thread.
+- **Measured before labelled** (`skirmish_seeded`, 40 matches a case, both seats, against the plain AI):
+
+| | score |
+|---|---|
+| the same (control) | 0.50 |
+| no reserves | 0.21 |
+| orders for one squad a turn / two | 0.20 / 0.25 |
+| no reserves and orders for two (**Easy**) | 0.23 |
+| fuzz 40 / fuzz 80 | 0.57 / 0.50 |
+| Aggressive / Defensive | 0.57 / 0.51 |
+| `risk` 0.6 / 0.4 | 0.65 / 0.64 |
+| the factory's two best profiles (run `f20261114-120625`) | 0.68 / 0.71 |
+
+- Limits do not add up: no reserves and little attention together are no weaker than either alone.
+- **Found on the way:**
+  - The replay's picker made the opponent's name from its ID, and its tip spelled out the key V.
+  - **Players 3 and 4 had no colour:** on the great cross both were off-white on the map, and the gold of one's own on the minimap. They are lilac and white now, chosen by measured distance (also for colour-blind eyes) from both sides, the neutral, the gold and every ground; player 4 is square like player 2.
+  - **"Continue" offered a save that could not be loaded.** A save holds orders, so it only plays out with the content it was made with. Saves and match logs now say which that was, and the menu greys out what it can't open, with the reason.
+
 ## Plan (order of work)
 1. **Overworld sight and pace (O1, O4, O5, O6).** Done.
 2. **Playback truth (O2, O3, O7).** Done.

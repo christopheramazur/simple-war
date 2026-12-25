@@ -13,8 +13,12 @@ extends RefCounted
 ## greyscale too. Fills use `color`; labels use `text_color`, a lighter tone
 ## of the same hue that passes WCAG AA (4.5:1) against the theme's panel
 ## colour (raw Okabe-Ito blue fails AA on the dark panel). Side identity is
-## also drawn as shape or label — round tokens and "P1" for player 1, square
-## tokens and "P2" for player 2 — never colour alone.
+## also drawn as shape or label — round tokens for players 1 and 3, square
+## ones for 2 and 4 (`square`), and the player's number — never colour alone.
+##
+## Players 3 and 4 are lilac and white in both presets: of the published safe
+## sets and their neighbours, the pair that stays furthest from both sides, the
+## neutral grey, the accent gold and every ground, for colour-blind eyes too.
 
 const DEFAULT_ID := "okabe_ito"
 const NEUTRAL_ID := 30
@@ -23,11 +27,11 @@ const AA := 4.5
 const PRESETS: Dictionary = {
 	"okabe_ito": {
 		"name": "Okabe-Ito (colour-blind safe)",
-		"colors": {1: "0072B2", 2: "D55E00", NEUTRAL_ID: "AAAAAA"},
+		"colors": {1: "0072B2", 2: "D55E00", 3: "B58CFF", 4: "F2F2F2", NEUTRAL_ID: "AAAAAA"},
 	},
 	"tol_high_contrast": {
 		"name": "Tol high-contrast",
-		"colors": {1: "004488", 2: "DDAA33", NEUTRAL_ID: "888888"},
+		"colors": {1: "004488", 2: "DDAA33", 3: "B58CFF", 4: "F2F2F2", NEUTRAL_ID: "888888"},
 	},
 }
 
@@ -51,6 +55,12 @@ static func preset(id: String = "") -> Dictionary:
 
 static func has(id: int) -> bool:
 	return (preset()["colors"] as Dictionary).has(id)
+
+
+## Whether a player's marks are square rather than round, so that sides differ
+## without colour.
+static func square(id: int) -> bool:
+	return id == 2 or id == 4
 
 
 ## A side's fill colour. Unlisted ids get `fallback`, or the preset's neutral

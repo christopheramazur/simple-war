@@ -15,8 +15,8 @@ var ai: Dictionary = {}
 var match_log: MatchLog
 ## "turn:phase" the AI last acted in, so it acts once per phase.
 var _ai_step: String = ""
-## What is being played: {"map", "seed", "profile", "human"}. Saved with the
-## game so it can be loaded, or played again.
+## What is being played: {"map", "seed", "profile", "difficulty", "human"}.
+## Saved with the game so it can be loaded, or played again.
 var meta: Dictionary = {}
 ## Tallies for the results screen, from every resolved turn's events:
 ## {"turns", "battles", "players": {player: {"squads_lost",
@@ -88,12 +88,23 @@ static func play_session(map: String, seed_value: int, clock_config: ClockConfig
 	return OverworldSession.create(l.templates, l.data_hash, map, seed_value, clock_config)
 
 
-## Every player but `human_player` played by a controller profile (unknown
-## profiles fall back to the default utility profile).
-static func opponents(s: OverworldSession, human_player: int, profile: String, seed_value: int) -> Dictionary:
+## What an opponent plays by: its `controller_profile` (a style) with the
+## changes of a `difficulty` laid over it (GDD 05 §5.4). An unknown profile
+## plays the default utility one; an unknown difficulty ("" too) changes
+## nothing.
+static func opponent_values(t: TemplateTable, profile: String, difficulty: String = "") -> Dictionary:
 	var values: Dictionary = {}
-	if s.templates.has(profile) and s.templates.kind_of(profile) == "controller_profile":
-		values = s.templates.values_of(profile)
+	if t.has(profile) and t.kind_of(profile) == "controller_profile":
+		values = t.values_of(profile)
+	if t.has(difficulty) and t.kind_of(difficulty) == "difficulty":
+		values = ProfileController.overlaid(values, t.values_of(difficulty).get("changes", {}))
+	return values
+
+
+## Every player but `human_player` played by a controller profile at a
+## difficulty (opponent_values).
+static func opponents(s: OverworldSession, human_player: int, profile: String, seed_value: int, difficulty: String = "") -> Dictionary:
+	var values := opponent_values(s.templates, profile, difficulty)
 	var out := {}
 	for p in s.players():
 		if p != human_player:
@@ -101,9 +112,9 @@ static func opponents(s: OverworldSession, human_player: int, profile: String, s
 	return out
 
 
-## Seats `profile` (opponents) on every player but the human.
-func seat_opponents(profile: String, seed_value: int) -> Dictionary:
-	ai = opponents(session, human, profile, seed_value)
+## Seats `profile` at `difficulty` (opponents) on every player but the human.
+func seat_opponents(profile: String, seed_value: int, difficulty: String = "") -> Dictionary:
+	ai = opponents(session, human, profile, seed_value, difficulty)
 	return ai
 
 
@@ -188,7 +199,7 @@ func save_game(slot: String = "") -> String:
 	DirAccess.make_dir_recursive_absolute(save_dir)
 	var info := meta.duplicate(true)
 	info.merge({"map": session.map_id, "seed": session.seed_value, "human": human, "turn": session.turns_resolved() + 1,
-		"saved": Time.get_datetime_string_from_system(false, true), "stats": stats.duplicate(true)}, true)
+		"saved": Time.get_datetime_string_from_system(false, true), "stats": stats.duplicate(true), "content": session.data_hash}, true)
 	var path := "%s/%s.sav" % [save_dir, slot.validate_filename()]
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
@@ -249,7 +260,9 @@ static func rename_save(path: String, new_slot: String) -> String:
 
 
 ## The saved games, newest first: [{"path", "slot", "map", "turn",
-## "profile", "saved"}]. Files that can't be read are left out.
+## "profile", "difficulty", "saved", "content"}]. `content` is the data hash it
+## was saved with: with any other the orders in it would play out differently,
+## so load_game refuses it. Files that can't be read are left out.
 static func saves() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var d := DirAccess.open(save_dir)
@@ -264,8 +277,8 @@ static func saves() -> Array[Dictionary]:
 			continue
 		var info: Dictionary = data["meta"]
 		out.append({"path": path, "slot": file.get_basename(), "map": String(info.get("map", "")), "turn": int(info.get("turn", 1)),
-			"profile": String(info.get("profile", "")), "saved": String(info.get("saved", "")),
-			"time": FileAccess.get_modified_time(path)})
+			"profile": String(info.get("profile", "")), "difficulty": String(info.get("difficulty", "")), "saved": String(info.get("saved", "")),
+			"content": String(info.get("content", "")), "time": FileAccess.get_modified_time(path)})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["time"] > b["time"] if a["time"] != b["time"] else String(a["slot"]) < String(b["slot"]))
 	return out
@@ -285,7 +298,7 @@ static func _read(path: String) -> Variant:
 
 
 ## Loads a saved game with the core package: the session where it was
-## left, the same AI profile in the other seats, the tallies so far. Null
+## left, the same AI in the other seats, the tallies so far. Null
 ## if the file is unreadable or the content has changed (see last_error).
 ## The AI's memory is saved too (ProfileController.save_state), so the
 ## loaded game goes on as the saved one would have.
@@ -302,11 +315,12 @@ static func load_game(path: String) -> MatchDriver:
 		return null
 	var info: Dictionary = data["meta"]
 	var m := MatchDriver.new(s, int(info.get("human", 1)))
-	m.meta = {"map": s.map_id, "seed": s.seed_value, "profile": String(info.get("profile", "")), "human": m.human}
+	m.meta = {"map": s.map_id, "seed": s.seed_value, "profile": String(info.get("profile", "")),
+		"difficulty": String(info.get("difficulty", "")), "human": m.human}
 	if info.get("stats") is Dictionary:
 		m.stats = (info["stats"] as Dictionary).duplicate(true)
 	if not String(m.meta["profile"]).is_empty():
-		m.ai = opponents(s, m.human, m.meta["profile"], s.seed_value)
+		m.ai = opponents(s, m.human, m.meta["profile"], s.seed_value, m.meta["difficulty"])
 		var memory: Variant = data.get("ai", {})
 		if memory is Dictionary:
 			m.restore_ai_memory(memory)

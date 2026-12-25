@@ -43,7 +43,7 @@ func add_row(row_name: String, text: String, tip: String = "") -> VBoxContainer:
 		if mb != null and mb.pressed and mb.double_click and mb.button_index == MOUSE_BUTTON_LEFT:
 			select(row)
 			var first := _first_action(row)
-			if first != null:
+			if first != null and not first.disabled:
 				first.pressed.emit())
 	row.add_child(b)
 	var bar := HBoxContainer.new()

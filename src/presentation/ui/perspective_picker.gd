@@ -7,10 +7,11 @@ extends OptionButton
 
 signal picked(view: Perspective)
 
-const TIPS: Dictionary = {
-	Perspective.Kind.PLAYER: "What this player saw, and nothing else",
-	Perspective.Kind.ALL_PLAYERS: "What at least one player saw",
-	Perspective.Kind.OMNISCIENT: "Everything, with no fog, also what nobody saw",
+## The word table's part of a key for each kind of view.
+const WORDS: Dictionary = {
+	Perspective.Kind.PLAYER: "player",
+	Perspective.Kind.ALL_PLAYERS: "all",
+	Perspective.Kind.OMNISCIENT: "omniscient",
 }
 
 var views: Array[Perspective] = []
@@ -18,7 +19,7 @@ var views: Array[Perspective] = []
 
 func _init() -> void:
 	name = "PerspectivePicker"
-	tooltip_text = "Whose view is shown (V: the next one)"
+	tooltip_text = Words.say("view.tip")
 	fit_to_longest_item = true  # a name is never cut, whichever view is shown
 	item_selected.connect(func(i: int) -> void: picked.emit(views[i]))
 
@@ -40,7 +41,7 @@ func offer(offer_views: Array[Perspective], names: Dictionary = {}) -> void:
 	views = offer_views
 	for i in views.size():
 		add_item(text_of(views[i], names))
-		set_item_tooltip(i, TIPS.get(views[i].kind, ""))
+		set_item_tooltip(i, Words.say("view.%s.tip" % WORDS[views[i].kind]) if WORDS.has(views[i].kind) else "")
 
 
 ## Marks `view` as the one shown (no signal).
@@ -59,24 +60,12 @@ func after(view: Perspective) -> Perspective:
 
 
 static func text_of(view: Perspective, names: Dictionary = {}) -> String:
-	match view.kind:
-		Perspective.Kind.PLAYER:
-			var n := String(names.get(view.player, ""))
-			return "Player %d%s" % [view.player, "" if n.is_empty() else " (%s)" % n]
-		Perspective.Kind.ALL_PLAYERS:
-			return "All players"
-		Perspective.Kind.OMNISCIENT:
-			return "Omniscient"
-	return "Nobody"
+	if not WORDS.has(view.kind):
+		return Words.say("view.nobody")
+	var n := String(names.get(view.player, "")) if view.kind == Perspective.Kind.PLAYER else ""
+	return Words.say("view.%s%s" % [WORDS[view.kind], "" if n.is_empty() else ".named"], {"n": view.player, "name": n})
 
 
 ## How a line of text says whose view it is: "Watching ...".
 static func phrase(view: Perspective) -> String:
-	match view.kind:
-		Perspective.Kind.PLAYER:
-			return "as player %d" % view.player
-		Perspective.Kind.ALL_PLAYERS:
-			return "what all players saw"
-		Perspective.Kind.OMNISCIENT:
-			return "with no fog"
-	return "nothing"
+	return Words.say("view.%s.phrase" % WORDS.get(view.kind, "nobody"), {"n": view.player})

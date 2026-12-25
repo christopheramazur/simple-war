@@ -144,7 +144,7 @@ func test_the_main_menu_lists_replays() -> void:
 	assert_not_null(m.find_child("Replays", true, false))
 	var over := m.open_replays()
 	var first := MenuList.item_of(over.find_child("List", true, false).get_child(0))
-	assert_string_contains(first.text, "vs Utility")
+	assert_string_contains(first.text, "vs Balanced")
 	assert_string_contains(first.tooltip_text, "seed 5", "the seed is on hover, not at rest")
 	assert_true(String(made[0]).begins_with(MatchLog.root_dir()))
 
@@ -164,7 +164,7 @@ func test_the_picker_offers_every_player_all_players_and_omniscient() -> void:
 	var texts := []
 	for i in p.item_count:
 		texts.append(p.get_item_text(i))
-	assert_eq(texts, ["Player 1 (you)", "Player 2 (Utility)", "All players", "Omniscient"])
+	assert_eq(texts, ["Player 1 (you)", "Player 2 (Balanced)", "All players", "Omniscient"])
 	assert_eq(p.selected, 0)
 	# V goes round the list; the picker and the status line say whose view it is.
 	for want: String in ["as player 2", "what all players saw", "with no fog", "as player 1"]:

@@ -10,6 +10,8 @@ extends RefCounted
 ##                     <controller_profile template ID>, "params": {...},
 ##                     "genome": {...} (a profile as plain data, played by
 ##                     ProfileController; overrides "profile"),
+##                     "difficulty": <difficulty template ID> (laid over the
+##                     profile or genome, as in a skirmish),
 ##                     "deploy": "role" | "auto" | {"process", "params"}
 ##                     (the profile's deployment, UtilityDeploy),
 ##                     "forfeit_turn": N (leaves the game before turn N,
@@ -100,6 +102,9 @@ func controller(player: int, default: String, seed_value: int = 0) -> Object:
 		profile = templates.values_of(name)
 	else:
 		profile = builtin(name, params)
+	var level := String(spec.get("difficulty", ""))
+	if templates != null and templates.has(level) and templates.kind_of(level) == "difficulty":
+		profile = ProfileController.overlaid(profile, templates.values_of(level).get("changes", {}))
 	if spec.has("deploy"):
 		profile = profile.duplicate(true)
 		profile["deploy"] = spec["deploy"]

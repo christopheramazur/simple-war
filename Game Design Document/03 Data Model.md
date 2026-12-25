@@ -176,8 +176,10 @@ A profile is data: a decision process + parameters + a fuzz seed.
   - **Opening:** a scripted section's `then` names the section that takes over after its last step.
   - **Mask:** criterion → {`base`, `gates`}, the fitness spec's shaping format. Without one, the profile sees the default fitness shaping.
   - **Other fields:** `hold_turns`; `fuzz`, a percent of the best candidate's score; `fuzz_seed`; `think_ms`, the per-decision limit, default 2000.
+  - **Attention** (quality pass, 2026-12): `attention` is how many squads get new orders in a battle turn, taking turns by ID (0, the default: all of them). The others go on with the orders they have.
   - **Numbers:** fractional values are decimal strings, as in all package data.
   - **Factory genomes:** the same fields as plain data (a variant's `genome`).
+- **Difficulties** (quality pass, 2026-12): the `difficulty` kind, in the same file. `name`, `text`, `order` (its place in the list), `default` (the one chosen at first) and `changes`: `controller_profile` fields laid over whichever style plays (`MatchDriver.opponent_values`). The schema takes only fields that change how the AI decides, so a difficulty cannot give an opponent resources or sight (05 §5.4). A saved game, a replay and a match log name their difficulty; a sim variant's controller takes `"difficulty"` beside its `"profile"`.
 
 See [Harness and AI Factory](05%20Harness%20and%20AI%20Factory.md).
 

@@ -1,15 +1,13 @@
 {
 "templates": [
 	{"id": "profile_utility", "kind": "controller_profile", "values": {
-		"name": "Utility",
-			"difficulty": "Standard",
-		"text": "Utility processes on both layers, seeing the default fitness shaping as its mask.",
+		"name": "Balanced",
+		"text": "Weighs ground, losses, money and the safety of its commanders alike.",
 		"overworld": {"process": "utility", "params": {"fight_margin": "1.0"}},
 		"battle": {"process": "utility"}}},
 
 	{"id": "profile_aggressor", "kind": "controller_profile", "values": {
-		"name": "Aggressor",
-			"difficulty": "Hard",
+		"name": "Aggressive",
 		"text": "Hunts enemy forces: underrates them, values the exchange and pressure, stops exploring once it has met the enemy.",
 		"overworld": {"process": "utility", "params": {"risk": "0.8", "outcome_weight": "1.5"}},
 		"battle": {"process": "utility", "params": {"run": true, "fall_back_pct": 60}},
@@ -24,8 +22,7 @@
 		}}},
 
 	{"id": "profile_turtle", "kind": "controller_profile", "values": {
-		"name": "Turtle",
-			"difficulty": "Standard",
+		"name": "Defensive",
 		"text": "Builds an economy and keeps its commanders safe; fights only with a clear edge.",
 		"overworld": {"process": "utility", "params": {"risk": "1.5", "outcome_weight": "0.7"}},
 		"battle": {"process": "utility", "params": {"fall_back_pct": 20}},
@@ -36,6 +33,18 @@
 			"force_ratio": {"base": "1.0"},
 			"exploration": {"base": "0.5"},
 			"value_efficiency": {"base": "0.5"}
-		}}}
+		}}},
+
+	{"id": "difficulty_easy", "kind": "difficulty", "values": {
+		"name": "Easy",
+		"order": 1,
+		"text": "Looks after two squads at a time and sends no reserves into its battles.",
+		"changes": {"attention": 2, "battle": {"params": {"reinforce": 0}}}}},
+
+	{"id": "difficulty_normal", "kind": "difficulty", "values": {
+		"name": "Normal",
+		"order": 2,
+		"default": true,
+		"text": "Plays its style as it was made."}}
 ]
 }

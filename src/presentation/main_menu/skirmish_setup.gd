@@ -1,11 +1,13 @@
 class_name SkirmishSetup
 extends UiWindow
 ## Skirmish setup (GDD 08 §8.5, sw-nlv4.7): its own overlay over the main
-## menu, defaults filled in. The opponent with a one-line player-facing
-## description at rest and the profile's details (ProfileCard) on hover; the
-## map; the seed under an "Advanced" disclosure, closed by default and
-## remembered for the session. Start and Back are pinned (GDD 08 §8.2).
-## Presentation only: it emits the choice and the menu starts the match.
+## menu, defaults filled in (what was played last this session). The opponent
+## is a style (a controller_profile) and a difficulty (laid over it),
+## each with a one-line player-facing description at rest and the numbers
+## (ProfileCard) on hover; the map with its preview (MapPreviewBox); the seed
+## under an "Advanced" disclosure, closed by default and remembered for the
+## session. Start and Back are pinned (GDD 08 §8.2). Presentation only: it
+## emits the choice and the menu starts the match.
 ##
 ## Kind (sw-l1su.95.3): a campaign on a world map (the war room), or a
 ## battle-only skirmish: two teams on one field, set up from the arena
@@ -13,7 +15,7 @@ extends UiWindow
 ## draw or, for the player, recruiting in the arena; the opponent's AI
 ## handler profile). It plays in the Creature Arena screen.
 
-signal start_requested(profile: String, map: String, seed_value: int)
+signal start_requested(profile: String, map: String, seed_value: int, difficulty: String)
 ## A battle-only skirmish: {"format", "mine", "theirs" (creature IDs; []:
 ## recruit / drawn by the handler), "profile", "seed"}.
 signal battle_requested(setup: Dictionary)
@@ -24,14 +26,20 @@ const BATTLE := 1
 ## Whether Advanced was open last time (GDD 08 §8.3: collapsible sections
 ## remember the player's last state).
 static var advanced_open: bool = false
+## What the last campaign skirmish was started with this session (`choice`);
+## the setup opens on it.
+static var last: Dictionary = {}
 
 var profiles: PackedStringArray = PackedStringArray()
+var difficulties: PackedStringArray = PackedStringArray()
 var maps: PackedStringArray = PackedStringArray()
 var start_button: Button
+var preview: MapPreviewBox
 var _templates: TemplateTable
-var _factory_map: String = ""
 var _profile_pick: OptionButton
 var _profile_line: UiHelpLine
+var _difficulty_pick: OptionButton
+var _difficulty_line: UiHelpLine
 var _map_pick: OptionButton
 var _advanced: Button
 var _advanced_box: Control
@@ -52,17 +60,17 @@ var their_choices: PackedStringArray = PackedStringArray()
 var handlers: PackedStringArray = PackedStringArray()
 
 
-## Opens the setup over `over`'s screen: `profiles` and `maps` are template
-## ids in menu order; `factory_map` gets the AI factory's note on hover.
+## Opens the setup over `over`'s screen: `profile_ids`, `map_ids` and
+## `difficulty_ids` are template ids in menu order.
 static func open_over(over: Node, templates: TemplateTable, profile_ids: PackedStringArray,
-		map_ids: PackedStringArray, factory_map: String = "") -> SkirmishSetup:
+		map_ids: PackedStringArray, difficulty_ids: PackedStringArray = PackedStringArray()) -> SkirmishSetup:
 	var w := SkirmishSetup.new()
 	w.name = "Skirmish"
 	w.id = &"skirmish"
 	w._templates = templates
 	w.profiles = profile_ids
 	w.maps = map_ids
-	w._factory_map = factory_map
+	w.difficulties = difficulty_ids
 	w._build()
 	UiRoot.of(over).open(w)
 	return w
@@ -84,20 +92,27 @@ func _build() -> void:
 	_kind.tooltip_text = tr("menu.skirmish.kind.tip")
 	_kind.item_selected.connect(func(i: int) -> void: show_kind(i))
 	col.add_child(_kind)
-	var opp_label := UiTheme.label(tr("menu.difficulty"), "DimLabel")  # the AI profile is the difficulty (sw-ll4.30)
-	col.add_child(opp_label)
-	_profile_pick = OptionButton.new()
-	_profile_pick.name = "Opponent"
+	var who := HBoxContainer.new()
+	who.name = "Who"
+	who.theme_type_variation = &"FormGap"
+	_profile_pick = _picker(_half(who), "Opponent", tr("menu.opponent"))
 	for id in profiles:
 		_profile_pick.add_item(_name(id))
 	_profile_pick.item_selected.connect(func(_i: int) -> void: _describe())
-	col.add_child(_profile_pick)
-	_profile_line = UiHelpLine.new()
-	_profile_line.name = "OpponentLine"
-	_profile_line.theme_type_variation = &"DimLabel"
+	var right := _half(who)
+	_difficulty_pick = _picker(right, "Difficulty", tr("menu.difficulty"))
+	for id in difficulties:
+		_difficulty_pick.add_item(_name(id))
+		if bool(_templates.values_of(id).get("default", false)):
+			_difficulty_pick.select(_difficulty_pick.item_count - 1)
+	_difficulty_pick.item_selected.connect(func(_i: int) -> void: _describe())
+	right.visible = not difficulties.is_empty()
+	col.add_child(who)
+	_profile_line = _help_line("OpponentLine", profiles_in_words())
 	col.add_child(_profile_line)
-	if _templates != null:
-		_profile_line.reserve(PackedStringArray(profiles_in_words()))
+	_difficulty_line = _help_line("DifficultyLine", difficulties_in_words())
+	_difficulty_line.visible = not difficulties.is_empty()
+	col.add_child(_difficulty_line)
 	var map_label := UiTheme.label(tr("menu.map"), "DimLabel")
 	col.add_child(map_label)
 	_map_pick = OptionButton.new()
@@ -106,7 +121,13 @@ func _build() -> void:
 		_map_pick.add_item(_name(id))
 	_map_pick.item_selected.connect(func(_i: int) -> void: _describe_map())
 	col.add_child(_map_pick)
-	_campaign_rows = [opp_label, _profile_pick, _profile_line, map_label, _map_pick]
+	preview = MapPreviewBox.new()
+	preview.setup(_templates)
+	preview.roll_requested.connect(roll_seed)
+	col.add_child(preview)
+	_campaign_rows = [who, _profile_line, map_label, _map_pick, preview]
+	if not difficulties.is_empty():
+		_campaign_rows.append(_difficulty_line)
 	_battle_box = _build_battle()
 	col.add_child(_battle_box)
 	_advanced = Button.new()
@@ -130,12 +151,13 @@ func _build() -> void:
 	_seed.value = 1
 	_seed.tooltip_text = tr("menu.seed.tip")
 	_seed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_seed.value_changed.connect(func(_v: float) -> void: _describe_map())
 	seed_row.add_child(_seed)
 	var roll := Button.new()
 	roll.name = "Random"
 	roll.text = tr("menu.random")
 	roll.tooltip_text = tr("menu.random.tip")
-	roll.pressed.connect(func() -> void: _seed.value = randi_range(1, 999999))
+	roll.pressed.connect(roll_seed)
 	seed_row.add_child(roll)
 	_advanced_box = seed_row
 	col.add_child(seed_row)
@@ -148,9 +170,35 @@ func _build() -> void:
 	focus_target = start_button
 	_advanced.button_pressed = advanced_open
 	_show_advanced(advanced_open)
+	show_kind(CAMPAIGN)
+	_pick(profiles, _profile_pick, String(last.get("profile", "")))
+	_pick(difficulties, _difficulty_pick, String(last.get("difficulty", "")))
+	_pick(maps, _map_pick, String(last.get("map", "")))
 	_describe()
 	_describe_map()
-	show_kind(CAMPAIGN)
+
+
+## Half the width of row `box`, to hold a picker.
+func _half(box: HBoxContainer) -> VBoxContainer:
+	var half := VBoxContainer.new()
+	half.theme_type_variation = &"FormGap"
+	half.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	half.size_flags_stretch_ratio = 1.0
+	box.add_child(half)
+	return half
+
+
+func _help_line(node_name: String, texts: Array) -> UiHelpLine:
+	var l := UiHelpLine.new()
+	l.name = node_name
+	l.theme_type_variation = &"DimLabel"
+	l.reserve(PackedStringArray(texts))
+	return l
+
+
+## Another seed, at random.
+func roll_seed() -> void:
+	_seed.value = randi_range(int(_seed.min_value), int(_seed.max_value))
 
 
 ## The battle-only rows: format, your team, the opponent's handler and team.
@@ -194,6 +242,8 @@ func _picker(box: VBoxContainer, node_name: String, text: String) -> OptionButto
 	box.add_child(UiTheme.label(text, "DimLabel"))
 	var pick := OptionButton.new()
 	pick.name = node_name
+	pick.fit_to_longest_item = false  # as wide as its place, whatever it lists
+	pick.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	box.add_child(pick)
 	return pick
 
@@ -219,18 +269,21 @@ func _selected(ids: PackedStringArray, pick: OptionButton) -> String:
 	return ids[pick.selected] if pick.selected >= 0 and pick.selected < ids.size() else ""
 
 
-## The opponent's line at rest; its card (feel, handicap, fuzz, think limit)
-## on hover over the line and the picker.
+## The style's and the difficulty's lines at rest; the card (feel, limits,
+## fuzz, think limit) on hover over them and their pickers.
 func _describe() -> void:
 	var id := _selected(profiles, _profile_pick)
 	if id.is_empty() or _templates == null:
 		_profile_line.text = ""
+		_difficulty_line.text = ""
 		return
-	var values := _templates.values_of(id)
-	_profile_line.text = ProfileCard.line(id, values)
-	var tip := tr("menu.opponent.tip") + "\n" + ProfileCard.text(values)
-	_profile_line.tooltip_text = tip
-	_profile_pick.tooltip_text = tip
+	var level := _selected(difficulties, _difficulty_pick)
+	var played := MatchDriver.opponent_values(_templates, id, level)
+	_profile_line.text = ProfileCard.line(id, _templates.values_of(id))
+	_difficulty_line.text = ProfileCard.difficulty_line(level, _templates.values_of(level)) if not level.is_empty() else ""
+	var tip := tr("menu.opponent.tip") + "\n" + ProfileCard.text(played)
+	for c: Control in [_profile_line, _profile_pick, _difficulty_line, _difficulty_pick]:
+		c.tooltip_text = tip
 
 
 ## What each opponent offered is like, one line each.
@@ -238,13 +291,19 @@ func profiles_in_words() -> Array:
 	return Array(profiles).map(func(id: String) -> String: return ProfileCard.line(id, _templates.values_of(id)))
 
 
+## What each difficulty offered is like, one line each.
+func difficulties_in_words() -> Array:
+	return Array(difficulties).map(func(id: String) -> String: return ProfileCard.difficulty_line(id, _templates.values_of(id)))
+
+
 func _describe_map() -> void:
-	_map_pick.tooltip_text = tr("menu.map.factory_tip") if _selected(maps, _map_pick) == _factory_map and not _factory_map.is_empty() else ""
+	preview.show_map(_selected(maps, _map_pick), int(_seed.value))
 
 
 ## The chosen opponent, map and seed.
 func choice() -> Dictionary:
-	return {"profile": _selected(profiles, _profile_pick), "map": _selected(maps, _map_pick), "seed": int(_seed.value)}
+	return {"profile": _selected(profiles, _profile_pick), "difficulty": _selected(difficulties, _difficulty_pick),
+		"map": _selected(maps, _map_pick), "seed": int(_seed.value)}
 
 
 ## The battle-only setup as chosen (battle_requested's): each side's team
@@ -273,12 +332,25 @@ func pick_battle(fmt: String = "", mine: String = "", theirs: String = "", handl
 			(pair[1] as OptionButton).select(i)
 
 
-## Picks an opponent by id (for the tour and tests).
-func pick_profile(profile_id: String) -> void:
-	var i := profiles.find(profile_id)
+## Selects `id` in `pick`, whose items are `ids`; an unknown one changes
+## nothing.
+func _pick(ids: PackedStringArray, pick: OptionButton, id: String) -> void:
+	var i := ids.find(id)
 	if i >= 0:
-		_profile_pick.select(i)
-		_describe()
+		pick.select(i)
+
+
+## Picks an opponent by id, and a difficulty (for the tour and tests).
+func pick_profile(profile_id: String, difficulty_id: String = "") -> void:
+	_pick(profiles, _profile_pick, profile_id)
+	_pick(difficulties, _difficulty_pick, difficulty_id)
+	_describe()
+
+
+## Picks a map by id (for the tour and tests).
+func pick_map(map: String) -> void:
+	_pick(maps, _map_pick, map)
+	_describe_map()
 
 
 func start() -> void:
@@ -287,5 +359,5 @@ func start() -> void:
 	if _kind.selected == BATTLE:
 		battle_requested.emit(battle_choice())
 		return
-	var c := choice()
-	start_requested.emit(String(c["profile"]), String(c["map"]), int(c["seed"]))
+	last = choice()
+	start_requested.emit(String(last["profile"]), String(last["map"]), int(last["seed"]), String(last["difficulty"]))

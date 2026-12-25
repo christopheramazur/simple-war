@@ -122,7 +122,7 @@ func set_rally_point(p: int) -> String:
 		return WarRoom.PLANNING_ONLY_NOTE
 	var fid := rally_feature()
 	if fid < 0:
-		return "no producing site selected"
+		return Words.say("warroom.refused.site")
 	var name := String(room.client.feature(fid).get("name", "site"))
 	target = {"kind": "line", "id": fid, "what": "what the %s makes" % name}
 	return send_to(p)
@@ -161,10 +161,10 @@ func steer_to(p: int, append: bool = false) -> String:
 		return WarRoom.PLANNING_ONLY_NOTE
 	var did := own_detachment()
 	if did < 0:
-		return "no caravan selected"
+		return Words.say("warroom.refused.caravan")
 	var via := convoy_route_of(did) if append else PackedInt64Array()
 	var path := room.client.convoy_path(did, p, via)
-	var err := "no way there" if path.size() <= via.size() else room.client.set_convoy_route(did, path)
+	var err := Words.say("warroom.refused.way") if path.size() <= via.size() else room.client.set_convoy_route(did, path)
 	return _answer("%s caravan %d to %s" % ["waypoint for" if append else "route", did & 0xffff, room.client.names.place(p)], err)
 
 
@@ -174,7 +174,7 @@ func halt_detachment() -> String:
 		return WarRoom.PLANNING_ONLY_NOTE
 	var did := own_detachment()
 	if did < 0:
-		return "no caravan selected"
+		return Words.say("warroom.refused.caravan")
 	return _answer("caravan %d halted" % (did & 0xffff), room.client.set_convoy_route(did, PackedInt64Array()), "order_off")
 
 
@@ -197,15 +197,15 @@ func route_to(p: int, append: bool = false) -> String:
 		return WarRoom.PLANNING_ONLY_NOTE
 	var cid := own_selected()
 	if cid < 0:
-		return "no commander selected"
+		return Words.say("warroom.refused.commander")
 	var via := room.drafts.route_of(cid) if append else PackedInt64Array()
 	var path := room.client.path(cid, p, via)
 	var from: int = via[via.size() - 1] if not via.is_empty() else int(room.client.own_commander(cid).get("plot", -1))
 	var err := ""
 	if path.is_empty():
-		err = "already there" if p == from else "no way there"
+		err = Words.say("warroom.refused.there") if p == from else Words.say("warroom.refused.way")
 	elif path.size() == via.size():
-		err = "no movement left this turn for another waypoint"
+		err = Words.say("warroom.refused.movement")
 	else:
 		err = room.client.set_route(cid, path)
 	var reach := "" if not err.is_empty() or path[path.size() - 1] == p else " (gets to %s this turn)" % room.client.names.place(path[path.size() - 1])
@@ -218,7 +218,7 @@ func clear_route() -> String:
 		return WarRoom.PLANNING_ONLY_NOTE
 	var cid := own_selected()
 	if cid < 0:
-		return "no commander selected"
+		return Words.say("warroom.refused.commander")
 	return _answer("route of %s cleared" % room.client.names.commander(cid), room.client.set_route(cid, PackedInt64Array()), "order_off")
 
 
@@ -260,7 +260,7 @@ func send_to(p: int) -> String:
 	if room._refused_in_playback():
 		return WarRoom.PLANNING_ONLY_NOTE
 	if target.is_empty():
-		return "nothing to send"
+		return Words.say("warroom.refused.send")
 	var cid := -1
 	for cmd: Dictionary in room._obs().get("commanders", []):
 		if cmd["plot"] == p and cmd["player"] == room.player:
@@ -286,7 +286,7 @@ func set_battleforce(preset: String, lead: bool) -> String:
 		return WarRoom.PLANNING_ONLY_NOTE
 	var cid := own_selected()
 	if cid < 0:
-		return "no commander selected"
+		return Words.say("warroom.refused.commander")
 	return _answer("battleforce of %s: %s, own squad %s" % [room.client.names.commander(cid), "strongest first" if preset.is_empty() else preset,
 		"fights" if lead else "stays out"], room.client.set_battleforce(cid, preset, PackedInt64Array(), lead))
 
@@ -312,7 +312,7 @@ func set_fights(squad: int, on: bool) -> String:
 		return WarRoom.PLANNING_ONLY_NOTE
 	var me := _selected_record()
 	if me.is_empty():
-		return "no commander selected"
+		return Words.say("warroom.refused.commander")
 	var plan: Dictionary = me["battleforce_plan"]
 	var preset := String(plan["preset"])
 	var picked: PackedInt64Array = plan["squads"]
@@ -353,7 +353,7 @@ func set_activity(activity: String, option: String = "") -> String:
 		return WarRoom.PLANNING_ONLY_NOTE
 	var cid := own_selected()
 	if cid < 0:
-		return "no commander selected"
+		return Words.say("warroom.refused.commander")
 	return _answer("%s: %s" % [room.client.names.commander(cid), "activity cleared" if activity.is_empty() else "%s %s" % [activity, option.replace("_", " ")]],
 		room.client.set_activity(cid, activity, option), "order_off" if activity.is_empty() else "order")
 
@@ -386,7 +386,7 @@ func pick_up(detachment_id: int) -> String:
 		return WarRoom.PLANNING_ONLY_NOTE
 	var cid := own_selected()
 	if cid < 0:
-		return "no commander selected"
+		return Words.say("warroom.refused.commander")
 	var err := ""
 	var n := 0
 	for det: Dictionary in room._obs().get("detachments", []):

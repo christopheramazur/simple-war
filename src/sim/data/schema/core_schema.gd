@@ -336,6 +336,17 @@ const OBJECTS: Dictionary = {
 		"hit_landed": {"type": "int", "min": 0},
 	},
 	## One layer of a controller profile: its decision process and params.
+	## What a difficulty changes in how an opponent plays: controller_profile
+	## fields laid over its profile. They can only make it decide otherwise:
+	## nothing here gives it resources or information (GDD 05 §5.4, B1Q9).
+	"profile_changes": {
+		"attention": {"type": "int", "min": 0},
+		"fuzz": {"type": "int", "min": 0, "max": 100},
+		"think_ms": {"type": "int", "min": 1},
+		"mask": {"type": "dict"},
+		"overworld": {"type": "dict"},
+		"battle": {"type": "dict"},
+	},
 	"profile_process": {
 		"process": {"type": "string", "required": true,
 			"enum": ["utility", "expand", "zone", "evacuation", "scripted", "idle", "arena_handler"]},
@@ -499,11 +510,24 @@ const KINDS: Dictionary = {
 		"fuzz": {"type": "int", "min": 0, "max": 100},
 		"fuzz_seed": {"type": "int"},
 		"think_ms": {"type": "int", "min": 1},
+		## How many of its squads it gives new orders to in a battle turn
+		## (0 or left out: all of them); the rest carry on.
+		"attention": {"type": "int", "min": 0},
 		## Creature Arena (sw-l1su.33, arena 03 §3.8): the handler_trait
 		## template the seat's handler plays with, and its strength dial
 		## (percent: 0 plays as if there were none, 100 as written, up to 150).
 		"handler_trait": {"type": "string"},
 		"assist": {"type": "int", "min": 0, "max": 150},
+	},
+	## How hard an opponent of any style is (GDD 05 §5.4, B1Q9): limits on what
+	## it looks after, or sharper choices. The skirmish setup lists them by
+	## `order` and starts on the default.
+	"difficulty": {
+		"name": {"type": "string"},
+		"text": {"type": "string"},
+		"order": {"type": "int"},
+		"default": {"type": "bool"},
+		"changes": {"type": "obj:profile_changes"},
 	},
 	"tag": {
 		"name": {"type": "string"},

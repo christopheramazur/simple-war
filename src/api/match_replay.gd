@@ -13,7 +13,7 @@ extends RefCounted
 static var last_error: String = ""
 
 var session: OverworldSession
-## match.json: {"map", "seed", "human", "opponent", "started", ...}.
+## match.json: {"map", "seed", "human", "opponent", "difficulty", "started", ...}.
 var info: Dictionary = {}
 ## The folder it was opened from.
 var dir: String = ""
@@ -32,7 +32,8 @@ var _hashes: PackedStringArray = PackedStringArray()
 
 
 ## Recorded matches, newest first: [{"dir", "name", "map", "seed",
-## "opponent", "started"}]. Folders without a save are left out.
+## "opponent", "difficulty", "started", "content"}] (content: the data hash it
+## was played with; no other can replay it). Folders without a save are left out.
 static func list(root: String = "") -> Array[Dictionary]:
 	if root.is_empty():
 		root = MatchLog.root_dir()
@@ -50,7 +51,8 @@ static func list(root: String = "") -> Array[Dictionary]:
 		var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(path + "/match.json"))
 		var m: Dictionary = meta if meta is Dictionary else {}
 		out.append({"dir": path, "name": n, "map": str(m.get("map", "")), "seed": int(m.get("seed", 0)),
-			"opponent": str(m.get("opponent", "")), "started": str(m.get("started", ""))})
+			"opponent": str(m.get("opponent", "")), "difficulty": str(m.get("difficulty", "")), "started": str(m.get("started", "")),
+			"content": str(m.get("content", ""))})
 	return out
 
 

@@ -30,7 +30,7 @@ func test_skirmish_room_plays_the_profile_as_player_two() -> void:
 	assert_eq(w.driver.session.map_id, MainMenu.FACTORY_MAP)
 	assert_eq(w.ai.keys(), [2])
 	assert_true(w.ai[2] is ProfileController)
-	assert_eq(String(w.ai[2].profile.get("name", "")), "Turtle")
+	assert_eq(String(w.ai[2].profile.get("name", "")), "Defensive")
 
 
 func test_the_ai_takes_its_turns() -> void:

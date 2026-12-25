@@ -1,5 +1,6 @@
 extends GutTest
-## The skirmish profile card shows what ProfileController uses (sw-kif).
+## The skirmish profile card shows what ProfileController uses (sw-kif), and
+## says what an opponent does not do (sw-mv0m.5).
 
 
 func test_omitted_keys_show_the_defaults_used() -> void:
@@ -22,7 +23,17 @@ func test_set_keys_are_shown() -> void:
 	assert_eq(d["think_ms"], 500)
 	assert_string_contains(d["fuzz"], "30%")
 	assert_string_contains(d["think"], "0.5 s")
-	assert_string_contains(ProfileCard.text(v), "Hard")
+	assert_eq(d["difficulty"], "Hard")
+	assert_eq(ProfileCard.line("a_mods_profile", v), "Hard opponent.", "a style without words of its own")
+
+
+func test_what_an_opponent_does_not_do_is_said() -> void:
+	assert_eq(ProfileCard.limits({}), PackedStringArray())
+	var held := {"text": "Feel.", "attention": 1, "battle": {"params": {"reinforce": 0}}}
+	assert_eq(ProfileCard.limits(held), PackedStringArray(["Gives new orders to one squad a battle turn.", "Sends no reserves into its battles."]))
+	for said in ProfileCard.limits(held):
+		assert_string_contains(ProfileCard.text(held), said)
+	assert_eq(ProfileCard.difficulty_line("a_mods_difficulty", {"text": "Its own words."}), "Its own words.")
 
 
 func test_every_shipped_profile_matches_its_controller() -> void:

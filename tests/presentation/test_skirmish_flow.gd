@@ -101,7 +101,7 @@ func test_a_loaded_game_plays_on_with_the_same_opponent_and_autosaves() -> void:
 	add_child_autofree(loaded)
 	assert_eq(loaded.driver.session.state_hash_hex(), w.driver.session.state_hash_hex())
 	assert_eq(loaded.ai.keys(), [2])
-	assert_eq(String(loaded.ai[2].profile.get("name", "")), "Turtle", "the saved opponent plays on")
+	assert_eq(String(loaded.ai[2].profile.get("name", "")), "Defensive", "the saved opponent plays on")
 	assert_eq(loaded.driver.stats["turns"], turn, "the tallies came with it")
 	assert_null(loaded.match_log)
 	loaded.end_turn_requested.emit()
@@ -126,7 +126,7 @@ func test_the_main_menu_lists_saved_games() -> void:
 	var list := over.find_child("List", true, false)
 	assert_eq(list.get_child_count(), 1)
 	var text: String = (list.get_child(0).get_child(0) as Button).text
-	assert_true(text.begins_with("Autosave  ·  Mirror skirmish, turn 1 vs Turtle  ·  Today, "), text)
+	assert_true(text.begins_with("Autosave  ·  Mirror skirmish, turn 1 vs Defensive  ·  Today, "), text)
 
 
 func test_saves_can_be_renamed_and_deleted() -> void:

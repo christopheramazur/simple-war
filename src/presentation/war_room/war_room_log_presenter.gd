@@ -102,12 +102,11 @@ func refresh_log() -> void:
 		var won: bool = outcome["outcome"] == "won"
 		if outcome.has("winner"):  # a built-in win condition names its winner
 			won = int(outcome["winner"]) == room.player
-		var head := "✔ Mission won — " if won else ("✖ Mission lost — " if outcome["outcome"] != "drew" else "Draw — ")
-		if not room.ai.is_empty():
-			head = "✔ Victory — " if won else ("✖ Defeat — " if outcome["outcome"] != "drew" else "Draw — ")
+		var result := "won" if won else ("drew" if outcome["outcome"] == "drew" else "lost")
 		var reason := ResultsScreen.reason_for(outcome, room.player, WarRoom._say(String(outcome["key"]), String(outcome["text"])))
-		room._banner_text.text = head + reason
-		room._banner_text.theme_type_variation = &"HeadingGoodLabel" if won else &"HeadingBadLabel"
+		var told := "mission" if room.ai.is_empty() else "match"
+		room._banner_text.text = Words.say("warroom.over.%s.%s" % [told, result], {"reason": reason})
+		room._banner_text.theme_type_variation = {"won": &"HeadingGoodLabel", "lost": &"HeadingBadLabel"}.get(result, &"HeadingLabel")
 		if not room._results_shown and not room.playing():
 			room._results_shown = true
-			room._open_results("won" if won else ("drew" if outcome["outcome"] == "drew" else "lost"), reason)
+			room._open_results(result, reason)

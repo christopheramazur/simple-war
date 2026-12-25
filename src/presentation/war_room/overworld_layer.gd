@@ -194,20 +194,20 @@ func _take_mark(fid: int, at: Vector2, r: float) -> void:
 		view.draw_arc(at, r + 4.0, TAU * i / TAKE_DASHES, TAU * (i + 0.6) / TAKE_DASHES, 5, col, 3.0)
 
 
-## A site's owner: a ring of the side's colour; side 2 a square, so sides
-## differ without colour (sw-ijp.5).
+## A site's owner: a ring of the side's colour, or a square, so sides differ
+## without colour (sw-ijp.5).
 func _owner_ring(at: Vector2, r: float, owner: int) -> void:
 	var oc: Color = TeamPalette.color(owner, ContextView.TEXT)
-	if owner == 2:
+	if TeamPalette.square(owner):
 		view.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), oc, false, 2.0)
 	else:
 		view.draw_arc(at, r, 0, TAU, 20, oc, 2.0)
 
 
-## A hex's owner mark (coarse bands): a dot, a square for side 2.
+## A hex's owner mark (coarse bands): a dot or a square.
 func _owner_mark(at: Vector2, r: float, owner: int) -> void:
 	var oc: Color = TeamPalette.color(owner, ContextView.TEXT)
-	if owner == 2:
+	if TeamPalette.square(owner):
 		view.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), oc)
 		view.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), ContextView.BG, false, 1.0)
 	else:

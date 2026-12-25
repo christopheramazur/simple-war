@@ -180,18 +180,41 @@ menu.about.options,"Display, sound, controls, interface and accessibility."
 menu.continue,"Continue: {map}, turn {turn}"
 menu.continue.tip,"Your last game{versus}, saved {when}"
 menu.continue.cannot,The last game can not be continued: {error}
+menu.old.tip,"Made with another version of the game. It holds the orders that were given, and they would play out differently now."
+menu.old.game,Your last game was made with another version of the game and can't go on in this one.
+menu.old,older version
 menu.story,Story: Angelfall
 menu.skirmish,Skirmish
 menu.creature_arena,Creature Arena
 menu.opponent,Opponent
 menu.difficulty,Difficulty
+menu.difficulty.difficulty_easy,Looks after two squads at a time and sends no reserves into its battles.
+menu.difficulty.difficulty_normal,"Plays its style as it was made: every squad, every reserve."
 menu.opponent.tip,How this opponent plays:
 menu.profile.fallback,{difficulty} opponent.
-menu.profile.profile_utility,Balanced: takes ground and fights when the odds favour it.
-menu.profile.profile_aggressor,Aggressive: hunts your forces and keeps up the pressure.
-menu.profile.profile_turtle,Defensive: builds up and fights only with a clear edge.
+menu.profile.profile_utility,Takes ground and fights when the odds favour it.
+menu.profile.profile_aggressor,Hunts your forces and keeps up the pressure.
+menu.profile.profile_turtle,Builds up and fights only with a clear edge.
+menu.card.rules,Plays by your rules and sees only what its own forces see.
+menu.card.fuzz.none,Fuzz 0%: always takes its best-scoring move.
+menu.card.fuzz.some,"Fuzz {pct}%: sometimes picks a near-best move, so it is less predictable."
+menu.card.fuzz.often,"Fuzz {pct}%: often picks a near-best move instead of the best, so it is less predictable."
+menu.card.think,Think limit {seconds} s: a runaway-script cap; it does not change how well the AI plays.
+menu.limit.reserves,Sends no reserves into its battles.
+menu.limit.attention,Gives new orders to {n} squads a battle turn.
+menu.limit.attention.one,Gives new orders to one squad a battle turn.
 menu.map,Map
-menu.map.factory_tip,The map the AI factory trains on. The seed scatters its terrain.
+menu.map.size,{w} × {h} hexes
+menu.map.sides,{n} players
+menu.map.sides.one,{n} player
+menu.map.sites,{n} sites
+menu.map.sites.one,{n} site
+menu.map.sites.row,{name}: {n}
+menu.map.making,Drawing the map…
+menu.map.unreadable,This map can't be read.
+menu.map.roll,New terrain
+menu.map.roll.tip,The seed makes this map's terrain. Roll another seed.
+menu.map.roll.fixed,This map is always the same.
 menu.seed,Seed
 menu.advanced,Advanced
 menu.seed.tip,"The same seed, map and opponent give the same match."
@@ -239,6 +262,7 @@ menu.replay.tip,"{map}{versus}, seed {seed}, started {when}"
 menu.replay.watch,Watch
 menu.replay.cannot,This match can not be replayed: {error}
 menu.versus, vs {name}
+menu.versus.level," vs {name} ({level})"
 menu.saves.empty,No saved games yet. A skirmish saves itself every turn.
 menu.empty.skirmish,Start a skirmish
 menu.save.row,"{name}{map}, turn {turn}{versus}  ·  {when}"
@@ -570,6 +594,12 @@ warroom.banner.deploy,Deployment: place your squads. The enemy can't see them un
 warroom.banner.arrival,Arrival: place your arriving squads in your arrival area; they enter the battle at the Reveal
 warroom.banner.reaction,"Reaction: answer the marked contacts, or press {key.end_turn} to play the turn"
 warroom.banner.reaction.tip,"Moves are locked. Marked squads can Halt, Fall back or Retarget. Moves you draw now are sent in the next Planning phase."
+warroom.over.mission.drew,Draw — {reason}
+warroom.over.mission.lost,✖ Mission lost — {reason}
+warroom.over.mission.won,✔ Mission won — {reason}
+warroom.over.match.drew,Draw — {reason}
+warroom.over.match.lost,✖ Defeat — {reason}
+warroom.over.match.won,✔ Victory — {reason}
 warroom.compare.need,Select a squad to compare
 warroom.compare.none,No other squad in sight to compare with
 warroom.compare.side,Orders go to an enemy squad
@@ -578,6 +608,13 @@ The trend compares with the last recorded turn{prev}."
 warroom.battle.summary.was," (was {band})"
 warroom.overworld.exit,Back to the overworld ({key.cancel})
 warroom.order.sent,{what} goes to {dest}
+warroom.refused.send,nothing to send
+warroom.refused.movement,no movement left this turn for another waypoint
+warroom.refused.way,no way there
+warroom.refused.there,already there
+warroom.refused.caravan,no caravan selected
+warroom.refused.site,no producing site selected
+warroom.refused.commander,no commander selected
 warroom.save.replay,a replay can't be saved
 warroom.save.failed,could not save: {error}
 warroom.save.done,saved as {name}
@@ -717,6 +754,20 @@ replay.hud.result,Result: {who} ({reason})
 replay.hud.draw,draw
 replay.hud.wins,player {player} wins
 replay.hud.controls,{key.replay_toggle} pause   {key.replay_faster} / {key.replay_slower} speed   {key.replay_prev_turn} / {key.replay_next_turn} turn   {key.replay_restart} restart   wheel zoom   right-drag pan
+view.nobody.phrase,nothing
+view.nobody,Nobody
+view.omniscient.tip,"Everything, with no fog, also what nobody saw"
+view.omniscient.phrase,with no fog
+view.omniscient,Omniscient
+view.all.tip,What at least one player saw
+view.all.phrase,what all players saw
+view.all,All players
+view.player.tip,"What this player saw, and nothing else"
+view.player.phrase,as player {n}
+view.player.named,Player {n} ({name})
+view.player,Player {n}
+view.you,you
+view.tip,Whose view is shown ({key.next_player}: the next one)
 workshop.error.no_scenario,no workshop scenario to load
 workshop.variant.id,Id: {id}
 workshop.scenario.id_doc,Id: {id}{doc}

@@ -80,6 +80,28 @@ func test_a_text_names_the_key_the_player_has() -> void:
 	assert_eq(k.text_of(&"next_squad"), "]", "a key's sign, not its engine name")
 
 
+## A text that spelled a key out would be wrong for whoever changed it: it
+## names the action instead ({key.next_player}). The word table is checked by
+## test_ui_strings; this reads the scripts.
+func test_no_script_spells_out_a_key() -> void:
+	var spelled := RegEx.create_from_string("\"[^\"]*\\((?:[A-Z]|Esc|Space|Tab|Enter|F[0-9]+)(?:\\)|:)[^\"]*\"")
+	var dirs: Array[String] = ["res://src/presentation"]
+	var read := 0
+	while not dirs.is_empty():
+		var dir: String = dirs.pop_back()
+		for sub in DirAccess.get_directories_at(dir):
+			if sub not in ["mocks", "capture"]:
+				dirs.append(dir.path_join(sub))
+		for file in DirAccess.get_files_at(dir):
+			if file.get_extension() != "gd":
+				continue
+			read += 1
+			for line in FileAccess.get_file_as_string(dir.path_join(file)).split("\n"):
+				if not line.strip_edges().begins_with("#"):
+					assert_null(spelled.search(line), "%s: %s" % [file, line.strip_edges()])
+	assert_gt(read, 100, "the scripts were found")
+
+
 func test_escape_and_lone_modifiers_are_not_keys() -> void:
 	assert_ne(KeyBindings.set_key("War room", &"follow", GuideKeys.key(KEY_ESCAPE)), "")
 	assert_false(KeyBindings.is_rebound("War room", &"follow"))

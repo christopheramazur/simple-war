@@ -21,11 +21,14 @@ const FACTORY_MAP := "skirmish_seeded"
 ## The separator between parts of a list row.
 const DOT := "  ·  "
 
-## Profile and map template IDs offered, in menu order.
+## Profile, difficulty and map template IDs offered, in menu order.
 var profiles: PackedStringArray = PackedStringArray()
+var difficulties: PackedStringArray = PackedStringArray()
 var maps: PackedStringArray = PackedStringArray()
 
 var _templates: TemplateTable
+## The data hash of the content the game has now.
+var _content: String = ""
 var _error: Label
 var _quit: Button
 var _about: UiHelpLine
@@ -48,6 +51,7 @@ func _ready() -> void:
 	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
 	if l.is_valid():
 		_templates = l.templates
+		_content = l.data_hash
 		_collect()
 	_build_ui()
 	if _templates == null:
@@ -66,6 +70,8 @@ func _collect() -> void:
 		match _templates.kind_of(id):
 			"controller_profile":
 				profiles.append(id)
+			"difficulty":
+				difficulties.append(id)
 			"overworld_map":
 				if _templates.values_of(id).get("mirror", false):
 					maps.append(id)
@@ -75,6 +81,10 @@ func _collect() -> void:
 	if profiles.has("profile_utility"):
 		profiles.remove_at(profiles.find("profile_utility"))
 		profiles.insert(0, "profile_utility")
+	var by_order := Array(difficulties)
+	by_order.sort_custom(func(a: String, b: String) -> bool:
+		return int(_templates.values_of(a).get("order", 0)) < int(_templates.values_of(b).get("order", 0)))
+	difficulties = PackedStringArray(by_order)
 
 
 static func _text(key: String) -> String:
@@ -90,8 +100,11 @@ func _name(id: String) -> String:
 	return words.left(1).to_upper() + words.substr(1)
 
 
-func _versus(profile: String) -> String:
-	return "" if profile.is_empty() else tr("menu.versus").format({"name": _name(profile)})
+func _versus(profile: String, difficulty: String = "") -> String:
+	if profile.is_empty():
+		return ""
+	return tr("menu.versus").format({"name": _name(profile)}) if difficulty.is_empty() \
+		else tr("menu.versus.level").format({"name": _name(profile), "level": _name(difficulty)})
 
 
 func _build_ui() -> void:
@@ -129,11 +142,14 @@ func _build_ui() -> void:
 	col.add_child(_column)
 	var auto := autosave_info()
 	if not auto.is_empty():
+		var fits := _fits(auto)
 		var go_on := _entry("Continue", tr("menu.continue").format({"map": _name(String(auto["map"])), "turn": int(auto["turn"])}),
-			continue_game)
+			continue_game, "" if fits else tr("menu.old.game"))
 		_fit_row_button(go_on)
-		go_on.tooltip_text = tr("menu.continue.tip").format({"versus": _versus(String(auto["profile"])),
-			"when": MenuList.friendly_date(String(auto["saved"]))})
+		go_on.disabled = not fits
+		go_on.tooltip_text = tr("menu.old.tip") if not fits \
+			else tr("menu.continue.tip").format({"versus": _versus(String(auto["profile"]), String(auto["difficulty"])),
+				"when": MenuList.friendly_date(String(auto["saved"]))})
 	_entry("Story", tr("menu.story"), start_story)
 	_entry("Skirmish", tr("menu.skirmish"), open_skirmish)
 	_entry("CreatureArena", tr("menu.creature_arena"), start_creature_arena)
@@ -163,14 +179,30 @@ func _build_ui() -> void:
 	_fit_window()
 
 
-func _entry(node_name: String, text: String, on_press: Callable) -> Button:
+## Whether a save or a recording was made with the content the game has now.
+## Any other can't be opened (MatchDriver.saves).
+func _fits(entry: Dictionary) -> bool:
+	return String(entry["content"]) == _content
+
+
+## The part of a list row that says it can't be opened, and its action then.
+func _mark_old(entry: Dictionary, open: Button) -> void:
+	open.disabled = not _fits(entry)
+	if open.disabled:
+		open.tooltip_text = tr("menu.old.tip")
+
+
+## An entry of the menu. `about` is what the line under the menu says of it
+## ("": the entry's own words).
+func _entry(node_name: String, text: String, on_press: Callable, about: String = "") -> Button:
 	var b := Button.new()
 	b.name = node_name
 	b.text = text
 	_style_entry(b)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(func() -> void: on_press.call())
-	var about := tr("menu.about.%s" % node_name.to_snake_case())
+	if about.is_empty():
+		about = tr("menu.about.%s" % node_name.to_snake_case())
 	_abouts.append(about)
 	b.focus_entered.connect(func() -> void: _about.say(about))
 	b.mouse_entered.connect(func() -> void: _about.say(about))
@@ -201,7 +233,7 @@ func _focus_first() -> void:
 	if not is_inside_tree() or ui.top() != null:
 		return
 	for c in _column.get_children():
-		if c is Button and (c as Button).is_visible_in_tree():
+		if c is Button and (c as Button).is_visible_in_tree() and not (c as Button).disabled:
 			(c as Button).grab_focus()
 			return
 
@@ -248,7 +280,7 @@ func open_skirmish() -> SkirmishSetup:
 	var found := ui.find(&"skirmish")
 	if found != null:
 		return found as SkirmishSetup
-	var w := SkirmishSetup.open_over(self, _templates, profiles, maps, FACTORY_MAP)
+	var w := SkirmishSetup.open_over(self, _templates, profiles, maps, difficulties)
 	w.start_requested.connect(start_skirmish)
 	w.battle_requested.connect(start_battle_skirmish)
 	return w
@@ -286,12 +318,14 @@ func start_story() -> void:
 	get_tree().change_scene_to_file.call_deferred(STORY_SCENE)
 
 
-## A war room for a skirmish: player 1 against `profile` on `map`.
-static func skirmish_room(profile: String, map: String, seed_value: int) -> WarRoom:
+## A war room for a skirmish: player 1 against `profile` at `difficulty` ("":
+## as the profile is) on `map`.
+static func skirmish_room(profile: String, map: String, seed_value: int, difficulty: String = "") -> WarRoom:
 	var w: WarRoom = load(WAR_ROOM_SCENE).instantiate()
 	w.map_id = map
 	w.map_seed = seed_value
 	w.ai_profile = profile
+	w.ai_difficulty = difficulty
 	return w
 
 
@@ -304,6 +338,7 @@ static func load_room(path: String) -> WarRoom:
 	var w: WarRoom = load(WAR_ROOM_SCENE).instantiate()
 	w.driver = driver
 	w.ai_profile = String(driver.meta.get("profile", ""))
+	w.ai_difficulty = String(driver.meta.get("difficulty", ""))
 	w.map_seed = int(driver.meta.get("seed", 1))
 	return w
 
@@ -380,18 +415,19 @@ func open_replays() -> UiWindow:
 	if found.is_empty():
 		_empty_state(list, over, tr("menu.replays.empty"))
 	for m: Dictionary in found:
-		var fill := {"map": _name(String(m["map"])), "versus": _versus(String(m["opponent"])),
+		var fill := {"map": _name(String(m["map"])), "versus": _versus(String(m["opponent"]), String(m["difficulty"])),
 			"when": MenuList.friendly_date(String(m["started"])), "seed": int(m["seed"])}
 		var row_name := "Replay_" + String(m["name"]).validate_node_name()
-		var row := list.add_row(row_name, tr("menu.replay.row").format(fill),
+		var row := list.add_row(row_name, tr("menu.replay.row").format(fill) + ("" if _fits(m) else DOT + tr("menu.old")),
 			tr("menu.replay.tip").format(fill))
-		MenuList.add_action(row, tr("menu.replay.watch"), func() -> void:
+		var watch := MenuList.add_action(row, tr("menu.replay.watch"), func() -> void:
 			var w := replay_room(String(m["dir"]))
 			if w == null:
 				_say(said, tr("menu.replay.cannot").format({"error": MatchReplay.last_error}))
 				return
 			w.use_settings = true
 			_swap_to.call_deferred(w), "Watch")
+		_mark_old(m, watch)
 	return over
 
 
@@ -435,8 +471,8 @@ func _fill_saves(over: UiWindow, list: MenuList, said: Label, select_path: Strin
 	for sv: Dictionary in found:
 		var shown := save_name(sv)
 		var text: String = tr("menu.save.row").format({"name": "" if shown.is_empty() else shown + DOT,
-			"map": _name(String(sv["map"])), "turn": int(sv["turn"]), "versus": _versus(String(sv["profile"])),
-			"when": MenuList.friendly_date(String(sv["saved"]))})
+			"map": _name(String(sv["map"])), "turn": int(sv["turn"]), "versus": _versus(String(sv["profile"]), String(sv["difficulty"])),
+			"when": MenuList.friendly_date(String(sv["saved"]))}) + ("" if _fits(sv) else DOT + tr("menu.old"))
 		var row_name := "Save_" + String(sv["slot"]).validate_node_name()
 		var row := list.add_row(row_name, text)
 		var path := String(sv["path"])
@@ -444,7 +480,7 @@ func _fill_saves(over: UiWindow, list: MenuList, said: Label, select_path: Strin
 		var what := ("" if shown.is_empty() else shown + ": ") + tr("menu.save.what").format({"map": _name(String(sv["map"])), "turn": int(sv["turn"])})
 		if path == select_path:
 			pick = row
-		MenuList.add_action(row, tr("menu.save.load"), func() -> void:
+		var open := MenuList.add_action(row, tr("menu.save.load"), func() -> void:
 			var w := load_room(path)
 			if w == null:
 				_say(said, tr("menu.save.cannot").format({"error": MatchDriver.last_error}))
@@ -452,6 +488,7 @@ func _fill_saves(over: UiWindow, list: MenuList, said: Label, select_path: Strin
 			w.use_settings = true
 			w.autosave = true
 			_swap_to.call_deferred(w), "Load")
+		_mark_old(sv, open)
 		var name_edit := LineEdit.new()
 		var rename_row := HBoxContainer.new()
 		MenuList.add_action(row, tr("menu.save.rename"), func() -> void:
@@ -675,8 +712,8 @@ func start_workshop() -> void:
 	_swap_to.call_deferred(workshop_screen())
 
 
-func start_skirmish(profile: String, map: String, seed_value: int) -> void:
-	var w := skirmish_room(profile, map, seed_value)
+func start_skirmish(profile: String, map: String, seed_value: int, difficulty: String = "") -> void:
+	var w := skirmish_room(profile, map, seed_value, difficulty)
 	w.use_settings = true  # turns play out over the player's chosen time
 	w.autosave = true
 	_swap_to.call_deferred(w)

@@ -102,8 +102,8 @@ func _to_menu() -> void:
 
 
 ## The menu, its Tools submenu with the sound board, and the skirmish setup (sw-nlv4.7): the
-## opponent's details on hover, the picker open, another opponent, Advanced
-## open.
+## opponent's details on hover, the picker open, another opponent, another
+## difficulty and the largest map's preview (sw-mv0m.5), Advanced open.
 func _menu_tour() -> void:
 	await _to_menu()
 	await _shot("main_menu")
@@ -133,6 +133,25 @@ func _menu_tour() -> void:
 			pick.select(pick.item_count - 1)
 			pick.item_selected.emit(pick.item_count - 1)
 			await _shot("skirmish_setup_other_profile")
+	var campaign := (current_scene as MainMenu).ui.find(&"skirmish") as SkirmishSetup
+	if campaign != null:
+		var was := campaign.choice()
+		campaign.pick_profile(String(was["profile"]), campaign.difficulties[0])
+		await _wait()
+		var level := current_scene.find_child("DifficultyLine", true, false) as Control
+		await _hover(level)
+		await _secs(1.2)
+		await _shot("skirmish_setup_difficulty")
+		campaign.pick_map("skirmish_great_cross")
+		await _wait(2)
+		await _shot("skirmish_setup_map_being_made")
+		for i in 200:
+			if not campaign.preview.busy():
+				break
+			await _secs(0.1)
+		await _shot("skirmish_setup_large_map")
+		campaign.pick_map(String(was["map"]))
+		campaign.pick_profile(String(was["profile"]), String(was["difficulty"]))
 	var advanced := current_scene.find_child("Advanced", true, false) as Button
 	if advanced != null:
 		advanced.button_pressed = true

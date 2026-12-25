@@ -261,7 +261,7 @@ func _draw() -> void:
 			p = p.lerp(next_pos[a[o]], t)
 		var col: Color = TeamPalette.color(a[o + ReplayRecorder.F_PLAYER])
 		var at := p / float(Fixed.ONE)
-		if a[o + ReplayRecorder.F_PLAYER] == 2:  # square: side identity without colour (sw-ijp.5)
+		if TeamPalette.square(a[o + ReplayRecorder.F_PLAYER]):  # side identity without colour (sw-ijp.5)
 			draw_rect(Rect2(at - Vector2(0.6, 0.6), Vector2(1.2, 1.2)), col)
 		else:
 			draw_circle(at, 0.7, col)
