@@ -80,7 +80,7 @@ func test_the_arena_forecast_goes_to_the_battle_view() -> void:
 	a.recruit("glintwing")
 	assert_true(a.start_battle())
 	await wait_process_frames(2)
-	var fc := a.battle._view.forecast_marks()
+	var fc := a.battle.view.forecast_marks()
 	assert_false((fc.get("paths", []) as Array).is_empty(), "the view holds the forecast paths")
 	var guessed := 0
 	for p: Dictionary in fc["paths"]:
