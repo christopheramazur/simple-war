@@ -156,3 +156,64 @@ func test_translation_keys_override_the_english() -> void:
 
 func _joined(lines: PackedStringArray) -> String:
 	return "\n".join(lines)
+
+
+# --- sw-vo7x: the hold-fire reason is the selected squad's own ------------------
+# Squad 1 is the selected (our) squad, squad 2 the enemy it is hovered over.
+
+func _from(squad: int, kind: String, value: String, data: Dictionary = {}) -> Dictionary:
+	return {"kind": kind, "value": value, "from": squad, "to": 3 - squad, "rule": "test", "data": data}
+
+
+func test_enemy_range_gap_is_not_our_first_line() -> void:
+	# The mortar (1) would engage the rifle (2), which is 30 m out of its own reach.
+	var facts := [
+		_from(1, "would_engage", "likely"),
+		_from(1, "range", "in_range"),
+		_from(2, "range", "out_of_range", {"gap": Fixed.from_int(30)}),
+	]
+	var lines := RelationText.lines(facts, 1)
+	assert_eq(lines[0], "Likely to engage next", "the enemy's gap is not on our first line")
+	assert_eq(RelationText.hold_reason(facts, 1), "", "and it is no hold reason of ours")
+
+
+func test_enemy_range_gap_is_not_ours_without_a_selected_squad() -> void:
+	# No `me`: the first line's squad (1) is the one that counts.
+	var facts := [
+		_from(1, "would_engage", "likely"),
+		_from(2, "range", "out_of_range", {"gap": Fixed.from_int(30)}),
+	]
+	assert_eq(RelationText.lines(facts)[0], "Likely to engage next")
+
+
+func test_our_own_hold_reason_still_shows_beside_an_enemy_gap() -> void:
+	var facts := [
+		_from(1, "targeting", "firing"),
+		_from(1, "range", "min_range"),
+		_from(2, "range", "out_of_range", {"gap": Fixed.from_int(30)}),
+	]
+	assert_eq(RelationText.lines(facts, 1)[0], "Firing at the enemy; Too close to fire")
+	assert_eq(RelationText.hold_reason(facts, 1), "Too close to fire")
+
+
+func test_enemy_aiming_hold_is_not_ours() -> void:
+	var facts := [
+		_from(1, "targeting", "firing"),
+		_from(2, "targeting", "aiming", {"hold": BattleActivity.Hold.MIN_RANGE}),
+	]
+	# The enemy's aim is its own line; its hold reason stays off our firing line.
+	assert_eq(RelationText.lines(facts, 1)[0], "Firing at the enemy")
+	assert_eq(RelationText.lines(facts, 1), PackedStringArray(["Firing at the enemy", "Aiming at the enemy"]))
+	assert_eq(RelationText.all_lines(facts, 1), PackedStringArray(["Firing at the enemy", "Aiming at the enemy"]))
+	assert_eq(RelationText.hold_reason(facts, 1), "")
+
+
+func test_selected_squad_on_the_enemy_side_gets_its_own_reason() -> void:
+	# Read from the rifle's side (me = 2): the mortar's gap is now the enemy's.
+	var facts := [
+		_from(2, "would_engage", "likely"),
+		_from(2, "range", "out_of_range", {"gap": Fixed.from_int(30)}),
+		_from(1, "range", "no_line"),
+	]
+	assert_eq(RelationText.hold_reason(facts, 2), "Out of range by 30 m")
+	assert_eq(RelationText.hold_reason(facts, 1), "No line of fire")

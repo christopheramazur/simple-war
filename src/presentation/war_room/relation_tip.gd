@@ -25,7 +25,7 @@ static func frame_at(rec: Dictionary, t: float) -> int:
 ## client (GameClient) is the player whose view it is.
 static func for_pair(client: GameClient, eid: int, playing: bool, frame: int,
 		a: int, b: int, glossary: Glossary) -> Dictionary:
-	return from_facts(facts_for(client, eid, playing, frame, a, b), glossary)
+	return from_facts(facts_for(client, eid, playing, frame, a, b), glossary, a)
 
 
 ## The raw relation facts of a pair, as for_pair and the comparison menu read
@@ -41,9 +41,11 @@ static func facts_for(client: GameClient, eid: int, playing: bool, frame: int,
 
 
 ## The glossary tooltip of a fact list (the Game API's shape): the "Relation"
-## term's title, the RelationText lines as its body. {} when there are none.
-static func from_facts(facts: Array, glossary: Glossary) -> Dictionary:
-	var lines := RelationText.lines(facts)
+## term's title, the RelationText lines as its body. `me`: the selected squad
+## the lines are about (RelationText.lines); -1 for the first line's squad.
+## {} when there are none.
+static func from_facts(facts: Array, glossary: Glossary, me: int = -1) -> Dictionary:
+	var lines := RelationText.lines(facts, me)
 	if lines.is_empty():
 		return {}
 	var tip: Dictionary = glossary.tooltip("term_relation") if glossary != null else {}

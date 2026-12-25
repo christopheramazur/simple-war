@@ -27,9 +27,10 @@ var _cards: Control
 
 ## The menu's data from the pair's names and facts: the title, one line per
 ## fact (RelationText.all_lines), and whether the order actions are given here
-## (`note` says why not, when they are not).
-static func model(a_name: String, b_name: String, facts: Array, orders_ok: bool, note: String) -> Dictionary:
-	return {"title": "%s and %s" % [a_name, b_name], "lines": RelationText.all_lines(facts),
+## (`note` says why not, when they are not). `me`: the squad the lines are
+## about (the selected one), see RelationText.lines.
+static func model(a_name: String, b_name: String, facts: Array, orders_ok: bool, note: String, me: int = -1) -> Dictionary:
+	return {"title": "%s and %s" % [a_name, b_name], "lines": RelationText.all_lines(facts, me),
 		"orders": orders_ok, "note": note}
 
 

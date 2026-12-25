@@ -150,7 +150,7 @@ func open_compare(eid: int, anchor: int, target: int) -> void:
 		note = WarRoom._tr(WarRoom.COMPARE_SIDE_KEY)
 	else:
 		orders_ok = true
-	var model := RelationMenu.model(squad_title(eid, anchor), squad_title(eid, target), facts, orders_ok, note)
+	var model := RelationMenu.model(squad_title(eid, anchor), squad_title(eid, target), facts, orders_ok, note, anchor)
 	var menu := RelationMenu.new()
 	menu.setup(model, room.glossary, [card_for(eid, anchor), card_for(eid, target)])
 	menu.order_pressed.connect(on_relation_order.bind(eid, attacker, enemy))
