@@ -372,7 +372,7 @@ func test_playback_camera_and_hover_reach_the_battle_view() -> void:
 	var c1: Vector2 = w.contexts.battle_centre
 	assert_ne(c1, c0, "middle-drag pans the battle camera during playback")
 	# The keyboard pan works too.
-	w._on_pan(Vector2.LEFT)
+	(w.get_node("KeyPan") as KeyPan).panned.emit(Vector2(-60, 0))
 	assert_ne(w.contexts.battle_centre, c1, "the arrow keys pan during playback")
 	# Hover: the squad under the cursor is marked and its card shows, with
 	# nothing else selected to take the card.
@@ -768,9 +768,41 @@ func test_the_top_bar_shows_the_value_held_and_its_income() -> void:
 	w.end_turn_requested.emit()
 	assert_true(w.playing())
 	assert_eq(purse.text, "Value 0 (+2 a turn)", "while the turn plays, what it began with")
+	assert_string_starts_with(w._status.text, "Turn 1  ·  Playing out", "and the bar names the turn that plays")
 	w.skip_playback()
 	await wait_process_frames(2)
 	assert_eq(purse.text, "Value 2 (+2 a turn)")
+
+
+## The map keeps the player's walking forces in the open part of the view while
+## a turn plays out, unless the player moves it or turned that off.
+func test_the_map_follows_the_players_moves() -> void:
+	var w := _skirmish()
+	w.turn_seconds = 5.0
+	var me := _own_commander(w)
+	_send_far(w, me)
+	w.contexts.zoom_by(2.4)
+	await wait_process_frames(2)
+	var cam := w._main.hex_camera
+	# It starts out of view, over in a corner.
+	w._main.pan_camera(Vector2(-900, -500))
+	w.end_turn_requested.emit()
+	assert_true(w.playing())
+	w.set_process(false)
+	var open := w._main.free_rect()
+	var seen := 0
+	while w.playback.points() < 30.0:
+		w._process(0.05)
+		for x: Dictionary in w.playback.walkers():
+			if x["kind"] == "commander" and x["record"]["id"] == me["id"]:
+				var at := cam.to_view(cam.world(x["from"]).lerp(cam.world(x["to"]), x["part"]))
+				assert_true(open.has_point(at), "in the open part of the view at %d points" % w.playback.points())
+				seen += 1
+	assert_gt(seen, 5)
+	w._main.pan_camera(Vector2(-700, 0))
+	var goal := cam.goal()
+	w._process(0.1)
+	assert_eq(cam.goal(), goal, "the player took the map: it stays there")
 
 
 ## Nobody is made to wait for a turn in which nothing was seen to happen.

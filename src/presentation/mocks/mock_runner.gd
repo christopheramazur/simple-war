@@ -18,6 +18,7 @@ var _mock: Control
 
 
 func _initialize() -> void:
+	UiMotion.still = true  # stills of a settled screen
 	var args := _user_args()
 	_out = args.get("out", "")
 	var script: Script = load(args.get("mock", "")) if args.has("mock") else null

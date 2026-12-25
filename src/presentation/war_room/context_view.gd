@@ -22,7 +22,7 @@ signal battle_box(rect: Rect2, add: bool)
 ## The wheel turned over view point `at`.
 signal zoomed(factor: float, at: Vector2)
 ## The overworld shows another part of the map (a pan, a drag, a glide).
-signal map_moved
+signal map_moved(by_hand: bool)
 ## Asks the owner to move the battle camera (wheel zoom about the cursor,
 ## middle-button drag, pan_by): magnification and centre (metres).
 signal battle_camera(zoom: float, centre: Vector2)
@@ -50,7 +50,7 @@ const GROUND: Color = Color("3a4236")
 ## The overworld: where it looks (HexCamera), what stands where (HexBoard; its
 ## `feature_info` and `layout_at` come from the content) and how clearly each
 ## hex shows (HexFog). Its owner sets how long the camera and the fog take
-## (`glide`, `fade`); without that they change at once.
+## (UiMotion).
 var hex_camera := HexCamera.new()
 var hex_board := HexBoard.new()
 var hex_fog := HexFog.new()
@@ -157,6 +157,8 @@ var _press_at: Vector2 = Vector2.ZERO
 ## fitted field and the field point at the view's centre (metres).
 var _cam_zoom: float = 1.0
 var _cam_centre: Vector2 = ViewContexts.NO_CENTRE
+## How far what a battle's camera shows still is from them.
+var field_lag := CameraLag.new()
 var _dragging_cam: bool = false
 var _box: Rect2 = Rect2()
 var _pressing: bool = false
@@ -265,6 +267,7 @@ func show_overworld(obs: Dictionary, names: PackedStringArray, ctx: ViewContexts
 	hex_camera.height = hex_board.height
 	hex_camera.size = size
 	hex_camera.aim(ctx.camera_plot, ctx.zoom)
+	field_lag.settle()
 	queue_redraw()
 
 
@@ -278,6 +281,7 @@ func show_overworld(obs: Dictionary, names: PackedStringArray, ctx: ViewContexts
 ## its terrain), "pending" (drafts are queued until Planning).
 func show_battle(obs: Dictionary, overlay: Dictionary = {}) -> void:
 	mode = "battle"
+	_meet_field(obs)
 	_obs = obs
 	_overlay = overlay
 	_play = {}
@@ -295,6 +299,7 @@ func show_battle(obs: Dictionary, overlay: Dictionary = {}) -> void:
 ## (sw-bafi.2); orders are still not drawn.
 func show_playback(rec: Dictionary, t: float, obs: Dictionary = {}, inspected: int = -1, selected: Array = []) -> void:
 	mode = "battle"
+	_meet_field(obs)
 	_obs = obs.duplicate()
 	_obs["width"] = rec["width"]
 	_obs["height"] = rec["height"]
@@ -319,6 +324,12 @@ func show_playback_frame(rec: Dictionary, frame: int, obs: Dictionary = {}, insp
 	var f := clampi(frame, 0, n)
 	show_playback(rec, float(f) / float(n) if n > 0 else 0.0, obs, inspected)
 	_play_frame = f
+
+
+## Another battle than the last one shows: its camera starts at rest.
+func _meet_field(obs: Dictionary) -> void:
+	if obs.get("engagement", -1) != _obs.get("engagement", -1):
+		field_lag.settle()
 
 
 func _draw() -> void:
@@ -696,6 +707,8 @@ func _process(delta: float) -> void:
 		return
 	if mode == "overworld":
 		_move_map(delta)
+	elif field_lag.step(delta, _field_goal().z):
+		queue_redraw()
 	if not _animating:
 		return
 	_anim_wait -= delta
@@ -711,7 +724,7 @@ func _move_map(delta: float) -> void:
 	if hex_fog.step(delta) or moved:
 		queue_redraw()
 	if moved:
-		map_moved.emit()
+		map_moved.emit(false)
 		if _hover_plot >= 0:
 			_hover_map(get_local_mouse_position())
 
@@ -769,11 +782,15 @@ func legend_at(p: Vector2) -> Dictionary:
 	return {}
 
 
-## Sets the battle camera (ViewContexts.zoom and battle_centre); compact
-## views always show the whole field.
-func set_camera(z: float, centre: Vector2) -> void:
+## Points the battle camera: zoom 1 fits the field; `centre` in metres. What
+## it shows glides there (field_lag), or is there at once.
+func set_camera(z: float, centre: Vector2, glides: bool = true) -> void:
+	var was := _field_goal()
 	_cam_zoom = maxf(z, 1.0)
 	_cam_centre = centre
+	var now := _field_goal()
+	if glides:
+		field_lag.take(Vector2(was.x - now.x, was.y - now.y) + field_lag.at, was.z - now.z + field_lag.unit)
 	queue_redraw()
 
 
@@ -781,13 +798,24 @@ func set_camera(z: float, centre: Vector2) -> void:
 ## the view, then magnified about the camera centre, which is kept where
 ## the field still fills the view.
 func battle_area() -> Rect2:
+	var goal := _field_goal()
+	if goal.z <= 0.0:
+		return Rect2()
+	var k := 1.0 / (goal.z + field_lag.unit)
+	var field := Vector2(float(_obs["width"]), float(_obs["height"]))
+	return Rect2(view_centre() - (Vector2(goal.x, goal.y) + field_lag.at) * k, field * k)
+
+
+## Where the battle camera should look: the centre in metres (x, y) and metres
+## to a view px (z); all 0 when no battle shows.
+func _field_goal() -> Vector3:
 	var w := float(_obs.get("width", 0))
 	var h := float(_obs.get("height", 0))
 	if mode != "battle" or w <= 0 or h <= 0:
-		return Rect2()
+		return Vector3.ZERO
 	var k := _fit_k(w, h) * (1.0 if compact else _cam_zoom)
 	var c := _clamp_centre(_cam_centre, k)
-	return Rect2(view_centre() - c * k, Vector2(w, h) * k)
+	return Vector3(c.x, c.y, 1.0 / k)
 
 
 func _fit_k(w: float, h: float) -> float:
@@ -803,13 +831,14 @@ func set_keep_clear(rects: Array[Rect2]) -> void:
 		queue_redraw()
 
 
-## The part of the view the whole battlefield fits largest in without going
-## under a panel; all of it when compact, or when the panels leave too little.
+## The part of the view the whole battlefield (or, over the overworld, a map
+## shaped like the view) fits largest in without going under a panel; all of
+## it when compact, or when the panels leave too little.
 func free_rect() -> Rect2:
 	var whole := Rect2(Vector2.ZERO, size)
-	var w := float(_obs.get("width", 0))
-	var h := float(_obs.get("height", 0))
-	if compact or mode != "battle" or _keep_clear.is_empty() or w <= 0.0 or h <= 0.0:
+	var w := float(_obs.get("width", 0)) if mode == "battle" else size.x
+	var h := float(_obs.get("height", 0)) if mode == "battle" else size.y
+	if compact or _keep_clear.is_empty() or w <= 0.0 or h <= 0.0:
 		return whole
 	var key := [size, w, h, _keep_clear]
 	if key == _free_key:
@@ -885,19 +914,25 @@ func zoom_camera(factor: float, at: Vector2) -> void:
 
 
 ## Moves the camera by `delta` view pixels: the view looks that way, so the
-## ground slides the other way (a drag passes -motion). The overworld's camera
-## is the view's own; a battle's is asked for (battle_camera).
-func pan_camera(delta: Vector2) -> void:
-	if mode == "overworld" and not compact:
-		hex_camera.pan_by(delta)
-		_map_panned()
+## ground slides the other way. It glides there, or is there at once (a drag).
+## The overworld's camera is the view's own; a battle's is asked for
+## (battle_camera).
+func pan_camera(delta: Vector2, glides: bool = true) -> void:
+	if compact:
 		return
-	var area := battle_area()
-	if area.size == Vector2.ZERO or compact:
+	if mode == "overworld":
+		if glides:
+			hex_camera.pan_by(delta)
+		else:
+			hex_camera.drag_by(delta)
+		queue_redraw()
+		map_moved.emit(true)
 		return
-	var k := area.size.x / float(_obs["width"])
-	var c := _clamp_centre((view_centre() - area.position + delta) / k, k)
-	set_camera(_cam_zoom, c)
+	var goal := _field_goal()
+	if goal.z <= 0.0:
+		return
+	var c := _clamp_centre(Vector2(goal.x, goal.y) + delta * (goal.z + field_lag.unit), 1.0 / goal.z)
+	set_camera(_cam_zoom, c, glides)
 	battle_camera.emit(_cam_zoom, c)
 
 
@@ -986,9 +1021,7 @@ func _hover_map(at: Vector2) -> void:
 		queue_redraw()
 
 
-func _map_panned() -> void:
-	queue_redraw()
-	map_moved.emit()
+
 
 
 ## The status marks drawn by the last battle redraw (tests and the mock read
@@ -1091,11 +1124,7 @@ func _end_deploy_drag() -> void:
 func _gui_input(event: InputEvent) -> void:
 	var mm := event as InputEventMouseMotion
 	if mm != null and _dragging_cam:
-		if mode == "overworld":
-			hex_camera.drag_by(-mm.relative)
-			_map_panned()
-		else:
-			pan_camera(-mm.relative)
+		pan_camera(-mm.relative, false)  # at once: the ground stays under the pointer
 		accept_event()
 		return
 	if mm != null and _pressing and mode == "battle":

@@ -8,7 +8,7 @@ const PATH := "res://data/ui/terrain_look.json"
 
 ## The look of hexes out of sight where the table says nothing.
 const FOG := {"memory_light": 0.74, "memory_tint": 0.6, "memory_haze": 0.0, "memory_glyph": 0.68,
-	"survey_light": 0.62, "survey_tint": 0.3, "survey_haze": 0.45, "survey_glyph": 0.5, "fade_seconds": 0.45}
+	"survey_light": 0.62, "survey_tint": 0.3, "survey_haze": 0.45, "survey_glyph": 0.5}
 
 static var _table: Dictionary = {}
 static var _fog: Dictionary = {}

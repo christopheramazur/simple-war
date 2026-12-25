@@ -54,6 +54,7 @@ func _initialize() -> void:
 	cfg.set_value(GameSettings.SECTION, "max_fps", 60)
 	cfg.save(SETTINGS)
 	GameSettings.path = SETTINGS
+	UiMotion.still = true  # stills of a settled screen
 	# The shipped panel arrangement, never the owner's (and none saved over it).
 	UiLayout.user_dir = "user://ui_tour_layouts_%d" % OS.get_process_id()
 	DirAccess.remove_absolute(UiLayout.user_dir + "/war_room.json")

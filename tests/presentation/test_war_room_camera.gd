@@ -54,8 +54,8 @@ func test_panning_moves_a_zoomed_battle_and_stops_at_its_edge() -> void:
 	v.zoom_camera(3.0, v.size / 2.0)
 	w._show_main()
 	var before := v.battle_area().position
-	w.keys.actions[&"pan_right"].triggered.emit()
-	assert_almost_eq(v.battle_area().position.x, before.x - WarRoom.PAN_STEP, 0.5, "the right arrow shows more to the right")
+	(w.get_node("KeyPan") as KeyPan).panned.emit(Vector2(60, 0))
+	assert_almost_eq(v.battle_area().position.x, before.x - 60.0, 0.5, "the right arrow shows more to the right")
 	for _i in 200:
 		v.pan_camera(Vector2(100, 0))
 	var area := v.battle_area()

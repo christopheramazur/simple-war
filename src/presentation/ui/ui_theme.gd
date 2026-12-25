@@ -91,6 +91,16 @@ static func label(text: String, style: String = "", wrap: bool = false) -> Label
 	return l
 
 
+## The name beside a row's control: it wraps rather than being cut, and hears
+## the pointer, so a help line can follow it.
+static func row_label(text: String, width: float = 0.0) -> Label:
+	var l := label(text, "", true)
+	l.custom_minimum_size.x = width
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_PASS
+	return l
+
+
 ## A flat panel in a named style, filling its parent.
 static func backdrop(style: String) -> Panel:
 	var p := Panel.new()

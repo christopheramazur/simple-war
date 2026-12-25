@@ -33,13 +33,7 @@ var _revert: Button
 var _tick: Timer
 var _mode: OptionButton
 var _size: OptionButton
-var _vsync: CheckBox
-var _fps: OptionButton
 var _scale: OptionButton
-var _theme: OptionButton
-var _palette: OptionButton
-var _turn: OptionButton
-var _alert: OptionButton
 ## The key rows on the Controls tab.
 var keys: KeyRebindList
 var _sizes: Array[Vector2i] = []
@@ -120,31 +114,18 @@ func show_tab(i: int) -> void:
 func _page(tab: String) -> VBoxContainer:
 	var page := VBoxContainer.new()
 	page.theme_type_variation = &"FormGap"
+	var add := func(row: String, control: Control) -> void: page.add_child(_row(tr("options.row." + row), control, row))
 	match tab:
 		"gameplay":
-			_turn = _choice("Turn", GameSettings.TURN_SECONDS.map(func(s: float) -> String:
-				return tr("options.turn.instant") if s <= 0.0 else tr("options.seconds").format({"n": int(s)})),
-				GameSettings.TURN_SECONDS.find(_float_in(GameSettings.TURN_SECONDS, "turn_seconds")),
-				func(i: int) -> void: _change("turn_seconds", GameSettings.TURN_SECONDS[i]))
-			page.add_child(_row(tr("options.row.turn"), _turn, "turn"))
-			_alert = _choice("AlertSeconds", GameSettings.ALERT_SECONDS.map(func(a: float) -> String:
-				return tr("options.alert.until_dismissed") if a <= 0.0 else tr("options.seconds").format({"n": int(a)})),
-				GameSettings.ALERT_SECONDS.find(_float_in(GameSettings.ALERT_SECONDS, "alert_seconds")),
-				func(i: int) -> void: _change("alert_seconds", GameSettings.ALERT_SECONDS[i]))
-			page.add_child(_row(tr("options.row.alerts"), _alert, "alerts"))
-			var detail := _choice("ForecastDetail", GameSettings.FORECAST_DETAILS.map(func(d: String) -> String:
-				return tr(GameSettings.FORECAST_DETAIL_NAMES[d])),
-				GameSettings.FORECAST_DETAILS.find(str(GameSettings.value("forecast_detail"))),
-				func(i: int) -> void: _change("forecast_detail", GameSettings.FORECAST_DETAILS[i]))
-			page.add_child(_row(tr("options.row.forecast"), detail, "forecast"))
+			add.call("turn", _pick("Turn", "turn_seconds", GameSettings.TURN_SECONDS, _seconds.bind("options.turn.instant")))
+			add.call("follow_moves", _toggle("FollowMoves", "follow_moves"))
+			add.call("alerts", _pick("AlertSeconds", "alert_seconds", GameSettings.ALERT_SECONDS, _seconds.bind("options.alert.until_dismissed")))
+			add.call("forecast", _pick("ForecastDetail", "forecast_detail", GameSettings.FORECAST_DETAILS,
+				func(d: String) -> String: return tr(GameSettings.FORECAST_DETAIL_NAMES[d])))
 			page.add_child(_heading(tr("options.heading.privacy")))
-			var telem := CheckBox.new()
-			telem.name = "Telemetry"
-			telem.text = tr("options.telemetry.share")
-			telem.button_pressed = bool(GameSettings.value("telemetry_opt_in"))
-			telem.toggled.connect(func(on: bool) -> void: _change("telemetry_opt_in", on))
-			page.add_child(_row(tr("options.row.telemetry"), telem, "telemetry"))
+			add.call("telemetry", _toggle("Telemetry", "telemetry_opt_in", "options.telemetry.share"))
 		"controls":
+			add.call("pan_speed", _pick("PanSpeed", "pan_speed", GameSettings.PAN_SPEEDS, _percent))
 			keys = KeyRebindList.new()
 			keys.custom_minimum_size.x = WIDTH - 90.0
 			keys.hint.connect(_say)
@@ -155,65 +136,47 @@ func _page(tab: String) -> VBoxContainer:
 			_mode = _choice("Mode", GameSettings.MODES.map(func(m: String) -> String: return tr(GameSettings.MODE_NAMES[m])),
 				GameSettings.MODES.find(str(GameSettings.value("window_mode"))),
 				func(i: int) -> void: _risky({"window_mode": GameSettings.MODES[i]}))
-			page.add_child(_row(tr("options.row.window_mode"), _mode, "window_mode"))
+			add.call("window_mode", _mode)
 			var screen := Vector2i(3840, 2160)
 			if DisplayServer.get_name() != "headless":
 				screen = DisplayServer.screen_get_size(get_window().current_screen)
 			_sizes = GameSettings.sizes_for(screen)
-			_size = _choice("Size", _sizes.map(func(s: Vector2i) -> String: return tr("options.size.value").format({"w": s.x, "h": s.y})),
+			_size = _choice("Size", _sizes.map(func(z: Vector2i) -> String: return tr("options.size.value").format({"w": z.x, "h": z.y})),
 				-1, func(i: int) -> void: _risky({"width": _sizes[i].x, "height": _sizes[i].y}))
-			page.add_child(_row(tr("options.row.window_size"), _size, "window_size"))
-			_vsync = CheckBox.new()
-			_vsync.name = "VSync"
-			_vsync.text = tr("options.on")
-			_vsync.button_pressed = bool(GameSettings.value("vsync"))
-			_vsync.toggled.connect(func(on: bool) -> void: _change("vsync", on))
-			page.add_child(_row(tr("options.row.vsync"), _vsync, "vsync"))
-			_fps = _choice("MaxFps", GameSettings.MAX_FPS.map(func(f: int) -> String:
-				return tr("options.fps.unlimited") if f <= 0 else tr("options.fps.value").format({"fps": f})),
-				GameSettings.MAX_FPS.find(int(GameSettings.value("max_fps"))),
-				func(i: int) -> void: _change("max_fps", GameSettings.MAX_FPS[i]))
-			page.add_child(_row(tr("options.row.frame_limit"), _fps, "frame_limit"))
-			_scale = _choice("Scale", GameSettings.UI_SCALES.map(func(s: float) -> String:
-				return tr("options.scale.value").format({"percent": int(s * 100)})), -1,
+			add.call("window_size", _size)
+			add.call("vsync", _toggle("VSync", "vsync"))
+			add.call("frame_limit", _pick("MaxFps", "max_fps", GameSettings.MAX_FPS, func(f: int) -> String:
+				return tr("options.fps.unlimited") if f <= 0 else tr("options.fps.value").format({"fps": f})))
+			_scale = _choice("Scale", GameSettings.UI_SCALES.map(_percent), -1,
 				func(i: int) -> void: _risky({"ui_scale": GameSettings.UI_SCALES[i]}))
-			page.add_child(_row(tr("options.row.ui_scale"), _scale, "ui_scale"))
+			add.call("ui_scale", _scale)
 		"interface":
-			var theme_ids := UiTheme.ids()
-			_theme = _choice("Theme", Array(theme_ids).map(func(t: String) -> String: return str(UiTheme.profile(t)["name"])),
-				Array(theme_ids).find(str(GameSettings.value("ui_theme"))),
-				func(i: int) -> void: _change("ui_theme", theme_ids[i]))
-			page.add_child(_row(tr("options.row.theme"), _theme, "theme"))
+			add.call("theme", _pick("Theme", "ui_theme", Array(UiTheme.ids()), func(t: String) -> String: return str(UiTheme.profile(t)["name"])))
 			var folder := Button.new()
 			folder.name = "ThemesFolder"
 			folder.text = tr("options.themes.open")
 			folder.tooltip_text = ProjectSettings.globalize_path(UiTheme.USER_DIR)
 			folder.pressed.connect(open_themes_folder)
-			page.add_child(_row(tr("options.row.own_themes"), folder, "own_themes"))
-			var delay := _choice("TooltipDelay", GameSettings.TOOLTIP_DELAYS.map(func(d: float) -> String:
-				return tr("options.delay.none") if d <= 0.0 else tr("options.ms").format({"n": roundi(d * 1000.0)})),
-				GameSettings.TOOLTIP_DELAYS.find(_float_in(GameSettings.TOOLTIP_DELAYS, "tooltip_delay")),
-				func(i: int) -> void: _change("tooltip_delay", GameSettings.TOOLTIP_DELAYS[i]))
-			page.add_child(_row(tr("options.row.tooltip_delay"), delay, "tooltip_delay"))
+			add.call("own_themes", folder)
+			add.call("tooltip_delay", _pick("TooltipDelay", "tooltip_delay", GameSettings.TOOLTIP_DELAYS, func(d: float) -> String:
+				return tr("options.delay.none") if d <= 0.0 else tr("options.ms").format({"n": roundi(d * 1000.0)})))
 		"accessibility":
-			var palette_ids := TeamPalette.ids()
-			_palette = _choice("TeamPalette", Array(palette_ids).map(func(p: String) -> String: return str(TeamPalette.preset(p)["name"])),
-				Array(palette_ids).find(str(GameSettings.value("team_palette"))),
-				func(i: int) -> void: _change("team_palette", palette_ids[i]))
-			page.add_child(_row(tr("options.row.team_colours"), _palette, "team_colours"))
-			var revert := _choice("RevertSeconds", GameSettings.REVERT_SECONDS.map(func(s: float) -> String:
-				return tr("options.revert.untimed") if s <= 0.0 else tr("options.seconds").format({"n": int(s)})),
-				GameSettings.REVERT_SECONDS.find(_float_in(GameSettings.REVERT_SECONDS, "display_revert_seconds")),
-				func(i: int) -> void: _change("display_revert_seconds", GameSettings.REVERT_SECONDS[i]))
-			page.add_child(_row(tr("options.row.revert"), revert, "revert"))
+			add.call("team_colours", _pick("TeamPalette", "team_palette", Array(TeamPalette.ids()),
+				func(p: String) -> String: return str(TeamPalette.preset(p)["name"])))
+			add.call("reduced_motion", _toggle("ReducedMotion", "reduced_motion"))
+			add.call("revert", _pick("RevertSeconds", "display_revert_seconds", GameSettings.REVERT_SECONDS, _seconds.bind("options.revert.untimed")))
 			page.add_child(_heading(tr("options.heading.assists")))
-			var untimed := CheckBox.new()
-			untimed.name = "Untimed"
-			untimed.text = tr("options.untimed.on")
-			untimed.button_pressed = bool(GameSettings.value("untimed"))
-			untimed.toggled.connect(func(on: bool) -> void: _change("untimed", on))
-			page.add_child(_row(tr("options.row.untimed"), untimed, "untimed"))
+			add.call("untimed", _toggle("Untimed", "untimed"))
 	return page
+
+
+## "5 seconds", or what no time at all means for the setting.
+func _seconds(s: float, none: String) -> String:
+	return tr(none) if s <= 0.0 else tr("options.seconds").format({"n": int(s)})
+
+
+func _percent(v: float) -> String:
+	return tr("options.scale.value").format({"percent": roundi(v * 100.0)})
 
 
 ## The pinned "Keep these settings?" prompt (hidden until a risky change).
@@ -437,11 +400,7 @@ func _heading(text: String) -> Label:
 ## A labelled row; `help` names its help line (options.help.<help>).
 func _row(text: String, control: Control, help: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	var l := Label.new()
-	l.text = text
-	l.custom_minimum_size = Vector2(LABEL_WIDTH, 0)
-	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	l.mouse_filter = Control.MOUSE_FILTER_PASS
+	var l := UiTheme.row_label(text, LABEL_WIDTH)
 	row.add_child(l)
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(control)
@@ -467,10 +426,22 @@ func _choice(node_name: String, items: Array, selected: int, on_pick: Callable) 
 	return b
 
 
-## The listed value equal to a float setting (so `find` matches it).
-func _float_in(values: Array[float], key: String) -> float:
-	var v := float(GameSettings.value(key))
-	for x in values:
-		if is_equal_approx(x, v):
-			return x
-	return v
+## A drop-down over the values setting `key` may take; `say` words one value.
+func _pick(node_name: String, key: String, values: Array, say: Callable) -> OptionButton:
+	var now: Variant = GameSettings.value(key)
+	var at := -1
+	for i in values.size():
+		if values[i] == now or (now is float and is_equal_approx(values[i], now)):
+			at = i
+			break
+	return _choice(node_name, values.map(say), at, func(i: int) -> void: _change(key, values[i]))
+
+
+## A check box for on/off setting `key`.
+func _toggle(node_name: String, key: String, label: String = "options.on") -> CheckBox:
+	var b := CheckBox.new()
+	b.name = node_name
+	b.text = tr(label)
+	b.button_pressed = bool(GameSettings.value(key))
+	b.toggled.connect(func(on: bool) -> void: _change(key, on))
+	return b

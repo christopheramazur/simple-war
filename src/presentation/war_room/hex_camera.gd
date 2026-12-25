@@ -4,8 +4,8 @@ extends RefCounted
 ## looks now, and the maths between hexes and the view's pixels.
 ##   - It should look at a hex (ViewContexts.camera_plot) plus the pan the
 ##     player moved it by, at a zoom. A new camera hex drops the pan.
-##   - What it shows glides there (step) and is exactly there once settled.
-##     With `glide` 0 it is there at once.
+##   - What it shows glides there (step, CameraLag) and is exactly there once
+##     settled.
 ## "World" lengths are px at zoom 1; view px = world px * the shown zoom.
 ## Presentation only: it knows the map's size and nothing else about it.
 
@@ -13,11 +13,6 @@ extends RefCounted
 const HEX_SIZE: float = 64.0
 const COL: float = 1.7320508 * HEX_SIZE
 const ROW: float = 1.5 * HEX_SIZE
-## Closer than this to its goal (view px) it has arrived.
-const NEAR_PX: float = 0.3
-
-## Seconds a glide takes (about: it eases out). 0 = no glide.
-var glide: float = 0.0
 ## The map in plots and the view in px.
 var width: int = 0
 var height: int = 0
@@ -26,78 +21,98 @@ var size: Vector2 = Vector2.ZERO
 var plot: int = -1
 var pan: Vector2 = Vector2.ZERO
 var zoom: float = 1.0
-
-## Where it looks now: the world point in the view's middle, and one over the
-## zoom. Both ease alike, so a point zoomed about stays where it is.
-var _at: Vector2 = Vector2.ZERO
-var _inv: float = 1.0
-var _placed: bool = false
+## What it shows glides there.
+var lag := CameraLag.new()
 
 
 ## Points it at a hex. The first hex it is given shows at once.
 func aim(p: int, z: float) -> void:
+	var was := _shown()
+	var unit := _unit()
+	var first := plot < 0
 	if p != plot:
 		pan = Vector2.ZERO
 	plot = p
 	zoom = maxf(z, 0.01)
-	if not _placed or glide <= 0.0:
-		settle()
-	_placed = _placed or p >= 0
+	_glide_from(was, unit)
+	if first:
+		lag.settle()
 
 
 ## Looks `delta` view px further that way.
 func pan_by(delta: Vector2) -> void:
-	look_at(goal() + delta * _inv)
+	look_at(goal() + delta * _unit())
 
 
 ## Drags the map by `delta` view px. At once, so the ground stays under the
 ## cursor, whatever glide is under way.
 func drag_by(delta: Vector2) -> void:
-	var before := goal()
-	pan = clamped(before + delta * _inv) - _home()
-	_at += goal() - before
+	pan = clamped(goal() + delta * _unit()) - _home()
 
 
 ## Looks at a world point, kept over the map.
 func look_at(world_point: Vector2) -> void:
+	var was := _shown()
 	pan = clamped(world_point) - _home()
-	if glide <= 0.0:
-		settle()
+	_glide_from(was, _unit())
 
 
-## Keeps what lies under view point `at` there while the zoom changes to `z`
-## (the zoom itself comes with the next aim).
-func hold(at: Vector2, z: float) -> void:
+## Zooms to `z`; what lies under view point `at` stays there.
+func zoom_about(at: Vector2, z: float) -> void:
+	var was := _shown()
+	var unit := _unit()
 	pan = clamped(to_world(at) - (at - size / 2.0) / maxf(z, 0.01)) - _home()
+	zoom = maxf(z, 0.01)
+	_glide_from(was, unit)
 
 
-## Moves what it shows towards where it should look. Whether it still moves.
+## Looks only as much further as brings `box` (in the world) inside `inside`
+## (view px), at the zoom it is going to; a box too large for it is centred
+## there.
+func keep_in(box: Rect2, inside: Rect2) -> void:
+	var from := (box.position - goal()) * zoom + size / 2.0
+	var to := from + box.size * zoom
+	var shift := Vector2.ZERO
+	for i in 2:
+		if to[i] - from[i] > inside.size[i]:
+			shift[i] = (from[i] + to[i]) / 2.0 - inside.get_center()[i]
+		elif from[i] < inside.position[i]:
+			shift[i] = from[i] - inside.position[i]
+		elif to[i] > inside.end[i]:
+			shift[i] = to[i] - inside.end[i]
+	if shift != Vector2.ZERO:
+		look_at(goal() + shift / zoom)
+
+
+## Moves what it shows towards where it should look. Whether it moved.
 func step(delta: float) -> bool:
-	if is_settled():
-		return false
-	if glide <= 0.0:
-		settle()
-		return false
-	var k := 1.0 - exp(-4.0 * delta / glide)
-	_at = _at.lerp(goal(), k)
-	_inv = lerpf(_inv, 1.0 / zoom, k)
-	if _at.distance_to(goal()) / _inv < NEAR_PX and absf(_inv * zoom - 1.0) < 0.001:
-		settle()
-	return true
+	return lag.step(delta, 1.0 / zoom)
 
 
 func settle() -> void:
-	_at = goal()
-	_inv = 1.0 / zoom
+	lag.settle()
 
 
 func is_settled() -> bool:
-	return _at == goal() and _inv == 1.0 / zoom
+	return lag.is_settled()
 
 
 ## The world point it should have in the view's middle.
 func goal() -> Vector2:
 	return _home() + pan
+
+
+## The world point in the view's middle now, and world px to a view px.
+func _shown() -> Vector2:
+	return goal() + lag.at
+
+
+func _unit() -> float:
+	return 1.0 / zoom + lag.unit
+
+
+func _glide_from(was: Vector2, unit: float) -> void:
+	lag.take(was - goal(), unit - 1.0 / zoom)
 
 
 func _home() -> Vector2:
@@ -114,7 +129,7 @@ func clamped(p: Vector2) -> Vector2:
 # --- hexes and pixels -------------------------------------------------------------
 
 func hex_size() -> float:
-	return HEX_SIZE / _inv
+	return HEX_SIZE / _unit()
 
 
 ## A hex's centre in the world.
@@ -127,7 +142,7 @@ func world(p: int) -> Vector2:
 
 ## A hex's centre in view px from the origin.
 func centre(p: int) -> Vector2:
-	return world(p) / _inv
+	return world(p) / _unit()
 
 
 ## A hex's centre in the view.
@@ -137,15 +152,15 @@ func spot(p: int) -> Vector2:
 
 ## Where the world's zero lies in the view.
 func origin() -> Vector2:
-	return size / 2.0 - _at / _inv
+	return size / 2.0 - _shown() / _unit()
 
 
 func to_world(at: Vector2) -> Vector2:
-	return _at + (at - size / 2.0) * _inv
+	return _shown() + (at - size / 2.0) * _unit()
 
 
 func to_view(world_point: Vector2) -> Vector2:
-	return (world_point - _at) / _inv + size / 2.0
+	return (world_point - _shown()) / _unit() + size / 2.0
 
 
 ## The hex under a view point, or -1.
@@ -188,4 +203,4 @@ func grid_rect() -> Rect2:
 	if width <= 0:
 		return Rect2()
 	var unit := Vector2(COL, ROW)
-	return Rect2(to_world(Vector2.ZERO) / unit, size * _inv / unit)
+	return Rect2(to_world(Vector2.ZERO) / unit, size * _unit() / unit)

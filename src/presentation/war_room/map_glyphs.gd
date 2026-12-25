@@ -17,10 +17,11 @@ static func kind(id: String) -> String:
 ## A disc with symbol `what` centred at `at`, `r` px in radius; `shade` dims
 ## it (a site remembered but out of sight).
 static func draw(ci: CanvasItem, what: String, at: Vector2, r: float, base: Color, shade: float) -> void:
-	var fill := base.darkened(0.42)
+	var dark := base.darkened(0.42)
+	var fill := Color(dark.r * shade, dark.g * shade, dark.b * shade)
 	ci.draw_circle(at + Vector2(0.0, r * 0.14), r * 1.08, Color(0, 0, 0, 0.35))
 	ci.draw_circle(at, r, RIM)
-	ci.draw_circle(at, r * 0.88, Color(fill.r * shade, fill.g * shade, fill.b * shade))
+	ci.draw_circle(at, r * 0.88, fill)
 	var ink := Color(INK.r * shade, INK.g * shade, INK.b * shade)
 	if r < 5.0:
 		return

@@ -1,7 +1,7 @@
 class_name WarRoomInput
 extends RefCounted
 ## The war room's input (sw-4upn.10): GUIDE key bindings, hotkeys that stand
-## down for button focus or a window that keeps the keys, panning, squad
+## down for button focus or a window that keeps the keys, nudging, squad
 ## cycling and the planning commands. The host keeps `_input` (a Node virtual)
 ## and delegators for the names other scripts and tests call.
 
@@ -30,7 +30,8 @@ func on_command(name: StringName, arg: int) -> void:
 func bind_keys() -> void:
 	keys = DefaultKeys.war_room()
 	for dir: Array in [[&"pan_left", Vector2.LEFT], [&"pan_right", Vector2.RIGHT], [&"pan_up", Vector2.UP], [&"pan_down", Vector2.DOWN]]:
-		keys.on(dir[0], on_pan.bind(dir[1]))
+		keys.on(dir[0], on_nudge.bind(dir[1]))
+	room.camera.bind_keys(keys)
 	keys.on(&"next_battle", func() -> void: hotkey_free(func() -> void: room.contexts.cycle(1)))
 	keys.on(&"previous_battle", func() -> void: hotkey_free(func() -> void: room.contexts.cycle(-1)))
 	keys.on(&"focus_controls", focus_first_control)
@@ -122,19 +123,18 @@ func focus_first_control() -> void:
 		queue.append_array(n.get_children())
 
 
-func on_pan(dir: Vector2) -> void:
-	if room.contexts == null or not keys_free():
-		return
-	if room.contexts.focus == ViewContexts.OVERWORLD:
-		room._main.pan_camera(dir * WarRoom.PAN_STEP)  # the overworld pans too (sw-l1su.93)
-		return
-	# Deploying with squads selected: the arrows and the left stick nudge
-	# them instead (pad placement until sw-wut).
+## Deploying with squads selected, the arrows and the left stick move them a
+## step instead of the camera (pad placement until sw-wut).
+func on_nudge(dir: Vector2) -> void:
+	if keys_free() and nudging():
+		room._focused_planner().nudge(dir)
+
+
+func nudging() -> bool:
+	if room.contexts == null or room.contexts.focus == ViewContexts.OVERWORLD:
+		return false
 	var pl := room._focused_planner()
-	if room.deploying_now(pl) and not pl.selection.filter(pl.can_place).is_empty():
-		pl.nudge(dir)
-		return
-	room._main.pan_camera(dir * WarRoom.PAN_STEP)
+	return room.deploying_now(pl) and not pl.selection.filter(pl.can_place).is_empty()
 
 
 ## Gamepad / key squad selection (sw-dqq): steps through the focused

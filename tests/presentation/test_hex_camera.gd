@@ -10,7 +10,7 @@ func _camera(glide: float = 0.0) -> HexCamera:
 	c.width = 20
 	c.height = 10
 	c.size = VIEW
-	c.glide = glide
+	c.lag.seconds = glide
 	c.aim(_plot(10, 5), 1.0)
 	return c
 
@@ -71,7 +71,7 @@ func test_the_point_zoomed_about_does_not_move() -> void:
 		var c := _camera(glide)
 		var cursor := Vector2(610, 180)
 		var under := c.to_world(cursor)
-		c.hold(cursor, 1.25)
+		c.zoom_about(cursor, 1.25)
 		c.aim(c.plot, 1.25)
 		while c.step(1.0 / 60.0):
 			assert_almost_eq(c.to_view(under), cursor, Vector2(0.05, 0.05))
@@ -110,3 +110,31 @@ func test_the_minimap_frame_is_what_the_view_shows() -> void:
 	var r := c.grid_rect()
 	assert_almost_eq(r.size, Vector2(800.0 / HexCamera.COL, 600.0 / HexCamera.ROW), Vector2(0.001, 0.001))
 	assert_almost_eq(r.get_center(), c.world(_plot(10, 5)) / Vector2(HexCamera.COL, HexCamera.ROW), Vector2(0.001, 0.001))
+
+
+## A drag moves the map by the pointer's way, also in the middle of a glide.
+func test_a_drag_is_at_once_and_leaves_a_glide_alone() -> void:
+	var c := _camera(0.4)
+	c.pan_by(Vector2(200, 0))
+	c.step(1.0 / 60.0)
+	var under := c.to_world(Vector2(100, 100))
+	c.drag_by(Vector2(-25, 10))
+	assert_almost_eq(c.to_view(under), Vector2(125, 90), Vector2(0.01, 0.01))
+	assert_false(c.is_settled())
+
+
+## Following a force: the view moves only when it would leave the box, and only
+## as far as that takes.
+func test_keep_in_moves_as_little_as_it_must() -> void:
+	var c := _camera()
+	var inside := Rect2(100, 100, 600, 400)
+	var at := func(view: Vector2) -> Rect2: return Rect2(c.to_world(view), Vector2.ZERO)
+	var before := c.goal()
+	c.keep_in(at.call(Vector2(650, 450)), inside)
+	assert_eq(c.goal(), before, "still in the box")
+	var out: Rect2 = at.call(Vector2(740, 300))
+	c.keep_in(out, inside)
+	assert_almost_eq(c.to_view(out.position), Vector2(700, 300), Vector2(0.01, 0.01), "back at the box's edge")
+	var wide := Rect2(c.to_world(Vector2(0, 200)), Vector2(900, 50))
+	c.keep_in(wide, inside)
+	assert_almost_eq(c.to_view(wide.get_center()).x, inside.get_center().x, 0.01, "too wide: centred")

@@ -207,7 +207,7 @@ func test_the_war_room_shows_the_deployment_banner_hints_and_reset() -> void:
 	pl.select([pl.own_squads()[0]])
 	assert_string_contains(w.hints(), "E / Shift+E")
 	# Arrows nudge the deploying selection instead of panning.
-	w._on_pan(Vector2.RIGHT)
+	w._on_nudge(Vector2.RIGHT)
 	assert_eq(pl.placements.size(), 1)
 	w._refresh()
 	reset = w.battle.orders_box.find_child("ResetDeployment", true, false)

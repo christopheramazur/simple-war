@@ -20,8 +20,10 @@ const DEFAULTS: Dictionary = {
 	"window_mode": "windowed", "width": 1280, "height": 720, "vsync": true, "max_fps": 144, "ui_scale": 1.0, "turn_seconds": 5.0,
 	"ui_theme": "default", "side_width": 300, "team_palette": "okabe_ito", "alert_seconds": 6.0,
 	"forecast_detail": "summary", "telemetry_opt_in": false, "tooltip_delay": 0.4, "display_revert_seconds": 15.0,
-	"untimed": false,
+	"untimed": false, "reduced_motion": false, "pan_speed": 1.0, "follow_moves": true,
 }
+## How fast held keys and the stick pan a view (KeyPan), times its usual speed.
+const PAN_SPEEDS: Array[float] = [0.5, 0.75, 1.0, 1.5, 2.0]
 ## How long the pointer rests before a tooltip shows (GDD 08 §8.4, sw-nlv4.11).
 const TOOLTIP_DELAYS: Array[float] = [0.0, 0.2, 0.4, 0.7, 1.0, 1.5]
 ## How long "Keep these settings?" waits before it reverts a display change;

@@ -273,11 +273,13 @@ options.row.team_colours,Team colours
 options.row.ui_scale,UI scale
 options.row.turn,A turn plays out over
 options.row.alerts,Battle alerts stay new for
+options.row.follow_moves,Map follows your moves
+options.row.pan_speed,Panning speed
+options.row.reduced_motion,Reduced motion
 options.row.forecast,Forecast detail
 options.row.telemetry,Telemetry
 options.heading.assists,Assists
 options.row.untimed,Untimed (assist)
-options.untimed.on,On
 options.fps.unlimited,Unlimited
 options.fps.value,{fps} fps
 options.size.value,{w} × {h}
@@ -311,6 +313,9 @@ options.controls.note,"Click a key, or move to it and press Enter, then press th
 options.help.default,Point at a setting or move to it to see what it does.
 options.help.turn,How long a turn takes to play out after you end it. Instant skips the playback.
 options.help.alerts,How long a battle alert stays marked new.
+options.help.follow_moves,"While a turn plays out, the map moves along with your forces when they would walk out of view. Move the map yourself and it stays where you put it."
+options.help.pan_speed,"How fast the view moves while an arrow key or the stick is held. Dragging with the middle mouse button always follows the pointer."
+options.help.reduced_motion,"The camera jumps instead of gliding, and fog and other changes on screen show at once instead of fading."
 options.help.forecast,"How much a forecast marker says: a summary, or the numbers (tick and reactions)."
 options.help.untimed,"Assist: turns wait until everyone is ready, so no clock runs out. Off, the turn clock runs as usual."
 options.help.telemetry,"Off by default. Sends only allowlisted match statistics, never a player id."
@@ -378,6 +383,7 @@ warroom.replay.slider.tip,Jump to the start of a turn
 warroom.dialogue.hold,Answer the dialogue first
 warroom.status.overworld,Overworld
 warroom.status.line,Turn {turn}  ·  {phase}  ·  {where}
+warroom.status.playing,Playing out
 warroom.status.following,"  ·  following {name}"
 warroom.purse.tip,"Value: what you spend on squads, commanders, items and production.
 In brackets: what your villages, mines and other sites pay at the end of each turn."

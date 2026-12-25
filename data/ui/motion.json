@@ -1,0 +1,5 @@
+{
+	"_doc": "How long things on screen take to move or fade, in seconds (UiMotion, GDD 08 §8.5). The Reduced motion setting makes them all 0: every change shows at once.",
+	"camera_glide": 0.3,
+	"fog_fade": 0.45
+}

@@ -966,8 +966,6 @@ var _squad_panel: BattlePanel
 var selection: PackedStringArray = PackedStringArray()
 ## The screen's keys (DefaultKeys.arena, GUIDE; sw-l1su.91).
 var keys: GuideKeys
-## Arrow keys pan this many pixels a pulse.
-const PAN_STEP: float = 48.0
 
 
 ## Whether the battle (not the recruit window) shows.
@@ -1000,10 +998,9 @@ func _build_battle_screen() -> void:
 	keys.on(&"select_all", func() -> void: _battle_key(select_all))
 	keys.on(&"next_squad", func() -> void: _battle_key(cycle_selection.bind(1)))
 	keys.on(&"previous_squad", func() -> void: _battle_key(cycle_selection.bind(-1)))
-	keys.on(&"pan_left", func() -> void: _battle_key(func() -> void: _view.pan_camera(Vector2(-PAN_STEP, 0))))
-	keys.on(&"pan_right", func() -> void: _battle_key(func() -> void: _view.pan_camera(Vector2(PAN_STEP, 0))))
-	keys.on(&"pan_up", func() -> void: _battle_key(func() -> void: _view.pan_camera(Vector2(0, -PAN_STEP))))
-	keys.on(&"pan_down", func() -> void: _battle_key(func() -> void: _view.pan_camera(Vector2(0, PAN_STEP))))
+	var pan := KeyPan.new(keys, _battle_keys_free)
+	pan.panned.connect(func(by: Vector2) -> void: _view.pan_camera(by))
+	add_child(pan, false, INTERNAL_MODE_FRONT)  # a helper: the windows stay the last child
 	keys.on(&"zoom_in", func() -> void: _battle_key(func() -> void: _view.zoom_camera(1.25, _view.size * 0.5)))
 	keys.on(&"zoom_out", func() -> void: _battle_key(func() -> void: _view.zoom_camera(0.8, _view.size * 0.5)))
 	keys.on(&"arrange_panels", func() -> void: _battle_key(func() -> void:
@@ -1075,14 +1072,17 @@ func _exit_tree() -> void:
 		keys.disable(self)
 
 
-## Runs a battle key's `fn` while the battle screen shows and the keyboard
-## is not on a button (Space there presses the button; sw-l1su.91).
+## Runs a battle key's `fn` while the battle screen has the keys.
 func _battle_key(fn: Callable) -> void:
-	if not in_battle() or (_end != null and _end.visible):
-		return
-	if get_viewport() != null and get_viewport().gui_get_focus_owner() is BaseButton:
-		return
-	fn.call()
+	if _battle_keys_free():
+		fn.call()
+
+
+## Whether the battle screen shows and the keyboard is not on a button (Space
+## there presses the button; sw-l1su.91).
+func _battle_keys_free() -> bool:
+	return in_battle() and not (_end != null and _end.visible) \
+		and not (get_viewport() != null and get_viewport().gui_get_focus_owner() is BaseButton)
 
 
 ## Space: fight the turn, or skip the rest of the one playing.

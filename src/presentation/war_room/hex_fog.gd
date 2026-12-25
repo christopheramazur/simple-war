@@ -5,8 +5,8 @@ extends RefCounted
 ## one state to the next, so fog lifts and closes instead of jumping.
 ##   - The ground (the state texture of hex_ground.gdshader) and what is drawn
 ##     on it (`shade`) read the same number, so they fade together.
-##   - What each state looks like, and how long a change takes, is data:
-##     "_fog" in data/ui/terrain_look.json (GroundLook.fog).
+##   - What each state looks like is data: "_fog" in
+##     data/ui/terrain_look.json (GroundLook.fog).
 ## Presentation only: what may be known at all is the observation's.
 
 const UNKNOWN: float = 0.0
@@ -14,8 +14,9 @@ const SURVEYED: float = 1.0
 const REMEMBERED: float = 2.0
 const SEEN: float = 3.0
 
-## Seconds a change takes (about: it eases out). 0 = at once.
-var fade: float = 0.0
+## Seconds a change takes (about: it eases out); below 0 = the interface's
+## "fog_fade" (UiMotion).
+var seconds: float = -1.0
 
 var _width: int = 0
 var _height: int = 0
@@ -79,7 +80,8 @@ func sync(obs: Dictionary, reach: Dictionary = {}) -> void:
 func step(delta: float) -> bool:
 	if _now.is_empty():
 		return false
-	var k := 1.0 if fade <= 0.0 else 1.0 - exp(-4.0 * delta / fade)
+	var time := _time()
+	var k := 1.0 if time <= 0.0 else 1.0 - exp(-4.0 * delta / time)
 	for p: int in _now.keys():
 		var goal: float = _goal.get(p, UNKNOWN)
 		var v := lerpf(_now[p], goal, k)
@@ -127,11 +129,15 @@ func field() -> ImageTexture:
 
 
 func _turn(p: int, to: float, at_once: bool) -> void:
-	if at_once or fade <= 0.0:
+	if at_once or _time() <= 0.0:
 		_now.erase(p)
 		_put_as(p, to)
 	else:
 		_now[p] = clarity(p)
+
+
+func _time() -> float:
+	return seconds if seconds >= 0.0 else UiMotion.seconds("fog_fade")
 
 
 func _put(p: int) -> void:

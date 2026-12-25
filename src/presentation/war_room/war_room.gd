@@ -128,6 +128,7 @@ var battle: BattleScreen
 ## Overworld orders: map clicks, routes, rally points, send to (sw-4upn.10).
 var orders := WarRoomOrders.new(self)
 var input := WarRoomInput.new(self)  ## GUIDE keys and hotkeys (sw-4upn.10)
+var camera := WarRoomCamera.new(self)  ## the wheel, held keys and following a turn
 var log_panel := WarRoomLogPresenter.new(self)  ## the battle feed and turn log (sw-4upn.10)
 var side_panels := WarRoomSidePanels.new(self)  ## pips, the battle menu and commanders (sw-4upn.10)
 var cards := WarRoomCards.new(self)  ## the hover and squad cards (sw-4upn.10)
@@ -289,8 +290,8 @@ func _build_ui() -> void:
 	_main.art = ArtSet.core()
 	_main.commander_ids = client.rules.commander_ids
 	_main.hex_clicked.connect(_on_hex_clicked)
-	_main.zoomed.connect(_on_zoomed)
-	_main.map_moved.connect(func() -> void: _minimap.set_view(_main.hex_camera.grid_rect()))
+	_main.zoomed.connect(camera.on_zoomed)
+	_main.map_moved.connect(camera.on_map_moved)
 	_main.battle_camera.connect(func(z: float, c: Vector2) -> void: contexts.set_battle_camera(z, c))
 	_main.hex_hovered.connect(_on_hex_hovered)
 	_main.feature_hovered.connect(func(fid: int) -> void: _commander_box.set_hover_feature(fid))
@@ -736,14 +737,6 @@ func _on_camera_changed() -> void:
 		_show_main()
 
 
-## The wheel over the main view: the overworld zooms about the cursor.
-func _on_zoomed(factor: float, at: Vector2) -> void:
-	var before := contexts.zoom
-	contexts.zoom_by(factor)
-	if contexts.focus == ViewContexts.OVERWORLD and contexts.zoom != before:
-		_main.hex_camera.hold(at, contexts.zoom)
-
-
 ## The overworld as the screen shows it: a moment of the turn playing out, else
 ## the present.
 func shown_obs() -> Dictionary:
@@ -1116,8 +1109,6 @@ func _input(event: InputEvent) -> void:
 	owner.release_focus()
 
 
-## Arrow keys: how far one press (or key repeat) pans the battle camera.
-const PAN_STEP: float = 60.0
 ## How far above the stage's bottom edge a dialogue sits (clear of the hint line).
 const DIALOGUE_LIFT: float = 72.0
 
@@ -1295,6 +1286,7 @@ func _start_play(starts: Dictionary, turn: int) -> void:
 		skip_playback()
 		return
 	_play_card_frame = -1
+	camera.start_turn()
 	battle.radial.hide()
 	cards.refresh_hover_card()
 	battle_panel.refresh_battle_panel()  # the card shows the turn being played, not the last planning
@@ -1320,6 +1312,7 @@ func _show_play() -> void:
 	var eid := contexts.focus
 	if eid == ViewContexts.OVERWORLD:
 		_show_map(playback.obs(), {"walkers": playback.walkers()})
+		camera.follow_walkers()
 	elif battles.has(eid):
 		_main.title = ""
 		_main.set_camera(contexts.zoom, contexts.battle_centre)
@@ -1458,8 +1451,8 @@ func toggle_arranging() -> void:
 	input.toggle_arranging()
 
 
-func _on_pan(dir: Vector2) -> void:
-	input.on_pan(dir)
+func _on_nudge(dir: Vector2) -> void:
+	input.on_nudge(dir)
 
 
 func _cycle_squad(dir: int) -> void:

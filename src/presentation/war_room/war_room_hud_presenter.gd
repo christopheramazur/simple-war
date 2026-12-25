@@ -30,8 +30,9 @@ func refresh_hud() -> void:
 	if room._turn_slider != null:
 		room._turn_slider.set_value_no_signal(room.client.turns_resolved() + 1)
 	var where := WarRoom._tr("warroom.status.overworld") if room.contexts.focus == ViewContexts.OVERWORLD else WarRoom.battle_name(room.contexts.focus)
-	var status := WarRoom._tr("warroom.status.line").format({"turn": room.client.turns_resolved() + 1,
-		"phase": room.client.phase_name().capitalize(), "where": where})
+	# While a turn plays out the bar names that turn, not the one planned next.
+	var status := WarRoom._tr("warroom.status.line").format({"turn": room.playback.turn if room.playing() else room.client.turns_resolved() + 1,
+		"phase": WarRoom._tr("warroom.status.playing") if room.playing() else room.client.phase_name().capitalize(), "where": where})
 	if room.contexts.followed >= 0:
 		status += WarRoom._tr("warroom.status.following").format({"name": EventText.commander(room.contexts.followed)})
 	room._status.text = status

@@ -42,7 +42,7 @@ func test_without_a_fade_a_change_shows_at_once() -> void:
 
 func test_a_change_eases_and_arrives() -> void:
 	var f := HexFog.new()
-	f.fade = 0.4
+	f.seconds = 0.4
 	f.sync(_obs({0: true}, [2]))
 	assert_eq(f.clarity(0), HexFog.SEEN, "the first picture does not fade in")
 	f.sync(_obs({0: false, 2: true}))
@@ -63,7 +63,7 @@ func test_a_change_eases_and_arrives() -> void:
 ## turns round where it is.
 func test_a_change_of_mind_does_not_jump() -> void:
 	var f := HexFog.new()
-	f.fade = 0.4
+	f.seconds = 0.4
 	f.sync(_obs({0: true}))
 	f.sync(_obs({0: true, 1: true}))
 	for i in 5:
@@ -79,7 +79,7 @@ func test_a_change_of_mind_does_not_jump() -> void:
 
 func test_another_views_knowledge_shows_at_once() -> void:
 	var f := HexFog.new()
-	f.fade = 0.4
+	f.seconds = 0.4
 	f.sync(_obs({0: true}))
 	f.sync(_obs({5: true}, [], "2"))
 	assert_eq([f.clarity(0), f.clarity(5)], [HexFog.UNKNOWN, HexFog.SEEN])

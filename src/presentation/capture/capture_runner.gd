@@ -48,6 +48,7 @@ var _colors: Dictionary = {}
 
 
 func _initialize() -> void:
+	UiMotion.still = true  # stills of a settled screen
 	var args := _user_args()
 	_out = String(args.get("out", ""))
 	var src := _source(args)

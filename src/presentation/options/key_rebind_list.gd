@@ -97,11 +97,8 @@ func _add_group(title: String, contexts: Array) -> void:
 
 func _add_row(e: Dictionary) -> void:
 	var row := HBoxContainer.new()
-	var l := Label.new()
-	l.text = str(e.display)
+	var l := UiTheme.row_label(str(e.display))
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	l.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_child(l)
 	var b := Button.new()
 	b.name = "Key_%s_%s" % [KeyBindings.slug(str(e.category)), e.name]
