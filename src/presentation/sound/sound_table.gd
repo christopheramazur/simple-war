@@ -125,7 +125,7 @@ static func save_mix(dbs: Dictionary, path: String = PATH) -> String:
 
 
 ## Forgets what was read (the table or its files changed).
-static func reload() -> void:
+static func forget() -> void:
 	_table = {}
 	_cues = {}
 	_takes = {}

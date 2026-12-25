@@ -7,8 +7,13 @@ extends RefCounted
 ## a panel is a data edit. Layouts only arrange the game's own panels: no
 ## code, no new widgets (GDD 04, R4Q20).
 ##
-## Shipped layouts live in `res://data/ui/layouts/<id>.json`; a player's own
-## in `user://ui_layouts/<id>.json` replaces it when it is valid.
+## Shipped layouts live in `res://data/ui/layouts/<id>.json`. What the player
+## changed about the floating frames (UiFrames) is in
+## `user://ui_layouts/<id>.json`: {"id", "frames": [per frame its id and only
+## the keys they set otherwise, or a whole frame they made]}. So a panel, a
+## place or a size that changes in the game reaches everyone who did not set
+## it, and a panel the game gains finds a free place among theirs. A file with
+## "whole": true is a layout of its own, in place of the shipped one.
 ##
 ## Column keys: id, kind "column", style (a panel style), gap (a gap
 ## style), width, min_width, max_width, width_setting (a GameSettings key
@@ -60,26 +65,153 @@ static func _tr(key: String) -> String:
 	return String(TranslationServer.translate(key))
 
 
-## The layout `id`: the player's own if it is valid for these panels, else
-## the shipped one. {} (with an error pushed) if neither is.
+## The layout `id` as this player has it: the shipped one with their changes.
+## {} (with an error pushed) if the shipped one is not valid. "source" says
+## which file had the last word, "moved" where frames gave way to theirs.
 static func spec(id: String, panel_ids: Array) -> Dictionary:
-	for dir: String in [user_dir, SHIPPED_DIR]:
-		var path := "%s/%s.json" % [dir, id]
-		if not FileAccess.file_exists(path):
+	var ship := shipped(id)
+	var path := "%s/%s.json" % [SHIPPED_DIR, id]
+	var wrong := validate(ship, panel_ids)
+	if wrong.is_empty():
+		ship["source"] = path
+	else:
+		push_error("UiLayout: %s is not used: %s" % [path, "; ".join(wrong)])
+		ship = {}
+	path = "%s/%s.json" % [user_dir, id]
+	if not FileAccess.file_exists(path):
+		return ship
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var theirs: Dictionary = data if data is Dictionary else {}
+	var out := {}
+	if bool(theirs.get("whole", false)):
+		out = theirs
+		wrong = validate(out, panel_ids)
+		if wrong.is_empty():
+			wrong = _missing_panels(out, id, panel_ids)
+	elif theirs.get("frames") is Array:
+		out = with_changes(ship, theirs["frames"], panel_ids)
+		wrong = validate(out, panel_ids)
+	else:
+		wrong = PackedStringArray(["it lists no frames"])
+	if not wrong.is_empty():
+		push_warning("UiLayout: %s is not used: %s" % [path, "; ".join(wrong)])
+		return ship
+	out["source"] = path
+	return out
+
+
+## The shipped layout `ship` with a player's `changes` to its frames. Panels
+## this screen no longer has are left out of them.
+static func with_changes(ship: Dictionary, changes_made: Array, panel_ids: Array) -> Dictionary:
+	var theirs := {}
+	var taken := {}  # the panels they placed
+	for c: Variant in changes_made:
+		if not c is Dictionary or str((c as Dictionary).get("id", "")).is_empty():
 			continue
-		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-		var errors := validate(data, panel_ids)
-		if errors.is_empty() and dir == user_dir:
-			errors = _missing_panels(data, id, panel_ids)
-		if errors.is_empty():
-			(data as Dictionary)["source"] = path
-			return data
-		var say := "UiLayout: %s is not used: %s" % [path, "; ".join(errors)]
-		if dir == SHIPPED_DIR:
-			push_error(say)
-		else:
-			push_warning(say)
-	return {}
+		var mine: Dictionary = (c as Dictionary).duplicate(true)
+		if mine.has("pages") or mine.has("panels"):
+			mine = UiFrames.normal(mine)
+			mine["pages"] = _pages_with(mine["pages"], func(pid: String) -> bool:
+				var free: bool = panel_ids.has(pid) and not taken.has(pid)
+				taken[pid] = true
+				return free)
+		theirs[str(mine["id"])] = mine
+	var list := []
+	for s: Dictionary in ship.get("frames", []):
+		var fd := UiFrames.normal(s)
+		var mine: Dictionary = theirs.get(str(fd["id"]), {})
+		var rest := _pages_with(fd["pages"], func(pid: String) -> bool: return not taken.has(pid))
+		if (mine.get("pages", []) as Array).is_empty():
+			mine.erase("pages")
+			fd["pages"] = rest
+		else:  # what the frame has gained since they changed it
+			for page: Dictionary in rest:
+				(mine["pages"][0]["panels"] as Array).append_array(page["panels"])
+		fd.merge(mine, true)
+		theirs.erase(str(fd["id"]))
+		if not (fd["pages"] as Array).is_empty():
+			list.append(fd)
+	for id: String in theirs:
+		if not (theirs[id].get("pages", []) as Array).is_empty():
+			list.append(theirs[id])
+	var out := ship.duplicate(true)
+	out["frames"] = list
+	out["moved"] = _give_way(list, ship.get("frames", []))
+	return out
+
+
+## The pages with only the panels `fits` lets through; none without any.
+static func _pages_with(pages: Array, fits: Callable) -> Array:
+	var out := []
+	for page: Dictionary in pages:
+		var ids: Array = (page.get("panels", []) as Array).filter(func(pid: Variant) -> bool: return fits.call(str(pid)))
+		if not ids.is_empty():
+			var kept := page.duplicate(true)
+			kept["panels"] = ids
+			out.append(kept)
+	return out
+
+
+## Moves every frame that still has its shipped place, and now lies on one the
+## player put there, to a free one: next to another frame, or in a corner. Two
+## that share a place as shipped (they never show together) still may. Returns
+## what it changed: id -> {corner, at, after}.
+static func _give_way(list: Array, ship: Array) -> Dictionary:
+	var room := Vector2(ProjectSettings.get_setting("display/window/size/viewport_width", 1280),
+		ProjectSettings.get_setting("display/window/size/viewport_height", 720))
+	var shipped_specs := ship.map(UiFrames.normal)
+	var was := UiFrames.boxes(shipped_specs, room)
+	var moved := {}
+	for fd: Dictionary in list:
+		var id := str(fd["id"])
+		if not was.has(id) or UiFrames.boxes([fd], room)[id] != UiFrames.boxes(shipped_specs.filter(func(s: Dictionary) -> bool: return s["id"] == fd["id"]), room)[id]:
+			continue  # theirs
+		if _free(fd, list, was, room):
+			continue
+		var home := {"corner": fd.get("corner", "top_left"), "at": fd.get("at", [0, 0]), "after": fd.get("after", "")}
+		for to: Dictionary in _places(fd, list):
+			fd.merge(to, true)
+			if _free(fd, list, was, room):
+				moved[id] = to.duplicate(true)
+				break
+		if not moved.has(id):
+			fd.merge(home, true)
+	return moved
+
+
+## Where a frame could go: next to each frame it is seen with, those in its own
+## corner first, else into a corner.
+static func _places(fd: Dictionary, list: Array) -> Array:
+	var near := []
+	var far := []
+	for o: Dictionary in list:
+		if o != fd and _seen_together(o, fd):
+			var to := {"corner": o.get("corner", "top_left"), "at": (o.get("at", [0, 0]) as Array).duplicate(), "after": o["id"]}
+			(near if to["corner"] == fd.get("corner", "top_left") else far).append(to)
+	for corner: String in UiFrames.CORNERS:
+		far.append({"corner": corner, "at": (fd.get("at", [0, 0]) as Array).duplicate(), "after": ""})
+	return near + far
+
+
+static func _free(fd: Dictionary, list: Array, was: Dictionary, room: Vector2) -> bool:
+	var now := UiFrames.boxes(list, room)
+	var id := str(fd["id"])
+	var box: Rect2 = now[id]
+	if not Rect2(Vector2.ZERO, room).encloses(box) and not (was.has(id) and was[id] == box):
+		return false
+	for o: Dictionary in list:
+		var other := str(o["id"])
+		if other == id or not _seen_together(o, fd) or not box.intersects(now[other]):
+			continue
+		if not (was.has(id) and was.has(other) and (was[id] as Rect2).intersects(was[other])):
+			return false
+	return true
+
+
+static func _seen_together(a: Dictionary, b: Dictionary) -> bool:
+	var mine: Array = a.get("views", [])
+	var its: Array = b.get("views", [])
+	return mine.is_empty() or its.is_empty() or mine.any(func(v: Variant) -> bool: return its.has(v))
 
 
 ## What is wrong with a layout for these panel ids ([] if nothing).
@@ -91,7 +223,7 @@ static func validate(data: Variant, panel_ids: Array) -> PackedStringArray:
 	var placed := {}
 	var region_ids := {}
 	for k: String in data:
-		if not ["id", "row", "frames", "source"].has(k):
+		if not ["id", "row", "frames", "whole", "source", "moved"].has(k):
 			out.append("unknown key '%s'" % k)
 	if (data as Dictionary).has("frames"):
 		out.append_array(UiFrames.validate(data["frames"], panel_ids, placed))
@@ -266,8 +398,8 @@ static func shipped(id: String) -> Dictionary:
 	return d if d is Dictionary else {}
 
 
-## A player's layout that leaves out a panel the shipped one places (a
-## panel added since it was saved) is not used: the panel would be lost.
+## A whole layout of the player's that leaves out a panel the shipped one
+## places (one added since) is not used: the panel would be lost.
 static func _missing_panels(d: Dictionary, id: String, panel_ids: Array) -> PackedStringArray:
 	var ship := shipped(id)
 	var theirs := {}
@@ -341,29 +473,79 @@ func _keep_map_clear(map: Variant) -> void:
 	view.set_keep_clear(out)
 
 
-## Writes the player's arrangement to their layout file (if `persist`).
+## A word beside the title of the frame that holds panel `panel_id` ("" for
+## none).
+func set_note(panel_id: String, text: String) -> void:
+	if frames != null:
+		frames.set_note(panel_id, text)
+
+
+## Writes what the player changed about the frames to their layout file (if
+## `persist`); with nothing changed there is none.
 func save() -> void:
 	if not persist or frames == null:
 		return
-	var out := data.duplicate(true)
-	out.erase("source")
-	out["frames"] = frames.to_data()
+	var id := str(data.get("id", "layout"))
+	var out := {}
+	if bool(data.get("whole", false)):
+		out = data.duplicate(true)
+		out.erase("source")
+		out["frames"] = frames.to_data()
+	else:
+		var base := {}
+		for s: Dictionary in shipped(id).get("frames", []):
+			base[str(s["id"])] = UiFrames.normal(s).merged((data.get("moved", {}) as Dictionary).get(str(s["id"]), {}), true)
+		out = {"id": id, "frames": changes(frames.to_data(), base)}
+	var path := "%s/%s.json" % [user_dir, id]
+	if (out["frames"] as Array).is_empty():
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+		return
 	DirAccess.make_dir_recursive_absolute(user_dir)
-	var path := "%s/%s.json" % [user_dir, str(data.get("id", "layout"))]
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		push_warning("UiLayout: could not save %s" % path)
 		return
-	f.store_string(JSON.stringify(out, "	"))
+	f.store_string(JSON.stringify(out, "\t"))
+
+
+## What a frame is that does not say.
+const UNSAID: Dictionary = {"folded": false, "page": 0, "after": "", "small": {}}
+
+
+## What is different about the frames `now` from `base` (id -> spec): per frame
+## its id and the keys that differ, or all of a frame `base` lacks.
+static func changes(now: Array, base: Dictionary) -> Array:
+	var out := []
+	for spec: Dictionary in now:
+		var id := str(spec["id"])
+		if not base.has(id):
+			out.append(spec)
+			continue
+		var diff := {}
+		for k: String in spec:
+			if _plain(spec[k]) != _plain((base[id] as Dictionary).get(k, UNSAID.get(k))):
+				diff[k] = spec[k]
+		if not diff.is_empty():
+			diff["id"] = id
+			out.append(diff)
+	return out
+
+
+## A value as a file would give it back, to compare with one that came from it.
+static func _plain(v: Variant) -> Variant:
+	return JSON.parse_string(JSON.stringify(v))
 
 
 ## Puts the frames back as shipped and forgets the player's arrangement.
 func reset_frames() -> void:
 	if frames == null:
 		return
-	var ship := shipped(str(data.get("id", "")))
-	frames.reset_to(ship.get("frames", []))
-	var path := "%s/%s.json" % [user_dir, str(data.get("id", "layout"))]
+	var id := str(data.get("id", ""))
+	data.erase("moved")
+	data.erase("whole")
+	frames.reset_to(shipped(id).get("frames", []))
+	var path := "%s/%s.json" % [user_dir, id]
 	if persist and FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
 

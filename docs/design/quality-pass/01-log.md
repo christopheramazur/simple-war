@@ -146,6 +146,15 @@ The game had none. It now has 85 cues in 145 files, all synthesised (`.hx/tools/
 - **Shots in flight were never drawn in the Creature Arena.** Since the overkill tint (sw-pd2l.11), drawing asked every shot for `covered`, which a simulated bolt or lob did not have, so drawing stopped at the first one with an error. Fixed in `BattleFx`; a test draws flights now.
 - Five tool scripts each had a copy of the same argument reader: one now (`CliArgs`).
 
+## Panels: the groundwork (I3)
+Nothing on screen has changed yet: no war room panel uses the new widgets. The panels themselves are designed in `02-handoff.md`.
+
+- **More of a panel can be data.** A `UiPanel` spec can now hold buttons, toggles, check boxes, dropdowns, chips, icons, lists, rows and sections that fold and stay as the player left them. A control only names an action and its arguments; the screen decides what it does. Button looks are a table too (`buttons` in `styles.json`).
+- **A player's layout holds only what they changed.** Any fold used to save the whole arrangement, so the player stayed on that version's layout, and the file was refused as soon as the game gained a panel. Old files still work: a new panel looks for a free place beside what the player moved.
+- **Frames can follow each other** (`after`), have their own arrangement in a small window (`small`), and show a word beside the title (`set_note`).
+- **Fixed:** the Selection panel stayed hidden after a commander was picked until the mouse moved, because a hidden control does not report that it grew.
+- **Fixed:** a panel's `reload()` ran Godot's own `GDScript.reload()`. It is `forget()` now, here and in the theme and sound tables.
+
 ## Plan (order of work)
 1. **Overworld sight and pace (O1, O4, O5, O6).** Done.
 2. **Playback truth (O2, O3, O7).** Done.
@@ -153,4 +162,4 @@ The game had none. It now has 85 cues in 145 files, all synthesised (`.hx/tools/
 4. **Names (I1, I2).** Done.
 5. **Sound (L1).** Done; needs the owner's ear.
 6. **Look (L2 to L4).** Done.
-7. **Panels and setup (I3 to I6).**
+7. **Panels and setup (I3 to I6).** Groundwork done; the rest is in `02-handoff.md`.

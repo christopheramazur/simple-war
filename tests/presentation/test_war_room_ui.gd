@@ -558,7 +558,7 @@ func test_hovering_a_hex_says_what_is_there() -> void:
 
 
 func test_themes_are_data_and_fields_differ_from_buttons() -> void:
-	UiTheme.reload()
+	UiTheme.forget()
 	var ids := UiTheme.ids()
 	assert_eq(ids[0], "default")
 	assert_has(Array(ids), "high_contrast")

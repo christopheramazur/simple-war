@@ -18,8 +18,9 @@ extends RefCounted
 ## Screens never pick colours or sizes themselves (sw-ijp.1). They name a
 ## style from `res://data/ui/styles.json` through `theme_type_variation`:
 ## `<Size><Tone>Label` (SmallDimLabel, HeroGoodLabel), `<Tone>Bar`, and the
-## panels, gaps and special labels listed there. Each is built from the
-## profile, so every theme reaches every screen.
+## panels, gaps, special labels and buttons listed there. Each is built from
+## the profile, so every theme reaches every screen. (PrimaryButton alone is
+## made here: its faces are shades of the accent.)
 
 const SHIPPED_DIR := "res://data/ui/themes"
 const USER_DIR := "user://ui_themes"
@@ -64,8 +65,8 @@ static func profiles() -> Dictionary:
 	return _profiles
 
 
-## Reads the profile files again (after one was added or changed).
-static func reload() -> void:
+## Reads the profile and style files again when next asked (one was changed).
+static func forget() -> void:
 	_loaded = false
 	_styles = {}
 
@@ -89,6 +90,17 @@ static func label(text: String, style: String = "", wrap: bool = false) -> Label
 	if wrap:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
+
+
+## A button in a named style ("" for the plain one), its text on the side the
+## style says.
+static func button(text: String, style: String = "") -> Button:
+	var b := Button.new()
+	b.text = text
+	b.theme_type_variation = style
+	if str((styles().get("buttons", {}) as Dictionary).get(style, {}).get("align", "")) == "left":
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	return b
 
 
 ## Keeps a button as wide as the longest of the texts it shows in turn, so
@@ -219,30 +231,6 @@ static func build(p: Dictionary) -> Theme:
 	# An accent ring would vanish on the accent face: a pale one.
 	t.set_stylebox("focus", "PrimaryButton", _box(Color(0, 0, 0, 0), text, maxi(bw, 1) + 1, rad, pad))
 	t.set_stylebox("disabled", "PrimaryButton", b_off)
-	# A list entry that acts (the main menu): no box until it is pointed at,
-	# then a lit row with a thick accent edge on the left.
-	t.set_type_variation("EntryButton", "Button")
-	var e_rest := _box(Color(color(p, "panel"), 0.0), Color(0, 0, 0, 0), 0, rad, pad + 6)
-	var e_hover := _box(Color(color(p, "button_hover"), 0.75), accent, 0, rad, pad + 6)
-	var e_down := _box(Color(color(p, "button_pressed"), 0.85), accent, 0, rad, pad + 6)
-	for sb: StyleBoxFlat in [e_hover, e_down]:
-		sb.border_width_left = 4
-	t.set_stylebox("normal", "EntryButton", e_rest)
-	t.set_stylebox("disabled", "EntryButton", e_rest)
-	t.set_stylebox("hover", "EntryButton", e_hover)
-	t.set_stylebox("pressed", "EntryButton", e_down)
-	t.set_stylebox("hover_pressed", "EntryButton", e_down)
-	t.set_stylebox("focus", "EntryButton", e_hover)
-	t.set_font_size("font_size", "EntryButton", roundi(size * 1.2))
-	# Compact buttons (tabs in a narrow column): the same faces with less
-	# padding at the sides, so a row of short names fits without cutting.
-	t.set_type_variation("CompactButton", "Button")
-	for st: Array in [["normal", b_normal], ["hover", b_hover], ["pressed", b_pressed], ["hover_pressed", b_pressed], ["disabled", b_off], ["focus", focus]]:
-		var sb := (st[1] as StyleBoxFlat).duplicate() as StyleBoxFlat
-		sb.content_margin_left = 4
-		sb.content_margin_right = 4
-		t.set_stylebox(String(st[0]), "CompactButton", sb)
-	t.set_font_size("font_size", "CompactButton", maxi(size - 2, 12))
 	# Fields: things that take input. Dropdowns are fields, not buttons.
 	var f_normal := _box(color(p, "field"), color(p, "field_border"), maxi(bw, 1), rad, pad)
 	var f_hover := _box(color(p, "field"), accent, maxi(bw, 1), rad, pad)
@@ -408,6 +396,9 @@ static func _add_styles(t: Theme, p: Dictionary) -> void:
 	var panels: Dictionary = s.get("panels", {})
 	for style: String in panels:
 		_add_panel(t, style, panels[style], p)
+	var buttons: Dictionary = s.get("buttons", {})
+	for style: String in buttons:
+		_add_button(t, style, buttons[style], p, scale)
 	var gaps: Dictionary = s.get("gaps", {})
 	for style: String in gaps:
 		var g: Variant = gaps[style]
@@ -449,14 +440,55 @@ static func _add_label(t: Theme, style: String, d: Dictionary, p: Dictionary, sc
 		t.set_stylebox("normal", style, sb)
 
 
+## A button style: "size" (text), "font", "color" (at rest), "margin_x" and
+## "margin_y" (else the profile's padding, plus "pad"), "align" (read by
+## `button`) and "faces": normal, hover, pressed (also toggled on), disabled
+## and focus, each written like a panel. A face left out is the plain
+## button's, but hover_pressed follows pressed, and disabled follows normal.
+static func _add_button(t: Theme, style: String, d: Dictionary, p: Dictionary, scale: float) -> void:
+	t.set_type_variation(style, "Button")
+	if d.has("size"):
+		t.set_font_size("font_size", style, roundi(int(d["size"]) * scale))
+	if d.has("font"):
+		t.set_font("font", style, font(str(d["font"])))
+	if d.has("color"):
+		t.set_color("font_color", style, _resolve(p, d["color"]))
+		t.set_color("font_focus_color", style, _resolve(p, d["color"]))
+	var faces: Dictionary = d.get("faces", {})
+	var pad := int(p["padding"]) + int(d.get("pad", 0))
+	@warning_ignore("integer_division")
+	var margin := Vector2i(int(d.get("margin_x", pad)), int(d.get("margin_y", pad / 2)))
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		var from: String = {"hover_pressed": "pressed", "disabled": "normal"}.get(state, state)
+		var face: Dictionary = faces.get(state, faces.get(from, {}))
+		var sb: StyleBoxFlat
+		if face.is_empty():
+			sb = (t.get_stylebox(state, "Button") as StyleBoxFlat).duplicate()
+		else:
+			sb = _flat(face, p, int(p["corner_radius"]))
+		sb.content_margin_left = margin.x
+		sb.content_margin_right = margin.x
+		sb.content_margin_top = margin.y
+		sb.content_margin_bottom = margin.y
+		t.set_stylebox(state, style, sb)
+
+
 static func _add_panel(t: Theme, style: String, d: Dictionary, p: Dictionary) -> void:
+	t.set_type_variation(style, "PanelContainer")
+	t.set_stylebox("panel", style, _flat(d, p))
+
+
+## A box as styles.json writes it: "bg", "alpha", "border", "border_width",
+## "radius", "edge", "shadow" and "margin" (one number, or left, top, right,
+## bottom).
+static func _flat(d: Dictionary, p: Dictionary, radius: int = 0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(_resolve(p, d["bg"]), float(d.get("alpha", 1.0)))
 	var width := int(d.get("border_width", 0))
 	if width > 0:
 		sb.border_color = _resolve(p, d["border"])
 		sb.set_border_width_all(maxi(width, int(p["border_width"])))
-	sb.set_corner_radius_all(int(d.get("radius", 0)))
+	sb.set_corner_radius_all(int(d.get("radius", radius)))
 	# "edge": one thick side in its own colour ({"side", "width", "color"}).
 	# It takes the border's colour, so it is for panels without a border.
 	if d.has("edge"):
@@ -475,8 +507,7 @@ static func _add_panel(t: Theme, style: String, d: Dictionary, p: Dictionary) ->
 		sb.content_margin_bottom = m[3]
 	elif m != null:
 		sb.set_content_margin_all(m)
-	t.set_type_variation(style, "PanelContainer")
-	t.set_stylebox("panel", style, sb)
+	return sb
 
 
 ## A profile colour by name, or a literal hex colour.

@@ -230,3 +230,79 @@ func test_frames_remind_of_the_arrange_key() -> void:
 	assert_false(hint.visible, "hidden while arranging")
 	f.set_arranging(false)
 	assert_true(hint.visible)
+
+
+## A control nobody sees does not say that its least size changed, so a hidden
+## frame has to hear of its content another way.
+func test_content_that_arrives_unseen_shows_its_frame() -> void:
+	var empty := VBoxContainer.new()
+	var f := _host(_two(), {"p1": empty, "p2": _panel(1)})
+	await wait_process_frames(2)
+	assert_false(f.frame("a").visible)
+	var l := Label.new()
+	l.text = "news"
+	empty.add_child(l)
+	await wait_process_frames(2)
+	assert_true(f.frame("a").visible, "without the view changing")
+	empty.remove_child(l)
+	l.free()
+	await wait_process_frames(2)
+	assert_false(f.frame("a").visible)
+
+
+func test_a_frame_comes_after_another_without_a_gap() -> void:
+	var list := [
+		{"id": "b", "title": "Below", "panels": ["p2"], "corner": "top_left", "at": [8, 52], "size": [240, 600], "after": "a"},
+		{"id": "a", "title": "Above", "panels": ["p1"], "corner": "top_left", "at": [8, 52], "size": [240, 200]},
+		{"id": "c", "title": "Foot", "panels": ["p3"], "corner": "bottom_left", "at": [8, 8], "size": [240, 100]},
+	]
+	var f := _host(list, {"p1": _panel(2), "p2": _panel(60), "p3": _panel(1)})
+	await wait_process_frames(2)
+	var a := f.frame("a")
+	var b := f.frame("b")
+	assert_almost_eq(b.position.y, a.position.y + a.size.y + 8.0, 0.5, "next to it, however short it is")
+	assert_almost_eq(b.position.y + b.size.y, f.frame("c").position.y - 8.0, 0.5, "down to the one below")
+	a.set_folded(true)
+	await wait_process_frames(1)
+	assert_almost_eq(b.position.y, a.position.y + a.size.y + 8.0, 0.5, "it closes up")
+	assert_eq(f.covered().size(), 3)
+	assert_almost_eq(UiFrames.boxes(f.to_data(), Vector2(1280, 720))["b"].position.y, 52.0 + UiFrame.MIN_SIZE.y * 0.6 + 8.0, 0.5)
+	f.set_arranging(true)
+	f._on_arranged({"kind": "move", "rect": Rect2(Vector2(600, 200), Vector2(240, 300)), "pointer": Vector2(-1, -1)}, b)
+	assert_eq(b.position, Vector2(600, 200), "moved by hand, it stays there")
+
+
+func test_a_note_beside_the_title_outlives_regrouping() -> void:
+	var f := _host(_two(), {"p1": _panel(1), "p2": _panel(1)})
+	await wait_process_frames(2)
+	f.set_note("p1", "2 new")
+	var note := f.frame("a").find_child("Note", true, false) as Label
+	assert_eq(note.text, "2 new")
+	assert_true(note.visible)
+	f._group(f.frame("a"), f.frame("b"))
+	await wait_process_frames(1)
+	var tab := f.frame("b").find_child("Tab1", true, false) as Button
+	assert_eq(tab.text, "Alpha  2 new")
+	f.set_note("p1", "")
+	assert_eq(tab.text, "Alpha")
+
+
+## A short window (a large interface on a small screen) may be told to start
+## with a panel folded; what the player does there stays there.
+func test_a_small_window_has_its_own_say() -> void:
+	var list := _two()
+	list[0]["small"] = {"folded": true}
+	var f := _host(list, {"p1": _panel(1), "p2": _panel(1)})
+	await wait_process_frames(2)
+	var a := f.frame("a")
+	assert_false(a.is_folded())
+	(f.get_parent() as Control).size = Vector2(853, 480)
+	await wait_process_frames(1)
+	assert_true(a.is_folded(), "small: folded")
+	a.set_folded(false)
+	assert_false(a.is_folded(), "the player opens it")
+	assert_false(a.spec.has("folded"), "in windows like this one")
+	(f.get_parent() as Control).size = Vector2(1280, 720)
+	await wait_process_frames(1)
+	assert_false(a.is_folded())
+	assert_string_contains(" ".join(UiFrames.validate([{"id": "a", "panels": ["p1"], "small": {"title": "x"}}], ["p1"], {})), "small has no key 'title'")

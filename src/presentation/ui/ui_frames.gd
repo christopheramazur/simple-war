@@ -11,7 +11,11 @@ extends Control
 ## panels}] (tabs), views (the screen views it belongs to; none = all),
 ## corner (top_left | top_right | bottom_left | bottom_right), at [x, y]
 ## (offset in from that corner), size [width, max height], folded, page,
-## over (it comes and goes over the view, so the view keeps no room for it).
+## after (the id of a frame in the same corner that this one comes next to,
+## further in, while that one shows, so a column of frames has no gaps),
+## over (it comes and goes over the view, so the view keeps no room for it),
+## small (what any of these are instead in a small window). Titles are keys of
+## locales/en.csv, or the words themselves.
 
 ## The arrangement changed (moved, resized, folded, grouped): save it.
 signal changed
@@ -24,7 +28,11 @@ const CORNERS: Array[String] = ["top_left", "top_right", "bottom_left", "bottom_
 const SNAP := 8.0
 ## At most this many panels share a frame as tabs (GDD 08 §8.3a).
 const MAX_PAGES := 5
-const FRAME_KEYS: Array[String] = ["id", "title", "panels", "pages", "views", "corner", "at", "size", "folded", "page", "transient", "over"]
+const FRAME_KEYS: Array[String] = ["id", "title", "panels", "pages", "views", "corner", "at", "size", "folded", "page", "after", "small", "transient", "over"]
+## What "small" may say otherwise.
+const SMALL_KEYS: Array[String] = ["corner", "at", "size", "folded", "page", "after"]
+## A window narrower or lower than this (in logical px) is small.
+const SMALL := Vector2(1000, 600)
 
 var arranging: bool = false
 ## The arrange key's name: shown faintly on every frame and on the Done
@@ -35,6 +43,8 @@ var frames: Array[UiFrame] = []
 ## The screen's panels (id -> Control), so frames can be rebuilt.
 var panels: Dictionary = {}
 
+## Panel id -> the word beside its title (set_note).
+var _notes: Dictionary = {}
 var _specs: Array = []
 var _view: String = ""
 var _shade: ColorRect
@@ -68,7 +78,7 @@ func _init() -> void:
 	_hint = _make_hint()
 	_hint.hide()
 	add_child(_hint)
-	resized.connect(place_all)
+	resized.connect(_on_resized)
 
 
 ## What is wrong with a frames list for these panel ids ([] if nothing);
@@ -96,6 +106,13 @@ static func validate(list: Variant, panel_ids: Array, placed: Dictionary) -> Pac
 		for k: String in ["at", "size"]:
 			if fd.has(k) and not (fd[k] is Array and (fd[k] as Array).size() == 2):
 				out.append("frame %s: %s is [x, y]" % [fid, k])
+		if fd.has("small"):
+			if not fd["small"] is Dictionary:
+				out.append("frame %s: small must be an object" % fid)
+			else:
+				for k: String in fd["small"]:
+					if not SMALL_KEYS.has(k):
+						out.append("frame %s: small has no key '%s'" % [fid, k])
 		var pages := normal_pages(fd)
 		if pages.is_empty():
 			out.append("frame %s: needs panels or pages" % fid)
@@ -121,6 +138,15 @@ static func normal_pages(fd: Dictionary) -> Array:
 	return []
 
 
+## A copy of a frame's spec with its pages written out.
+static func normal(fd: Dictionary) -> Dictionary:
+	var spec := fd.duplicate(true)
+	spec["pages"] = normal_pages(spec).duplicate(true)
+	spec.erase("title")
+	spec.erase("panels")
+	return spec
+
+
 ## Builds (or rebuilds) the frames from `list`, taking panels from
 ## `screen_panels`; a panel no frame lists is left where it is.
 func load_frames(list: Array, screen_panels: Dictionary) -> void:
@@ -130,10 +156,7 @@ func load_frames(list: Array, screen_panels: Dictionary) -> void:
 	frames.clear()
 	_specs = []
 	for fd: Dictionary in list:
-		var spec := fd.duplicate(true)
-		spec["pages"] = normal_pages(spec)
-		spec.erase("title")
-		spec.erase("panels")
+		var spec := normal(fd)
 		_specs.append(spec)
 		_add_frame(spec)
 	set_view(_view)
@@ -158,7 +181,7 @@ func add_pinned(title: String, content: Control, global_at: Vector2, view: Strin
 	var want := content.get_combined_minimum_size()
 	var spec := {"id": pid, "pages": [{"title": title, "panels": [pid]}], "views": [view] if not view.is_empty() else [],
 		"size": [clampf(want.x + 24.0, UiFrame.MIN_SIZE.x, 420.0), 420.0], "transient": true}
-	_settle(spec, Rect2(global_at - get_global_rect().position, Vector2(spec["size"][0], minf(want.y + 48.0, 420.0))))
+	spec.merge(_settled(Rect2(global_at - get_global_rect().position, Vector2(spec["size"][0], minf(want.y + 48.0, 420.0)))), true)
 	_specs.append(spec)
 	_add_frame(spec)
 	var f: UiFrame = frames[-1]
@@ -199,6 +222,26 @@ func frame_of(panel_id: String) -> UiFrame:
 	return null
 
 
+## A word beside the title of the page that holds panel `panel_id`, folded or
+## not ("2 new"); "" for none. It stays through the player's regrouping.
+func set_note(panel_id: String, text: String) -> void:
+	if str(_notes.get(panel_id, "")) == text:
+		return
+	_notes[panel_id] = text
+	var f := frame_of(panel_id)
+	if f != null:
+		_note_pages(f)
+
+
+func _note_pages(f: UiFrame) -> void:
+	for i: int in f.pages().size():
+		var parts := PackedStringArray()
+		for pid: Variant in f.page_panels(i):
+			if not str(_notes.get(str(pid), "")).is_empty():
+				parts.append(str(_notes[str(pid)]))
+		f.set_note(i, " · ".join(parts))
+
+
 ## Shows the frames of view `v` ("overworld", "battle") that have something
 ## to show (all of that view's frames while arranging).
 func set_view(v: String) -> void:
@@ -214,7 +257,7 @@ func set_arrange_key(text: String) -> void:
 		f.arrange_key = text
 	var done := _hint.find_child("DoneArranging", true, false) as Button if _hint != null else null
 	if done != null:
-		done.text = "Done (%s)" % text if not text.is_empty() else "Done"
+		done.text = _done_text()
 
 
 ## Starts or ends arrange mode.
@@ -254,78 +297,140 @@ func hold_key_up() -> void:
 	_hold_from = -1
 
 
-## Places every frame from its corner and offset, inside the window.
 ## Frames docked side by side need this much width; a narrower screen (a large
 ## interface scale) narrows them all alike instead of letting them overlap.
 const FULL_WIDTH: float = 1000.0
 
 
 func squeeze() -> float:
-	return clampf(size.x / FULL_WIDTH, 0.6, 1.0) if size.x > 0.0 else 1.0
+	return squeeze_in(size.x)
 
 
+static func squeeze_in(width: float) -> float:
+	return clampf(width / FULL_WIDTH, 0.6, 1.0) if width > 0.0 else 1.0
+
+
+static func is_small(room: Vector2) -> bool:
+	return room.x > 0.0 and (room.x < SMALL.x or room.y < SMALL.y)
+
+
+func _on_resized() -> void:
+	for f: UiFrame in frames:
+		f.small = is_small(size)
+	place_all()
+
+
+## Places every frame from its corner and offset, inside the window: bottom
+## ones first (a top one stops above them), and each one behind the frame it
+## comes after.
 func place_all() -> void:
-	# Bottom frames first: a top frame stops above one below it.
-	for f: UiFrame in frames:
-		if str(f.spec.get("corner", "")).begins_with("bottom"):
-			place(f)
-	for f: UiFrame in frames:
-		if not str(f.spec.get("corner", "")).begins_with("bottom"):
-			place(f)
+	var done: Array[UiFrame] = []
+	for bottom: bool in [true, false]:
+		for f: UiFrame in frames:
+			if str(f.value("corner", "")).begins_with("bottom") == bottom:
+				_place_after(f, done)
 	placed.emit()
+
+
+func _place_after(f: UiFrame, done: Array[UiFrame], depth: int = 0) -> void:
+	if done.has(f) or depth > frames.size():
+		return
+	var g := frame(str(f.value("after", "")))
+	if g != null and g != f:
+		_place_after(g, done, depth + 1)
+	if not done.has(f):
+		done.append(f)
+		place(f)
 
 
 ## Where this view's frames lie (this control's px), for the view under them to
 ## keep clear of. A frame counts at the size its spec gives it, not at its
 ## content's size now, so the view does not jump as cards fill and empty.
 func covered() -> Array[Rect2]:
-	var out: Array[Rect2] = []
+	var list: Array = []
 	for f: UiFrame in frames:
 		var views: Array = f.spec.get("views", [])
-		if bool(f.spec.get("over", false)) or bool(f.spec.get("transient", false)) or not f.has_panels() \
-				or not (views.is_empty() or views.has(_view)):
-			continue
-		f.squeeze = squeeze()
-		var s := f.spec_size()
-		if f.is_folded():
-			s.y = UiFrame.MIN_SIZE.y * 0.6
-		var at: Array = f.spec.get("at", [0, 0])
-		var corner := str(f.spec.get("corner", "top_left"))
-		var pos := Vector2(float(at[0]) * squeeze(), float(at[1]))
-		if corner.ends_with("right"):
-			pos.x = size.x - pos.x - s.x
-		if corner.begins_with("bottom"):
-			pos.y = size.y - pos.y - s.y
-		out.append(Rect2(pos, s))
+		if not bool(f.spec.get("over", false)) and not bool(f.spec.get("transient", false)) and f.has_panels() \
+				and (views.is_empty() or views.has(_view)):
+			list.append(f.spec)
+	var out: Array[Rect2] = []
+	for r: Rect2 in boxes(list, size).values():
+		out.append(r)
 	return out
+
+
+## Where the frames of `list` (specs) lie in a window of `room`, each at the
+## size its spec gives it: id -> Rect2.
+static func boxes(list: Array, room: Vector2) -> Dictionary:
+	var by_id := {}
+	for spec: Dictionary in list:
+		by_id[str(spec.get("id", ""))] = spec
+	var out := {}
+	for id: String in by_id:
+		_box(id, by_id, room, out, 0)
+	return out
+
+
+static func _box(id: String, by_id: Dictionary, room: Vector2, out: Dictionary, depth: int) -> void:
+	if out.has(id) or depth > by_id.size():
+		return
+	var spec: Dictionary = by_id[id]
+	var tight := is_small(room)
+	var at: Array = UiFrame.said(spec, "at", tight, [0, 0])
+	var full: Array = UiFrame.said(spec, "size", tight, [UiFrame.MIN_SIZE.x, 300])
+	var s := Vector2(maxf(float(full[0]) * squeeze_in(room.x), UiFrame.MIN_SIZE.x), float(full[1]))
+	if bool(UiFrame.said(spec, "folded", tight, false)):
+		s.y = UiFrame.MIN_SIZE.y * 0.6
+	var corner := str(UiFrame.said(spec, "corner", tight, "top_left"))
+	var way_in := float(at[1])
+	var x := float(at[0]) * squeeze_in(room.x)
+	if corner.ends_with("right"):
+		x = room.x - x - s.x
+	var ahead := str(UiFrame.said(spec, "after", tight, ""))
+	if by_id.has(ahead) and ahead != id:
+		_box(ahead, by_id, room, out, depth + 1)
+		if out.has(ahead) and _in_line(corner, x, s.x, str(UiFrame.said(by_id[ahead], "corner", tight, "top_left")), out[ahead]):
+			way_in = (room.y - (out[ahead] as Rect2).position.y if corner.begins_with("bottom") else (out[ahead] as Rect2).end.y) + SNAP
+	out[id] = Rect2(x, room.y - way_in - s.y if corner.begins_with("bottom") else way_in, s.x, s.y)
+
+
+## Whether a frame at `corner`, from `x` on, `width` wide, is in the way of the
+## box `ahead` at `its_corner`: only then does it come after it.
+static func _in_line(corner: String, x: float, width: float, its_corner: String, ahead: Rect2) -> bool:
+	return corner == its_corner and x < ahead.end.x and ahead.position.x < x + width
 
 
 func place(f: UiFrame) -> void:
 	var room := size
 	f.squeeze = squeeze()
+	f.small = is_small(size)
 	var s := f.spec_size()
 	var w := minf(s.x, room.x)
-	var at: Array = f.spec.get("at", [0, 0])
-	var corner := str(f.spec.get("corner", "top_left"))
+	var at: Array = f.value("at", [0, 0])
+	var corner := str(f.value("corner", "top_left"))
+	var bottom := corner.begins_with("bottom")
 	var x := float(at[0]) * f.squeeze
 	var y := float(at[1])
 	var pos := Vector2.ZERO
 	pos.x = room.x - x - w if corner.ends_with("right") else x
 	pos.x = clampf(pos.x, 0.0, maxf(room.x - w, 0.0))
+	var g := frame(str(f.value("after", "")))
+	if g != null and g != f and g.visible and _in_line(corner, pos.x, w, str(g.value("corner", "top_left")), Rect2(g.position, g.size)):
+		y = (room.y - g.position.y if bottom else g.position.y + g.size.y) + SNAP
 	# Never taller than the window; in play, a top frame also ends above a
 	# bottom frame it would run into (GDD 08 §8.3a: panels do not overlap).
 	f.cap = room.y - y - SNAP
-	if not corner.begins_with("bottom") and not arranging:
-		for g: UiFrame in frames:
-			if g == f or not g.visible or not str(g.spec.get("corner", "")).begins_with("bottom"):
+	if not bottom and not arranging:
+		for b: UiFrame in frames:
+			if b == f or not b.visible or not str(b.value("corner", "")).begins_with("bottom"):
 				continue
-			if g.position.x < pos.x + w and pos.x < g.position.x + g.size.x and g.position.y > y:
-				f.cap = minf(f.cap, g.position.y - SNAP - y)
+			if b.position.x < pos.x + w and pos.x < b.position.x + b.size.x and b.position.y > y:
+				f.cap = minf(f.cap, b.position.y - SNAP - y)
 	f.fit()
 	var h := f.size.y
 	# A bottom frame keeps its bottom edge where the player set it; a frame
 	# that fits its content shorter grows from there.
-	pos.y = room.y - y - h if corner.begins_with("bottom") else y
+	pos.y = room.y - y - h if bottom else y
 	pos.y = clampf(pos.y, 0.0, maxf(room.y - h, 0.0))
 	f.position = pos
 
@@ -347,26 +452,35 @@ func _on_arranged(what: Dictionary, f: UiFrame) -> void:
 			if onto != null and not pinned and onto.pages().size() + f.pages().size() <= MAX_PAGES:
 				_group(f, onto)
 				return
-			_settle(f.spec, what["rect"])
+			_settle(f, what["rect"])
+			if not str(f.value("after", "")).is_empty():
+				f.keep("after", "")  # it stays where the player put it
 		"resize":
-			_settle(f.spec, what["rect"])
+			_settle(f, what["rect"])
 		"tab":
 			_tab_out(f, int(what.get("page", -1)), pointer)
 			return
-	place(f)
+	place_all()
 	changed.emit()
 
 
-## Sets a frame spec's corner and offset from a rect it was dropped at.
-func _settle(spec: Dictionary, rect: Rect2) -> void:
+## Keeps a frame where it was dropped.
+func _settle(f: UiFrame, rect: Rect2) -> void:
+	var to := _settled(rect)
+	for key: String in to:
+		f.keep(key, to[key])
+
+
+## The corner, offset and size of a frame dropped at `rect`.
+func _settled(rect: Rect2) -> Dictionary:
 	var r := Rect2(rect.position.snapped(Vector2(SNAP, SNAP)), rect.size.snapped(Vector2(SNAP, SNAP)))
 	r.size = r.size.max(UiFrame.MIN_SIZE).min(size)
 	r.position = r.position.clamp(Vector2.ZERO, (size - r.size).max(Vector2.ZERO))
 	var right := r.get_center().x > size.x / 2.0
 	var bottom := r.get_center().y > size.y / 2.0
-	spec["corner"] = "%s_%s" % ["bottom" if bottom else "top", "right" if right else "left"]
-	spec["at"] = [(size.x - r.end.x if right else r.position.x) / squeeze(), size.y - r.end.y if bottom else r.position.y]
-	spec["size"] = [r.size.x / squeeze(), r.size.y]
+	return {"corner": "%s_%s" % ["bottom" if bottom else "top", "right" if right else "left"],
+		"at": [(size.x - r.end.x if right else r.position.x) / squeeze(), size.y - r.end.y if bottom else r.position.y],
+		"size": [r.size.x / squeeze(), r.size.y]}
 
 
 ## Moves all of `f`'s pages into `onto` as tabs.
@@ -374,7 +488,7 @@ func _group(f: UiFrame, onto: UiFrame) -> void:
 	var pages: Array = onto.pages().duplicate(true)
 	pages.append_array(f.pages().duplicate(true))
 	onto.spec["pages"] = pages
-	onto.spec["page"] = pages.size() - 1
+	onto.keep("page", pages.size() - 1)
 	_specs.erase(f.spec)
 	_rebuild()
 
@@ -391,16 +505,16 @@ func _tab_out(f: UiFrame, i: int, pointer: Vector2) -> void:
 	if onto != null and onto.pages().size() >= MAX_PAGES:
 		onto = null
 	(f.spec["pages"] as Array).remove_at(i)
-	f.spec["page"] = clampi(int(f.spec.get("page", 0)), 0, (f.spec["pages"] as Array).size() - 1)
+	f.keep("page", clampi(int(f.value("page", 0)), 0, (f.spec["pages"] as Array).size() - 1))
 	if onto != null:
 		(onto.spec["pages"] as Array).append(page)
-		onto.spec["page"] = (onto.spec["pages"] as Array).size() - 1
+		onto.keep("page", (onto.spec["pages"] as Array).size() - 1)
 	else:
 		var spec := {"id": _new_id(str(f.spec.get("id", "frame"))), "pages": [page], "views": f.spec.get("views", []).duplicate(),
-			"size": f.spec.get("size", [240, 300]).duplicate(), "folded": false}
+			"size": (f.value("size", [240, 300]) as Array).duplicate(), "folded": false}
 		var s := f.spec_size()
 		var local := pointer - get_global_rect().position - Vector2(16, 12)
-		_settle(spec, Rect2(local, s))
+		spec.merge(_settled(Rect2(local, s)), true)
 		_specs.append(spec)
 	_rebuild()
 
@@ -436,14 +550,16 @@ func _add_frame(spec: Dictionary) -> void:
 	f.arrange_key = arrange_key
 	f.arranged.connect(_on_arranged.bind(f))
 	f.changed.connect(func() -> void:
-		place(f)
+		place_all()
 		changed.emit())
 	f.refit.connect(func() -> void:
 		_show(f)
 		place_all())
 	f.close_requested.connect(close_pinned.bind(f))
+	f.small = is_small(size)
 	_layer.add_child(f)
 	frames.append(f)
+	_note_pages(f)
 
 
 ## Takes a frame's panels back out before it is freed, so they live on.
@@ -452,8 +568,8 @@ func _release(f: UiFrame) -> void:
 		for pid: Variant in f.page_panels(i):
 			var c: Control = panels.get(str(pid))
 			if c != null and is_instance_valid(c) and f.is_ancestor_of(c):
-				c.visibility_changed.disconnect(f.queue_refit)
-				c.minimum_size_changed.disconnect(f.queue_refit)
+				for sig: Signal in UiFrame.changes_of(c):
+					sig.disconnect(f.queue_refit)
 				c.get_parent().remove_child(c)
 				_spare.add_child(c)
 	_layer.remove_child(f)
@@ -478,27 +594,31 @@ func _make_hint() -> PanelContainer:
 	var row := HBoxContainer.new()
 	row.theme_type_variation = &"MenuGap"
 	bar.add_child(row)
-	var say := UiTheme.label("Arranging panels: drag to move, the corner to resize, onto a title to group. A tab dragged out stands alone.", "SmallLabel", true)
+	var say := UiTheme.label(Words.say("frames.arranging"), "SmallLabel", true)
 	say.custom_minimum_size.x = 360
 	say.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(say)
 	var reset := Button.new()
 	reset.name = "ResetPanels"
-	reset.text = "Reset"
-	reset.tooltip_text = "Put every panel back where the game first had it"
+	reset.text = Words.say("frames.reset")
+	reset.tooltip_text = Words.say("frames.reset_tip")
 	reset.focus_mode = Control.FOCUS_NONE
 	reset.custom_minimum_size = Vector2(72, 32)
 	reset.pressed.connect(func() -> void: reset_requested.emit())
 	row.add_child(reset)
 	var done := Button.new()
 	done.name = "DoneArranging"
-	done.text = "Done (%s)" % arrange_key
+	done.text = _done_text()
 	done.theme_type_variation = &"PrimaryButton"
 	done.focus_mode = Control.FOCUS_NONE
 	done.custom_minimum_size = Vector2(96, 32)
 	done.pressed.connect(set_arranging.bind(false))
 	row.add_child(done)
 	return bar
+
+
+func _done_text() -> String:
+	return Words.say("frames.done") if arrange_key.is_empty() else Words.say("frames.done_key", {"key": arrange_key})
 
 
 ## The Reset button: the layout puts the shipped frames back (reset_to).

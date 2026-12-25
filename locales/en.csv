@@ -828,6 +828,16 @@ alerts.kind.end,■ Battle end
 alerts.kind.alert,⚠ Losses
 alerts.tip,Click to go to this battle
 alerts.tip_new,New since you last looked. Click to go to this battle
+frames.show,Show the {title}
+frames.fold,Fold the {title} to its title
+frames.arrange_tip,{key}: move and group the panels
+frames.close_card,Close this pinned card
+frames.cover,Drag to move · drag the corner to resize · drop on a panel's title to group
+frames.arranging,"Arranging panels: drag to move, the corner to resize, onto a title to group. A tab dragged out stands alone."
+frames.reset,Reset
+frames.reset_tip,Put every panel back where the game first had it
+frames.done,Done
+frames.done_key,Done ({key})
 layout.strip.show,Show the {title}
 layout.strip.hide,Hide the {title} (more room for the view)
 layout.feed.tip,Show or hide the {title}

@@ -129,6 +129,13 @@ func _asset_image(ref: String) -> Image:
 	return _img[ref]
 
 
+## The colour a hex feature is drawn in (its package's own, else one made from
+## its ID).
+func color(template: String) -> Color:
+	var t := _loader.templates if _loader != null else null
+	return GroundLook.package_color(template, t.values_of(template) if t != null and t.has(template) else {})
+
+
 func has_art(template: String, field: String = "icon") -> bool:
 	return _refs.has("%s|%s" % [template, field])
 

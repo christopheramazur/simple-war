@@ -23,10 +23,12 @@ const MIN_SIZE := Vector2(160, 64)
 ## The resize handle at the bottom-right corner, in px.
 const CORNER := 18.0
 
-## The frame's spec (see UiFrames): id, pages [{title, panels}], views,
-## corner, at, size, folded, page. Owned by the host; the frame reads it and
-## writes `folded` and `page` back.
+## The frame's spec (see UiFrames). Owned by the host; read it with value(),
+## and write what the player sets with keep().
 var spec: Dictionary = {}
+## Whether the window is small: what the spec says under "small" goes first
+## then, and what the player sets is kept there.
+var small: bool = false: set = set_small
 ## Whether the host is arranging (shows the cover at the full size).
 var arranging: bool = false: set = set_arranging
 ## The most height the host has room for here (the window, or down to a
@@ -36,6 +38,9 @@ var cap: float = INF
 var _head: HBoxContainer
 var _tabs: Array[Button] = []
 var _title: Label
+## A word beside the title ("2 new"), and each page's.
+var _note: Label
+var _notes: Dictionary = {}
 var _fold: Button
 var _key_hint: Label
 ## How much the host narrows frames so they still fit side by side (1: not).
@@ -67,19 +72,23 @@ static func make(frame_spec: Dictionary, panels: Dictionary) -> UiFrame:
 	col.add_child(f._head)
 	var pages: Array = frame_spec.get("pages", [])
 	if pages.size() == 1:
-		f._title = UiTheme.label(str(pages[0].get("title", "")), "FrameTitleLabel")
+		f._title = UiTheme.label(f.title_of(0), "FrameTitleLabel")
 		f._title.name = "Title"
 		f._title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		f._title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		f._title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		f._title.custom_minimum_size.y = 24
 		f._head.add_child(f._title)
+		f._note = UiTheme.label("", "SmallAccentLabel")
+		f._note.name = "Note"
+		f._note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		f._head.add_child(f._note)
 	else:
 		var group := ButtonGroup.new()
 		for i: int in pages.size():
 			var t := Button.new()
 			t.name = "Tab%d" % i
-			t.text = str(pages[i].get("title", ""))
+			t.text = f.title_of(i)
 			t.tooltip_text = t.text
 			t.toggle_mode = true
 			t.button_group = group
@@ -111,7 +120,7 @@ static func make(frame_spec: Dictionary, panels: Dictionary) -> UiFrame:
 		x.focus_mode = Control.FOCUS_NONE
 		x.theme_type_variation = &"CompactButton"
 		x.custom_minimum_size = Vector2(24, 24)
-		x.tooltip_text = "Close this pinned card"
+		x.tooltip_text = Words.say("frames.close_card")
 		x.pressed.connect(func() -> void: f.close_requested.emit())
 		f._head.add_child(x)
 	f._scroll = ScrollContainer.new()
@@ -134,8 +143,8 @@ static func make(frame_spec: Dictionary, panels: Dictionary) -> UiFrame:
 			if c.get_parent() != null:
 				c.get_parent().remove_child(c)
 			list.add_child(c)
-			c.visibility_changed.connect(f.queue_refit)
-			c.minimum_size_changed.connect(f.queue_refit)
+			for sig: Signal in changes_of(c):
+				sig.connect(f.queue_refit)
 	# A frame never widens for a long button: it ends in an ellipsis with its
 	# whole text in the tooltip (GDD 08 §8.2), as in a column.
 	UiLayout._fit_rows(f)
@@ -147,6 +156,54 @@ static func make(frame_spec: Dictionary, panels: Dictionary) -> UiFrame:
 	return f
 
 
+## The signals of a panel that may change how much room it needs. A frame with
+## nothing to show is hidden, and a control that is not seen does not say that
+## its least size changed: only that it got a child.
+static func changes_of(panel: Control) -> Array[Signal]:
+	return [panel.visibility_changed, panel.minimum_size_changed, panel.child_order_changed]
+
+
+## What the spec says for `key`, in a window of this size.
+func value(key: String, fallback: Variant = null) -> Variant:
+	return said(spec, key, small, fallback)
+
+
+static func said(of: Dictionary, key: String, in_small: bool, fallback: Variant = null) -> Variant:
+	var own: Dictionary = of.get("small", {})
+	return own[key] if in_small and own.has(key) else of.get(key, fallback)
+
+
+## Keeps what the player set, for windows of this size.
+func keep(key: String, v: Variant) -> void:
+	if not small:
+		spec[key] = v
+		return
+	if not spec.has("small"):
+		spec["small"] = {}
+	spec["small"][key] = v
+
+
+func set_small(on: bool) -> void:
+	if on == small:
+		return
+	small = on
+	if _scroll != null:
+		_show_page()
+
+
+## The title of page `i`: a key of locales/en.csv, or the words themselves.
+func title_of(i: int) -> String:
+	return Words.say(str((pages()[i] as Dictionary).get("title", ""))) if i >= 0 and i < pages().size() else ""
+
+
+## A word beside a page's title, seen folded or not ("" for none).
+func set_note(page: int, text: String) -> void:
+	if str(_notes.get(page, "")) == text:
+		return
+	_notes[page] = text
+	_show_page()
+
+
 func id() -> String:
 	return str(spec.get("id", ""))
 
@@ -156,18 +213,18 @@ func pages() -> Array:
 
 
 func is_folded() -> bool:
-	return bool(spec.get("folded", false))
+	return bool(value("folded", false))
 
 
 func set_folded(on: bool) -> void:
-	spec["folded"] = on
+	keep("folded", on)
 	_show_page()
 	changed.emit()
 
 
 ## Turns to page `i` (a tab of a grouped frame).
 func set_page(i: int) -> void:
-	spec["page"] = clampi(i, 0, pages().size() - 1)
+	keep("page", clampi(i, 0, pages().size() - 1))
 	_show_page()
 	changed.emit()
 
@@ -175,7 +232,7 @@ func set_page(i: int) -> void:
 ## The page shown: the chosen one, unless it has nothing to show now and
 ## another page has.
 func shown_page() -> int:
-	var want := clampi(int(spec.get("page", 0)), 0, maxi(_lists.size() - 1, 0))
+	var want := clampi(int(value("page", 0)), 0, maxi(_lists.size() - 1, 0))
 	if arranging or _has_content(want):
 		return want
 	for i: int in _lists.size():
@@ -213,7 +270,7 @@ func fit_height() -> float:
 	var sb := get_theme_stylebox("panel")
 	var pad := sb.get_minimum_size().y if sb != null else 0.0
 	var head := _head.get_combined_minimum_size().y
-	var gap := float(get_theme_constant("separation", &"TightGap")) if not is_folded() else 0.0
+	var gap := float(_scroll.get_parent_control().get_theme_constant("separation")) if not is_folded() else 0.0
 	var least := pad + head
 	if arranging:
 		return clampf(want.y, least + 8.0, maxf(cap, least + 8.0))
@@ -226,7 +283,7 @@ func fit_height() -> float:
 
 ## The size its spec asks for, narrowed by the host on a narrow screen.
 func spec_size() -> Vector2:
-	var s: Array = spec.get("size", [MIN_SIZE.x, 300])
+	var s: Array = value("size", [MIN_SIZE.x, 300])
 	return Vector2(maxf(float(s[0]) * squeeze, MIN_SIZE.x), maxf(float(s[1]), MIN_SIZE.y))
 
 
@@ -236,7 +293,7 @@ func fit() -> void:
 	var h := fit_height()
 	var sb := get_theme_stylebox("panel")
 	var pad := sb.get_minimum_size().y if sb != null else 0.0
-	var gap := float(get_theme_constant("separation", &"TightGap"))
+	var gap := float(_scroll.get_parent_control().get_theme_constant("separation"))
 	_scroll.custom_minimum_size = Vector2(0, maxf(h - pad - _head.get_combined_minimum_size().y - gap, 0.0))
 	custom_minimum_size = Vector2(w, 0)
 	size = Vector2(w, h)
@@ -309,12 +366,15 @@ func _show_page() -> void:
 	for i: int in _tabs.size():
 		_tabs[i].set_pressed_no_signal(i == page)
 		_tabs[i].visible = arranging or _has_content(i)
+		_tabs[i].text = "%s  %s" % [title_of(i), _notes[i]] if not str(_notes.get(i, "")).is_empty() else title_of(i)
 	_scroll.visible = not is_folded()
 	_fold.text = "▸" if is_folded() else "▾"
-	var title := str((pages()[page] as Dictionary).get("title", "panel")) if page < pages().size() else "panel"
-	_fold.tooltip_text = ("Show the %s" if is_folded() else "Fold the %s to its title") % title.to_lower()
+	if _note != null:
+		_note.text = str(_notes.get(page, ""))
+		_note.visible = not _note.text.is_empty()
+	_fold.tooltip_text = Words.say("frames.show" if is_folded() else "frames.fold", {"title": title_of(page).to_lower()})
 	if not arrange_key.is_empty():
-		_fold.tooltip_text += "\n%s: move and group the panels" % arrange_key
+		_fold.tooltip_text += "\n" + Words.say("frames.arrange_tip", {"key": arrange_key})
 
 
 func _on_head_input(e: InputEvent) -> void:
@@ -341,7 +401,7 @@ class _Cover:
 		name = "Cover"
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		mouse_default_cursor_shape = Control.CURSOR_MOVE
-		tooltip_text = "Drag to move · drag the corner to resize · drop on a panel's title to group"
+		tooltip_text = Words.say("frames.cover")
 
 	func _gui_input(e: InputEvent) -> void:
 		var mb := e as InputEventMouseButton
@@ -376,7 +436,7 @@ class _Cover:
 					frame.position = _start.position + d
 				"resize":
 					frame.size = (_start.size + d).max(UiFrame.MIN_SIZE)
-					frame.spec["size"] = [frame.size.x / frame.squeeze, frame.size.y]
+					frame.keep("size", [frame.size.x / frame.squeeze, frame.size.y])
 					frame.fit()
 			queue_redraw()
 			accept_event()
@@ -393,7 +453,7 @@ class _Cover:
 			draw_line(size - Vector2(o, 3), size - Vector2(3, o), accent, 1.5)
 		if _mode == "tab" and _page >= 0:
 			var font := get_theme_default_font()
-			var t := str((frame.pages()[_page] as Dictionary).get("title", ""))
+			var t := frame.title_of(_page)
 			var at := _pointer - global_position + Vector2(12, 4)
 			draw_string_outline(font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color.BLACK)
 			draw_string(font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, accent)

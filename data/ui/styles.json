@@ -33,6 +33,31 @@
 		"HudLabel": {"size": 13, "color": "soft", "bg": "background", "alpha": 0.82, "margin": [10, 3, 10, 4]},
 		"ReplayHudLabel": {"color": "ffffff", "outline": "000000", "outline_size": 4}
 	},
+	"buttons": {
+		"EntryButton": {"size": 19, "pad": 6, "faces": {
+			"normal": {"bg": "panel", "alpha": 0},
+			"hover": {"bg": "button_hover", "alpha": 0.75, "edge": {"side": "left", "width": 4, "color": "accent"}},
+			"pressed": {"bg": "button_pressed", "alpha": 0.85, "edge": {"side": "left", "width": 4, "color": "accent"}},
+			"focus": {"bg": "button_hover", "alpha": 0.75, "edge": {"side": "left", "width": 4, "color": "accent"}}}},
+		"CompactButton": {"size": 14, "margin_x": 4},
+		"RowButton": {"size": 14, "margin_x": 8, "margin_y": 3, "align": "left", "faces": {
+			"normal": {"bg": "button", "alpha": 0.32},
+			"hover": {"bg": "button_hover", "alpha": 0.9},
+			"pressed": {"bg": "button_pressed", "alpha": 0.95, "edge": {"side": "left", "width": 4, "color": "accent"}},
+			"disabled": {"bg": "button", "alpha": 0.14}}},
+		"FeedButton": {"size": 13, "font": "body", "margin_x": 6, "margin_y": 2, "align": "left", "color": "soft", "faces": {
+			"normal": {"bg": "panel", "alpha": 0},
+			"hover": {"bg": "button_hover", "alpha": 0.75},
+			"pressed": {"bg": "button_pressed", "alpha": 0.85}}},
+		"FoldButton": {"size": 13, "margin_x": 4, "margin_y": 3, "align": "left", "color": "soft", "faces": {
+			"normal": {"bg": "panel", "alpha": 0, "edge": {"side": "top", "width": 1, "color": "line"}},
+			"hover": {"bg": "button_hover", "alpha": 0.6, "edge": {"side": "top", "width": 1, "color": "accent"}},
+			"pressed": {"bg": "button_hover", "alpha": 0.6, "edge": {"side": "top", "width": 1, "color": "accent"}}}},
+		"ChipButton": {"size": 12, "margin_x": 3, "margin_y": 3, "faces": {
+			"normal": {"bg": "field", "alpha": 0.55, "border": "line", "border_width": 1},
+			"hover": {"bg": "button_hover", "border": "soft", "border_width": 1},
+			"pressed": {"bg": "button", "border": "accent", "border_width": 2}}}
+	},
 	"panels": {
 		"ScreenBackgroundPanel": {"bg": "background"},
 		"ScreenShadePanel": {"bg": "shade", "alpha": 0.8},

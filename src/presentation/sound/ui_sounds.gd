@@ -66,10 +66,7 @@ static func _play_used(c: Control, kind: String) -> void:
 
 
 static func _pressed(b: BaseButton) -> void:
-	if b.toggle_mode and not b.has_meta(CUE):
-		SoundDeck.play(String(SoundTable.part("controls").get("toggled_on" if b.button_pressed else "toggled_off", "")))
-	else:
-		_play(b, "Button")
+	_play(b, "Button" if not b.toggle_mode else ("toggled_on" if b.button_pressed else "toggled_off"))
 
 
 ## Dialogs and menus open and close with a sound; what floats over the screen

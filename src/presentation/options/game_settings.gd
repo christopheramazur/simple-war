@@ -22,6 +22,7 @@ const DEFAULTS: Dictionary = {
 	"forecast_detail": "summary", "telemetry_opt_in": false, "tooltip_delay": 0.4, "display_revert_seconds": 15.0,
 	"untimed": false, "reduced_motion": false, "pan_speed": 1.0, "follow_moves": true,
 	"volume": 0.8, "volume_effects": 1.0, "volume_interface": 1.0, "volume_ambience": 1.0, "background_sound": false,
+	"folded_sections": {},  # "<panel>.<section>" -> folded, as the player left it (UiPanel)
 }
 ## How fast held keys and the stick pan a view (KeyPan), times its usual speed.
 const PAN_SPEEDS: Array[float] = [0.5, 0.75, 1.0, 1.5, 2.0]
@@ -54,7 +55,7 @@ static func _load() -> void:
 	if _loaded_from == path:
 		return
 	_loaded_from = path
-	_values = DEFAULTS.duplicate()
+	_values = DEFAULTS.duplicate(true)
 	var cfg := ConfigFile.new()
 	if cfg.load(path) != OK:
 		return

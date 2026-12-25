@@ -78,14 +78,83 @@ func test_a_players_layout_moves_panels() -> void:
 	assert_true(w.layout.frames.frame("battles").is_ancestor_of(w._log_box))
 
 
-func test_a_players_layout_missing_a_new_panel_is_not_used() -> void:
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/ui/layouts/war_room.json"))
-	(data["frames"] as Array).remove_at(0)  # saved before that panel existed
+func _saved(data: Dictionary) -> void:
 	var f := FileAccess.open(USER_DIR + "/war_room.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(data))
 	f.close()
+
+
+func _shipped_frame(id: String) -> Dictionary:
+	return (UiLayout.shipped("war_room")["frames"] as Array).filter(func(f: Dictionary) -> bool: return f["id"] == id)[0]
+
+
+## An update may move panels, resize them or add one: a player who folded one
+## panel keeps that fold and gets the rest.
+func test_only_what_the_player_changed_is_theirs() -> void:
+	_saved({"id": "war_room", "frames": [{"id": "events", "folded": true}, {"id": "gone", "folded": true}]})
 	var w := _room()
-	assert_eq(w.layout.source, "res://data/ui/layouts/war_room.json", "the shipped layout, so no panel is lost")
+	assert_eq(w.layout.source, USER_DIR + "/war_room.json")
+	var fr := w.layout.frames
+	assert_true(fr.frame("events").is_folded())
+	assert_eq(fr.frame("events").spec["at"], _shipped_frame("events")["at"], "where the game puts it")
+	assert_null(fr.frame("gone"), "a frame the game no longer has")
+	assert_eq(fr.frames.size(), (UiLayout.shipped("war_room")["frames"] as Array).size(), "no panel is lost")
+
+
+## A layout saved by an earlier version, whole, before there was a minimap (and
+## with a panel there no longer is): the player's panels stay where they put
+## them, and the minimap goes where there is room.
+func test_a_layout_from_before_a_panel_existed_keeps_its_places() -> void:
+	_saved({"id": "war_room", "row": [{"id": "stage", "kind": "stage", "layers": ["map"]}], "frames": [
+		{"id": "commanders", "pages": [{"title": "Commanders", "panels": ["commanders"]}], "corner": "top_left", "at": [8, 52], "size": [232, 200], "views": ["overworld"]},
+		{"id": "squad", "pages": [{"title": "Squad", "panels": ["battle_panel"]}], "corner": "top_left", "at": [8, 52], "size": [296, 440], "views": ["battle"], "folded": true},
+		{"id": "events", "pages": [{"title": "Events", "panels": ["old_alerts", "events"]}], "corner": "bottom_left", "at": [8, 36], "size": [300, 176]},
+		{"id": "battles", "pages": [{"title": "Battles", "panels": ["battles"]}], "corner": "top_right", "at": [0, 40], "size": [256, 200]},
+		{"id": "selection", "pages": [{"title": "Selection", "panels": ["commander"]}], "corner": "bottom_right", "at": [0, 216], "size": [280, 264], "views": ["overworld"], "after": ""},
+		{"id": "orders", "pages": [{"title": "Orders", "panels": ["orders", "reactions"]}], "corner": "bottom_right", "at": [0, 64], "size": [280, 152]},
+		{"id": "replay", "pages": [{"title": "Replay", "panels": ["replay_controls"]}], "corner": "bottom_right", "at": [8, 36], "size": [440, 64]}]})
+	var w := _room()
+	assert_eq(w.layout.source, USER_DIR + "/war_room.json")
+	var fr := w.layout.frames
+	assert_eq(fr.frame("selection").spec["at"], [0.0, 216.0], "theirs")
+	assert_true(fr.frame("squad").is_folded())
+	assert_eq(fr.frame_of("minimap").id(), "minimap", "the new panel is there")
+	assert_true(w.layout.regions["stage"].is_ancestor_of(w._top_bar), "the rest of the screen is the game's")
+	var room := Vector2(1280, 720)
+	var on_map := fr.frames.map(func(f: UiFrame) -> Dictionary: return f.spec).filter(func(s: Dictionary) -> bool:
+		return (s.get("views", []) as Array).is_empty() or (s["views"] as Array).has("overworld"))
+	var boxes := UiFrames.boxes(on_map, room)
+	assert_true(Rect2(Vector2.ZERO, room).encloses(boxes["minimap"]), str(boxes["minimap"]))
+	for id: String in boxes:
+		assert_true(id == "minimap" or not (boxes["minimap"] as Rect2).intersects(boxes[id]), "the minimap does not lie on %s" % id)
+
+
+func test_saving_writes_only_the_changes_and_none_when_undone() -> void:
+	var w: WarRoom = load(ROOM).instantiate()
+	w.record_match = false
+	w.use_settings = true
+	add_child_autofree(w)
+	var path := USER_DIR + "/war_room.json"
+	w.layout.frames.frame("selection").set_folded(true)
+	assert_eq(JSON.parse_string(FileAccess.get_file_as_string(path)), {"id": "war_room", "frames": [{"id": "selection", "folded": true}]})
+	w.layout.frames.frame("selection").set_folded(false)
+	assert_false(FileAccess.file_exists(path), "as shipped again: nothing to keep")
+
+
+## A whole layout of the player's own still replaces the shipped one, unless a
+## panel would be lost.
+func test_a_whole_layout_replaces_the_shipped_one() -> void:
+	var data := UiLayout.shipped("war_room")
+	data["whole"] = true
+	_saved(data)
+	assert_eq(UiLayout.spec("war_room", _war_room_panels())["source"], USER_DIR + "/war_room.json")
+	(data["frames"] as Array).remove_at(0)
+	_saved(data)
+	assert_eq(UiLayout.spec("war_room", _war_room_panels())["source"], "res://data/ui/layouts/war_room.json", "the shipped layout, so no panel is lost")
+
+
+func _war_room_panels() -> Array:
+	return _room().layout.frames.panels.keys()
 
 
 func test_a_broken_players_layout_falls_back_to_the_shipped_one() -> void:

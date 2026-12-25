@@ -3,65 +3,123 @@ extends VBoxContainer
 ## Panel content as data (sw-ijp.4). A panel spec (`res://data/ui/panels/
 ## <id>.json`) lists sections; a read-only view model (a Dictionary the
 ## caller builds from the game's own answers) fills them. The panel never
-## reads game state and never changes it: a button only emits `action_invoked`
-## with the spec's action id and the arguments it bound from the model, and
-## the screen decides what that does. No logic in the spec: it binds model
-## keys (dotted paths) to a small set of widgets (GDD 04, R4Q20).
+## reads game state and never changes it: a control only emits
+## `action_invoked` with the spec's action id and the arguments it bound from
+## the model, and the screen decides what that does. No logic in the spec: it
+## binds model keys (dotted paths) to a small set of widgets (GDD 04, R4Q20).
+##
+## A player's own `user://ui_panels/<id>.json` replaces a shipped spec when it
+## is valid, as with themes and layouts.
 ##
 ## Sections ("kind"):
-##   label   bind (a model key) or text (literal), style, wrap
+##   label   bind (a model key) or text, style or style_bind (a key holding
+##           it), wrap, clip (one line, cut with …), fill (takes the room left
+##           in a row), linked (defined terms show their meaning)
 ##   lines   bind (a list of {text, tone}), styles (tone -> style), default_style, wrap
-##   button  bind (the text key) or text, disabled (a key), action (an id), args (keys), wrap
+##   button  bind or text, style, action (an id), args (keys), on (a key: it is
+##           a toggle in that state), hover (an action told when the pointer or
+##           the keyboard is on it, with true or false added), wrap, clip, fill
+##   check   bind or text, on (a key), action, args; its new state is added
+##   pick    bind (a list of {text, value}), value (a key), action, args; the
+##           value picked is added
+##   chips   bind (a list of UiChip dicts), action, args (keys of a chip)
+##   icon    bind (a template id), size (px)
 ##   list    bind (a list), each (sections, run once per item with the item as the model)
 ##   row     sections (laid out side by side)
-##   bar     bind (a {name, frac, tone, text} dict): a named stat bar
-##   meter   bind (a {pool, label, label_style, tone, pct, floors, text, tip,
-##           label_tip} dict): a segmented meter, segment edges and ticks at
-##           the band floors (percent), text beside it, tips on hover
+##   section id, bind or text (its heading), note (a key), folded (at first),
+##           sections: folds to its heading, and stays as the player left it
+##   bar, meter, progress  bind (a dict UiBars draws)
 ##   kv      bind (a {key, values: [{text, tone}]} dict), styles (tone -> style),
 ##           key_style: a dim key followed by values side by side
-##   progress bind (a {frac} dict, 0..1): a thin progress bar
-## A label also takes style_bind (a key holding its style) and tip (a key
-## holding its tooltip).
-## Every section also takes "show" (a key: drawn only when it is truthy).
+## Every section also takes "show" (a key: drawn only when it is truthy), and
+## what can be pointed at "tip" (a key) or "tip_text". What can be used takes
+## "disabled" (a key: true, or the reason as text, which its tooltip then
+## says) and "inspect" (it only looks at things: it still works while the
+## panel is locked). A `text` may be a key of locales/en.csv.
 ## The top level is {"gap", "min_width", "sections"}.
 
 signal action_invoked(action: String, args: Array)
 
 const SHIPPED_DIR := "res://data/ui/panels"
-const KINDS: Array[String] = ["label", "lines", "button", "list", "row", "bar", "meter", "kv", "progress"]
+const TOP_KEYS: Array[String] = ["id", "gap", "min_width", "sections"]
+## What each kind may say, besides "kind" and "show".
 const KEYS: Dictionary = {
-	"label": ["kind", "bind", "text", "style", "style_bind", "tip", "wrap", "show"],
-	"bar": ["kind", "bind", "show"],
-	"meter": ["kind", "bind", "show"],
-	"kv": ["kind", "bind", "styles", "key_style", "show"],
-	"progress": ["kind", "bind", "show"],
-	"lines": ["kind", "bind", "styles", "default_style", "wrap", "show"],
-	"button": ["kind", "bind", "text", "disabled", "action", "args", "wrap", "show"],
-	"list": ["kind", "bind", "each", "show"],
-	"row": ["kind", "sections", "show"],
+	"label": ["bind", "text", "style", "style_bind", "tip", "tip_text", "wrap", "clip", "fill", "linked"],
+	"lines": ["bind", "styles", "default_style", "wrap"],
+	"button": ["bind", "text", "style", "tip", "tip_text", "disabled", "inspect", "on", "action", "args", "hover", "wrap", "clip", "fill"],
+	"check": ["bind", "text", "tip", "tip_text", "disabled", "inspect", "on", "action", "args"],
+	"pick": ["bind", "value", "tip", "tip_text", "disabled", "inspect", "action", "args", "fill"],
+	"chips": ["bind", "disabled", "inspect", "action", "args"],
+	"icon": ["bind", "size"],
+	"list": ["bind", "each"],
+	"row": ["sections"],
+	"section": ["id", "bind", "text", "note", "folded", "sections"],
+	"bar": ["bind"],
+	"meter": ["bind"],
+	"progress": ["bind"],
+	"kv": ["bind", "styles", "key_style"],
 }
+## What a kind cannot do without.
+const NEEDS: Dictionary = {
+	"lines": ["bind"], "button": ["action"], "check": ["on", "action"], "pick": ["bind", "action"], "chips": ["bind"],
+	"icon": ["bind"], "list": ["bind", "each"], "row": ["sections"], "section": ["id", "sections"], "bar": ["bind"],
+	"meter": ["bind"], "progress": ["bind"], "kv": ["bind"],
+}
+## A control the map (or another panel) is pointing at.
+const LIT := Color(1.25, 1.2, 0.9)
 
+static var user_dir: String = "user://ui_panels"
 static var _cache: Dictionary = {}
+
+## Defined terms for "linked" labels.
+var glossary: Glossary
+## While this is set, everything that gives an order is disabled and says it
+## ("Available in Planning"); what only looks still works. Takes effect with
+## the next show_model.
+var locked_reason: String = ""
+## Whether what the player folds stays so in the next session (the setting
+## `folded_sections`).
+var remember: bool = false
+
+var _spec: Dictionary = {}
+var _model: Dictionary = {}
+var _lock: String = ""
+## Section -> folded, as the player left it.
+var _folds: Dictionary = {}
+## The [action, args] of the control the map points at ([] for none), and of
+## the one the pointer is on here.
+var _lit: Array = []
+var _hovering: Array = []
 
 
 ## The spec `id`, or {} (with an error pushed) if it is missing or invalid.
 static func spec(id: String) -> Dictionary:
 	if _cache.has(id):
 		return _cache[id]
-	var path := "%s/%s.json" % [SHIPPED_DIR, id]
 	var out := {}
-	if not FileAccess.file_exists(path):
-		push_error("UiPanel: no panel spec " + path)
-	else:
+	for dir: String in [user_dir, SHIPPED_DIR]:
+		var path := "%s/%s.json" % [dir, id]
+		if not out.is_empty() or not FileAccess.file_exists(path):
+			continue
 		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 		var errors := validate(data)
 		if errors.is_empty():
 			out = data
-		else:
+			out["id"] = id
+		elif dir == SHIPPED_DIR:
 			push_error("UiPanel: %s is not used: %s" % [path, "; ".join(errors)])
+		else:
+			push_warning("UiPanel: %s is not used: %s" % [path, "; ".join(errors)])
+	if out.is_empty() and not FileAccess.file_exists("%s/%s.json" % [SHIPPED_DIR, id]):
+		push_error("UiPanel: no panel spec '%s'" % id)
 	_cache[id] = out
 	return out
+
+
+## Reads the specs again when next asked (one was added or changed). Not called
+## "reload": on a script class that is GDScript's own.
+static func forget() -> void:
+	_cache = {}
 
 
 ## What is wrong with a spec ([] if nothing).
@@ -70,6 +128,9 @@ static func validate(data: Variant) -> PackedStringArray:
 	if not data is Dictionary or not (data as Dictionary).get("sections") is Array:
 		out.append("a panel needs a \"sections\" list")
 		return out
+	for k: String in data:
+		if not k in TOP_KEYS:
+			out.append("a panel has no key '%s'" % k)
 	_check(data["sections"], out, "sections")
 	return out
 
@@ -82,29 +143,29 @@ static func _check(sections: Array, out: PackedStringArray, where: String) -> vo
 			out.append("%s must be an object" % at)
 			continue
 		var kind := str(s.get("kind", ""))
-		if not kind in KINDS:
+		if not KEYS.has(kind):
 			out.append("%s: unknown kind '%s'" % [at, kind])
 			continue
 		for k: String in s:
-			if not k in KEYS[kind]:
+			if k != "kind" and k != "show" and not k in KEYS[kind]:
 				out.append("%s: '%s' has no key '%s'" % [at, kind, k])
-		match kind:
-			"list":
-				if str(s.get("bind", "")).is_empty() or not s.get("each") is Array:
-					out.append("%s: a list needs bind and an each list" % at)
+		for k: String in NEEDS.get(kind, []):
+			if k in ["each", "sections"]:
+				if s.get(k) is Array:
+					_check(s[k], out, "%s.%s" % [at, k])
 				else:
-					_check(s["each"], out, at + ".each")
-			"row":
-				if not s.get("sections") is Array:
-					out.append("%s: a row needs sections" % at)
-				else:
-					_check(s["sections"], out, at + ".sections")
-			"button":
-				if str(s.get("action", "")).is_empty():
-					out.append("%s: a button needs an action id" % at)
-			"lines", "bar", "meter", "kv", "progress":
-				if str(s.get("bind", "")).is_empty():
-					out.append("%s: %s needs bind" % [at, kind])
+					out.append("%s: a %s needs a list '%s'" % [at, kind, k])
+			elif str(s.get(k, "")).is_empty():
+				out.append("%s: a %s needs '%s'" % [at, kind, k])
+
+
+## Every section of a spec, those inside others included.
+static func sections_of(data: Dictionary) -> Array:
+	var out := []
+	for s: Dictionary in data.get("sections", []) + data.get("each", []):
+		out.append(s)
+		out.append_array(sections_of(s))
+	return out
 
 
 ## A panel for the spec `id` filled from `model`.
@@ -114,11 +175,21 @@ static func build(id: String, model: Dictionary) -> UiPanel:
 	return p
 
 
-## (Re)builds the content from `spec_data` and `model`.
+## Shows `model` as `spec_data` says; nothing is built again while neither
+## changed. The keyboard stays on the control that does the same as before.
+## A model is a new Dictionary each time: the panel keeps it to compare.
 func show_model(spec_data: Dictionary, model: Dictionary) -> void:
+	if is_same(spec_data, _spec) and locked_reason == _lock and model == _model:
+		return
+	_spec = spec_data
+	_model = model
+	_lock = locked_reason
+	var focus := _focused()
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
+	if not _hovering.is_empty():
+		_hover(false, _hovering[0], _hovering[1])
 	if spec_data.is_empty():
 		return
 	if spec_data.has("gap"):
@@ -126,6 +197,59 @@ func show_model(spec_data: Dictionary, model: Dictionary) -> void:
 	if spec_data.has("min_width"):
 		custom_minimum_size = Vector2(float(spec_data["min_width"]), 0)
 	_fill(self, spec_data["sections"], model)
+	_light(true)
+	if not focus.is_empty():
+		var c := control_for(focus[0], focus[1])
+		if c != null:
+			c.grab_focus(focus[2])
+
+
+## The first control that does `action` (with these args, unless none are
+## given), or null.
+func control_for(action: String, args: Variant = null) -> Control:
+	for c: Control in controls():
+		if str(c.get_meta(&"action")) == action and (args == null or c.get_meta(&"args") == args):
+			return c
+	return null
+
+
+## Every control here that does something, in reading order.
+func controls() -> Array[Control]:
+	var out: Array[Control] = []
+	for c: Node in find_children("*", "BaseButton", true, false):
+		if c.has_meta(&"action"):
+			out.append(c)
+	return out
+
+
+## Lights the control that does `action` with `args`: what the pointer is on
+## elsewhere (a site on the map) shows here too. No action clears it.
+func point_at(action: String = "", args: Array = []) -> void:
+	_light(false)
+	_lit = [] if action.is_empty() else [action, args]
+	_light(true)
+
+
+## Whether that control is lit so.
+func is_lit(action: String, args: Array) -> bool:
+	return _lit == [action, args] and control_for(action, args) != null
+
+
+func _light(on: bool) -> void:
+	if _lit.is_empty():
+		return
+	var c := control_for(_lit[0], _lit[1])
+	if c != null:
+		c.modulate = LIT if on else Color.WHITE
+
+
+## [action, args, whether its ring is hidden] of the control here that has the
+## keyboard; [] for none.
+func _focused() -> Array:
+	var f := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if f == null or not is_ancestor_of(f) or not f.has_meta(&"action"):
+		return []
+	return [f.get_meta(&"action"), f.get_meta(&"args"), not f.has_focus(true)]
 
 
 func _fill(into: Container, sections: Array, model: Dictionary) -> void:
@@ -133,161 +257,238 @@ func _fill(into: Container, sections: Array, model: Dictionary) -> void:
 		if s.has("show") and not _truthy(lookup(model, str(s["show"]))):
 			continue
 		match str(s["kind"]):
-			"label":
-				var text := str(lookup(model, str(s["bind"]))) if s.has("bind") else str(s.get("text", ""))
-				var style := str(lookup(model, str(s["style_bind"]))) if s.has("style_bind") else str(s.get("style", ""))
-				# Wrap by default so a long line never widens the column it sits
-				# in (GDD 08 §8.2, sw-nlv4.2); a label in a row keeps one line.
-				var l := UiTheme.label(text, style, bool(s.get("wrap", not into is HBoxContainer)))
-				var tip := str(lookup(model, str(s["tip"]))) if s.has("tip") else ""
-				if not tip.is_empty() and tip != "<null>":
-					l.mouse_filter = Control.MOUSE_FILTER_STOP
-					l.tooltip_text = tip
-				into.add_child(l)
-			"bar":
-				var d: Variant = lookup(model, str(s["bind"]))
-				if d is Dictionary:
-					into.add_child(_bar(d))
-			"meter":
-				var d: Variant = lookup(model, str(s["bind"]))
-				if d is Dictionary:
-					into.add_child(_meter(d))
-			"kv":
-				var d: Variant = lookup(model, str(s["bind"]))
-				if d is Dictionary:
-					var styles: Dictionary = s.get("styles", {})
-					var kr := HBoxContainer.new()
-					kr.add_child(UiTheme.label(str(d.get("key", "")), str(s.get("key_style", ""))))
-					for v: Dictionary in d.get("values", []):
-						kr.add_child(UiTheme.label(str(v.get("text", "")), str(styles.get(str(v.get("tone", "")), ""))))
-					into.add_child(kr)
-			"progress":
-				var f: Variant = lookup(model, str(s["bind"]))
-				if f is Dictionary:
-					into.add_child(_progress(float(f.get("frac", 0.0))))
-			"lines":
-				var styles: Dictionary = s.get("styles", {})
-				var fallback := str(s.get("default_style", ""))
-				for line: Variant in _list(lookup(model, str(s["bind"]))):
-					var d: Dictionary = line if line is Dictionary else {"text": str(line)}
-					into.add_child(UiTheme.label(str(d.get("text", "")), str(styles.get(str(d.get("tone", "")), fallback)), bool(s.get("wrap", true))))
-			"button":
-				var b := Button.new()
-				b.text = str(lookup(model, str(s["bind"]))) if s.has("bind") else str(s.get("text", ""))
-				if bool(s.get("wrap", true)):
-					b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				b.disabled = s.has("disabled") and _truthy(lookup(model, str(s["disabled"])))
-				var args := []
-				for k: Variant in s.get("args", []):
-					args.append(lookup(model, str(k)))
-				var action := str(s["action"])
-				b.set_meta(&"action", action)
-				if not b.disabled:
-					b.pressed.connect(func() -> void: action_invoked.emit(action, args))
-				into.add_child(b)
 			"list":
 				for item: Variant in _list(lookup(model, str(s["bind"]))):
 					_fill(into, s["each"], item if item is Dictionary else {"value": item})
-			"row":
-				var row := HBoxContainer.new()
-				_fill(row, s["sections"], model)
-				into.add_child(row)
+			"lines":
+				var styles: Dictionary = s.get("styles", {})
+				for line: Variant in _list(lookup(model, str(s["bind"]))):
+					var d: Dictionary = line if line is Dictionary else {"text": str(line)}
+					into.add_child(UiTheme.label(str(d.get("text", "")),
+						str(styles.get(str(d.get("tone", "")), s.get("default_style", ""))), bool(s.get("wrap", true))))
+			_:
+				var c := _control(s, model, into is HBoxContainer)
+				if c != null:
+					into.add_child(c)
 
 
-static func _tone_ok(tone: String) -> String:
-	return tone if (UiTheme.styles().get("tones", {}) as Dictionary).has(tone) else "Text"
+func _control(s: Dictionary, model: Dictionary, in_row: bool) -> Control:
+	var bound: Variant = lookup(model, str(s["bind"])) if s.has("bind") else null
+	match str(s["kind"]):
+		"label":
+			return _label(s, model, in_row)
+		"button":
+			return _button(s, model, in_row)
+		"check":
+			return _check_box(s, model)
+		"pick":
+			return _pick(s, model, _list(bound))
+		"chips":
+			return _chips(s, _list(bound))
+		"icon":
+			return UiIcon.make(_str(bound), float(s.get("size", 20.0)), str(model.get("name", "")))
+		"row":
+			var row := HBoxContainer.new()
+			_fill(row, s["sections"], model)
+			return row
+		"section":
+			return _section(s, model)
+		"kv":
+			return _kv(s, bound) if bound is Dictionary else null
+		"bar":
+			return UiBars.stat(bound) if bound is Dictionary else null
+		"meter":
+			return UiBars.meter(bound) if bound is Dictionary else null
+		"progress":
+			return UiBars.progress(bound) if bound is Dictionary else null
+	return null
 
 
-static func _bar(d: Dictionary) -> Control:
-	var tone := _tone_ok(str(d.get("tone", "Text")))
-	var row := HBoxContainer.new()
-	var l := UiTheme.label(str(d.get("name", "")), "Caption%sLabel" % tone)
-	l.custom_minimum_size = Vector2(62, 0)
-	row.add_child(l)
-	var c := Control.new()
-	c.custom_minimum_size = Vector2(70, 6)
-	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	c.add_child(UiTheme.backdrop("LineBar"))
-	var fill := Panel.new()
-	fill.theme_type_variation = "%sBar" % tone
-	fill.anchor_right = clampf(float(d.get("frac", 0.0)), 0.0, 1.0)
-	fill.anchor_bottom = 1.0
-	c.add_child(fill)
-	row.add_child(c)
-	var text := str(d.get("text", ""))
-	if not text.is_empty():
-		row.add_child(UiTheme.label(text, "CaptionDimLabel"))
-	return row
+func _label(s: Dictionary, model: Dictionary, in_row: bool) -> Control:
+	var words := _words(s, model)
+	var style := _str(lookup(model, str(s["style_bind"]))) if s.has("style_bind") else str(s.get("style", ""))
+	if bool(s.get("linked", false)):
+		var g := GlossaryLabel.new()
+		g.glossary = glossary
+		g.theme_type_variation = style
+		g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.set_linked(words)
+		return g
+	# Wrap by default so a long line never widens the column it sits
+	# in (GDD 08 §8.2, sw-nlv4.2); a label in a row keeps one line.
+	var clip := bool(s.get("clip", false))
+	var l := UiTheme.label(words, style, bool(s.get("wrap", not in_row)) and not clip)
+	var tip := _tip(s, model)
+	if clip:
+		l.clip_text = true
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		tip = words if tip.is_empty() else tip
+	if in_row:
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if bool(s.get("fill", false)):
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if not tip.is_empty():
+		l.mouse_filter = Control.MOUSE_FILTER_PASS
+		l.tooltip_text = tip
+	return l
 
 
-static func _progress(frac: float) -> Control:
-	var c := Control.new()
-	c.custom_minimum_size = Vector2(120, 5)
-	c.add_child(UiTheme.backdrop("LineBar"))
-	var f := Panel.new()
-	f.theme_type_variation = "%sBar" % ("Accent" if (UiTheme.styles().get("tones", {}) as Dictionary).has("Accent") else "Text")
-	f.anchor_right = clampf(frac, 0.0, 1.0)
-	f.anchor_bottom = 1.0
-	c.add_child(f)
+func _button(s: Dictionary, model: Dictionary, in_row: bool) -> Button:
+	var b := UiTheme.button(_words(s, model), str(s.get("style", "")))
+	if bool(s.get("clip", false)):
+		b.clip_text = true
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.tooltip_text = b.text
+	elif bool(s.get("wrap", not in_row)):
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if bool(s.get("fill", false)):
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if s.has("on"):
+		b.toggle_mode = true
+		b.button_pressed = _truthy(lookup(model, str(s["on"])))
+	_arm(b, s, model)
+	if s.has("hover"):
+		var at := [str(s["hover"]), b.get_meta(&"args")]
+		b.mouse_entered.connect(func() -> void: _hover(true, at[0], at[1]))
+		b.mouse_exited.connect(func() -> void: _hover(false, at[0], at[1]))
+		b.focus_entered.connect(func() -> void:
+			if b.has_focus(true):
+				_hover(true, at[0], at[1]))
+		b.focus_exited.connect(func() -> void: _hover(false, at[0], at[1]))
+	return b
+
+
+func _check_box(s: Dictionary, model: Dictionary) -> CheckBox:
+	var c := CheckBox.new()
+	c.text = _words(s, model)
+	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var on := _truthy(lookup(model, str(s["on"])))
+	c.button_pressed = on
+	_arm(c, s, model, false)
+	c.toggled.connect(func(now: bool) -> void:
+		c.set_pressed_no_signal.call_deferred(on)
+		_invoke(c, [now]))
 	return c
 
 
-static func _meter(d: Dictionary) -> Control:
-	var tone := _tone_ok(str(d.get("tone", "Text")))
-	var floors: Array = d.get("floors", [])
-	var pct := float(d.get("pct", 0.0))
+func _pick(s: Dictionary, model: Dictionary, choices: Array) -> OptionButton:
+	var o := OptionButton.new()
+	o.fit_to_longest_item = false
+	o.clip_text = true
+	var value: Variant = lookup(model, str(s.get("value", "")))
+	var chosen := -1
+	for i in choices.size():
+		o.add_item(str(choices[i].get("text", "")))
+		o.set_item_metadata(i, choices[i].get("value"))
+		if choices[i].get("value") == value:
+			chosen = i
+	o.select(chosen)
+	if bool(s.get("fill", false)):
+		o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_arm(o, s, model, false)
+	o.item_selected.connect(func(i: int) -> void:
+		o.select.call_deferred(chosen)
+		_invoke(o, [o.get_item_metadata(i)]))
+	return o
+
+
+func _chips(s: Dictionary, items: Array) -> Control:
+	var flow := HFlowContainer.new()
+	flow.theme_type_variation = &"CardGap"
+	for d: Dictionary in items:
+		var c := UiChip.make(d)
+		if s.has("action"):
+			var tip := c.tooltip_text
+			_arm(c, s, d)
+			if c.tooltip_text != tip and not tip.is_empty():
+				c.tooltip_text = "%s\n%s" % [tip, c.tooltip_text]
+		elif c.toggle_mode:
+			_hold(c)
+		flow.add_child(c)
+	return flow
+
+
+func _section(s: Dictionary, model: Dictionary) -> UiFold:
+	var key := "%s.%s" % [_spec.get("id", ""), s["id"]]
+	var kept: Dictionary = GameSettings.value("folded_sections") if remember else {}
+	var f := UiFold.make(_words(s, model), _str(lookup(model, str(s.get("note", "")))),
+		bool(_folds.get(key, kept.get(key, s.get("folded", false)))))
+	f.head().set_meta(&"action", "fold")
+	f.head().set_meta(&"args", [key])
+	f.folded.connect(func(on: bool) -> void:
+		_folds[key] = on
+		if remember:
+			var all: Dictionary = (GameSettings.value("folded_sections") as Dictionary).duplicate()
+			all[key] = on
+			GameSettings.set_value("folded_sections", all))
+	_fill(f.body, s["sections"], model)
+	return f
+
+
+func _kv(s: Dictionary, d: Dictionary) -> HBoxContainer:
+	var styles: Dictionary = s.get("styles", {})
 	var row := HBoxContainer.new()
-	var l := UiTheme.label(str(d.get("label", "")), str(d.get("label_style", "")))
-	l.custom_minimum_size = Vector2(80, 0)
-	l.set_meta(&"pool", str(d.get("pool", "")))
-	if not str(d.get("label_tip", "")).is_empty():
-		l.mouse_filter = Control.MOUSE_FILTER_STOP
-		l.tooltip_text = str(d["label_tip"])
-	row.add_child(l)
-	var c := Control.new()
-	# Narrow minimum, fills the room there is: the card fits its column (sw-7m6).
-	c.custom_minimum_size = Vector2(60, 8)
-	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	c.add_child(UiTheme.backdrop("ScreenBackgroundPanel"))
-	for b in floors.size():
-		var lo := 0.0 if b == 0 else float(floors[b])
-		var hi := float(floors[b + 1]) if b + 1 < floors.size() else 100.0
-		var seg := Panel.new()
-		seg.theme_type_variation = "LineBar"
-		seg.set_meta(&"band", b)
-		seg.anchor_left = lo / 100.0
-		seg.anchor_right = hi / 100.0
-		seg.anchor_bottom = 1.0
-		seg.offset_left = 1.0
-		seg.offset_right = -1.0
-		c.add_child(seg)
-		var fill := clampf((pct - lo) / (hi - lo), 0.0, 1.0) if hi > lo else 0.0
-		if fill > 0.0:
-			var f := Panel.new()
-			f.theme_type_variation = "%sBar" % tone
-			f.anchor_right = fill
-			f.anchor_bottom = 1.0
-			seg.add_child(f)
-	# Ticks at every inner floor, a little taller than the bar.
-	for b in range(1, floors.size()):
-		var tick := Panel.new()
-		tick.theme_type_variation = "DimBar"
-		tick.set_meta(&"tick", int(floors[b]))
-		tick.anchor_left = float(floors[b]) / 100.0
-		tick.anchor_right = tick.anchor_left
-		tick.anchor_bottom = 1.0
-		tick.offset_left = -1.0
-		tick.offset_top = -2.0
-		tick.offset_bottom = 2.0
-		c.add_child(tick)
-	row.add_child(c)
-	row.add_child(UiTheme.label(str(d.get("text", "")), "CaptionDimLabel"))
-	row.tooltip_text = str(d.get("tip", ""))
-	row.mouse_filter = Control.MOUSE_FILTER_PASS
-	row.focus_mode = Control.FOCUS_ALL  # reachable by keyboard (sw-1jy.6)
-	UiFocusTip.attach(row)  # and its tip pops on keyboard focus
+	row.add_child(UiTheme.label(str(d.get("key", "")), str(s.get("key_style", ""))))
+	for v: Dictionary in d.get("values", []):
+		row.add_child(UiTheme.label(str(v.get("text", "")), str(styles.get(str(v.get("tone", "")), ""))))
 	return row
+
+
+## Gives a control its tooltip and its action, and disables it (its tooltip
+## then says why) when the model or the panel's lock says so. `press`: it
+## acts when pressed (a check box and a dropdown add what was chosen).
+func _arm(b: BaseButton, s: Dictionary, model: Dictionary, press: bool = true) -> void:
+	var tip := _tip(s, model)
+	var why: Variant = lookup(model, str(s["disabled"])) if s.has("disabled") else null
+	b.disabled = _truthy(why)
+	if why is String and b.disabled:
+		tip = why
+	if not locked_reason.is_empty() and not bool(s.get("inspect", false)):
+		b.disabled = true
+		tip = locked_reason
+	if not tip.is_empty():
+		b.tooltip_text = tip
+	var args := []
+	for k: Variant in s.get("args", []):
+		args.append(lookup(model, str(k)))
+	b.set_meta(&"action", str(s["action"]))
+	b.set_meta(&"args", args)
+	if b.toggle_mode and press:
+		_hold(b)
+	if not b.disabled and press:
+		b.pressed.connect(func() -> void: _invoke(b))
+
+
+## A toggle shows what the model says, not that it was pressed: a refused
+## order changes nothing, so nothing would build the panel again.
+static func _hold(b: BaseButton) -> void:
+	var on := b.button_pressed
+	b.pressed.connect(func() -> void: b.set_pressed_no_signal.call_deferred(on))
+
+
+func _invoke(b: BaseButton, chosen: Array = []) -> void:
+	action_invoked.emit(str(b.get_meta(&"action")), (b.get_meta(&"args") as Array) + chosen)
+
+
+func _hover(on: bool, action: String, args: Array) -> void:
+	if not on and _hovering != [action, args]:
+		return
+	_hovering = [action, args] if on else []
+	action_invoked.emit(action, args + [on])
+
+
+## A section's words: what its "bind" names in the model, else its "text" (a
+## key of locales/en.csv, or the words themselves).
+static func _words(s: Dictionary, model: Dictionary) -> String:
+	return _str(lookup(model, str(s["bind"]))) if s.has("bind") else _tr(str(s.get("text", "")))
+
+
+static func _tip(s: Dictionary, model: Dictionary) -> String:
+	return _str(lookup(model, str(s["tip"]))) if s.has("tip") else _tr(str(s.get("tip_text", "")))
+
+
+static func _tr(words: String) -> String:
+	return "" if words.is_empty() else KeyBindings.fill(String(TranslationServer.translate(words)))
 
 
 ## The value at a dotted path in `model` (null if absent).
@@ -299,6 +500,10 @@ static func lookup(model: Dictionary, path: String) -> Variant:
 		else:
 			return null
 	return cur
+
+
+static func _str(v: Variant) -> String:
+	return "" if v == null else str(v)
 
 
 static func _list(v: Variant) -> Array:

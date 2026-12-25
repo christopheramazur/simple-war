@@ -18,7 +18,7 @@ const SCREENS: Array[String] = [
 
 
 func before_all() -> void:
-	UiTheme.reload()
+	UiTheme.forget()
 
 
 func _source(path: String) -> String:
@@ -72,3 +72,18 @@ func test_a_control_takes_its_look_from_the_style() -> void:
 	box.theme_type_variation = &"ModalGap"
 	holder.add_child(box)
 	assert_eq(box.get_theme_constant("separation"), 10)
+
+
+## Button looks are data too: a face left out is the plain button's.
+func test_a_button_style_is_built_from_the_table() -> void:
+	var t := UiTheme.build(UiTheme.profile("default"))
+	for style: String in (UiTheme.styles()["buttons"] as Dictionary):
+		assert_has(t.get_type_variation_list("Button"), StringName(style))
+	var row := t.get_stylebox("pressed", "RowButton") as StyleBoxFlat
+	assert_eq(row.border_width_left, 4, "a chosen row has a thick edge, not only a colour")
+	assert_eq(row.border_color, Color("edb84c"))
+	assert_eq((t.get_stylebox("hover_pressed", "RowButton") as StyleBoxFlat).border_width_left, 4, "also under the pointer")
+	var compact := t.get_stylebox("normal", "CompactButton") as StyleBoxFlat
+	assert_eq(compact.bg_color, (t.get_stylebox("normal", "Button") as StyleBoxFlat).bg_color)
+	assert_eq(compact.content_margin_left, 4.0)
+	assert_eq((autofree(UiTheme.button("x", "RowButton")) as Button).alignment, HORIZONTAL_ALIGNMENT_LEFT)
