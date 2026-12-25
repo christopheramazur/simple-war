@@ -920,14 +920,8 @@ func _battle_squads() -> Array:
 			d["pts"] = [Vector2(d["x"], d["y"]) / ONE]
 		if not playing:
 			d["own"] = bool(d.get("full", int(d["player"]) == viewer))
-			# Live, only units shown in full can be seen firing: their hold
-			# reason is known. Other fire is not observable per unit (cooldown
-			# is fog); playback has the turn's volleys.
-			var fired := []
-			for j in (d["pts"] as Array).size():
-				fired.append(d["own"] and j < (d.get("holds", []) as Array).size() \
-					and StatusMarks.live_fired(int(d["acts"][j]), int(d["holds"][j])))
-			d["fired"] = fired
+			# Live, "fired" comes from the observation per unit (sw-ckf4, the
+			# sim's fire record for the last tick); playback has the volleys.
 		d["target_name"] = String((info.get(d.get("target", -1), {}) as Dictionary).get("name", ""))
 		var c := Vector2.ZERO
 		for p: Vector2 in d["pts"]:
@@ -943,7 +937,7 @@ func _units_observed() -> Dictionary:
 	var by := {}
 	for u: Dictionary in _obs.get("units", []):
 		if not by.has(u["squad"]):
-			by[u["squad"]] = {"pts": [], "uids": [], "tmpls": [], "body": [], "uhp": [], "acts": [], "holds": [], "reload": [], "cooldown": []}
+			by[u["squad"]] = {"pts": [], "uids": [], "tmpls": [], "body": [], "uhp": [], "acts": [], "holds": [], "reload": [], "cooldown": [], "fired": []}
 		var b: Dictionary = by[u["squad"]]
 		(b["pts"] as Array).append(Vector2(u["x"], u["y"]) / ONE)
 		(b["uids"] as Array).append(u["id"])
@@ -954,6 +948,7 @@ func _units_observed() -> Dictionary:
 		(b["holds"] as Array).append(int(u.get("hold", -1)))
 		(b["reload"] as Array).append(int(u.get("reload", 0)))
 		(b["cooldown"] as Array).append(int(u.get("cooldown", 0)))
+		(b["fired"] as Array).append(bool(u.get("fired", false)))
 	return by
 
 

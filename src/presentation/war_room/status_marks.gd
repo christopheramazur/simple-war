@@ -5,10 +5,11 @@ extends RefCounted
 ## drawing and no state. ContextView draws the marks and records where each
 ## one sits; this file decides what they say.
 ##
-## The crosshair means the unit fired. The sim's ACT_ATTACKING bit is also
-## set while a unit waits out its cooldown, so it never draws the crosshair
-## on its own: playback reads the shot from the volleys at the shown frame,
-## the live view from "attacking and no hold reason" (live_fired).
+## The crosshair means the unit fired on the last tick. The sim's ACT_ATTACKING
+## bit is also set while a unit waits out its cooldown, so it never draws the
+## crosshair on its own: playback reads the shot from the volleys at the shown
+## frame, the live view from the observation's per-unit "fired" flag (sw-ckf4,
+## the sim's own fire record, shown for enemy units too).
 ## Hold reasons are own-units only (fog): enemies never get a holding-fire
 ## or cooling-down mark, and their tooltips are behaviour-only.
 
@@ -26,14 +27,6 @@ const RANGE := "range"
 
 ## The unit-tray kinds, in the order they sit in the tray.
 const TRAY: Array = [MOVING, ENGAGED, RELOADING, HOLDING, COOLDOWN]
-
-
-## True when a live (observed) own unit fired on the last completed tick:
-## attacking, and no hold reason. BattleActivity.hold is NONE only after a
-## shot or when nothing blocks; attacking with nothing blocking can only be
-## a shot, because a cooling unit reports COOLDOWN.
-static func live_fired(acts: int, hold: int) -> bool:
-	return acts & BattleSession.ACT_ATTACKING != 0 and hold == BattleActivity.Hold.NONE
 
 
 ## True when an own unit's hold reason means it is holding fire. Not firing

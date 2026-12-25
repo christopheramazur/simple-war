@@ -20,22 +20,24 @@ const ALL_KINDS: Array = [
 
 
 func test_a_cooling_unit_does_not_show_the_crosshair() -> void:
-	# The sim's ACT_ATTACKING bit is set while a unit waits out its cooldown.
-	var fired := StatusMarks.live_fired(BattleSession.ACT_ATTACKING, BattleActivity.Hold.COOLDOWN)
-	assert_false(fired, "cooling down is not firing")
-	var kinds := StatusMarks.unit_kinds(true, BattleSession.ACT_ATTACKING, BattleActivity.Hold.COOLDOWN, fired)
+	# The sim's ACT_ATTACKING bit is set while a unit waits out its cooldown;
+	# the crosshair takes the observation's "fired" flag, which is false then.
+	var kinds := StatusMarks.unit_kinds(true, BattleSession.ACT_ATTACKING, BattleActivity.Hold.COOLDOWN, false)
 	assert_false(kinds.has(StatusMarks.ENGAGED), "no crosshair")
 	assert_true(kinds.has(StatusMarks.COOLDOWN), "its own cooling-down mark")
 
 
 func test_a_shot_shows_the_crosshair() -> void:
-	var fired := StatusMarks.live_fired(BattleSession.ACT_ATTACKING, BattleActivity.Hold.NONE)
-	assert_true(fired)
-	assert_true(StatusMarks.unit_kinds(true, BattleSession.ACT_ATTACKING, BattleActivity.Hold.NONE, fired).has(StatusMarks.ENGAGED))
+	assert_true(StatusMarks.unit_kinds(true, BattleSession.ACT_ATTACKING, BattleActivity.Hold.NONE, true).has(StatusMarks.ENGAGED))
+
+
+func test_an_enemy_shot_shows_the_crosshair() -> void:
+	# Enemy units have no hold reason (fog); their crosshair is the fired flag alone.
+	assert_true(StatusMarks.unit_kinds(false, BattleSession.ACT_ATTACKING, -1, true).has(StatusMarks.ENGAGED))
+	assert_false(StatusMarks.unit_kinds(false, BattleSession.ACT_ATTACKING, -1, false).has(StatusMarks.ENGAGED))
 
 
 func test_a_unit_that_is_not_attacking_never_fires() -> void:
-	assert_false(StatusMarks.live_fired(0, BattleActivity.Hold.NONE), "nothing blocking is not a shot")
 	assert_eq(StatusMarks.unit_kinds(true, 0, BattleActivity.Hold.NONE, false).size(), 0, "no marks at all")
 
 

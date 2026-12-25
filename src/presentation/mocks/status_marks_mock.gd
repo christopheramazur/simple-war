@@ -62,9 +62,11 @@ static func _set_states(obs: Dictionary, squad: int) -> void:
 		mine[0]["acts"] = BattleSession.ACT_ATTACKING
 		mine[0]["hold"] = BattleActivity.Hold.COOLDOWN
 		mine[0]["cooldown"] = 3
-		# Fired on the last tick: the crosshair.
+		mine[0]["fired"] = false
+		# Fired on the last tick: the crosshair (the observation's fired flag).
 		mine[1]["acts"] = BattleSession.ACT_ATTACKING
 		mine[1]["hold"] = BattleActivity.Hold.NONE
+		mine[1]["fired"] = true
 		# Holding fire: its target is beyond its range.
 		mine[2]["hold"] = BattleActivity.Hold.OUT_OF_RANGE
 		mine[2]["acts"] = 0

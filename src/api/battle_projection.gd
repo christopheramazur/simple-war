@@ -164,6 +164,10 @@ static func _handler_pools(state: BattleState, player: int) -> Dictionary:
 
 ## The units of the shown squads (`by_id`), with the weapon report for full
 ## ones. Also sets each squad's "range": its longest weapon's among them.
+## "fired" (sw-ckf4): the unit fired on the last completed tick, from the
+## sim's own fire record (fired_tick), so only a unit that fired is true. It
+## is per shown unit, for every viewer: an enemy's fire shows as its squad's
+## behaviour already, and this says which of its units shot.
 static func _units(state: BattleState, by_id: Dictionary) -> Array:
 	var rules := state.rules
 	var u := state.units
@@ -176,7 +180,8 @@ static func _units(state: BattleState, by_id: Dictionary) -> Array:
 		var ud := {"id": u.id_at(row), "squad": u.squad[row], "x": u.x[row], "y": u.y[row], "hp": u.hp[row],
 			"hp_max": u.hp_max[row], "tmpl": rules.unit_ids[ut] if ut >= 0 and ut < rules.unit_ids.size() else "",
 			"body": rules.ut_body[ut] if ut >= 0 and ut < rules.ut_body.size() else 0,
-			"acts": unit_acts(state, row)}
+			"acts": unit_acts(state, row),
+			"fired": BattleActivity.fired_last_tick(u.fired_tick[row], state.tick)}
 		if d["full"]:
 			ud.merge(BattleActivity.unit_report(state, row))
 		out.append(ud)
@@ -238,8 +243,11 @@ static func deploy_area_of(state: BattleState, view: Perspective) -> Array:
 	return Array(BattleDeploy.area(state, view.player)) if view.is_player() else []
 
 
-## A unit's activity bits: moving this tick, attacking (fired this tick or
-## waiting out its cooldown) and reloading.
+## A unit's activity bits: moving this tick, attacking (fired on the last
+## completed tick or waiting out its cooldown) and reloading. The fire pass
+## stamps fired_tick with the tick it ran in, and end_tick advances the tick
+## after it, so "fired" is fired_tick == tick - 1 (sw-ckf4; it was == tick,
+## which never held between ticks, so ACT_ATTACKING meant cooldown only).
 static func unit_acts(st: BattleState, row: int) -> int:
 	var u := st.units
 	var a := 0
@@ -247,7 +255,7 @@ static func unit_acts(st: BattleState, row: int) -> int:
 		a |= ACT_MOVING
 	if u.reload[row] > 0:
 		a |= ACT_RELOADING
-	elif u.cooldown[row] > 0 or u.fired_tick[row] == st.tick:
+	elif u.cooldown[row] > 0 or BattleActivity.fired_last_tick(u.fired_tick[row], st.tick):
 		a |= ACT_ATTACKING
 	return a
 

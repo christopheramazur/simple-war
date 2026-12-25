@@ -34,7 +34,7 @@ static func squad(state: BattleState, row: int) -> int:
 			return Squad.FALLING_BACK
 		BattleSquads.Order.WITHDRAW:
 			return Squad.WITHDRAWING
-	if sq.engaged[row] >= 0 and _fired_last_tick(sq.fired_tick[row], state.tick):
+	if sq.engaged[row] >= 0 and fired_last_tick(sq.fired_tick[row], state.tick):
 		return Squad.ENGAGED
 	if sq.moving[row] == 1:
 		return Squad.MOVING if sq.order[row] == BattleSquads.Order.MOVE else Squad.CLOSING_IN
@@ -49,7 +49,7 @@ static func squad_seen(state: BattleState, row: int) -> int:
 	var sq := state.squads
 	if not sq.is_active(row) or sq.alive[row] == 0:
 		return Squad.IDLE
-	if _fired_last_tick(sq.fired_tick[row], state.tick):
+	if fired_last_tick(sq.fired_tick[row], state.tick):
 		return Squad.ENGAGED
 	return Squad.MOVING if sq.moving[row] == 1 else Squad.IDLE
 
@@ -66,7 +66,7 @@ static func hold(state: BattleState, urow: int) -> int:
 	var w := u.weapon[urow]
 	if w < 0:
 		return Hold.UNARMED
-	if _fired_last_tick(u.fired_tick[urow], state.tick):
+	if fired_last_tick(u.fired_tick[urow], state.tick):
 		return Hold.NONE
 	var row := sq.row_of(u.squad[urow])
 	if row >= 0 and sq.is_arriving(row):  # in flight to its slot (sw-l1su.13)
@@ -160,7 +160,9 @@ static func moving_to_fire(state: BattleState, urow: int) -> bool:
 	return u.fpos[urow] == FiringPositions.HAS 		and Fixed.distance(u.x[urow], u.y[urow], u.fx[urow], u.fy[urow]) > MovementSystem.ARRIVE
 
 
-static func _fired_last_tick(fired: int, tick: int) -> bool:
+## True when a unit or squad fired on the last completed tick (the tick
+## number the fire pass stamped is state.tick - 1 once the tick has ended).
+static func fired_last_tick(fired: int, tick: int) -> bool:
 	return tick > 0 and fired == tick - 1
 
 
