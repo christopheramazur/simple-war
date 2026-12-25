@@ -14,8 +14,10 @@ const TMP := "user://test_arena_package"
 ## ow_field_hills; core battles on the standard ruleset hash as before), and
 ## sw-rji8 (profile_utility's overworld fight_margin param; its default 1.0
 ## changes no behaviour), and sw-686e (the sapper_legend flag on explosive's
-## tag; the sapper legend reads it, so behaviour is unchanged).
-const CORE_HASH := "6564b75fda17e181b30dbf2dc28cba1a45fb385037a71c16f1fc837be3b1bc3a"
+## tag; the sapper legend reads it, so behaviour is unchanged), and the
+## quality pass of 2026-12 (the overworld pace: movement, sight, survey,
+## claims, landmarks; docs/design/quality-pass/01-log.md).
+const CORE_HASH := "22417d88a8a5a0faf5a1794de19a876416c0d543d1a169bb648989b6896fb9a0"
 
 
 func _write(path: String, data: Variant) -> void:

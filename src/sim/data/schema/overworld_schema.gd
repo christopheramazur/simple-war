@@ -92,7 +92,10 @@ const KINDS: Dictionary = {
 	## An overworld plot feature (GDD 02 §2.9, 03 §3.5). A plot holds any
 	## number of features; they are not terrain types. move_cost adds to the
 	## map's base cost (a plot never costs less than 1). sight: radius in
-	## hexes its controller sees. cache_value: Value picked up by the first
+	## hexes its controller sees; survey: hexes beyond that at which it makes
+	## out landmarks. vantage: hexes of sight added to whoever looks from this
+	## hex (hills). landmark: can be made out from survey range (default: a
+	## feature that changes what the hex costs to enter). cache_value: Value picked up by the first
 	## commander through; the feature is then removed. guard: neutral squads
 	## that fight whoever enters. activity_cost: Value paid to perform an
 	## activity here. converts_to: what the "convert" activity turns this
@@ -117,6 +120,9 @@ const KINDS: Dictionary = {
 		"move_cost": {"type": "int"},
 		"impassable": {"type": "bool"},
 		"sight": {"type": "int", "min": 0},
+		"survey": {"type": "int", "min": 0},
+		"vantage": {"type": "int", "min": 0},
+		"landmark": {"type": "bool"},
 		"controllable": {"type": "bool"},
 		"interaction": {"type": "string", "enum": DataSchema.HEX_INTERACTIONS},
 		"activities": {"type": "list:string", "enum": DataSchema.HEX_ACTIVITIES},
@@ -145,7 +151,8 @@ const KINDS: Dictionary = {
 		## during planning (default rally and output for producers, else
 		## none). buy takes one of `recruits` or `sells` per purchase, for its
 		## cost plus remote_markup percent (default 25, rounded up), at most
-		## purchases_per_turn a turn (default 1).
+		## purchases_per_turn a turn (default 1). hire takes one of `hires` on
+		## the same terms and out of the same limit.
 		"owner_actions": {"type": "list:string", "enum": DataSchema.HEX_OWNER_ACTIONS},
 		"sells": {"type": "list:obj:item_option"},
 		"remote_markup": {"type": "int", "min": 0},
@@ -179,7 +186,10 @@ const KINDS: Dictionary = {
 	},
 	## A commander (GDD 02 §2.3, §2.9): anchors an army and moves on the
 	## overworld. movement_points: per turn, in the map's move-cost units.
-	## sight: radius in hexes. squad: the commander's own squad in battles.
+	## sight: radius in hexes. survey: hexes beyond sight at which it makes
+	## out the ground and landmarks (default 0). claim: hexes around its path
+	## in which it takes unowned sites and caches (default 0: only those it
+	## enters). squad: the commander's own squad in battles.
 	"commander": {
 		## Drawing only (sw-kys.3): a package asset ID ("pkg:id", or a bare id).
 		"icon": {"type": "string"},
@@ -187,6 +197,8 @@ const KINDS: Dictionary = {
 		"tags": {"type": "list:string"},
 		"movement_points": {"type": "int", "required": true, "min": 1},
 		"sight": {"type": "int", "min": 0},
+		"survey": {"type": "int", "min": 0},
+		"claim": {"type": "int", "min": 0},
 		"squad": {"type": "ref:squad"},
 		## Squads the commander starts with, besides its own.
 		"army": {"type": "list:ref:squad"},
@@ -209,13 +221,15 @@ const KINDS: Dictionary = {
 	},
 	## A band kind (U1Q27): the kinds of commander-less squad groups. The core
 	## kinds are band_garrison (holding a hex) and band_caravan (sent
-	## somewhere). sight: radius in hexes. movement_points: per turn, in the
-	## map's move-cost units. payload_stats: the overworld stats its payload
+	## somewhere). sight: radius in hexes; survey: hexes beyond it at which it
+	## makes out landmarks. movement_points: per turn, in the map's move-cost
+	## units. payload_stats: the overworld stats its payload
 	## may raise; caps: stat -> most its payload may add (sw-63wt.3).
 	"band": {
 		"icon": {"type": "string"},
 		"name": {"type": "string"},
 		"sight": {"type": "int", "min": 0},
+		"survey": {"type": "int", "min": 0},
 		"movement_points": {"type": "int", "min": 1},
 		"payload_stats": {"type": "list:string", "enum": DataSchema.BAND_STATS},
 		"caps": {"type": "map:int", "keys": DataSchema.BAND_STATS},
@@ -238,6 +252,9 @@ const KINDS: Dictionary = {
 		## band_caravan's movement points on this map (unset = the band's).
 		"detachment_sight": {"type": "int", "min": 0},
 		"convoy_movement": {"type": "int", "min": 1},
+		## Turns a player remembers where it last saw a hostile force
+		## (OverworldContacts; default 3, 0 = not at all).
+		"contact_turns": {"type": "int", "min": 0},
 		## Skirmish win condition (A2Q2): a side wins when every enemy
 		## commander is defeated (OverworldVictory).
 		"elimination": {"type": "bool"},

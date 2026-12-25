@@ -7,10 +7,11 @@ extends GutTest
 ## round-trip and hash tests cover it.
 
 ## Fields that are not saved extras: the rules, the SoaTables (SoaTable
-## snapshots and hashes its own columns) the derived plot index and
-## the kept path searches (scratch, OverworldPath).
+## snapshots and hashes its own columns) the derived plot index,
+## the kept path searches (scratch, OverworldPath) and the last turn's sight
+## log (OverworldSessionPersistence saves it beside the turn's events).
 const NOT_SAVED := ["rules", "features", "commanders", "engagements", "squads",
-	"detachments", "items", "plot_features", "searches"]
+	"detachments", "items", "plot_features", "searches", "sight_log"]
 
 var _rules_cache: OverworldRules
 
@@ -39,6 +40,8 @@ func _samples() -> Dictionary:
 		"value": {1: 9},
 		"offers": [{"plot": 1, "feature": 2, "player": 1}] as Array[Dictionary],
 		"memory": {1: {4: PackedInt64Array([1, 2, 3, 1])}},
+		"surveyed": {1: {5: PackedInt64Array([1, 2, 3, -1])}},
+		"contacts": {1: {6: PackedInt64Array([1, 0, 3, 7, 2, 0])}},
 		"teams": {1: 1, 2: 1},
 		"battleforces": {1: {"preset": "p", "lead": "x", "squads": PackedInt64Array([3])}},
 		"presets": {1: {"p": {"prefer": PackedStringArray(["a"]), "avoid": PackedStringArray()}}},

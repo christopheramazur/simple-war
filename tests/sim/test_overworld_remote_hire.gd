@@ -1,0 +1,78 @@
+extends GutTest
+## Hiring commanders from afar (GDD 02 §2.9 owner actions): an owned hex with
+## the hire action takes the order without a commander standing on it. Here
+## the village sells an outrider for 10 Value, 13 from afar (25% more,
+## rounded up), and takes one purchase a turn.
+
+const Bed := preload("res://tests/support/overworld_bed.gd")
+const CHANGES := {"hex_village": {"owner_actions": ["buy", "hire"]}}
+
+static var _rules_cache: OverworldRules
+
+
+func _s(value: int = 30) -> OverworldState:
+	if _rules_cache == null:
+		_rules_cache = Bed.rules(CHANGES)
+	var s := Bed.state(_rules_cache)
+	s.value = {1: value}
+	return s
+
+
+func test_a_commander_is_hired_without_one_there() -> void:
+	var s := _s()
+	var village := Bed.feature(s, "hex_village", 3, 6, 1)
+	assert_eq(OverworldOrders.set_owner_action(s, 1, village, "hire", "outrider"), "")
+	var ev := OverworldTurn.resolve(s)
+	var hired := Bed.of(ev, &"commander_hired")
+	assert_eq(hired.size(), 1)
+	var cid: int = hired[0].data["commander"]
+	assert_eq(s.commanders.get_value(cid, &"plot"), Bed.plot(3, 6), "it stands on the village")
+	assert_eq(s.commanders.get_value(cid, &"player"), 1)
+	assert_eq(OverworldArmies.view(s, cid).size(), 2, "with its own squad and its starting army")
+	assert_eq([hired[0].data["cost"], hired[0].data["feature"], hired[0].data["by"]], [13, village, -1])
+	assert_eq(s.value_of(1), 30 - 13 + 2, "paid with the markup; the village produced")
+	assert_true(s.owner_orders.is_empty(), "the order is used up")
+
+
+func test_a_hire_takes_the_turns_purchase() -> void:
+	var s := _s()
+	var village := Bed.feature(s, "hex_village", 3, 6, 1)
+	assert_eq(OverworldOrders.set_owner_action(s, 1, village, "hire", "outrider"), "")
+	assert_eq(OverworldOrders.set_owner_action(s, 1, village, "buy", "rifle_squad"), "this feature takes 1 buy a turn")
+
+
+func test_what_is_refused() -> void:
+	var s := _s(12)
+	var village := Bed.feature(s, "hex_village", 3, 6, 1)
+	var barracks := Bed.feature(s, "hex_barracks", 5, 6, 1)
+	assert_eq(OverworldOrders.set_owner_action(s, 1, village, "hire", "outrider"), "buying outrider costs 13 Value, you have 12")
+	assert_eq(OverworldOrders.set_owner_action(s, 1, village, "hire", "siege_captain"), "this feature does not hire out 'siege_captain'")
+	assert_eq(OverworldOrders.set_owner_action(s, 1, village, "buy", "outrider"), "this feature does not sell 'outrider'")
+	assert_eq(OverworldOrders.set_owner_action(s, 1, barracks, "hire", "siege_captain"), "this feature does not allow hire")
+	assert_eq(OverworldOrders.set_owner_action(s, 2, village, "hire", "outrider"), "not your feature")
+
+
+func test_a_village_lost_on_the_way_hires_nobody() -> void:
+	var s := _s()
+	var village := Bed.feature(s, "hex_village", 3, 6, 1)
+	var foe := Bed.commander(s, 2, 4, 6)
+	assert_eq(OverworldOrders.set_owner_action(s, 1, village, "hire", "outrider"), "")
+	assert_eq(OverworldOrders.set_route(s, 2, foe, Bed.route([Vector2i(3, 6)])), "")
+	var ev := OverworldTurn.resolve(s)
+	assert_eq(Bed.of(ev, &"commander_hired").size(), 0)
+	var off := Bed.of(ev, &"owner_action_cancelled")
+	assert_eq(off.size(), 1)
+	assert_eq([off[0].data["action"], off[0].data["reason"]], ["hire", OverworldOwnerActions.NOT_YOURS])
+	assert_eq(s.value_of(1), 30, "nothing is paid")
+
+
+## Content that offers the action without anyone to hire is a mistake the
+## compile step reports, like a buy with nothing to sell.
+func test_the_action_needs_hires() -> void:
+	var loader := PackageLoader.load_dirs(PackedStringArray([Bed.FIXTURE]))
+	var defs := loader.defs.duplicate(true)
+	for d: Dictionary in defs:
+		if d["id"] == "hex_depot":
+			d["values"]["owner_actions"] = ["hire"]
+	var r := OverworldRules.compile(TemplateTable.build(defs), "test_vale", loader.data_hash)
+	assert_string_contains("; ".join(r.errors), "hex_depot: the hire owner action needs 'hires'")

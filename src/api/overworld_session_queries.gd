@@ -213,15 +213,20 @@ static func _allies_in(s: OverworldSession, st: BattleState, view: Perspective) 
 
 static func inspect_plot(s: OverworldSession, view: Variant, plot: int) -> Dictionary:
 	var v := Perspective.of(view)
-	var out := {"plot": plot, "known": false, "visible": false, "cost": -1, "features": [], "commanders": [], "detachments": [], "battle": false}
+	var out := {"plot": plot, "known": false, "visible": false, "surveyed": false, "cost": -1, "features": [], "commanders": [],
+		"detachments": [], "contacts": [], "battle": false}
 	if plot < 0 or plot >= s.rules.plot_count() or not _knows(s, v):
 		return out
 	var obs := OverworldVision.observe(s.state, v, plot)
-	var entry: Dictionary = (obs["plots"] as Dictionary).get(plot, {})
+	var entry: Dictionary = _plot_entry(obs, plot)
 	if entry.is_empty():
 		return out
 	out["known"] = true
+	out["surveyed"] = not (obs["plots"] as Dictionary).has(plot)
 	out["visible"] = bool(entry.get("visible", false))
+	for c: Dictionary in obs.get("contacts", []):
+		if int(c["plot"]) == plot:
+			out["contacts"].append(c)
 	out["cost"] = OverworldVision.known_cost(s.state, v, plot)
 	for f: Dictionary in entry.get("features", []):
 		var fact := _feature_facts(s, obs, int(f["id"]), int(f["tmpl"]), int(f.get("owner", 0)))
@@ -252,7 +257,7 @@ static func inspect_feature(s: OverworldSession, view: Variant, feature_id: int)
 		return {}
 	var plot := s.state.features.plot[row]
 	var obs := OverworldVision.observe(s.state, v, plot)
-	var entry: Dictionary = (obs["plots"] as Dictionary).get(plot, {})
+	var entry: Dictionary = _plot_entry(obs, plot)
 	for f: Dictionary in entry.get("features", []):
 		if int(f["id"]) != feature_id:
 			continue
@@ -264,6 +269,12 @@ static func inspect_feature(s: OverworldSession, view: Variant, feature_id: int)
 		out["turn"] = int(entry.get("turn", -1))
 		return out
 	return {}
+
+
+## What the observation knows of a plot: explored, else surveyed ({} = neither).
+static func _plot_entry(obs: Dictionary, plot: int) -> Dictionary:
+	var seen: Dictionary = obs["plots"]
+	return seen[plot] if seen.has(plot) else (obs.get("surveyed", {}) as Dictionary).get(plot, {})
 
 
 ## Whether hex and site facts can be asked for `view`: not refused, and a
@@ -306,7 +317,7 @@ static func _feature_facts(s: OverworldSession, obs: Dictionary, fid: int, t: in
 		var chosen: bool = not made.is_empty() and int(made["output"]) == i
 		produces.append({"name": what, "turns": opts[o + 1], "cost": opts[o + 2], "selected": chosen,
 			"progress": int(made["progress"]) if chosen else -1})
-	var own := owner == int(obs.get("player", -1))
+	var own := owner > 0 and owner == int(obs.get("player", -1))
 	return {"id": fid, "name": s.rules.hf_names[t], "owner": owner,
 		"controllable": s.rules.hf_controllable[t] == 1, "guard": guard, "value_per_turn": s.rules.hf_value_per_turn[t],
 		"cache_value": s.rules.hf_cache_value[t], "activities": acts, "recruits": recruits, "hires": hires, "produces": produces,
@@ -316,8 +327,9 @@ static func _feature_facts(s: OverworldSession, obs: Dictionary, fid: int, t: in
 
 
 ## The owner actions a feature offers its owner (U1Q24, GDD 04 §4.4): a buy
-## per recruits squad or sells item ({"action": "buy", "option" (its ID),
-## "name", "cost" (plain), "price" (with the remote markup), "markup"}),
+## per recruits squad or sells item, and a hire per hires commander
+## ({"action": "buy" or "hire", "option" (its ID), "name", "cost" (plain),
+## "price" (with the remote markup), "markup"}),
 ## an output per production option ({"action": "output", "option" (its
 ## index), "name", "turns", "cost", "selected"}) and "rally" when the
 ## feature allows it. Every action has a "reason": "" if it can be planned
@@ -332,22 +344,24 @@ static func _owner_actions(s: OverworldSession, obs: Dictionary, fid: int, t: in
 		blocked = OverworldOwnerActions.ENGAGED
 	elif OverworldOwnerActions.contested(s.state, int(obs.get("player", -1)), plot):
 		blocked = OverworldOwnerActions.CONTESTED
+	var ids := []
 	if s.rules.has_owner_action(t, "buy"):
-		var ids := []
 		for i in range(0, s.rules.hf_recruits[t].size(), 2):
 			ids.append(s.rules.squad_ids[s.rules.hf_recruits[t][i]])
 		for i in range(0, s.rules.hf_sells[t].size(), 3):
 			ids.append(s.rules.item_ids[s.rules.hf_sells[t][i]])
-		for id: String in ids:
-			var buy := s.rules.buy_option(t, id)
-			var plain := s.rules.recruit_cost(t, buy[0]) if buy[0] >= 0 else _sell_cost(s, t, buy[1])
-			var why := blocked
-			if why.is_empty() and planned.size() >= s.rules.hf_buys[t]:
-				why = OverworldOwnerActions.LIMIT
-			if why.is_empty() and value < buy[3]:
-				why = "not enough Value (costs %d, you have %d)" % [buy[3], value]
-			out.append({"action": "buy", "option": id, "name": _option_name(s, buy), "cost": plain, "price": buy[3],
-				"markup": s.rules.hf_markup[t], "reason": why})
+	if s.rules.has_owner_action(t, "hire"):
+		for i in range(0, s.rules.hf_hires[t].size(), 2):
+			ids.append(s.rules.commander_ids[s.rules.hf_hires[t][i]])
+	for id: String in ids:
+		var o := _purchase(s, t, id)
+		var why := blocked
+		if why.is_empty() and planned.size() >= s.rules.hf_buys[t]:
+			why = OverworldOwnerActions.LIMIT
+		if why.is_empty() and value < int(o["price"]):
+			why = "not enough Value (costs %d, you have %d)" % [o["price"], value]
+		o.merge({"action": s.rules.purchase_action(id), "option": id, "markup": s.rules.hf_markup[t], "reason": why})
+		out.append(o)
 	if s.rules.has_owner_action(t, "output"):
 		for i in produces.size():
 			var p: Dictionary = produces[i]
@@ -364,17 +378,26 @@ static func _planned_buys(s: OverworldSession, obs: Dictionary, fid: int, t: int
 	var order: Dictionary = (obs.get("owner_orders", {}) as Dictionary).get(fid, {})
 	var out := []
 	for opt: String in order.get("buys", PackedStringArray()):
-		var buy := s.rules.buy_option(t, opt)
-		if not buy.is_empty():
-			out.append({"option": opt, "name": _option_name(s, buy), "price": buy[3]})
+		var o := _purchase(s, t, opt)
+		if not o.is_empty():
+			out.append({"option": opt, "name": o["name"], "price": o["price"]})
 	return out
 
 
-## A buy's name: a squad, or an item with its count.
-static func _option_name(s: OverworldSession, buy: PackedInt64Array) -> String:
+## What feature t sells or hires out as `option`: {"name" (an item's with its
+## count), "cost" (plain), "price" (with the remote markup)}, {} if nothing.
+static func _purchase(s: OverworldSession, t: int, option: String) -> Dictionary:
+	var r := s.rules
+	var hire := r.hire_option(t, option)
+	if not hire.is_empty():
+		return {"name": r.cm_names[hire[0]], "cost": r.hire_cost(t, hire[0]), "price": hire[1]}
+	var buy := r.buy_option(t, option)
+	if buy.is_empty():
+		return {}
 	if buy[0] >= 0:
-		return s.rules.sq_names[buy[0]]
-	return s.rules.it_names[buy[1]] if buy[2] == 1 else "%d × %s" % [buy[2], s.rules.it_names[buy[1]]]
+		return {"name": r.sq_names[buy[0]], "cost": r.recruit_cost(t, buy[0]), "price": buy[3]}
+	return {"name": r.it_names[buy[1]] if buy[2] == 1 else "%d × %s" % [buy[2], r.it_names[buy[1]]],
+		"cost": _sell_cost(s, t, buy[1]), "price": buy[3]}
 
 
 ## An item's plain (markup-free) cost at feature t's sells.

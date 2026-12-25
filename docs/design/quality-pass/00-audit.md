@@ -32,7 +32,7 @@ Severity: **A** hurts every session, **B** often noticed, **C** polish.
 | # | Sev | Finding | Evidence |
 |---|---|---|---|
 | L1 | A | The game is silent: no audio stream, bus or volume setting anywhere. | search of `src`, `data`, `project.godot` |
-| L2 | B | The battlefield floats in a black window: about 40% of the view is empty. | tour stop `battle2_all_selected` |
+| L2 | B | The battlefield floats in a black window: the field covers about 39% of the area between the top bar and the hint line, the rest is black or panels. | tour stop `battle2_all_selected`, measured on the 1920×1080 shot |
 | L3 | B | Overworld ground is one flat green with a hard grid; hills, forest and water have little relief. | war room stops |
 | L4 | C | Battle terrain reads as rectangles with ragged edges. | battle stops |
 
@@ -40,5 +40,5 @@ Severity: **A** hurts every session, **B** often noticed, **C** polish.
 | # | Sev | Finding | Evidence |
 |---|---|---|---|
 | T1 | A | The UI tour stopped at the first battle on `main` (`WarRoom.planning` moved to `BattleScreen`), so battles had no visual coverage. **Fixed.** | tour log |
-| T2 | B | The tour never looked at a turn playing out. **Fixed:** `playback_overworld_*` and `playback_battle_*` stops. | `ui_tour.gd` |
+| T2 | B | The tour never looked at a turn playing out. **Overworld fixed** (`playback_overworld_*`); the `playback_battle_*` stops were added too but the tour misses them (`playing()` is false when it gets there). | `ui_tour.gd` |
 | T3 | B | No metric describes how overworld play feels. | `sim_metrics.gd` |

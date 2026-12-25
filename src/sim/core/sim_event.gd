@@ -14,6 +14,10 @@ var source: int = 0
 var seq: int = 0
 ## Sim tick of the source context when emitted.
 var tick: int = 0
+## When inside its tick, in the context's own unit, for contexts that resolve
+## a tick along a timeline (the overworld: movement points spent, or
+## OverworldTurn.AFTER_MOVEMENT). 0 otherwise. For playback only.
+var at: int = 0
 
 
 func _init(event_type: StringName = &"", payload: Dictionary = {}) -> void:
@@ -22,4 +26,13 @@ func _init(event_type: StringName = &"", payload: Dictionary = {}) -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"type": type, "data": data, "source": source, "seq": seq, "tick": tick}
+	return {"type": type, "data": data, "source": source, "seq": seq, "tick": tick, "at": at}
+
+
+static func from_dict(d: Dictionary) -> SimEvent:
+	var e := SimEvent.new(d["type"], d["data"])
+	e.source = d["source"]
+	e.seq = d["seq"]
+	e.tick = d["tick"]
+	e.at = int(d.get("at", 0))
+	return e

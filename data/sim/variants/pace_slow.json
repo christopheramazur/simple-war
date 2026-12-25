@@ -1,0 +1,47 @@
+{
+	"name": "pace_slow",
+	"text": "Quality pass 2026-12, overworld pace. The other way to the pace rule: today's sight, less movement; survey and claims.",
+	"patches": {
+		"hex_village": {
+			"landmark": true
+		},
+		"hex_depot": {
+			"landmark": true
+		},
+		"hex_barracks": {
+			"landmark": true
+		},
+		"hex_mine": {
+			"landmark": true
+		},
+		"field_commander": {
+			"survey": 4,
+			"movement_points": 40,
+			"sight": 4,
+			"claim": 1
+		},
+		"outrider": {
+			"survey": 5,
+			"movement_points": 50,
+			"sight": 5,
+			"claim": 1
+		},
+		"siege_captain": {
+			"survey": 3,
+			"movement_points": 30,
+			"sight": 4,
+			"claim": 1
+		},
+		"hex_road": {
+			"move_cost": -3
+		}
+	},
+	"controllers": {
+		"1": {
+			"profile": "profile_utility"
+		},
+		"2": {
+			"profile": "profile_utility"
+		}
+	}
+}

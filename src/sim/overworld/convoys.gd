@@ -308,6 +308,7 @@ static func guarded_mask(s: OverworldState, player: int) -> PackedByteArray:
 	var sight := OverworldVision.sight(s, player)
 	var seen: Dictionary = {}
 	seen.merge(s.memory.get(player, {}))
+	seen.merge(s.surveyed.get(player, {}))
 	var at := sight.find(1)
 	while at >= 0:
 		seen[at] = true
@@ -431,7 +432,7 @@ static func settle(s: OverworldState) -> void:
 			WarChest.hand_over(s, convoys[j], -1, convoys[i])
 			s.events.push(&"convoys_merged", {"detachment": convoys[j], "into": convoys[i], "player": d.player[a],
 				"plot": d.plot[a]}, s.tick)
-			d.despawn(convoys[j])
+			Detachments.remove(s, convoys[j])
 			a = d.row_of(convoys[i])
 	WarChest.seize_all(s)
 
@@ -497,7 +498,7 @@ static func _arrive(s: OverworldState, did: int) -> void:
 			for id in Detachments.squads_of(s, did):
 				s.squads.set_value(id, &"detachment", other)
 			WarChest.hand_over(s, did, -1, other)
-			d.despawn(did)
+			Detachments.remove(s, did)
 			return
 
 

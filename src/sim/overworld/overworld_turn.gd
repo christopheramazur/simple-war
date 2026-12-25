@@ -9,7 +9,11 @@ extends RefCounted
 ##      players with a commander uncontested on their hex (R6Q14);
 ##   5. the map's triggers run over the turn's events (Triggers).
 ## Fog of war memory is recorded at the start and end of the turn and as
-## commanders move (OverworldVision).
+## forces move (OverworldVision). Events say when in the turn they happened
+## (SimEvent.at): during movement, the movement points spent by then.
+
+## SimEvent.at of everything that happens once all movement is over.
+const AFTER_MOVEMENT: int = 1 << 30
 
 
 ## Returns the turn's events in order.
@@ -17,7 +21,9 @@ static func resolve(s: OverworldState) -> Array[SimEvent]:
 	s.begin_turn()
 	return_guards(s)
 	OverworldVision.update(s)
+	s.sight_log.begin(s)
 	OverworldMovement.resolve(s)
+	s.events.at = AFTER_MOVEMENT
 	s.routes = {}
 	s.drops = {}
 	OverworldActivities.resolve(s)
@@ -25,10 +31,12 @@ static func resolve(s: OverworldState) -> Array[SimEvent]:
 	OverworldOwnerActions.resolve(s)
 	produce(s)
 	OverworldVision.update(s)
+	s.sight_log.renew(s)
 	s.turn += 1
 	offer(s)
 	if s.rules.triggers != null:
 		s.rules.triggers.run(s, s.events.all())
+	s.events.at = 0
 	s.end_tick()
 	return s.turn_log
 

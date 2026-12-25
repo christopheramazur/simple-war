@@ -77,12 +77,12 @@ func test_band_kinds_compile_with_the_map_overrides() -> void:
 	assert_eq(r.convoy_mp, 40)
 
 
-func test_core_caravans_move_30_and_see_3() -> void:
+func test_core_caravans_move_50_and_see_3() -> void:
 	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
 	var r := OverworldRules.compile(l.templates, "test_vale", l.data_hash)
 	assert_true(r.is_valid(), str(r.errors))
 	assert_eq(r.bd_sight[r.band_caravan], 3)
-	assert_eq(r.bd_mp[r.band_caravan], 30)
+	assert_eq(r.bd_mp[r.band_caravan], 50)
 	assert_eq(r.bd_sight[r.band_garrison], 1)
 
 

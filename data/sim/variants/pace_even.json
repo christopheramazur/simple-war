@@ -1,0 +1,29 @@
+{
+	"name": "pace_even",
+	"text": "Quality pass 2026-12, overworld pace. Only the pace rule: a turn on open ground ends at the edge of sight.",
+	"patches": {
+		"field_commander": {
+			"movement_points": 50,
+			"sight": 5
+		},
+		"outrider": {
+			"movement_points": 70,
+			"sight": 7
+		},
+		"siege_captain": {
+			"movement_points": 40,
+			"sight": 4
+		},
+		"hex_road": {
+			"move_cost": -3
+		}
+	},
+	"controllers": {
+		"1": {
+			"profile": "profile_utility"
+		},
+		"2": {
+			"profile": "profile_utility"
+		}
+	}
+}

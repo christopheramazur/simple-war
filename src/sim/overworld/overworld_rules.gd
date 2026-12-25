@@ -18,6 +18,7 @@ const DEFAULT_CONVOY_MOVEMENT: int = 30
 const BAND_GARRISON: String = "band_garrison"
 const BAND_CARAVAN: String = "band_caravan"
 const DEFAULT_CARAVAN_SIGHT: int = 3
+const DEFAULT_CONTACT_TURNS: int = 3
 ## Overworld stats a band's payload may raise; bd_caps is indexed by them.
 const BAND_STATS: Array[String] = DataSchema.BAND_STATS
 ## Item slots: a unit carries at most one item per slot.
@@ -38,6 +39,11 @@ var hf_tags: Array[PackedStringArray] = []
 var hf_move_cost: PackedInt64Array = PackedInt64Array()
 var hf_impassable: PackedByteArray = PackedByteArray()
 var hf_sight: PackedInt64Array = PackedInt64Array()
+var hf_survey: PackedInt64Array = PackedInt64Array()
+## Sight added to whoever looks from the feature's hex.
+var hf_vantage: PackedInt64Array = PackedInt64Array()
+## 1 = can be made out from survey range (OverworldSurvey).
+var hf_landmark: PackedByteArray = PackedByteArray()
 var hf_controllable: PackedByteArray = PackedByteArray()
 ## Index into INTERACTIONS.
 var hf_interaction: PackedInt64Array = PackedInt64Array()
@@ -113,6 +119,9 @@ var commander_ids: PackedStringArray = PackedStringArray()
 var cm_names: PackedStringArray = PackedStringArray()
 var cm_mp: PackedInt64Array = PackedInt64Array()
 var cm_sight: PackedInt64Array = PackedInt64Array()
+var cm_survey: PackedInt64Array = PackedInt64Array()
+## Hexes around its path in which a commander takes unowned sites.
+var cm_claim: PackedInt64Array = PackedInt64Array()
 ## The commander's squad template ID ("" = none).
 var cm_squad: PackedStringArray = PackedStringArray()
 ## The commander's own squad as a squad index, -1 = none.
@@ -130,8 +139,9 @@ var traits: Dictionary = {}
 # --- bands (U1Q27): kinds of commander-less squad groups ---
 var band_ids: PackedStringArray = PackedStringArray()
 var bd_names: PackedStringArray = PackedStringArray()
-## Base sight radius and movement points, map overrides applied.
+## Base sight radius, survey range and movement points, map overrides applied.
 var bd_sight: PackedInt64Array = PackedInt64Array()
+var bd_survey: PackedInt64Array = PackedInt64Array()
 var bd_mp: PackedInt64Array = PackedInt64Array()
 ## Stats its payload may raise (BAND_STATS entries).
 var bd_payload_stats: Array[PackedStringArray] = []
@@ -163,6 +173,11 @@ var battle_scenario: String = ""
 ## bd_mp), kept for readers that show them; systems ask OverworldStats.
 var detachment_sight: int = DEFAULT_DETACHMENT_SIGHT
 var convoy_mp: int = DEFAULT_CONVOY_MOVEMENT
+## Turns a sighting of a hostile force is remembered (OverworldContacts).
+var contact_turns: int = DEFAULT_CONTACT_TURNS
+## No source ever sees further than this: readers use it to rule out far ones
+## before working out their sight.
+var max_sight: int = 0
 ## Skirmish win condition: the last team with commanders wins (OverworldVictory).
 var elimination: bool = false
 ## Point-symmetric map for two or four players (MapGen, mirror_plot).
@@ -189,6 +204,17 @@ func is_valid() -> bool:
 	return errors.is_empty()
 
 
+## Movement points to enter a plot holding these feature templates: the
+## map's base cost plus theirs, at least 1. -1 = impassable.
+func cost_of(tmpls: PackedInt64Array) -> int:
+	var cost := base_cost
+	for f in tmpls:
+		if hf_impassable[f] == 1:
+			return -1
+		cost += hf_move_cost[f]
+	return maxi(cost, 1)
+
+
 func feature_index(id: String) -> int:
 	return feature_ids.find(id)
 
@@ -207,6 +233,15 @@ func trait_of(cm: int) -> Dictionary:
 	if cm < 0 or cm >= cm_trait.size():
 		return {}
 	return traits.get(cm_trait[cm], {})
+
+
+## The Value a new commander of template cm brings: its own squad and its
+## starting army.
+func commander_value(cm: int) -> int:
+	var v := sq_value[cm_own_squad[cm]] if cm_own_squad[cm] >= 0 else 0
+	for sq in cm_army[cm]:
+		v += sq_value[sq]
+	return v
 
 
 func squad_index(id: String) -> int:
@@ -280,10 +315,33 @@ func buy_option(f: int, option: String) -> PackedInt64Array:
 	return out
 
 
+## A remote hire at feature f of commander template `option`: [commander
+## index, cost with the markup], or [] if f does not hire it out from afar.
+func hire_option(f: int, option: String) -> PackedInt64Array:
+	var cm := commander_index(option)
+	var fee := hire_cost(f, cm) if cm >= 0 else -1
+	if fee < 0 or not has_owner_action(f, "hire"):
+		return PackedInt64Array()
+	return PackedInt64Array([cm, remote_price(f, fee)])
+
+
+## The owner action that takes `option`: "hire" for a commander, else "buy".
+func purchase_action(option: String) -> String:
+	return "hire" if commander_index(option) >= 0 else "buy"
+
+
 ## A price plus feature f's remote markup, rounded up.
 func remote_price(f: int, price: int) -> int:
 	@warning_ignore("integer_division")
 	return (price * (100 + hf_markup[f]) + 99) / 100
+
+
+## Whether any commander takes sites from beside them (cm_claim).
+func can_claim() -> bool:
+	for v in cm_claim:
+		if v > 0:
+			return true
+	return false
 
 
 func band_index(id: String) -> int:
@@ -353,6 +411,8 @@ func _compile(t: TemplateTable, map: String) -> void:
 		hf_buys.append(int(v.get("purchases_per_turn", DEFAULT_PURCHASES_PER_TURN)))
 		if acts.has("buy") and rec.is_empty() and sells.is_empty():
 			errors.append("%s: the buy owner action needs 'recruits' or 'sells'" % tid)
+		if acts.has("hire") and (v.get("hires", []) as Array).is_empty():
+			errors.append("%s: the hire owner action needs 'hires'" % tid)
 		if rec.is_empty() == has_activity(f, "recruit"):
 			errors.append("%s: the recruit activity and 'recruits' go together" % tid)
 	for tid in _of_kind(t, "commander"):
@@ -361,6 +421,8 @@ func _compile(t: TemplateTable, map: String) -> void:
 		cm_names.append(String(v.get("name", tid)))
 		cm_mp.append(int(v["movement_points"]))
 		cm_sight.append(int(v.get("sight", 2)))
+		cm_survey.append(int(v.get("survey", 0)))
+		cm_claim.append(int(v.get("claim", 0)))
 		cm_squad.append(String(v.get("squad", "")))
 		cm_own_squad.append(squad_index(String(v.get("squad", ""))))
 		var army := PackedInt64Array()
@@ -411,6 +473,8 @@ func _compile(t: TemplateTable, map: String) -> void:
 		bd_mp[band_caravan] = int(m["convoy_movement"])
 	detachment_sight = bd_sight[band_garrison]
 	convoy_mp = bd_mp[band_caravan]
+	contact_turns = int(m.get("contact_turns", DEFAULT_CONTACT_TURNS))
+	max_sight = _max_sight()
 	elimination = bool(m.get("elimination", false))
 	mirror = bool(m.get("mirror", false))
 	if mirror and height % 2 != 0:
@@ -428,6 +492,21 @@ func _compile(t: TemplateTable, map: String) -> void:
 			starts.append({"player": int(v["player"]), "commander": cm, "plot": at})
 			if mirror:
 				starts.append({"player": mirror_player(int(v["player"])), "commander": cm, "plot": mirror_plot(at)})
+
+
+## The furthest any force or site can see: the largest base, plus the largest
+## payload cap, plus the vantage of every feature standing on one hex.
+func _max_sight() -> int:
+	var most := 0
+	for column: PackedInt64Array in [cm_sight, bd_sight, hf_sight]:
+		for v in column:
+			most = maxi(most, v)
+	var cap := 0
+	for caps in bd_caps:
+		cap = maxi(cap, caps[BAND_STATS.find("sight")])
+	for v in hf_vantage:
+		cap += v
+	return most + cap
 
 
 ## Players of a match on this map: those with a start or a pre-owned
@@ -486,6 +565,7 @@ func _compile_bands(t: TemplateTable) -> void:
 		band_ids.append(tid)
 		bd_names.append(String(v.get("name", tid)))
 		bd_sight.append(int(v.get("sight", DEFAULT_DETACHMENT_SIGHT)))
+		bd_survey.append(int(v.get("survey", 0)))
 		bd_mp.append(int(v.get("movement_points", DEFAULT_CONVOY_MOVEMENT)))
 		bd_payload_stats.append(PackedStringArray(v.get("payload_stats", [])))
 		var caps := PackedInt64Array()
@@ -555,6 +635,10 @@ func _compile_feature(tid: String, v: Dictionary) -> void:
 	hf_move_cost.append(int(v.get("move_cost", 0)))
 	hf_impassable.append(1 if v.get("impassable", false) else 0)
 	hf_sight.append(int(v.get("sight", 0)))
+	hf_survey.append(int(v.get("survey", 0)))
+	hf_vantage.append(int(v.get("vantage", 0)))
+	var changes_cost: bool = int(v.get("move_cost", 0)) != 0 or bool(v.get("impassable", false))
+	hf_landmark.append(1 if v.get("landmark", changes_cost) else 0)
 	hf_controllable.append(1 if v.get("controllable", false) else 0)
 	hf_interaction.append(INTERACTIONS.find(String(v.get("interaction", "none"))))
 	var bits := 0

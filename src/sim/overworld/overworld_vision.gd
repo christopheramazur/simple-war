@@ -5,22 +5,32 @@ extends RefCounted
 ##     and caravans) see every plot within their radius in hexes, as
 ##     OverworldStats.sight gives it (U1Q26, U1Q27). Every source sees its own
 ##     plot. There is no line of sight on the overworld yet: terrain does
-##     not block.
+##     not block; high ground only adds to the radius (vantage).
 ##   - Allies: a player sees what every non-hostile player's sources see.
 ##   - Memory: each player remembers, per explored plot, the features last
 ##     seen there and the turn it was seen (OverworldState.memory). Plots are
 ##     recorded at the start and end of every turn and around every hex a
-##     commander enters mid-turn. Commanders are not remembered.
+##     force enters mid-turn (look).
+##   - Beyond sight: the ground and landmarks further out are surveyed
+##     (OverworldSurvey), and hostile forces that left sight stay as contacts
+##     where they were last seen (OverworldContacts).
 ##   - Battles: where a battle is is public (every route needs to know that a
 ##     battle tile ends movement); what is in it (kinds, commanders) is seen
 ##     only with sight.
-## Orders and pathfinding use what the player knows: an unexplored plot costs
-## the map's base cost and is passable until seen otherwise; movement itself
-## always uses the truth.
+## Orders and pathfinding use what the player knows: a plot neither explored
+## nor surveyed costs the map's base cost and is passable until known
+## otherwise; movement itself always uses the truth.
+
+## Fields of a sight source (sources): whose it is, where it looks from, and
+## its OverworldStats kind and ID.
+const SOURCE_PLAYER: int = 0
+const SOURCE_PLOT: int = 1
+const SOURCE_KIND: int = 2
+const SOURCE_ID: int = 3
 
 ## Per event type: [commander fields, player fields, plot fields]. A player
 ## sees an event that concerns an allied commander or player, or happened on
-## a plot it saw during the turn.
+## a plot it saw at that moment (OverworldSightLog).
 const _EVENT_FIELDS := {
 	&"commander_moved": [["commander"], [], ["from", "to"]],
 	&"commander_engaged": [["commander"], [], ["plot"]],
@@ -89,7 +99,7 @@ const _HOSTILE := {
 	&"squad_bought": ["feature", "player", "plot", "detachment"],
 	&"item_bought": ["feature", "player", "plot", "detachment"],
 	&"owner_action_cancelled": ["player", "feature", "plot"],
-	&"items_picked": ["commander", "player", "plot", "feature"],
+	&"items_picked": ["commander", "player", "plot", "feature", "tmpl"],
 	&"items_taken": ["commander", "detachment", "player", "plot"],
 	&"items_seized": ["detachment", "player", "plot", "by", "commander"],
 }
@@ -114,18 +124,25 @@ static func sight(s: OverworldState, of_view: Variant) -> PackedByteArray:
 		out.fill(1)
 		return out
 	var lookers := _lookers(s, view)
+	for src: Array in sources(s):
+		if _allied(s, lookers, src[SOURCE_PLAYER]):
+			_mark(s, out, src[SOURCE_PLOT], OverworldStats.sight_of(s, src[SOURCE_KIND], src[SOURCE_ID]))
+	return out
+
+
+## Everything that looks at the map: commanders, owned features and bands,
+## as [player, plot, OverworldStats kind, ID].
+static func sources(s: OverworldState) -> Array[Array]:
+	var out: Array[Array] = []
 	var c := s.commanders
 	for row in c.count():
-		if _allied(s, lookers, c.player[row]):
-			_mark(s, out, c.plot[row], OverworldStats.sight_of(s, OverworldStats.COMMANDER, c.id_at(row)))
+		out.append([c.player[row], c.plot[row], OverworldStats.COMMANDER, c.id_at(row)])
 	var f := s.features
 	for row in f.owned_rows():
-		if _allied(s, lookers, f.owner[row]):
-			_mark(s, out, f.plot[row], OverworldStats.sight_of(s, OverworldStats.FEATURE, f.id_at(row)))
+		out.append([f.owner[row], f.plot[row], OverworldStats.FEATURE, f.id_at(row)])
 	var d := s.detachments
 	for row in d.count():
-		if _allied(s, lookers, d.player[row]):
-			_mark(s, out, d.plot[row], OverworldStats.sight_of(s, OverworldStats.BAND, d.id_at(row)))
+		out.append([d.player[row], d.plot[row], OverworldStats.BAND, d.id_at(row)])
 	return out
 
 
@@ -185,14 +202,45 @@ static func players(s: OverworldState) -> Array:
 	return out
 
 
-## Records what every player sees now into its memory, stamped with s.turn.
+## Records what every player sees now into its memory, stamped with s.turn,
+## and what its forces survey beyond that.
 static func update(s: OverworldState) -> void:
 	for player: int in players(s):
-		_record(s, player, sight(s, player))
+		var mask := sight(s, player)
+		_record(s, player, mask)
+		OverworldContacts.update(s, player, mask)
+	for src: Array in sources(s):
+		_survey(s, src)
 
 
-## A commander of `mover` entered plot p mid-turn: it and its allies see
-## the plots around it as they are at that moment.
+## A commander or band has just entered its hex mid-turn: its side sees,
+## and surveys, the land around it as it is at that moment. Whom it meets
+## is settled when the moment is over (OverworldContacts.settle).
+static func look(s: OverworldState, kind: StringName, id: int) -> void:
+	var src := _force_source(s, kind, id)
+	if src.is_empty():
+		return
+	s.sight_log.add(s, src)
+	glimpse(s, src[SOURCE_PLAYER], src[SOURCE_PLOT], OverworldStats.sight_of(s, kind, id))
+	_survey(s, src)
+
+
+static func _force_source(s: OverworldState, kind: StringName, id: int) -> Array:
+	if kind == OverworldStats.COMMANDER:
+		var row := s.commanders.row_of(id)
+		return [] if row < 0 else [s.commanders.player[row], s.commanders.plot[row], kind, id]
+	var row := s.detachments.row_of(id)
+	return [] if row < 0 else [s.detachments.player[row], s.detachments.plot[row], kind, id]
+
+
+static func _survey(s: OverworldState, src: Array) -> void:
+	var more := OverworldStats.survey_of(s, src[SOURCE_KIND], src[SOURCE_ID])
+	if more > 0:
+		OverworldSurvey.record(s, src[SOURCE_PLAYER], src[SOURCE_PLOT],
+			OverworldStats.sight_of(s, src[SOURCE_KIND], src[SOURCE_ID]) + more)
+
+
+## Forces of `mover` see the plots within `radius` of p as they are now.
 static func glimpse(s: OverworldState, mover: int, p: int, radius: int) -> void:
 	var cells := Hex.within(p, maxi(radius, 0), s.rules.width, s.rules.height)
 	for player: int in players(s):
@@ -202,15 +250,19 @@ static func glimpse(s: OverworldState, mover: int, p: int, radius: int) -> void:
 		for q in cells:
 			mem[q] = _entry(s, q)
 		s.memory[player] = mem
+		OverworldSurvey.forget(s, player, cells)
 
 
 static func _record(s: OverworldState, player: int, mask: PackedByteArray) -> void:
 	var mem: Dictionary = s.memory.get(player, {})
+	var cells := PackedInt64Array()
 	var p := mask.find(1)
 	while p >= 0:
 		mem[p] = _entry(s, p)
+		cells.append(p)
 		p = mask.find(1, p + 1)
 	s.memory[player] = mem
+	OverworldSurvey.forget(s, player, cells)
 
 
 ## [turn, then (feature ID, template, owner) per feature on the plot].
@@ -227,11 +279,13 @@ static func explored(s: OverworldState, player: int, p: int) -> bool:
 	return (s.memory.get(player, {}) as Dictionary).has(p) or sight(s, player)[p] == 1
 
 
-## Plots whose ground the player knows (1 per plot): explored or in sight.
+## Plots whose ground the player knows (1 per plot): explored, surveyed or in
+## sight.
 static func ground_known(s: OverworldState, player: int) -> PackedByteArray:
 	var out := sight(s, player)
-	for p: int in s.memory.get(player, {}):
-		out[p] = 1
+	for known: Dictionary in [s.memory.get(player, {}), s.surveyed.get(player, {})]:
+		for p: int in known:
+			out[p] = 1
 	return out
 
 
@@ -242,19 +296,20 @@ static func last_seen(s: OverworldState, player: int, p: int) -> int:
 
 
 ## Feature templates the player believes are on plot p: the truth if in
-## sight, else the remembered ones (none if unexplored).
+## sight, else the remembered or surveyed ones (none if neither).
 static func known_tmpls(s: OverworldState, player: int, p: int, mask: PackedByteArray) -> PackedInt64Array:
-	return _known(s, s.memory.get(player, {}), p, mask)
+	return _known(s, s.memory.get(player, {}), s.surveyed.get(player, {}), p, mask)
 
 
-## known_tmpls with the lookers' memory `mem` (_memory).
-static func _known(s: OverworldState, mem: Dictionary, p: int, mask: PackedByteArray) -> PackedInt64Array:
+## known_tmpls with the lookers' memory `mem` (_memory) and surveyed ground
+## `far` (OverworldSurvey.known_to).
+static func _known(s: OverworldState, mem: Dictionary, far: Dictionary, p: int, mask: PackedByteArray) -> PackedInt64Array:
 	var out := PackedInt64Array()
 	if mask[p] == 1:
 		for row in s.features_at(p):
 			out.append(s.features.tmpl[row])
 		return out
-	var e: Variant = mem.get(p)
+	var e: Variant = mem.get(p, far.get(p))
 	if e != null:
 		var entry: PackedInt64Array = e
 		for i in range(2, entry.size(), 3):
@@ -273,13 +328,16 @@ static func known_costs(s: OverworldState, of_view: Variant) -> PackedInt64Array
 		for p in n:
 			out[p] = s.move_cost(p)
 		return out
-	# Unexplored hexes are open ground; only the known ones are worked out.
-	out.fill(s.cost_of(PackedInt64Array()))
+	# Unknown hexes are open ground; only the known ones are worked out.
+	out.fill(s.rules.cost_of(PackedInt64Array()))
 	var mask := sight(s, view)
-	var mem := _memory(s, _lookers(s, view))
-	for p: int in mem:
-		if mask[p] == 0:
-			out[p] = s.cost_of(_known(s, mem, p, mask))
+	var lookers := _lookers(s, view)
+	var mem := _memory(s, lookers)
+	var far := OverworldSurvey.known_to(s, lookers, mem)
+	for known: Dictionary in [far, mem]:
+		for p: int in known:
+			if mask[p] == 0:
+				out[p] = s.rules.cost_of(_known(s, mem, far, p, mask))
 	var p := mask.find(1)
 	while p >= 0:
 		out[p] = s.move_cost(p)
@@ -292,7 +350,9 @@ static func known_cost(s: OverworldState, of_view: Variant, p: int) -> int:
 	var view := Perspective.of(of_view)
 	if view.is_omniscient():
 		return s.move_cost(p)
-	return s.cost_of(_known(s, _memory(s, _lookers(s, view)), p, sight(s, view)))
+	var lookers := _lookers(s, view)
+	var mem := _memory(s, lookers)
+	return s.rules.cost_of(_known(s, mem, OverworldSurvey.known_to(s, lookers, mem), p, sight(s, view)))
 
 
 ## The template of the first known feature on plot p offering the activity,
@@ -312,6 +372,12 @@ static func known_offering(s: OverworldState, player: int, p: int, activity: Str
 ##     (player -> Value its features pay a turn, own);
 ##   plots: explored plot -> {"visible", "turn" (now if visible, else when
 ##     last seen), "features": [{"id", "tmpl", "owner"}]};
+##   surveyed: plot made out from afar but not explored -> {"turn",
+##     "features": its landmarks, the owner OverworldSurvey.UNKNOWN_OWNER};
+##   contacts: hostile forces out of sight, where they were last seen
+##     (OverworldContacts.view);
+##   watch: from where the lookers' own and allied forces and sites looked
+##     during the last turn, by moment (OverworldSightLog.of_players);
 ##   commanders in sight: [{"id", "player", "tmpl", "plot", "engagement"}],
 ##     with "army" (OverworldArmies.view, equipped items included) and
 ##     "chest" (WarChest.chest_view) for own and allied commanders,
@@ -359,10 +425,13 @@ static func observe(s: OverworldState, of_view: Variant, only_plot: int = -1) ->
 			entry = mem[p]
 		else:
 			continue
-		var feats := []
-		for i in range(1, entry.size(), 3):
-			feats.append({"id": entry[i], "tmpl": entry[i + 1], "owner": entry[i + 2]})
-		plots[p] = {"visible": mask[p] == 1, "turn": entry[0], "features": feats}
+		plots[p] = {"visible": mask[p] == 1, "turn": entry[0], "features": _features_of(entry)}
+	var surveyed := {}
+	var far := {} if view.is_omniscient() else OverworldSurvey.known_to(s, lookers, mem)
+	for p: int in (far if only_plot < 0 else {only_plot: true}):
+		if far.has(p) and not plots.has(p):
+			var entry: PackedInt64Array = far[p]
+			surveyed[p] = {"turn": entry[0], "features": _features_of(entry)}
 	var c := s.commanders
 	var cmds := []
 	var own := {}
@@ -446,16 +515,26 @@ static func observe(s: OverworldState, of_view: Variant, only_plot: int = -1) ->
 		if incomes.has(f.owner[row]):
 			incomes[f.owner[row]] += s.rules.hf_value_per_turn[f.tmpl[row]]
 	return {"turn": s.turn, "player": view.player, "perspective": view.key(), "value": s.value_of(view.player), "values": values, "incomes": incomes, "plots": plots,
+		"surveyed": surveyed, "contacts": OverworldContacts.view(s, lookers, mask),
+		"watch": [] if view.is_omniscient() else s.sight_log.of_players(_side(s, lookers)),
 		"commanders": cmds, "detachments": dets, "battles": battles, "routes": routes, "drops": drops,
 		"convoy_routes": croutes, "activities": acts, "offers": offers, "production": production, "supply_lines": lines, "owner_orders": owner_orders,
 		"presets": (s.presets.get(view.player, {}) as Dictionary).duplicate(true)}
 
 
-## The events of a resolved turn that `of_view` (a Perspective, or a player's
-## ID) may see: those concerning an allied commander or player, or on a plot
-## a looking player saw at some point during turn `turn` (default: the turn
-## just resolved). Battle tiles starting and ending are public, reduced to
-## where they are. A union tells each event as the looker who knows most of it.
+## The features of a memory or survey record: [{"id", "tmpl", "owner"}].
+static func _features_of(entry: PackedInt64Array) -> Array:
+	var out := []
+	for i in range(1, entry.size(), 3):
+		out.append({"id": entry[i], "tmpl": entry[i + 1], "owner": entry[i + 2]})
+	return out
+
+
+## The events of turn `turn` (default: the one just resolved) that `of_view`
+## (a Perspective, or a player's ID) may see: those concerning an allied
+## commander or player, or on a plot a looking player saw when it happened.
+## Battle tiles starting and ending are public, reduced to where they are. A
+## union tells each event as the looker who knows most of it.
 static func filter_events(s: OverworldState, of_view: Variant, events: Array[SimEvent], turn: int = -1) -> Array[SimEvent]:
 	var view := Perspective.of(of_view)
 	if view.is_omniscient():
@@ -463,11 +542,12 @@ static func filter_events(s: OverworldState, of_view: Variant, events: Array[Sim
 	if turn < 0:
 		turn = s.turn - 1
 	var lookers := _lookers(s, view)
+	var watch := {}
 	var out: Array[SimEvent] = []
 	for ev in events:
 		var best := _UNTOLD
 		for p in lookers:
-			best = maxi(best, _told(s, p, ev, turn))
+			best = maxi(best, _told(s, p, ev, turn, watch))
 		match best:
 			_WHOLE:
 				out.append(ev)
@@ -486,8 +566,8 @@ const _SEEN: int = 2
 const _WHOLE: int = 3
 
 
-static func _told(s: OverworldState, player: int, ev: SimEvent, turn: int) -> int:
-	var mem: Dictionary = s.memory.get(player, {})
+## `watch` keeps what _saw works out, for the next event.
+static func _told(s: OverworldState, player: int, ev: SimEvent, turn: int, watch: Dictionary) -> int:
 	var spec: Array = _EVENT_FIELDS.get(ev.type, [[], [], []])
 	for k: String in spec[0]:
 		var row := s.commanders.row_of(int(ev.data.get(k, -1)))
@@ -498,10 +578,39 @@ static func _told(s: OverworldState, player: int, ev: SimEvent, turn: int) -> in
 		if who > 0 and not s.hostile(player, who):
 			return _WHOLE
 	for k: String in spec[2]:
-		var p := int(ev.data.get(k, -1))
-		if mem.has(p) and (mem[p] as PackedInt64Array)[0] == turn:
+		if _saw(s, player, int(ev.data.get(k, -1)), ev.at, turn, watch):
 			return _SEEN if _HOSTILE.has(ev.type) else _WHOLE
 	return _PLACE if _PUBLIC.has(ev.type) else _UNTOLD
+
+
+## Whether the player or an ally had plot p in sight at moment `at` of turn
+## `turn`. Its memory says whether it saw the plot at all that turn; the sight
+## log says when (without a log of that turn, any time will do).
+static func _saw(s: OverworldState, player: int, p: int, at: int, turn: int, watch: Dictionary) -> bool:
+	var mem: Dictionary = s.memory.get(player, {})
+	if not mem.has(p) or (mem[p] as PackedInt64Array)[0] != turn:
+		return false
+	if s.sight_log.turn != turn:
+		return true
+	if not watch.has(player):
+		watch[player] = {"side": _side(s, PackedInt64Array([player])), "during": {}}
+	var during: Dictionary = watch[player]["during"]
+	if not during.has(at):
+		during[at] = s.sight_log.during(at, watch[player]["side"])
+	for e: PackedInt64Array in during[at]:
+		if Hex.plot_distance(e[OverworldSightLog.PLOT], p, s.rules.width) <= e[OverworldSightLog.SIGHT]:
+			return true
+	return false
+
+
+## Every player whose forces look for the lookers: they and their allies, as
+## player -> true.
+static func _side(s: OverworldState, lookers: PackedInt64Array) -> Dictionary:
+	var out := {}
+	for e in s.sight_log.entries:
+		if not out.has(e[OverworldSightLog.PLAYER]) and _allied(s, lookers, e[OverworldSightLog.PLAYER]):
+			out[e[OverworldSightLog.PLAYER]] = true
+	return out
 
 
 static func _redact(ev: SimEvent, keys: Array) -> SimEvent:
@@ -513,4 +622,5 @@ static func _redact(ev: SimEvent, keys: Array) -> SimEvent:
 	redacted.source = ev.source
 	redacted.seq = ev.seq
 	redacted.tick = ev.tick
+	redacted.at = ev.at
 	return redacted

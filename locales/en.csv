@@ -475,6 +475,13 @@ command.detach.send_to,Send this {what} to…
 command.detach.send_to_tip,"Then click a hex, or one of your commanders to have it join that army."
 command.hex.title,Hex {hex}
 command.hex.unexplored,Unexplored.
+command.hex.surveyed,"  (made out from afar: the ground and landmarks only)"
+hexcard.surveyed,Made out from afar: only the ground and landmarks are known.
+hexcard.surveyed.nothing,No landmarks. Whatever else is here has not been seen yet.
+hexcard.contact,{side} {what} last seen here{when}.
+hexcard.contact.ago," {n} turn{s} ago"
+hexcard.owner_unknown,owner unknown
+hexcard.take_near,Move a commander onto it or past it to take it.
 command.hex.dest_to," to {name}"
 command.hex.your_det,"  Your {what}{dest}: {names}"
 command.hex.empty,empty
@@ -489,6 +496,8 @@ command.owner.cancel,Cancel
 command.owner.cancel_tip,Cancel this planned buy. Nothing is paid.
 command.owner.buy,Buy {name}: {price} Value ({cost} plus {markup}% remote)
 command.owner.buy_tip,"Bought from here, paid when the turn resolves."
+command.owner.hire,Hire a {name}: {price} Value ({cost} plus {markup}% remote)
+command.owner.hire_tip,"Hired from here, paid when the turn resolves. The commander starts on this hex."
 command.owner.cant_buy,"    Can't buy: {reason}."
 command.owner.output,"{check}Make {name} ({turns} turn{s}, {cost} Value)"
 command.owner.rally,Rally point: {where}.

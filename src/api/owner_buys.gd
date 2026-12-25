@@ -6,9 +6,10 @@ extends RefCounted
 ## and the public rules only.
 ##
 ## A candidate is one recruits squad that an owned feature with the buy
-## action sells. Its weight is the squad's Value, times (1 + the garrison
-## threat at the feature), times the share of the Value held that is left
-## after paying. A buy is only a candidate while it costs at most KEEP_SHARE
+## action sells, or one commander that one with the hire action hires out.
+## Its weight is the squad's Value (a commander's: its own squad's and its
+## starting army's), times (1 + the garrison threat at the feature), times the
+## share of the Value held that is left after paying. A buy is only a candidate while it costs at most KEEP_SHARE
 ## of the Value held, so a single buy never empties the bank. Without that
 ## reserve the AI spent its Value on squads every turn and drew battles it
 ## used to win (sw-63wt.11 sim runs: 8 battles and 34 buys against 1 battle
@@ -53,17 +54,15 @@ static func plan(obs: Dictionary, rules: OverworldRules) -> Array:
 		for ft: Dictionary in plots[p]["features"]:
 			var t := int(ft["tmpl"])
 			var fid := int(ft["id"])
-			if int(ft["owner"]) != me or not rules.has_owner_action(t, "buy"):
+			if int(ft["owner"]) != me:
 				continue
-			for i in range(0, rules.hf_recruits[t].size(), 2):
-				var sq: int = rules.hf_recruits[t][i]
-				var option := rules.squad_ids[sq]
-				var buy := rules.buy_option(t, option)
-				if buy.is_empty() or float(buy[3]) > KEEP_SHARE * float(value):
+			for o: Array in _offers(rules, t):
+				var price: int = o[1]
+				if float(price) > KEEP_SHARE * float(value):
 					continue
-				var left := float(value - buy[3]) / float(value)
-				cands.append({"feature": fid, "tmpl": t, "option": option, "price": buy[3],
-					"score": float(rules.sq_value[sq]) * (1.0 + threat) * left})
+				var left := float(value - price) / float(value)
+				cands.append({"feature": fid, "tmpl": t, "option": o[0], "price": price,
+					"score": float(o[2]) * (1.0 + threat) * left})
 	cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a["score"] != b["score"]:
 			return a["score"] > b["score"]
@@ -83,6 +82,24 @@ static func plan(obs: Dictionary, rules: OverworldRules) -> Array:
 		spent += int(c["price"])
 		counts[fid] = int(counts.get(fid, 0)) + 1
 		out.append({"feature": fid, "option": c["option"], "score": c["score"]})
+	return out
+
+
+## What feature t sells or hires out from afar that fights: [[option ID,
+## price with the markup, its Value]].
+static func _offers(rules: OverworldRules, t: int) -> Array:
+	var out := []
+	if rules.has_owner_action(t, "buy"):
+		for i in range(0, rules.hf_recruits[t].size(), 2):
+			var sq: int = rules.hf_recruits[t][i]
+			var buy := rules.buy_option(t, rules.squad_ids[sq])
+			if not buy.is_empty():
+				out.append([rules.squad_ids[sq], buy[3], rules.sq_value[sq]])
+	for i in range(0, rules.hf_hires[t].size(), 2):
+		var cm: int = rules.hf_hires[t][i]
+		var hire := rules.hire_option(t, rules.commander_ids[cm])
+		if not hire.is_empty():
+			out.append([rules.commander_ids[cm], hire[1], rules.commander_value(cm)])
 	return out
 
 

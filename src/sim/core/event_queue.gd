@@ -3,6 +3,11 @@ extends RefCounted
 ## Per-context event queue for one tick. Systems running later in the tick
 ## read events that earlier systems pushed. GDD 04 §4.3, R7Q12.
 
+## The moment inside the tick stamped on what is pushed next (SimEvent.at).
+## Set by a system that resolves its tick along a timeline, and put back to 0
+## when the tick is over.
+var at: int = 0
+
 var _events: Array[SimEvent] = []
 var _next_seq: int = 0
 var _source: int = 0
@@ -17,6 +22,7 @@ func push(type: StringName, data: Dictionary, tick: int) -> SimEvent:
 	e.source = _source
 	e.seq = _next_seq
 	e.tick = tick
+	e.at = at
 	_next_seq += 1
 	_events.append(e)
 	return e

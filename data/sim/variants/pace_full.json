@@ -1,0 +1,71 @@
+{
+	"name": "pace_full",
+	"text": "Quality pass 2026-12, overworld pace. Survey, pace, claims, vantage hills, caravans at 50 points, remote hire.",
+	"patches": {
+		"hex_village": {
+			"landmark": true,
+			"owner_actions": [
+				"buy",
+				"rally",
+				"output",
+				"hire"
+			]
+		},
+		"hex_depot": {
+			"landmark": true
+		},
+		"hex_barracks": {
+			"landmark": true,
+			"owner_actions": [
+				"buy",
+				"rally",
+				"output",
+				"hire"
+			]
+		},
+		"hex_mine": {
+			"landmark": true
+		},
+		"field_commander": {
+			"survey": 4,
+			"movement_points": 50,
+			"sight": 5,
+			"claim": 1
+		},
+		"outrider": {
+			"survey": 5,
+			"movement_points": 70,
+			"sight": 7,
+			"claim": 1
+		},
+		"siege_captain": {
+			"survey": 3,
+			"movement_points": 40,
+			"sight": 4,
+			"claim": 1
+		},
+		"hex_road": {
+			"move_cost": -3
+		},
+		"hex_hills": {
+			"vantage": 1
+		},
+		"band_caravan": {
+			"movement_points": 50
+		},
+		"skirmish_mirror": {
+			"convoy_movement": 50
+		},
+		"test_vale": {
+			"convoy_movement": 50
+		}
+	},
+	"controllers": {
+		"1": {
+			"profile": "profile_utility"
+		},
+		"2": {
+			"profile": "profile_utility"
+		}
+	}
+}

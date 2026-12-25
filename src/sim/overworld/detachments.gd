@@ -99,6 +99,12 @@ static func deploy(s: OverworldState, did: int, eid: int) -> void:
 		"player": s.detachments.get_value(did, &"player"), "squads": ids}, s.tick)
 
 
+## Takes a detachment that holds nothing any more off the map.
+static func remove(s: OverworldState, did: int) -> void:
+	s.sight_log.gone(s, OverworldStats.BAND, did)
+	s.detachments.despawn(did)
+
+
 ## Removes a detachment, every squad it still holds and its War Chest.
 static func disband(s: OverworldState, did: int, reason: String) -> void:
 	var d := s.detachments
@@ -109,7 +115,7 @@ static func disband(s: OverworldState, did: int, reason: String) -> void:
 	var p := d.plot[row]
 	for id in squads_of(s, did):
 		s.squads.despawn(id)
-	d.despawn(did)
+	remove(s, did)
 	WarChest.tidy(s)
 	s.events.push(&"detachment_disbanded", {"detachment": did, "player": player, "plot": p, "reason": reason}, s.tick)
 

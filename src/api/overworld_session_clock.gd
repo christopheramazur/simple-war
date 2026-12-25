@@ -63,12 +63,14 @@ static func _pump(s: OverworldSession) -> void:
 		PerfRecorder.begin(&"sim_overworld")
 		s.last_events = OverworldTurn.resolve(s.state)
 		PerfRecorder.end(&"sim_overworld")
+		s.state.events.at = OverworldTurn.AFTER_MOVEMENT
 		_start_battles(s)
 		_plan_arrivals(s)
 		if s.rules.triggers != null:
 			s.rules.triggers.run(s.state, s.state.events.all(), false)  # battles starting, guards dispersed
 		_count_battles(s)
 		s.last_events.append_array(s.state.events.drain())
+		s.state.events.at = 0
 		var h := s.state_hash_hex()
 		var i := s.turn_hashes.size()
 		s.turn_hashes.append(h)

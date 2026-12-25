@@ -1,7 +1,7 @@
 class_name OverworldOwnerActions
 extends RefCounted
-## Owner actions resolved (U1Q24, GDD 02 §2.9): remote buys planned with
-## OverworldOrders.set_owner_action, after activities and before
+## Owner actions resolved (U1Q24, GDD 02 §2.9): remote buys and hires planned
+## with OverworldOrders.set_owner_action, after activities and before
 ## production. Players in seat order (ascending), each player's features
 ## by ascending ID, each feature's buys in planned order; Value is paid as
 ## each buy resolves, so later buys may find it spent.
@@ -13,7 +13,8 @@ extends RefCounted
 ## enemy the player does not see stays unseen ("contested").
 ## What is bought is made like produced output (Convoys.output_detachment):
 ## into the owner's garrison on the hex, or a caravan leaving on the
-## feature's supply line.
+## feature's supply line. A hired commander stands on the hex with its
+## starting army, as if hired there in person.
 
 const NOT_YOURS := "not your feature"
 const GONE := "the feature is gone"
@@ -50,7 +51,9 @@ static func _buy(s: OverworldState, player: int, fid: int, option: String, made:
 	var row := f.row_of(fid)
 	var p := f.plot[row] if row >= 0 else -1
 	var why := ""
-	var buy := PackedInt64Array()
+	var buy := PackedInt64Array()   # a squad or item (OverworldRules.buy_option)
+	var hire := PackedInt64Array()  # or a commander (hire_option)
+	var price := 0
 	if row < 0:
 		why = GONE
 	elif f.owner[row] != player:
@@ -62,17 +65,25 @@ static func _buy(s: OverworldState, player: int, fid: int, option: String, made:
 	else:
 		var t := f.tmpl[row]
 		buy = s.rules.buy_option(t, option) if s.rules.has_owner_action(t, "buy") else PackedInt64Array()
-		if buy.is_empty():
+		hire = s.rules.hire_option(t, option)
+		if not buy.is_empty() or not hire.is_empty():
+			price = buy[3] if hire.is_empty() else hire[1]
+		if buy.is_empty() and hire.is_empty():
 			why = NOT_OFFERED
 		elif made >= s.rules.hf_buys[t]:
 			why = LIMIT
-		elif s.value_of(player) < buy[3]:
+		elif s.value_of(player) < price:
 			why = NO_VALUE
 	if not why.is_empty():
-		s.events.push(&"owner_action_cancelled", {"player": player, "feature": fid, "plot": p, "action": "buy",
-			"option": option, "reason": why}, s.tick)
+		s.events.push(&"owner_action_cancelled", {"player": player, "feature": fid, "plot": p,
+			"action": s.rules.purchase_action(option), "option": option, "reason": why}, s.tick)
 		return false
-	s.add_value(player, -buy[3], &"owner_action")
+	s.add_value(player, -price, &"owner_action")
+	if not hire.is_empty():
+		var cid := Commanders.spawn_index(s, player, hire[0], p)
+		s.events.push(&"commander_hired", {"commander": cid, "by": -1, "tmpl": option, "plot": p, "player": player,
+			"feature": fid, "cost": price}, s.tick)
+		return true
 	var did := Convoys.output_detachment(s, fid, player, p)
 	if buy[0] >= 0:
 		var sq := buy[0]

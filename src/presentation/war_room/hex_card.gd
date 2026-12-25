@@ -22,8 +22,12 @@ static func lines(info: Dictionary, rules: OverworldRules, viewer: int) -> Array
 	var out := []
 	var cost := int(info.get("cost", -1))
 	out.append(["Hex %s  ·  %s" % [EventText.hex(int(info["plot"]), rules), "impassable" if cost < 0 else "costs %d movement" % cost], "dim"])
-	if not bool(info.get("visible", false)):
+	if bool(info.get("surveyed", false)):
+		out.append([_tr("hexcard.surveyed"), "dim"])
+	elif not bool(info.get("visible", false)):
 		out.append(["Last seen earlier: not in sight now.", "dim"])
+	for c: Dictionary in info.get("contacts", []):
+		out.append([contact_line(c, rules, viewer), "text"])
 	if bool(info.get("battle", false)):
 		out.append(["A battle is being fought here.", "text"])
 	for f: Dictionary in info.get("features", []):
@@ -40,8 +44,22 @@ static func lines(info: Dictionary, rules: OverworldRules, viewer: int) -> Array
 		out.append(["%s %s%s" % ["Your" if mine else EventText.side(int(d["player"]), viewer), what,
 			"" if squads.is_empty() else ": " + ", ".join(squads)], "text"])
 	if out.size() == 1 + (0 if bool(info.get("visible", false)) else 1):
-		out.append(["Nothing of note.", "dim"])
+		out.append(["Nothing of note." if not bool(info.get("surveyed", false)) else _tr("hexcard.surveyed.nothing"), "dim"])
 	return out
+
+
+## Where a hostile force out of sight was last seen (OverworldContacts.view).
+## `now` is the observation's turn, -1 to leave out how long ago.
+static func contact_line(c: Dictionary, rules: OverworldRules, viewer: int, now: int = -1) -> String:
+	var what := rules.cm_names[int(c["tmpl"])] if c["kind"] == "commander" else rules.bd_names[int(c["tmpl"])]
+	var ago := now - int(c["turn"])
+	var when := "" if now < 0 else _tr("hexcard.contact.ago").format({"n": ago, "s": "" if ago == 1 else "s"})
+	return _tr("hexcard.contact").format({"side": EventText.side(int(c["player"]), viewer), "what": what.to_lower(), "when": when})
+
+
+## Display text for a key in locales/en.csv.
+static func _tr(key: String) -> String:
+	return String(TranslationServer.translate(key))
 
 
 ## One feature's lines (an inspect_plot or inspect_feature entry): its name
@@ -52,13 +70,13 @@ static func feature_lines(f: Dictionary, rules: OverworldRules, viewer: int) -> 
 	var owner := int(f["owner"])
 	var whose := "" if owner <= 0 else "  ·  " + ("yours" if owner == viewer else EventText.side(owner, viewer))
 	if owner <= 0 and bool(f["controllable"]):
-		whose = "  ·  unclaimed"
+		whose = "  ·  " + ("unclaimed" if owner == 0 else _tr("hexcard.owner_unknown"))
 	out.append([str(f["name"]) + whose, "head"])
 	var guard: PackedStringArray = f["guard"]
 	if not guard.is_empty():
 		out.append(["Guarded by %d squad%s: %s. Entering starts a battle." % [guard.size(), "" if guard.size() == 1 else "s", ", ".join(guard)], "text"])
 	elif bool(f["controllable"]) and owner != viewer:
-		out.append(["Move a commander onto it to take it.", "dim"])
+		out.append([_tr("hexcard.take_near") if owner <= 0 and rules.can_claim() else "Move a commander onto it to take it.", "dim"])
 	if int(f["value_per_turn"]) != 0:
 		out.append(["Gives its owner %d Value a turn." % int(f["value_per_turn"]), "text"])
 	if int(f["cache_value"]) > 0:

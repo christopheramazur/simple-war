@@ -302,12 +302,21 @@ func _hex_info(obs: Dictionary) -> void:
 		return
 	var r := client.rules
 	add_child(_title(_tr("command.hex.title").format({"hex": EventText.hex(p, r)})))
+	for c: Dictionary in obs.get("contacts", []):
+		if int(c["plot"]) == p:
+			add_child(_dim_label(HexCard.contact_line(c, r, player, int(obs.get("turn", 0)))))
 	var plot: Dictionary = (obs.get("plots", {}) as Dictionary).get(p, {})
+	var from_afar := plot.is_empty() and (obs.get("surveyed", {}) as Dictionary).has(p)
+	if from_afar:
+		plot = obs["surveyed"][p]
 	if plot.is_empty():
 		add_child(_dim_label(_tr("command.hex.unexplored")))
 		return
 	for f: Dictionary in plot.get("features", []):
 		_feature_row(f, p, obs)
+	if from_afar:
+		add_child(_dim_label(_tr("command.hex.surveyed")))
+		return
 	for det: Dictionary in obs.get("detachments", []):
 		if int(det["plot"]) != p:
 			continue
@@ -418,13 +427,14 @@ func _owner_block(info: Dictionary) -> void:
 		add_child(row)
 	for a: Dictionary in actions:
 		match String(a["action"]):
-			"buy":
+			"buy", "hire":
+				var act := String(a["action"])
 				var buy := Button.new()
-				buy.text = _tr("command.owner.buy").format({"name": a["name"], "price": int(a["price"]),
+				buy.text = _tr("command.owner." + act).format({"name": a["name"], "price": int(a["price"]),
 					"cost": int(a["cost"]), "markup": int(a["markup"])})
 				buy.disabled = not String(a["reason"]).is_empty()
-				buy.tooltip_text = _tr("command.owner.buy_tip") if not buy.disabled else String(a["reason"]).capitalize()
-				buy.pressed.connect(owner_action_requested.emit.bind(fid, "buy", String(a["option"])))
+				buy.tooltip_text = _tr("command.owner.%s_tip" % act) if not buy.disabled else String(a["reason"]).capitalize()
+				buy.pressed.connect(owner_action_requested.emit.bind(fid, act, String(a["option"])))
 				add_child(buy)
 				if buy.disabled:
 					add_child(_dim_label(_tr("command.owner.cant_buy").format({"reason": a["reason"]})))

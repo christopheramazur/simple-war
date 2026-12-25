@@ -9,7 +9,8 @@ extends RefCounted
 ##
 ## Candidates and their estimated effects:
 ##   - take: a known feature to capture (controllable, not ours) or a cache;
-##     guarded ones need a battle against the guard (see fights below);
+##     guarded ones need a battle against the guard (see fights below).
+##     Landmarks made out from afar count, whoever turns out to hold them;
 ##   - convert: a known convertible hex we can pay for (it becomes ours);
 ##   - recruit: an own hex offering recruits, with the strongest squad we
 ##     can afford and the army has room for (spending Value, A2Q4);
@@ -18,7 +19,8 @@ extends RefCounted
 ##   - explore: the nearest unexplored hexes (more fog revealed);
 ##   - every destination also changes the commander's safety.
 ## Search (sw-ip8.6): a commander with nothing worth doing while no enemy is
-## known keeps looking: the nearest reachable unexplored hex, else a patrol to
+## in sight keeps looking: where an enemy was last seen (the newest contact,
+## then the nearest), the nearest reachable unexplored hex, else a patrol to
 ## the farthest known hex. Exploration stops counting once its target share
 ## of the map is seen, so without this an AI that never meets the enemy
 ## stands still and an elimination skirmish can't end.
@@ -201,6 +203,16 @@ func _search(c: Dictionary, obs: Dictionary, session: OverworldSession, busy: Di
 	var r := session.rules
 	var at := int(c["plot"])
 	var plots: Dictionary = obs["plots"]
+	var trail: Array = (obs.get("contacts", []) as Array).duplicate()
+	trail.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ka := [-int(a["turn"]), Hex.plot_distance(at, a["plot"], r.width), int(a["plot"])]
+		var kb := [-int(b["turn"]), Hex.plot_distance(at, b["plot"], r.width), int(b["plot"])]
+		return ka < kb)
+	for t: Dictionary in trail:
+		if t["kind"] == "commander" and not busy.has(t["plot"]):
+			var o := _order(c, {"plot": t["plot"]}, session)
+			if not o.is_empty():
+				return o
 	for p in _frontier(at, plots, r, 12, busy):
 		var o := _order(c, {"plot": p}, session)
 		if not o.is_empty():
@@ -304,7 +316,18 @@ func _context(obs: Dictionary, r: OverworldRules) -> Dictionary:
 		safety_of[int(c["id"])] = 1.0 if a + e <= 0.0 else a / (a + e)
 	return {"own": f[0], "enemy": f[1], "foes": f[2], "owned": owned, "known": known, "producing": producing,
 		"known_producing": known_producing, "seen": (obs["plots"] as Dictionary).size(), "plots_seen": obs["plots"],
+		"sites": _known_plots(obs),
 		"own_cmds": own_cmds, "safety_of": safety_of, "value": int(obs.get("value", 0))}
+
+
+## Every plot with something known on it: explored, else made out from afar.
+static func _known_plots(obs: Dictionary) -> Dictionary:
+	var far: Dictionary = obs.get("surveyed", {})
+	if far.is_empty():
+		return obs["plots"]
+	var out := (obs["plots"] as Dictionary).duplicate()
+	out.merge(far)
+	return out
 
 
 func _guard_value(r: OverworldRules, t: int) -> float:
@@ -328,10 +351,11 @@ func _candidates(c: Dictionary, obs: Dictionary, r: OverworldRules, ctx: Diction
 			bf += SimCriteria.squads_value(r, [q])
 	# What a guard fight is judged on: the same as _predict's `bf` (sw-rji8).
 	var fight_bf := army if reinforcing or bf <= 0.0 else bf
-	for p: int in plots:
+	var sites: Dictionary = ctx.get("sites", plots)
+	for p: int in sites:
 		var guard := 0.0
 		var cand := {}
-		for ft: Dictionary in plots[p]["features"]:
+		for ft: Dictionary in sites[p]["features"]:
 			var t := int(ft["tmpl"])
 			guard += _guard_value(r, t)
 			if r.hf_controllable[t] == 1 and int(ft["owner"]) != player:
@@ -358,9 +382,7 @@ func _candidates(c: Dictionary, obs: Dictionary, r: OverworldRules, ctx: Diction
 				for i in range(0, r.hf_hires[t].size(), 2):
 					var cm: int = r.hf_hires[t][i]
 					var cost: int = r.hf_hires[t][i + 1] + r.hf_activity_cost[t]
-					var worth := float(r.sq_value[r.cm_own_squad[cm]]) if r.cm_own_squad[cm] >= 0 else 0.0
-					for sq in r.cm_army[cm]:
-						worth += float(r.sq_value[sq])
+					var worth := float(r.commander_value(cm))
 					if cost <= ctx["value"] and worth > float(cand.get("recruit", 0.0)):
 						cand["recruit"] = worth
 						cand["activity"] = "hire"
@@ -444,11 +466,15 @@ func _predict(now: Dictionary, ctx: Dictionary, c: Dictionary, cand: Dictionary,
 	return v
 
 
-## Unexplored hexes the commander would see from its destination.
+## Unexplored hexes the commander would see from its destination, the high
+## ground known there counted in (as OverworldStats.sight does).
 func _new_sight(cand: Dictionary, c: Dictionary, r: OverworldRules, ctx: Dictionary) -> int:
 	if not cand.has("unseen"):
 		var n := 0
-		for p in Hex.within(int(cand["plot"]), r.cm_sight[int(c["tmpl"])], r.width, r.height):
+		var radius := r.cm_sight[int(c["tmpl"])]
+		for ft: Dictionary in ((ctx.get("sites", {}) as Dictionary).get(int(cand["plot"]), {}) as Dictionary).get("features", []):
+			radius += r.hf_vantage[int(ft["tmpl"])]
+		for p in Hex.within(int(cand["plot"]), radius, r.width, r.height):
 			if not (ctx["plots_seen"] as Dictionary).has(p):
 				n += 1
 		cand["unseen"] = n

@@ -234,7 +234,7 @@ func overworld(x: OverworldSession, events: Array = []) -> Array:
 	var plots := s.rules.plot_count()
 	var bought := {}  # remote buys made, from the session log (sw-63wt.11)
 	for entry: Dictionary in x.input_log:
-		if entry["kind"] == "owner_action" and String(entry["payload"].get("action", "")) == "buy":
+		if entry["kind"] == "owner_action" and String(entry["payload"].get("action", "")) in ["buy", "hire"]:
 			bought[int(entry["player"])] = int(bought.get(int(entry["player"]), 0)) + 1
 	for p in x.players():
 		var explored: int = (s.memory.get(p, {}) as Dictionary).size()

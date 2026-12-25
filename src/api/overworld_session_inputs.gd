@@ -207,10 +207,10 @@ static func cancel_owner_buy(s: OverworldSession, player: int, feature_id: int, 
 	if err.is_empty():
 		var keep := buys.duplicate()
 		keep.remove_at(index)
-		err = set_owner_action(s, player, feature_id, "buy", "")
+		err = set_owner_action(s, player, feature_id, "")
 		for opt in keep:
 			if err.is_empty():
-				err = set_owner_action(s, player, feature_id, "buy", opt)
+				err = set_owner_action(s, player, feature_id, s.rules.purchase_action(opt), opt)
 	return err
 
 

@@ -319,13 +319,14 @@ func set_activity(activity: String, option: String = "") -> String:
 	return err
 
 
-## An owner action on the selected feature (U1Q24, sw-63wt.10): a buy of
-## `option` (a squad or item ID), or an output choice (its index). "" or why not.
+## An owner action on the selected feature (U1Q24, sw-63wt.10): a buy or hire
+## of `option` (a squad, item or commander ID), or an output choice (its
+## index). "" or why not.
 func owner_action(fid: int, action: String, option: String) -> String:
 	if room._refused_in_playback():
 		return WarRoom.PLANNING_ONLY_NOTE
-	var err := room.client.set_owner_action(fid, action, option) if action == "buy" else room.client.set_output(fid, int(option))
-	owner_note(fid, "buy %s" % option.replace("_", " ") if action == "buy" else "output %s" % option, err)
+	var err := room.client.set_output(fid, int(option)) if action == "output" else room.client.set_owner_action(fid, action, option)
+	owner_note(fid, "output %s" % option if action == "output" else "%s %s" % [action, option.replace("_", " ")], err)
 	return err
 
 

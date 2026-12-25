@@ -123,11 +123,7 @@ static func _events_to_data(list: Array[SimEvent]) -> Array:
 static func _events_from_data(list: Array) -> Array[SimEvent]:
 	var out: Array[SimEvent] = []
 	for d: Dictionary in list:
-		var e := SimEvent.new(d["type"], d["data"])
-		e.source = d["source"]
-		e.seq = d["seq"]
-		e.tick = d["tick"]
-		out.append(e)
+		out.append(SimEvent.from_dict(d))
 	return out
 
 

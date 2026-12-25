@@ -91,7 +91,7 @@ static func _perform(s: OverworldState, row: int, fr: int, activity: String, opt
 			var into := s.rules.hf_converts_to[t]
 			s.remove_feature(fid)
 			var nid := s.add_feature(p, into, player if s.rules.hf_controllable[into] == 1 else 0)
-			s.events.push(&"feature_converted", {"plot": p, "from": fid, "to": nid, "player": player}, s.tick)
+			s.events.push(&"feature_converted", {"plot": p, "from": fid, "from_tmpl": t, "to": nid, "player": player}, s.tick)
 		"recruit":
 			var sid := OverworldArmies.add(s, cid, s.rules.squad_index(option))
 			s.events.push(&"squad_recruited", {"commander": cid, "squad": sid, "tmpl": option, "plot": p}, s.tick)

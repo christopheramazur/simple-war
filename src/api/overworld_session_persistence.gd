@@ -13,7 +13,7 @@ static func save(s: OverworldSession) -> PackedByteArray:
 		"version": OverworldSession.SAVE_VERSION, "map": s.map_id, "seed": s.seed_value, "data_hash": s.data_hash,
 		"clock_config": _saved_config(s), "inputs": s.input_log.duplicate(true),
 		"hashes": s.turn_hashes.duplicate(), "state": s.state.snapshot(), "clock": s.clock.snapshot(),
-		"last_events": events, "hash": s.state_hash_hex(),
+		"last_events": events, "sight_log": s.state.sight_log.to_data(), "hash": s.state_hash_hex(),
 		"battles": _battles_dict(s), "next_context": s._next_context,
 		"opportunities": s._opportunities.duplicate(true), "telegraphs": s._telegraphs.duplicate(true), "band_history": s._band_history.duplicate(true),
 	}
@@ -37,11 +37,8 @@ static func load_save(bytes: PackedByteArray, templates: TemplateTable, hash_hex
 	s.input_log = data["inputs"]
 	s.turn_hashes = data["hashes"]
 	for e: Dictionary in data["last_events"]:
-		var ev := SimEvent.new(e["type"], e["data"])
-		ev.source = e["source"]
-		ev.seq = e["seq"]
-		ev.tick = e["tick"]
-		s.last_events.append(ev)
+		s.last_events.append(SimEvent.from_dict(e))
+	s.state.sight_log = OverworldSightLog.from_data(data.get("sight_log", {}))
 	var bd: Dictionary = data.get("battles", {})
 	for eid: int in bd:
 		var b := OverworldBattles.from_dict(templates, hash_hex, bd[eid])

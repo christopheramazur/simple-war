@@ -342,13 +342,14 @@ static func gear(s: OverworldState, sid: int, units: int) -> Array:
 ## A commander picks up feature fid's item cache.
 static func pick_up(s: OverworldState, cid: int, fid: int) -> void:
 	var r := s.rules
-	var grants := r.hf_items[s.features.get_value(fid, &"tmpl")]
+	var t: int = s.features.get_value(fid, &"tmpl")
+	var grants := r.hf_items[t]
 	var got := []
 	for i in range(0, grants.size(), 2):
 		var id := add(s, grants[i], grants[i + 1], cid, -1, -1)
 		got.append({"stack": id, "item": grants[i], "count": grants[i + 1]})
 	s.events.push(&"items_picked", {"commander": cid, "player": s.commanders.get_value(cid, &"player"),
-		"plot": s.features.get_value(fid, &"plot"), "feature": fid, "items": got}, s.tick)
+		"plot": s.features.get_value(fid, &"plot"), "feature": fid, "tmpl": t, "items": got}, s.tick)
 
 
 ## A detachment with no squads on plot p is seized by a hostile commander

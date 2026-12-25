@@ -51,6 +51,16 @@ var offers: Array[Dictionary] = []
 ## seen, then (feature ID, template, owner) per feature]}. Kept by
 ## OverworldVision.
 var memory: Dictionary = {}
+## Surveyed ground: player -> {plot -> PackedInt64Array [turn, then (feature
+## ID, template, -1) per landmark]} for hexes made out from afar and not yet
+## seen. Kept by OverworldSurvey.
+var surveyed: Dictionary = {}
+## Where hostile forces were last seen: player -> {key -> PackedInt64Array}
+## (OverworldContacts, which owns it).
+var contacts: Dictionary = {}
+## Who looked from where, when, during the last resolved turn. It follows from
+## the turn, so it is never hashed; the session saves it beside the events.
+var sight_log: OverworldSightLog = OverworldSightLog.new()
 ## Alliances: player -> team. Players on one team are allies; a player not
 ## listed is a team of its own. Set up by campaigns and matches.
 var teams: Dictionary = {}
@@ -148,17 +158,7 @@ func move_cost(p: int) -> int:
 	var tmpls := PackedInt64Array()
 	for row in features_at(p):
 		tmpls.append(features.tmpl[row])
-	return cost_of(tmpls)
-
-
-## Movement cost of a plot holding these feature templates.
-func cost_of(tmpls: PackedInt64Array) -> int:
-	var cost := rules.base_cost
-	for f in tmpls:
-		if rules.hf_impassable[f] == 1:
-			return -1
-		cost += rules.hf_move_cost[f]
-	return maxi(cost, 1)
+	return rules.cost_of(tmpls)
 
 
 ## Adds feature f to plot p (no-op if it is already there). Returns its ID.
@@ -235,7 +235,8 @@ func _snapshot_extra(snap: Dictionary) -> void:
 	snap["overworld"] = {"turn": turn, "routes": r, "convoy_routes": cr, "activities": activities.duplicate(true), "owner_orders": owner_orders.duplicate(true), "drops": drops.duplicate(true),
 		"supply_lines": supply_lines.duplicate(true),
 		"value": value.duplicate(), "offers": offers.duplicate(true),
-		"memory": memory.duplicate(true), "teams": teams.duplicate(),
+		"memory": memory.duplicate(true), "surveyed": surveyed.duplicate(true), "contacts": contacts.duplicate(true),
+		"teams": teams.duplicate(),
 		"battleforces": battleforces.duplicate(true), "presets": presets.duplicate(true),
 		"vars": vars.duplicate(), "dialogues": dialogues.duplicate(), "fired": fired.duplicate(), "outcome": outcome.duplicate()}
 
@@ -257,6 +258,8 @@ func _restore_extra(snap: Dictionary) -> void:
 	value = (snap["overworld"].get("value", {}) as Dictionary).duplicate()
 	offers.assign((snap["overworld"].get("offers", []) as Array).duplicate(true))
 	memory = (snap["overworld"].get("memory", {}) as Dictionary).duplicate(true)
+	surveyed = (snap["overworld"].get("surveyed", {}) as Dictionary).duplicate(true)
+	contacts = (snap["overworld"].get("contacts", {}) as Dictionary).duplicate(true)
 	teams = (snap["overworld"].get("teams", {}) as Dictionary).duplicate()
 	battleforces = (snap["overworld"].get("battleforces", {}) as Dictionary).duplicate(true)
 	presets = (snap["overworld"].get("presets", {}) as Dictionary).duplicate(true)
@@ -265,6 +268,23 @@ func _restore_extra(snap: Dictionary) -> void:
 	dialogues = (snap["overworld"].get("dialogues", {}) as Dictionary).duplicate()
 	outcome = (snap["overworld"].get("outcome", {}) as Dictionary).duplicate()
 	reindex()
+
+
+## What the players know (player -> {key -> PackedInt64Array}) as one array,
+## in key order, for the state hash.
+static func _flat(known: Dictionary) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	var ids: Array = known.keys()
+	ids.sort()
+	for p: int in ids:
+		var keys: Array = (known[p] as Dictionary).keys()
+		keys.sort()
+		out.append_array([p, keys.size()])
+		for k: int in keys:
+			var e: PackedInt64Array = known[p][k]
+			out.append_array([k, e.size()])
+			out.append_array(e)
+	return out
 
 
 func state_hash() -> PackedByteArray:
@@ -330,19 +350,10 @@ func state_hash() -> PackedByteArray:
 		for n: String in names:
 			var pr: Dictionary = presets[p][n]
 			text += "P%d:%s:%s:%s;" % [p, n, ",".join(pr["prefer"]), ",".join(pr["avoid"])]
-	var mem := PackedInt64Array()
-	players = memory.keys()
-	players.sort()
-	for p: int in players:
-		var plots: Array = (memory[p] as Dictionary).keys()
-		plots.sort()
-		mem.append_array([p, plots.size()])
-		for q: int in plots:
-			var e: PackedInt64Array = memory[p][q]
-			mem.append_array([q, e.size()])
-			mem.append_array(e)
-	if not mem.is_empty():
-		h.update(mem.to_byte_array())
+	for known: Dictionary in [memory, surveyed, contacts]:
+		var flat := _flat(known)
+		if not flat.is_empty():
+			h.update(flat.to_byte_array())
 	if not text.is_empty():
 		h.update(text.to_utf8_buffer())
 	return h.finish()

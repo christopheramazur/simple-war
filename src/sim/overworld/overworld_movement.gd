@@ -27,6 +27,14 @@ extends RefCounted
 ## Every commander on a hex where an engagement starts or is joined stops
 ## there. A commander that passes through or ends on an unguarded hex takes
 ## its controllable features (R6Q14, R7Q8).
+## Claims: a commander also takes, without entering, the unowned sites and
+## caches within its claim radius (OverworldStats.claim_of) of every hex it
+## enters, and of the one it stands on when movement ends. Not a hex with a
+## guard, a battle or hostile squads on it, nor one within the claim radius
+## of a hostile commander that is free: then someone has to step onto it.
+## Claims are settled once everyone who enters a hex at that moment has, so
+## it never matters who is worked out first.
+## Every event says when it happened (SimEvent.at), in points spent.
 ## Banking (R6Q11): a commander whose route was cut short by an engagement
 ## banks 50% of its unused points, capped at one turn's worth, for next turn
 ## only; everyone else's bank expires.
@@ -91,7 +99,13 @@ static func resolve(s: OverworldState) -> void:
 			if a[k] != b[k]:
 				return a[k] < b[k]
 		return false)
+	var entered := PackedInt64Array()  # commanders that entered a hex at this moment
 	for st: Array in steps:
+		if st[0] != s.events.at:
+			_claim(s, entered)
+			OverworldContacts.settle(s)
+			entered.clear()
+			s.events.at = st[0]
 		if st[1] == 1:
 			_convoy_step(s, st[2], paths[st[2]], st[3], moving, cut, last, at_step, convoying)
 			continue
@@ -114,7 +128,7 @@ static func resolve(s: OverworldState) -> void:
 		c.set_value(cid, &"plot", to)
 		spent[cid] = st[0]
 		at_step[cid] = i
-		s.events.push(&"commander_moved", {"commander": cid, "from": from, "to": to}, s.tick)
+		s.events.push(&"commander_moved", {"commander": cid, "player": c.player[row], "tmpl": c.tmpl[row], "from": from, "to": to}, s.tick)
 		if _engages(s, c.player[row], to):
 			_stop_all(s, to, moving, cut, last, at_step, convoying)
 		else:
@@ -124,14 +138,19 @@ static func resolve(s: OverworldState) -> void:
 					convoying[did] = false
 			if i == last[cid]:
 				moving[cid] = false  # route finished: being engaged later is not a cut plan
-		OverworldVision.glimpse(s, c.player[row], to, s.rules.cm_sight[c.tmpl[row]])
+			entered.append(cid)
+		OverworldVision.look(s, OverworldStats.COMMANDER, cid)
+	var everyone := c.ids()
+	everyone.sort()
+	_claim(s, everyone)  # those who stood still too
+	OverworldContacts.settle(s)
 	Convoys.settle(s)
 	for row in c.count():
 		var cid := c.id_at(row)
 		var bank := 0
 		if cut.has(cid):
 			var unused := Commanders.budget(s, row) - int(spent[cid])
-			bank = mini(unused * BANK_PCT / 100, s.rules.cm_mp[c.tmpl[row]])
+			bank = mini(unused * BANK_PCT / 100, OverworldStats.movement_of(s, OverworldStats.COMMANDER, cid))
 		c.set_value(cid, &"banked", bank)
 
 
@@ -158,7 +177,7 @@ static func _drop(s: OverworldState, cid: int) -> int:
 	var p: int = s.drops[cid]["plot"]
 	var did := Detachments.drop(s, cid, p)
 	if did >= 0:
-		OverworldVision.glimpse(s, s.commanders.player[row], p, OverworldStats.sight_of(s, OverworldStats.BAND, did))
+		OverworldVision.look(s, OverworldStats.BAND, did)
 	return did
 
 
@@ -186,7 +205,7 @@ static func _convoy_step(s: OverworldState, did: int, path: PackedInt64Array, i:
 	var to := path[i]
 	d.set_value(did, &"plot", to)
 	s.events.push(&"convoy_moved", {"detachment": did, "player": player, "from": from, "to": to}, s.tick)
-	OverworldVision.glimpse(s, player, to, OverworldStats.sight_of(s, OverworldStats.BAND, did))
+	OverworldVision.look(s, OverworldStats.BAND, did)
 	if Detachments.squads_of(s, did).is_empty() and WarChest.seize(s, did, to):
 		convoying[did] = false
 	elif _engages(s, player, to):
@@ -241,12 +260,59 @@ static func _engages(s: OverworldState, player: int, p: int) -> bool:
 ## up its caches (stable outcomes, R6Q14) and seizes hostile chests left
 ## without squads.
 static func arrive(s: OverworldState, row: int, p: int) -> void:
+	_take(s, row, p, false)
+	for did in Detachments.at(s, p):
+		WarChest.seize(s, did, p)
+
+
+## Commanders that are free take what they can claim around where they stand.
+static func _claim(s: OverworldState, ids: PackedInt64Array) -> void:
+	for cid in ids:
+		var row := s.commanders.row_of(cid)
+		if row < 0 or s.commanders.engagement[row] >= 0:
+			continue
+		var radius := OverworldStats.claim_of(s, cid)
+		if radius <= 0:
+			continue
+		for p in Hex.within(s.commanders.plot[row], radius, s.rules.width, s.rules.height):
+			if has_claim(s, p) and not _claim_contested(s, s.commanders.player[row], p):
+				_take(s, row, p, true)
+
+
+## Whether plot p holds something to claim from beside it: an unowned site or
+## a cache, unguarded and with no battle on it.
+static func has_claim(s: OverworldState, p: int) -> bool:
+	var any := false
+	for fr in s.features_at(p):
+		any = any or claimable(s.rules, s.features.tmpl[fr], s.features.owner[fr])
+	return any and s.guard_at(p).is_empty() and s.engagement_at(p) < 0
+
+
+## Whether a feature of template t held by `owner` can be claimed.
+static func claimable(r: OverworldRules, t: int, owner: int) -> bool:
+	return (r.hf_controllable[t] == 1 and owner == 0) or r.hf_cache_value[t] > 0 or not r.hf_items[t].is_empty()
+
+
+## Whether a free hostile commander is as close to claiming plot p, or
+## hostile squads stand on it.
+static func _claim_contested(s: OverworldState, player: int, p: int) -> bool:
+	var c := s.commanders
+	for row in c.count():
+		if c.engagement[row] < 0 and s.hostile(player, c.player[row]) \
+				and Hex.plot_distance(c.plot[row], p, s.rules.width) <= OverworldStats.claim_of(s, c.id_at(row)):
+			return true
+	return OverworldOwnerActions.contested(s, player, p)
+
+
+## The commander's side takes plot p's controllable features (with `unowned`
+## only those nobody holds) and the commander picks up its caches.
+static func _take(s: OverworldState, row: int, p: int, unowned: bool) -> void:
 	var player := s.commanders.player[row]
 	var f := s.features
 	var caches := PackedInt64Array()
 	for fr in s.features_at(p):
 		var t := f.tmpl[fr]
-		if s.rules.hf_controllable[t] == 1 and f.owner[fr] != player:
+		if s.rules.hf_controllable[t] == 1 and f.owner[fr] != player and (not unowned or f.owner[fr] == 0):
 			var fid := f.id_at(fr)
 			s.events.push(&"feature_captured", {"feature": fid, "plot": p, "player": player, "from": f.owner[fr]}, s.tick)
 			f.set_value(fid, &"owner", player)
@@ -255,15 +321,15 @@ static func arrive(s: OverworldState, row: int, p: int) -> void:
 			caches.append(f.id_at(fr))
 	var cid := s.commanders.id_at(row)
 	for fid in caches:
-		var amount := s.rules.hf_cache_value[f.tmpl[f.row_of(fid)]]
+		var t := f.tmpl[f.row_of(fid)]
+		var amount := s.rules.hf_cache_value[t]
 		if amount > 0:
-			s.events.push(&"cache_picked", {"commander": cid, "plot": p, "player": player, "value": amount}, s.tick)
+			s.events.push(&"cache_picked", {"commander": cid, "plot": p, "player": player, "feature": fid, "tmpl": t,
+				"value": amount}, s.tick)
 			s.add_value(player, amount, &"cache")
-		if not s.rules.hf_items[f.tmpl[f.row_of(fid)]].is_empty():
+		if not s.rules.hf_items[t].is_empty():
 			WarChest.pick_up(s, cid, fid)
 		s.remove_feature(fid)
-	for did in Detachments.at(s, p):
-		WarChest.seize(s, did, p)
 
 
 ## Ends an engagement (its battle is over): commanders on it are free again.

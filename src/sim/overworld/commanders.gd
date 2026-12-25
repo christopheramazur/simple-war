@@ -17,10 +17,10 @@ static func spawn_index(s: OverworldState, player: int, t: int, p: int) -> int:
 	return cid
 
 
-## Movement points available this turn: the template's per-turn points plus
-## whatever was banked last turn.
+## Movement points available this turn: its points per turn (OverworldStats)
+## plus whatever was banked last turn.
 static func budget(s: OverworldState, row: int) -> int:
-	return s.rules.cm_mp[s.commanders.tmpl[row]] + s.commanders.banked[row]
+	return OverworldStats.movement_of(s, OverworldStats.COMMANDER, s.commanders.id_at(row)) + s.commanders.banked[row]
 
 
 static func name_of(s: OverworldState, row: int) -> String:

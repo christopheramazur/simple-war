@@ -23,6 +23,8 @@ Thumbs.db
 *.swp
 *.swo
 *~
+# Copies of the Steam library that parallel Godot runs leave behind.
+addons/godotsteam/win64/~*.TMP
 .idea/
 .vscode/
 *.sublime-*

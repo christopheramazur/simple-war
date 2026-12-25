@@ -143,14 +143,15 @@ const CONTACT_RANGE_MAX_M := "2.5"
 const HEX_ACTIVITIES: Array[String] = ["refit", "recruit", "battle", "convert", "hire"]
 const HEX_INTERACTIONS: Array[String] = ["none", "stable", "uncertain"]
 ## What a feature's owner may do with it without a commander (U1Q24): buy
-## one of its recruits or sells, set its rally point, choose its output.
-const HEX_OWNER_ACTIONS: Array[String] = ["buy", "rally", "output"]
+## one of its recruits or sells, set its rally point, choose its output,
+## hire one of its commanders.
+const HEX_OWNER_ACTIONS: Array[String] = ["buy", "rally", "output", "hire"]
 ## Hex feature drawing layers (U1Q20); default "site".
 const HEX_LAYERS: Array[String] = ["ground", "path", "site"]
 ## Map generation passes (R3Q13), applied in order with the map's seed.
 const MAP_PASSES: Array[String] = ["fill", "rect", "place", "line", "scatter"]
 ## Overworld stats a band's payload may raise (U1Q27, OverworldStats).
-const BAND_STATS: Array[String] = ["sight", "movement_points"]
+const BAND_STATS: Array[String] = ["sight", "movement_points", "survey"]
 
 ## Object shapes (`obj:<name>`), merged from the domain schemas (core,
 ## overworld, arena). A name in two domains is a schema bug (see _merge).
