@@ -504,6 +504,10 @@ const KINDS: Dictionary = {
 		## effect's damage_type names. Each flagged tag gets a resistance stat
 		## (defense.resist_pct.<tag>) in the stat registry; see damage_types().
 		"damage_type": {"type": "bool"},
+		## On a damage_type tag: damage of this type counts toward the sapper
+		## legend (dmg_dealt of a sapper squad, sw-686e). Set on explosive in
+		## core, so a mod can rename or add the sapper's type by flag, not id.
+		"sapper_legend": {"type": "bool"},
 		## Marks an element (Creature Arena, element_chart): the tags a chart
 		## row names and a creature or move takes as its element.
 		"element": {"type": "bool"},

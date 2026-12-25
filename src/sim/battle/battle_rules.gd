@@ -17,6 +17,9 @@ var stats: StatRegistry
 ## Damage types are data: the tags flagged damage_type (O1Q10), in
 ## DataSchema.damage_types order. A weapon's or effect's type is an index here.
 var damage_types: Array[String] = []
+## Whether damage of each type counts toward the sapper legend (the tag's
+## sapper_legend flag, sw-686e), parallel to damage_types.
+var sapper_legend: Array[bool] = []
 ## Stat id of each type's resistance, parallel to damage_types.
 var resist_stats: Array[StringName] = []
 var fx: EffectRules
@@ -775,6 +778,12 @@ func flt(key: String) -> int:
 	return int(floats.get(key, 0))
 
 
+## Whether damage of damage type `dtype` counts toward the sapper legend
+## (sw-686e). Out-of-range indices (-1 for no type) count for nothing.
+func is_sapper_legend(dtype: int) -> bool:
+	return dtype >= 0 and dtype < sapper_legend.size() and sapper_legend[dtype]
+
+
 ## Squad index lookup by template id, or -1.
 func squad_index(tid: String) -> int:
 	return Array(squad_ids).find(tid)
@@ -809,9 +818,11 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 	damage_types = DataSchema.damage_types(t)
 	resist_stats.clear()
 	element_stats.clear()
+	sapper_legend.clear()
 	for dt in damage_types:
 		resist_stats.append(StringName("defense.resist_pct." + dt))
 		element_stats.append(StringName("defense.element_pct." + dt))
+		sapper_legend.append(bool(t.values_of(dt).get("sapper_legend", false)))
 	var reg_key := ",".join(damage_types)
 	if not _registries.has(reg_key):
 		_registries[reg_key] = StatRegistry.from_schema(damage_types)

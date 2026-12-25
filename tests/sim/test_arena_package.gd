@@ -13,8 +13,9 @@ const TMP := "user://test_arena_package"
 ## (commander traits, the standard_elevation ruleset, the Field hill and
 ## ow_field_hills; core battles on the standard ruleset hash as before), and
 ## sw-rji8 (profile_utility's overworld fight_margin param; its default 1.0
-## changes no behaviour).
-const CORE_HASH := "a2b7ce155cb4c6fa1d20456cd1669ee58cbb1baae5408f73908c6fd007d16288"
+## changes no behaviour), and sw-686e (the sapper_legend flag on explosive's
+## tag; the sapper legend reads it, so behaviour is unchanged).
+const CORE_HASH := "6564b75fda17e181b30dbf2dc28cba1a45fb385037a71c16f1fc837be3b1bc3a"
 
 
 func _write(path: String, data: Variant) -> void:

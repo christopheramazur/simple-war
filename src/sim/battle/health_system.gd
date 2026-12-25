@@ -180,8 +180,8 @@ func _count_loss(state: BattleState, trow: int) -> void:
 		state.events.push(&"squad_destroyed", {"squad": sq.id_at(trow), "player": sq.player[trow]}, state.tick)
 
 
-## Legend for archetypal damage: dealers on damage dealt, sappers on explosive
-## damage dealt, tanks on damage taken, supports on healing given (counter
+## Legend for archetypal damage: dealers on damage dealt, sappers on damage of
+## a sapper_legend type dealt (sw-686e), tanks on damage taken, supports on healing given (counter
 ## "healed", kept in dmg_dealt: a support earns nothing from damage; only a
 ## ruleset that names legend_support_per_10_healed floats it, sw-l1su.58);
 ## one float per 10 points (R5Q6).
@@ -192,7 +192,7 @@ func _legend_per_10(state: BattleState, row: int, counter: StringName, amount: i
 	var key := ""
 	if counter == &"dmg_dealt" and arche == "damage":
 		key = "legend_damage_per_10_dealt"
-	elif counter == &"dmg_dealt" and arche == "sapper" and r.damage_types[dtype] == "explosive":
+	elif counter == &"dmg_dealt" and arche == "sapper" and r.is_sapper_legend(dtype):
 		key = "legend_sapper_per_10_dealt"
 	elif counter == &"dmg_taken" and arche == "tank":
 		key = "legend_tank_per_10_taken"
