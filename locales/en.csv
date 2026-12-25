@@ -519,8 +519,6 @@ options.keys.taken_fixed,"{key} is already used for {action}, which keeps its ke
 options.keys.none,no key
 options.keys.err.reserved,{key} cannot be bound: it always goes back.
 options.heading.how_controls_work,How the controls work
-warroom.title.battles,Battles
-warroom.title.commanders,Commanders
 warroom.menu.button,Menu ({key.cancel})
 warroom.menu.tip,"Save, controls, options, main menu"
 warroom.turn.end,End turn ({key.end_turn})
@@ -575,24 +573,18 @@ warroom.banner.reaction.tip,"Moves are locked. Marked squads can Halt, Fall back
 warroom.compare.need,Select a squad to compare
 warroom.compare.none,No other squad in sight to compare with
 warroom.compare.side,Orders go to an enemy squad
-warroom.battle.go,{name} ({count} commander{s})
-warroom.pin.unpin,Unpin
-warroom.pin.pip,PiP
 warroom.battle.summary.tip,"Worst SIMPL band across your squads in this battle: {band} ({pool}, {squad}).
 The trend compares with the last recorded turn{prev}."
 warroom.battle.summary.was," (was {band})"
-warroom.reserve.join,{count} reserve squad{s} can join this battle
-warroom.overworld.exit,Exit to overworld ({key.cancel})
-warroom.tag.selected,selected
-warroom.tag.followed,followed
-warroom.tag.in_battle,in battle
-warroom.commander.row,{name}{tags}
+warroom.overworld.exit,Back to the overworld ({key.cancel})
 warroom.order.sent,{what} goes to {dest}
-warroom.log.empty,"Nothing has happened yet. Events of each turn appear here, newest first."
 warroom.save.replay,a replay can't be saved
 warroom.save.failed,could not save: {error}
 warroom.save.done,saved as {name}
 warroom.playback.progress,Turn {turn} is playing out ({pct}%){extra}.  {key.end_turn} or {key.cancel} to skip.
+warroom.idle,{n} without orders ({key.next_idle})
+warroom.idle.one,1 without orders ({key.next_idle})
+warroom.idle.tip,Goes to the next commander that has no orders this turn
 command.battleforce.strongest,Strongest first
 command.battleforce.none,No battleforce (disperses Angels)
 command.battleforce.alone,Only its own squad
@@ -669,7 +661,8 @@ hexcard.enemy_site,An enemy site: selected to inspect only.
 map.route.none,no way there
 map.route.cost,{cost} of {budget} movement
 map.route.beyond,out of reach this turn: stops at the ring ({cost} of {budget})
-map.route.takes,{route}  ·  takes {n}
+map.route.takes,{route}  ·  takes {n} sites
+map.route.takes.one,{route}  ·  takes 1 site
 battle.reaction.row,{squad} ↔ {foe}  ·  {battle}{queued}
 command.army.squads,Army: {have} of {cap} squads
 command.army.squads.own,Army: its own squad and {have} of {cap} others
@@ -834,16 +827,6 @@ help.order.fall_back,fall back
 help.order.run,run
 help.order.withdraw,withdraw
 help.order.abilities,abilities
-alerts.title,Battle alerts
-alerts.title_new,Battle alerts ({count} new)
-alerts.dismiss,Dismiss
-alerts.row,{mark} · T{turn} · {text}
-alerts.row_new,NEW  {mark} · T{turn} · {text}
-alerts.kind.start,⚔ Battle start
-alerts.kind.end,■ Battle end
-alerts.kind.alert,⚠ Losses
-alerts.tip,Click to go to this battle
-alerts.tip_new,New since you last looked. Click to go to this battle
 frames.show,Show the {title}
 frames.fold,Fold the {title} to its title
 frames.arrange_tip,{key}: move and group the panels
@@ -932,3 +915,51 @@ battle.event.contact,contact
 battle.event.trigger_failed,trigger failed: {why}
 battle.event.enters,enters
 battle.event.target_lost,target lost
+battles.go.tip,Go to this battle
+battles.go.tip.who,Go to this battle. Yours there: {names}
+battles.pin,Pin
+battles.pin.tip,Keeps a small view of this battle over the map
+battles.pin.open,You are in this battle now
+battles.unpin,Unpin
+battles.reserves,{n} reserve squads can join this battle
+battles.reserves.one,1 reserve squad can join this battle
+commanders.in_battle,In battle
+commanders.in_battle.tip,Fighting in the {battle}
+commanders.moving,Moving
+commanders.moving.tip,On its way to {place}
+commanders.does.recruit,Recruits
+commanders.does.hire,Hires
+commanders.does.refit,Refits
+commanders.does.convert,Converts
+commanders.does.battle,Attacks
+commanders.no_orders,No orders
+commanders.no_orders.tip,It stays where it is this turn. Select it to give it orders.
+commanders.followed,"{status}, followed"
+commanders.followed.only,Followed
+events.empty,"Nothing has happened yet. What each turn brings appears here, newest first."
+events.turn,Turn {turn}
+events.new,{n} new
+events.new.one,1 new
+events.seen,Mark all as seen
+events.times,{text}  ×{n}
+events.mark.start,⚔ {text}
+events.mark.end,■ {text}
+events.mark.alert,⚠ {text}
+events.tip.battle,Go to this battle
+events.tip.place,Show it on the map
+panel.commanders,Commanders
+panel.selection,Selection
+panel.minimap,Minimap
+panel.battles,Battles
+panel.squad,Squad
+panel.events,Events
+panel.orders,Orders
+panel.replay,Replay
+card.pin,Pin
+card.pin.tip,Make this card a panel you can place
+card.pin.tip.key,Make this card a panel you can place ({key})
+card.locked,Locked
+card.locked.tip,Locked. Middle-click to release; Esc or a click outside closes it.
+card.keys,middle-click: lock
+card.keys.hold,hold {key} · middle-click: lock
+card.keys.locked,middle-click: unlock

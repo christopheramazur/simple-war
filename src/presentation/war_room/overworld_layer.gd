@@ -342,8 +342,9 @@ func _draw_route_preview() -> void:
 	if preview[preview.size() - 1] != to:
 		view.draw_arc(prev, _s * 0.25, 0, TAU, 12, ContextView.GHOST, 2.0)
 		text = Words.say("map.route.beyond", {"cost": cost, "budget": budget})
-	if int(view._extra.get("preview_takes", 0)) > 0:
-		text = Words.say("map.route.takes", {"route": text, "n": int(view._extra["preview_takes"])})
+	var takes := int(view._extra.get("preview_takes", 0))
+	if takes > 0:
+		text = Words.count("map.route.takes", takes, {"route": text})
 	view.note(_at(to), text, ContextView.TEXT, _fs, said)
 
 

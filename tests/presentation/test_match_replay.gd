@@ -208,10 +208,10 @@ func test_changing_the_view_during_playback_keeps_the_moment() -> void:
 		assert_eq(w.playback.obs()["perspective"], v.key(), "projected again for the new view")
 		w._show_play()
 		assert_string_contains(w._phase_text.text, PerspectivePicker.phrase(v))
-		assert_true(w.messages.is_empty(), "the turn's events wait for its end")
+		assert_true(w.feed.entries.is_empty(), "the turn's events wait for its end")
 	# Once it has played out, the feed is told for the view shown: nobody is "you".
 	w.view_as(Perspective.omniscient())
 	w.skip_playback()
 	w._refresh()
-	for line: String in w.messages:
+	for line: String in w.feed.texts():
 		assert_false(line.contains("You"), line)

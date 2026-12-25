@@ -139,6 +139,11 @@ func battle_plot(eid: int) -> int:
 	return _battles.get(eid, -1)
 
 
+## Where a commander is (-1 if it is not known).
+func commander_plot(cid: int) -> int:
+	return int(_commanders[cid]["plot"]) if _commanders.has(cid) else -1
+
+
 ## Battles shown now: the focused one first, then the picture-in-pictures.
 func shown() -> Array[int]:
 	var out: Array[int] = []

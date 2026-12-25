@@ -52,9 +52,9 @@ func _kill(st: BattleState, by: int, victim: int, one_volley: bool) -> void:
 ## Rebuilds the feed from the session as if a new turn had just resolved.
 func _feed(w: WarRoom) -> PackedStringArray:
 	w._log_turn = -1
-	w.messages = PackedStringArray()
+	w.feed.clear()
 	w._refresh_log()
-	return w.messages
+	return w.feed.texts()
 
 
 func test_a_one_volley_kill_in_a_war_room_battle_shows_its_line() -> void:

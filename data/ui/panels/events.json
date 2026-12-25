@@ -1,0 +1,14 @@
+{
+	"gap": "TightGap",
+	"sections": [
+		{"kind": "label", "text": "events.empty", "style": "SmallDimLabel", "show": "empty"},
+		{"kind": "button", "text": "events.seen", "style": "CompactButton", "show": "unseen", "inspect": true, "action": "events_seen"},
+		{"kind": "list", "bind": "turns", "each": [
+			{"kind": "label", "bind": "heading", "style": "CaptionDimLabel"},
+			{"kind": "list", "bind": "rows", "each": [
+				{"kind": "button", "bind": "text", "show": "goes", "style_bind": "style", "tip": "tip", "inspect": true, "action": "go_to", "args": ["eid", "plot"]},
+				{"kind": "label", "bind": "text", "show": "stays", "style": "SmallLabel", "linked": true}
+			]}
+		]}
+	]
+}

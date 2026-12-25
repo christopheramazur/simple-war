@@ -21,7 +21,9 @@ const SOURCES := [
 	"res://src/presentation/workshop/behaviour_workshop.gd",
 	"res://src/presentation/war_room/dialogue_panel.gd",
 	"res://src/presentation/war_room/controls_help.gd",
-	"res://src/presentation/war_room/battle_alerts.gd",
+	"res://src/presentation/war_room/commander_list.gd",
+	"res://src/presentation/war_room/event_feed.gd",
+	"res://src/presentation/war_room/war_room_side_panels.gd",
 	"res://src/presentation/war_room/battle_panel.gd",
 	"res://src/presentation/war_room/results_screen.gd",
 	"res://src/presentation/ui/ui_layout.gd",
@@ -103,12 +105,12 @@ func test_placeholder_keys_fill_as_the_formats_did() -> void:
 
 func test_war_room_keys_resolve_to_the_english_text() -> void:
 	## sw-0dz2: the war room's display text is a key in locales/en.csv.
-	assert_eq(_t("warroom.title.battles"), "Battles")
 	assert_eq(_t("warroom.menu.tip"), "Save, controls, options, main menu")
 	assert_eq(_t("warroom.status.line").format({"turn": 3, "phase": "Planning", "where": "Overworld"}),
 		"Turn 3  ·  Planning  ·  Overworld")
 	assert_eq(_t("warroom.purse.value").format({"value": 12, "income": 3}), "12 (+3 a turn)")
-	assert_eq(_t("warroom.battle.go").format({"name": "Crossroads", "count": 1, "s": ""}), "Crossroads (1 commander)")
+	assert_eq(Words.count("battles.reserves", 1), "1 reserve squad can join this battle")
+	assert_eq(Words.count("battles.reserves", 3), "3 reserve squads can join this battle")
 	## The two tooltips that span two lines keep their newline through the CSV.
 	assert_eq(_t("warroom.purse.tip"), "Value: what you spend on squads, commanders, items and production.\nIn brackets: what your villages, mines and other sites pay at the end of each turn.")
 	assert_eq(_t("warroom.battle.summary.tip").format({"band": "steady", "pool": "fresh", "squad": "2nd rifle squad", "prev": " (was shaken)"}),
@@ -173,7 +175,7 @@ func test_dialogue_panel_key_resolves_to_the_english_text() -> void:
 
 
 func test_help_alerts_and_layout_keys_resolve_to_the_english_text() -> void:
-	## sw-0dz2: the controls help, battle alerts and layout tooltips.
+	## sw-0dz2: the controls help, the event feed and layout tooltips.
 	assert_eq(_t("help.title"), "Controls")
 	assert_eq(_t("help.section.reaction"), "Reaction window")
 	assert_eq(_t("help.reaction"), "Marked squads can react to an enemy: click one, or use the Reactions list on the right. Moves are locked until the turn has played")
@@ -182,10 +184,8 @@ func test_help_alerts_and_layout_keys_resolve_to_the_english_text() -> void:
 ", 0),
 		"While a turn plays out: Space or Esc skips to its end")
 	assert_true(_t("help.overworld").contains("press \"Send to\" or \"Set rally point…\""), "quotes survive the CSV")
-	assert_eq(_t("alerts.title_new").format({"count": 2}), "Battle alerts (2 new)")
-	assert_eq(_t("alerts.row_new").format({"mark": _t("alerts.kind.start"), "turn": 3, "text": "Ford"}),
-		"NEW  ⚔ Battle start · T3 · Ford")
-	assert_eq(_t("alerts.tip_new"), "New since you last looked. Click to go to this battle")
+	assert_eq(Words.count("events.new", 2), "2 new")
+	assert_eq(Words.say("events.times", {"text": Words.say("events.mark.start", {"text": "Ford"}), "n": 3}), "⚔ Ford  ×3")
 	assert_eq(_t("layout.strip.hide").format({"title": "map"}), "Hide the map (more room for the view)")
 	assert_eq(_t("layout.grip.tip"), "Drag to make the panel wider or narrower")
 

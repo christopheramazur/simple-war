@@ -96,11 +96,10 @@ var _menu_button: Button
 var _status: Label
 ## The Value held and what comes in a turn, first in the top bar.
 var _purse: Label
-## The "Battles" heading: shown only when there are battles to list.
-var _battles_title: Control
 ## The top bar: where and when, the game menu, End turn (GDD 08 §8.3).
 var _top_bar: Control
-var _commanders_title: Control
+## How many commanders wait for orders; a press goes to the next of them.
+var _idle_button: Button
 ## Replay: whose view is shown (sw-45su.8).
 var _view_pick: PerspectivePicker
 var _turn_slider: HSlider
@@ -117,8 +116,10 @@ var _main: ContextView
 ## The overworld minimap frame (sw-80ee): shows the whole map and moves the camera.
 var _minimap: OverworldMinimap
 var _pip_layer: Control
-var _menu: VBoxContainer
-var _cmds: VBoxContainer
+## The lists beside the map, each a spec in data/ui/panels.
+var _battles: UiPanel
+var _commanders: UiPanel
+var _events: UiPanel
 var _hud: Label
 var _dirty: bool = false
 ## Observations shared by the panels of one refresh (state cannot change inside it).
@@ -142,12 +143,10 @@ var _gamepad_cursor: GamepadCursor
 ## What is selected on the overworld (SelectionModel, by a spec of its own).
 var _selection: UiPanel
 var actions := WarRoomActions.new(self)  ## what a press on a data panel does (sw-mv0m.4)
-var _log_box: VBoxContainer
-var _alerts: BattleAlerts
 var _banner: PanelContainer
 var _banner_text: Label
-## Messages from triggers, newest last: [translated text].
-var messages: PackedStringArray = PackedStringArray()
+## What each turn told the player (the Events panel).
+var feed := EventFeed.new()
 var _log_turn: int = -1
 ## Dialogues a trigger started and not yet played (sw-62i): dialogue IDs.
 var _dialogues: PackedStringArray = PackedStringArray()
@@ -310,10 +309,12 @@ func _build_ui() -> void:
 	_hex_card = PinCard.new()
 	_hex_card.name = "HexCard"
 	_hex_card.contexts = PackedStringArray(["overworld", "playback"])
+	_hex_card.avoid = cards.in_the_way
 	_hex_card.pin_requested.connect(cards.pin_card.bind(_hex_card))
 	_squad_card = PinCard.new()
 	_squad_card.name = "SquadHoverCard"
 	_squad_card.contexts = PackedStringArray(["battle", "playback"])
+	_squad_card.avoid = cards.in_the_way
 	_squad_card.pin_requested.connect(cards.pin_card.bind(_squad_card))
 	_build_battle_screen()
 	panels["radial"] = battle.radial
@@ -328,27 +329,16 @@ func _build_ui() -> void:
 	_hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panels["hud"] = _hud
-	_battles_title = _title(_tr("warroom.title.battles"))
-	panels["battles_title"] = _battles_title
-	_menu = VBoxContainer.new()
-	panels["battles"] = _menu
-	_commanders_title = _title(_tr("warroom.title.commanders"))
-	panels["commanders_title"] = _commanders_title
-	_cmds = VBoxContainer.new()
-	panels["commanders"] = _cmds
+	_battles = _data_panel()
+	panels["battles"] = _battles
+	_commanders = _data_panel()
+	panels["commanders"] = _commanders
 	_selection = _data_panel()
 	panels["commander"] = _selection
 	panels["orders"] = battle.orders_box
 	panels["reactions"] = battle.reactions_box
-	_log_box = VBoxContainer.new()
-	_log_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panels["events"] = _log_box
-	_alerts = BattleAlerts.new()
-	_alerts.jump.connect(func(eid: int) -> void:
-		if contexts.battles().has(eid):
-			contexts.focus_battle(eid))
-	_alerts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panels["alerts"] = _alerts
+	_events = _data_panel()
+	panels["events"] = _events
 	_banner = PanelContainer.new()
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_banner.theme_type_variation = &"BannerPanel"
@@ -386,6 +376,14 @@ func _build_ui() -> void:
 	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_status.mouse_filter = Control.MOUSE_FILTER_PASS
 	bar_row.add_child(_status)
+	_idle_button = Button.new()
+	_idle_button.name = "Idle"
+	_idle_button.tooltip_text = _tr("warroom.idle.tip")
+	_idle_button.focus_mode = Control.FOCUS_NONE
+	_idle_button.custom_minimum_size.y = 36
+	_idle_button.pressed.connect(side_panels.next_idle)
+	_idle_button.hide()
+	bar_row.add_child(_idle_button)
 	var menu := Button.new()
 	menu.name = "Menu"
 	_menu_button = menu
@@ -593,9 +591,8 @@ func _sync_ui_context() -> void:
 	# The side panel shows the context's content only (GDD 08 §8.3): in a
 	# battle, the overworld's commanders and their orders step aside.
 	var on_map := view == &"overworld"
-	for c: Control in [_cmds, _selection]:
+	for c: Control in [_commanders, _selection]:
 		c.visible = on_map
-	_commanders_title.visible = on_map and _cmds.get_child_count() > 0
 	ui.context = &"playback" if playing() else view
 	# A battle's stage stays open during playback (inspect, zoom, pan;
 	# sw-bafi.1). On the overworld the side panels' lists open too, so the
@@ -667,7 +664,6 @@ func _queue_refresh() -> void:
 		_refresh.call_deferred()
 
 
-var _log_key := 0  ## hash of the events shown, so the log rebuilds only when it changes
 ## Panel name -> hash of what it last showed (see _changed).
 var _panel_shown: Dictionary = {}
 
@@ -744,7 +740,6 @@ func _refresh_inner() -> void:
 		return
 	if client.turns_resolved() != _turn_seen:
 		_new_turn()
-	_alerts.focus_changed(contexts.focus)
 	battle.planning.prune()
 	battle.sync_radial()
 	_sync_ui_context()
@@ -755,8 +750,8 @@ func _refresh_inner() -> void:
 		return
 	_show_main()
 	side_panels.refresh_pips()
-	_refresh_menu()
-	_refresh_commanders()
+	side_panels.show_battles()
+	side_panels.show_commanders()
 	battle.refresh_panels()
 	show_selection()
 	_refresh_log()
@@ -836,7 +831,7 @@ func view_as(v: Variant) -> void:
 	if playing():
 		# Playback leaves these as they were (_refresh_playback_side); they told
 		# the old view's side of it. The turn's events still wait for its end.
-		_refresh_menu()
+		side_panels.show_battles()
 		log_panel.draw_log()
 		battle_panel.refresh_battle_panel()
 	_queue_refresh()
@@ -898,9 +893,7 @@ func _forget_view() -> void:
 	_forget_panels()  # their buttons call the old contexts and planners
 	_inspected = -1
 	_log_turn = -1
-	messages = PackedStringArray()
-	if _alerts != null:
-		_alerts.dismiss_all()
+	feed.clear()
 
 
 ## Replay: watch through the next perspective in the picker.
@@ -1128,23 +1121,10 @@ const PLANNING_ONLY_NOTE: String = BattleScreen.PLANNING_ONLY_NOTE
 var _hud_note: String = ""
 
 
-## How many lines the event feed shows (after grouping repeats).
-const FEED_KEEP: int = 14
-
-
-## The feed's lines newest first as [text, count]: repeats of one line next
-## to each other (the same turn's "produced a Civilian Group", one per unit)
-## become one entry with their count. At most `keep` entries.
-static func feed_groups(lines: PackedStringArray, keep: int) -> Array:
-	var out: Array = []
-	for i in range(lines.size() - 1, -1, -1):
-		if not out.is_empty() and out[-1][0] == lines[i]:
-			out[-1][1] += 1
-			continue
-		if out.size() >= keep:
-			break
-		out.append([lines[i], 1])
-	return out
+## Whether the player can give overworld orders now: not in a replay, while a
+## turn plays out, or once the match is over.
+func can_order() -> bool:
+	return replay == null and not playing() and client.is_planning() and client.outcome().is_empty()
 
 
 ## The results screen, once, when the match ends.
@@ -1496,16 +1476,6 @@ func _battle_rules(eid: int) -> BattleRules:
 
 func _hex_content(info: Dictionary) -> Control:
 	return cards.hex_content(info)
-
-
-# --- side_panels (WarRoomSidePanels) delegators: other scripts and tests call these -----------
-
-func _refresh_menu() -> void:
-	side_panels.refresh_menu()
-
-
-func _refresh_commanders() -> void:
-	side_panels.refresh_commanders()
 
 
 # --- log_panel (WarRoomLogPresenter) delegators: other scripts and tests call these -----------

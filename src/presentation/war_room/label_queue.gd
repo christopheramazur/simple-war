@@ -12,7 +12,8 @@ const BAR := Vector2(36, 5)
 
 ## What the last draw said: [{"text", "priority", "state" (LabelLayout.SHOWN |
 ## GLYPH | HIDDEN), "rect" (view pixels; Rect2() when hidden), "squad" (whose
-## name plate it is, else -1)}] in the order it was handed in.
+## name plate it is, else -1), "key" (`add`'s, else null)}] in the order it was
+## handed in.
 var said: Array = []
 
 var _view: ContextView
@@ -79,6 +80,14 @@ func note(at: Vector2, text: String, col: Color, px: int = 12, more: Dictionary 
 	add(it)
 
 
+## Where the text named `key` was drawn (view pixels; Rect2() if it was not).
+func where(key: Variant) -> Rect2:
+	for s: Dictionary in said:
+		if typeof(s["key"]) == typeof(key) and s["key"] == key:
+			return s["rect"]
+	return Rect2()
+
+
 ## Lays out what was handed in (none overlaps another; they keep off `bodies`
 ## and out from under the panels where they can) and draws it: shown texts,
 ## a collapsed squad plate as a side-number disc, and nothing for those that
@@ -96,7 +105,7 @@ func draw(bodies: Array, steady: bool) -> void:
 		var r: Rect2 = res[i]["rect"]
 		var state: String = res[i]["state"]
 		var squad := int(it.get("squad", -1))
-		said.append({"text": it["text"], "priority": it["priority"], "state": state, "rect": r, "squad": squad})
+		said.append({"text": it["text"], "priority": it["priority"], "state": state, "rect": r, "squad": squad, "key": it.get("key")})
 		if steady and it.has("key"):
 			_kept[it["key"]] = res[i]["place"]
 		if it.has("bar"):

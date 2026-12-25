@@ -36,14 +36,14 @@ func test_battles_report_losses_and_the_feed_shows_them() -> void:
 	assert_eq(fell.size(), 1)
 	assert_true((fell[0]["data"] as Dictionary).has("scattered"))
 	await get_tree().process_frame
-	assert_true(Array(w.messages).any(func(m: String) -> bool: return m.contains("defeated")), str(w.messages))
+	assert_true(Array(w.feed.texts()).any(func(m: String) -> bool: return m.contains("defeated")), str(w.feed.texts()))
 
 
 func test_the_match_log_records_turns_and_a_replayable_save() -> void:
 	var w := _skirmish()
 	assert_not_null(w.match_log)
 	# Developer information stays out of the player's feed (GDD 08 §8.1).
-	assert_false(Array(w.messages).any(func(m: String) -> bool: return m.contains("Match log")), str(w.messages))
+	assert_false(Array(w.feed.texts()).any(func(m: String) -> bool: return m.contains("Match log")), str(w.feed.texts()))
 	var p := w.driver.session.state.commanders.ids()[0]
 	w.contexts.select_commander(p)
 	w.route_to(Hex.plot(5, 4, w.driver.session.rules.width))

@@ -48,6 +48,7 @@ func bind_keys() -> void:
 		if room.layout.frames != null:
 			room.layout.frames.hold_key_up())
 	keys.on(&"follow", func() -> void: key_command(room.contexts.follow))
+	keys.on(&"next_idle", func() -> void: key_command(room.side_panels.next_idle))
 	keys.on(&"next_player", func() -> void: key_command(on_next_player_key))
 	keys.on(&"deselect_all", func() -> void: key_command(room.contexts.deselect_all))
 	keys.on(&"end_turn", func() -> void: hotkey_free(on_end_turn_key))

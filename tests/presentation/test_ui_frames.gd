@@ -103,7 +103,7 @@ func test_arranging_moves_and_snaps_to_the_nearest_corner() -> void:
 	f._on_arranged({"kind": "move", "rect": Rect2(Vector2(1003, 403), Vector2(240, 300)), "pointer": Vector2(-1, -1)}, a)
 	assert_eq(str(a.spec["corner"]), "bottom_right")
 	assert_eq(a.spec["at"], [1280.0 - (1000.0 + 240.0), 720.0 - (400.0 + 304.0)])
-	assert_eq(a.spec["size"], [240.0, 304.0])
+	assert_eq(a.spec["size"], [240, 400], "moving it does not resize it")
 
 
 func test_arranging_resizes_within_limits() -> void:
@@ -270,6 +270,22 @@ func test_a_frame_comes_after_another_without_a_gap() -> void:
 	f.set_arranging(true)
 	f._on_arranged({"kind": "move", "rect": Rect2(Vector2(600, 200), Vector2(240, 300)), "pointer": Vector2(-1, -1)}, b)
 	assert_eq(b.position, Vector2(600, 200), "moved by hand, it stays there")
+
+
+## Two frames share a side, and the upper one asks for more than there is.
+func test_arranging_shows_a_cut_short_frame_as_it_is_and_moving_it_keeps_its_size() -> void:
+	var list := [
+		{"id": "a", "title": "Above", "panels": ["p1"], "corner": "top_left", "at": [8, 52], "size": [240, 640]},
+		{"id": "c", "title": "Foot", "panels": ["p2"], "corner": "bottom_left", "at": [8, 8], "size": [240, 200]},
+	]
+	var f := _host(list, {"p1": _panel(60), "p2": _panel(1)})
+	f.set_arranging(true)
+	await wait_process_frames(1)
+	var a := f.frame("a")
+	assert_almost_eq(a.position.y + a.size.y, f.frame("c").position.y - 8.0, 0.5, "its corner can be reached")
+	f._on_arranged({"kind": "move", "rect": Rect2(Vector2(600, 24), a.size), "pointer": Vector2(-1, -1)}, a)
+	assert_almost_eq(a.size.y, 640.0, 0.5, "with room again, it is as large as it was meant to be")
+	assert_eq(f.shown().size(), 2)
 
 
 func test_a_note_beside_the_title_outlives_regrouping() -> void:

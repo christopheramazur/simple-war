@@ -46,8 +46,8 @@ func test_the_war_room_is_laid_out_from_its_file() -> void:
 	var fr := w.layout.frames
 	assert_not_null(fr, "the war room's panels float over the view (GDD 08 §8.3a)")
 	assert_eq(fr.frame_of("battles").id(), "battles")
-	assert_true(fr.frame("battles").is_ancestor_of(w._menu))
-	assert_true(fr.frame("events").is_ancestor_of(w._log_box), "events have their own panel")
+	assert_true(fr.frame("battles").is_ancestor_of(w._battles))
+	assert_true(fr.frame("events").is_ancestor_of(w._events), "events have their own panel")
 	assert_true(fr.frame("selection").is_ancestor_of(w._selection))
 	assert_true(fr.frame("squad").is_ancestor_of(w._battle_box))
 	assert_true(w.layout.regions["stage"].is_ancestor_of(w._end_button), "End turn is in the top bar (GDD 08 §8.3)")
@@ -57,6 +57,19 @@ func test_the_war_room_is_laid_out_from_its_file() -> void:
 	assert_almost_eq(stage.size.x, w.size.x, 1.0, "the view has the whole width")
 	w._refresh()
 	assert_false(fr.frame("squad").visible, "the squad panel waits for a battle")
+
+
+## A title that is a key of locales/en.csv must have its words there.
+func test_every_shipped_frame_has_a_title_in_words() -> void:
+	for f in DirAccess.get_files_at("res://data/ui/layouts"):
+		if not f.ends_with(".json"):
+			continue
+		var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/ui/layouts/" + f))
+		for fd: Dictionary in data.get("frames", []):
+			for page: Dictionary in fd.get("pages", [fd]):
+				var title := String(page.get("title", ""))
+				assert_false(title.is_empty(), "%s: %s has a title" % [f, fd["id"]])
+				assert_false(Words.say(title).contains("."), "%s: '%s' is said in words" % [f, title])
 
 
 func test_a_players_layout_moves_panels() -> void:
@@ -75,7 +88,7 @@ func test_a_players_layout_moves_panels() -> void:
 	var w := _room()
 	assert_eq(w.layout.source, USER_DIR + "/war_room.json")
 	assert_eq(w.layout.frames.frame_of("events").id(), "battles", "events now a tab of the battles panel")
-	assert_true(w.layout.frames.frame("battles").is_ancestor_of(w._log_box))
+	assert_true(w.layout.frames.frame("battles").is_ancestor_of(w._events))
 
 
 func _saved(data: Dictionary) -> void:

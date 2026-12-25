@@ -6,7 +6,7 @@ extends RefCounted
 ## else in code. The orders themselves check whether they are allowed now.
 
 ## The panel specs that act through this table.
-const SPECS: Array[String] = ["selection_commander", "selection_band", "selection_hex"]
+const SPECS: Array[String] = ["selection_commander", "selection_band", "selection_hex", "commanders", "battles", "events"]
 
 var room: WarRoom
 
@@ -44,6 +44,15 @@ func table() -> Dictionary:
 		"owner": o.owner_action,
 		"make": func(id: int, option: String) -> void: o.owner_action(id, "output", option),
 		"cancel_buy": o.cancel_owner_buy,
+		# The lists.
+		"commander": room.camera.show_commander,
+		"battle": room.contexts.focus_battle,
+		"exit_battle": room.contexts.exit,
+		"pin_battle": room.contexts.toggle_pin,
+		"go_to": room.camera.go_to,
+		"events_seen": func() -> void:
+			room.feed.seen_until()
+			room.log_panel.draw_log(),
 	}
 
 

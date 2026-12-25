@@ -15,6 +15,7 @@ static func war_room() -> GuideKeys:
 	g.bind(&"focus_controls", "Focus the buttons (then Tab walks them)", [GuideKeys.key(KEY_F6, false, false, true), GuideKeys.pad(JOY_BUTTON_BACK)])
 	g.bind(&"cancel", "Cancel / skip playback / leave battle", [GuideKeys.key(KEY_ESCAPE, false, false, true), GuideKeys.pad(JOY_BUTTON_B)])
 	g.bind(&"follow", "Follow commander", [GuideKeys.key(KEY_F, false, false, true), GuideKeys.pad(JOY_BUTTON_Y)])
+	g.bind(&"next_idle", "Next commander without orders", [GuideKeys.key(KEY_N, false, false, true), GuideKeys.pad(JOY_BUTTON_PADDLE4)])
 	g.bind(&"deselect_all", "Deselect everything", [GuideKeys.key(KEY_BACKSPACE, false, false, true), GuideKeys.pad(JOY_BUTTON_MISC1)])
 	g.bind(&"pan_left", "Pan left", [GuideKeys.key(KEY_LEFT, false, false, true), GuideKeys.stick(JOY_AXIS_LEFT_X, false)], GuideKeys.PULSE)
 	g.bind(&"pan_right", "Pan right", [GuideKeys.key(KEY_RIGHT, false, false, true), GuideKeys.stick(JOY_AXIS_LEFT_X, true)], GuideKeys.PULSE)

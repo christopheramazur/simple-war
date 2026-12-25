@@ -30,6 +30,21 @@ func refresh_hover_card() -> void:
 	room._hex_card.show_for(key, room._main.plot_rect(room._hover_plot), hex_content(info))
 
 
+## What a hover card keeps off where it can (PinCard `avoid`): a dialogue, what
+## the route under the pointer costs, and the panels.
+func in_the_way() -> Array:
+	var out: Array = []
+	if room._dialogue_panel != null and room._dialogue_panel.visible:
+		out.append(room._dialogue_panel.get_global_rect())
+	var cost := room._main.labels.where("route")
+	if cost.has_area():
+		out.append(room._main.get_global_transform() * cost)
+	if room.layout.frames != null:
+		for r: Rect2 in room.layout.frames.shown():
+			out.append(room.layout.frames.get_global_transform() * r)
+	return out
+
+
 ## A hex card's content: the card, then a button for each of the player's
 ## own sites there, which selects it (its buy, make and rally orders show in
 ## the Selection panel).

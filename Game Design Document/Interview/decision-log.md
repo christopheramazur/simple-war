@@ -404,3 +404,13 @@ The owner answered OQ-1 to OQ-6. Owner's words and readings: `docs/design/u1/ans
   - Sound carries nothing alone, and volumes are per group.
 - **Not judged by ear.** The mix was set by measurement (recordings of real turns, loudness and spectrum). The owner's ear decides: Tools, Sound board.
 - **Not decided:** music, and which pieces from `hx music` would be used.
+
+## Decision: Quality pass, the war room's panels (2026-12-26)
+- **Asked:** the same request as the two entries above, and on 26 December: go on with the hand-off's issues and look for more.
+- **Decided (our calls, under the owner's free rein):**
+  - Selection, Commanders, Battles and Events are tables filled by models (GDD 03 §3.5, 04); the scripts that built them by hand are gone. Battle alerts are not a panel of their own any more: they are the lines of the event feed that matter, at the head of their turn.
+  - **The shipped arrangement changed:** what the player commands on the left (Commanders, then Selection), where it happens on the right (Minimap, then Battles). Whoever moved a panel keeps their place for it.
+  - "2 without orders (N)" beside End turn counts the commanders that wait, and goes to the next. End turn does not ask: standing still can be meant.
+  - A line of the feed is either a button that goes to its place, or text with glossary links, never both.
+  - Which squads of an army fight is chosen by pressing their pictures. The presets stay beside them.
+- **Not decided:** whether a commander told to hold should count as having orders (there is no "hold" order on the overworld today).

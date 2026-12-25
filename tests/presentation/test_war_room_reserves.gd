@@ -40,9 +40,8 @@ func _send_buttons(w: WarRoom) -> Array[Button]:
 
 func _menu_text(w: WarRoom) -> String:
 	var out := ""
-	for c in w._menu.get_children():
-		if c is Label:
-			out += (c as Label).text
+	for c in w._battles.find_children("*", "Label", true, false):
+		out += (c as Label).text
 	return out
 
 

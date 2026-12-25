@@ -98,7 +98,7 @@ static func button(text: String, style: String = "") -> Button:
 	var b := Button.new()
 	b.text = text
 	b.theme_type_variation = style
-	if str((styles().get("buttons", {}) as Dictionary).get(style, {}).get("align", "")) == "left":
+	if str(_button_spec(style).get("align", "")) == "left":
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	return b
 
@@ -398,7 +398,7 @@ static func _add_styles(t: Theme, p: Dictionary) -> void:
 		_add_panel(t, style, panels[style], p)
 	var buttons: Dictionary = s.get("buttons", {})
 	for style: String in buttons:
-		_add_button(t, style, buttons[style], p, scale)
+		_add_button(t, style, _button_spec(style), p, scale)
 	var gaps: Dictionary = s.get("gaps", {})
 	for style: String in gaps:
 		var g: Variant = gaps[style]
@@ -440,7 +440,16 @@ static func _add_label(t: Theme, style: String, d: Dictionary, p: Dictionary, sc
 		t.set_stylebox("normal", style, sb)
 
 
-## A button style: "size" (text), "font", "color" (at rest), "margin_x" and
+## What the table says of button style `style`, with what it leaves to the one it
+## is "like" filled in.
+static func _button_spec(style: String) -> Dictionary:
+	var all: Dictionary = styles().get("buttons", {})
+	var d: Dictionary = all.get(style, {})
+	return (all[d["like"]] as Dictionary).merged(d, true) if d.has("like") else d
+
+
+## A button style: "like" (another one, for what this one does not say),
+## "size" (text), "font", "color" (at rest), "margin_x" and
 ## "margin_y" (else the profile's padding, plus "pad"), "align" (read by
 ## `button`) and "faces": normal, hover, pressed (also toggled on), disabled
 ## and focus, each written like a panel. A face left out is the plain

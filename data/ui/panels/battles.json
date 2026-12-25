@@ -1,0 +1,14 @@
+{
+	"gap": "ListGap",
+	"sections": [
+		{"kind": "button", "text": "warroom.overworld.exit", "style": "RowButton", "show": "inside", "inspect": true, "action": "exit_battle"},
+		{"kind": "list", "bind": "battles", "each": [
+			{"kind": "row", "sections": [
+				{"kind": "button", "bind": "name", "style": "RowButton", "fill": true, "wrap": true, "on": "on", "tip": "tip", "inspect": true, "action": "battle", "args": ["id"]},
+				{"kind": "button", "bind": "pin", "style": "CompactButton", "tip_text": "battles.pin.tip", "disabled": "open", "inspect": true, "action": "pin_battle", "args": ["id"]}
+			]},
+			{"kind": "label", "bind": "summary", "style": "SmallAccentLabel", "tip": "summary_tip", "show": "summary", "linked": true},
+			{"kind": "label", "bind": "reserves", "style": "SmallAccentLabel", "show": "reserves"}
+		]}
+	]
+}

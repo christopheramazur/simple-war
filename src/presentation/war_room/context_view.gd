@@ -190,6 +190,8 @@ var _ground: GroundLayer
 ## Where panels lie over this view (its own px): the fitted battlefield is
 ## put in the largest space they leave (set_keep_clear).
 var _keep_clear: Array[Rect2] = []
+## Where something lies over the view now (set_keep_clear).
+var _under: Array[Rect2] = []
 var _free_key: Array = []
 var _free: Rect2 = Rect2()
 ## Raised ground in a battle (BattleHeight): the rules it was built from and
@@ -782,9 +784,9 @@ func body_of(id: int, or_else: Rect2) -> Rect2:
 	return or_else
 
 
-## The parts of this view that lie under a panel (view pixels).
+## The parts of this view that lie under a panel now (view pixels).
 func covered() -> Array[Rect2]:
-	return _keep_clear
+	return _under
 
 
 ## The battle's rules when they have raised ground to show (BattleHeight),
@@ -853,10 +855,13 @@ func _fit_k(w: float, h: float) -> float:
 	return maxf(minf((room.x - pad * 2) / w, (room.y - pad * 2) / h), 0.001)
 
 
-## Tells the view where panels lie over it (its own px).
-func set_keep_clear(rects: Array[Rect2]) -> void:
-	if rects != _keep_clear:
+## Tells the view which parts of it belong to panels (its own px): what it shows
+## goes beside them. `under`: where panels lie over it now, which changes as they
+## fill and empty; its texts keep out from under those.
+func set_keep_clear(rects: Array[Rect2], under: Array[Rect2] = rects) -> void:
+	if rects != _keep_clear or under != _under:
 		_keep_clear = rects
+		_under = under
 		queue_redraw()
 
 

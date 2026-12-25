@@ -198,6 +198,17 @@ func test_labels_stay_in_sight_when_they_can() -> void:
 
 
 ## Whatever else draws over a battle says its texts through ContextView.note.
+## All of a corner lies under panels: the text is said over one of them, not
+## half outside the window.
+func test_a_label_with_no_clear_place_stays_in_sight() -> void:
+	var window := Rect2(0, 0, 400, 300)
+	var spot := Rect2(350, 100, 20, 20)
+	var it := {"rects": LabelLayout.beside(spot, Vector2(80, 16)), "priority": LabelLayout.SELECTED, "clear": true}
+	var r: Dictionary = LabelLayout.resolve([it], [Rect2(200, 0, 200, 300)], 1.0, window)[0]
+	assert_eq(r["state"], LabelLayout.SHOWN)
+	assert_true(window.encloses(r["rect"]), str(r["rect"]))
+
+
 func test_notes_keep_clear_of_the_plates_and_of_each_other() -> void:
 	var v := _crowded_view([3])
 	v.texts_from = [func() -> void:

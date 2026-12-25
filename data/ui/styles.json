@@ -45,10 +45,12 @@
 			"hover": {"bg": "button_hover", "alpha": 0.9},
 			"pressed": {"bg": "button_pressed", "alpha": 0.95, "edge": {"side": "left", "width": 4, "color": "accent"}},
 			"disabled": {"bg": "button", "alpha": 0.14}}},
-		"FeedButton": {"size": 13, "font": "body", "margin_x": 6, "margin_y": 2, "align": "left", "color": "soft", "faces": {
+		"FeedButton": {"size": 13, "font": "body", "margin_x": 6, "margin_y": 3, "align": "left", "color": "soft", "faces": {
 			"normal": {"bg": "panel", "alpha": 0},
 			"hover": {"bg": "button_hover", "alpha": 0.75},
 			"pressed": {"bg": "button_pressed", "alpha": 0.85}}},
+		"FeedNewButton": {"like": "FeedButton", "color": "accent"},
+		"FeedBadButton": {"like": "FeedButton", "color": "bad"},
 		"FoldButton": {"size": 13, "margin_x": 4, "margin_y": 3, "align": "left", "color": "soft", "faces": {
 			"normal": {"bg": "panel", "alpha": 0, "edge": {"side": "top", "width": 1, "color": "line"}},
 			"hover": {"bg": "button_hover", "alpha": 0.6, "edge": {"side": "top", "width": 1, "color": "accent"}},

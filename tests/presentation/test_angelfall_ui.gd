@@ -35,7 +35,7 @@ func test_jeff_disperses_the_blockade_from_the_ui() -> void:
 	assert_ne(w.driver.session.state.commanders.get_value(jeff, &"plot"), start)
 	assert_eq(w.driver.session.state.vars.get("angels_dispersed", 0), 1)
 	await get_tree().process_frame
-	assert_true(Array(w.messages).any(func(m: String) -> bool: return m.contains("They scatter")), str(w.messages))
+	assert_true(Array(w.feed.texts()).any(func(m: String) -> bool: return m.contains("They scatter")), str(w.feed.texts()))
 	assert_false(w._banner.visible)
 
 

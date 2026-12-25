@@ -18,8 +18,8 @@ func _init(r: WarRoom) -> void:
 func refresh_playback_side() -> void:
 	if room.contexts.focus != ViewContexts.OVERWORLD:
 		return
-	room._refresh_menu()
-	room._refresh_commanders()
+	room.side_panels.show_battles()
+	room.side_panels.show_commanders()
 	room.battle.refresh_panels()
 	room.show_selection(WarRoom.PLANNING_ONLY_NOTE)
 

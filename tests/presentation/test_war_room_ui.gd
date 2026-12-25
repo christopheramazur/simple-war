@@ -635,7 +635,7 @@ func test_battle_tabs_and_tiles_show_the_worst_band_and_trend() -> void:
 	await get_tree().process_frame
 	var sum := w.driver.session.battle_summary(1, eids[0])
 	assert_eq(sum["band"], "broken")
-	var texts := "\n".join(_texts(w._menu))
+	var texts := "\n".join(_texts(w._battles))
 	assert_string_contains(texts, EventText.band_word("broken"), "the tab says the band as a word")
 	assert_string_contains(texts, String(BandGlyphs.ICONS["broken"]), "and an icon, never colour alone")
 	assert_string_contains(texts, EventText.trend_word(String(sum["trend"])), "with the backward-looking trend")

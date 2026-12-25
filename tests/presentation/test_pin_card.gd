@@ -101,6 +101,25 @@ func test_placement_right_left_below_above_and_clamped() -> void:
 		assert_true(bounds.encloses(placed), "inside the window for %s" % t)
 
 
+func test_of_the_sides_that_fit_it_takes_the_one_that_hides_least() -> void:
+	var bounds := Rect2(Vector2.ZERO, WINDOW)
+	var size := Vector2(200, 100)
+	var target := Rect2(600, 300, 80, 80)
+	var right := Rect2(690, 310, 120, 24)
+	assert_eq(PinCard.place(target, size, bounds, [right])["side"], PinCard.Placement.LEFT, "the words on the right stay readable")
+	var left := Rect2(300, 200, 295, 300)
+	assert_eq(PinCard.place(target, size, bounds, [right, left])["side"], PinCard.Placement.BELOW)
+	var foot := Rect2(400, 390, 500, 300)
+	var head := Rect2(400, 0, 500, 295)
+	assert_eq(PinCard.place(target, size, bounds, [right, left, foot, head])["side"], PinCard.Placement.RIGHT, "nowhere is free: where it hides least")
+
+
+func test_a_live_card_asks_what_to_keep_off() -> void:
+	card.avoid = func() -> Array: return [Rect2(TARGET.end.x, TARGET.position.y, 200, 40)]
+	_open()
+	assert_ne(card.side(), PinCard.Placement.RIGHT)
+
+
 func test_live_card_sits_beside_its_target_inside_the_window() -> void:
 	var near_corner := Rect2(1200, 650, 50, 50)
 	_open(&"a", near_corner)

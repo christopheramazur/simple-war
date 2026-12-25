@@ -31,7 +31,8 @@ enum { RIGHT, LEFT, BELOW, ABOVE }
 ## "priority": int (the ranks above), "glyph": Rect2 (optional; a zero-size
 ## Rect2 means none), "avoid": bool (optional: the label also yields to
 ## `obstacles`, e.g. squads under an area label), "clear": bool (optional: it
-## takes a place clear of `obstacles` when it has one, else any free place),
+## takes a place clear of `obstacles` when it has one, else any free place in
+## sight, else any free place),
 ## "own": Rect2 (optional: the obstacle it belongs to and may touch), "last":
 ## int (optional: the place it had before, tried first, so that a label over
 ## something that moves does not hop)}].
@@ -61,7 +62,9 @@ static func resolve(items: Array, obstacles: Array = [], gap: float = 1.0, bound
 			blocks.erase(it.get("own"))
 		var place := _first_free(it, blocks, gap, bounds if picky else Rect2())
 		if place < 0 and picky and not strict:
-			place = _first_free(it, placed, gap, Rect2())
+			place = _first_free(it, placed, gap, bounds)
+			if place < 0:
+				place = _first_free(it, placed, gap, Rect2())
 		var res := {"state": HIDDEN, "rect": Rect2(), "place": place}
 		if place >= 0:
 			res["state"] = SHOWN

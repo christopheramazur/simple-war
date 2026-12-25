@@ -28,13 +28,14 @@ func _texts(parent: Node, out: PackedStringArray = PackedStringArray()) -> Packe
 func test_an_unchanged_refresh_keeps_the_panel_nodes() -> void:
 	var w := _skirmish()
 	w._refresh()
-	var cmds := _ids(w._cmds)
-	var menu := _ids(w._menu)
+	var kept := {}
+	for p: UiPanel in [w._commanders, w._battles, w._events, w._selection]:
+		kept[p] = _ids(p)
 	var orders := _ids(w.battle.orders_box)
-	assert_gt(cmds.size(), 0, "the player has commanders to list")
+	assert_gt(_ids(w._commanders).size(), 0, "the player has commanders to list")
 	w._refresh()
-	assert_eq(_ids(w._cmds), cmds, "commander buttons are kept when nothing changed")
-	assert_eq(_ids(w._menu), menu, "battle menu is kept when nothing changed")
+	for p: UiPanel in kept:
+		assert_eq(_ids(p), kept[p], "a panel is kept when nothing changed")
 	assert_eq(_ids(w.battle.orders_box), orders, "orders are kept when nothing changed")
 
 
@@ -49,11 +50,7 @@ func test_a_selected_commander_is_redrawn_as_selected() -> void:
 	assert_gt(cid, -1)
 	w.contexts.select_commander(cid)
 	w._refresh()
-	var found := false
-	for t: String in _texts(w._cmds):
-		if t.contains("selected"):
-			found = true
-	assert_true(found, "the selected commander's button says so after the refresh")
+	assert_true((w._commanders.control_for("commander", [cid]) as Button).button_pressed, "the selected commander's button is lit after the refresh")
 
 
 func test_the_battle_menu_follows_a_new_battle() -> void:
@@ -67,7 +64,7 @@ func test_the_battle_menu_follows_a_new_battle() -> void:
 		return
 	w._refresh()
 	var menu_text := ""
-	for t: String in _texts(w._menu):
+	for t: String in _texts(w._battles):
 		menu_text += t
 	assert_true(menu_text.contains(w.battle_name(w.contexts.battles()[0])),
 		"the menu lists the battle once it exists")
@@ -111,14 +108,16 @@ func test_a_reset_view_rebuilds_panels_whose_data_is_the_same() -> void:
 	w.contexts.focus_battle(w.contexts.battles()[0])
 	w._refresh()
 	var eid := w.contexts.focus
-	var menu := _ids(w._menu)
-	var cmds := _ids(w._cmds)
 	var orders := _ids(w.battle.orders_box)
 	w._reset_view()
 	w.contexts.focus_battle(eid)
 	w._refresh()
-	assert_ne(_ids(w._menu), menu, "the battle buttons call the new contexts")
-	assert_ne(_ids(w._cmds), cmds, "so do the commander buttons")
+	# The lists' buttons name an action, and what it calls is looked up when they
+	# are pressed: they need not be built again to reach the new contexts.
+	(w._battles.control_for("exit_battle") as Button).pressed.emit()
+	assert_eq(w.contexts.focus, ViewContexts.OVERWORLD)
+	w.contexts.focus_battle(eid)
+	w._refresh()
 	assert_ne(_ids(w.battle.orders_box), orders, "the order buttons call the new planner")
 
 

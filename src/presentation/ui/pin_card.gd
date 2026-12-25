@@ -7,7 +7,8 @@ extends UiWindow
 ## onto a target, `hide_for(key)` when it leaves. The card shows beside the
 ## target after the tooltip delay (the `tooltip_delay` setting, 150 ms when
 ## moving straight on from another card), to the right, else the left, else
-## below, else above; clamped to the window and never over the target.
+## below, else above; clamped to the window, never over the target, and on the
+## side where it covers least of what `avoid` names.
 ##
 ## It stays:
 ## - while the pointer is on it, or on its way to it: after leaving the
@@ -59,6 +60,9 @@ const SLACK: float = 6.0
 var show_pin: bool = true: set = set_show_pin
 ## The GUIDE action that keeps the card while held (DefaultKeys "hold_card").
 var hold_action: GUIDEAction
+## What else the player needs to see while the card shows: () -> Array of Rect2
+## (global coordinates).
+var avoid: Callable = func() -> Array: return []
 ## The delay in seconds; below 0 uses the `tooltip_delay` setting.
 var delay_override: float = -1.0
 ## The pin key's name, shown faintly in the Pin button's corner ("" = none).
@@ -116,9 +120,9 @@ func _init() -> void:
 	_head.name = "Header"
 	_head.theme_type_variation = &"CardGap"
 	col.add_child(_head)
-	_lock_mark = UiTheme.label("Locked", "SmallDimLabel")
+	_lock_mark = UiTheme.label(Words.say("card.locked"), "SmallDimLabel")
 	_lock_mark.name = "LockMark"
-	_lock_mark.tooltip_text = "Locked. Middle-click to release; Esc or a click outside closes it."
+	_lock_mark.tooltip_text = Words.say("card.locked.tip")
 	_lock_mark.mouse_filter = Control.MOUSE_FILTER_PASS
 	_lock_mark.visible = false
 	_head.add_child(_lock_mark)
@@ -130,8 +134,8 @@ func _init() -> void:
 	_head.add_child(_key_hint)
 	_pin_button = Button.new()
 	_pin_button.name = "Pin"
-	_pin_button.text = "Pin"
-	_pin_button.tooltip_text = "Make this card a panel you can place"
+	_pin_button.text = Words.say("card.pin")
+	_pin_button.tooltip_text = Words.say("card.pin.tip")
 	_pin_button.custom_minimum_size = Vector2(56, 32)
 	_pin_button.pressed.connect(_on_pin)
 	_head.add_child(_pin_button)
@@ -279,7 +283,7 @@ func set_pin_key(text: String) -> void:
 	pin_key = text
 	if _pin_button != null:
 		UiKeyHint.corner(_pin_button, text)
-		_pin_button.tooltip_text = "Make this card a panel you can place" + ("" if text.is_empty() else " (%s)" % text)
+		_pin_button.tooltip_text = Words.say("card.pin.tip") if text.is_empty() else Words.say("card.pin.tip.key", {"key": text})
 
 
 func set_hold_key(text: String) -> void:
@@ -350,20 +354,33 @@ func card_rect() -> Rect2:
 
 ## Where a card of `card` size goes beside `target` inside `bounds`: right,
 ## else left, else below, else above (EDGE from the window's edges), never
-## over the target; when no side fits, the roomiest side, clamped.
+## over the target; of the sides that fit, the first that covers least of
+## `keep_off` (Rect2s); when no side fits, the roomiest side, clamped.
 ## Returns {position: Vector2, side: Placement}.
-static func place(target: Rect2, card: Vector2, bounds: Rect2) -> Dictionary:
+static func place(target: Rect2, card: Vector2, bounds: Rect2, keep_off: Array = []) -> Dictionary:
 	var inner := bounds.grow(-EDGE)
 	var y := _span(target.position.y, inner.position.y, inner.end.y, card.y)
 	var x := _span(target.position.x, inner.position.x, inner.end.x, card.x)
+	var fits: Array[Dictionary] = []
 	if target.end.x + GAP + card.x <= inner.end.x:
-		return {"position": Vector2(target.end.x + GAP, y), "side": Placement.RIGHT}
+		fits.append({"position": Vector2(target.end.x + GAP, y), "side": Placement.RIGHT})
 	if target.position.x - GAP - card.x >= inner.position.x:
-		return {"position": Vector2(target.position.x - GAP - card.x, y), "side": Placement.LEFT}
+		fits.append({"position": Vector2(target.position.x - GAP - card.x, y), "side": Placement.LEFT})
 	if target.end.y + GAP + card.y <= inner.end.y:
-		return {"position": Vector2(x, target.end.y + GAP), "side": Placement.BELOW}
+		fits.append({"position": Vector2(x, target.end.y + GAP), "side": Placement.BELOW})
 	if target.position.y - GAP - card.y >= inner.position.y:
-		return {"position": Vector2(x, target.position.y - GAP - card.y), "side": Placement.ABOVE}
+		fits.append({"position": Vector2(x, target.position.y - GAP - card.y), "side": Placement.ABOVE})
+	var clearest := {}
+	var least := INF
+	for f in fits:
+		var covers := 0.0
+		for r: Rect2 in keep_off:
+			covers += Rect2(f["position"], card).intersection(r).get_area()
+		if covers < least:
+			least = covers
+			clearest = f
+	if not clearest.is_empty():
+		return clearest
 	var room := {Placement.RIGHT: inner.end.x - target.end.x, Placement.LEFT: target.position.x - inner.position.x,
 		Placement.BELOW: inner.end.y - target.end.y, Placement.ABOVE: target.position.y - inner.position.y}
 	var best: Placement = Placement.RIGHT
@@ -560,7 +577,7 @@ func _place() -> void:
 	if not _shown or not is_inside_tree():
 		return
 	_card.size = _card.get_combined_minimum_size()
-	var at := place(_target, _card.size, get_global_rect())
+	var at := place(_target, _card.size, get_global_rect(), avoid.call())
 	_card.global_position = at["position"]
 	_side = at["side"]
 
@@ -580,9 +597,9 @@ func _on_card_resized() -> void:
 func _update_head() -> void:
 	_lock_mark.visible = _locked
 	if _locked:
-		_key_hint.text = "middle-click: unlock"
+		_key_hint.text = Words.say("card.keys.locked")
 	else:
-		_key_hint.text = ("hold %s · " % hold_key if not hold_key.is_empty() else "") + "middle-click: lock"
+		_key_hint.text = Words.say("card.keys") if hold_key.is_empty() else Words.say("card.keys.hold", {"key": hold_key})
 	_pin_button.visible = show_pin
 	_head.visible = show_pin or _locked
 

@@ -16,7 +16,7 @@ extends VBoxContainer
 ##           it), wrap, clip (one line, cut with …), fill (takes the room left
 ##           in a row), linked (defined terms show their meaning)
 ##   lines   bind (a list of {text, tone}), styles (tone -> style), default_style, wrap
-##   button  bind or text, style, action (an id), args (keys), on (a key: it is
+##   button  bind or text, style or style_bind, action (an id), args (keys), on (a key: it is
 ##           a toggle in that state), hover (an action told when the pointer or
 ##           the keyboard is on it, with true or false added), wrap, clip, fill
 ##   check   bind or text, on (a key), action, args; its new state is added
@@ -46,7 +46,7 @@ const TOP_KEYS: Array[String] = ["id", "gap", "min_width", "sections"]
 const KEYS: Dictionary = {
 	"label": ["bind", "text", "style", "style_bind", "tip", "tip_text", "wrap", "clip", "fill", "linked"],
 	"lines": ["bind", "styles", "default_style", "wrap"],
-	"button": ["bind", "text", "style", "tip", "tip_text", "disabled", "inspect", "on", "action", "args", "hover", "wrap", "clip", "fill"],
+	"button": ["bind", "text", "style", "style_bind", "tip", "tip_text", "disabled", "inspect", "on", "action", "args", "hover", "wrap", "clip", "fill"],
 	"check": ["bind", "text", "tip", "tip_text", "disabled", "inspect", "on", "action", "args"],
 	"pick": ["bind", "value", "tip", "tip_text", "disabled", "inspect", "action", "args", "fill"],
 	"chips": ["bind", "disabled", "inspect", "action", "args"],
@@ -306,7 +306,7 @@ func _control(s: Dictionary, model: Dictionary, in_row: bool) -> Control:
 
 func _label(s: Dictionary, model: Dictionary, in_row: bool) -> Control:
 	var words := _words(s, model)
-	var style := _str(lookup(model, str(s["style_bind"]))) if s.has("style_bind") else str(s.get("style", ""))
+	var style := _style(s, model)
 	if bool(s.get("linked", false)):
 		var g := GlossaryLabel.new()
 		g.glossary = glossary
@@ -337,7 +337,7 @@ func _label(s: Dictionary, model: Dictionary, in_row: bool) -> Control:
 
 
 func _button(s: Dictionary, model: Dictionary, in_row: bool) -> Button:
-	var b := UiTheme.button(_words(s, model), str(s.get("style", "")))
+	var b := UiTheme.button(_words(s, model), _style(s, model))
 	if bool(s.get("clip", false)):
 		b.clip_text = true
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -484,6 +484,10 @@ func _hover(on: bool, action: String, args: Array) -> void:
 ## key of locales/en.csv, or the words themselves).
 static func _words(s: Dictionary, model: Dictionary) -> String:
 	return _str(lookup(model, str(s["bind"]))) if s.has("bind") else _tr(str(s.get("text", "")))
+
+
+static func _style(s: Dictionary, model: Dictionary) -> String:
+	return _str(lookup(model, str(s["style_bind"]))) if s.has("style_bind") else str(s.get("style", ""))
 
 
 static func _tip(s: Dictionary, model: Dictionary) -> String:

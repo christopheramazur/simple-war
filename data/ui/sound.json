@@ -103,6 +103,8 @@
     "CompactButton": "pick",
     "RowButton": "pick",
     "FeedButton": "pick",
+    "FeedNewButton": "pick",
+    "FeedBadButton": "pick",
     "FoldButton": "tab",
     "toggled_on": "on",
     "toggled_off": "off",

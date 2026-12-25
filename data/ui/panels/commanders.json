@@ -1,0 +1,12 @@
+{
+	"gap": "ListGap",
+	"sections": [
+		{"kind": "list", "bind": "commanders", "each": [
+			{"kind": "row", "sections": [
+				{"kind": "icon", "bind": "template", "size": 26},
+				{"kind": "button", "bind": "name", "style": "RowButton", "fill": true, "on": "on", "tip": "tip", "inspect": true, "action": "commander", "args": ["id"]},
+				{"kind": "label", "bind": "status", "style_bind": "style", "show": "status", "tip": "tip"}
+			]}
+		]}
+	]
+}

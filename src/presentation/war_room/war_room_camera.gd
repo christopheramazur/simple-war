@@ -41,6 +41,43 @@ func on_map_moved(by_hand: bool) -> void:
 	room._minimap.set_view(room._main.hex_camera.grid_rect())
 
 
+## Selects a commander and brings it into view.
+func show_commander(cid: int) -> void:
+	var on_map := room.contexts.focus == ViewContexts.OVERWORLD
+	room.contexts.select_commander(cid)
+	if on_map:
+		bring_in(room.contexts.commander_plot(cid))
+
+
+## Goes where something happened: its battle while that lasts, else its hex,
+## which it selects.
+func go_to(eid: int, p: int) -> void:
+	room.feed.seen(eid, p)
+	if room.contexts.battles().has(eid):
+		room.contexts.focus_battle(eid)
+	elif p >= 0:
+		if room.contexts.focus != ViewContexts.OVERWORLD:
+			room.contexts.exit()
+			room.contexts.look_at(p)
+		room.contexts.select_hex(p)
+		bring_in(p)
+
+
+## Brings hex `p` into the open part of the map; the camera goes no further than
+## that takes.
+func bring_in(p: int) -> void:
+	var cam := room._main.hex_camera
+	if p >= 0 and cam.width > 0:
+		cam.keep_in(Rect2(cam.world(p), Vector2.ZERO), _inside())
+		on_map_moved(false)
+
+
+## The open part of the map, less a margin of EDGE_HEXES.
+func _inside() -> Rect2:
+	var open := room._main.free_rect()
+	return open.grow(-minf(EDGE_HEXES * HexCamera.HEX_SIZE * room._main.hex_camera.zoom, minf(open.size.x, open.size.y) * 0.4))
+
+
 ## A turn starts to play out.
 func start_turn() -> void:
 	_let_go = false
@@ -63,8 +100,7 @@ func follow_walkers() -> void:
 		spots["%s%d" % [w["kind"], int(w["record"]["id"])]] = at
 	if spots.is_empty():
 		return
-	var open := room._main.free_rect()
-	var inside := open.grow(-minf(EDGE_HEXES * HexCamera.HEX_SIZE * cam.zoom, minf(open.size.x, open.size.y) * 0.4))
+	var inside := _inside()
 	if box.size.x * cam.zoom > inside.size.x or box.size.y * cam.zoom > inside.size.y:
 		var one: Vector2 = spots.values()[0]
 		for cid: int in [room.contexts.selected, room.contexts.followed]:

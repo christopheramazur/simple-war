@@ -1,7 +1,10 @@
 class_name WarRoomLogPresenter
 extends RefCounted
-## The war room's log presenter (sw-4upn.10): the battle feed, alerts and the
-## turn log. The keys that tell whether the log changed stay on the host.
+## The war room's log presenter (sw-4upn.10): it reads what this player saw
+## happen each turn into the EventFeed, and shows that and the mission's outcome.
+
+## The events that matter (EventFeed.KINDS), by type.
+const MATTERS: Dictionary = {&"battle_started": "start", &"battle_resolved": "end", &"squads_lost": "alert", &"commander_defeated": "alert"}
 
 var room: WarRoom
 
@@ -26,10 +29,11 @@ func battle_feed() -> void:
 			names[int(sq["id"])] = String(sq["name"]) if room.client.view.full(int(sq["player"])) \
 				else WarRoom._tr("names.squad.enemy").format({"kind": MapNames.within(sq["name"])})
 		var told := {}
+		var plot := room.contexts.battle_plot(eid)
 		for e: Dictionary in bobs.get("events", []):
 			if StringName(e["type"]) == &"zone_captured":
-				room.messages.append("T%d · %s" % [room._log_turn, WarRoom._tr("battle.feed").format({"battle": room.battle_name(eid),
-					"line": ZoneText.captured(e["data"], bobs)})])
+				room.feed.tell(room._log_turn, Words.say("battle.feed", {"battle": room.battle_name(eid),
+					"line": ZoneText.captured(e["data"], bobs)}), "", eid, plot)
 				continue
 			var victim := int((e.get("data", {}) as Dictionary).get("squad", -1))
 			if told.has(victim):
@@ -37,40 +41,45 @@ func battle_feed() -> void:
 			var line := MapNames.sentence(EventText.battle_line(e, names))
 			if not line.is_empty():
 				told[victim] = true
-				room.messages.append("T%d · %s" % [room._log_turn, line])
+				room.feed.tell(room._log_turn, line, "", eid, plot)
 
 
-## Battle start/end and losses go to the persistent alert panel (sw-9un).
-func alert_from(e: Dictionary, d: Dictionary, line: String) -> void:
-	var kind := ""
-	match StringName(e["type"]):
-		&"battle_started":
-			kind = "start"
-		&"battle_resolved":
-			kind = "end"
-		&"squads_lost", &"commander_defeated":
-			kind = "alert"
-	if kind.is_empty():
-		return
-	var eid := int(d.get("engagement", -1))
-	room._alerts.add(kind, line, eid, room._log_turn, room.contexts.focus == eid)
+## One overworld event: a dialogue to play, a trigger's message, or a line about
+## a battle or a hex.
+func _tell(e: Dictionary) -> void:
+	var type := StringName(e["type"])
+	var d: Dictionary = e.get("data", e)
+	if type == &"dialogue_started":
+		if int(d.get("player", 0)) in [0, room.player]:
+			room.queue_dialogue(String(d.get("dialogue", "")))
+	elif type in [&"trigger_message", &"mission_ended"]:
+		room.feed.tell(room._log_turn, WarRoom._say(String(d.get("key", "")), String(d.get("text", ""))))
+	elif EventText.in_feed(type):
+		var line := EventText.describe(e, room.client.names, room.player)
+		if line.is_empty():
+			return
+		var eid := int(d.get("engagement", -1))
+		var watched := eid >= 0 and room.contexts.focus == eid
+		var kind := String(MATTERS.get(type, ""))
+		room.feed.tell(room._log_turn, line, kind, eid, int(d.get("plot", -1)), watched)
+		if kind == "alert" and not watched:
+			SoundDeck.play("note")
 
 
-## Draws the feed's lines as they are (no new events are read).
+## Draws the feed's lines as they are (no new events are read), and says beside
+## the panel's title how many are new.
 func draw_log() -> void:
-	var log_key := hash(room.messages)
-	if log_key != room._log_key or room._log_box.get_child_count() == 0 and not room.messages.is_empty():
-		room._log_key = log_key
-		room._clear(room._log_box)
-		if room.messages.is_empty():
-			room._log_box.add_child(UiTheme.label(WarRoom._tr("warroom.log.empty"), "SmallDimLabel", true))
-		else:
-			# Newest first; a line repeated in one turn reads once with a
-			# count (GDD 08 §8.3), and every line has one type size.
-			for g: Array in WarRoom.feed_groups(room.messages, WarRoom.FEED_KEEP):
-				var l := room._title(String(g[0]) if int(g[1]) == 1 else "%s  ×%d" % [g[0], g[1]])
-				l.theme_type_variation = &"SmallLabel"
-				room._log_box.add_child(l)
+	room.feed.seen(room.contexts.focus)
+	room._events.show_model(UiPanel.spec("events"), room.feed.model(room.contexts.battles(), float(GameSettings.value("alert_seconds")) <= 0.0))
+	if room.layout != null and room.layout.frames != null:
+		var n := room.feed.new_count()
+		room.layout.frames.set_note("events", Words.count("events.new", n) if n > 0 else "")
+
+
+## What was told in turn `turn` has been new for long enough.
+func grow_old(turn: int) -> void:
+	room.feed.seen_until(turn)
+	draw_log()
 
 
 ## The event feed (sw-ip8.7): what this player saw happen each turn
@@ -78,20 +87,12 @@ func draw_log() -> void:
 func refresh_log() -> void:
 	if room.client.turns_resolved() != room._log_turn:
 		room._log_turn = room.client.turns_resolved()
-		var obs := room._obs()
-		for e: Dictionary in obs.get("events", []):
-			var d: Dictionary = e["data"] if e.has("data") else e
-			if e["type"] == &"dialogue_started":
-				if int(d.get("player", 0)) in [0, room.player]:
-					room.queue_dialogue(String(d.get("dialogue", "")))
-			elif e["type"] in [&"trigger_message", &"mission_ended"]:
-				room.messages.append(WarRoom._say(String(d.get("key", "")), String(d.get("text", ""))))
-			elif EventText.in_feed(e["type"]):
-				var line := EventText.describe(e, room.client.names, room.player)
-				if not line.is_empty():
-					room.messages.append("T%d · %s" % [room._log_turn, line])
-					alert_from(e, d, line)
+		for e: Dictionary in room._obs().get("events", []):
+			_tell(e)
 		battle_feed()
+		var seconds := float(GameSettings.value("alert_seconds"))
+		if room.feed.new_count() > 0 and seconds > 0.0:
+			room.get_tree().create_timer(seconds).timeout.connect(grow_old.bind(room._log_turn))
 	draw_log()
 	var outcome: Dictionary = room._obs().get("outcome", {})
 	# The banner says the result once the results screen is closed, never

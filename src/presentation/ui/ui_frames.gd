@@ -359,6 +359,15 @@ func covered() -> Array[Rect2]:
 	return out
 
 
+## Where the frames on show lie now (this control's px).
+func shown() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for f: UiFrame in frames:
+		if f.visible:
+			out.append(Rect2(f.position, f.size))
+	return out
+
+
 ## Where the frames of `list` (specs) lie in a window of `room`, each at the
 ## size its spec gives it: id -> Rect2.
 static func boxes(list: Array, room: Vector2) -> Dictionary:
@@ -417,10 +426,10 @@ func place(f: UiFrame) -> void:
 	var g := frame(str(f.value("after", "")))
 	if g != null and g != f and g.visible and _in_line(corner, pos.x, w, str(g.value("corner", "top_left")), Rect2(g.position, g.size)):
 		y = (room.y - g.position.y if bottom else g.position.y + g.size.y) + SNAP
-	# Never taller than the window; in play, a top frame also ends above a
-	# bottom frame it would run into (GDD 08 §8.3a: panels do not overlap).
+	# Never taller than the window; a top frame also ends above a bottom frame
+	# it would run into (GDD 08 §8.3a: panels do not overlap).
 	f.cap = room.y - y - SNAP
-	if not bottom and not arranging:
+	if not bottom:
 		for b: UiFrame in frames:
 			if b == f or not b.visible or not str(b.value("corner", "")).begins_with("bottom"):
 				continue
@@ -452,7 +461,8 @@ func _on_arranged(what: Dictionary, f: UiFrame) -> void:
 			if onto != null and not pinned and onto.pages().size() + f.pages().size() <= MAX_PAGES:
 				_group(f, onto)
 				return
-			_settle(f, what["rect"])
+			# What it shows may be cut short by a frame below it; its own size stays.
+			_settle(f, what["rect"], ["corner", "at"])
 			if not str(f.value("after", "")).is_empty():
 				f.keep("after", "")  # it stays where the player put it
 		"resize":
@@ -464,10 +474,10 @@ func _on_arranged(what: Dictionary, f: UiFrame) -> void:
 	changed.emit()
 
 
-## Keeps a frame where it was dropped.
-func _settle(f: UiFrame, rect: Rect2) -> void:
+## Keeps a frame where it was dropped, or as large as it was made.
+func _settle(f: UiFrame, rect: Rect2, keys: Array = ["corner", "at", "size"]) -> void:
 	var to := _settled(rect)
-	for key: String in to:
+	for key: String in keys:
 		f.keep(key, to[key])
 
 

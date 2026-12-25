@@ -454,9 +454,11 @@ func _build_frames(panels: Dictionary, placed: Dictionary) -> void:
 	frames.reset_requested.connect(reset_frames)
 
 
-## Tells the map view which parts of it the frames cover, and the strips along
-## the top or bottom edge that belong to layers with "covers" (a banner, the
-## hints), shown or not, so nothing moves when one comes or goes.
+## Tells the map view which parts of it are the frames', for it to show things
+## beside them, and which parts lie under a frame now, for its texts to keep out
+## from under. The strips along the top or bottom edge that belong to layers with
+## "covers" (a banner, the hints) count as both, shown or not, so nothing moves
+## when one comes or goes.
 func _keep_map_clear(map: Variant) -> void:
 	var view := map as ContextView
 	if view == null or not view.is_inside_tree():
@@ -464,13 +466,17 @@ func _keep_map_clear(map: Variant) -> void:
 	var out: Array[Rect2] = []
 	for r: Rect2 in frames.covered():
 		out.append(Rect2(r.position - view.position, r.size).grow(4.0))
+	var under: Array[Rect2] = []
+	for r: Rect2 in frames.shown():
+		under.append(Rect2(r.position - view.position, r.size).grow(4.0))
+	var strips: Array[Rect2] = []
 	for c in _covers:
 		var r := Rect2(c.position - view.position, c.size.max(c.get_combined_minimum_size()))
 		if r.get_center().y < view.size.y * 0.5:
-			out.append(Rect2(0.0, 0.0, view.size.x, r.end.y))
+			strips.append(Rect2(0.0, 0.0, view.size.x, r.end.y))
 		else:
-			out.append(Rect2(0.0, r.position.y, view.size.x, view.size.y - r.position.y))
-	view.set_keep_clear(out)
+			strips.append(Rect2(0.0, r.position.y, view.size.x, view.size.y - r.position.y))
+	view.set_keep_clear(out + strips, under + strips)
 
 
 ## A word beside the title of the frame that holds panel `panel_id` ("" for
