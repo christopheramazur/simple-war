@@ -3,7 +3,8 @@ extends Control
 ## Draws one presentation context into its rect: the overworld as the player
 ## knows it (OverworldSession.observe) or a battle (observe_battle).
 ## Stateless projection (GDD 04 §4.8): it keeps only the last observation it
-## was given, and reports clicks and zooms as signals for its owner.
+## was given, and reports clicks and zooms as signals for its owner. The
+## overworld's parts are HexCamera, HexBoard, HexFog and OverworldLayer.
 
 ## An overworld click: the plot, and the site picked there (pick_at; -1
 ## when a mover token or open ground is under the cursor).
@@ -18,7 +19,10 @@ signal squad_hovered(squad: int)
 signal battle_pressed(at: Vector2, button: int, shift: bool, ctrl: bool, alt: bool, double: bool)
 ## A box dragged in a battle (metres).
 signal battle_box(rect: Rect2, add: bool)
-signal zoomed(factor: float)
+## The wheel turned over view point `at`.
+signal zoomed(factor: float, at: Vector2)
+## The overworld shows another part of the map (a pan, a drag, a glide).
+signal map_moved
 ## Asks the owner to move the battle camera (wheel zoom about the cursor,
 ## middle-button drag, pan_by): magnification and centre (metres).
 signal battle_camera(zoom: float, centre: Vector2)
@@ -28,8 +32,6 @@ signal deploy_dragged(ids: Array, anchor: int, delta: Vector2)
 ## Deployment: the facing handle of `ids` dragged to point at `toward` (metres).
 signal deploy_faced(ids: Array, toward: Vector2)
 
-## Hex circumradius in px at zoom 1 (GDD 04 §4.8 hex view, U1Q20).
-const HEX_SIZE: float = 64.0
 ## Pixels per battlefield metre when the ground is drawn from textures (ArtSet).
 const ONE: float = 65536.0
 const BG: Color = Color("0d1217")
@@ -44,18 +46,14 @@ const TURN: float = 65536.0
 ## preset is a setting, so a palette switch redraws without new state here.
 ## A known hex without a ground feature.
 const GROUND: Color = Color("3a4236")
-const NO_LAYOUT: Dictionary = {}
-const NO_INFO: Dictionary = {"layer": "site", "draw_order": 0, "priority": 0,
-	"connects": [], "color": Color("808080"), "name": "", "turns": []}
 
-## Hex feature template ID -> its drawing values (hex_feature_info): the
-## hex view composes a hex from these (ground by draw_order, path strips,
-## sites by layout_priority; GDD 03 §3.5 drawing fields).
-var feature_info: Dictionary = {}
-## Map layout points (OverworldRules.layout_at): plot -> {feature template
-## index: Vector2i}, from the place passes' `at`. A known site on a plot
-## with one is laid out there (HexLayout's `at`), as the map editor draws it.
-var layout_at: Dictionary = {}
+## The overworld: where it looks (HexCamera), what stands where (HexBoard; its
+## `feature_info` and `layout_at` come from the content) and how clearly each
+## hex shows (HexFog). Its owner sets how long the camera and the fog take
+## (`glide`, `fade`); without that they change at once.
+var hex_camera := HexCamera.new()
+var hex_board := HexBoard.new()
+var hex_fog := HexFog.new()
 
 ## Battle terrain colours: feature ID -> Color, from the content's own
 ## `color` (GDD 03 §3.5; `feature_colors`). A feature not listed gets a
@@ -86,15 +84,6 @@ var compact: bool = false
 ## Shown in a corner of a battle view (top right; top left when compact).
 var title: String = ""
 var _obs: Dictionary = {}
-var _names: PackedStringArray = PackedStringArray()
-var _width: int = 0
-var _height: int = 0
-var _camera: int = -1
-var _zoom: float = 1.0
-## The overworld's pan from its camera hex, in pixels at zoom 1 (sw-l1su.93):
-## middle-drag and the arrow keys look around; a new camera hex (following a
-## commander, focusing a battle) starts from it again.
-var _ow_pan: Vector2 = Vector2.ZERO
 var _selected: int = -1
 ## The selected own detachment (sw-kys.8), -1 = none.
 var _selected_det: int = -1
@@ -105,7 +94,11 @@ var _selected_plot: int = -1
 ## under the cursor, or its row hovered in the panel (set_hover_feature).
 var _selected_feature: int = -1
 var _hover_feature: int = -1
+## Every battle known: plot -> engagement ID.
 var _battles: Dictionary = {}
+## What the selected commander or caravan can enter this turn (plot -> cost),
+## where it stands included; empty when none is selected.
+var _reach: Dictionary = {}
 ## Own commanders' planned routes: commander ID -> plots.
 var _routes: Dictionary = {}
 var _overlay: Dictionary = {}
@@ -180,12 +173,8 @@ var _handles: Dictionary = {}
 var _terrain_rules: BattleRules
 var _terrain_tex: ImageTexture
 var _terrain_names: PackedStringArray = PackedStringArray()
-## The shaded ground behind everything drawn here (GroundLayer), and the hex
-## map's field textures with what they were built from.
+## The shaded ground behind everything drawn here (GroundLayer).
 var _ground: GroundLayer
-var _hex_ground: ImageTexture
-var _hex_state: ImageTexture
-var _hex_src: Array = []
 ## Where panels lie over this view (its own px): the fitted battlefield is
 ## put in the largest space they leave (set_keep_clear).
 var _keep_clear: Array[Rect2] = []
@@ -198,41 +187,12 @@ var _height_cache: Dictionary = {}
 ## Level labels on the raised cells ("L2"), for a reader who wants the numbers
 ## on the field (the pennant on each lifted unit shows its level regardless).
 var show_heights: bool = false
-## Hex view layout cache (GDD 04 §4.8): plot -> {"key", "ground" (template
-## index or -1), "paths" ([template index, sides]), "sites" (indices into
-## the plot's observed features, input order), "lay" (HexLayout.compute),
-## "names" (the sites' names, for the hover plate)}. Rebuilt per plot in
-## show_overworld when its inputs (its known features, its neighbours'
-## roads, so fog) change; draws only read it.
-var _layouts: Dictionary = {}
-var _layout_src: Dictionary = {}
-## feature_info by template index (_names), and what it was built from.
-var _info: Array = []
-var _info_names: PackedStringArray = PackedStringArray()
-var _info_src: Dictionary = {}
-## The layout_at the layouts were built from.
-var _at_src: Dictionary = {}
-## Movers standing in their hex's lane: commander ID / detachment ID ->
-## lane slot, and plot -> how many more than the lane holds ("+n"). Built
-## in show_overworld.
-var _lane_cmd: Dictionary = {}
-var _lane_det: Dictionary = {}
-var _lane_more: Dictionary = {}
-## Movers standing on each plot: few are drawn large, many small.
-var _lane_n: Dictionary = {}
-var _lane_src: Array = []
-## Side k's unit vector on screen (HexLayout.side_dir), computed once.
 ## What it draws with (sw-4upn.15): each layer draws one part of the view onto
 ## its canvas; _draw and _draw_battle call them in draw order.
 var overworld_layer: OverworldLayer
 var battle_layer: BattleLayer
 var overlay_layer: OverlayLayer
 
-var _sides: PackedVector2Array = PackedVector2Array()
-## Detail bands by on-screen radius (data/ui/hex_layout.json "labels").
-var _glyph_below: float = 24.0
-var _rings_from: float = 48.0
-var _names_from: float = 96.0
 
 
 ## Every feature's colour in a package: its `color`, else one made from
@@ -241,7 +201,7 @@ static func feature_colors(t: TemplateTable) -> Dictionary:
 	var out := {}
 	for id in t.ids():
 		if t.kind_of(id) == "feature" and not t.is_abstract(id):
-			out[id] = feature_color(id, t.values_of(id))
+			out[id] = GroundLook.package_color(id, t.values_of(id))
 	return out
 
 
@@ -256,41 +216,8 @@ static func weather_colors_of(t: TemplateTable) -> Dictionary:
 	return out
 
 
-static func feature_color(id: String, values: Dictionary) -> Color:
-	var c := str(values.get("color", ""))
-	if Color.html_is_valid(c):
-		return Color.html(c)
-	return Color.from_hsv(float(absi(id.hash()) % 360) / 360.0, 0.35, 0.45)
-
-
-## Every hex feature's drawing values in a package (GDD 03 §3.5): template
-## ID -> hex_info.
-static func hex_feature_info(t: TemplateTable) -> Dictionary:
-	var out := {}
-	for id in t.ids():
-		if t.kind_of(id) == "hex_feature" and not t.is_abstract(id):
-			out[id] = hex_info(id, t.values_of(id))
-	return out
-
-
-## One hex feature's drawing values: "layer", "draw_order", "priority"
-## (layout_priority), "connects", "color" (its `color`, else one made from
-## its ID), "name", "turns" (each `produces` option's turns, for the
-## progress pip).
-static func hex_info(id: String, v: Dictionary) -> Dictionary:
-	var turns: Array = []
-	for opt: Variant in v.get("produces", []):
-		turns.append(maxi(int((opt as Dictionary).get("turns", 1)), 1) if opt is Dictionary else 1)
-	var connects: Array = []
-	for c: Variant in v.get("connects", []):
-		connects.append(str(c))
-	return {"layer": str(v.get("layer", "site")), "draw_order": int(v.get("draw_order", 0)),
-		"priority": int(v.get("layout_priority", 0)), "connects": connects,
-		"color": feature_color(id, v), "name": str(v.get("name", id)), "turns": turns}
-
-
 func _terrain_color(f: String) -> Color:
-	return terrain_colors[f] if terrain_colors.has(f) else feature_color(f, {})
+	return terrain_colors[f] if terrain_colors.has(f) else GroundLook.package_color(f, {})
 
 
 func _init() -> void:
@@ -302,48 +229,42 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_ground = GroundLayer.new()
 	add_child(_ground)
-	for k in HexLayout.SIDES:
-		_sides.append(HexLayout.side_dir(k))
-	var bands: Dictionary = HexLayout.table().get("labels", {})
-	_glyph_below = float(bands.get("glyph_below", _glyph_below))
-	_rings_from = float(bands.get("rings_from", _rings_from))
-	_names_from = float(bands.get("names_from", _names_from))
 
 
-## Shows the overworld: `obs` from OverworldSession.observe, `names` the
-## feature template IDs (OverworldRules.feature_ids), the contexts for the
-## camera and selection. `extra` (all optional): "reach" (plot -> movement
-## cost: what the selected commander can enter this turn), "budget" and
-## "spent" (its movement points), "preview" (a route drafted to the hovered
-## hex) and "preview_to" (that hex), and while the last turn is played back
-## "play" with "t" (0..1): {"span" (movement points the whole turn
-## stands for), "commanders": id -> walk, "detachments": id -> walk,
-## "gone": [{"player", "convoy", "walk"}] for walkers no longer there
-## afterwards (a convoy that delivered)}. A walk is {"plots", "times"}: the
-## hexes entered and the movement points spent on entering each, so
-## everything moves at one speed and stops when its own move is done.
+## Shows the overworld: `obs` from OverworldSession.observe (or a frame of
+## OverworldFilm, which is one), `names` the feature template IDs
+## (OverworldRules.feature_ids), the contexts for the camera and selection.
+## `extra` (all optional): "reach" (plot -> movement cost: what the selected
+## commander can enter this turn), "budget" and "spent" (its movement points),
+## "preview" (a route drafted to the hovered hex), "preview_to" (that hex),
+## "summaries" (engagement ID -> OverworldSession.battle_summary) and, while a
+## turn plays out, "walkers": the forces between two hexes
+## (OverworldFilm.walkers), drawn there instead of in their hex.
 func show_overworld(obs: Dictionary, names: PackedStringArray, ctx: ViewContexts, extra: Dictionary = {}) -> void:
 	mode = "overworld"
 	_obs = obs
-	_names = names
 	_extra = extra
-	_width = obs.get("width", 0)
-	_height = obs.get("height", 0)
-	if ctx.camera_plot != _camera:
-		_ow_pan = Vector2.ZERO
-	_camera = ctx.camera_plot
-	_zoom = ctx.zoom
 	_selected = ctx.selected
 	_selected_det = ctx.selected_detachment
 	_selected_plot = ctx.selected_plot
 	_selected_feature = ctx.selected_feature
-	_battles = {}
-	for eid in ctx.battles():
-		_battles[ctx.battle_plot(eid)] = eid
 	_routes = obs.get("routes", {})
 	_convoy_routes = obs.get("convoy_routes", {})
-	_sync_layouts()
-	_sync_lanes()
+	_battles = {}
+	for bt: Dictionary in obs.get("battles", []):
+		_battles[int(bt["plot"])] = int(bt["engagement"])
+	_reach = extra.get("reach", {})
+	if not _reach.is_empty():
+		_reach = _reach.duplicate()
+		for m: Dictionary in obs.get("commanders", []) if _selected >= 0 else obs.get("detachments", []):
+			if int(m["id"]) == (_selected if _selected >= 0 else _selected_det):
+				_reach.get_or_add(int(m["plot"]), 0)
+	hex_board.sync(obs, names, extra.get("walkers", []))
+	hex_fog.sync(obs, _reach)
+	hex_camera.width = hex_board.width
+	hex_camera.height = hex_board.height
+	hex_camera.size = size
+	hex_camera.aim(ctx.camera_plot, ctx.zoom)
 	queue_redraw()
 
 
@@ -406,7 +327,7 @@ func _draw() -> void:
 	_animating = false
 	# The ground lies behind this item, so only what it leaves open is filled.
 	_ground.visible = false
-	if mode == "overworld" and _width > 0:
+	if mode == "overworld" and hex_board.width > 0:
 		overworld_layer.draw_overworld()
 	elif mode == "battle" and battle_area().size != Vector2.ZERO:
 		_draw_battle()
@@ -417,88 +338,11 @@ func _draw() -> void:
 
 # --- overworld ---------------------------------------------------------------
 
-func _hex_size() -> float:
-	return HEX_SIZE * _zoom
-
-
-func _centre(p: int) -> Vector2:
-	var col := p % _width
-	var row := p / _width
-	var s := _hex_size()
-	return Vector2(sqrt(3.0) * s * (col + 0.5 * (row & 1)), 1.5 * s * row)
-
-
-func _origin() -> Vector2:
-	var cam := _centre(_camera) if _camera >= 0 else Vector2.ZERO
-	return size / 2.0 - cam - _ow_pan * _zoom
-
-
-## The plots whose hexes may touch the view, ascending: drawing costs what
-## is on screen, not the size of the map (sw-f7ud).
-func _plots_in_view() -> PackedInt64Array:
-	var out := PackedInt64Array()
-	var o := _origin()
-	var s := _hex_size()
-	var step := Vector2(sqrt(3.0) * s, 1.5 * s)
-	var first := ((Vector2(-s, -s) * 2.0 - o) / step).floor()
-	var last := ((size + Vector2(s, s) * 2.0 - o) / step).ceil()
-	for row in range(maxi(int(first.y), 0), mini(int(last.y) + 1, _height)):
-		for col in range(maxi(int(first.x) - 1, 0), mini(int(last.x) + 1, _width)):
-			out.append(row * _width + col)
-	return out
-
-
-## The overworld pan kept so the view's centre stays over the map.
-func _clamp_ow_pan(p: Vector2) -> Vector2:
-	if _width <= 0:
-		return Vector2.ZERO
-	var rows := maxi(_height, 1)
-	var extent := Vector2(sqrt(3.0) * HEX_SIZE * (_width + 0.5), 1.5 * HEX_SIZE * rows)
-	var cam := _centre(_camera) / _zoom if _camera >= 0 else Vector2.ZERO
-	return p.clamp(-cam, extent - cam)
-
-
-## How far the overworld is panned from its camera hex (pixels at zoom 1).
-func overworld_pan() -> Vector2:
-	return _ow_pan
-
-
-## The overworld camera's centre in world pixels (at the current zoom): the
-## point under the middle of the view.
-func overworld_centre_px() -> Vector2:
-	return _centre(_camera) + _ow_pan * _zoom if _camera >= 0 else Vector2.ZERO
-
-
-## The part of the plot grid this view shows, in plot units (one plot is 1
-## wide and 1 tall; odd rows are not offset here). The minimap's view frame.
-func overworld_view_grid() -> Rect2:
-	if _width <= 0:
-		return Rect2()
-	var s := _hex_size()
-	var o := _origin()
-	var tl := Vector2(-o.x / (sqrt(3.0) * s), -o.y / (1.5 * s))
-	return Rect2(tl, Vector2(size.x / (sqrt(3.0) * s), size.y / (1.5 * s)))
-
-
 ## Highlights a site from outside (its panel row hovered; -1 clears).
 func set_hover_feature(fid: int) -> void:
 	if fid != _hover_feature:
 		_hover_feature = fid
 		queue_redraw()
-
-
-## A standing mover's token radius in px on plot `p`: large when it stands
-## alone, small enough to stand side by side when several share the hex.
-func _token_radius(p: int, k: float) -> float:
-	var n := int(_lane_n.get(p, 1))
-	return maxf((240.0 if n <= 1 else (170.0 if n == 2 else 130.0)) * k, 4.0)
-
-
-## Lane slot `slot` of plot p, relative to the origin.
-func _lane_point(p: int, slot: int, k: float) -> Vector2:
-	var lay: Dictionary = _layouts.get(p, NO_LAYOUT)
-	var lane: Array = lay["lay"]["lane"] if not lay.is_empty() else HexLayout.lane(PackedInt32Array())
-	return _centre(p) + Vector2(lane[clampi(slot, 0, lane.size() - 1)]) * k
 
 
 ## draw_string with a dark outline, so text reads over any ground; dark text
@@ -513,186 +357,35 @@ func _say(font: Font, at: Vector2, text: String, align: HorizontalAlignment = HO
 ## A token's plate: a shadow, the side's colour as a thick rim and a dark
 ## face. Side 2's is square, so sides differ without colour (sw-ijp.5).
 ## Shared by the overworld's movers and the battle's counters.
-func _draw_plate(c: Vector2, r: float, col: Color, player: int) -> void:
+func _draw_plate(c: Vector2, r: float, col: Color, player: int, alpha: float = 1.0) -> void:
+	var shadow := Color(0, 0, 0, 0.45 * alpha)
+	var edge := Color(BG, 0.9 * alpha)
+	var rim := Color(col.lightened(0.12), alpha)
+	var face := Color(BG.lightened(0.06), alpha)
 	if player == 2:
 		var box := Rect2(c - Vector2(r, r) * 0.92, Vector2(r, r) * 1.84)
-		draw_rect(Rect2(box.position + Vector2(0, r * 0.16), box.size), Color(0, 0, 0, 0.45))
-		draw_rect(box.grow(1.5), Color(BG, 0.9))
-		draw_rect(box, col.lightened(0.12))
-		draw_rect(box.grow(-r * 0.17), BG.lightened(0.06))
+		draw_rect(Rect2(box.position + Vector2(0, r * 0.16), box.size), shadow)
+		draw_rect(box.grow(1.5), edge)
+		draw_rect(box, rim)
+		draw_rect(box.grow(-r * 0.17), face)
 		return
-	draw_circle(c + Vector2(0, r * 0.16), r * 1.04, Color(0, 0, 0, 0.45))
-	draw_circle(c, r + 1.5, Color(BG, 0.9))
-	draw_circle(c, r, col.lightened(0.12), true, -1.0, true)
-	draw_circle(c, r * 0.82, BG.lightened(0.06), true, -1.0, true)
-
-
-## A site's drawn (and clicked) radius in px: a hex's only site is drawn
-## larger than the slot HexLayout gives it, as nothing is beside it.
-func _site_radius(lay: Dictionary, k: float) -> float:
-	var n := (lay["sites"] as PackedInt32Array).size()
-	var grow := 1.4 if n == 1 else (1.2 if n == 2 else 1.0)
-	return maxf(float(lay["lay"]["radius"]) * grow * k, 3.0)
+	draw_circle(c + Vector2(0, r * 0.16), r * 1.04, shadow)
+	draw_circle(c, r + 1.5, edge)
+	draw_circle(c, r, rim, true, -1.0, true)
+	draw_circle(c, r * 0.82, face, true, -1.0, true)
 
 
 static func _shaded(col: Color, shade: float) -> Color:
 	return Color(col.r * shade, col.g * shade, col.b * shade, col.a)
 
 
-func _info_of(tmpl: int) -> Dictionary:
-	return _info[tmpl] if tmpl >= 0 and tmpl < _info.size() else NO_INFO
-
-
-## Brings the layout cache up to the observation: only plots whose inputs
-## changed are laid out again (HexLayout.cache_key plus the drawn ground,
-## paths and feature IDs).
-func _sync_layouts() -> void:
-	if _names != _info_names or not is_same(feature_info, _info_src) or not is_same(layout_at, _at_src):
-		_info_names = _names
-		_info_src = feature_info
-		_at_src = layout_at
-		_info = []
-		for id in _names:
-			_info.append(feature_info.get(id, NO_INFO))
-		_layouts.clear()
-		_layout_src = {}
-	var plots: Dictionary = _obs.get("plots", {})
-	if is_same(plots, _layout_src):
-		return
-	# Only hexes whose features changed, and their neighbours (roads join),
-	# can need another layout.
-	var before := _layout_src
-	_layout_src = plots
-	var stale := {}
-	for p: int in before:
-		if not plots.has(p):
-			_layouts.erase(p)
-			_stale_around(stale, p)
-	for p: int in plots:
-		if not before.has(p) or before[p]["features"] != plots[p]["features"]:
-			_stale_around(stale, p)
-	var here_of := {}
-	for p: int in stale:
-		if not plots.has(p):
-			continue
-		var feats: Array = plots[p]["features"]
-		var nb: Array = []
-		var axial := Hex.axial_of(p, _width)
-		for d in Hex.DIRS:
-			var q := Hex.plot_of(axial + d, _width, _height)
-			if q >= 0 and not here_of.has(q):
-				here_of[q] = _ids_on(plots[q]) if plots.has(q) else PackedStringArray()
-			nb.append(here_of.get(q, PackedStringArray()))
-		var ground := -1
-		var paths: Array = []
-		var sites := PackedInt32Array()
-		var site_in: Array = []
-		var key := PackedStringArray()
-		var at_of: Dictionary = layout_at.get(p, {})
-		for i in feats.size():
-			var tmpl := int(feats[i]["tmpl"])
-			var info := _info_of(tmpl)
-			key.append(str(feats[i]["id"]))
-			match String(info["layer"]):
-				"ground":
-					if ground < 0 or int(info["draw_order"]) > int(_info_of(ground)["draw_order"]):
-						ground = tmpl
-				"path":
-					var sides := HexLayout.road_sides(PackedStringArray([_names[tmpl]]), nb, feature_info)
-					paths.append([tmpl, sides])
-					key.append(",".join(Array(sides).map(func(v: int) -> String: return str(v))))
-				_:
-					sites.append(i)
-					var site := {"id": _names[tmpl] if tmpl >= 0 and tmpl < _names.size() else "", "priority": info["priority"]}
-					if at_of.has(tmpl):
-						site["at"] = at_of[tmpl]
-					site_in.append(site)
-		var roads := HexLayout.road_sides(_ids_on(plots[p]), nb, feature_info)
-		var full := "%s#%d#%s" % [HexLayout.cache_key(site_in, roads), ground, "/".join(key)]
-		if _layouts.has(p) and _layouts[p]["key"] == full:
-			continue
-		var names := PackedStringArray()
-		var lay := HexLayout.compute(site_in, roads)
-		for i: int in lay["order"]:
-			names.append(_info_of(int(feats[sites[i]]["tmpl"]))["name"])
-		_layouts[p] = {"key": full, "ground": ground, "paths": paths, "sites": sites, "lay": lay,
-			"names": " · ".join(names)}
-
-
-## Marks a plot and its neighbours for _sync_layouts.
-func _stale_around(stale: Dictionary, p: int) -> void:
-	stale[p] = true
-	for q in Hex.neighbours(p, _width, _height):
-		stale[q] = true
-
-
-## The known feature template IDs on a plot entry.
-func _ids_on(entry: Dictionary) -> PackedStringArray:
-	var out := PackedStringArray()
-	for f: Dictionary in entry["features"]:
-		var tmpl := int(f["tmpl"])
-		if tmpl >= 0 and tmpl < _names.size():
-			out.append(_names[tmpl])
-	return out
-
-
-## Gives each mover standing still a slot in its hex's lane, commanders
-## first (in observation order), then garrisons and caravans.
-func _sync_lanes() -> void:
-	var play: Dictionary = _extra.get("play", {})
-	if _lane_src.size() == 2 and is_same(_lane_src[0], _obs) and is_same(_lane_src[1], play):
-		return
-	_lane_src = [_obs, play]
-	_lane_cmd = {}
-	_lane_det = {}
-	_lane_more = {}
-	_lane_n = {}
-	var used := _lane_n
-	var cmd_play: Dictionary = play.get("commanders", {})
-	var det_play: Dictionary = play.get("detachments", {})
-	var movers: Array = []
-	for cmd: Dictionary in _obs.get("commanders", []):
-		if not cmd_play.has(cmd["id"]):
-			movers.append([_lane_cmd, cmd["id"], int(cmd["plot"])])
-	for det: Dictionary in _obs.get("detachments", []):
-		if not det_play.has(det["id"]):
-			movers.append([_lane_det, det["id"], int(det["plot"])])
-	for m: Array in movers:
-		var p: int = m[2]
-		var lay: Dictionary = _layouts.get(p, NO_LAYOUT)
-		var cap: int = (lay["lay"]["lane"] as Array).size() if not lay.is_empty() else HexLayout.lane(PackedInt32Array()).size()
-		var n: int = used.get(p, 0)
-		used[p] = n + 1
-		if n < cap:
-			(m[0] as Dictionary)[m[1]] = _lane_order(n, cap)
-		else:
-			_lane_more[p] = n - cap + 1
-
-
-## The lane slot of the n-th mover in a lane of `cap`: the middle first,
-## then left and right (one mover stands centred).
-static func _lane_order(n: int, cap: int) -> int:
-	if cap == 3:
-		return [1, 0, 2][n]
-	return n
-
-
-func _hex_points(c: Vector2, s: float) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	for i in 6:
-		var a := deg_to_rad(60.0 * i - 30.0)
-		pts.append(c + Vector2(cos(a), sin(a)) * s)
-	return pts
-
-
 ## A hex's rect on the screen (canvas coordinates), for a card beside it;
 ## empty off the overworld (GDD 08 §8.3a hover cards).
 func plot_rect(p: int) -> Rect2:
-	if mode != "overworld" or _width == 0 or p < 0:
+	if mode != "overworld" or hex_board.width == 0 or p < 0:
 		return Rect2()
-	var s := _hex_size()
-	var c := get_global_transform() * (_origin() + _centre(p))
-	return Rect2(c - Vector2(s, s), Vector2(s, s) * 2.0)
+	var s := Vector2.ONE * hex_camera.hex_size()
+	return Rect2(get_global_transform() * hex_camera.spot(p) - s, s * 2.0)
 
 
 ## A drawn squad's rect on the screen (canvas coordinates), or empty: all
@@ -722,70 +415,21 @@ func squad_rect(id: int) -> Rect2:
 
 ## The plot under a point of this view, or -1.
 func plot_at(pos: Vector2) -> int:
-	if mode != "overworld" or _width == 0:
-		return -1
-	var o := _origin()
-	var best := -1
-	var s := _hex_size()
-	var best_d := s * s
-	# The nearest centre is within a row and a column of the point's own.
-	var row0 := roundi((pos.y - o.y) / (1.5 * s))
-	for row in range(maxi(row0 - 1, 0), mini(row0 + 2, _height)):
-		var col0 := roundi((pos.x - o.x) / (sqrt(3.0) * s) - 0.5 * (row & 1))
-		for col in range(maxi(col0 - 1, 0), mini(col0 + 2, _width)):
-			var p := row * _width + col
-			var d := (o + _centre(p)).distance_squared_to(pos)
-			if d < best_d:
-				best_d = d
-				best = p
-	return best
+	return hex_camera.plot_at(pos) if mode == "overworld" else -1
 
 
-## The observed feature ID of the site under a point of this view, or -1
-## (GDD 04 §4.8 selection). Below the glyph band a hex shows one glyph:
-## its first site. Ground and paths are not sites.
+## The ID of the known site under a point of this view, or -1 (GDD 04 §4.8
+## selection; HexBoard.site_at).
 func feature_at(pos: Vector2) -> int:
 	var p := plot_at(pos)
-	var lay: Dictionary = _layouts.get(p, NO_LAYOUT)
-	if lay.is_empty() or (lay["sites"] as PackedInt32Array).is_empty():
-		return -1
-	var feats: Array = (_obs["plots"][p] as Dictionary)["features"]
-	var sites: PackedInt32Array = lay["sites"]
-	var hl: Dictionary = lay["lay"]
-	var order: PackedInt32Array = hl["order"]
-	var c := _origin() + _centre(p)
-	var s := _hex_size()
-	if s < _glyph_below:
-		return int(feats[sites[order[0]]]["id"]) if pos.distance_to(c) <= maxf(s * 0.38, 3.0) + 2.0 else -1
-	var k := s / 1000.0
-	var reach := _site_radius(lay, k) + 2.0
-	var best := -1
-	var best_d := reach * reach
-	var points: Array = hl["points"]
-	for i in order:  # slot order: an overlapping later site loses ties
-		var d := (c + Vector2(points[i]) * k).distance_squared_to(pos)
-		if d < best_d:
-			best_d = d
-			best = int(feats[sites[i]]["id"])
-	return best
+	return hex_board.site_at(p, pos - hex_camera.spot(p), hex_camera.hex_size()) if p >= 0 else -1
 
 
-## Whether a mover token (commander, garrison or caravan standing in its
-## lane) is under a point of this view: tokens are drawn over sites.
+## Whether a force's token is under a point of this view: tokens are drawn
+## over sites.
 func mover_at(pos: Vector2) -> bool:
-	if mode != "overworld" or _width == 0:
-		return false
-	var o := _origin()
-	var k := _hex_size() / 1000.0
-	for cmd: Dictionary in _obs.get("commanders", []):
-		var slot: int = _lane_cmd.get(cmd["id"], -1)
-		if slot >= 0 and (o + _lane_point(int(cmd["plot"]), slot, k)).distance_to(pos) <= _token_radius(int(cmd["plot"]), k) + 3.0:
-			return true
-	for det: Dictionary in _obs.get("detachments", []):
-		var slot: int = _lane_det.get(det["id"], -1)
-		if slot >= 0 and (o + _lane_point(int(det["plot"]), slot, k)).distance_to(pos) <= _token_radius(int(det["plot"]), k) + 3.0:
-			return true
-	return false
+	var p := plot_at(pos)
+	return p >= 0 and hex_board.mover_at(p, pos - hex_camera.spot(p), hex_camera.hex_size())
 
 
 ## What a click picks (sw-63wt.7, U1Q23): a mover token under the point
@@ -1048,12 +692,28 @@ static func anim_for(acts: int, fired: bool) -> String:
 
 
 func _process(delta: float) -> void:
-	if not _animating or not is_visible_in_tree():
+	if not is_visible_in_tree():
+		return
+	if mode == "overworld":
+		_move_map(delta)
+	if not _animating:
 		return
 	_anim_wait -= delta
 	if _anim_wait <= 0.0:
 		_anim_wait = 1.0 / ANIM_HZ
 		queue_redraw()
+
+
+## Lets the camera glide and the fog fade on. Another hex may come under a
+## cursor that holds still.
+func _move_map(delta: float) -> void:
+	var moved := hex_camera.step(delta)
+	if hex_fog.step(delta) or moved:
+		queue_redraw()
+	if moved:
+		map_moved.emit()
+		if _hover_plot >= 0:
+			_hover_map(get_local_mouse_position())
 
 
 ## Tray mark colours by kind (StatusMarks); the shapes carry the meaning
@@ -1224,12 +884,13 @@ func zoom_camera(factor: float, at: Vector2) -> void:
 	battle_camera.emit(z, c)
 
 
-## Asks to move the battle camera by `delta` view pixels: the view looks
-## that way, so the field slides the other way (a drag passes -motion).
+## Moves the camera by `delta` view pixels: the view looks that way, so the
+## ground slides the other way (a drag passes -motion). The overworld's camera
+## is the view's own; a battle's is asked for (battle_camera).
 func pan_camera(delta: Vector2) -> void:
 	if mode == "overworld" and not compact:
-		_ow_pan = _clamp_ow_pan(_ow_pan + delta / maxf(_zoom, 0.01))
-		queue_redraw()
+		hex_camera.pan_by(delta)
+		_map_panned()
 		return
 	var area := battle_area()
 	if area.size == Vector2.ZERO or compact:
@@ -1289,6 +950,8 @@ func squad_at(m: Vector2, radius: float = 4.0) -> int:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_MOUSE_EXIT and is_inside_tree():
 		_clear_hover()
+	elif what == NOTIFICATION_RESIZED:
+		hex_camera.size = size
 	elif what == NOTIFICATION_VISIBILITY_CHANGED and visible:
 		queue_redraw()  # a shown view resolves the current palette (sw-ijp.5)
 
@@ -1307,6 +970,25 @@ func _clear_hover() -> void:
 	_hover_plot = -1
 	hex_hovered.emit(-1)
 	queue_redraw()
+
+
+## The hex and the site under point `at` of the overworld.
+func _hover_map(at: Vector2) -> void:
+	var p := plot_at(at)
+	if p != _hover_plot:
+		_hover_plot = p
+		hex_hovered.emit(p)
+		queue_redraw()
+	var f := pick_at(at)
+	if f != _hover_feature:
+		_hover_feature = f
+		feature_hovered.emit(f)
+		queue_redraw()
+
+
+func _map_panned() -> void:
+	queue_redraw()
+	map_moved.emit()
 
 
 ## The status marks drawn by the last battle redraw (tests and the mock read
@@ -1409,7 +1091,11 @@ func _end_deploy_drag() -> void:
 func _gui_input(event: InputEvent) -> void:
 	var mm := event as InputEventMouseMotion
 	if mm != null and _dragging_cam:
-		pan_camera(-mm.relative)
+		if mode == "overworld":
+			hex_camera.drag_by(-mm.relative)
+			_map_panned()
+		else:
+			pan_camera(-mm.relative)
 		accept_event()
 		return
 	if mm != null and _pressing and mode == "battle":
@@ -1423,16 +1109,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if mm != null:
 		if mode == "overworld":
-			var p := plot_at(mm.position)
-			if p != _hover_plot:
-				_hover_plot = p
-				hex_hovered.emit(p)
-				queue_redraw()
-			var f := pick_at(mm.position)
-			if f != _hover_feature:
-				_hover_feature = f
-				feature_hovered.emit(f)
-				queue_redraw()
+			_hover_map(mm.position)
 		elif mode == "battle" and not compact:
 			# Playback too: the hover card follows the squad under the cursor
 			# (sw-bafi.1); the owner rebuilds it only on a change.
@@ -1490,9 +1167,9 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	match mb.button_index:
 		MOUSE_BUTTON_WHEEL_UP:
-			zoomed.emit(1.25)
+			zoomed.emit(1.25, mb.position)
 		MOUSE_BUTTON_WHEEL_DOWN:
-			zoomed.emit(0.8)
+			zoomed.emit(0.8, mb.position)
 		MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT:
 			if mode == "overworld":
 				hex_clicked.emit(plot_at(mb.position), mb.button_index, mb.shift_pressed, pick_at(mb.position))

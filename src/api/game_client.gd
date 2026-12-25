@@ -132,8 +132,8 @@ func inspect_own_as(p: int, eid: int, squad: int) -> Dictionary:
 	return _s.inspect_battle(p, eid, squad) if own else {}
 
 
-func inspect_plot(plot: int) -> Dictionary:
-	return _s.inspect_plot(view, plot)
+func inspect_plot(plot: int, moment: Dictionary = {}) -> Dictionary:
+	return _s.inspect_plot(view, plot, moment)
 
 
 func inspect_feature(fid: int) -> Dictionary:

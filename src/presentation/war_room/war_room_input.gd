@@ -151,7 +151,7 @@ func cycle_squad(dir: int) -> void:
 	var i := ids.find(cur)
 	var next: int = ids[posmod(i + dir, ids.size())] if i >= 0 else ids[0 if dir > 0 else ids.size() - 1]
 	room._inspected = next
-	if not room._play.is_empty() or room.client.phase() in [PulseClock.Phase.PLANNING, PulseClock.Phase.REACTION]:
+	if room.playing() or room.client.phase() in [PulseClock.Phase.PLANNING, PulseClock.Phase.REACTION]:
 		pl.select([next])
 	room._queue_refresh()
 
@@ -173,7 +173,7 @@ func on_cancel_key() -> void:
 	if not room.orders.target.is_empty():
 		room.orders.target = {}
 		room._queue_refresh()
-	elif not room._play.is_empty():
+	elif room.playing():
 		room.skip_playback()
 	elif room.contexts.focus == ViewContexts.OVERWORLD:
 		room.toggle_menu()  # nothing left to back out of (GDD 08 §8.5)
@@ -187,7 +187,7 @@ func on_next_player_key() -> void:
 
 
 func on_end_turn_key() -> void:
-	if not room._play.is_empty():
+	if room.playing():
 		room.skip_playback()
 	elif dialogue_holds_turn():
 		# A dialogue takes Space until it is answered (GDD 08 §8.6): a line

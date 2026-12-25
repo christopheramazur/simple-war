@@ -195,16 +195,17 @@ func test_changing_the_view_during_playback_keeps_the_moment() -> void:
 	w.end_turn_requested.emit()
 	assert_true(w.playing())
 	w.set_process(false)
-	w._play["t"] = 0.4
+	w.playback.t = 0.4
+	var moment := w.playback.points()
 	var camera := w.contexts.camera_plot
 	var turns := w.driver.session.turns_resolved()
 	for v: Perspective in [Perspective.of_player(2), Perspective.all_players(), Perspective.omniscient(), Perspective.of_player(1)]:
 		w.view_as(v)
 		assert_true(w.playing(), v.key())
-		assert_eq(w._play["t"], 0.4, "the same moment")
+		assert_almost_eq(w.playback.points(), moment, 0.01, "the same moment")
 		assert_eq(w.contexts.camera_plot, camera, "the same camera")
 		assert_eq(w.driver.session.turns_resolved(), turns)
-		assert_eq(w._play["obs"]["perspective"], v.key(), "projected again for the new view")
+		assert_eq(w.playback.obs()["perspective"], v.key(), "projected again for the new view")
 		w._show_play()
 		assert_string_contains(w._phase_text.text, PerspectivePicker.phrase(v))
 		assert_true(w.messages.is_empty(), "the turn's events wait for its end")

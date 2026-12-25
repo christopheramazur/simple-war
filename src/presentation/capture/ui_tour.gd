@@ -462,7 +462,7 @@ func _replay_tour() -> void:
 		r.contexts.focus_battle(r.contexts.battles()[0])
 		r.end_turn_requested.emit()
 		r.set_process(false)
-		r._play["t"] = 0.6
+		r.playback.t = 0.6
 		for v: Perspective in pick.views:
 			r.view_as(v)
 			await _wait(6)
@@ -521,13 +521,15 @@ func _playback_stops(w: WarRoom, stop: String, eid: int = -1) -> void:
 	w.turn_seconds = 5.0
 	if eid >= 0:
 		w.contexts.focus_battle(eid)
-	w.end_turn_requested.emit()
+	for i in 4:  # a turn may stop at reaction windows before it resolves
+		if not w.playing():
+			w.end_turn_requested.emit()
 	w.set_process(false)
 	for t: float in [0.05, 0.45, 0.85]:
 		if not w.playing():
 			_missed.append("%s_%d" % [stop, int(t * 100.0)])
 			break
-		w._play["t"] = t
+		w.playback.t = t
 		w._show_play()
 		await _wait(4)
 		await _shot("%s_%d" % [stop, int(t * 100.0)])

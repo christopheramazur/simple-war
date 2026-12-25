@@ -1,9 +1,11 @@
 shader_type canvas_item;
 #include "res://src/presentation/art/ground.gdshaderinc"
 // Overworld ground over the whole view: terrain that blends across hexes, one
-// clean grid over it, cloud over what is unknown, and one outline round the
-// hexes in reach. `ground` and `state` have one texel per hex (column, row);
-// state: r known, g seen now, b in reach. Lengths are in hex radii.
+// clean grid over it, cloud over what is unknown, haze over what is only made
+// out from afar, and one outline round the hexes in reach. `ground` and
+// `state` have one texel per hex (column, row); state: r how clearly it shows
+// (HexFog: 0 unknown, 1/3 made out, 2/3 remembered, 1 in sight), b in reach.
+// Lengths are in hex radii.
 
 uniform sampler2D ground : filter_nearest, repeat_disable;
 uniform sampler2D state : filter_nearest, repeat_disable;
@@ -14,6 +16,9 @@ uniform float radius = 64.0;
 uniform bool reach_on = false;
 uniform vec3 reach_color = vec3(0.93, 0.72, 0.30);
 uniform vec3 backdrop = vec3(0.05, 0.07, 0.09);
+// Looks out of sight (terrain_look.json "_fog"): light, tint, haze.
+uniform vec3 memory_look = vec3(0.74, 0.6, 0.0);
+uniform vec3 survey_look = vec3(0.62, 0.3, 0.45);
 
 const float W = 1.7320508;
 
@@ -49,6 +54,11 @@ vec4 state_at(vec2 h) {
 	return on_map(h) ? texelFetch(state, ivec2(h), 0) : vec4(0.0);
 }
 
+vec3 out_of_sight(vec3 col, vec3 look, vec3 mist) {
+	vec3 grey = vec3(dot(col, vec3(0.3, 0.59, 0.11)));
+	return mix(mix(grey, col, look.y) * look.x, mist, look.z);
+}
+
 void fragment() {
 	vec2 u = (UV * view - origin) / radius;
 	vec2 h = hex_at(u);
@@ -72,9 +82,15 @@ void fragment() {
 		col *= 0.7;
 	}
 	vec4 st = state_at(h);
-	// Known but out of sight now: greyer and darker.
-	vec3 stale = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.45) * 0.62;
-	col = mix(stale, col, smoothstep(0.25, 0.75, seen.g));
+	float clear = seen.r * 3.0;
+	vec3 cloud = backdrop * (1.0 + 0.9 * fbm(u * 1.4 + 3.0)) + 0.012;
+	vec3 mist = backdrop * 2.6 + 0.05 * fbm(u * 1.1 + 9.0);
+	vec3 remembered = out_of_sight(col, memory_look, mist);
+	// Drawn on a map, not looked at: a sketch's hatching, where there is room.
+	vec3 made_out = out_of_sight(col, survey_look, mist);
+	made_out *= 1.0 - 0.10 * smoothstep(18.0, 48.0, radius) * smoothstep(0.62, 0.95, sin((u.x + u.y * 0.55) * 26.0));
+	col = mix(remembered, col, smoothstep(2.25, 2.75, clear));
+	col = mix(made_out, col, smoothstep(1.25, 1.75, clear));
 
 	vec2 p = u - centre(h);
 	float edge = 1.0;
@@ -92,11 +108,10 @@ void fragment() {
 	if (reach_on && st.b < 0.5) {
 		col *= 0.62;
 	}
-	vec3 cloud = backdrop * (1.0 + 0.9 * fbm(u * 1.4 + 3.0)) + 0.012;
-	col = mix(cloud, col, smoothstep(0.2, 0.8, seen.r));
+	col = mix(cloud, col, smoothstep(0.2, 0.8, clear));
 	float line = 1.0 - smoothstep(0.4, 1.3, edge * radius);
 	if (on_map(h)) {
-		bool known = st.r > 0.5;
+		bool known = st.r > 0.17;
 		col = mix(col, known ? vec3(0.03, 0.05, 0.04) : vec3(0.22, 0.27, 0.32), line * (known ? 0.42 : 0.35));
 	}
 	col = mix(col, reach_color, rim);

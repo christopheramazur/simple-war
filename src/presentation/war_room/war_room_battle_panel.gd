@@ -24,7 +24,7 @@ func refresh_battle_panel() -> void:
 	var insp := room._inspect(eid, id)
 	var ctx := {"rules": r, "weapon_names": weapon_names(r), "glossary": room.glossary}
 	var bobs := room._obs_battle(eid)
-	if id >= 0 and room._play.is_empty() and int(squad.get("player", -1)) == room.player:
+	if id >= 0 and not room.playing() and int(squad.get("player", -1)) == room.player:
 		for p: int in (bobs.get("scores", {}) as Dictionary):
 			if p != room.player:  # what an opponent that can see this squad is shown (E2Q12)
 				var theirs := room.client.inspect_own_as(p, eid, id)
@@ -45,10 +45,10 @@ func refresh_relation_tip() -> void:
 	var eid := room.contexts.focus
 	var tip := {}
 	if room._hovered >= 0 and eid != ViewContexts.OVERWORLD and room.client.has_battle(eid):
-		var playing := not room._play.is_empty()
+		var playing := room.playing()
 		var frame := -1
 		if playing:
-			frame = RelationTip.frame_at((room._play["battles"] as Dictionary).get(eid, {}), float(room._play["t"]))
+			frame = room.playback.frame_in(eid)
 		tip = RelationTip.for_pair(room.client, eid, playing, frame, relation_anchor(eid), room._hovered, room.glossary)
 	room._main.set_relation_tip(tip)
 	room._relation_on = not tip.is_empty()
@@ -132,10 +132,10 @@ func open_compare(eid: int, anchor: int, target: int) -> void:
 	if target < 0 or target == anchor:
 		note_compare(WarRoom._tr(WarRoom.COMPARE_NONE_KEY))
 		return
-	var playing := not room._play.is_empty()
+	var playing := room.playing()
 	var frame := -1
 	if playing:
-		frame = RelationTip.frame_at((room._play["battles"] as Dictionary).get(eid, {}), float(room._play["t"]))
+		frame = room.playback.frame_in(eid)
 	var facts := RelationTip.facts_for(room.client, eid, playing, frame, anchor, target)
 	var a_own := squad_player(eid, anchor) == room.player
 	var t_own := squad_player(eid, target) == room.player
@@ -165,7 +165,7 @@ func open_compare(eid: int, anchor: int, target: int) -> void:
 ## gives it, through the planner (sw-bafi.8). Planning only; the attacker joins
 ## the selection first if it is not in it.
 func on_relation_order(order: StringName, eid: int, attacker: int, enemy: int) -> void:
-	if not room._play.is_empty() or not room.client.is_planning():
+	if room.playing() or not room.client.is_planning():
 		room._refuse_orders()
 		return
 	var pl := room.planner(eid)

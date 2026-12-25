@@ -103,6 +103,6 @@ func refresh_log() -> void:
 		var reason := ResultsScreen.reason_for(outcome, room.player, WarRoom._say(String(outcome["key"]), String(outcome["text"])))
 		room._banner_text.text = head + reason
 		room._banner_text.theme_type_variation = &"HeadingGoodLabel" if won else &"HeadingBadLabel"
-		if not room._results_shown and room._play.is_empty():
+		if not room._results_shown and not room.playing():
 			room._results_shown = true
 			room._open_results("won" if won else ("drew" if outcome["outcome"] == "drew" else "lost"), reason)

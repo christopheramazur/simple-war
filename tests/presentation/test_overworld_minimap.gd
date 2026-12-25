@@ -10,14 +10,6 @@ func _skirmish() -> WarRoom:
 	return w
 
 
-## A plot's world-pixel centre at `zoom` (the hex layout of ContextView).
-func _world(p: int, width: int, zoom: float) -> Vector2:
-	var s := ContextView.HEX_SIZE * zoom
-	var col := p % width
-	var row := p / width
-	return Vector2(sqrt(3.0) * s * (col + 0.5 * (row & 1)), 1.5 * s * row)
-
-
 func _click(mm: OverworldMinimap, at: Vector2) -> void:
 	var e := InputEventMouseButton.new()
 	e.button_index = MOUSE_BUTTON_LEFT
@@ -62,11 +54,10 @@ func test_a_click_on_the_minimap_centres_the_camera_on_that_plot() -> void:
 	assert_eq(w.contexts.followed, -1, "a click on the minimap stops following a commander")
 	w._refresh()
 	await get_tree().process_frame
-	# The view's world position is the plot's centre: its centre in plot
-	# units is (col + half a column on odd rows, row).
-	var zoom: float = w.contexts.zoom
-	assert_eq(w._main.overworld_centre_px(), _world(target, width, zoom), "the camera's world position")
-	var grid := w._main.overworld_view_grid()
+	# The plot is in the middle of the view, whose centre in plot units is
+	# (col + half a column on odd rows, row).
+	assert_almost_eq(w._main.hex_camera.spot(target), w._main.size / 2.0, Vector2(0.01, 0.01), "the camera is over the plot")
+	var grid := w._main.hex_camera.grid_rect()
 	var col := target % width
 	var row := target / width
 	assert_almost_eq(grid.get_center(), Vector2(col + 0.5 * (row & 1), row), Vector2(0.01, 0.01),
@@ -104,4 +95,32 @@ func test_own_commanders_and_the_camera_are_drawn_on_the_minimap() -> void:
 		var colour := mm._tex.get_image().get_pixel(p % width, p / width)
 		assert_ne(colour, OverworldMinimap.BG, "an own commander's plot is explored and drawn")
 	assert_gt(own, 0, "the player has commanders on the map")
-	assert_eq(mm._view, w._main.overworld_view_grid(), "the view rectangle follows the camera")
+	assert_eq(mm._view, w._main.hex_camera.grid_rect(), "the view rectangle follows the camera")
+	w._main.pan_camera(Vector2(150, 90))
+	assert_eq(mm._view, w._main.hex_camera.grid_rect(), "also when the player pans")
+
+
+## What an observation knows of a hex shows on the minimap: made out from afar
+## is dimmer than explored, and a change within the turn is painted.
+func test_the_minimap_paints_what_changed() -> void:
+	var mm: OverworldMinimap = autofree(OverworldMinimap.new())
+	var board := HexBoard.new()
+	board.feature_info = {"hex_plains": HexBoard.info("hex_plains", {"layer": "ground"})}
+	var here := {"features": [{"id": 1, "tmpl": 0, "owner": 0}], "visible": true, "turn": 1}
+	var there := {"features": [{"id": 2, "tmpl": 0, "owner": -1}], "turn": 0}
+	var obs := {"width": 3, "height": 1, "player": 1, "perspective": "1", "plots": {0: here}, "surveyed": {1: there}}
+	board.sync(obs, PackedStringArray(["hex_plains"]))
+	mm.show_overworld(obs, board, Rect2())
+	var seen := mm._img.get_pixel(0, 0)
+	assert_lt(mm._img.get_pixel(1, 0).get_luminance(), seen.get_luminance())
+	assert_almost_eq(mm._img.get_pixel(2, 0).get_luminance(), OverworldMinimap.BG.get_luminance(), 0.01, "unknown")
+	var taken := here.duplicate()
+	taken["features"] = [{"id": 1, "tmpl": 0, "owner": 2}]
+	var next := obs.duplicate()
+	next["plots"] = {0: taken}
+	next["contacts"] = [{"kind": "commander", "id": 5, "player": 2, "tmpl": 0, "plot": 1, "turn": 1}]
+	board.sync(next, PackedStringArray(["hex_plains"]))
+	mm.show_overworld(next, board, Rect2())
+	assert_ne(mm._img.get_pixel(0, 0), seen, "the site changed hands within the turn")
+	assert_eq(mm._marks.size(), 1)
+	assert_true(mm._marks[0][2], "where a force was last seen is a hollow mark")

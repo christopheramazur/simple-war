@@ -29,7 +29,7 @@ signal changed
 signal camera_changed
 
 const OVERWORLD: int = -1
-## Overworld zoom (GDD 04 §4.8 hex view): a hex is ContextView.HEX_SIZE
+## Overworld zoom (GDD 04 §4.8 hex view): a hex is HexCamera.HEX_SIZE
 ## px at 1, 16 px at the floor and 192 at the ceiling.
 const ZOOM_MIN: float = 0.25
 const ZOOM_MAX: float = 3.0

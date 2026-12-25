@@ -45,8 +45,7 @@ func refresh_hud() -> void:
 ## out what was held when it began, so it never tells the turn's end early. A
 ## replay view of several players lists each one's.
 func refresh_purse() -> void:
-	var obs: Dictionary = room._obs() if room._play.is_empty() else (room._play.get("starts", {}) as Dictionary).get(room.client.view.key(), {})
-	room._purse.text = WarRoom.purse_text(obs)
+	room._purse.text = WarRoom.purse_text(room.shown_obs())
 	room._purse.visible = not room._purse.text.is_empty()
 	room._purse.tooltip_text = WarRoom._tr("warroom.purse.tip")
 

@@ -424,69 +424,66 @@ func test_the_overworld_turn_plays_out_too() -> void:
 	w.turn_seconds = 5.0
 	var me := _own_commander(w)
 	var cid: int = me["id"]
-	w.contexts.select_commander(cid)
-	var reach: Dictionary = w.driver.session.reach(1, cid)["reach"]
-	var far: int = me["plot"]
-	for p: int in reach:
-		if not reach.has(far) or int(reach[p]) > int(reach[far]):
-			far = p
-	assert_eq(w.route_to(far), "")
+	var reach := _send_far(w, me)
 	var route: PackedInt64Array = w.driver.session.state.routes[cid]
 	w.end_turn_requested.emit()
 	assert_true(w.playing())
-	var walk: Dictionary = w._play["walks"]["commanders"][cid]
-	var plots: Array = walk["plots"]
-	var times: Array = walk["times"]
-	assert_eq(plots[0], me["plot"], "the walk starts where the commander stood")
-	assert_eq(plots.slice(1), Array(route).slice(0, plots.size() - 1), "and goes through the hexes of its route")
-	assert_eq(times[0], 0)
-	assert_eq(times.back(), int(reach[plots.back()]), "each hex is entered when its movement points are spent")
-	var span := int(w._play["walks"]["span"])
-	assert_true(span >= int(times.back()), "the turn stands for a full move")
-	assert_eq(w._main._extra["play"], w._play["walks"])
-	# One speed for everyone: at half the turn the walker is where half the
-	# turn's movement points take it, and it waits once its move is done.
-	w._process(2.5)
-	assert_almost_eq(float(w._main._extra["t"]), 0.5, 0.01)
-	var half := w._main.overworld_layer.along(walk, 0.5)
-	var i := 0
-	while i < times.size() - 1 and float(times[i + 1]) <= span * 0.5:
-		i += 1
-	var want := w._main._centre(plots[i])
-	if i < times.size() - 1:
-		want = want.lerp(w._main._centre(plots[i + 1]), (span * 0.5 - times[i]) / float(times[i + 1] - times[i]))
-	assert_almost_eq(half.x, want.x, 0.01)
-	assert_eq(w._main.overworld_layer.along(walk, 1.0), w._main._centre(plots.back()))
-	assert_eq(w._main.overworld_layer.along(walk, float(times.back()) / span), w._main._centre(plots.back()), "it stops when its own move is done")
-	w._process(2.6)
+	w.set_process(false)
+	var film := w.playback.film
+	assert_eq(film.place_of(cid, 0.0)[0], me["plot"], "the walk starts where the commander stood")
+	var end := int(film.place_of(cid, film.span)[0])
+	assert_eq(end, int(_own_commander(w)["plot"]), "and ends where it stands now")
+	for p in route:
+		assert_eq(film.place_of(cid, float(reach[p]))[0], p, "each hex is entered when its movement points are spent")
+		if p == end:
+			break
+	assert_eq(_shown_plot(w, cid), int(me["plot"]), "the map begins with the turn's start, not its end")
+	# One speed for everyone: 20 points a second at the default 5 seconds.
+	w._process(1.1)
+	assert_almost_eq(w.playback.points(), 22.0, 0.01)
+	var walk: Array = w._main._extra["walkers"].filter(func(x: Dictionary) -> bool: return x["kind"] == "commander" and x["record"]["id"] == cid)
+	assert_eq(walk.size(), 1, "it is between two hexes")
+	assert_eq([walk[0]["from"], walk[0]["to"]], film.place_of(cid, 22.0).slice(0, 2))
+	assert_eq(w._main.hex_board.slot("commander", cid), -1, "and stands in neither")
+	w._process(w.playback.seconds(5.0))
 	assert_false(w.playing(), "the playback ends by itself")
+	w._refresh()
+	assert_eq(_shown_plot(w, cid), end)
 
 
-func test_a_move_is_paced_by_its_own_length_not_the_biggest_allowance() -> void:
-	# sw-ll4.26.6: the timeline's span is a fixed pace, so a move of N points
-	# takes N / span of the turn, whatever the rules' largest allowance is.
-	var w := _skirmish()
-	w.turn_seconds = 5.0
-	var me := _own_commander(w)
-	var cid: int = me["id"]
-	w.contexts.select_commander(cid)
-	var reach: Dictionary = w.driver.session.reach(1, cid)["reach"]
+## The hex the map lists a commander in.
+func _shown_plot(w: WarRoom, cid: int) -> int:
+	for c: Dictionary in w._main._obs["commanders"]:
+		if int(c["id"]) == cid:
+			return int(c["plot"])
+	return -1
+
+
+## Selects commander `me` and routes it as far as it gets this turn. What each
+## hex in reach costs.
+func _send_far(w: WarRoom, me: Dictionary) -> Dictionary:
+	w.contexts.select_commander(me["id"])
+	var reach: Dictionary = w.driver.session.reach(1, me["id"])["reach"]
 	var far: int = me["plot"]
 	for p: int in reach:
 		if not reach.has(far) or int(reach[p]) > int(reach[far]):
 			far = p
 	assert_eq(w.route_to(far), "")
+	return reach
+
+
+func test_a_move_is_paced_by_its_own_length_not_the_biggest_allowance() -> void:
+	# sw-ll4.26.6: a fixed pace, so a move of N points takes N / PACE_MP of the
+	# chosen time, whatever the rules' largest allowance is.
+	var w := _skirmish()
+	w.turn_seconds = 5.0
+	_send_far(w, _own_commander(w))
 	w.end_turn_requested.emit()
 	assert_true(w.playing())
-	var walk: Dictionary = w._play["walks"]["commanders"][cid]
-	var times: Array = walk["times"]
-	var span := int(w._play["walks"]["span"])
-	assert_eq(span, w.PLAY_SPAN_MP, "a short turn is paced by the fixed span, not by the Outrider's 80 points")
-	var first_hex_seconds := float(times[1]) / float(span) * w.turn_seconds
-	assert_almost_eq(first_hex_seconds, float(times[1]) * 5.0 / float(w.PLAY_SPAN_MP), 0.0001, "a move's time is its points at the one pace")
-	# Playback option scales the pace: at 10 seconds the same first hex takes twice as long.
-	w.turn_seconds = 10.0
-	assert_almost_eq(float(times[1]) / float(span) * w.turn_seconds, first_hex_seconds * 2.0, 0.0001)
+	var span := float(w.playback.film.span)
+	assert_lt(span, WarRoomPlayback.PACE_MP, "one turn's move and a tail")
+	assert_almost_eq(w.playback.seconds(5.0), span / WarRoomPlayback.PACE_MP * 5.0, 0.0001, "over once the last step is")
+	assert_almost_eq(w.playback.seconds(10.0), w.playback.seconds(5.0) * 2.0, 0.0001, "the playback option scales the pace")
 
 
 func test_a_convoy_that_delivers_is_still_seen_walking() -> void:
@@ -507,11 +504,15 @@ func test_a_convoy_that_delivers_is_still_seen_walking() -> void:
 	assert_true(s.detachments.is_alive(did), "the shell stays after delivery (sw-ll4.26.2)")
 	assert_eq(s.detachments.get_value(did, &"plot"), me["plot"])
 	assert_false(Convoys.is_convoy(s, s.detachments.row_of(did)), "it halts there")
-	var walks: Dictionary = w._play["walks"]["detachments"]
-	assert_true(walks.has(did), "it is still seen walking there")
-	assert_eq(walks[did]["plots"][0], from)
-	assert_eq(walks[did]["plots"].back(), me["plot"])
-	assert_eq((w._play["walks"]["gone"] as Array).size(), 0, "nothing vanished")
+	var walked := []
+	for points in w.playback.film.span:
+		for x: Dictionary in w.playback.film.walkers(points + 0.5):
+			if x["kind"] == "band" and x["record"]["id"] == did and (walked.is_empty() or walked.back() != x["to"]):
+				walked.append_array([x["from"], x["to"]] if walked.is_empty() else [x["to"]])
+	assert_false(walked.is_empty(), "it is seen walking there")
+	if not walked.is_empty():
+		assert_eq(walked[0], from)
+		assert_eq(walked.back(), me["plot"])
 
 
 func test_hovering_a_hex_says_what_is_there() -> void:
@@ -761,12 +762,26 @@ func test_the_top_bar_shows_the_value_held_and_its_income() -> void:
 	assert_eq(purse.text, "Value 0 (+2 a turn)", "the home village pays 2")
 	assert_true(w._top_bar.is_ancestor_of(purse) and purse.visible)
 	w.turn_seconds = 5.0
+	var me := _own_commander(w)
+	w.contexts.select_commander(me["id"])
+	assert_eq(w.route_to(Hex.neighbours(me["plot"], w.client.rules.width, w.client.rules.height)[0]), "", "something to see in the turn")
 	w.end_turn_requested.emit()
 	assert_true(w.playing())
 	assert_eq(purse.text, "Value 0 (+2 a turn)", "while the turn plays, what it began with")
 	w.skip_playback()
 	await wait_process_frames(2)
 	assert_eq(purse.text, "Value 2 (+2 a turn)")
+
+
+## Nobody is made to wait for a turn in which nothing was seen to happen.
+func test_a_turn_with_nothing_to_see_ends_at_once() -> void:
+	var w := _skirmish()
+	w.turn_seconds = 5.0
+	w.end_turn_requested.emit()
+	assert_eq(w.client.turns_resolved(), 1)
+	assert_false(w.playing())
+	await wait_process_frames(2)
+	assert_eq(w._purse.text, "Value 2 (+2 a turn)", "the next turn's facts show straight away")
 
 
 func test_a_view_of_several_players_lists_each_value() -> void:

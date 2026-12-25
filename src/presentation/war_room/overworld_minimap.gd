@@ -1,38 +1,40 @@
 class_name OverworldMinimap
 extends Control
-## The whole overworld in a small panel (sw-80ee): explored land (dimmer
-## once only remembered), each side's plots in its colour, the player's own
-## commanders and every battle, and the rectangle the overworld view shows.
-## A press or a drag emits `plot_clicked` with the plot under the cursor; the
-## owner centres the camera there. Presentation only: it draws the
-## observation (OverworldSession.observe) and never changes state.
+## The whole overworld in a small panel (sw-80ee): the ground and roads in
+## their own colours, dimmer where they are only remembered or made out from
+## afar (as HexFog shades them), each side's sites in its colour, the forces
+## and battles known, where hostile forces were last seen, and the rectangle
+## the overworld view shows. A press or a drag emits `plot_clicked` with the
+## plot under the cursor; the owner centres the camera there. Presentation
+## only: it draws the observation it is given and never changes state.
 ##
-## The terrain is one pixel per plot in an image, so a large map costs one
-## texture draw; the markers are a handful of rectangles.
+## The ground is one pixel per plot in an image, and only plots whose entry
+## changed are painted again, so a playback on a large map stays cheap; the
+## marks are a handful of rectangles.
 
 ## The player pressed or dragged on this plot.
 signal plot_clicked(plot: int)
 
 const BG: Color = Color("0d1217")
-## Explored land in sight now, and remembered only (ContextView.GROUND).
-const LAND_NOW: Color = Color("3a4236")
-const LAND_SEEN: Color = Color("262c24")
-## The view's rectangle and battles (ContextView's colours).
+## The view's rectangle and own commanders, and battles (ContextView's colours).
 const FRAME: Color = Color("edb84c")
 const BATTLE: Color = Color("ee7a5f")
 const MARK: float = 4.0
 
-## Terrain texture (null until a map is shown), its size in plots, and the
-## facts it was painted for (show_overworld's key).
+## The ground's image and texture (null until a map is shown), its size in
+## plots, and what it was painted from.
+var _img: Image
 var _tex: ImageTexture
-var _key: Array = []
 var _w: int = 0
 var _h: int = 0
-## The overworld view as a rectangle in plot units (ContextView.overworld_view_grid).
+var _whose: Array = []
+var _plots: Dictionary = {}
+var _surveyed: Dictionary = {}
+## The overworld view as a rectangle in plot units (HexCamera.grid_rect).
 var _view: Rect2 = Rect2()
-## Plots of the player's own commanders and of every battle.
-var _own: PackedInt64Array = PackedInt64Array()
-var _battles: PackedInt64Array = PackedInt64Array()
+## What stands on it: [plot, colour, whether it is only where a force was last
+## seen], in drawing order.
+var _marks: Array = []
 
 
 func _init() -> void:
@@ -43,28 +45,24 @@ func _init() -> void:
 	custom_minimum_size = Vector2(120, 80)
 
 
-## Shows the overworld `obs` (OverworldSession.observe) with the view's
-## rectangle `view` in plot units. The terrain image is rebuilt only when
-## the observation's key facts change (turn, phase, perspective, map size,
-## explored count): the view redraws on every hover and pan, and a full
-## repaint of a large map each time would stall it.
-func show_overworld(obs: Dictionary, view: Rect2) -> void:
+## Shows the overworld `obs` (OverworldSession.observe, or a frame of a turn
+## playing out) as `board` has it laid out, with the view's rectangle `view` in
+## plot units.
+func show_overworld(obs: Dictionary, board: HexBoard, view: Rect2) -> void:
 	_view = view
-	_w = int(obs.get("width", 0))
-	_h = int(obs.get("height", 0))
-	var plots: Dictionary = obs.get("plots", {})
-	var key := [obs.get("turn"), obs.get("phase"), obs.get("perspective"), _w, _h, plots.size()]
-	if key != _key or _tex == null:
-		_key = key
-		_tex = _paint(obs, _w, _h) if _w > 0 and _h > 0 else null
+	_paint(obs, board)
 	var me := int(obs.get("player", 0))
-	_own = PackedInt64Array()
+	_marks = []
+	for con: Dictionary in obs.get("contacts", []):
+		_marks.append([int(con["plot"]), TeamPalette.color(int(con["player"]), FRAME), true])
+	for c: Dictionary in obs.get("commanders", []):
+		if me <= 0 or int(c["player"]) != me:
+			_marks.append([int(c["plot"]), TeamPalette.color(int(c["player"]), FRAME).lightened(0.25), false])
+	for bt: Dictionary in obs.get("battles", []):
+		_marks.append([int(bt["plot"]), BATTLE, false])
 	for c: Dictionary in obs.get("commanders", []):
 		if me > 0 and int(c["player"]) == me:
-			_own.append(int(c["plot"]))
-	_battles = PackedInt64Array()
-	for bt: Dictionary in obs.get("battles", []):
-		_battles.append(int(bt["plot"]))
+			_marks.append([int(c["plot"]), FRAME, false])
 	queue_redraw()
 
 
@@ -126,11 +124,14 @@ func _draw() -> void:
 		return
 	draw_texture_rect(_tex, fit, false)
 	var cell := fit.size / Vector2(_w, _h)
-	for p: int in _battles:
-		draw_rect(_marker(p, fit, cell), BATTLE)
-	for p: int in _own:
-		draw_rect(_marker(p, fit, cell), FRAME)
-		draw_rect(_marker(p, fit, cell), BG, false, 1.0)
+	for m: Array in _marks:
+		var box := _marker(m[0], fit, cell)
+		if m[2]:
+			draw_rect(box, BG)
+			draw_rect(box, m[1], false, 1.0)
+		else:
+			draw_rect(box, m[1])
+			draw_rect(box, BG, false, 1.0)
 	var frame := Rect2(fit.position + _view.position * cell, _view.size * cell).intersection(fit)
 	if frame.size.x > 0.0 and frame.size.y > 0.0:
 		draw_rect(frame, FRAME, false, 1.0)
@@ -143,26 +144,51 @@ func _marker(p: int, fit: Rect2, cell: Vector2) -> Rect2:
 	return Rect2(centre - half, half * 2.0)
 
 
-## The terrain image: each explored plot in its colour, its side's colour
-## over the land when a side owns a feature there. Unexplored plots stay BG.
-static func _paint(obs: Dictionary, w: int, h: int) -> ImageTexture:
-	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
-	img.fill(BG)
+## Brings the ground up to `obs`: the plots whose entry changed.
+func _paint(obs: Dictionary, board: HexBoard) -> void:
+	var w := int(obs.get("width", 0))
+	var h := int(obs.get("height", 0))
+	var whose := [w, h, obs.get("perspective"), GameSettings.value("team_palette")]
+	if whose != _whose or _img == null:
+		_whose = whose
+		_w = w
+		_h = h
+		_plots = {}
+		_surveyed = {}
+		_tex = null
+		_img = null
+		if w <= 0 or h <= 0:
+			return
+		_img = Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+		_img.fill(BG)
 	var plots: Dictionary = obs.get("plots", {})
+	var surveyed: Dictionary = obs.get("surveyed", {})
+	if _tex != null and is_same(plots, _plots) and is_same(surveyed, _surveyed):
+		return
+	for was: Dictionary in [_plots, _surveyed]:
+		for p: int in was:
+			if not plots.has(p) and not surveyed.has(p):
+				_img.set_pixel(p % w, p / w, BG)
+	for p: int in surveyed:
+		if not plots.has(p) and not is_same(surveyed[p], _surveyed.get(p)):
+			_img.set_pixel(p % w, p / w, _colour(board, p, surveyed[p], HexFog.SURVEYED))
 	for p: int in plots:
-		var entry: Dictionary = plots[p]
-		var visible := bool(entry.get("visible", false))
-		var col := LAND_NOW if visible else LAND_SEEN
-		var owner := _owner_of(entry)
-		if owner > 0:
-			col = col.lerp(TeamPalette.color(owner, col), 0.7 if visible else 0.45)
-		img.set_pixel(p % w, p / w, col)
-	return ImageTexture.create_from_image(img)
+		if not is_same(plots[p], _plots.get(p)):
+			_img.set_pixel(p % w, p / w, _colour(board, p, plots[p], HexFog.SEEN if plots[p]["visible"] else HexFog.REMEMBERED))
+	_plots = plots
+	_surveyed = surveyed
+	if _tex == null:
+		_tex = ImageTexture.create_from_image(_img)
+	else:
+		_tex.update(_img)
 
 
-## The first side owning a feature on an explored plot, 0 for none.
-static func _owner_of(entry: Dictionary) -> int:
+## A plot's pixel: its ground, a road over it, whose site stands there.
+static func _colour(board: HexBoard, p: int, entry: Dictionary, clarity: float) -> Color:
+	var col := board.ground_color(p).lerp(BG, 0.25)
+	var shade := HexFog.shade_of(clarity)
+	col = Color(col.r * shade, col.g * shade, col.b * shade)
 	for f: Dictionary in entry.get("features", []):
 		if int(f.get("owner", 0)) > 0:
-			return int(f["owner"])
-	return 0
+			return col.lerp(TeamPalette.color(int(f["owner"]), col), 0.75 if clarity >= HexFog.SEEN else 0.5)
+	return col

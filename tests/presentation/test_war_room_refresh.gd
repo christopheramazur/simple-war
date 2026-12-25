@@ -152,9 +152,9 @@ func test_pips_leave_the_playback_when_it_ends() -> void:
 	w._refresh()
 	assert_eq(_ids(w._pip_layer), pips, "kept when nothing changed")
 	# A playback of a battle whose observation does not change.
-	w._play = {"t": 0.5, "obs": w.client.observe(), "walks": {"commanders": {}, "detachments": {}, "gone": [], "span": 1},
-		"battles": w.client.playback(), "turn": 1}
-	assert_true((w._play["battles"] as Dictionary).has(eid), "the battle has a turn to play")
+	w.playback.start(1, w._turn_starts(), w.client)
+	w.playback.t = 0.5
+	assert_true(w.playback.plays(eid), "the battle has a turn to play")
 	w._show_play()
 	assert_false((w._pip_layer.get_child(0) as PipPanel).view._play.is_empty(), "the view shows the playback")
 	w.skip_playback()

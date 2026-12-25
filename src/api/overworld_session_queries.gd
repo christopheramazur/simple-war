@@ -211,13 +211,15 @@ static func _allies_in(s: OverworldSession, st: BattleState, view: Perspective) 
 	return out
 
 
-static func inspect_plot(s: OverworldSession, view: Variant, plot: int) -> Dictionary:
+## `moment`: an earlier observation of that view (a frame of OverworldFilm) to
+## read instead of the present.
+static func inspect_plot(s: OverworldSession, view: Variant, plot: int, moment: Dictionary = {}) -> Dictionary:
 	var v := Perspective.of(view)
 	var out := {"plot": plot, "known": false, "visible": false, "surveyed": false, "cost": -1, "features": [], "commanders": [],
 		"detachments": [], "contacts": [], "battle": false}
 	if plot < 0 or plot >= s.rules.plot_count() or not _knows(s, v):
 		return out
-	var obs := OverworldVision.observe(s.state, v, plot)
+	var obs := moment if not moment.is_empty() else OverworldVision.observe(s.state, v, plot)
 	var entry: Dictionary = _plot_entry(obs, plot)
 	if entry.is_empty():
 		return out

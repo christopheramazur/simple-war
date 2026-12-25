@@ -23,7 +23,7 @@ func _init(r: WarRoom) -> void:
 ## cursor (ContextView.pick_at: -1 when a mover token or open ground is
 ## there, so a token wins over a site, and a site over the hex).
 func on_hex_clicked(p: int, button: int, shift: bool = false, feature: int = -1) -> void:
-	if not room._play.is_empty():
+	if room.playing():
 		# Playback: a left click selects to inspect (the panels show it with
 		# their actions disabled); a right click would plan, so it is refused
 		# with the reason (sw-bafi.9 U1 C8).

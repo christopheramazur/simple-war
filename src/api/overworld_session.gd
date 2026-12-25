@@ -578,8 +578,8 @@ func inspect_battle(view: Variant, engagement_id: int, squad_id: int) -> Diction
 ## "detachments": [{"id", "player", "convoy", "squads" (own: names)}],
 ## "battle" (an engagement there)}. Read-only, any phase. Each feature is
 ## inspect_feature's facts without its plot, visible and turn keys.
-func inspect_plot(view: Variant, plot: int) -> Dictionary:
-	return OverworldSessionQueries.inspect_plot(self, view, plot)
+func inspect_plot(view: Variant, plot: int, moment: Dictionary = {}) -> Dictionary:
+	return OverworldSessionQueries.inspect_plot(self, view, plot, moment)
 
 
 ## One feature as `player` knows it (feature_id, from its observation `obs`):

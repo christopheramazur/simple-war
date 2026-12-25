@@ -20,7 +20,7 @@ func refresh_hover_card() -> void:
 		return
 	room._sync_ui_context()
 	var over := room.ui.context == &"overworld" or (room.ui.context == &"playback" and room.contexts.focus == ViewContexts.OVERWORLD)
-	var info := room.client.inspect_plot(room._hover_plot) if room._hover_plot >= 0 and over else {}
+	var info := room.client.inspect_plot(room._hover_plot, room.playback.obs() if room.playing() else {}) if room._hover_plot >= 0 and over else {}
 	var key := "hex:%d" % room._hover_plot if bool(info.get("known", false)) else ""
 	if key != room._hex_key and not room._hex_key.is_empty():
 		room._hex_card.hide_for(room._hex_key)

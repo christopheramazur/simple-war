@@ -516,7 +516,7 @@ static func feature_color(id: String, values: Dictionary) -> Color:
 	for key: String in LAND:
 		if id.contains(key):
 			return LAND[key]
-	return ContextView.feature_color(id, values)
+	return GroundLook.package_color(id, values)
 
 
 const LAND := {

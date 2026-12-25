@@ -132,6 +132,11 @@ func test_playback_disables_owner_actions_with_the_reason() -> void:
 	var village := _select(w, 30)
 	(_buttons(w._commander_box, "Buy ")[0]).pressed.emit()
 	assert_false((w.driver.session.inspect_feature(1, village)["buys"] as Array).is_empty())
+	# A turn in which nothing is seen to happen has no playback: send a force off.
+	for c: Dictionary in w.client.observe()["commanders"]:
+		if c["player"] == 1:
+			assert_eq(w.driver.session.set_route(1, c["id"], PackedInt64Array([Hex.neighbours(c["plot"], w.client.rules.width, w.client.rules.height)[0]])), "")
+			break
 	w.turn_seconds = 5.0
 	var guard := 0
 	while not w.playing() and guard < 4:

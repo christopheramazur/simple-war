@@ -78,7 +78,7 @@ static func window(room: WarRoom) -> UiWindow:
 static func save_blocked(room: WarRoom) -> String:
 	if room.replay != null:
 		return "A replay can't be saved."
-	if room.is_playing():
+	if room.playing():
 		return "Wait for the turn to finish playing out."
 	return ""
 

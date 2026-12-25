@@ -41,15 +41,15 @@ func _plots() -> Dictionary:
 func _info() -> Dictionary:
 	var out := {}
 	for id: String in VALUES:
-		out[id] = ContextView.hex_info(id, VALUES[id])
+		out[id] = HexBoard.info(id, VALUES[id])
 	return out
 
 
 func _view(zoom: float, obs: Dictionary = {}, layout: Dictionary = {}) -> ContextView:
 	var v: ContextView = autofree(ContextView.new())
 	v.size = VIEW
-	v.feature_info = _info()
-	v.layout_at = layout
+	v.hex_board.feature_info = _info()
+	v.hex_board.layout_at = layout
 	var ctx := ViewContexts.new(1)
 	ctx.camera_plot = THREE
 	ctx.zoom = zoom
@@ -65,7 +65,7 @@ func _at(p: int, zoom: float) -> Vector2:
 
 
 func _raw(p: int, zoom: float) -> Vector2:
-	var s := ContextView.HEX_SIZE * zoom
+	var s := HexCamera.HEX_SIZE * zoom
 	var col := p % W
 	var row := p / W
 	return Vector2(sqrt(3.0) * s * (col + 0.5 * (row & 1)), 1.5 * s * row)
@@ -74,7 +74,7 @@ func _raw(p: int, zoom: float) -> Vector2:
 ## Where a site of plot p is drawn: HexLayout's point, scaled.
 func _site(p: int, zoom: float, sites: Array, roads: PackedInt32Array, i: int) -> Vector2:
 	var lay := HexLayout.compute(sites, roads)
-	return _at(p, zoom) + Vector2(lay["points"][i]) * (ContextView.HEX_SIZE * zoom / 1000.0)
+	return _at(p, zoom) + Vector2(lay["points"][i]) * (HexCamera.HEX_SIZE * zoom / 1000.0)
 
 
 func test_plot_at_three_zooms() -> void:
@@ -84,7 +84,7 @@ func test_plot_at_three_zooms() -> void:
 			var c := _at(p, z)
 			if Rect2(Vector2.ZERO, VIEW).has_point(c):
 				assert_eq(v.plot_at(c), p, "zoom %s: centre of plot %d" % [z, p])
-		var s := ContextView.HEX_SIZE * z
+		var s := HexCamera.HEX_SIZE * z
 		assert_eq(v.plot_at(_at(THREE, z) + Vector2(s * 0.8, 0)), THREE, "zoom %s: inside near the east side" % z)
 		assert_eq(v.plot_at(_at(THREE, z) + Vector2(s * 0.9, 0)), THREE + 1, "zoom %s: past the east side" % z)
 
@@ -97,7 +97,7 @@ func test_feature_at_three_sites() -> void:
 		assert_eq(v.feature_at(_site(THREE, z, sites, PackedInt32Array(), 0)), 51, "zoom %s: the mine" % z)
 		assert_eq(v.feature_at(_site(THREE, z, sites, PackedInt32Array(), 1)), 52, "zoom %s: the village" % z)
 		assert_eq(v.feature_at(_site(THREE, z, sites, PackedInt32Array(), 2)), 53, "zoom %s: the depot" % z)
-		var s := ContextView.HEX_SIZE * z
+		var s := HexCamera.HEX_SIZE * z
 		assert_eq(v.feature_at(_at(THREE, z) + Vector2(0, s * 0.62)), -1, "zoom %s: the lane is open ground" % z)
 		assert_eq(v.feature_at(_at(9, z)), -1, "zoom %s: ground only" % z)
 	# Floor zoom (s = 16, below the glyph band): one glyph per hex, its first site.
@@ -115,7 +115,7 @@ func test_village_on_a_road_stands_off_it() -> void:
 		var at := _site(ROADED, z, sites, roads, 0)
 		assert_eq(v.feature_at(at), 62, "zoom %s: the village where HexLayout put it" % z)
 		assert_eq(v.feature_at(_at(ROADED, z)), -1, "zoom %s: the road through the centre is not a site" % z)
-		assert_true(at.distance_to(_at(ROADED, z)) > 0.25 * ContextView.HEX_SIZE * z, "offset off the road")
+		assert_true(at.distance_to(_at(ROADED, z)) > 0.25 * HexCamera.HEX_SIZE * z, "offset off the road")
 
 
 ## Map layout points (sw-63wt.14): a known site with an `at` on its plot is
@@ -125,10 +125,10 @@ func test_layout_point_places_a_known_site() -> void:
 	var at := Vector2i(-400, 150)
 	var pinned := {THREE: {2: at}}  # tmpl 2 = hex_village
 	var v := _view(z, {}, pinned)
-	var s := ContextView.HEX_SIZE * z / 1000.0
+	var s := HexCamera.HEX_SIZE * z / 1000.0
 	assert_eq(v.feature_at(_at(THREE, z) + Vector2(at) * s), 52, "the village at its layout point")
 	# Input order is mine, village, depot: the village is point 1.
-	var lay: Dictionary = v._layouts[THREE]["lay"]
+	var lay: Dictionary = v.hex_board.layouts[THREE]["lay"]
 	assert_eq(lay["points"][1], Vector2i(at), "HexLayout takes the point as given")
 	assert_eq(v.feature_at(_at(THREE, z) + Vector2(lay["points"][0]) * s), 51, "the mine keeps its slot and stays a site")
 
@@ -137,12 +137,12 @@ func test_layout_point_change_lays_the_hex_out_again() -> void:
 	var z := ViewContexts.ZOOM_DEFAULT
 	var obs := {"width": W, "height": H, "plots": _plots()}
 	var v := _view(z, obs)
-	var before: Vector2i = v._layouts[THREE]["lay"]["points"][1]
-	v.layout_at = {THREE: {2: Vector2i(-400, 150)}}
+	var before: Vector2i = v.hex_board.layouts[THREE]["lay"]["points"][1]
+	v.hex_board.layout_at = {THREE: {2: Vector2i(-400, 150)}}
 	var ctx := ViewContexts.new(1)
 	ctx.camera_plot = THREE
 	v.show_overworld(obs, PackedStringArray(NAMES), ctx)
-	assert_eq(v._layouts[THREE]["lay"]["points"][1], Vector2i(-400, 150), "the new point is used")
+	assert_eq(v.hex_board.layouts[THREE]["lay"]["points"][1], Vector2i(-400, 150), "the new point is used")
 	assert_ne(before, Vector2i(-400, 150))
 
 
@@ -159,8 +159,8 @@ func test_off_view_and_unknown() -> void:
 func test_layout_cache_keeps_unchanged_plots_and_redoes_changed_ones() -> void:
 	var obs := {"width": W, "height": H, "plots": _plots()}
 	var v := _view(1.0, obs)
-	var before: Dictionary = v._layouts[THREE]
-	var road_before: Dictionary = v._layouts[ROADED]
+	var before: Dictionary = v.hex_board.layouts[THREE]
+	var road_before: Dictionary = v.hex_board.layouts[ROADED]
 	var ctx := ViewContexts.new(1)
 	ctx.camera_plot = THREE
 	# A new observation: plot 7 loses its road (fog or capture), plot 5 only
@@ -169,22 +169,22 @@ func test_layout_cache_keeps_unchanged_plots_and_redoes_changed_ones() -> void:
 	(plots[7]["features"] as Array).resize(1)
 	(plots[THREE]["features"] as Array)[2]["owner"] = 2
 	v.show_overworld({"width": W, "height": H, "plots": plots}, PackedStringArray(NAMES), ctx)
-	assert_true(is_same(v._layouts[THREE], before), "an owner change keeps the layout")
-	assert_false(is_same(v._layouts[ROADED], road_before), "a neighbour's road change lays the hex out again")
-	assert_eq(int(v._layouts[ROADED]["lay"]["open"]), -1, "no road side left")
+	assert_true(is_same(v.hex_board.layouts[THREE], before), "an owner change keeps the layout")
+	assert_false(is_same(v.hex_board.layouts[ROADED], road_before), "a neighbour's road change lays the hex out again")
+	assert_eq(int(v.hex_board.layouts[ROADED]["lay"]["open"]), -1, "no road side left")
 
 
 func test_ground_by_draw_order_and_paths() -> void:
 	var v := _view(1.0)
-	assert_eq(int(v._layouts[9]["ground"]), 5, "forest (draw_order 2) over plains")
-	assert_eq(int(v._layouts[THREE]["ground"]), 0)
-	var paths: Array = v._layouts[ROADED]["paths"]
+	assert_eq(int(v.hex_board.layouts[9]["ground"]), 5, "forest (draw_order 2) over plains")
+	assert_eq(int(v.hex_board.layouts[THREE]["ground"]), 0)
+	var paths: Array = v.hex_board.layouts[ROADED]["paths"]
 	assert_eq(paths.size(), 1)
 	assert_eq(Array(paths[0][1]), [0], "the road strip runs east")
 
 
 func test_zoom_constants() -> void:
-	assert_eq(ContextView.HEX_SIZE, 64.0)
+	assert_eq(HexCamera.HEX_SIZE, 64.0)
 	assert_eq(ViewContexts.ZOOM_MIN, 0.25)
 	assert_eq(ViewContexts.ZOOM_MAX, 3.0)
 	assert_eq(ViewContexts.ZOOM_ENTER, 2.5)
@@ -201,7 +201,7 @@ func test_pick_at_prefers_a_mover_token_over_a_site() -> void:
 	var village := _site(THREE, z, sites, PackedInt32Array(), 1)
 	assert_eq(v.pick_at(village), 52, "a site away from the lane is picked")
 	var lane: Array = HexLayout.compute(sites, PackedInt32Array())["lane"]
-	var token := _at(THREE, z) + Vector2(lane[ContextView._lane_order(0, lane.size())]) * (ContextView.HEX_SIZE * z / 1000.0)
+	var token := _at(THREE, z) + Vector2(lane[HexBoard._lane_order(0, lane.size())]) * (HexCamera.HEX_SIZE * z / 1000.0)
 	assert_true(v.mover_at(token), "the commander stands in its lane")
 	assert_eq(v.pick_at(token), -1, "the token wins over anything under it")
 	assert_false(v.mover_at(village))

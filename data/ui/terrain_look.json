@@ -1,5 +1,6 @@
 {
-	"_doc": "How ground is painted (GroundLook): presentation only, so it is not in the packages and never changes a replay. color: the base; rough 0..1: grain and relief; canopy: drawn as tree crowns; hard: its edge is drawn exactly (walls). glyph: a site's symbol (MapGlyphs). A feature not listed uses its package colour, and is hard when it blocks movement.",
+	"_doc": "How ground is painted (GroundLook): presentation only, so it is not in the packages and never changes a replay. color: the base; rough 0..1: grain and relief; canopy: drawn as tree crowns; hard: its edge is drawn exactly (walls). glyph: a site's symbol (MapGlyphs). A feature not listed uses its package colour, and is hard when it blocks movement. _fog: how overworld hexes out of sight look (HexFog), for remembered ground (memory_) and ground made out from afar (survey_). light: brightness; tint: the share of its colour it keeps; haze: the share of mist over it; glyph: the brightness of the sites on it. fade_seconds: how long a change takes.",
+	"_fog": {"memory_light": 0.74, "memory_tint": 0.6, "memory_haze": 0.0, "memory_glyph": 0.68, "survey_light": 0.62, "survey_tint": 0.3, "survey_haze": 0.45, "survey_glyph": 0.5, "fade_seconds": 0.45},
 	"open": {"color": "56613f", "rough": 0.3},
 	"road": {"color": "85775d", "rough": 0.15},
 	"forest": {"color": "3d5a35", "rough": 0.8, "canopy": true},

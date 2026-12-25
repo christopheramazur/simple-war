@@ -461,7 +461,7 @@ func _swatch(id: String, color: Color) -> Texture2D:
 
 ## A feature's `color`, or a steady made-up one for features without it.
 static func feature_color(id: String, values: Dictionary) -> Color:
-	return ContextView.feature_color(id, values)
+	return GroundLook.package_color(id, values)
 
 
 # --- building ------------------------------------------------------------------

@@ -155,13 +155,8 @@ var _battle_box: BattlePanel
 var _inspected: int = -1
 var _hovered: int = -1
 var _hover_plot: int = -1
-## The turn being played back ({} when not): {"t", "obs", "walks",
-## "battles", "turn"}.
-var _play: Dictionary = {}
-## Movement points a turn's playback stands for (sw-ll4.26.6): at the default
-## the turn's playback time (turn_seconds), so 20 points a second at the
-## default 5 seconds. Moves longer than this stretch it.
-const PLAY_SPAN_MP: int = 100
+## The resolved turn playing out, if any.
+var playback := WarRoomPlayback.new()
 ## The playback frame the battle panel's card was last built for (-1 none):
 ## the card rebuilds only when the shown moment changes (sw-ll4.27.3).
 var _play_card_frame: int = -1
@@ -245,8 +240,8 @@ func _ready() -> void:
 				pl.move_to(pl.selection_centre() + Vector2(35, 8), true)
 				turn_seconds = 5.0
 				_end_turn()
-				if not _play.is_empty():
-					_play["t"] = 0.5
+				if playing():
+					playback.t = 0.5
 					set_process(false)
 	set_process(false)
 	_refresh()
@@ -289,12 +284,13 @@ func _build_ui() -> void:
 	_main = ContextView.new()
 	_main.terrain_colors = _terrain_colors
 	_main.terrain_labels = TerrainText.names_of(client.templates)
-	_main.feature_info = ContextView.hex_feature_info(client.templates)
-	_main.layout_at = client.rules.layout_at
+	_main.hex_board.feature_info = HexBoard.infos_of(client.templates)
+	_main.hex_board.layout_at = client.rules.layout_at
 	_main.art = ArtSet.core()
 	_main.commander_ids = client.rules.commander_ids
 	_main.hex_clicked.connect(_on_hex_clicked)
-	_main.zoomed.connect(func(f: float) -> void: contexts.zoom_by(f))
+	_main.zoomed.connect(_on_zoomed)
+	_main.map_moved.connect(func() -> void: _minimap.set_view(_main.hex_camera.grid_rect()))
 	_main.battle_camera.connect(func(z: float, c: Vector2) -> void: contexts.set_battle_camera(z, c))
 	_main.hex_hovered.connect(_on_hex_hovered)
 	_main.feature_hovered.connect(func(fid: int) -> void: _commander_box.set_hover_feature(fid))
@@ -426,7 +422,7 @@ func _build_ui() -> void:
 		auto.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		auto.toggled.connect(func(on: bool) -> void:
 			auto_play = on
-			if on and _play.is_empty():
+			if on and not playing():
 				end_turn_requested.emit())
 		watch.add_child(auto)
 		_view_pick = PerspectivePicker.new()
@@ -567,11 +563,6 @@ func to_main_menu() -> void:
 		get_tree().change_scene_to_file.call_deferred(menu_scene)
 
 
-## Whether a resolved turn is playing out on screen.
-func is_playing() -> bool:
-	return not _play.is_empty()
-
-
 ## Opens or closes the controls list.
 func toggle_help() -> void:
 	ui.toggle(&"help", ControlsHelp.window)
@@ -594,7 +585,7 @@ func _sync_ui_context() -> void:
 	for c: Control in [_cmds, _commander_box]:
 		c.visible = on_map
 	_commanders_title.visible = on_map and _cmds.get_child_count() > 0
-	ui.context = &"playback" if not _play.is_empty() else view
+	ui.context = &"playback" if playing() else view
 	# A battle's stage stays open during playback (inspect, zoom, pan;
 	# sw-bafi.1). On the overworld the side panels' lists open too, so the
 	# commanders, hexes and battles can be inspected: every planning control
@@ -694,19 +685,9 @@ func _obs_battle(eid: int) -> Dictionary:
 ## squads of its arriving at the next Reveal merged in (GameClientSeat.observe).
 ## While a turn plays out, the battle as it stood at the moment shown.
 func _read_battle(eid: int) -> Dictionary:
-	if _plays(eid):
-		return client.playback_moment(eid, _play_frame(eid))
+	if playback.plays(eid):
+		return client.playback_moment(eid, playback.frame_in(eid))
 	return battle.seat.observe(eid)
-
-
-## Whether battle `eid` is being played back now.
-func _plays(eid: int) -> bool:
-	return not _play.is_empty() and (_play["battles"] as Dictionary).has(eid)
-
-
-## The playback frame of battle `eid` shown now.
-func _play_frame(eid: int) -> int:
-	return RelationTip.frame_at(_play["battles"][eid], float(_play["t"]))
 
 
 ## A squad's inspection as the player sees it now: during playback at the
@@ -714,9 +695,9 @@ func _play_frame(eid: int) -> int:
 func _inspect(eid: int, id: int) -> Dictionary:
 	if id < 0:
 		return {}
-	if _plays(eid):
-		var f := _play_frame(eid)
-		return SquadCard.tally(_play["battles"][eid], f, client.playback_inspect(eid, f, id))
+	if playback.plays(eid):
+		var f := playback.frame_in(eid)
+		return SquadCard.tally(playback.battles[eid], f, client.playback_inspect(eid, f, id))
 	return client.inspect_battle(eid, id)
 
 
@@ -730,7 +711,7 @@ func _refresh_inner() -> void:
 	battle.planning.prune()
 	battle.sync_radial()
 	_sync_ui_context()
-	if not _play.is_empty():
+	if playing():
 		hud_view.refresh_playback_side()
 		_show_play()
 		return
@@ -749,10 +730,31 @@ func _refresh_inner() -> void:
 
 ## The battle camera moved: only the main view redraws.
 func _on_camera_changed() -> void:
-	if not _play.is_empty():
+	if playing():
 		_show_play()
 	else:
 		_show_main()
+
+
+## The wheel over the main view: the overworld zooms about the cursor.
+func _on_zoomed(factor: float, at: Vector2) -> void:
+	var before := contexts.zoom
+	contexts.zoom_by(factor)
+	if contexts.focus == ViewContexts.OVERWORLD and contexts.zoom != before:
+		_main.hex_camera.hold(at, contexts.zoom)
+
+
+## The overworld as the screen shows it: a moment of the turn playing out, else
+## the present.
+func shown_obs() -> Dictionary:
+	return playback.obs() if playing() else _obs()
+
+
+## Shows an overworld observation on the map and the minimap (`extra` as in
+## ContextView.show_overworld).
+func _show_map(obs: Dictionary, extra: Dictionary) -> void:
+	_main.show_overworld(obs, client.rules.feature_ids, contexts, extra)
+	_minimap.show_overworld(obs, _main.hex_board, _main.hex_camera.grid_rect())
 
 
 ## Draws the focused context into the main view (cheap: no panels).
@@ -762,8 +764,7 @@ func _show_main() -> void:
 	if contexts.focus == ViewContexts.OVERWORLD:
 		var extra := _overworld_extra()
 		extra["summaries"] = side_panels.battle_summaries()
-		_main.show_overworld(_obs(), client.rules.feature_ids, contexts, extra)
-		_minimap.show_overworld(_obs(), _main.overworld_view_grid())
+		_show_map(_obs(), extra)
 		return
 	_main.title = ""  # the top bar names the battle; the view keeps its space
 	battle.show_battle(contexts.focus, _inspected)
@@ -794,16 +795,16 @@ func view_as(v: Variant) -> void:
 	contexts.watch(to)
 	var kept := card_squad()
 	_forget_view()
-	if not _play.is_empty():
-		var start: Dictionary = (_play["starts"] as Dictionary).get(to.key(), {})
-		_show_turn(start, client.observe())
-		if contexts.focus != ViewContexts.OVERWORLD and not _plays(contexts.focus):
+	if playing():
+		playback.watch(client)
+		_play_card_frame = -1
+		if contexts.focus != ViewContexts.OVERWORLD and not playback.plays(contexts.focus):
 			contexts.exit()  # a battle this view saw nothing of
 	else:
 		contexts.sync(_obs())
 	if contexts.focus != ViewContexts.OVERWORLD and not _squad_obs(contexts.focus, kept).is_empty():
 		_inspected = kept
-	if not _play.is_empty():
+	if playing():
 		# Playback leaves these as they were (_refresh_playback_side); they told
 		# the old view's side of it. The turn's events still wait for its end.
 		_refresh_menu()
@@ -830,7 +831,7 @@ func _player_names() -> Dictionary:
 func go_to_turn(n: int) -> void:
 	if replay == null:
 		return
-	if not _play.is_empty():
+	if playing():
 		skip_playback()
 	var replaced := replay.seek(n - 1)
 	if replaced:
@@ -881,14 +882,14 @@ func view_next_player() -> void:
 
 ## What the mouse and keys do in the present context, in one line.
 func hints() -> String:
-	if _play.is_empty() and input.dialogue_holds_turn():
+	if not playing() and input.dialogue_holds_turn():
 		if _dialogue_panel.has_choices():
 			return _tr("warroom.hints.dialogue.choices")
 		return _tr("warroom.hints.dialogue.continue")
-	if not _play.is_empty():
+	if playing():
 		if contexts.focus == ViewContexts.OVERWORLD:
-			return _tr("warroom.hints.playback.overworld").format({"turn": int(_play["turn"]), "locked": PLANNING_ONLY_NOTE})
-		return _tr("warroom.hints.playback.battle").format({"turn": int(_play["turn"])})
+			return _tr("warroom.hints.playback.overworld").format({"turn": playback.turn, "locked": PLANNING_ONLY_NOTE})
+		return _tr("warroom.hints.playback.battle").format({"turn": playback.turn})
 	if replay != null:
 		var where := _tr("warroom.hints.replay.ended") if replay.at_end() else _tr("warroom.hints.replay.where").format({"done": client.turns_resolved() + 1, "total": replay.turns()})
 		var odd := "" if replay.diverged_turn < 0 else _tr("warroom.hints.replay.diverged").format({"turn": replay.diverged_turn})
@@ -970,7 +971,7 @@ func _route_of(cid: int) -> PackedInt64Array:
 func _on_hex_hovered(p: int) -> void:
 	_hover_plot = p
 	cards.refresh_hover_card()
-	if _play.is_empty() and contexts.focus == ViewContexts.OVERWORLD and (orders.own_selected() >= 0 or orders.own_detachment() >= 0):
+	if not playing() and contexts.focus == ViewContexts.OVERWORLD and (orders.own_selected() >= 0 or orders.own_detachment() >= 0):
 		_show_main()
 
 
@@ -1002,7 +1003,7 @@ func _build_battle_screen() -> void:
 	battle.glossary = glossary
 	battle.focus_of = func() -> int:
 		return -1 if contexts == null or contexts.focus == ViewContexts.OVERWORLD else contexts.focus
-	battle.playing = func() -> bool: return not _play.is_empty()
+	battle.playing = playing
 	battle.replaying = func() -> bool: return replay != null
 	battle.observer = _obs_battle
 	add_child(battle)
@@ -1230,7 +1231,7 @@ static func _say(key: String, fallback: String) -> String:
 ## reaction window that offers this player something. The drafts were
 ## consumed: the next planning starts clean.
 func _end_turn() -> void:
-	if not _play.is_empty():
+	if playing():
 		skip_playback()
 		return
 	wait_forecasts()
@@ -1269,9 +1270,9 @@ func turn_time() -> float:
 	return float(GameSettings.value("turn_seconds")) if use_settings else turn_seconds
 
 
-## Whether the last turn is being played back.
+## Whether the last turn is playing out on screen.
 func playing() -> bool:
-	return not _play.is_empty()
+	return playback.is_active()
 
 
 ## The overworld as it stands, for every view the turn about to play can be
@@ -1286,12 +1287,14 @@ func _turn_starts() -> Dictionary:
 	return out
 
 
-## Starts playing back the turn that just resolved. The contexts are not
-## synced until it ends, so a battle that ended can still be watched.
-## `starts`: _turn_starts from before it.
+## Starts playing back the turn that just resolved (`starts`: _turn_starts
+## from before it), unless nothing was seen to happen in it. The contexts are
+## not synced until it ends, so a battle that ended can still be watched.
 func _start_play(starts: Dictionary, turn: int) -> void:
-	_play = {"t": 0.0, "turn": turn, "starts": starts}
-	_show_turn(starts[client.view.key()], client.observe())
+	if not playback.start(turn, starts, client):
+		skip_playback()
+		return
+	_play_card_frame = -1
 	battle.radial.hide()
 	cards.refresh_hover_card()
 	battle_panel.refresh_battle_panel()  # the card shows the turn being played, not the last planning
@@ -1300,74 +1303,23 @@ func _start_play(starts: Dictionary, turn: int) -> void:
 	_show_play()
 
 
-## Puts the turn being played into _play as the current view saw it: the
-## overworld's end and its walks (`before` the turn and `after` it), and the
-## battles. The time shown stays.
-func _show_turn(before: Dictionary, after: Dictionary) -> void:
-	# Movement resolves on a timeline of movement points (GDD 02 §2.9), and
-	# the playback keeps it: the turn stands for `span` points, so everyone
-	# moves at one speed and a short move ends early. The span is a fixed
-	# pace (sw-ll4.26.6), not the largest allowance in the rules: a move of N
-	# points takes N / span of the turn whatever units exist, and a move
-	# longer than the span stretches it so the walk still fits the turn.
-	var span := PLAY_SPAN_MP
-	var walks := {"commanders": {}, "detachments": {}, "gone": [], "span": span}
-	var owner_of := {}
-	for e: Dictionary in after.get("events", []):
-		var d: Dictionary = e["data"] if e.has("data") else e
-		var kind := ""
-		var id := -1
-		if e["type"] == &"commander_moved":
-			kind = "commanders"
-			id = int(d["commander"])
-		elif e["type"] == &"convoy_moved":
-			kind = "detachments"
-			id = int(d["detachment"])
-			owner_of[id] = int(d.get("player", 0))
-		else:
-			continue
-		if not (walks[kind] as Dictionary).has(id):
-			walks[kind][id] = {"plots": [int(d["from"])], "times": [0]}
-		var w: Dictionary = walks[kind][id]
-		(w["plots"] as Array).append(int(d["to"]))
-		(w["times"] as Array).append(int((w["times"] as Array).back()) + maxi(client.move_cost(int(d["to"])), 1))
-		walks["span"] = maxi(int(walks["span"]), int((w["times"] as Array).back()))
-	# Who is gone afterwards: draw them walking all the same.
-	var still := {}
-	for det: Dictionary in after.get("detachments", []):
-		still[int(det["id"])] = true
-	for id: int in walks["detachments"]:
-		if not still.has(id):
-			(walks["gone"] as Array).append({"player": owner_of.get(id, 0), "convoy": true, "walk": walks["detachments"][id]})
-	still = {}
-	for cmd: Dictionary in after.get("commanders", []):
-		still[int(cmd["id"])] = true
-	for cmd: Dictionary in before.get("commanders", []):
-		if walks["commanders"].has(int(cmd["id"])) and not still.has(int(cmd["id"])):
-			(walks["gone"] as Array).append({"player": int(cmd["player"]), "convoy": false, "walk": walks["commanders"][int(cmd["id"])]})
-	_play.merge({"obs": after, "walks": walks, "battles": client.playback()}, true)
-	_play_card_frame = -1
-
-
 func _process(delta: float) -> void:
-	if _play.is_empty():
+	if not playing():
 		set_process(false)
-		return
-	_play["t"] = float(_play["t"]) + delta / maxf(turn_time(), 0.05)
-	if float(_play["t"]) >= 1.0:
-		skip_playback()
-	else:
+	elif playback.advance(delta, turn_time()):
 		_show_play()
+	else:
+		skip_playback()
 
 
 ## Draws the moment of the playback in the main view and the PiPs.
 func _show_play() -> void:
 	PerfRecorder.set_context("playback_overworld" if contexts.focus == ViewContexts.OVERWORLD else "playback_battle")
-	var t: float = _play["t"]
-	var battles: Dictionary = _play["battles"]
+	var t := playback.t
+	var battles := playback.battles
 	var eid := contexts.focus
 	if eid == ViewContexts.OVERWORLD:
-		_main.show_overworld(_play["obs"], client.rules.feature_ids, contexts, {"play": _play["walks"], "t": t})
+		_show_map(playback.obs(), {"walkers": playback.walkers()})
 	elif battles.has(eid):
 		_main.title = ""
 		_main.set_camera(contexts.zoom, contexts.battle_centre)
@@ -1375,9 +1327,7 @@ func _show_play() -> void:
 		_main.show_playback(battles[eid], t, _obs_battle(eid), _inspected, selected)
 		# The squad card follows the shown moment: rebuild it when the frame
 		# changes, not on every draw (sw-ll4.27.3).
-		var frames: Array = (battles[eid] as Dictionary).get("frames", [])
-		var last := maxi(frames.size() - 1, 0)
-		var fi := mini(int(t * last), last)
+		var fi := playback.frame_in(eid)
 		if fi != _play_card_frame:
 			_play_card_frame = fi
 			_refresh_relation_tip()  # the relation at the frame shown (sw-bafi.7)
@@ -1389,16 +1339,16 @@ func _show_play() -> void:
 			var e := (pip as PipPanel).engagement
 			(pip as PipPanel).view.show_playback(battles[e], t, _obs_battle(e))
 	_phase_banner.show()
-	_phase_text.text = _tr("warroom.playback.progress").format({"turn": int(_play["turn"]), "pct": int(t * 100.0),
+	_phase_text.text = _tr("warroom.playback.progress").format({"turn": playback.turn, "pct": int(t * 100.0),
 		"extra": "" if replay == null else ", " + PerspectivePicker.phrase(client.view)})
 	hud_view.refresh_hud()
 
 
 ## Ends the playback: the view shows the present again.
 func skip_playback() -> void:
-	if _play.is_empty():
+	if not playing():
 		return
-	_play = {}
+	playback.stop()
 	_play_card_frame = -1
 	if _hud_note in [ORDERS_LOCKED_NOTE, PLANNING_ONLY_NOTE]:
 		_hud_note = ""  # the refusal was for playback; Planning takes orders again

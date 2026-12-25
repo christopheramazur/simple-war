@@ -37,13 +37,16 @@ func show_battle(field: Texture2D, area: Rect2, k: float) -> void:
 	_place(area)
 
 
-## The hex map over the whole view: `o` the first hex's centre, `s` a hex's
-## radius in px.
+## The hex map over the whole view: `ground` from HexBoard and `state` from
+## HexFog, `o` the first hex's centre, `s` a hex's radius in px.
 func show_hexes(ground: Texture2D, state: Texture2D, view: Vector2, o: Vector2, s: float, reach: bool, back: Color) -> void:
 	material = _hexes
 	for p: Array in [["ground", ground], ["state", state], ["dims", ground.get_size()], ["view", view], ["origin", o],
 			["radius", s], ["reach_on", reach], ["backdrop", Vector3(back.r, back.g, back.b)]]:
 		_hexes.set_shader_parameter(p[0], p[1])
+	var fog := GroundLook.fog()
+	for kind: String in ["memory", "survey"]:
+		_hexes.set_shader_parameter(kind + "_look", Vector3(fog[kind + "_light"], fog[kind + "_tint"], fog[kind + "_haze"]))
 	_place(Rect2(Vector2.ZERO, view))
 
 

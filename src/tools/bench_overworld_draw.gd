@@ -39,7 +39,7 @@ func _initialize() -> void:
 	_view.size = VIEW
 	_view.art = ArtSet.core()
 	_view.commander_ids = session.rules.commander_ids
-	_view.feature_info = ContextView.hex_feature_info(session.templates)
+	_view.hex_board.feature_info = HexBoard.infos_of(session.templates)
 	root.add_child(_view)
 	_view.size = VIEW
 	_view.show_overworld(obs, session.rules.feature_ids, ctx)

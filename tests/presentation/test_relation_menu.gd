@@ -231,12 +231,13 @@ func test_right_click_in_playback_opens_the_menu_and_issues_no_order() -> void:
 	w._inspected = own
 	var before := pl.orders().size()
 	# A playback with no frames for the battle: no facts, but the menu opens.
-	w._play = {"t": 0.0, "obs": {}, "walks": {}, "battles": {}, "turn": 1}
+	w.playback.start(1, w._turn_starts(), w.client)
+	w.playback.battles = {}
 	w._compare_with(enemy)
 	assert_not_null(w.ui.find(&"relation"), "the menu opens during playback")
 	assert_eq(pl.orders().size(), before, "no order is drafted")
 	assert_eq(w.planner(eid).selection, [own], "and the selection is kept")
-	w._play = {}
+	w.playback.stop()
 
 
 func test_the_compare_key_needs_a_squad_to_compare_from() -> void:
@@ -287,11 +288,12 @@ func test_the_right_click_handler_opens_the_menu_in_playback_and_attacks_in_plan
 	pl.select([own])
 	w._inspected = own
 	var at := w._view_pos(eid, enemy)
-	w._play = {"t": 0.0, "obs": {}, "walks": {}, "battles": {}, "turn": 1}
+	w.playback.start(1, w._turn_starts(), w.client)
+	w.playback.battles = {}
 	w.battle.planning.on_battle_pressed(at, MOUSE_BUTTON_RIGHT, false, false, false, false)
 	assert_not_null(w.ui.find(&"relation"), "playback: the right click opens the menu on the squad under it")
 	assert_eq(pl.orders().size(), 0, "playback: no order")
-	w._play = {}
+	w.playback.stop()
 	w.ui.find(&"relation").close()
 	# Planning: the same right click is still the attack order.
 	w.battle.planning.on_battle_pressed(at, MOUSE_BUTTON_RIGHT, false, false, false, false)
