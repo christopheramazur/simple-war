@@ -42,6 +42,8 @@ const BATTLE: Color = Color("ee7a5f")
 const GHOST: Color = Color(0.85, 0.9, 1.0, 0.55)
 ## A full turn of a squad's facing (binary angle).
 const TURN: float = 65536.0
+## Room kept under a fitted battlefield for the map key.
+const KEY_PX: float = 22.0
 ## Side colours come from TeamPalette at draw time (sw-ijp.5): the chosen
 ## preset is a setting, so a palette switch redraws without new state here.
 ## A known hex without a ground feature.
@@ -129,14 +131,14 @@ var _play_frame: int = -1
 ## "squad", "player", "rect": Rect2, "fg": Color (labels: the text colour,
 ## alpha included)}] in draw order.
 var drawn: Array[Dictionary] = []
-## Floating text of the last battle draw after LabelLayout (GDD 08 §8.3,
-## sw-nlv4.12): [{"text", "priority", "state" (LabelLayout.SHOWN | GLYPH |
-## HIDDEN), "rect" (view pixels; Rect2() when hidden), "squad" (-1 for area
-## and zone labels)}] in queue order.
-var floating_labels: Array = []
-## The labels the current battle draw has queued (_queue_label), laid out
-## and drawn together once the squads are drawn (draw_labels).
-var _label_queue: Array = []
+## The words over this view, and what the last draw said (LabelQueue).
+var labels: LabelQueue
+var floating_labels: Array:
+	get:
+		return labels.said
+## Who else has something to say over this view (the arena's JudgementLayer):
+## called in every battle draw to put its texts in the queue with `note`.
+var texts_from: Array[Callable] = []
 ## The played-back turn's effects (sw-aba), built once per playback entry.
 var _fx: BattleFx
 var _fx_src: Dictionary = {}
@@ -223,6 +225,7 @@ func _terrain_color(f: String) -> Color:
 
 
 func _init() -> void:
+	labels = LabelQueue.new(self)
 	overworld_layer = OverworldLayer.new(self)
 	battle_layer = BattleLayer.new(self)
 	overlay_layer = OverlayLayer.new(self)
@@ -239,6 +242,7 @@ func _init() -> void:
 ## `extra` (all optional): "reach" (plot -> movement cost: what the selected
 ## commander can enter this turn), "budget" and "spent" (its movement points),
 ## "preview" (a route drafted to the hovered hex), "preview_to" (that hex),
+## "takes" (feature ID -> sure: what the turn as planned will take),
 ## "summaries" (engagement ID -> OverworldSession.battle_summary) and, while a
 ## turn plays out, "walkers": the forces between two hexes
 ## (OverworldFilm.walkers), drawn there instead of in their hex.
@@ -455,8 +459,7 @@ func pick_at(pos: Vector2) -> int:
 func _draw_battle() -> void:
 	drawn = []
 	_marks = []
-	_label_queue = []
-	floating_labels = []
+	labels.start()
 	var area := battle_area()
 	if area.size == Vector2.ZERO:
 		return
@@ -473,32 +476,36 @@ func _draw_battle() -> void:
 	# buffs and debuffs over them.
 	var lasting := ongoing_items(_shown)
 	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) / 1000.0 * TAU * 0.6)
-	battle_layer.draw_lasting_ground(font, area, k, lasting)
+	battle_layer.draw_lasting_ground(area, k, lasting)
 	if not playing:
 		overlay_layer.draw_zones(font, area, k)
 		overlay_layer.draw_deploy_areas(font, area, k)
-	battle_layer.draw_fields(font, area, k, lasting, pulse)
+	battle_layer.draw_fields(area, k, lasting, pulse)
 	var pos := {}
 	for d: Dictionary in _shown:
 		pos[d["id"]] = area.position + (d["c"] as Vector2) * k
 	if not playing:
-		overlay_layer.draw_forecast(font, area, k, pos)
-	overlay_layer.draw_drafts(font, area, k, pos)
+		overlay_layer.draw_forecast(area, k, pos)
+	overlay_layer.draw_drafts(area, k, pos)
 	if playing and not _play.has("volleys"):
 		overlay_layer.draw_shots(pos)
 	var selected: Array = _overlay.get("selected", [])
 	var radii := battle_layer.draw_squads(font, area, k, pos, selected, playing)
 	battle_layer.draw_lasting_over(font, area, k, lasting, pulse)
-	overlay_layer.draw_labels(font)
 	if playing and _fx != null:
-		overlay_layer.draw_fx(area, k, font)
-	overlay_layer.draw_fire_cues(font, pos, selected)
-	overlay_layer.draw_triggers(font, pos, selected)
-	overlay_layer.draw_telegraphs(font, pos)
+		overlay_layer.draw_fx(area, k)
+	overlay_layer.draw_fire_cues(pos, selected)
+	overlay_layer.draw_triggers(pos, selected)
+	overlay_layer.draw_telegraphs(pos)
 	if not playing:
-		overlay_layer.draw_deploy(font, area, k, pos, radii, selected)
-		overlay_layer.draw_landings(font, area, k)
-	overlay_layer.draw_contacts(font, area, k, pos)
+		overlay_layer.draw_deploy(area, k, pos, radii, selected)
+		overlay_layer.draw_landings(area, k)
+	overlay_layer.draw_contacts(area, k, pos)
+	for texts: Callable in texts_from:
+		texts.call()
+	labels.draw(drawn.filter(func(d: Dictionary) -> bool: return d["kind"] == "body").map(func(d: Dictionary) -> Rect2: return d["rect"]), playing)
+	if playing and _fx != null:
+		overlay_layer.draw_floaters(area, k, font)
 	overlay_layer.draw_box()
 	overlay_layer.draw_caveat(font, area)
 	overlay_layer.draw_title(font)
@@ -750,12 +757,23 @@ var _ab_names_of: BattleRules
 var _ab_names: Dictionary = {}
 
 
-## Queues floating text for this battle draw: {"text", "rects" (candidate
-## places), "priority" (LabelLayout), "fg", "fs" or "lines" ([text, font
-## size, baseline from the rect top]), optional "glyph" (Rect2), "avoid",
-## "squad", "player", "pad" (pixels before the text), "badge" (Texture2D)}.
-func _queue_label(item: Dictionary) -> void:
-	_label_queue.append(item)
+## Queues a short text beside a point of this view: what a mark means or how
+## much it does (LabelQueue.note). Whoever draws marks speaks through this.
+func note(at: Vector2, text: String, col: Color, px: int = 12, more: Dictionary = {}) -> void:
+	labels.note(at, text, col, px, more)
+
+
+## All squad `id` drew in this battle draw (view pixels), else `or_else`.
+func body_of(id: int, or_else: Rect2) -> Rect2:
+	for d: Dictionary in drawn:
+		if d["kind"] == "body" and int(d["squad"]) == id:
+			return d["rect"]
+	return or_else
+
+
+## The parts of this view that lie under a panel (view pixels).
+func covered() -> Array[Rect2]:
+	return _keep_clear
 
 
 ## The battle's rules when they have raised ground to show (BattleHeight),
@@ -838,9 +856,9 @@ func free_rect() -> Rect2:
 	var whole := Rect2(Vector2.ZERO, size)
 	var w := float(_obs.get("width", 0)) if mode == "battle" else size.x
 	var h := float(_obs.get("height", 0)) if mode == "battle" else size.y
-	if compact or _keep_clear.is_empty() or w <= 0.0 or h <= 0.0:
+	if compact or w <= 0.0 or h <= 0.0:
 		return whole
-	var key := [size, w, h, _keep_clear]
+	var key := [size, w, h, _keep_clear, _terrain_names.is_empty()]
 	if key == _free_key:
 		return _free
 	_free_key = key
@@ -869,6 +887,8 @@ func free_rect() -> Rect2:
 					best = r
 					best_k = kk
 					best_area = cover
+	if mode == "battle" and not _terrain_names.is_empty():
+		best.size.y -= KEY_PX  # the map key goes under the field
 	_free = best
 	return best
 

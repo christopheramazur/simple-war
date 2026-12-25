@@ -1,9 +1,9 @@
 class_name HexBoard
 extends RefCounted
 ## The overworld laid out for drawing (GDD 04 §4.8): what each known hex
-## holds, where its sites sit (HexLayout) and which slot of its lane each
-## mover stands in. OverworldLayer draws from it and ContextView picks from
-## it, so what is clicked is what is drawn.
+## holds, where its sites sit and where each mover stands, and how large
+## (HexLayout). OverworldLayer draws from it and ContextView picks from it, so
+## what is clicked is what is drawn.
 ##   - Known means in sight or remembered ("plots" of the observation) or made
 ##     out from afar ("surveyed": ground and landmarks, owner unknown).
 ##   - A hex is laid out again only when its inputs change: its features, its
@@ -33,8 +33,15 @@ var names: PackedStringArray = PackedStringArray()
 ## sides]), "sites" (indices into the plot's known features, input order),
 ## "lay" (HexLayout.compute), "names" (the sites' names, for the plate)}.
 var layouts: Dictionary = {}
-## Movers standing on each plot, and how many more than its lane holds ("+n").
-var crowd: Dictionary = {}
+## Who stands on the map, as drawn: [{"kind" ("commander" or "band"),
+## "record", "last_seen" (only its mark), "plot", "at" (from the hex's centre),
+## "radius" (its token's; both in thousandths of the hex radius)}].
+var standing: Array[Dictionary] = []
+## Who is between two hexes: OverworldFilm.walkers with "from_at", "to_at",
+## "from_radius" and "to_radius" (as in `standing`).
+var walking: Array[Dictionary] = []
+## Plot -> {"n" (how many more there are than its row shows), "at", "radius"
+## (of the last one shown)}.
 var more: Dictionary = {}
 
 ## Detail bands by on-screen radius (data/ui/hex_layout.json "labels").
@@ -48,12 +55,9 @@ var _surveyed: Dictionary = {}
 var _info: Array = []
 var _info_src: Dictionary = {}
 var _at_src: Dictionary = {}
-## Mover kind -> {ID -> lane slot}, and what the lanes were built from.
-var _slots: Dictionary = {}
-## [kind, ID] -> [plot, slot] where a mover stood last, while forces walk.
-var _stood: Dictionary = {}
+## [kind, ID] -> its entry in `standing`, and what the lanes were built from.
+var _places: Dictionary = {}
 var _lane_src: Array = []
-var _walking: Dictionary = {}
 ## The ground of every hex as a field texture (ground_field), and the looks
 ## packed so far by template index.
 var _field: Image
@@ -127,65 +131,37 @@ func name_of(tmpl: int) -> String:
 
 # --- lanes ------------------------------------------------------------------------
 
-## The lane slot a mover ("commander" or "band") stands in; -1 when it is not
-## standing on the map or its lane is full.
-func slot(kind: String, id: int) -> int:
-	return (_slots.get(kind, NO_LAYOUT) as Dictionary).get(id, -1)
+## A mover ("commander" or "band") or its mark, as it stands in its hex: its
+## entry in `standing`; {} when it does not stand on the map or its lane is
+## full.
+func place(kind: String, id: int) -> Dictionary:
+	return _places.get([kind, id], NO_LAYOUT)
 
 
-## Where a mover on its way is, in px from the map's zero with hexes `k` px a
-## thousandth: from the slot it stood in to the one free where it goes, so it
-## neither sets off nor stops with a jump.
-func walker_point(w: Dictionary, camera: HexCamera, k: float) -> Vector2:
-	var from := int(w["from"])
-	var to := int(w["to"])
-	var left: Array = _stood.get([w["kind"], int(w["record"]["id"])], [])
-	var at: int = left[1] if left.size() == 2 and left[0] == from else free_slot(from)
-	return (camera.centre(from) + lane_point(from, at, k)).lerp(camera.centre(to) + lane_point(to, free_slot(to), k), float(w["part"]))
+## Where a mover on its way (an entry of `walking`) is, in px from the map's
+## zero with hexes `k` px a thousandth. It leaves from where it stood and
+## arrives where it will stand, so it neither sets off nor stops with a jump.
+static func walker_point(w: Dictionary, camera: HexCamera, k: float) -> Vector2:
+	return (camera.centre(w["from"]) + Vector2(w["from_at"]) * k).lerp(camera.centre(w["to"]) + Vector2(w["to_at"]) * k, float(w["part"]))
 
 
-## Its token's radius: it grows and shrinks towards the room it will have.
-func walker_radius(w: Dictionary, k: float) -> float:
-	return lerpf(_radius_of(int(crowd.get(int(w["from"]), 0)) + 1, k), _radius_of(int(crowd.get(int(w["to"]), 0)) + 1, k), float(w["part"]))
+## A token's radius in px.
+static func token_px(radius: float, k: float) -> float:
+	return maxf(radius * k, 4.0)
 
 
-## The slot the next mover to stop on plot p takes.
-func free_slot(p: int) -> int:
-	var cap := lane(p).size()
-	return _lane_order(mini(int(crowd.get(p, 0)), cap - 1), cap)
-
-
-## The slots of plot p's lane, in thousandths of the hex radius.
-func lane(p: int) -> Array:
+## The row plot p's movers stand in (HexLayout.lane).
+func lane(p: int) -> Dictionary:
 	var lay := layout(p)
-	return lay["lay"]["lane"] if not lay.is_empty() else HexLayout.lane(PackedInt32Array())
-
-
-## Slot `at` of plot p's lane from the hex's centre, `k` px a thousandth.
-func lane_point(p: int, at: int, k: float) -> Vector2:
-	var points := lane(p)
-	return Vector2(points[clampi(at, 0, points.size() - 1)]) * k
-
-
-## A standing mover's token radius in px on plot `p`: large when it stands
-## alone, small enough to stand side by side when several share the hex.
-func token_radius(p: int, k: float) -> float:
-	return _radius_of(int(crowd.get(p, 1)), k)
-
-
-static func _radius_of(n: int, k: float) -> float:
-	return maxf((240.0 if n <= 1 else (170.0 if n == 2 else 130.0)) * k, 4.0)
+	return lay["lay"]["lane"] if not lay.is_empty() else HexLayout.lane(PackedInt32Array(), false)
 
 
 ## Whether a mover's token is under `at`, a point `s` px a radius from plot
 ## p's centre: tokens are drawn over sites.
 func mover_at(p: int, at: Vector2, s: float) -> bool:
 	var k := s / 1000.0
-	var shown := mini(int(crowd.get(p, 0)), lane(p).size())
-	for i in shown:
-		if lane_point(p, _lane_order(i, lane(p).size()), k).distance_to(at) <= token_radius(p, k) + 3.0:
-			return true
-	return false
+	return standing.any(func(m: Dictionary) -> bool:
+		return m["plot"] == p and (Vector2(m["at"]) * k).distance_to(at) <= token_px(m["radius"], k) + 3.0)
 
 
 # --- sites ------------------------------------------------------------------------
@@ -216,12 +192,9 @@ func site_at(p: int, at: Vector2, s: float) -> int:
 	return best
 
 
-## A site's drawn (and clicked) radius in px: a hex's only site is drawn
-## larger than the slot HexLayout gives it, as nothing is beside it.
+## A site's drawn (and clicked) radius in px.
 static func site_radius(lay: Dictionary, k: float) -> float:
-	var n := (lay["sites"] as PackedInt32Array).size()
-	var grow := 1.4 if n == 1 else (1.2 if n == 2 else 1.0)
-	return maxf(float(lay["lay"]["radius"]) * grow * k, 3.0)
+	return maxf(float(lay["lay"]["radius"]) * k, 3.0)
 
 
 # --- the ground ---------------------------------------------------------------------
@@ -381,41 +354,75 @@ func _ids_on(p: int, ids: Dictionary) -> PackedStringArray:
 	return ids[p]
 
 
-## Gives each mover standing still a slot in its hex's lane: commanders first
-## (in observation order), then garrisons and caravans, then the marks of
-## forces last seen there.
+## Gives everyone a place in its hex's row (HexLayout.stand): the viewer's own
+## forces first, then others by side, commanders before garrisons and caravans,
+## then the marks of forces last seen there. Those on their way count for the
+## part they are there, so the others make room as they come.
 func _sync_lanes(obs: Dictionary, walkers: Array) -> void:
-	var walking := {}
-	for w: Dictionary in walkers:
-		walking[[w["kind"], int(w["record"]["id"])]] = true
-	if _lane_src.size() == 1 and is_same(_lane_src[0], obs) and walking == _walking:
+	if walkers.is_empty() and walking.is_empty() and not _lane_src.is_empty() and is_same(_lane_src[0], obs):
 		return
 	_lane_src = [obs]
-	_walking = walking
-	_slots = {"commander": {}, "band": {}}
-	_stood = _stood if not walking.is_empty() else {}
+	var me := int(obs.get("player", -1))
+	var on := {}  # plot -> its movers
+	var way := {}
+	standing = []
+	walking = []
 	more = {}
-	crowd = {}
-	for from: Array in [["commander", obs.get("commanders", [])], ["band", obs.get("detachments", [])], ["", obs.get("contacts", [])]]:
-		for m: Dictionary in from[1]:
-			var kind: String = m["kind"] if from[0] == "" else from[0]
-			var id := int(m["id"])
-			if walking.has([kind, id]):
-				continue
-			var p := int(m["plot"])
-			var cap := lane(p).size()
-			var n: int = crowd.get(p, 0)
-			crowd[p] = n + 1
-			if n < cap:
-				_slots[kind][id] = _lane_order(n, cap)
-				_stood[[kind, id]] = [p, _slots[kind][id]]
-			else:
-				more[p] = n - cap + 1
+	_places = {}
+	for w: Dictionary in walkers:
+		way[[w["kind"], int(w["record"]["id"])]] = true
+		var it := w.duplicate()
+		walking.append(it)
+		for end: Array in [["from", 1.0 - float(w["part"])], ["to", float(w["part"])]]:
+			_join(on, int(w[end[0]]), {"kind": w["kind"], "record": w["record"], "there": end[1], "walks": it, "end": end[0]}, me)
+	for from: Array in [["commander", "commanders"], ["band", "detachments"], ["", "contacts"]]:
+		for m: Dictionary in obs.get(from[1], []):
+			var kind: String = from[0] if from[0] != "" else m["kind"]
+			if not way.has([kind, int(m["id"])]):
+				_join(on, int(m["plot"]), {"kind": kind, "record": m, "there": 1.0, "last_seen": from[0] == ""}, me)
+	for p: int in on:
+		_line_up(p, on[p])
 
 
-## The lane slot of the n-th mover in a lane of `cap`: the middle first,
-## then left and right (one mover stands centred).
-static func _lane_order(n: int, cap: int) -> int:
-	if cap == 3:
-		return [1, 0, 2][n]
-	return n
+## Puts `m` among those on plot p, in the order they stand.
+static func _join(on: Dictionary, p: int, m: Dictionary, me: int) -> void:
+	var rec: Dictionary = m["record"]
+	var side := int(rec["player"])
+	m["order"] = [1 if m.get("last_seen", false) else 0, -1 if side == me else side, 0 if m["kind"] == "commander" else 1, int(rec["id"])]
+	var here: Array = on.get_or_add(p, [])
+	var i := 0
+	while i < here.size() and here[i]["order"] < m["order"]:
+		i += 1
+	here.insert(i, m)
+
+
+## The movers `here` on plot p, side by side in its row. When there are more
+## than it shows, every side has one there before any has two.
+func _line_up(p: int, here: Array) -> void:
+	var row := lane(p)
+	var cap := (row["radii"] as PackedFloat32Array).size()
+	if here.size() > cap:
+		var of_side := {}
+		for m: Dictionary in here:
+			of_side[m["order"].slice(0, 2)] = int(of_side.get(m["order"].slice(0, 2), 0)) + 1
+			m["turn"] = [of_side[m["order"].slice(0, 2)]] + m["order"]
+		here.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["turn"] < b["turn"])
+		var shown := here.slice(0, cap)
+		shown.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["order"] < b["order"])
+		here = shown + here.slice(cap)
+	var there := PackedFloat32Array()
+	for m: Dictionary in here.slice(0, cap):
+		there.append(m["there"])
+	var places := HexLayout.stand(row, there)
+	for i in here.size():
+		var m: Dictionary = here[i]
+		var at: Vector2 = places["at"][mini(i, cap - 1)]
+		if m.has("walks"):
+			m["walks"]["%s_at" % m["end"]] = at
+			m["walks"]["%s_radius" % m["end"]] = places["radius"]
+		elif i < cap:
+			var one := {"kind": m["kind"], "record": m["record"], "last_seen": m["last_seen"], "plot": p, "at": at, "radius": places["radius"]}
+			standing.append(one)
+			_places[[m["kind"], int(m["record"]["id"])]] = one
+	if here.size() > cap:
+		more[p] = {"n": here.size() - cap, "at": places["at"][cap - 1], "radius": places["radius"]}

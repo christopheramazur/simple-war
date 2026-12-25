@@ -21,13 +21,21 @@ const SOURCES := [
 	"res://src/presentation/war_room/dialogue_panel.gd",
 	"res://src/presentation/war_room/controls_help.gd",
 	"res://src/presentation/war_room/battle_alerts.gd",
+	"res://src/presentation/war_room/battle_panel.gd",
+	"res://src/presentation/war_room/results_screen.gd",
 	"res://src/presentation/ui/ui_layout.gd",
+	"res://src/presentation/war_room/overlay_layer.gd",
+	"res://src/presentation/war_room/battle_layer.gd",
+	"res://src/presentation/war_room/forecast_marks.gd",
+	"res://src/presentation/war_room/ongoing_marks.gd",
+	"res://src/presentation/war_room/event_marks.gd",
+	"res://src/presentation/arena/judgement_layer.gd",
 ]
 ## Setters and helpers that take display text: the argument must be a key.
 const LITERAL_PATTERNS := [
 	"\\.text = \"[A-Za-z]", "tooltip_text = \"[A-Za-z]", "placeholder_text = \"[A-Za-z]",
 	"add_item\\(\"[A-Za-z]", "_row\\(\"[A-Za-z]", "_heading\\(\"[A-Za-z]", "_dim\\(\"[A-Za-z]",
-	"UiTheme\\.label\\(\"[A-Za-z]",
+	"UiTheme\\.label\\(\"[A-Za-z]", "(note|say\\.call)\\([^\"]*, \"[A-Za-z]", "\\btext = \"[A-Za-z]",
 ]
 
 var _locale := ""

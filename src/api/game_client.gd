@@ -199,6 +199,10 @@ func path(cid: int, to: int, via: PackedInt64Array = PackedInt64Array()) -> Pack
 	return _s.path(player, cid, to, via)
 
 
+func route_takes(cid: int, route: PackedInt64Array) -> Dictionary:
+	return _s.route_takes(player, cid, route)
+
+
 func convoy_reach(did: int) -> Dictionary:
 	return _s.convoy_reach(player, did)
 

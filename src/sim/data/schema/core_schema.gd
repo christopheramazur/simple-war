@@ -460,6 +460,8 @@ const OBJECTS: Dictionary = {
 	},
 	"zone": {
 		"id": {"type": "string", "required": true},
+		## As it stands in a sentence ("the control room"); default: its ID.
+		"name": {"type": "string"},
 		"x": {"type": "fixed", "required": true},
 		"y": {"type": "fixed", "required": true},
 		"radius": {"type": "fixed", "required": true},

@@ -127,7 +127,7 @@ func _side_tones(panel: BattlePanel) -> Dictionary:
 			var l := c as Label
 			if l.text.begins_with("You"):
 				out[1] = l.get_theme_color("font_color")
-			elif l.text.begins_with("Enemy"):
+			elif l.text.begins_with("The enemy"):
 				out[2] = l.get_theme_color("font_color")
 	return out
 

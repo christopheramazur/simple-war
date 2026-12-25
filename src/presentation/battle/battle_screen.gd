@@ -163,6 +163,7 @@ func draw_into(v: ContextView) -> void:
 	layer.view = v
 	v.add_child(layer)
 	v.draw.connect(layer.queue_redraw)
+	v.texts_from = [layer.say]
 
 
 # --- queries -------------------------------------------------------------------

@@ -21,7 +21,7 @@ static func open_over(parent: Node, result: String, reason: String, stats: Dicti
 
 ## The outcome's reason in the viewer's words (sw-nlv4.15): a built-in
 ## elimination names who won and which side has no commanders left ("You
-## win: Enemy (P2) has no commanders left."). Anything else keeps
+## win: the enemy has no commanders left."). Anything else keeps
 ## `fallback` (a story trigger's own text).
 static func reason_for(outcome: Dictionary, viewer: int, fallback: String) -> String:
 	if String(outcome.get("key", "")) != "elimination" or not outcome.has("winner"):
@@ -29,17 +29,18 @@ static func reason_for(outcome: Dictionary, viewer: int, fallback: String) -> St
 	var winner := int(outcome["winner"])
 	var losers: Array = outcome.get("losers", [])
 	if winner <= 0:
-		return "No one wins: every side lost its last commander at once."
-	var head := "%s wins" % EventText.side(winner, viewer)
+		return Words.say("results.nobody")
+	var sides := losers.size() + 1
+	var head := Words.say("results.wins", {"side": MapNames.side_of(winner, viewer, sides)})
 	if winner == viewer:
-		head = "You win"
+		head = Words.say("results.wins.you")
 	elif viewer > 0 and not losers.is_empty() and viewer not in losers:
-		head = "Your side wins"
-	var tail := "every other side has no commanders left"
+		head = Words.say("results.wins.ally")
+	var tail := Words.say("results.out.all")
 	if losers.size() == 1:
 		var p := int(losers[0])
-		tail = "you have no commanders left" if p == viewer else "%s has no commanders left" % EventText.side(p, viewer)
-	return "%s: %s." % [head, tail]
+		tail = Words.say("results.out.you") if p == viewer else Words.say("results.out", {"side": MapNames.side_of(p, viewer, sides)})
+	return MapNames.sentence(Words.say("results.reason", {"wins": head, "out": tail}))
 
 
 func _build(result: String, reason: String, stats: Dictionary, viewer: int, offer: Dictionary) -> void:
@@ -47,7 +48,7 @@ func _build(result: String, reason: String, stats: Dictionary, viewer: int, offe
 	var col := dialog(520)
 	var title := Label.new()
 	title.name = "Title"
-	title.text = {"won": "Victory", "lost": "Defeat"}.get(result, "Draw")
+	title.text = Words.say("results.title." + result)
 	title.theme_type_variation = {"won": &"HeroGoodLabel", "lost": &"HeroBadLabel"}.get(result, &"HeroAccentLabel")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
@@ -61,19 +62,20 @@ func _build(result: String, reason: String, stats: Dictionary, viewer: int, offe
 	col.add_child(HSeparator.new())
 	var turns := int(stats.get("turns", 0))
 	var battles := int(stats.get("battles", 0))
-	col.add_child(_dim("%d turn%s  ·  %d battle%s" % [turns, "" if turns == 1 else "s", battles, "" if battles == 1 else "s"]))
+	col.add_child(_dim(Words.say("results.length", {"turns": turns, "ts": "" if turns == 1 else "s", "battles": battles, "bs": "" if battles == 1 else "s"})))
 	var grid := GridContainer.new()
 	grid.name = "Stats"
 	grid.columns = 4
 	grid.theme_type_variation = &"StatsGap"
-	for head: String in ["", "Squads lost", "Commanders lost", "Features taken"]:
-		grid.add_child(_dim(head))
+	grid.add_child(_dim(""))
+	for head: String in ["squads_lost", "commanders_lost", "features_taken"]:
+		grid.add_child(_dim(Words.say("results." + head)))
 	var players: Dictionary = stats.get("players", {})
 	var ids: Array = players.keys()
 	ids.sort()
 	for p: int in ids:
 		var row: Dictionary = players[p]
-		var who := _dim(EventText.side(p, viewer))
+		var who := _dim(MapNames.sentence(MapNames.side_of(p, viewer, ids.size())))
 		if TeamPalette.has(p):  # a side's colour is its identity, not a theme's
 			who.add_theme_color_override("font_color", TeamPalette.text_color(p))
 		grid.add_child(who)
@@ -91,12 +93,12 @@ func _build(result: String, reason: String, stats: Dictionary, viewer: int, offe
 		col.add_child(l)
 	var row := actions()
 	if bool(offer.get("replay", false)):
-		var again := _button("Again", "Play again", play_again.emit)
+		var again := _button("Again", Words.say("results.again"), play_again.emit)
 		again.theme_type_variation = &"PrimaryButton"  # the main choice, though not focused
 		row.add_child(again)
 	if bool(offer.get("menu", false)):
-		row.add_child(_button("Menu", "Main menu", main_menu.emit))
-	var look := _button("Look", "Look at the map", close_screen)
+		row.add_child(_button("Menu", Words.say("results.menu"), main_menu.emit))
+	var look := _button("Look", Words.say("results.look"), close_screen)
 	# Focus stays on the harmless choice: a player still pressing Space to end
 	# turns must not start a new match by accident (sw-nlv4.15, R1).
 	focus_target = look

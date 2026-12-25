@@ -44,7 +44,11 @@ Every datum on a screen belongs to one tier. Mixing tiers is what overfills scre
 - **The event feed is its own region**, not the bottom of the selection panel. It is a list of one-line entries, newest first, grouped when the same thing happens several times in a turn ("Frontier town produced 3 Civilian Groups"), with place names rather than coordinates, and a click on an entry jumps to it. As built (quality pass, 2026-12), every line is a sentence from the locale file with names filled in: "You took the mine at Ravenmere.", "A battle begins 2 hexes north-east of Coldstead." Severity is shown by icon and weight, with one type size for every entry.
 - **No modal over a modal.** Modals are for destructive confirmations and end-of-match results. Help, options and lists open as single overlays with one Back.
 - **Detail by zoom in the battle view** (sw-iqil): what a unit gets depends on how many pixels a 2.6 m soldier has at the current zoom. Under 11 px (a whole field in view), a squad is one team-framed counter with its icon over a dot per unit, its name and its health. From 11 px, each unit is its still icon with its own health bar and status tray. From 26 px, units with animated art are drawn animated, facing their way, with their kit. Sprite sheets carry mipmaps and filter linearly, so a shrunken soldier does not shimmer.
-- **Floating text in the views** (squad names, area labels, zone names) never overlaps other floating text: labels yield by priority (selected > hovered > own > enemy > area) and the rest fade or collapse to glyphs.
+- **Floating text in the views** never overlaps other floating text, whoever says it (quality pass, 2026-12): name plates, what a mark means, forecast numbers, intents, zone and place names, route costs. They go through one queue (`LabelQueue`) and one layout (`LabelLayout`).
+  - **Ranks:** selected > hovered > own > enemy > note (what a mark means) > area > aside (worth saying only where there is room). What has no free place collapses to a glyph or yields.
+  - **Places:** a text tries its places in turn (a plate: above, below, right, left of its squad) and keeps off squads, tokens, sites and panels where it can. While things move it keeps the place it had.
+  - **A squad's health bar goes with its name.** One that fights alone has its unit's bar only, and no count.
+- **Whose it is, in words** (quality pass, 2026-12): "You", "the enemy", "the guards", never "P2", except where a replay shows several players. An enemy's plate says so ("Rifle squad 8/8 · enemy"). Zones are named by the scenario (`name`) and say who holds them ("The centre · unheld").
 
 - **Names, never IDs** (quality pass, 2026-12): a commander, place, battle or squad is called by its name everywhere ("Dlamini, field commander", "Battle of Coldstead", "2nd Rifle squad"). Somewhere without a name is told from the nearest place the viewer knows ("2 hexes north of Ashford"); a grid reference appears only far from every known place. `MapNames` is the one place these words come from.
 
@@ -55,6 +59,14 @@ Every datum on a screen belongs to one tier. Mixing tiers is what overfills scre
 - **The camera follows** the player's own forces while a turn plays (setting "Map follows your moves", on by default), until the player pans or zooms.
 - **Detail bands** by hex size (`labels` in `data/ui/hex_layout.json`): glyphs only, then rings and badges, then names of places and commanders. At the default zoom names show. The hovered or selected hex says its place and its sites on a plate.
 - **Badges** on every force: the side's number above, its squads below; the same for commanders, garrisons and caravans.
+- **Where forces stand:** side by side in one row, on the hex's road, under its sites, or in the middle of a hex without any. The viewer's own are on the left, an enemy on the right, up to three and then "+n"; every side there is shown before any has a second one. A token is as large as their number allows and never covers a site or another token. When one comes, the others make room as it walks.
+- **Names keep clear:** a place's name stands at the top of its hex, else below it, and is left out where only a panel or a token would be in its way. A commander's name stands under its token, else beside or above it.
+- **What a move will take:** the sites a drawn or planned route takes have a dashed ring in the player's colour (pale where a rival may prevent it), and the route's label counts them ("27 of 50 movement · takes 2").
+
+### The ground (quality pass, 2026-12)
+- **Pattern before colour:** each terrain has a base colour, a roughness and a pattern (woods, ruins, water, stones, tufts, hills, dunes), the same on the overworld and in battle (`data/ui/terrain_look.json`). Patterns tell terrains apart without colour (sheet: `Mocks/terrain_look.png`).
+- **A battlefield lies in its country:** the ground goes on around it, dimmer and fading, with a pale line at the field's edge.
+- **The field keeps clear of what covers the view** (panels, the phase banner). Its key of terrains stands under it.
 
 ### Motion
 - How long things take to move or fade is one table, `data/ui/motion.json` (`UiMotion`). **Reduced motion** (Options, Accessibility) makes every entry 0: changes show at once.

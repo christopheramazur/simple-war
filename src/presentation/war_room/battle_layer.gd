@@ -55,12 +55,14 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 			view.draw_arc(c, reach, 0, TAU, 64, Color(col, 0.7), 1.0)
 			view.draw_circle(c, reach, Color(col, 0.05))
 			if marked or (view._overlay.get("selected", []) as Array).size() == 1:
-				view._say(font, c + Vector2(-40, -reach - 3), "range %d m" % int(float(d["range"]) / ContextView.ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color(col.lightened(0.4), 0.9))
-				view._marks.append({"kind": StatusMarks.RANGE, "rect": Rect2(c + Vector2(-40, -reach - 16), Vector2(80, 14)), "own": d.get("own", false)})
+				view.note(c, Words.say("battle.mark.range", {"n": int(float(d["range"]) / ContextView.ONE)}), Color(col.lightened(0.4), 0.9), 12,
+					{"of": Rect2(c, Vector2.ZERO).grow(reach), "first": LabelLayout.ABOVE, "gap": 2.0,
+						"mark": {"kind": StatusMarks.RANGE, "own": d.get("own", false)}})
 		var sight := float(d.get("sight", 0)) / ContextView.ONE * k
 		if is_selected and sight > 0.0 and (view._overlay.get("selected", []) as Array).size() == 1:
 			view.draw_arc(c, sight, 0, TAU, 96, Color(1, 1, 1, 0.22), 1.0)
-			view._say(font, c + Vector2(-40, sight + 12), "sight %d m" % int(float(d["sight"]) / ContextView.ONE), HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color(1, 1, 1, 0.5))
+			view.note(c, Words.say("battle.mark.sight", {"n": int(float(d["sight"]) / ContextView.ONE)}), Color(ContextView.TEXT, 0.8), 12,
+				{"of": Rect2(c, Vector2.ZERO).grow(sight), "first": LabelLayout.BELOW, "gap": 2.0, "priority": LabelLayout.ASIDE})
 	# The footprint follows the formation: a soft disc under every unit.
 	var ur := maxf(1.2 if view.compact else 2.6, 0.45 * k)
 	var halo := ur + (2.0 if view.compact else 5.0)
@@ -158,7 +160,9 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 			"size": sz, "squad": d["id"], "own": own, "hold": hold, "reload": reload, "cooldown": cool, "target": target,
 			"kinds": StatusMarks.unit_kinds(own, act, hold, j < fired.size() and bool(fired[j]))})
 	# Bars over every sprite, so a neighbour never hides one.
+	var alone := int(d.get("size", 0)) == 1
 	for st: Dictionary in status:
+		st["alone"] = alone
 		_draw_unit_status(st)
 	if per_unit:
 		top -= art_h + 5.0
@@ -195,32 +199,40 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	if view.compact or not d.has("name"):
 		return r
 	top -= halo + (5.0 if is_selected or marked else 0.0)
+	var hp_max := float(d.get("hp_max", 0))
+	var bar := {}
+	if hp_max > 0.0 and not (alone and per_unit):
+		var part := clampf(1.0 - float(d.get("hp_lost", 0)) / hp_max, 0.0, 1.0)
+		bar = {"part": part, "color": Color("7bd389") if part > 0.5 else ContextView.BATTLE, "at": Vector2(c.x, top - LabelQueue.BAR.y)}
 	# Its own side's squads have names of their own; the others say whose they are.
-	var text := "%s %d/%d" % [d["name"], int(d.get("alive", 0)), int(d.get("size", 0))] + ("" if own else " · P%d" % int(d["player"]))
+	# One that fights alone needs no count, and its unit's bar is the squad's.
+	var text := String(d["name"]) if alone else "%s %d/%d" % [d["name"], int(d.get("alive", 0)), int(d.get("size", 0))]
+	if not own:
+		text += " · " + MapNames.tag_of(int(d["player"]), int(view._obs.get("player", Perspective.NO_PLAYER)), MapNames.sides_in(view._obs))
 	# Dimmed labels keep WCAG AA (4.5:1) over the field: 0.75 gave 3.7-4.0:1 on the fire_cues mock (sw-tho3.12).
 	var fg := ContextView.TEXT if is_selected or marked else Color(ContextView.TEXT, 0.92)
 	# The name plate is queued, not drawn: LabelLayout places it above the
-	# squad, else below it, else collapses it to a side-number glyph, else
-	# hides it (GDD 08 §8.3, sw-nlv4.12).
+	# squad, else below it, else beside it, else collapses it to a side-number
+	# glyph, else hides it (GDD 08 §8.3, sw-nlv4.12).
 	var tsz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
 	var tw_drawn := tsz.x
-	var asc := font.get_ascent(12)
+	var bar_h := LabelQueue.BAR.y if not bar.is_empty() else 0.0
 	# No unit art: one badge left of the text, inside the label's rect.
 	var badge: Texture2D = sprite if not per_unit and counter == null else null
 	var pad := 18.0 if badge != null else 0.0
-	var lsz := Vector2(tw_drawn + pad, tsz.y)
+	var lsz := Vector2(tw_drawn + pad, tsz.y + bar_h)
 	var lx := c.x - tw_drawn / 2.0 - pad
-	var above := Rect2(Vector2(lx, top - 7 - asc), lsz)
+	var above := Rect2(Vector2(lx, top - lsz.y), lsz)
 	var below := Rect2(Vector2(lx, foot.end.y + halo + 4.0), lsz)
 	var prio := LabelLayout.SELECTED if is_selected else (LabelLayout.HOVERED if marked else (LabelLayout.OWN if own else LabelLayout.ENEMY))
-	view._queue_label({"text": text, "rects": [above, below], "priority": prio, "fs": 12, "fg": fg, "pad": pad, "badge": badge,
-		"glyph": Rect2(Vector2(c.x - 7.0, top - 7 - asc * 0.5 - 7.0), Vector2(14, 14)),
-		"squad": d["id"], "player": d["player"]})
-	var hp_max := float(d.get("hp_max", 0))
-	if hp_max > 0.0:
-		var frac := clampf(1.0 - float(d.get("hp_lost", 0)) / hp_max, 0.0, 1.0)
-		view.draw_rect(Rect2(Vector2(c.x - 18, top - 6), Vector2(36, 5)), Color(0, 0, 0, 0.75))
-		view.draw_rect(Rect2(Vector2(c.x - 17, top - 5), Vector2(34 * frac, 3)), Color("7bd389") if frac > 0.5 else ContextView.BATTLE)
+	var right := Rect2(Vector2(body.end.x + 4.0, c.y - lsz.y * 0.5), lsz)
+	var left := Rect2(Vector2(body.position.x - 4.0 - lsz.x, c.y - lsz.y * 0.5), lsz)
+	var plate := {"text": text, "rects": [above, below, right, left], "priority": prio, "fs": 12, "fg": fg, "pad": pad, "badge": badge,
+		"clear": true, "own": body, "key": "plate:%d" % d["id"], "glyph": Rect2(Vector2(c.x - 7.0, top - bar_h - 15.0), Vector2(14, 14)),
+		"squad": d["id"], "player": d["player"]}
+	if not bar.is_empty():
+		plate["bar"] = bar
+	view.labels.add(plate)
 	return r
 
 
@@ -307,12 +319,13 @@ func _silhouette(tmpl: String, tex: Texture2D) -> Texture2D:
 func _draw_unit_status(info: Dictionary) -> void:
 	var at: Vector2 = info["at"]
 	var hp: float = info["hp"]
-	var w := clampf(info.get("size", 12.0) * 0.7, 8.0, 18.0)
+	var w := 34.0 if info["alone"] else clampf(info.get("size", 12.0) * 0.7, 8.0, 18.0)
+	var h := 3.0 if info["alone"] else 2.0
 	var x := at.x - w * 0.5
 	var base := {"squad": info["squad"], "own": info["own"], "hold": info["hold"], "target": info["target"],
 		"reload": info["reload"], "cooldown": info["cooldown"], "ticks": 0}
 	if hp >= 0.0:
-		var bar := Rect2(Vector2(x, at.y - 1.0), Vector2(w, 2.0))
+		var bar := Rect2(Vector2(x, at.y - h * 0.5), Vector2(w, h))
 		view.draw_rect(bar.grow(0.75), Color(0, 0, 0, 0.75))
 		var hc := Color("74d18a") if hp > 0.6 else (Color("e6c450") if hp > 0.3 else ContextView.BATTLE)
 		view.draw_rect(Rect2(bar.position, Vector2(w * hp, bar.size.y)), hc)
@@ -431,52 +444,39 @@ func _draw_pennant(at: Vector2, sz: float, lvl: int, font: Font) -> void:
 	view._say(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.TEXT)
 
 
-## The battlefield's ground: the view around it filled, the terrain shaded
-## by the view's GroundLayer (else a flat colour), raised ground and the
-## border. True when the terrain texture was drawn.
+## The battlefield's ground: the terrain and the country around it, shaded
+## by the view's GroundLayer (without terrain, a flat colour on the view's
+## backdrop), and raised ground. True when the terrain was drawn.
 func draw_field(font: Font, area: Rect2, k: float) -> bool:
-	_fill_around(area)
 	var tex := terrain_texture(view._overlay.get("terrain"))
 	if tex != null:
-		view._ground.show_battle(tex, area, k)
+		# Drawn behind the view's canvas, so nothing here may cover it.
+		view._ground.show_battle(tex, view.size, area.position, k, ContextView.BG)
 	else:
+		view.draw_rect(Rect2(Vector2.ZERO, view.size), ContextView.BG)
 		view.draw_rect(area, GroundLook.color("open", ContextView.GROUND))
+		view.draw_rect(area.grow(1.0), Color(0, 0, 0, 0.6), false, 2.0)
 	var hr := view._height_rules()
 	if hr != null:
 		draw_height_ground(font, area, k, hr)
-	view.draw_rect(area.grow(1.0), Color(0, 0, 0, 0.6), false, 2.0)
 	return tex != null
-
-
-## Fills the view around `area` (the ground is drawn behind the view's
-## canvas, so nothing here may cover it).
-func _fill_around(area: Rect2) -> void:
-	var size := view.size
-	var a := area.intersection(Rect2(Vector2.ZERO, size))
-	if a.size == Vector2.ZERO:
-		view.draw_rect(Rect2(Vector2.ZERO, size), ContextView.BG)
-		return
-	for r: Rect2 in [Rect2(0, 0, size.x, a.position.y), Rect2(0, a.end.y, size.x, size.y - a.end.y),
-			Rect2(0, a.position.y, a.position.x, a.size.y), Rect2(a.end.x, a.position.y, size.x - a.end.x, a.size.y)]:
-		if r.size.x > 0.0 and r.size.y > 0.0:
-			view.draw_rect(r, ContextView.BG)
 
 
 ## What lasts on the ground (ContextView.ongoing_items): runtime terrain
 ## and the weather, under everything else.
-func draw_lasting_ground(font: Font, area: Rect2, k: float, lasting: Dictionary) -> void:
-	OngoingMarks.draw_ground(view, font, area.position, k, lasting["ground"], view.compact)
+func draw_lasting_ground(area: Rect2, k: float, lasting: Dictionary) -> void:
+	OngoingMarks.draw_ground(view, view.note, area.position, k, lasting["ground"])
 	var wx: Dictionary = lasting["weather"]
 	if not wx.is_empty():
-		OngoingMarks.draw_weather(view, font, area.intersection(Rect2(Vector2.ZERO, view.size)), wx,
-			view.weather_colors.get(String(wx["id"]), Color("b8c4d6")), view.compact)
+		OngoingMarks.draw_weather(view, view.note, area.intersection(Rect2(Vector2.ZERO, view.size)), wx,
+			view.weather_colors.get(String(wx["id"]), Color("b8c4d6")))
 
 
 ## The lasting fields under the squads (they animate).
-func draw_fields(font: Font, area: Rect2, k: float, lasting: Dictionary, pulse: float) -> void:
+func draw_fields(area: Rect2, k: float, lasting: Dictionary, pulse: float) -> void:
 	if not (lasting["effects"] as Array).is_empty():
 		view._animating = true
-		OngoingMarks.draw_fields(view, font, area.position, k, lasting["effects"], pulse,
+		OngoingMarks.draw_fields(view, view.note, area.position, k, lasting["effects"], pulse,
 			fmod(float(Time.get_ticks_msec()) / 2000.0, 1.0), view.compact)
 
 
@@ -503,14 +503,14 @@ func draw_squads(font: Font, area: Rect2, k: float, pos: Dictionary, selected: A
 
 ## What lasts over the squads: effect rings, melee, readying and arriving.
 func draw_lasting_over(font: Font, area: Rect2, k: float, lasting: Dictionary, pulse: float) -> void:
-	OngoingMarks.draw_rings(view, font, area.position, k, lasting["effects"], pulse, view.compact)
-	OngoingMarks.draw_melee(view, font, area.position, k, lasting["melee"], view.compact)
+	OngoingMarks.draw_rings(view, view.note, font, area.position, k, lasting["effects"], pulse)
+	OngoingMarks.draw_melee(view, view.note, area.position, k, lasting["melee"])
 	if not (lasting["readying"] as Array).is_empty():
 		view._animating = true
-		OngoingMarks.draw_readying(view, font, area.position, k, lasting["readying"], pulse, view.compact)
+		OngoingMarks.draw_readying(view, view.note, area.position, k, lasting["readying"], pulse)
 	if not (lasting["arriving"] as Array).is_empty():
 		view._animating = true
 		var names := {}
 		for sq: Dictionary in view._obs.get("squads", []):
 			names[int(sq["id"])] = String(sq.get("name", ""))
-		OngoingMarks.draw_arriving(view, font, area.position, k, lasting["arriving"], names, pulse, view.compact)
+		OngoingMarks.draw_arriving(view, view.note, area.position, k, lasting["arriving"], names, pulse)

@@ -59,6 +59,7 @@ func _initialize() -> void:
 	UiLayout.user_dir = "user://ui_tour_layouts_%d" % OS.get_process_id()
 	DirAccess.remove_absolute(UiLayout.user_dir + "/war_room.json")
 	DisplayServer.window_set_size(size)
+	root.mouse_passthrough = true  # the tour's own pointer only, not whoever is at the computer
 	_run.call_deferred()
 
 
@@ -376,6 +377,7 @@ func _skirmish_tour() -> void:
 		w.contexts.select_commander(own)
 		await _wait(10)
 		await _shot("war_room_commander_selected")
+		await _route_stop(w, own)
 		# Arrange mode (GDD 08 §8.3a): the panels outlined over a paused view.
 		w.toggle_arranging()
 		await _wait(5)
@@ -424,6 +426,24 @@ func _skirmish_tour() -> void:
 		await _shot("results")
 	else:
 		_missed.append("results (no winner in %d turns)" % _turns)
+
+
+## The route drafted to the hovered hex, for the way that takes most sites.
+func _route_stop(w: WarRoom, own: int) -> void:
+	var best := -1
+	var most := -1
+	for p: int in w.client.reach(own)["reach"]:
+		var n: int = w.client.route_takes(own, w.client.path(own, p)).size()
+		if n > most:
+			most = n
+			best = p
+	w._hex_card.auto_tick = false
+	w._main._hover_plot = best
+	w._main.hex_hovered.emit(best)
+	await _wait(5)
+	await _shot("war_room_route_preview")
+	w._main.notification(Control.NOTIFICATION_MOUSE_EXIT)
+	w._hex_card.auto_tick = true
 
 
 ## A recorded match watched through each perspective (sw-45su.8).
@@ -577,7 +597,6 @@ func _key(code: Key) -> void:
 
 func _hover(c: Control) -> void:
 	var p := root.get_final_transform() * c.get_global_rect().get_center()
-	Input.warp_mouse(p)
 	var ev := InputEventMouseMotion.new()
 	ev.position = p
 	ev.global_position = p

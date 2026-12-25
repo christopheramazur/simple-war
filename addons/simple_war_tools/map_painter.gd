@@ -749,6 +749,19 @@ func _add_victory_form() -> void:
 		_object_box.add_child(cb)
 
 
+## A line that edits one of a zone's texts ("id", "name"): on Enter, or when
+## it is left changed.
+func _zone_text(i: int, key: String) -> LineEdit:
+	var line := LineEdit.new()
+	line.name = "Zone" + key.capitalize()
+	line.text = str(scenario.zones[i].get(key, ""))
+	line.text_submitted.connect(func(t: String) -> void: _edit(func() -> String: return scenario.set_zone(i, key, t)))
+	line.focus_exited.connect(func() -> void:
+		if scenario != null and i < scenario.zones.size() and line.text != str(scenario.zones[i].get(key, "")):
+			_edit(func() -> String: return scenario.set_zone(i, key, line.text)))
+	return line
+
+
 func _add_selection_box() -> void:
 	if scenario == null:
 		_object_box.add_child(_hint("Pick a scenario above, or give a new one an id and press New, to place zones and deployment areas."))
@@ -759,14 +772,11 @@ func _add_selection_box() -> void:
 	var i: int = selected["index"]
 	if selected["kind"] == "zone" and i < scenario.zones.size():
 		var z: Dictionary = scenario.zones[i]
-		var zid := LineEdit.new()
-		zid.name = "ZoneId"
-		zid.text = str(z["id"])
-		zid.text_submitted.connect(func(t: String) -> void: _edit(func() -> String: return scenario.set_zone(i, "id", t)))
-		zid.focus_exited.connect(func() -> void:
-			if scenario != null and i < scenario.zones.size() and zid.text != str(scenario.zones[i]["id"]):
-				_edit(func() -> String: return scenario.set_zone(i, "id", zid.text)))
-		_object_box.add_child(_field("Zone", zid))
+		_object_box.add_child(_field("Zone", _zone_text(i, "id")))
+		var called := _zone_text(i, "name")
+		called.placeholder_text = str(z["id"])
+		called.tooltip_text = "What the player reads, as it stands in a sentence: the crossroads"
+		_object_box.add_child(_field("Name", called))
 		for key: String in ["radius", "vp", "threshold", "decay", "buffer"]:
 			var sp := _spin(0 if key != "radius" else 1, 999, int(z.get(key, 0)))
 			sp.name = "Zone_" + key

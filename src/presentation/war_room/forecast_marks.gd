@@ -15,12 +15,12 @@ extends RefCounted
 ##
 ## Own plans are solid-dashed in the own colour; a predicted plan is dotted,
 ## fainter and tagged "likely", so shape and text, not only colour, say it
-## is a guess.
+## is a guess. Its texts go through the view's label layout (`say`:
+## ContextView.note).
 
 const MINE := Color("6fb6ff")
 const THEIRS := Color("ff9a5c")
 const TAG_SIZE := 10
-const GUESS := "likely"
 
 
 ## War room ghosts (IntentForecast "ghosts": own squad ID -> fixed points)
@@ -45,7 +45,7 @@ static func side(mine: bool) -> Color:
 
 ## Draws `fc` (see the header) in view pixels: `origin` + metres x `k`.
 ## `shown` is the drawn squads' IDs (fog: marks of others are skipped).
-static func draw(ci: CanvasItem, font: Font, origin: Vector2, k: float, fc: Dictionary, shown: Dictionary, compact: bool) -> void:
+static func draw(ci: CanvasItem, say: Callable, origin: Vector2, k: float, fc: Dictionary, shown: Dictionary) -> void:
 	if fc.is_empty():
 		return
 	var v := func(m: Vector2) -> Vector2: return origin + m * k
@@ -69,16 +69,14 @@ static func draw(ci: CanvasItem, font: Font, origin: Vector2, k: float, fc: Dict
 		if p.get("fainted", false):
 			ci.draw_line(end + Vector2(-5, -5), end + Vector2(5, 5), Color("e5534b"), 2.0)
 			ci.draw_line(end + Vector2(-5, 5), end + Vector2(5, -5), Color("e5534b"), 2.0)
-		if compact:
-			continue
 		var tags := PackedStringArray()
 		if int(p.get("dhp", 0)) != 0:
 			tags.append("%+d" % int(p["dhp"]))
 		if guess:
-			tags.append(GUESS)
+			tags.append(Words.say("battle.mark.guess"))
 		if not tags.is_empty():
 			var c := Color("e5534b") if int(p.get("dhp", 0)) < 0 else (Color("74d18a") if int(p.get("dhp", 0)) > 0 else col.lightened(0.3))
-			_label(ci, font, end + Vector2(8, -6), " ".join(tags), c, TAG_SIZE + 1)
+			say.call(end, " ".join(tags), c, TAG_SIZE + 1, {"gap": 8.0})
 	for a: Dictionary in fc.get("attacks", []):
 		if not _seen(a, shown):
 			continue
@@ -94,8 +92,7 @@ static func draw(ci: CanvasItem, font: Font, origin: Vector2, k: float, fc: Dict
 		if dir != Vector2.ZERO:
 			ci.draw_line(to, to - dir * 8.0 + dir.orthogonal() * 4.0, col, 1.5)
 			ci.draw_line(to, to - dir * 8.0 - dir.orthogonal() * 4.0, col, 1.5)
-		if not compact:
-			_label(ci, font, (from + to) * 0.5 + Vector2(4, -4), String(a.get("text", "")), col.lightened(0.3), TAG_SIZE)
+		say.call((from + to) * 0.5, String(a.get("text", "")), Color(col.lightened(0.3), 0.95), TAG_SIZE, {"gap": 4.0})
 	for u: Dictionary in fc.get("abilities", []):
 		if not _seen(u, shown):
 			continue
@@ -115,16 +112,8 @@ static func draw(ci: CanvasItem, font: Font, origin: Vector2, k: float, fc: Dict
 			_:
 				ci.draw_arc(at, 9.0, 0.0, TAU, 24, col, 2.0)
 				ci.draw_arc(at, 12.0, 0.0, TAU, 24, Color(col, col.a * 0.6), 1.0)
-		if not compact:
-			_label(ci, font, at + Vector2(6, 14), String(u.get("text", "")), col, TAG_SIZE)
+		say.call(at, String(u.get("text", "")), Color(col, 0.95), TAG_SIZE, {"gap": 13.0, "first": LabelLayout.BELOW})
 
 
 static func _seen(mark: Dictionary, shown: Dictionary) -> bool:
 	return not mark.has("squad") or shown.has(int(mark["squad"]))
-
-
-static func _label(ci: CanvasItem, font: Font, at: Vector2, text: String, col: Color, fs: int) -> void:
-	if text.is_empty():
-		return
-	ci.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(0, 0, 0, 0.8))
-	ci.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)

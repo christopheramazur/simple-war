@@ -146,15 +146,18 @@ data                  (immutable template tables from packages)
     - s ≥ 48: sites with owner rings and progress pips, forces with their side and squad count.
     - s ≥ 56: the names of places and commanders (was 96, sites only; the numbers are `labels` in `data/ui/hex_layout.json`).
     - At any scale the hovered and selected hex show their names on a plate. That is at most one label per hex.
-  - **Layout:** `HexLayout` (presentation, static, no state) turns a hex's known features, its known road neighbours and the map's `at` overrides into site points and a mover lane. Both the war room and the World maps tab use it. Points are cached per plot until its features or its neighbours' roads change.
+  - **Layout:** `HexLayout` (presentation, static, no state) turns a hex's known features, its known road neighbours and the map's `at` overrides into site points and the row its movers stand in, each with the size it is drawn at. Both the war room and the World maps tab use it. Points are cached per plot until its features or its neighbours' roads change.
   - **Selection:** `ViewContexts.selected_feature` (−1 = none) sits beside `selected_plot`. Clicking a site selects it and its hex; clicking open ground selects the hex only. Selecting a commander or band, or deselecting all, clears it. `ContextView.feature_at(pos)` hit-tests the sites of the hexes in view. The hex panel lists sites as selectable rows, and hovering or selecting either highlights both.
   - **Right click:** with an owned producing site selected, a right click on a hex or on one of the player's commanders sets that site's rally point (like steering a caravan).
-  - **Movers:** commanders and bands stand in the mover lane: along the hex's lower edge, or on the road when the hex has one. Up to 3 tokens, then "+n".
+  - **Movers:** commanders and bands stand side by side in one row (`HexLayout.lane`, `stand`): under the hex's sites, in the middle of a hex without any, or on the road when it has one. Up to 3 tokens, then "+n". `HexBoard.standing` and `walking` are who stands and walks where, as drawn; clicks are tested against the same list.
 - **The overworld view's parts** (quality pass, 2026-12). `ContextView` draws; each thing it draws from has an owner:
   - `HexCamera`: where the overworld is looked at from (hex centres, the hex at a point, hexes in view, clamping, zoom about the pointer).
   - `HexBoard`: what lies on each hex (site layouts, roads, lanes for forces, the detail bands).
   - `HexFog`: how clearly each hex shows, one number from 0 to 3 that eases to its target. The ground shader, the glyphs and the minimap read the same number.
   - `OverworldLayer`: the drawing itself.
+  - `LabelQueue`: the words over the view, on the overworld and in battle. Whoever draws on the view hands its texts in (`ContextView.note`, or `texts_from` for a screen that draws over it, such as the arena's `JudgementLayer`); they are laid out by `LabelLayout` and drawn last.
+  - `GroundLayer`: the ground behind everything, from a field texture of packed looks (`GroundLook.pack`): `terrain.gdshader` for a battlefield and the country around it, `hex_ground.gdshader` for the overworld, both over `ground.gdshaderinc`.
+  - `WarRoomDrafts`: the routes being drawn and what they will take (`OverworldOutlook`, asked through `GameClient.route_takes`).
   - `WarRoomPlayback`: the turn being played (time, film per view, battles). `WarRoomCamera`: following the player's forces through it.
   - Shared by every view: `CameraLag` (a camera glides to where it should be), `KeyPan` (held keys pan), `UiMotion` (how long things take, from `data/ui/motion.json`).
 - **UI pass (sw-ll4.19)**, from the second skirmish playtest:

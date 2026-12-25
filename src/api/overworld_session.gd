@@ -609,6 +609,12 @@ func path(player: int, commander_id: int, to: int, via: PackedInt64Array = Packe
 	return OverworldSessionQueries.path(self, player, commander_id, to, via)
 
 
+## What a commander would take along `route` (empty = standing still), as far
+## as the player knows: feature ID -> sure (OverworldOutlook.takes).
+func route_takes(player: int, commander_id: int, route: PackedInt64Array) -> Dictionary:
+	return OverworldOutlook.takes(state, player, commander_id, route)
+
+
 # --- persistence and replays (R8Q5) ----------------------------------------
 
 ## A save: the input log, per-turn hashes and data identity, plus a

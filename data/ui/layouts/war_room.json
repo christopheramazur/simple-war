@@ -9,9 +9,9 @@
 				{"id": "top_bar", "anchor": "top_wide"},
 				{"id": "pips", "anchor": "full_rect"},
 				"radial",
-				{"id": "hud", "anchor": "bottom_wide", "offsets": [0, 0, 0, 0], "grow": "up"},
+				{"id": "hud", "anchor": "bottom_wide", "offsets": [0, 0, 0, 0], "grow": "up", "covers": true},
 				{"id": "outcome_banner", "anchor": "center_top", "offsets": [0, 16, 0, 0]},
-				{"id": "phase_banner", "anchor": "center_top", "offsets": [0, 50, 0, 0]}
+				{"id": "phase_banner", "anchor": "center_top", "offsets": [0, 50, 0, 0], "covers": true}
 			]
 		}
 	],

@@ -136,7 +136,8 @@ func test_terrain_is_explained_from_the_rules() -> void:
 	# Every creature names the ground it stands on.
 	for k: String in _mine_on_field(a):
 		assert_false(a.ground_tag(k).is_empty(), "%s has a ground tag" % k)
-	assert_false(a.battle.layer.grounds.is_empty(), "the tags show on the battlefield")
+	for g: Dictionary in a.battle.layer.grounds:
+		assert_ne(g["text"], "Open ground", "on the battlefield, only ground that does something")
 
 
 func test_the_fitted_field_pans_until_its_edge_reaches_the_centre() -> void:

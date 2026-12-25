@@ -38,7 +38,7 @@ const ANCHORS: Dictionary = {
 }
 const COLUMN_KEYS: Array[String] = ["id", "kind", "style", "gap", "width", "min_width", "max_width", "width_setting", "grip", "views", "scroll", "footer", "feed", "feed_title", "feed_height", "collapse", "collapse_title", "collapse_below"]
 const STAGE_KEYS: Array[String] = ["id", "kind", "layers"]
-const LAYER_KEYS: Array[String] = ["id", "anchor", "offsets", "grow"]
+const LAYER_KEYS: Array[String] = ["id", "anchor", "offsets", "grow", "covers"]
 
 ## Which layout file was used, for the record.
 var source: String = ""
@@ -51,6 +51,8 @@ var persist: bool = false
 ## Each region's Control by id.
 var regions: Dictionary = {}
 var _views: Dictionary = {}
+## Stage layers whose strip of the view the map keeps clear of.
+var _covers: Array[Control] = []
 
 
 ## Display text for a key in locales/en.csv (sw-0dz2 localisation sweep).
@@ -311,10 +313,18 @@ func _build_frames(panels: Dictionary, placed: Dictionary) -> void:
 	frames.load_frames(list, panels)
 	frames.changed.connect(save)
 	frames.placed.connect(_keep_map_clear.bind(panels.get("map")))
+	for reg: Dictionary in data.get("row", []):
+		for layer: Variant in reg.get("layers", []):
+			if layer is Dictionary and bool(layer.get("covers", false)) and panels.get(str(layer["id"])) != null:
+				var c: Control = panels[str(layer["id"])]
+				_covers.append(c)
+				c.resized.connect(_keep_map_clear.bind(panels.get("map")))
 	frames.reset_requested.connect(reset_frames)
 
 
-## Tells the map view which parts of it the frames cover.
+## Tells the map view which parts of it the frames cover, and the strips along
+## the top or bottom edge that belong to layers with "covers" (a banner, the
+## hints), shown or not, so nothing moves when one comes or goes.
 func _keep_map_clear(map: Variant) -> void:
 	var view := map as ContextView
 	if view == null or not view.is_inside_tree():
@@ -322,6 +332,12 @@ func _keep_map_clear(map: Variant) -> void:
 	var out: Array[Rect2] = []
 	for r: Rect2 in frames.covered():
 		out.append(Rect2(r.position - view.position, r.size).grow(4.0))
+	for c in _covers:
+		var r := Rect2(c.position - view.position, c.size.max(c.get_combined_minimum_size()))
+		if r.get_center().y < view.size.y * 0.5:
+			out.append(Rect2(0.0, 0.0, view.size.x, r.end.y))
+		else:
+			out.append(Rect2(0.0, r.position.y, view.size.x, view.size.y - r.position.y))
 	view.set_keep_clear(out)
 
 

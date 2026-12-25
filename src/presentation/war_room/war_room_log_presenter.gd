@@ -27,6 +27,10 @@ func battle_feed() -> void:
 				else WarRoom._tr("names.squad.enemy").format({"kind": MapNames.within(sq["name"])})
 		var told := {}
 		for e: Dictionary in bobs.get("events", []):
+			if StringName(e["type"]) == &"zone_captured":
+				room.messages.append("T%d · %s" % [room._log_turn, WarRoom._tr("battle.feed").format({"battle": room.battle_name(eid),
+					"line": ZoneText.captured(e["data"], bobs)})])
+				continue
 			var victim := int((e.get("data", {}) as Dictionary).get("squad", -1))
 			if told.has(victim):
 				continue

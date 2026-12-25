@@ -25,3 +25,8 @@ static func seconds(id: String) -> float:
 	if not _table.has(id):
 		push_warning("UiMotion: no motion '%s' in %s" % [id, PATH])
 	return float(_table.get(id, 0.0))
+
+
+## How fast what is always moving goes (water): 1, or 0 when nothing should.
+static func flow() -> float:
+	return 0.0 if still or bool(GameSettings.value("reduced_motion")) else 1.0

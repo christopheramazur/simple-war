@@ -343,7 +343,7 @@ func _hex_info(obs: Dictionary) -> void:
 					row.add_child(halt)
 				add_child(row)
 		else:
-			add_child(_dim_label("  %s %s" % [EventText.side(int(det["player"]), player), what]))
+			add_child(_dim_label("  %s %s" % [client.names.label(int(det["player"]), player), what]))
 	if not plot.get("visible", true):
 		add_child(_dim_label(_tr("command.hex.last_seen")))
 
@@ -366,7 +366,7 @@ func _feature_row(f: Dictionary, p: int, obs: Dictionary) -> void:
 	pick.button_pressed = chosen
 	pick.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pick.text = "%s%s%s" % ["▸ " if chosen else "  ", name, "" if owner <= 0 else " · " + EventText.side(owner, player)]
+	pick.text = "%s%s%s" % ["▸ " if chosen else "  ", name, "" if owner <= 0 else " · " + client.names.label(owner, player)]
 	pick.tooltip_text = _tr("command.feature.select_tip") if not chosen else _tr("command.feature.selected_tip")
 	pick.set_meta(SELECT_ROW, true)
 	pick.pressed.connect(feature_selected.emit.bind(fid, p))

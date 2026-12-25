@@ -200,9 +200,47 @@ func test_pick_at_prefers_a_mover_token_over_a_site() -> void:
 	var v := _view(z, obs)
 	var village := _site(THREE, z, sites, PackedInt32Array(), 1)
 	assert_eq(v.pick_at(village), 52, "a site away from the lane is picked")
-	var lane: Array = HexLayout.compute(sites, PackedInt32Array())["lane"]
-	var token := _at(THREE, z) + Vector2(lane[HexBoard._lane_order(0, lane.size())]) * (HexCamera.HEX_SIZE * z / 1000.0)
+	var token := _at(THREE, z) + Vector2(v.hex_board.place("commander", 7)["at"]) * (HexCamera.HEX_SIZE * z / 1000.0)
 	assert_true(v.mover_at(token), "the commander stands in its lane")
 	assert_eq(v.pick_at(token), -1, "the token wins over anything under it")
 	assert_false(v.mover_at(village))
 	assert_eq(v.pick_at(_at(9, z)), -1, "open ground picks no site")
+
+
+## The words over the map (LabelQueue): a place's name, a commander's, what a
+## route costs and how a battle goes never lie on each other, on a token or a
+## site, or under a panel.
+func test_words_over_the_map_keep_clear() -> void:
+	var obs := {"width": W, "height": H, "player": 1, "plots": _plots(),
+		"names": {"places": {THREE: "Millwick", ROADED: "Coldstead", 9: "Larkbourne", 2: "Oakbridge"}, "commanders": {7: "Dlamini", 8: "Salter"}},
+		"commanders": [{"id": 7, "player": 1, "plot": THREE, "army": [], "engagement": 3}, {"id": 8, "player": 2, "plot": THREE, "engagement": 3}],
+		"battles": [{"engagement": 3, "plot": THREE}]}
+	var v := ContextView.new()
+	v.size = VIEW
+	v.hex_board.feature_info = _info()
+	add_child_autofree(v)
+	var ctx := ViewContexts.new(1)
+	ctx.camera_plot = THREE
+	v._hover_plot = ROADED
+	v.show_overworld(obs, PackedStringArray(NAMES), ctx, {"preview": PackedInt64Array([ROADED]), "preview_from": THREE, "preview_to": ROADED,
+		"preview_cost": 8, "budget": 50, "summaries": {3: {"band": "neutral", "trend": "steady"}}})
+	# A panel over Larkbourne's hex.
+	var panel := Rect2(v.hex_camera.spot(9) - Vector2(90, 40), Vector2(180, 130))
+	v.set_keep_clear([panel])
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var said := {}
+	var seen: Array = []
+	for l: Dictionary in v.floating_labels:
+		said[l["text"]] = l
+		if l["state"] != LabelLayout.HIDDEN:
+			seen.append(l["rect"])
+	assert_false(LabelLayout.any_overlap(seen), "no two texts overlap")
+	assert_eq(said["Larkbourne"]["state"], LabelLayout.HIDDEN, "a name under a panel is not drawn")
+	for text: String in ["Millwick", "Dlamini", "Salter", Words.say("map.route.cost", {"cost": 8, "budget": 50})]:
+		assert_eq(said[text]["state"], LabelLayout.SHOWN, text)
+		assert_false(panel.intersects(said[text]["rect"]), "%s: not under the panel" % text)
+		for m: Dictionary in v.hex_board.standing:
+			var at := v.hex_camera.spot(m["plot"]) + Vector2(m["at"]) * v.hex_camera.hex_size() / 1000.0
+			assert_gt((said[text]["rect"] as Rect2).get_center().distance_to(at), HexBoard.token_px(m["radius"], v.hex_camera.hex_size() / 1000.0),
+				"%s: not on a token" % text)

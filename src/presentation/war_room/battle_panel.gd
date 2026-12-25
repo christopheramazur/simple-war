@@ -27,22 +27,21 @@ func show_battle(title: String, obs: Dictionary, squad: Dictionary, insp: Dictio
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
-	add_child(UiTheme.label("%s  ·  battle turn %d" % [title, int(obs.get("turn", 1))], "DimLabel"))
+	add_child(UiTheme.label(Words.say("battle.panel.title", {"battle": title, "turn": int(obs.get("turn", 1))}), "DimLabel"))
 	var scores: Dictionary = obs.get("scores", {})
 	var who: Array = scores.keys()
 	who.sort()
 	for p: int in who:
-		var l := _dim("%s:  influence %d  ·  value %d" % [EventText.side(p, player), int(scores[p]["influence"]), int(scores[p]["value"])])
+		var l := _dim(Words.say("battle.panel.score", {"side": MapNames.sentence(MapNames.side_of(p, player, who.size())),
+			"influence": int(scores[p]["influence"]), "value": int(scores[p]["value"])}))
 		if TeamPalette.has(p):  # a side's colour is its identity, not a theme's
 			l.add_theme_color_override("font_color", TeamPalette.text_color(p))
 		add_child(l)
 	for z: Dictionary in obs.get("zones", []):
-		var owner := int(z["owner"])
-		add_child(_dim("Zone %s: %s (%d of %d)" % [z["id"], "nobody" if owner == 0 else EventText.side(owner, player),
-			int(z["amount"]), int(z["threshold"])]))
+		add_child(_dim(ZoneText.line(z, obs, true)))
 	add_child(HSeparator.new())
 	if squad.is_empty():
-		add_child(_dim("Click a squad to see its strength, weapons and range. Hovering one shows how far its weapons reach."))
+		add_child(_dim(Words.say("battle.panel.pick")))
 		return
 	var ctx := card_ctx.duplicate()
 	var tid := int(squad.get("target", -1))

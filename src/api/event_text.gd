@@ -118,17 +118,6 @@ static func in_feed(type: StringName) -> bool:
 	return not QUIET.has(type) and type not in [&"trigger_message", &"dialogue_started", &"mission_ended"]
 
 
-## A side as a label: "You", "Enemy (P2)", "Guards".
-static func side(p: int, viewer: int) -> String:
-	if p == Perspective.NEUTRAL:
-		return "Guards"
-	if p <= 0:
-		return "Someone"
-	if viewer != Perspective.NO_PLAYER and p == viewer:
-		return "You"
-	return "Enemy (P%d)" % p if viewer != Perspective.NO_PLAYER else "P%d" % p
-
-
 ## "rifle_squad" -> "Rifle squad", for a template there are no rules to ask about.
 static func squad_name(id: String) -> String:
 	return id.replace("_", " ").capitalize().replace(" Squad", " squad")

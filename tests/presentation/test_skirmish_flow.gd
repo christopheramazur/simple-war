@@ -176,7 +176,7 @@ func test_the_results_screen_opens_when_the_match_ends() -> void:
 	await get_tree().process_frame
 	assert_not_null(w.results, "the results open once the end is shown")
 	assert_eq((w.results.find_child("Title", true, false) as Label).text, "Defeat")
-	assert_eq((w.results.find_child("Reason", true, false) as Label).text, "Enemy (P2) wins: you have no commanders left.",
+	assert_eq((w.results.find_child("Reason", true, false) as Label).text, "The enemy wins: you have no commanders left.",
 		"the reason names the side (R2)")
 	assert_false(w._banner.visible, "the banner does not repeat the dialog behind it")
 	assert_eq((w.results.find_child("Again", true, false) as Button).theme_type_variation, &"PrimaryButton")
@@ -201,8 +201,8 @@ func test_the_results_screen_opens_when_the_match_ends() -> void:
 
 func test_the_results_reason_names_the_sides() -> void:
 	var o := {"key": "elimination", "winner": 1, "losers": [2], "text": "x"}
-	assert_eq(ResultsScreen.reason_for(o, 1, "x"), "You win: Enemy (P2) has no commanders left.")
-	assert_eq(ResultsScreen.reason_for(o, 2, "x"), "Enemy (P1) wins: you have no commanders left.")
+	assert_eq(ResultsScreen.reason_for(o, 1, "x"), "You win: the enemy has no commanders left.")
+	assert_eq(ResultsScreen.reason_for(o, 2, "x"), "The enemy wins: you have no commanders left.")
 	o = {"key": "elimination", "winner": 0, "losers": [1, 2], "text": "x"}
 	assert_eq(ResultsScreen.reason_for(o, 1, "x"), "No one wins: every side lost its last commander at once.")
 	o = {"key": "elimination", "winner": 3, "losers": [2, 4], "text": "x"}

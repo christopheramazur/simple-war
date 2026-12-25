@@ -275,7 +275,7 @@ static func _claim(s: OverworldState, ids: PackedInt64Array) -> void:
 		if radius <= 0:
 			continue
 		for p in Hex.within(s.commanders.plot[row], radius, s.rules.width, s.rules.height):
-			if has_claim(s, p) and not _claim_contested(s, s.commanders.player[row], p):
+			if has_claim(s, p) and not claim_contested(s, s.commanders.player[row], p):
 				_take(s, row, p, true)
 
 
@@ -293,12 +293,18 @@ static func claimable(r: OverworldRules, t: int, owner: int) -> bool:
 	return (r.hf_controllable[t] == 1 and owner == 0) or r.hf_cache_value[t] > 0 or not r.hf_items[t].is_empty()
 
 
+## Whether a commander of `player` takes it by entering its hex.
+static func takeable(r: OverworldRules, t: int, owner: int, player: int) -> bool:
+	return claimable(r, t, owner) or (r.hf_controllable[t] == 1 and owner != player)
+
+
 ## Whether a free hostile commander is as close to claiming plot p, or
-## hostile squads stand on it.
-static func _claim_contested(s: OverworldState, player: int, p: int) -> bool:
+## hostile squads stand on it. With `seen` (1 per plot in sight) only the
+## commanders standing there count.
+static func claim_contested(s: OverworldState, player: int, p: int, seen: PackedByteArray = PackedByteArray()) -> bool:
 	var c := s.commanders
 	for row in c.count():
-		if c.engagement[row] < 0 and s.hostile(player, c.player[row]) \
+		if c.engagement[row] < 0 and s.hostile(player, c.player[row]) and (seen.is_empty() or seen[c.plot[row]] == 1) \
 				and Hex.plot_distance(c.plot[row], p, s.rules.width) <= OverworldStats.claim_of(s, c.id_at(row)):
 			return true
 	return OverworldOwnerActions.contested(s, player, p)

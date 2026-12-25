@@ -16,8 +16,17 @@ func _sites(count: int) -> Array:
 	return out
 
 
-func _clearance() -> float:
-	return float(HexLayout.table().road.clearance)
+## `n` movers standing still.
+func _there(n: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(n)
+	out.fill(1.0)
+	return out
+
+
+## Where `n` movers stand in a layout, and how large.
+func _movers(lay: Dictionary, n: int) -> Dictionary:
+	return HexLayout.stand(lay.lane, _there(n))
 
 
 ## Distance from p to the road segment of side k.
@@ -27,25 +36,34 @@ func _road_dist(p: Vector2, k: int) -> float:
 	return p.distance_to(d * t)
 
 
-## Every invariant the bead asks for, on one layout without overrides.
+## Whatever is drawn on a hex is drawn apart, at the sizes it is drawn: sites,
+## the road, and the tokens of one, two or three movers.
 func _assert_sound(lay: Dictionary, roads: PackedInt32Array, label: String) -> void:
 	var r := float(lay.radius)
-	var lr := float(lay.lane_radius)
+	var road_half := float(HexLayout.table().road.half_width)
+	var wrong := PackedStringArray()
 	for p in lay.points:
 		var v := Vector2(p)
 		for k in HexLayout.SIDES:
-			assert_true(v.dot(HexLayout.side_dir(k)) + r <= HexLayout.APOTHEM + 0.5,
-				"%s: site %s inside the hex (side %d)" % [label, p, k])
-		for q in lay.lane:
-			assert_true(v.distance_to(Vector2(q)) >= r + lr,
-				"%s: site %s clear of mover %s" % [label, p, q])
+			if v.dot(HexLayout.side_dir(k)) + r > HexLayout.APOTHEM + 1.0:
+				wrong.append("site %s sticks out of side %d" % [p, k])
 		for k in HexLayout.clean_sides(roads):
-			assert_true(_road_dist(v, k) >= _clearance(),
-				"%s: site %s outside the clearance of road %d" % [label, p, k])
-	for q in lay.lane:
-		for k in HexLayout.SIDES:
-			assert_true(Vector2(q).dot(HexLayout.side_dir(k)) + lr <= HexLayout.APOTHEM,
-				"%s: mover %s inside the hex" % [label, q])
+			if _road_dist(v, k) < road_half + r - 1.0:
+				wrong.append("site %s lies on road %d" % [p, k])
+	for n in range(1, 4):
+		var m := _movers(lay, n)
+		for i in n:
+			var q: Vector2 = m.at[i]
+			for k in HexLayout.SIDES:
+				if q.dot(HexLayout.side_dir(k)) + float(m.radius) > HexLayout.APOTHEM + 1.0:
+					wrong.append("%d movers: %s sticks out of side %d" % [n, q, k])
+			for p in lay.points:
+				if q.distance_to(Vector2(p)) < r + float(m.radius) - 1.0:
+					wrong.append("%d movers: %s covers site %s" % [n, q, p])
+			for j in range(i + 1, n):
+				if q.distance_to(m.at[j]) < 2.0 * float(m.radius):
+					wrong.append("%d movers: %s and %s overlap" % [n, q, m.at[j]])
+	assert_eq(wrong, PackedStringArray(), label)
 
 
 func test_each_count_uses_its_slot_table() -> void:
@@ -55,7 +73,7 @@ func test_each_count_uses_its_slot_table() -> void:
 		var lay := HexLayout.compute(_sites(count), PackedInt32Array())
 		assert_eq(lay.points.size(), count)
 		assert_eq(lay.scale, 100)
-		assert_eq(lay.radius, 180)
+		assert_eq(lay.radius, [250, 215, 180, 180, 180, 180, 180][count - 1], "a hex's only site is drawn larger")
 		assert_eq(lay.overflow, 0)
 		assert_eq(lay.open, -1)
 		for i in count:
@@ -68,9 +86,38 @@ func test_each_count_uses_its_slot_table() -> void:
 					"count %d: sites %d and %d apart" % [count, i, j])
 
 
-func test_open_ground_lane_runs_along_the_lower_edge() -> void:
+func test_movers_stand_side_by_side_under_the_sites() -> void:
 	var lay := HexLayout.compute(_sites(2), PackedInt32Array())
-	assert_eq(lay.lane, [Vector2i(-260, 620), Vector2i(0, 620), Vector2i(260, 620)])
+	var one := _movers(lay, 1)
+	assert_eq(one.at[0], Vector2(0, 590))
+	var two := _movers(lay, 2)
+	assert_eq(two.at[0].y, two.at[1].y)
+	assert_almost_eq(two.at[0].x, -two.at[1].x, 0.01, "about the middle")
+	assert_gt(one.radius, two.radius, "alone it is drawn larger")
+	assert_gt(two.radius, _movers(lay, 3).radius)
+
+
+func test_a_mover_on_a_bare_hex_stands_in_its_middle() -> void:
+	var lay := HexLayout.compute([], PackedInt32Array())
+	assert_lt(Vector2(_movers(lay, 1).at[0]).length(), 100.0)
+	_assert_sound(lay, PackedInt32Array(), "no sites")
+
+
+## One on its way in counts for the part it is there: the others make room as
+## it comes, and nobody jumps when it stops.
+func test_movers_make_room_as_another_comes() -> void:
+	for roads: PackedInt32Array in [PackedInt32Array(), PackedInt32Array([E, W]), PackedInt32Array([E]), PackedInt32Array([E, NW])]:
+		var row: Dictionary = HexLayout.compute(_sites(1), roads).lane
+		var alone := HexLayout.stand(row, _there(1))
+		var starts := HexLayout.stand(row, PackedFloat32Array([1.0, 0.0]))
+		assert_almost_eq(starts.at[0], alone.at[0], Vector2(0.01, 0.01), "%s: nothing moves as it sets off" % [roads])
+		assert_almost_eq(float(starts.radius), float(alone.radius), 0.01)
+		var both := HexLayout.stand(row, _there(2))
+		var stops := HexLayout.stand(row, PackedFloat32Array([1.0, 0.999]))
+		for i in 2:
+			assert_almost_eq(stops.at[i], both.at[i], Vector2(1.5, 1.5), "%s: nor as it stops" % [roads])
+		var half := HexLayout.stand(row, PackedFloat32Array([1.0, 0.5]))
+		assert_between(float(half.radius), float(both.radius), float(alone.radius))
 
 
 func test_order_by_priority_then_template_id() -> void:
@@ -107,15 +154,17 @@ func test_straight_east_west_road() -> void:
 	for count in range(1, 8):
 		var lay := HexLayout.compute(_sites(count), roads)
 		assert_eq(lay.open, 90)
-		assert_true(lay.scale <= 85 and lay.scale >= 60)
+		assert_between(lay.scale, int(HexLayout.table().road.min_scale), 85)
 		_assert_sound(lay, roads, "E-W %d" % count)
 		var sum := 0
 		for p in lay.points:
 			sum += p.y
 		assert_true(sum > 0, "E-W %d: the group moved to the open (lower) side" % count)
 	# Movers stand on the road.
-	assert_eq(HexLayout.compute(_sites(1), roads).lane,
-		[Vector2i(-520, 0), Vector2i(0, 0), Vector2i(520, 0)])
+	var m := _movers(HexLayout.compute(_sites(1), roads), 3)
+	for q: Vector2 in m.at:
+		assert_almost_eq(q.y, 0.0, 0.01)
+	assert_eq(m.at[1], Vector2.ZERO)
 
 
 func test_straight_northeast_southwest_road() -> void:
@@ -134,7 +183,10 @@ func test_dead_end() -> void:
 	var lay := HexLayout.compute(_sites(1), roads)
 	assert_eq(lay.open, 180)
 	assert_true(lay.points[0].x < 0, "a single site moves west, away from the road")
-	assert_eq(lay.lane, [Vector2i(0, 0), Vector2i(260, 0), Vector2i(520, 0)])
+	var m := _movers(lay, 3)
+	assert_eq(m.at[0], Vector2.ZERO, "movers stand from the middle out along the road")
+	assert_gt(m.at[1].x, 0.0)
+	assert_gt(m.at[2].x, m.at[1].x)
 
 
 func test_three_way_junction() -> void:

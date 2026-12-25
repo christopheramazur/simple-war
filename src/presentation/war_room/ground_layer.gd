@@ -8,6 +8,10 @@ const BATTLE := preload("res://src/presentation/art/terrain.gdshader")
 const HEXES := preload("res://src/presentation/art/hex_ground.gdshader")
 ## How far a drawn terrain edge may stray from the real one, in pixels.
 const STRAY_PX := 6.0
+## Corners along a side of the noise texture (GRAIN in ground.gdshaderinc).
+const GRAIN: int = 256
+
+static var _grain: ImageTexture
 
 var _battle := ShaderMaterial.new()
 var _hexes := ShaderMaterial.new()
@@ -19,22 +23,42 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_battle.shader = BATTLE
 	_hexes.shader = HEXES
+	for m: ShaderMaterial in [_battle, _hexes]:
+		m.set_shader_parameter("grain", grain())
 	visible = false
+
+
+## The noise all ground is painted with: a random value per lattice corner,
+## the same ones in every game.
+static func grain() -> ImageTexture:
+	if _grain == null:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 1
+		var bytes := PackedByteArray()
+		bytes.resize(GRAIN * GRAIN)
+		for i in range(0, bytes.size(), 4):
+			bytes.encode_u32(i, rng.randi())
+		_grain = ImageTexture.create_from_image(Image.create_from_data(GRAIN, GRAIN, false, Image.FORMAT_R8, bytes))
+	return _grain
 
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color.WHITE)
 
 
-## The battlefield `field` (a texel per metre) over `area`, `k` px a metre.
-func show_battle(field: Texture2D, area: Rect2, k: float) -> void:
+## The battlefield `field` (a texel per metre) with its corner at `o` and `k`
+## px a metre, and the country around it over the rest of the view.
+func show_battle(field: Texture2D, view: Vector2, o: Vector2, k: float, back: Color) -> void:
 	material = _battle
-	_battle.set_shader_parameter("field", field)
-	_battle.set_shader_parameter("cells", field.get_size())
-	_battle.set_shader_parameter("warp", clampf(STRAY_PX / maxf(k, 0.1), 0.35, 2.5))
-	_battle.set_shader_parameter("wander", clampf(k / 18.0, 0.12, 0.5))
-	_battle.set_shader_parameter("crown", clampf(k / 9.0, 0.22, 0.45))
-	_place(area)
+	var out := GroundLook.surround()
+	var woods := GroundLook.color("forest", Color("3d5a35"))
+	for p: Array in [["field", field], ["cells", field.get_size()], ["view", view], ["origin", o], ["scale", k],
+			["warp", clampf(STRAY_PX / maxf(k, 0.1), 0.35, 2.5)], ["wander", clampf(k / 18.0, 0.12, 0.5)],
+			["crown", clampf(k / 9.0, 0.22, 0.45)], ["flow", UiMotion.flow()], ["backdrop", Vector3(back.r, back.g, back.b)],
+			["woods", Vector3(woods.r, woods.g, woods.b)],
+			["surround", Vector4(out["light"], out["tint"], out["woods"], out["fade"])]]:
+		_battle.set_shader_parameter(p[0], p[1])
+	_place(Rect2(Vector2.ZERO, view))
 
 
 ## The hex map over the whole view: `ground` from HexBoard and `state` from
@@ -42,7 +66,7 @@ func show_battle(field: Texture2D, area: Rect2, k: float) -> void:
 func show_hexes(ground: Texture2D, state: Texture2D, view: Vector2, o: Vector2, s: float, reach: bool, back: Color) -> void:
 	material = _hexes
 	for p: Array in [["ground", ground], ["state", state], ["dims", ground.get_size()], ["view", view], ["origin", o],
-			["radius", s], ["reach_on", reach], ["backdrop", Vector3(back.r, back.g, back.b)]]:
+			["radius", s], ["reach_on", reach], ["backdrop", Vector3(back.r, back.g, back.b)], ["flow", UiMotion.flow()]]:
 		_hexes.set_shader_parameter(p[0], p[1])
 	var fog := GroundLook.fog()
 	for kind: String in ["memory", "survey"]:

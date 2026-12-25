@@ -128,6 +128,7 @@ var _caching: bool = false
 var battle: BattleScreen
 ## Overworld orders: map clicks, routes, rally points, send to (sw-4upn.10).
 var orders := WarRoomOrders.new(self)
+var drafts := WarRoomDrafts.new(self)
 var input := WarRoomInput.new(self)  ## GUIDE keys and hotkeys (sw-4upn.10)
 var camera := WarRoomCamera.new(self)  ## the wheel, held keys and following a turn
 var log_panel := WarRoomLogPresenter.new(self)  ## the battle feed and turn log (sw-4upn.10)
@@ -775,7 +776,7 @@ func _show_main() -> void:
 	PerfRecorder.set_context("overworld" if contexts.focus == ViewContexts.OVERWORLD else "battle")
 	_main.set_camera(contexts.zoom, contexts.battle_centre)
 	if contexts.focus == ViewContexts.OVERWORLD:
-		var extra := _overworld_extra()
+		var extra := drafts.extra()
 		extra["summaries"] = side_panels.battle_summaries()
 		_show_map(_obs(), extra)
 		return
@@ -932,53 +933,6 @@ func hints() -> String:
 	if pl != null and not pl.selection.is_empty():
 		return _tr("warroom.hints.selection")
 	return _tr("warroom.hints.idle")
-
-
-## Reach, movement points and the hovered route for the selected commander.
-func _overworld_extra() -> Dictionary:
-	var did := orders.own_detachment()
-	if did >= 0 and client.is_planning():
-		var cr := client.convoy_reach(did)
-		var dx := {"reach": cr.get("reach", {}), "budget": cr.get("budget", 0), "spent": 0}
-		var at: int = int(client.own_detachment(did).get("plot", -1))
-		if _hover_plot >= 0 and _hover_plot != at and not cr.is_empty():
-			var via := orders.convoy_route_of(did) if input.route_via_held() else PackedInt64Array()
-			var path := client.convoy_path(did, _hover_plot, via)
-			var spent := _path_cost(path)
-			dx["preview"] = path
-			dx["preview_to"] = _hover_plot
-			dx["preview_from"] = at
-			dx["preview_cost"] = spent
-		return dx
-	var cid := orders.own_selected()
-	if cid < 0 or not client.is_planning():
-		return {}
-	var reach := client.reach(cid)
-	var out := {"reach": reach.get("reach", {}), "budget": reach.get("budget", 0), "spent": reach.get("spent", 0)}
-	var here: int = int(client.own_commander(cid).get("plot", -1))
-	if _hover_plot >= 0 and _hover_plot != here and (reach["reach"] as Dictionary).size() > 0:
-		var via := _route_of(cid) if input.route_via_held() else PackedInt64Array()
-		var path := client.path(cid, _hover_plot, via)
-		var costs := _path_cost(path)
-		out["preview"] = path
-		out["preview_to"] = _hover_plot
-		out["preview_from"] = here
-		out["preview_cost"] = costs
-	return out
-
-
-## The movement cost of walking a path, as the player knows the map.
-func _path_cost(path: PackedInt64Array) -> int:
-	var costs := client.known_costs()
-	var total := 0
-	for p in path:
-		total += maxi(costs[p], 0)
-	return total
-
-
-## The selected commander's planned route.
-func _route_of(cid: int) -> PackedInt64Array:
-	return (_obs().get("routes", {}) as Dictionary).get(cid, PackedInt64Array())
 
 
 func _on_hex_hovered(p: int) -> void:

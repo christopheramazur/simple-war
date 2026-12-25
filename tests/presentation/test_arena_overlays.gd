@@ -41,8 +41,37 @@ func test_the_seat_supplies_every_overlay_while_planning() -> void:
 	for key: String in _on_field(m, ArenaMatch.HUMAN):
 		assert_true((it["ground"] as Dictionary).has(key), "your creatures' ground is tagged")
 		assert_false((it["chips"] as Dictionary).has(key), "no chips on your own")
-	assert_eq((it["grounds"] as Array).size(), (it["ground"] as Dictionary).size(), "a ground tag beside each seen creature")
+	for g: Dictionary in it["grounds"]:
+		assert_ne(g["text"], "Open ground", "plain ground needs no tag on the field")
 	assert_eq(it["telegraphs"], [], "the arena has no telegraphs")
+
+
+## The deploy reach, the pins, the plates and the intents all speak at the
+## creatures' feet before turn 1: none covers another.
+func test_no_text_on_the_field_covers_another() -> void:
+	var m := _match()
+	var s := ArenaSeat.new(m)
+	var screen := _screen(s)
+	screen.view.size = Vector2(1280, 720)
+	for key: String in _on_field(m, ArenaMatch.HUMAN):
+		m.set_deploy(key, m.pos(key))
+	screen.show_battle(0)
+	await wait_process_frames(2)
+	var seen := screen.view.floating_labels.filter(func(l: Dictionary) -> bool: return l["state"] != LabelLayout.HIDDEN)
+	assert_false(LabelLayout.any_overlap(seen.map(func(l: Dictionary) -> Rect2: return l["rect"])))
+	var intents := seen.filter(func(l: Dictionary) -> bool: return String(l["text"]).contains("→"))
+	assert_gte(intents.size(), _on_field(m, ArenaMatch.HUMAN).size(), "and what each creature will do is there to read")
+
+
+func test_only_ground_that_does_something_is_tagged_on_the_field() -> void:
+	var r := _match().state().rules
+	var open := r.feature_ids.find("open")
+	var level := r.elev.find(0) if r.elevation else 0
+	assert_true(TerrainText.plain(r, open, level))
+	for id: String in ["mud", "forest", "road"]:
+		assert_false(TerrainText.plain(r, r.feature_ids.find(id), level), "%s matters" % id)
+	if r.elevation:
+		assert_false(TerrainText.plain(r, open, r.elev.find(1)), "so does height")
 
 
 func test_landing_pins_follow_the_plan() -> void:

@@ -15,6 +15,7 @@ static func compile(r: BattleRules, t: TemplateTable, sc: Dictionary) -> void:
 		BattleTerrains.fill(r.terrain, r.facing, r.width, r.height, rect, r.feature_ids.find(rect["feature"]), 0)
 	for z: Dictionary in sc.get("zones", []):
 		r.zone_ids.append(z["id"])
+		r.zn_names.append(String(z.get("name", String(z["id"]).capitalize())))
 		r.zn_x.append(DataSchema.to_fixed(z["x"]))
 		r.zn_y.append(DataSchema.to_fixed(z["y"]))
 		r.zn_radius.append(DataSchema.to_fixed(z["radius"]))

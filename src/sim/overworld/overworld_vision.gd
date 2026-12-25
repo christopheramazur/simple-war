@@ -305,16 +305,21 @@ static func known_tmpls(s: OverworldState, player: int, p: int, mask: PackedByte
 ## `far` (OverworldSurvey.known_to).
 static func _known(s: OverworldState, mem: Dictionary, far: Dictionary, p: int, mask: PackedByteArray) -> PackedInt64Array:
 	var out := PackedInt64Array()
-	if mask[p] == 1:
-		for row in s.features_at(p):
-			out.append(s.features.tmpl[row])
-		return out
-	var e: Variant = mem.get(p, far.get(p))
-	if e != null:
-		var entry: PackedInt64Array = e
-		for i in range(2, entry.size(), 3):
-			out.append(entry[i])
+	var entry := _known_entry(s, mem, far, p, mask)
+	for i in range(2, entry.size(), 3):
+		out.append(entry[i])
 	return out
+
+
+## What the player believes is on plot p, as memory keeps it: [turn, then
+## (feature ID, template, owner) per feature]; the owner of a site only
+## surveyed is OverworldSurvey.UNKNOWN_OWNER. Empty if the plot is unknown.
+static func known_entry(s: OverworldState, player: int, p: int, mask: PackedByteArray) -> PackedInt64Array:
+	return _known_entry(s, s.memory.get(player, {}), s.surveyed.get(player, {}), p, mask)
+
+
+static func _known_entry(s: OverworldState, mem: Dictionary, far: Dictionary, p: int, mask: PackedByteArray) -> PackedInt64Array:
+	return _entry(s, p) if mask[p] == 1 else mem.get(p, far.get(p, PackedInt64Array()))
 
 
 ## Movement cost of every plot as `of_view` (a Perspective, or a player's ID)

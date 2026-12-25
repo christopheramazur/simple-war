@@ -183,8 +183,8 @@ func move_zone(i: int, x: int, y: int) -> void:
 	_touch()
 
 
-## Sets one of a zone's values ("id" takes text; the rest are whole
-## numbers). Returns "" or why not.
+## Sets one of a zone's values ("id" and "name" take text, no name leaving
+## the zone without one; the rest are whole numbers). Returns "" or why not.
 func set_zone(i: int, key: String, value: Variant) -> String:
 	if i < 0 or i >= zones.size():
 		return "no such zone"
@@ -196,6 +196,12 @@ func set_zone(i: int, key: String, value: Variant) -> String:
 			if j != i and zones[j]["id"] == text:
 				return "another zone is already called '%s'" % text
 		value = text
+	elif key == "name":
+		value = str(value).strip_edges()
+		if value == "":
+			if zones[i].erase("name"):
+				_touch()
+			return ""
 	else:
 		value = int(value)
 	if zones[i].get(key) != value:
@@ -417,6 +423,7 @@ func repeat_on_mirror(kind: String, index: int, mirror: int, w: int, h: int) -> 
 		z["x"] = at.x
 		z["y"] = at.y
 		z["id"] = _free_id(str(z["id"]) + "_mirror", zones)
+		z.erase("name")  # its own to give: two of one name could not be told apart
 		zones.append(z)
 		_touch()
 		return ""

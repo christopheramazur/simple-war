@@ -24,9 +24,8 @@ const FS := 11
 
 ## Draws `marks` (BattleFx.marks_at) in view pixels: `origin` + metres x `k`.
 ## `pos_of` gives a drawn squad's centre (m) or null; `names` ability ID ->
-## display name.
-static func draw(ci: CanvasItem, font: Font, origin: Vector2, k: float, marks: Array, pos_of: Callable, names: Dictionary, compact: bool) -> void:
-	var stack := {}
+## display name; `say` puts a text beside a point (ContextView.note).
+static func draw(ci: CanvasItem, say: Callable, origin: Vector2, k: float, marks: Array, pos_of: Callable, names: Dictionary) -> void:
 	for m: Dictionary in marks:
 		var d: Dictionary = m["data"]
 		var a := 1.0 - float(m["age"])
@@ -42,7 +41,7 @@ static func draw(ci: CanvasItem, font: Font, origin: Vector2, k: float, marks: A
 				var from := origin + ((at as Vector2) - fixed(d, "dx", "dy")) * k
 				var mid := (from + here) * 0.5 + Vector2(0, -10)
 				ci.draw_polyline(PackedVector2Array([from, mid, here]), Color(TELL, a), 2.0)
-				text = "sidestep"
+				text = Words.say("battle.event.sidestep")
 				col = TELL
 			&"shots_met":
 				here = origin + fixed(d, "x", "y") * k
@@ -50,34 +49,34 @@ static func draw(ci: CanvasItem, font: Font, origin: Vector2, k: float, marks: A
 				for i in 4:
 					var dir := Vector2.from_angle(TAU * i / 4.0 + PI / 4.0)
 					ci.draw_line(here + dir * 2.0, here + dir * r, Color(SPARK, a), 2.0)
-				text = "shots met"
+				text = Words.say("battle.event.shots_met")
 				col = SPARK
 			&"shot_warded", &"shot_reflected":
 				here = origin + fixed(d, "x", "y") * k
 				ci.draw_arc(here, 9.0, 0.0, TAU, 24, Color(WARD, a), 2.5)
-				text = "reflected" if StringName(m["type"]) == &"shot_reflected" else "warded"
+				text = Words.say("battle.event.reflected" if StringName(m["type"]) == &"shot_reflected" else "battle.event.warded")
 				col = WARD
 			&"ward_broken":
 				if not at is Vector2:
 					continue
 				here = origin + (at as Vector2) * k
 				OngoingMarks.dashed_ring(ci, here, 16.0, Color(WARD, a), 2.0)
-				text = "ward broken"
+				text = Words.say("battle.event.ward_broken")
 				col = WARD
 			&"shot_pierced":
 				if not at is Vector2:
 					continue
 				here = origin + (at as Vector2) * k
-				text = "pierced"
+				text = Words.say("battle.event.pierced")
 				col = MELEE.lightened(0.2)
 			&"ability_landed", &"ability_missed":
 				here = origin + fixed(d, "x", "y") * k
 				var nm := String(names.get(String(d.get("ability", "")), String(d.get("ability", ""))))
 				if StringName(m["type"]) == &"ability_missed":
-					text = "%s missed" % nm
+					text = Words.say("battle.event.missed", {"name": nm})
 					col = Color(0.78, 0.8, 0.84)
 				else:
-					text = "%s lands%s" % [nm, " · %d hit" % int(d["hit"]) if int(d.get("hit", 0)) > 0 else ""]
+					text = Words.say("battle.event.lands_hit" if int(d.get("hit", 0)) > 0 else "battle.event.lands", {"name": nm, "n": int(d.get("hit", 0))})
 					col = Color("fa8c4c")
 			&"pushed":
 				if not at is Vector2:
@@ -90,13 +89,13 @@ static func draw(ci: CanvasItem, font: Font, origin: Vector2, k: float, marks: A
 				if dir != Vector2.ZERO:
 					ci.draw_line(here, here - dir * 7.0 + dir.orthogonal() * 4.0, Color(MELEE, a), 2.0)
 					ci.draw_line(here, here - dir * 7.0 - dir.orthogonal() * 4.0, Color(MELEE, a), 2.0)
-				text = "pushed %.1f m" % dm.length()
+				text = Words.say("battle.event.pushed", {"m": "%.1f" % dm.length()})
 				col = MELEE.lightened(0.2)
 			&"push_held":
 				if not at is Vector2:
 					continue
 				here = origin + (at as Vector2) * k
-				text = "holds (%s)" % {"steady": "braced", "size": "too big", "blocked": "no room"}.get(String(d.get("reason", "")), String(d.get("reason", "")))
+				text = Words.say("battle.event.holds." + String(d.get("reason", "")))
 				col = MELEE.lightened(0.3)
 			&"melee_contact":
 				if not at is Vector2:
@@ -105,7 +104,7 @@ static func draw(ci: CanvasItem, font: Font, origin: Vector2, k: float, marks: A
 				var foe: Variant = pos_of.call(int(d.get("foe", -1)))
 				if foe is Vector2:
 					ci.draw_line(here, origin + (foe as Vector2) * k, Color(MELEE, a), 4.0)
-				text = "contact"
+				text = Words.say("battle.event.contact")
 				col = MELEE.lightened(0.2)
 			&"trigger":
 				if not at is Vector2:
@@ -117,30 +116,23 @@ static func draw(ci: CanvasItem, font: Font, origin: Vector2, k: float, marks: A
 				if not at is Vector2:
 					continue
 				here = origin + (at as Vector2) * k
-				text = "trigger failed: %s" % String(d.get("reason", ""))
+				text = Words.say("battle.event.trigger_failed", {"why": String(d.get("reason", "")).replace("_", " ")})
 				col = Color(0.78, 0.8, 0.84)
 			&"entry":
 				if not at is Vector2:
 					continue
 				here = origin + (at as Vector2) * k
-				text = "enters"
+				text = Words.say("battle.event.enters")
 				col = Color("74d18a")
 			&"target_lost":
 				if not at is Vector2:
 					continue
 				here = origin + (at as Vector2) * k
-				text = "target lost"
+				text = Words.say("battle.event.target_lost")
 				col = Color(0.78, 0.8, 0.84)
 			_:
 				continue
-		if compact or text.is_empty():
-			continue
-		var key := "%d,%d" % [roundi(here.x / 8.0), roundi(here.y / 8.0)]
-		var n := int(stack.get(key, 0))
-		stack[key] = n + 1
-		var p := here + Vector2(10, -14 - 12 * n - 8.0 * float(m["age"]))
-		ci.draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, FS, 3, Color(0, 0, 0, 0.8 * a))
-		ci.draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, FS, Color(col, a))
+		say.call(here, text, Color(col, a), FS, {"gap": 10.0, "key": "event:%s:%d:%s" % [m["type"], int(d.get("squad", d.get("a", -1))), text]})
 
 
 ## Event data keys `kx`, `ky` (fixed point) as metres.

@@ -14,7 +14,9 @@ extends Control
 ## it the seat's overlay items (ArenaSeat.overlay_items: ArenaOverlays
 ## "intents" and "grounds"); it never touches the match. The forecast ghosts, deploy arcs
 ## and what lasts are drawn by the battle view itself, as in every battle
-## (ContextView: ForecastMarks, OngoingMarks; sw-l1su.94, .96).
+## (ContextView: ForecastMarks, OngoingMarks; sw-l1su.94, .96). So are the
+## tags' texts: the layer says them (`say`) and the view lays them out with its
+## own labels, so none covers another.
 
 const OBEY_COLORS := {
 	"obeys": Color("9ecbff"),
@@ -31,7 +33,7 @@ const COMPACT_PX_PER_M := 3.0
 
 ## The view it draws over (to_view maps metres to its pixels).
 var view: ContextView
-## One per creature on the field: {"pos": Vector2 m, "text": String,
+## One per creature on the field: {"squad": int, "pos": Vector2 m, "text": String,
 ## "short": the tag without the target's name (a small map), "obey": String, "mine": bool, "target_pos": Vector2 m (absent: no target),
 ## "optimal": [min, max] m or [], "judged": [min, max] m or [],
 ## "dist": m, "seen": m (what it reads the distance as)}.
@@ -41,8 +43,8 @@ var show_judgement: bool = false
 ## Battlefield commands (sw-l1su.87): {"picked": Vector2 m, "targets":
 ## [Vector2 m] (an aim's valid targets), "aim": kind}; {} none.
 var command: Dictionary = {}
-## The ground under each creature (sw-l1su.92): [{pos (m), text}], shown
-## beside it while planning.
+## The ground under each creature where it matters (sw-l1su.92): [{squad,
+## pos (m), text}], shown beside it while planning.
 var grounds: Array = []
 const PICK_COLOR := Color("f2c14e")
 
@@ -56,12 +58,19 @@ func _init() -> void:
 ## Shows these readings (see `items`); [] clears the layer.
 func show_items(list: Array) -> void:
 	items = list
-	queue_redraw()
+	_redraw()
 
 
 func show_grounds(list: Array) -> void:
 	grounds = list
+	_redraw()
+
+
+## Draws again, the view too: it draws this layer's texts.
+func _redraw() -> void:
 	queue_redraw()
+	if view != null:
+		view.queue_redraw()
 
 
 func show_command(cmd: Dictionary) -> void:
@@ -76,7 +85,7 @@ func _process(_delta: float) -> void:
 
 func set_show_judgement(on: bool) -> void:
 	show_judgement = on
-	queue_redraw()
+	_redraw()
 
 
 func _draw() -> void:
@@ -87,18 +96,25 @@ func _draw() -> void:
 		return
 	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) / 1000.0 * TAU * 0.6)
 	_draw_command(scale, pulse)
-	_draw_grounds(scale)
-	if items.is_empty():
-		return
 	if show_judgement:
 		for it: Dictionary in items:
 			if it.has("target_pos"):
 				_draw_bands(it, scale)
-	var font := get_theme_default_font()
+
+
+## What the layer has to say over the view (ContextView.texts_from): each
+## creature's intent in a frame under it, and the ground beside it.
+func say() -> void:
+	var small := view.to_view(Vector2(1, 0)).x - view.to_view(Vector2.ZERO).x < COMPACT_PX_PER_M
 	for it: Dictionary in items:
-		if not it["mine"] and not show_judgement:
-			continue
-		_draw_tag(it, font, scale < COMPACT_PX_PER_M)
+		if it["mine"] or show_judgement:
+			var col := Color(OBEY_COLORS.get(it["obey"], Color.WHITE), 1.0 if it["mine"] else 0.8)
+			view.note(view.to_view(it["pos"]), String(it.get("short" if small else "text", "")), col, TAG_SIZE,
+				{"about": it["squad"], "box": Color(col, 0.9 if it["mine"] else 0.5), "first": LabelLayout.BELOW})
+	if small:
+		return
+	for g: Dictionary in grounds:
+		view.note(view.to_view(g["pos"]), String(g["text"]), Color(0.86, 0.88, 0.8, 0.95), 10, {"about": g["squad"], "priority": LabelLayout.ASIDE})
 
 
 ## The selected creature's ring and, while an order waits for its target,
@@ -181,16 +197,6 @@ func _dashed_ring(at: Vector2, r: float, col: Color, w: float) -> void:
 	OngoingMarks.dashed_ring(self, at, r, col, w)
 
 
-## The ground tag to the right of each creature: "Mud · L2".
-func _draw_grounds(scale: float) -> void:
-	if grounds.is_empty() or scale < COMPACT_PX_PER_M:
-		return
-	var font := get_theme_default_font()
-	for g: Dictionary in grounds:
-		var at := view.to_view(g["pos"]) + Vector2(maxf(12.0, scale * 0.9), 4.0)
-		_label(font, at, String(g["text"]), Color(0.86, 0.88, 0.8, 0.95), 10)
-
-
 func _label(font: Font, at: Vector2, text: String, col: Color, fs: int) -> void:
 	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(0, 0, 0, 0.85))
 	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
@@ -219,20 +225,3 @@ func _draw_bands(it: Dictionary, scale: float) -> void:
 		var k := 5.0
 		draw_line(p + Vector2(-k, -k), p + Vector2(k, k), Color(JUDGED_COLOR, alpha), 2.0)
 		draw_line(p + Vector2(-k, k), p + Vector2(k, -k), Color(JUDGED_COLOR, alpha), 2.0)
-
-
-func _draw_tag(it: Dictionary, font: Font, compact: bool) -> void:
-	var text := String(it.get("short" if compact else "text", ""))
-	if text.is_empty():
-		return
-	var col: Color = OBEY_COLORS.get(it["obey"], Color.WHITE)
-	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE)
-	# Below the creature: its name and HP bar sit above it.
-	var at := view.to_view(it["pos"]) + Vector2(-size.x * 0.5, 22.0 + size.y)
-	# Keep the tag inside the layer.
-	at.x = clampf(at.x, 2.0, maxf(size.x, self.size.x - size.x - 2.0))
-	at.y = clampf(at.y, size.y + 2.0, maxf(size.y, self.size.y - 2.0))
-	var box := Rect2(at + Vector2(-3, -size.y + 1), size + Vector2(6, 4))
-	draw_rect(box, Color(0.05, 0.06, 0.08, 0.78))
-	draw_rect(box, Color(col, 0.9 if it["mine"] else 0.5), false, 1.0)
-	draw_string(font, at + Vector2(0, -1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, col)

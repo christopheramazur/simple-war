@@ -194,7 +194,7 @@ func route_to(p: int, append: bool = false) -> String:
 	var cid := own_selected()
 	if cid < 0:
 		return "no commander selected"
-	var via := room._route_of(cid) if append else PackedInt64Array()
+	var via := room.drafts.route_of(cid) if append else PackedInt64Array()
 	var path := room.client.path(cid, p, via)
 	var from: int = via[via.size() - 1] if not via.is_empty() else int(room.client.own_commander(cid).get("plot", -1))
 	var err := ""

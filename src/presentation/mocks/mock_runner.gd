@@ -35,6 +35,7 @@ func _initialize() -> void:
 	UiTheme.apply(root, UiTheme.DEFAULT_ID if theme_id.is_empty() else theme_id)
 	root.size = size
 	DisplayServer.window_set_size(size)
+	root.mouse_passthrough = true  # nothing in a mock is hovered by accident
 	root.add_child(_mock)
 
 

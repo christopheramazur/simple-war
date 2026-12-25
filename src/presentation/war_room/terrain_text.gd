@@ -76,6 +76,21 @@ static func cell_tag(r: BattleRules, fi: int, i: int, names: Dictionary) -> Stri
 	return out
 
 
+## Whether cell `i` showing feature `fi` changes nothing for whoever stands
+## there: level, normal speed for every body, no cover, nothing hidden.
+static func plain(r: BattleRules, fi: int, i: int) -> bool:
+	if r.elevation and i < r.elev.size() and int(r.elev[i]) > 0:
+		return false
+	if fi < 0:
+		return true
+	var n := r.feature_ids.size()
+	for p in r.mv_cost.size() / n:
+		if int(r.mv_cost[p * n + fi]) != 100:
+			return false
+	return r.f_cost_default(fi) == 100 and r.f_impassable[fi] == 0 and int(r.f_blocks_los[fi]) == 0 \
+		and int(r.f_cover_evasion[fi]) == 0 and int(r.f_concealment[fi]) == 0
+
+
 ## Feature id -> display name, for every feature template.
 static func names_of(t: TemplateTable) -> Dictionary:
 	var out := {}

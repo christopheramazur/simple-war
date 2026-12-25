@@ -163,9 +163,9 @@
 				{"feature": "ruins", "x": 105, "y": 90, "w": 21, "h": 15}
 			],
 			"zones": [
-				{"id": "control", "x": 68, "y": 75, "radius": 10, "decay": 10, "threshold": 10, "buffer": 0, "vp": 0},
-				{"id": "hangar_a", "x": 202, "y": 38, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 3, "locked": true},
-				{"id": "hangar_b", "x": 202, "y": 112, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 3, "locked": true}
+				{"id": "control", "name": "the control console", "x": 68, "y": 75, "radius": 10, "decay": 10, "threshold": 10, "buffer": 0, "vp": 0},
+				{"id": "hangar_a", "name": "Hangar A", "x": 202, "y": 38, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 3, "locked": true},
+				{"id": "hangar_b", "name": "Hangar B", "x": 202, "y": 112, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 3, "locked": true}
 			],
 			"sides": [
 				{"player": 1, "facing": 0, "deploy": {"x": 8, "y": 30, "w": 30, "h": 90},

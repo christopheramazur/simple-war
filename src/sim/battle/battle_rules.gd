@@ -481,6 +481,7 @@ var ticks_per_turn: int = 100
 ## BattleDeploy), false = fixed (squads start at their automatic places).
 var deployment_open: bool = true
 var zone_ids: PackedStringArray = PackedStringArray()
+var zn_names: PackedStringArray = PackedStringArray()
 var zn_x: PackedInt64Array = PackedInt64Array()
 var zn_y: PackedInt64Array = PackedInt64Array()
 var zn_radius: PackedInt64Array = PackedInt64Array()

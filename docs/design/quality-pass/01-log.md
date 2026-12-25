@@ -104,11 +104,32 @@ Batch `b20261225-081713`: `skirmish_seeded`, 8 seeds a variant, utility AI on bo
 - **During reactions the hint line still said "Right click: move there"** over the overworld.
 - An unquoted comma cut `mark.spotted_text` short on screen. A test now checks that every row of the locale file is one key and one text.
 
+## What a move will take (O5)
+- While a route is drawn, the sites it will take get a dashed ring in the player's colour (pale where a rival could prevent it), and the label counts them: "27 of 50 movement · takes 2". Planned routes show the same rings, so a turn can be checked before it is ended.
+- `OverworldOutlook.takes` works it out from the player's own observation with the rules' own tests (`OverworldMovement.takeable`, `claim_contested`), so it cannot promise what the rules refuse, and tells nothing the player does not know. `WarRoomDrafts` keeps the answer per drafted route.
+
+## Look (L2 to L4)
+- **Ground has a pattern** besides its colour: woods, ruins, water, stones, tufts, hills, dunes. One table (`data/ui/terrain_look.json`), one packed texel per cell, one shader include (`ground.gdshaderinc`) for the battlefield and the overworld, so a forest looks like the same forest in both. Told apart without colour: `hx godot mock res://src/presentation/mocks/terrain_look_mock.gd` writes the sheet in colour, grey and two kinds of colour blindness.
+- **The country around a battlefield** is drawn dimmer and fades out (`_surround`), with a pale line at the field's edge. A battle no longer floats in black.
+- **The field keeps clear of the banner,** and the key to its ground goes under it. A panel that lies over the view says so in the layout file (`"covers": true`).
+- Cost at 1080p on an RTX 3060: 0.29 ms for a battlefield, 0.58 ms for the overworld.
+
+## Words on the maps
+Every text on a battlefield or the overworld now goes through one queue (`LabelQueue`) and one layout (`LabelLayout`), whoever says it: name plates, what a mark means, forecast numbers, a creature's intent, zone names, place names, route costs. Before, eleven places drew their own text over each other's.
+- **Ranks:** selected, hovered, own, enemy, note (what a mark means), area, aside (the ground under a creature, said only where there is room). A text tries its places in turn, keeps off squads, tokens, sites and panels, and while a turn plays it keeps the place it had, so none hops.
+- **Health goes with the name.** When a plate moves below or beside its squad, its bar goes with it instead of lying over the neighbour. A creature that fights alone has one bar, its own, and no "1/1".
+- **Sides and zones in words:** "The centre · unheld", "Rifle squad 8/8 · enemy". Scenario zones can have a `name`.
+
+## Where forces stand on a hex
+- **The sizes drawn come from the layout.** `HexLayout` kept 100 thousandths of a hex clear for a token that was drawn at 240, so a commander on a road covered the village beside it, and two tokens on a hex covered each other. The table (`data/ui/hex_layout.json`) now says how large sites and tokens are by how many there are, and nothing else decides it.
+- **Movers stand in a row** (`HexLayout.lane`, `stand`): on the road, under the sites, or in the middle of a hex without any. As one comes, the others make room by the part it is there, so nothing jumps. The viewer's own stand on the left and an enemy on the right; however many of one's own are there, an enemy among them is shown before "+1".
+- **Sites on a road hex settle together.** Each used to be pushed off the road alone, so three on a straight road ended up on top of each other and shrank to half size. Pushed off each other as well, all 63 road shapes with 1 to 7 sites fit (`test_hex_layout.gd` checks every one at the sizes drawn).
+
 ## Plan (order of work)
-1. **Overworld sight and pace (O1, O4, O5, O6).** Done, but for showing in the route preview which sites a move would claim.
+1. **Overworld sight and pace (O1, O4, O5, O6).** Done.
 2. **Playback truth (O2, O3, O7).** Done.
 3. **Camera (O8).** Done.
 4. **Names (I1, I2).** Done.
 5. **Sound (L1).** Cue table as data, buses, volume settings in Options.
-6. **Look (L2 to L4).** Field surround, ground relief and variety from `terrain_look.json`.
+6. **Look (L2 to L4).** Done.
 7. **Panels and setup (I3 to I6).**

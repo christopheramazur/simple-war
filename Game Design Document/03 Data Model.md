@@ -139,15 +139,20 @@ Gameplay lives in data, never in scenes (AGENTS.md §5). Official content ships 
   - **No chains:** triggers see only their own step's events, not the ones their actions make.
   - **State:** variables and fire counts live in the state, so they're saved, hashed and replayed.
   - **Locked zones:** a scenario zone can start `locked`. A locked zone neither accrues influence nor scores until a trigger unlocks it.
+  - **Zone names:** a scenario zone can have a `name`, written as it stands in a sentence ("the centre"), which the field, the Battle panel, the feed and the results use. Without one its ID is shown.
   - **Offers:** uncertain features take `choices` (default accept, decline). The session's `answer_offer(player, feature, choice)` emits `offer_answered`, which triggers handle.
   - **Examples in the data:** the `trigger_vale` map (Angels gather, the shrine's blessing, a capture reward) and the `hangar_drill` scenario.
 - **Dialogue:** dialogue playback is presentation only (the `DialoguePanel` draws the sim's `dialogue_view`; see the decision log, sw-62i). Disposition and relationship state live in the sim (R3Q18).
 - **Factions:** Humanity, with three splinters as a doctrine layer on a shared core roster (Humanity First, CHI, Enlightened); then Lawbringers (R5Q12, R5Q16, R1Q11).
 - **Hex layout table** (`data/ui/hex_layout.json`, U1Q21–U1Q22; U1Q37): UI data like `styles.json`, not a package template.
-  - **Slots:** the slot points for 1–7 sites, in thousandths of the hex radius, and the site radius.
+  - **Slots:** the slot points for 1–7 sites, in thousandths of the hex radius, and the site radius by how many sites a hex holds (`site_radius`).
   - **Roads:** the road half-width, the group shift and scale on a road hex, and the clearance a pushed site keeps.
-  - **Movers:** the lane where commanders and bands stand.
+  - **Movers** (`lane`): a token's radius by how many stand on the hex (`token_radius`; as many are shown as it has entries), the `gap` between them, and how low their row lies with sites above it (`below_sites`) or without (`without_sites`). Whatever is drawn on a hex takes its size from this table.
   - **Labels:** the zoom bands where labels appear.
+- **Ground look table** (`data/ui/terrain_look.json`, quality pass, 2026-12): how each terrain and hex ground is painted. UI data, never part of a package or a replay.
+  - Per terrain: `color`, `rough` (0..1), `pattern` (`plain`, `woods`, `ruins`, `water`, `stones`, `tufts`, `hills`, `dunes`), `hard` (its edge is drawn exactly). Per site: `glyph`.
+  - `_fog`: how hexes out of sight look. `_surround`: the country around a battlefield.
+  - A terrain that is not listed is painted in its package colour, and hard when it blocks movement, so a mod's terrain works without an entry.
 
 ## 3.6 Controller profiles (AI) (R7Q15)
 A profile is data: a decision process + parameters + a fuzz seed.

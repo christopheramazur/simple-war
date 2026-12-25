@@ -444,7 +444,7 @@ func test_the_overworld_turn_plays_out_too() -> void:
 	var walk: Array = w._main._extra["walkers"].filter(func(x: Dictionary) -> bool: return x["kind"] == "commander" and x["record"]["id"] == cid)
 	assert_eq(walk.size(), 1, "it is between two hexes")
 	assert_eq([walk[0]["from"], walk[0]["to"]], film.place_of(cid, 22.0).slice(0, 2))
-	assert_eq(w._main.hex_board.slot("commander", cid), -1, "and stands in neither")
+	assert_true(w._main.hex_board.place("commander", cid).is_empty(), "and stands in neither")
 	w._process(w.playback.seconds(5.0))
 	assert_false(w.playing(), "the playback ends by itself")
 	w._refresh()
@@ -681,7 +681,7 @@ func test_reach_and_waypoints() -> void:
 	w._on_hex_clicked(here, MOUSE_BUTTON_RIGHT, false)
 	assert_false(w.driver.session.state.routes.has(cid))
 	# The view is told what is in reach.
-	assert_eq(w._overworld_extra()["reach"], reach)
+	assert_eq(w.drafts.extra()["reach"], reach)
 
 
 func test_a_garrison_is_sent_to_a_hex_or_called_to_a_commander() -> void:

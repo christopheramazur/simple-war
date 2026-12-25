@@ -20,10 +20,9 @@ func _init(v: ContextView) -> void:
 ## target squad and a boxed label with the predicted damage (Telegraph.label,
 ## the same formatting as the playback floats). The marker is arrow + box +
 ## text, so colour is never the only cue (sw-ijp.5); no pulse is paused.
-func draw_telegraphs(font: Font, pos: Dictionary) -> void:
+func draw_telegraphs(pos: Dictionary) -> void:
 	if view.compact:
 		return
-	var slot := {}
 	for t: Dictionary in view._overlay.get("telegraphs", []):
 		var a: int = t["attacker"]
 		var b: int = t["target"]
@@ -34,21 +33,15 @@ func draw_telegraphs(font: Font, pos: Dictionary) -> void:
 		var tip: Vector2 = pos[b] - dir * 14.0
 		view.draw_line(pos[a] + dir * 14.0, tip, Telegraph.COLOR, 2.0)
 		view.draw_colored_polygon(PackedVector2Array([tip + dir * 7.0, tip + dir.orthogonal() * 4.5, tip - dir.orthogonal() * 4.5]), Telegraph.COLOR)
-		var n: int = slot.get(b, 0)
-		slot[b] = n + 1
-		var text := Telegraph.label(t)
-		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-		var at: Vector2 = pos[b] + Vector2(14, 8 + 16 * n)
-		view.draw_rect(Rect2(at + Vector2(-3, -12), Vector2(w + 6, 16)), Color(0.08, 0.05, 0.05, 0.85))
-		view.draw_rect(Rect2(at + Vector2(-3, -12), Vector2(w + 6, 16)), Telegraph.COLOR, false, 1.0)
-		view._say(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+		view.note(pos[b], Telegraph.label(t), Color.WHITE, 12, {"about": b, "box": Telegraph.COLOR, "priority": LabelLayout.ENEMY})
 
 
 ## With one own squad selected (sw-kys.7), what it can do about each visible
 ## enemy: a red crosshair ring where it has a shot, a grey dashed ring where
 ## the enemy is in range but no unit has a line of fire, and an eye mark on
-## enemies it sees only through allies' spotting ("spotted").
-func draw_fire_cues(font: Font, pos: Dictionary, selected: Array) -> void:
+## enemies it sees only through allies' spotting ("spotted"). One text beside
+## the enemy says it all.
+func draw_fire_cues(pos: Dictionary, selected: Array) -> void:
 	if view.compact or selected.size() != 1 or not view._play.is_empty():
 		return
 	var me: Dictionary = {}
@@ -66,29 +59,31 @@ func draw_fire_cues(font: Font, pos: Dictionary, selected: Array) -> void:
 		var c: Vector2 = pos[id]
 		var r := 16.0
 		var ring := Rect2(c - Vector2(r, r), Vector2(2.0 * r, 2.0 * r))
+		var rows := []
 		match String(fire.get(id, "")):
 			"shot":
 				view.draw_arc(c, r, 0, TAU, 28, ContextView.BATTLE, 2.0)
 				for a in 4:
 					var v := Vector2.from_angle(a * TAU / 4.0)
 					view.draw_line(c + v * (r - 4.0), c + v * (r + 5.0), ContextView.BATTLE, 2.0)
-				view._say(font, c + Vector2(r + 4, r + 10), "in range", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.BATTLE)
+				rows.append([Words.say("battle.mark.in_range"), ContextView.BATTLE])
 				view._marks.append({"kind": StatusMarks.IN_RANGE, "rect": ring, "own": false})
 			"blocked":
 				view.battle_layer.dashed_circle(c, r, Color(ContextView.TEXT, 0.6))
-				view._say(font, c + Vector2(r + 4, r + 10), "no line of fire", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(ContextView.TEXT, 0.7))
+				rows.append([Words.say("battle.mark.no_line"), Color(ContextView.TEXT, 0.8)])
 				view._marks.append({"kind": StatusMarks.NO_LOS, "rect": ring, "own": false})
 		if not sees.has(id):
-			var tw := font.get_string_size("spotted", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			var eye := c + Vector2(-r - 12, 0)
 			view.battle_layer.eye(eye, Color(ContextView.SELECT, 0.9))
-			view._say(font, c + Vector2(-r - 22 - tw, 4), "spotted", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(ContextView.SELECT, 0.85))
+			rows.append([Words.say("battle.mark.spotted"), ContextView.SELECT])
 			view._marks.append({"kind": StatusMarks.SPOTTED, "rect": Rect2(eye - Vector2(9, 7), Vector2(18, 14)), "own": false})
+		if not rows.is_empty():
+			view.note(c, String(rows[0][0]), rows[0][1], 12, {"about": id, "of": ring, "rows": rows, "gap": 8.0})
 
 
 ## The played-back turn's effects (sw-aba): units just killed toppling and
-## fading, projectiles in flight, and floating damage and "miss" text.
-func draw_fx(area: Rect2, k: float, font: Font) -> void:
+## fading, what events touched, and projectiles in flight.
+func draw_fx(area: Rect2, k: float) -> void:
 	var f := view._frame_f()
 	var sz := ContextView._unit_px(k)
 	if not view.compact:
@@ -104,12 +99,12 @@ func draw_fx(area: Rect2, k: float, font: Font) -> void:
 			else:
 				view.draw_circle(at, 3.0, Color(ContextView.BATTLE, fade))
 	_draw_areas(area, k, f)
-	_draw_comings(area, k, f, font)
+	_draw_comings(area, k, f)
 	var centres := {}
 	for d: Dictionary in view._shown:
 		centres[int(d["id"])] = d["c"]
-	EventMarks.draw(view, font, area.position, k, view._fx.marks_at(f), func(sid: int) -> Variant: return centres.get(sid),
-		_ability_names(view._play.get("rules")), view.compact)
+	EventMarks.draw(view, view.note, area.position, k, view._fx.marks_at(f), func(sid: int) -> Variant: return centres.get(sid),
+		_ability_names(view._play.get("rules")))
 	for p: Dictionary in view._fx.projectiles(f):
 		var col: Color = TeamPalette.color(p["player"], ContextView.TEXT)
 		# A shot into a unit already doomed by queued fire: tinted red, so the
@@ -132,8 +127,14 @@ func draw_fx(area: Rect2, k: float, font: Font) -> void:
 		view.draw_line(tail, head, Color(col.lightened(0.5), 0.55 * a), 1.0 if view.compact else 2.0)
 		view.draw_circle(head, 1.5 if view.compact else 3.5, Color(col.lightened(0.3), 0.35 * a))
 		view.draw_circle(head, 1.0 if view.compact else 2.0, Color(1.0, 0.97, 0.8, a))
+
+
+## The damage and "miss" texts floating up from the units hit, over all else.
+func draw_floaters(area: Rect2, k: float, font: Font) -> void:
 	if view.compact:
 		return
+	var f := view._frame_f()
+	var sz := ContextView._unit_px(k)
 	for t: Dictionary in view._fx.floaters(f):
 		var rise: float = t["rise"]
 		var at := area.position + (t["at"] as Vector2) * k
@@ -196,7 +197,7 @@ func _draw_areas(area: Rect2, k: float, f: float) -> void:
 ## Landings and recalls (sw-l1su.38, BattleFx.comings): a landing rings out
 ## from where the squad comes down, a recall rings in to where it left,
 ## each with its word, so the shape and the text tell them apart.
-func _draw_comings(area: Rect2, k: float, f: float, font: Font) -> void:
+func _draw_comings(area: Rect2, k: float, f: float) -> void:
 	for c: Dictionary in view._fx.comings(f):
 		var at := area.position + (c["pos"] as Vector2) * k
 		var age: float = c["age"]
@@ -205,10 +206,8 @@ func _draw_comings(area: Rect2, k: float, f: float, font: Font) -> void:
 		var r := (6.0 + 22.0 * age) if lands else (28.0 - 22.0 * age)
 		view.draw_arc(at, r, 0.0, TAU, 32, Color(col.lightened(0.4), 1.0 - age), 2.5)
 		view.draw_arc(at, r * 0.6, 0.0, TAU, 24, Color(col.lightened(0.2), 0.6 * (1.0 - age)), 1.5)
-		if not view.compact:
-			var text := "lands" if lands else "recalled"
-			view.draw_string_outline(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8 * (1.0 - age)))
-			view._say(font, at + Vector2(-16, -r - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(col.lightened(0.5), 1.0 - age))
+		view.note(at, Words.say("battle.mark.lands" if lands else "battle.mark.recalled"), Color(col.lightened(0.5), 1.0 - age), 12,
+			{"first": LabelLayout.ABOVE, "gap": 32.0, "key": "coming:%d:%s" % [int(c.get("squad", -1)), c["kind"]]})
 
 
 func _ability_names(rules: Variant) -> Dictionary:
@@ -233,7 +232,6 @@ func _effect_color(affects: String, player: int) -> Color:
 	return TeamPalette.color(player, ContextView.TEXT)
 
 
-## Zones: who holds each and how far its control has built.
 ## Deployment areas while the battle deploys (overlay "deploy"): the
 ## player's own lit and outlined, every other side's hatched and labelled,
 ## so the difference is shape and text as well as colour (sw-ijp.5).
@@ -254,13 +252,13 @@ func draw_deploy_areas(font: Font, area: Rect2, k: float) -> void:
 			view.draw_rect(r, Color(col, 0.14))
 			view.draw_rect(r, Color(col, 0.9), false, 2.0)
 			if not view.compact:
-				var mine := "Your arrival area" if a.get("arrival", false) else "Your deployment area"
-				_queue_area_label(font, r, [[mine, 12]], col.lightened(0.4))
+				_queue_area_label(font, r, [[Words.say("battle.deploy.arrival" if a.get("arrival", false) else "battle.deploy.mine"), 12]], col.lightened(0.4))
 			continue
 		_hatch(r, Color(col, 0.35), 10.0)
 		view.draw_rect(r, Color(col, 0.6), false, 1.0)
 		if not view.compact:
-			_queue_area_label(font, r, [["Player %d deploys here" % p, 12], ["hidden until Reveal", 11]], col.lightened(0.4))
+			var who := MapNames.side_of(p, me, MapNames.sides_in(view._obs))
+			_queue_area_label(font, r, [[MapNames.sentence(Words.say("battle.deploy.theirs", {"side": who})), 12], [Words.say("battle.deploy.hidden"), 11]], col.lightened(0.4))
 
 
 ## A deploy arc (the arena's, sw-l1su.68, .96): a half-disc from the middle
@@ -294,12 +292,17 @@ func _draw_deploy_arc(font: Font, area: Rect2, k: float, a: Dictionary, mine: bo
 		view.draw_polyline(pts, Color(col, 0.9 if active else 0.6), 2.0 if active else 1.0)
 	var text := String(a.get("text", ""))
 	if not text.is_empty() and not view.compact:
-		var p := area.position + (c + Vector2(dir * minf(rad * 0.5, field.x * 0.5), 0.0)) * k + Vector2(-60, -8)
-		view.draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
-		view._say(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col.lightened(0.3))
+		# In the middle of the arc, else nearer its top or its foot.
+		var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+		var mid := Vector2(c.x + dir * minf(rad * 0.45, field.x * 0.5), 0.0)
+		var rects := []
+		for y: float in [c.y, c.y - rad * 0.4, c.y + rad * 0.4, c.y - rad * 0.8, c.y + rad * 0.8]:
+			mid.y = clampf(y, 1.0, field.y - 1.0)
+			rects.append(Rect2(area.position + mid * k - sz * 0.5, sz))
+		view.labels.add({"text": text, "fs": 12, "fg": col.lightened(0.3), "priority": LabelLayout.AREA, "avoid": true, "rects": rects})
 
 
-func draw_landings(font: Font, area: Rect2, k: float) -> void:
+func draw_landings(area: Rect2, k: float) -> void:
 	var dep: Dictionary = view._overlay.get("deploy", {})
 	for l: Dictionary in dep.get("landings", []):
 		var at := area.position + (l["at"] as Vector2) * k
@@ -307,53 +310,13 @@ func draw_landings(font: Font, area: Rect2, k: float) -> void:
 		view.draw_line(at, at + Vector2(0, -14), col, 2.0)
 		view.draw_circle(at + Vector2(0, -14), 4.0, col)
 		view.draw_arc(at, maxf(k, 4.0), 0.0, TAU, 20, col, 1.5)
-		if not view.compact:
-			view.draw_string_outline(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
-			view._say(font, at + Vector2(6, -12), String(l["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col.lightened(0.3))
-
-
-## Lays out the queued labels (LabelLayout: none overlaps another) and draws
-## them: shown ones as text, collapsed squad plates as a side-number disc,
-## and nothing for those that yield. Squad labels are recorded in `drawn`.
-func draw_labels(font: Font) -> void:
-	var feet: Array = []
-	for d: Dictionary in view.drawn:
-		if d["kind"] == "footprint":
-			feet.append(d["rect"])
-	var res := LabelLayout.resolve(view._label_queue, feet)
-	for i in view._label_queue.size():
-		var it: Dictionary = view._label_queue[i]
-		var state: String = res[i]["state"]
-		var r: Rect2 = res[i]["rect"]
-		var squad := int(it.get("squad", -1))
-		var fg: Color = it["fg"]
-		view.floating_labels.append({"text": it["text"], "priority": it["priority"], "state": state, "rect": r, "squad": squad})
-		if state == LabelLayout.HIDDEN:
-			continue
-		if squad >= 0:
-			view.drawn.append({"kind": "label", "squad": squad, "player": it["player"], "fg": fg, "rect": r})
-		if state == LabelLayout.GLYPH:
-			var gc := r.get_center()
-			var p := int(it["player"])
-			view.draw_circle(gc, r.size.x * 0.5, TeamPalette.color(p, ContextView.TEXT))
-			view.draw_arc(gc, r.size.x * 0.5, 0, TAU, 16, Color(ContextView.BG, 0.8), 1.0)
-			view._say(font, gc + Vector2(-r.size.x * 0.5, 4), str(p), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, ContextView.BG)
-			continue
-		if it.has("lines"):
-			for ln: Array in it["lines"]:
-				view._say(font, r.position + Vector2(0, float(ln[2])), String(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(ln[1]), fg)
-			continue
-		var pad := float(it.get("pad", 0.0))
-		var fs := int(it["fs"])
-		view._say(font, r.position + Vector2(pad, font.get_ascent(fs)), String(it["text"]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - pad, fs, fg)
-		var badge: Texture2D = it.get("badge")
-		if badge != null:
-			view.draw_texture_rect(badge, Rect2(r.position + Vector2(0, (r.size.y - 16.0) * 0.5), Vector2(16, 16)), false)
+		view.note(at + Vector2(0, -14), String(l["text"]), col.lightened(0.3))
 
 
 ## Queues an area's label (lines of [text, font size]) at the area's top
-## left inside, else its bottom left inside, else just above or below it. An area
-## label is last in priority and also keeps off squad footprints.
+## left inside, else its bottom left inside, else just above or below it; one
+## wider than its area is centred on it. An area label is last in priority and
+## also keeps off squad footprints.
 func _queue_area_label(font: Font, r: Rect2, lines: Array, col: Color) -> void:
 	var w := 0.0
 	var h := 0.0
@@ -363,10 +326,10 @@ func _queue_area_label(font: Font, r: Rect2, lines: Array, col: Color) -> void:
 		w = maxf(w, font.get_string_size(String(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
 		drawn_lines.append([ln[0], fs, h + font.get_ascent(fs)])
 		h += font.get_height(fs)
-	var sz := Vector2(w, h)
-	view._queue_label({"text": String(lines[0][0]), "lines": drawn_lines, "fg": col, "priority": LabelLayout.AREA, "avoid": true,
-		"rects": [Rect2(r.position + Vector2(6, 4), sz), Rect2(Vector2(r.position.x + 6, r.end.y - 4 - h), sz),
-			Rect2(r.position - Vector2(-6, h + 2), sz), Rect2(Vector2(r.position.x + 6, r.end.y + 2), sz)]})
+	var x := minf(r.position.x + 6.0, r.get_center().x - w * 0.5)
+	var rects := [r.position.y + 4.0, r.end.y - 4.0 - h, r.position.y - h - 2.0, r.end.y + 2.0].map(
+		func(y: float) -> Rect2: return Rect2(x, y, w, h))
+	view.labels.add({"text": String(lines[0][0]), "lines": drawn_lines, "fg": col, "priority": LabelLayout.AREA, "avoid": true, "rects": rects})
 
 
 ## Diagonal hatching inside a view rect.
@@ -386,7 +349,7 @@ func _hatch(r: Rect2, col: Color, step: float) -> void:
 ## squad, and while dragging, the ghosts where the squads would land (snapped
 ## to a cell they can enter; a cross marks a refused drop point) or the
 ## facing they would turn to.
-func draw_deploy(font: Font, area: Rect2, k: float, pos: Dictionary, radii: Dictionary, selected: Array) -> void:
+func draw_deploy(area: Rect2, k: float, pos: Dictionary, radii: Dictionary, selected: Array) -> void:
 	view._handles = {}
 	var dep: Dictionary = view._overlay.get("deploy", {})
 	if dep.is_empty() or view.compact:
@@ -435,9 +398,10 @@ func draw_deploy(font: Font, area: Rect2, k: float, pos: Dictionary, radii: Dict
 			view.draw_line(at + Vector2(-5, -5), at + Vector2(5, 5), ContextView.BATTLE, 2.0)
 			view.draw_line(at + Vector2(-5, 5), at + Vector2(5, -5), ContextView.BATTLE, 2.0)
 			if id == view._drag_anchor:
-				view._say(font, at + Vector2(8, -6), "can't deploy here", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.BATTLE)
+				view.note(at, Words.say("battle.deploy.refused"), ContextView.BATTLE, 12, {"priority": LabelLayout.SELECTED})
 
 
+## Zones: who holds each and how far its control has built (ZoneText).
 func draw_zones(font: Font, area: Rect2, k: float) -> void:
 	for z: Dictionary in view._obs.get("zones", []):
 		var c := area.position + Vector2(z["x"], z["y"]) / ContextView.ONE * k
@@ -448,12 +412,11 @@ func draw_zones(font: Font, area: Rect2, k: float) -> void:
 		view.draw_circle(c, rad, Color(col, 0.2 if held else 0.07))
 		view.draw_arc(c, rad, 0, TAU, 48, Color(col, 0.8), 1.5 if held else 1.0)
 		if not view.compact:
-			var who := "unheld" if owner == 0 else ("player %d" % owner) + ("" if held else " taking")
-			var text := "zone %s · %s" % [z["id"], who]
+			var text := ZoneText.line(z, view._obs)
 			var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
 			var x := c.x - sz.x * 0.5
 			# Below the circle, else above it; an area label in priority.
-			view._queue_label({"text": text, "fs": 12, "fg": Color(col.lightened(0.3), 0.9), "priority": LabelLayout.AREA, "avoid": true,
+			view.labels.add({"text": text, "fs": 12, "fg": Color(col.lightened(0.3), 0.9), "priority": LabelLayout.AREA, "avoid": true,
 				"rects": [Rect2(Vector2(x, c.y + rad + 13 - font.get_ascent(12)), sz), Rect2(Vector2(x, c.y - rad - 4 - sz.y), sz)]})
 
 
@@ -470,9 +433,10 @@ func draw_shots(pos: Dictionary) -> void:
 		view.draw_line(pos[sh[1]], pos[sh[2]], Color(col.lightened(0.45), 0.8 * (1.0 - age / 3.0)), 1.0)
 
 
+## What each ground is, centred on the visible field, so corner panels do not
+## hide it (sw-l1su.89), in as many rows as its width needs: under the field,
+## or on it where the field reaches the end of the view.
 func draw_legend(font: Font, area: Rect2) -> void:
-	# Centred on the visible field, so corner panels do not hide it
-	# (sw-l1su.89); in as many rows as its width needs.
 	var seen := area.intersection(Rect2(Vector2.ZERO, view.size))
 	var rows: Array = [[]]
 	var widths := PackedFloat32Array([0.0])
@@ -485,13 +449,17 @@ func draw_legend(font: Font, area: Rect2) -> void:
 		rows[-1].append([f, label, w])
 		widths[-1] += w + 22.0
 	view._legend_items = []
+	var last := area.end.y + 16.0 * rows.size() + 2.0
+	if last > view.free_rect().end.y + ContextView.KEY_PX:
+		last = minf(area.end.y, view.size.y) - 8.0
 	for i in rows.size():
 		var x := maxf(seen.position.x + 6.0, seen.get_center().x - widths[i] * 0.5)
-		var y := minf(area.end.y, view.size.y) - 8.0 - 16.0 * (rows.size() - 1 - i)
+		var y := last - 16.0 * (rows.size() - 1 - i)
 		for it: Array in rows[i]:
 			var f: String = it[0]
 			var w: float = it[2]
-			view.draw_rect(Rect2(x, y - 9, 10, 10), GroundLook.color(f, view._terrain_color(f)).lightened(0.12))
+			view.draw_rect(Rect2(x - 1, y - 10, 12, 12), Color(ContextView.TEXT, 0.7))
+			view.draw_rect(Rect2(x, y - 9, 10, 10), GroundLook.color(f, view._terrain_color(f)))
 			view._say(font, Vector2(x + 13, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.TEXT)
 			if view._terrain_rules != null:
 				view._legend_items.append({"rect": Rect2(x - 2, y - 12, w + 17, 16), "feature": view._terrain_rules.feature_ids.find(f), "label": it[1]})
@@ -508,19 +476,19 @@ func draw_key(font: Font, area: Rect2, textured: bool) -> void:
 	var hr := view._height_rules()
 	if hr != null and view.show_heights:
 		view._say(font, area.position + Vector2(8, 30),
-			"Raised ground: L1 to L%d, %d cm a level. A unit is lifted by its cell's level." % [hr.el_max, hr.el_level_cm],
+			Words.say("battle.mark.heights", {"max": hr.el_max, "cm": hr.el_level_cm}),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.TEXT)
 
 
 ## The coming turn's forecast (sw-l1su.96, ForecastMarks): the war room's
 ## intent ghosts and the arena's forecast, one drawing path.
-func draw_forecast(font: Font, area: Rect2, k: float, pos: Dictionary) -> void:
-	ForecastMarks.draw(view, font, area.position, k, view.forecast_marks(), pos, view.compact)
+func draw_forecast(area: Rect2, k: float, pos: Dictionary) -> void:
+	ForecastMarks.draw(view, view.note, area.position, k, view.forecast_marks(), pos)
 
 
 ## The drafted orders: attack lines, move targets (queued ones in the
 ## select colour) and the facing each squad takes once there.
-func draw_drafts(font: Font, area: Rect2, k: float, pos: Dictionary) -> void:
+func draw_drafts(area: Rect2, k: float, pos: Dictionary) -> void:
 	var drafts: Dictionary = view._overlay.get("drafts", {})
 	var pending: bool = view._overlay.get("pending", false)
 	var select := ContextView.SELECT
@@ -537,7 +505,7 @@ func draw_drafts(font: Font, area: Rect2, k: float, pos: Dictionary) -> void:
 			view.draw_line(to + Vector2(-4, -4), to + Vector2(4, 4), col, 1.5)
 			view.draw_line(to + Vector2(-4, 4), to + Vector2(4, -4), col, 1.5)
 			if pending:
-				view._say(font, to + Vector2(6, -4), "queued", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, select)
+				view.note(to, Words.say("battle.mark.queued"), select)
 		if o.has("facing") and pos.has(id) and not view.compact:
 			# The way the squad faces once it stands there.
 			var at: Vector2 = area.position + Vector2(o["x"] / ContextView.ONE, o["y"] / ContextView.ONE) * k if o.has("x") else pos[id]
@@ -550,7 +518,7 @@ func draw_drafts(font: Font, area: Rect2, k: float, pos: Dictionary) -> void:
 
 ## What a selected reactable squad would react to: a line to each
 ## triggering enemy and a ring around it.
-func draw_triggers(font: Font, pos: Dictionary, selected: Array) -> void:
+func draw_triggers(pos: Dictionary, selected: Array) -> void:
 	var triggers: Dictionary = view._overlay.get("triggers", {})
 	for id: Variant in selected:
 		if view.compact or not pos.has(id):
@@ -559,18 +527,18 @@ func draw_triggers(font: Font, pos: Dictionary, selected: Array) -> void:
 			if pos.has(t):
 				view.draw_dashed_line(pos[id], pos[t], ContextView.SELECT, 1.5, 6.0)
 				view.draw_arc(pos[t], 12.0, 0, TAU, 24, ContextView.SELECT, 2.0)
-				view._say(font, pos[t] + Vector2(13, -10), "trigger", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.SELECT)
+				view.note(pos[t], Words.say("battle.mark.trigger"), ContextView.SELECT, 12, {"about": t})
 
 
 ## The forecast contacts, labelled at the end of each ghost path.
-func draw_contacts(font: Font, area: Rect2, k: float, pos: Dictionary) -> void:
+func draw_contacts(area: Rect2, k: float, pos: Dictionary) -> void:
 	var ghosts: Dictionary = view._overlay.get("ghosts", {})
 	for ct: Dictionary in view._overlay.get("contacts", []):
 		var id: int = ct["squad"]
 		if ghosts.has(id) and pos.has(id) and not view.compact:
 			var pts: PackedInt64Array = ghosts[id]
 			var g := area.position + Vector2(pts[pts.size() - 2] / ContextView.ONE, pts[pts.size() - 1] / ContextView.ONE) * k
-			view._say(font, g + Vector2(6, 4), Telegraph.contact_label(ct, str(GameSettings.value("forecast_detail")) == "numbers"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ContextView.BATTLE)
+			view.note(g, Telegraph.contact_label(ct, str(GameSettings.value("forecast_detail")) == "numbers"), ContextView.BATTLE, 13)
 
 
 ## The box being dragged to select squads.

@@ -643,6 +643,7 @@ hexcard.enemy_site,An enemy site: selected to inspect only.
 map.route.none,no way there
 map.route.cost,{cost} of {budget} movement
 map.route.beyond,out of reach this turn: stops at the ring ({cost} of {budget})
+map.route.takes,{route}  ·  takes {n}
 battle.reaction.row,{squad} ↔ {foe}  ·  {battle}{queued}
 command.army.squads,Army: {have} of {cap} squads
 hexcard.surveyed,Made out from afar: only the ground and landmarks are known.
@@ -812,3 +813,77 @@ layout.strip.show,Show the {title}
 layout.strip.hide,Hide the {title} (more room for the view)
 layout.feed.tip,Show or hide the {title}
 layout.grip.tip,Drag to make the panel wider or narrower
+zone.locked,{zone}  ·  locked
+zone.unheld,{zone}  ·  unheld
+zone.held,{zone}  ·  {whose}
+zone.held.you,{zone}  ·  yours
+zone.taking,{zone}  ·  {side} is taking it ({n} of {of})
+zone.taking.you,{zone}  ·  you are taking it ({n} of {of})
+zone.reserve,{line}  ·  {n} in reserve
+zone.captured,{side} took {zone}.
+battle.feed,{battle}: {line}
+battle.panel.title,{battle}  ·  battle turn {turn}
+battle.panel.score,{side}:  influence {influence}  ·  value {value}
+battle.panel.pick,"Click a squad to see its strength, weapons and range. Hovering one shows how far its weapons reach."
+results.title.won,Victory
+results.title.lost,Defeat
+results.title.drew,Draw
+results.reason,{wins}: {out}.
+results.nobody,No one wins: every side lost its last commander at once.
+results.wins,{side} wins
+results.wins.you,you win
+results.wins.ally,your side wins
+results.out,{side} has no commanders left
+results.out.you,you have no commanders left
+results.out.all,every other side has no commanders left
+results.length,{turns} turn{ts}  ·  {battles} battle{bs}
+results.squads_lost,Squads lost
+results.commanders_lost,Commanders lost
+results.features_taken,Sites taken
+results.again,Play again
+results.menu,Main menu
+results.look,Look at the map
+names.side.enemy.tag,enemy
+names.side.guards.tag,guards
+battle.mark.in_range,in range
+battle.mark.no_line,no line of fire
+battle.mark.spotted,spotted
+battle.mark.range,range {n} m
+battle.mark.sight,sight {n} m
+battle.mark.lands,lands
+battle.mark.recalled,recalled
+battle.mark.queued,queued
+battle.mark.trigger,trigger
+battle.mark.guess,likely
+battle.mark.heights,"Raised ground: L1 to L{max}, {cm} cm a level. A unit is lifted by its cell's level."
+battle.mark.readying,winds up {name} · {s} s
+battle.mark.arriving,{name} lands in {s} s
+battle.mark.switch_in,Switch-in
+battle.mark.locked,locked
+battle.mark.ward,ward
+battle.mark.reflects,reflects
+battle.mark.timed,{name} · {s} s
+battle.mark.weather,{name} · {n} turns left
+battle.mark.weather.one,{name} · {n} turn left
+battle.deploy.mine,Your deployment area
+battle.deploy.arrival,Your arrival area
+battle.deploy.theirs,{side} deploys here
+battle.deploy.hidden,hidden until Reveal
+battle.deploy.refused,can't deploy here
+battle.event.sidestep,sidestep
+battle.event.shots_met,shots met
+battle.event.reflected,reflected
+battle.event.warded,warded
+battle.event.ward_broken,ward broken
+battle.event.pierced,pierced
+battle.event.missed,{name} missed
+battle.event.lands,{name} lands
+battle.event.lands_hit,{name} lands · {n} hit
+battle.event.pushed,pushed {m} m
+battle.event.holds.steady,holds (braced)
+battle.event.holds.size,holds (too big)
+battle.event.holds.blocked,holds (no room)
+battle.event.contact,contact
+battle.event.trigger_failed,trigger failed: {why}
+battle.event.enters,enters
+battle.event.target_lost,target lost

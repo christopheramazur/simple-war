@@ -154,6 +154,21 @@ func _battle_near(p: int) -> String:
 ## A side within a sentence told to `viewer`: "you", "the enemy" (the only
 ## other side), "enemy P3", "guards"; "P2" when told to no one player.
 func side(p: int, viewer: int) -> String:
+	return side_of(p, viewer, _sides)
+
+
+## The same, owning something: "your", "the enemy's".
+func whose(p: int, viewer: int) -> String:
+	return whose_of(p, viewer, _sides)
+
+
+## A side as a label or at the head of a line: "You", "The enemy", "Enemy P3".
+func label(p: int, viewer: int) -> String:
+	return sentence(side(p, viewer))
+
+
+## side() where there is no map to ask, of a match with `sides` players.
+static func side_of(p: int, viewer: int, sides: int) -> String:
 	if p == Perspective.NEUTRAL:
 		return _tr("names.side.guards")
 	if p <= 0:
@@ -162,12 +177,26 @@ func side(p: int, viewer: int) -> String:
 		return _tr("names.side.player").format({"n": p})
 	if p == viewer:
 		return _tr("names.side.you")
-	return _tr("names.side.enemy" if _sides == 2 else "names.side.enemy_of").format({"n": p})
+	return _tr("names.side.enemy" if sides == 2 else "names.side.enemy_of").format({"n": p})
 
 
-## The same, owning something: "your", "the enemy's".
-func whose(p: int, viewer: int) -> String:
-	return _tr("names.whose.you") if p == viewer and p > 0 else _tr("names.whose").format({"name": side(p, viewer)})
+## A side as a tag behind a name: "enemy", "enemy P3", "guards"; "P2" when told
+## to no one player.
+static func tag_of(p: int, viewer: int, sides: int) -> String:
+	if p == Perspective.NEUTRAL:
+		return _tr("names.side.guards.tag")
+	if p != viewer and viewer != Perspective.NO_PLAYER and p > 0 and sides == 2:
+		return _tr("names.side.enemy.tag")
+	return side_of(p, viewer, sides)
+
+
+## How many sides a battle has, by its observation.
+static func sides_in(obs: Dictionary) -> int:
+	return (obs.get("scores", {}) as Dictionary).size()
+
+
+static func whose_of(p: int, viewer: int, sides: int) -> String:
+	return _tr("names.whose.you") if p == viewer and p > 0 else _tr("names.whose").format({"name": side_of(p, viewer, sides)})
 
 
 # --- words ------------------------------------------------------------------------
@@ -201,4 +230,4 @@ static func ordinal(n: int) -> String:
 
 
 static func _tr(key: String) -> String:
-	return String(TranslationServer.translate(key))
+	return Words.say(key)

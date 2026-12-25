@@ -10,7 +10,8 @@ extends RefCounted
 ## - "deploy": the deploy arcs and landing pins (ContextView "deploy" format).
 ## - "intents": one JudgementLayer item per creature on the field.
 ## - "readings": squad key -> the reading those items were drawn from.
-## - "grounds": [{pos, text}] the ground beside every creature the player sees.
+## - "grounds": [{squad, pos, text}] the ground under every creature the player
+##   sees, where it does something (TerrainText.plain).
 ## - "ground": squad key -> ground tag text, for the lineup cards.
 ## - "chips": opponent key -> matchup chips text, for the lineup cards.
 ## - "terrain": the battle's rules; "telegraphs": [] (the arena has none).
@@ -38,8 +39,8 @@ static func items(m: ArenaMatch, p: ArenaPlan, templates: TemplateTable, playing
 			if pl == ArenaMatch.HUMAN or seen.has(int(m.run.sids.get(key, -1))):
 				var tag := ground_tag(m, templates, key)
 				ground[key] = tag
-				if live:
-					grounds.append({"pos": m.pos(key), "text": tag})
+				if live and not _on_plain_ground(m, key):
+					grounds.append({"squad": int(m.run.sids.get(key, -1)), "pos": m.pos(key), "text": tag})
 			var ch := matchup_chips(m, templates, key)
 			if not ch.is_empty():
 				chips[key] = ch
@@ -187,7 +188,7 @@ static func forecast_view(m: ArenaMatch, templates: TemplateTable, fc: Dictionar
 ## A short tag for the battlefield, and what the JudgementLayer draws for
 ## reading `rd` of creature `key`.
 static func layer_item(m: ArenaMatch, templates: TemplateTable, key: String, mine: bool, rd: Dictionary) -> Dictionary:
-	var it := {"pos": m.pos(key), "obey": String(rd.get("obey", "obeys")), "mine": mine}
+	var it := {"squad": int(m.run.sids.get(key, -1)), "pos": m.pos(key), "obey": String(rd.get("obey", "obeys")), "mine": mine}
 	var bits := PackedStringArray()
 	if String(rd["obey"]) != "obeys":
 		bits.append(String(rd["obey"]))
@@ -228,14 +229,23 @@ static func ground_tag(m: ArenaMatch, templates: TemplateTable, key: String) -> 
 	if m == null or not m.creature(key)["on_field"]:
 		return ""
 	var st := m.state()
-	var at := m.pos(key)
-	var cx := clampi(int(floor(at.x)), 0, st.rules.width - 1)
-	var cy := clampi(int(floor(at.y)), 0, st.rules.height - 1)
-	var cell := cy * st.rules.width + cx
+	var cell := _cell_under(m, key)
 	if _names_of != templates:
 		_names_of = templates
 		_names = TerrainText.names_of(templates)
 	return TerrainText.cell_tag(st.rules, st.effective_feature(cell), cell, _names)
+
+
+static func _on_plain_ground(m: ArenaMatch, key: String) -> bool:
+	var st := m.state()
+	var cell := _cell_under(m, key)
+	return TerrainText.plain(st.rules, st.effective_feature(cell), cell)
+
+
+static func _cell_under(m: ArenaMatch, key: String) -> int:
+	var r := m.state().rules
+	var at := m.pos(key)
+	return clampi(int(floor(at.y)), 0, r.height - 1) * r.width + clampi(int(floor(at.x)), 0, r.width - 1)
 
 
 static var _names_of: TemplateTable
