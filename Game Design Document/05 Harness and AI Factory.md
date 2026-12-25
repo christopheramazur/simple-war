@@ -153,12 +153,12 @@ A harness mode for tuning SIMPL parameters (drift, distribution, bands, sensitiv
 
     | | changes | score against Normal, same style (40 matches, both seats) |
     |---|---|---|
-    | Easy | new orders for two squads a battle turn; no reserves sent into battles | Balanced 0.23, Defensive 0.21, Aggressive 0.06 |
+    | Easy | new orders for two squads a battle turn; no reserves sent into battles | Balanced 0.26, Defensive 0.29, Aggressive 0.10 |
     | Normal (default) | nothing: the style as it was made | 0.50 |
 
     Measure again with `hx sim run skirmish_seeded --variant difficulty_easy_p1 --variant difficulty_easy_p2 --seeds 20 --jobs 14`. A score is the share of wins, with a draw or an undecided match as half; with 40 matches it is good to about ±0.13.
   - **Fuzz is not a difficulty dial for these AIs.** 40% and 80% scored 0.57 and 0.50 against none: near-best moves are nearly as good. It makes an opponent less predictable, not weaker.
-  - **There is no Hard yet.** Aggressive used to be labelled Hard, but scores 0.57 [0.42, 0.73] against Balanced. The factory's best numbers (`risk` 0.6) take Balanced to 0.65 and Defensive to 0.60, and change nothing for Aggressive; its best whole profiles score 0.68 to 0.71 but replace the style. A level that is not harder in every style is not offered.
+  - **There is no Hard yet.** Aggressive used to be labelled Hard, but scores 0.57 [0.42, 0.73] against Balanced. The factory's best numbers (`risk` 0.6) score 0.57 [0.44, 0.71] for Balanced and 0.59 [0.45, 0.72] for Defensive, which may be chance, and change nothing for Aggressive (all measured with fair battlefields, 02 §2.4); its best whole profiles score 0.68 to 0.71 but replace the style. A level that is not harder in every style is not offered.
 - **Evaluation protocol** (B1Q11):
   - Every pairing plays both sides on at least 3 seeds or map variants.
   - Each decision has a hard think-time limit.

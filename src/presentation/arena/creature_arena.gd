@@ -170,7 +170,7 @@ func _build_recruit() -> Control:
 	stage.add_child(frame)
 	_big = CreaturePortrait.new()
 	_big.name = "Portrait"
-	_big.custom_minimum_size = Vector2(200, 150)
+	_big.custom_minimum_size = Vector2(200, 118)  # more where there is room; the lineup's buttons must fit at 853 x 480
 	_big.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_big.cycle = true
 	frame.add_child(_big)

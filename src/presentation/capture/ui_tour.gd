@@ -687,6 +687,8 @@ func _let_go() -> void:
 
 
 func _point(at: Vector2, held: int) -> void:
+	if held != 0:
+		_window_under_pointer(at)
 	var ev := InputEventMouseMotion.new()
 	ev.position = at
 	ev.global_position = at
@@ -697,7 +699,16 @@ func _point(at: Vector2, held: int) -> void:
 	root.push_input(ev, true)
 
 
+## Moves the window so that the computer's own pointer rests on `at`. When a
+## control is dragged Godot asks the system where the pointer is, and drops
+## there, whatever events were sent. The pointer belongs to whoever is at the
+## computer, so the window moves and not the pointer.
+func _window_under_pointer(at: Vector2) -> void:
+	DisplayServer.window_set_position(DisplayServer.mouse_get_position() - Vector2i((root.get_final_transform() * at).round()))
+
+
 func _button(at: Vector2, down: bool) -> void:
+	_window_under_pointer(at)
 	var ev := InputEventMouseButton.new()
 	ev.button_index = MOUSE_BUTTON_LEFT
 	ev.pressed = down

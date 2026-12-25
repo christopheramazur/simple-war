@@ -209,6 +209,11 @@ Measuring the difficulties showed it: with the Aggressive style on both seats, p
 - **Left:** the open field's woods and ruins mirror left to right, not by a half turn, so equal armies with scouts are not exactly even there (`sw-mv0m.9`).
 - **Found on the way:** reading a battle that had just ended by score or time could read another squad's units, or none (a script error), because the loser's units had left and the lists by squad were old.
 
+## The last tour (76 screens at three sizes)
+- **1280×720 and 1280×800:** nothing outside its frame, nothing cut.
+- **1280×720 at 150%** had 276 findings, all from four frames that a small window narrows below what they hold: the battle's Squad panel showed "Neutral 5" for 52. Those frames have a size of their own there now (`small` in the layout tables), and the arena's recruit window leaves room for the buttons under the lineup. What is left are the hint lines at the bottom, which end in "…".
+- **The tour's drag of a creature's card** landed wherever the computer's own pointer rested, because Godot asks the system for the pointer when a control is dropped. The tour moves its window under the pointer for that.
+
 ## Plan (order of work)
 1. **Overworld sight and pace (O1, O4, O5, O6).** Done.
 2. **Playback truth (O2, O3, O7).** Done.
