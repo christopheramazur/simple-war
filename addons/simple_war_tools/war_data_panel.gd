@@ -75,6 +75,9 @@ var _tf_if: VBoxContainer
 var _tf_do: VBoxContainer
 var _tf_add_if: OptionButton
 var _tf_add_do: OptionButton
+var _tf_where: VBoxContainer
+var _tf_where_key: LineEdit
+var _tf_where_value: LineEdit
 var _tf_result: Label
 var _sheets: ToolUi.IdPicker
 var _sheet_form: TeamSheetForm
@@ -507,6 +510,52 @@ func _set_row_field(text: String, list_key: String, index: int, field: String) -
 	_edit_result(TriggerEdit.set_field(_tf_values(), list_key, index, field, text))
 
 
+## A check inside an `any` changed its field (no redraw, as for top-level rows).
+func _set_sub_field(text: String, index: int, sub: int, field: String) -> void:
+	_edit_result(TriggerEdit.set_sub_field(_tf_values(), index, sub, field, text))
+
+
+func _add_sub_row(index: int, kind: String) -> void:
+	if kind.is_empty():
+		return
+	_edit_result(TriggerEdit.add_sub_row(_tf_values(), index, kind, _tf_context))
+	_render_trigger_rows()
+
+
+func _move_sub_row(index: int, sub: int, delta: int) -> void:
+	_edit_result(TriggerEdit.move_sub_row(_tf_values(), index, sub, delta))
+	_render_trigger_rows()
+
+
+func _remove_sub_row(index: int, sub: int) -> void:
+	_edit_result(TriggerEdit.remove_sub_row(_tf_values(), index, sub))
+	_render_trigger_rows()
+
+
+## A filter's value changed (no redraw). An empty value removes the filter.
+func _set_where_value(text: String, key: String) -> void:
+	_edit_result(TriggerEdit.set_where(_tf_values(), key, text))
+
+
+func _remove_where(key: String) -> void:
+	_edit_result(TriggerEdit.set_where(_tf_values(), key, ""))
+	_render_where()
+
+
+## Adds the filter typed in the key and value boxes. A key already there is set to the new value.
+func _add_where() -> void:
+	var value := _tf_where_value.text.strip_edges()
+	if value.is_empty():
+		_edit_result("a filter needs a value")
+		return
+	var err := TriggerEdit.set_where(_tf_values(), _tf_where_key.text.strip_edges(), value)
+	_edit_result(err)
+	if err.is_empty():
+		_tf_where_key.text = ""
+		_tf_where_value.text = ""
+		_render_where()
+
+
 func _edit_result(err: String) -> void:
 	_tf_result.text = "" if err.is_empty() else "Not changed: " + err
 
@@ -515,6 +564,31 @@ func _render_trigger_rows() -> void:
 	var values := _tf_values()
 	_fill_rows(_tf_if, "if", values.get("if", []))
 	_fill_rows(_tf_do, "do", values.get("do", []))
+	_render_where()
+
+
+## The where filters, one row each: the field as a label, its value editable, and remove.
+func _render_where() -> void:
+	for c in _tf_where.get_children():
+		_tf_where.remove_child(c)
+		c.queue_free()
+	var where: Dictionary = _tf_values().get("where", {})
+	for k in where:
+		var key := String(k)
+		var row := HBoxContainer.new()
+		var name_label := Label.new()
+		name_label.text = key
+		row.add_child(name_label)
+		var value := LineEdit.new()
+		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		value.text = TriggerEdit.text_of(where[k])
+		value.text_changed.connect(_set_where_value.bind(key))
+		row.add_child(value)
+		var remove := Button.new()
+		remove.text = "Remove"
+		remove.pressed.connect(_remove_where.bind(key))
+		row.add_child(remove)
+		_tf_where.add_child(row)
 
 
 func _fill_rows(box: VBoxContainer, list_key: String, rows: Array) -> void:
@@ -551,19 +625,77 @@ func _row_widget(list_key: String, index: int, row: Variant) -> Control:
 		note.text = "Edit this one in the Template tab."
 		box.add_child(note)
 		return box
+	box.add_child(_field_grid(TriggerEdit.fields_of(list_key, kind), row, func(t: String, f: String) -> void: _set_row_field(t, list_key, index, f)))
+	if list_key == "if" and kind == "any":
+		box.add_child(_any_checks(index, row))
+	return box
+
+
+## The checks inside an `any` (one level deep): each edited like a top-level check, and an add row of the inner kinds.
+func _any_checks(index: int, row: Dictionary) -> Control:
+	var box := VBoxContainer.new()
+	var caption := Label.new()
+	caption.text = "Any of these holds:"
+	box.add_child(caption)
+	var subs: Array = row.get("of", [])
+	for s in subs.size():
+		box.add_child(_sub_row_widget(index, s, subs[s]))
+	var add := HBoxContainer.new()
+	box.add_child(add)
+	var picker := OptionButton.new()
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for k: String in TriggerEdit.inner_check_kinds(_tf_context):
+		picker.add_item(k)
+	add.add_child(picker)
+	var add_button := Button.new()
+	add_button.text = "Add check"
+	add_button.pressed.connect(func() -> void: _add_sub_row(index, picker.get_item_text(picker.selected) if picker.selected >= 0 else ""))
+	add.add_child(add_button)
+	return box
+
+
+## One check inside an `any`: its kind, its fields, and up, down and remove. An `any` in it is left to the Template tab.
+func _sub_row_widget(index: int, sub: int, row: Variant) -> Control:
+	var box := VBoxContainer.new()
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	var kind := TriggerEdit.kind_of("if", row) if row is Dictionary else ""
+	var title := Label.new()
+	title.text = "%d.%d %s" % [index + 1, sub + 1, kind]
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	for b: Array in [["Up", -1], ["Down", 1]]:
+		var move := Button.new()
+		move.text = b[0]
+		move.pressed.connect(_move_sub_row.bind(index, sub, b[1]))
+		head.add_child(move)
+	var remove := Button.new()
+	remove.text = "Remove"
+	remove.pressed.connect(_remove_sub_row.bind(index, sub))
+	head.add_child(remove)
+	if not row is Dictionary or kind == "any" or not kind in TriggerEdit.CHECK_FIELDS:
+		var note := Label.new()
+		note.text = "Edit this one in the Template tab."
+		box.add_child(note)
+		return box
+	box.add_child(_field_grid(TriggerEdit.fields_of("if", kind), row, func(t: String, f: String) -> void: _set_sub_field(t, index, sub, f)))
+	return box
+
+
+## One field per row: its name and an editable text. `on_text` runs with (text, field) on each change.
+func _field_grid(fields: Array, row: Dictionary, on_text: Callable) -> GridContainer:
 	var grid := GridContainer.new()
 	grid.columns = 2
-	box.add_child(grid)
-	for f: String in TriggerEdit.fields_of(list_key, kind):
+	for f: String in fields:
 		var l := Label.new()
 		l.text = f
 		grid.add_child(l)
 		var field := LineEdit.new()
 		field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		field.text = TriggerEdit.text_of((row as Dictionary).get(f))
-		field.text_changed.connect(_set_row_field.bind(list_key, index, f))
+		field.text = TriggerEdit.text_of(row.get(f))
+		field.text_changed.connect(func(t: String) -> void: on_text.call(t, f))
 		grid.add_child(field)
-	return box
+	return grid
 
 
 func _build_trigger_form(parent: Control) -> void:
@@ -594,6 +726,23 @@ func _build_trigger_form(parent: Control) -> void:
 	limits.add_child(_tf_after)
 	_tf_max.value_changed.connect(_on_limits_changed.unbind(1))
 	_tf_after.value_changed.connect(_on_limits_changed.unbind(1))
+	_tf_body.add_child(_inspect_label("Filters (where)"))
+	_tf_where = VBoxContainer.new()
+	_tf_body.add_child(_tf_where)
+	var add_where := HBoxContainer.new()
+	_tf_body.add_child(add_where)
+	_tf_where_key = LineEdit.new()
+	_tf_where_key.placeholder_text = "field, e.g. player"
+	_tf_where_key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_where.add_child(_tf_where_key)
+	_tf_where_value = LineEdit.new()
+	_tf_where_value.placeholder_text = "value"
+	_tf_where_value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_where.add_child(_tf_where_value)
+	var add_filter := Button.new()
+	add_filter.text = "Add filter"
+	add_filter.pressed.connect(_add_where)
+	add_where.add_child(add_filter)
 	_tf_body.add_child(_inspect_label("Checks (all must hold)"))
 	_tf_if = VBoxContainer.new()
 	_tf_body.add_child(_tf_if)
@@ -619,7 +768,7 @@ func _build_trigger_form(parent: Control) -> void:
 	add_action.pressed.connect(_add_row.bind("do"))
 	add_do.add_child(add_action)
 	var hint := Label.new()
-	hint.text = "Where (the event's filters), the text, and any checks inside an any: Template tab. Values written as a number, true or a list are read as that; any other text is a name."
+	hint.text = "The text, and an any inside an any: Template tab. Values written as a number, true or a list are read as that; any other text is a name."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tf_body.add_child(hint)
 	var apply := Button.new()

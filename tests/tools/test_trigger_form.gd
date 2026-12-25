@@ -147,3 +147,38 @@ func test_selecting_a_trigger_node_loads_the_form_and_stays_on_the_tab() -> void
 	p._on_graph_selected({"graph_element": node})
 	assert_eq(p._tf_id, "drill_hangar_opens", "the form shows the node's trigger")
 	assert_eq(p._tabs.current_tab, p._trig_page.get_index(), "the Triggers tab stays shown")
+
+
+func test_a_where_filter_is_added_saved_and_loaded_back() -> void:
+	var p := await _loaded("drill_hangar_opens", "hangar_drill")
+	var filters := p._tf_where.get_child_count()
+	p._tf_where_key.text = "player"
+	p._tf_where_value.text = "2"
+	p._add_where()
+	assert_eq(p._tf_result.text, "", "the filter is accepted")
+	assert_eq(p._tf_where.get_child_count(), filters + 1, "the filter is drawn")
+	assert_eq(p.apply_trigger(), PackedStringArray(), "the package stays valid")
+	assert_eq(PackageEditor.open(COPY).templates.values_of("drill_hangar_opens")["where"]["player"], 2, "saved in the file")
+	var q := await _loaded("drill_hangar_opens", "hangar_drill")
+	assert_eq(q._tf_where.get_child_count(), filters + 1, "the saved filter is drawn when the trigger is loaded")
+	assert_eq(q._tf_values()["where"]["player"], 2, "its value is typed as it was saved")
+
+
+func test_a_check_inside_an_any_is_added_saved_and_loaded_back() -> void:
+	var p := await _loaded("drill_hangar_opens", "hangar_drill")
+	var checks := p._tf_if.get_child_count()
+	assert_eq(TriggerEdit.add_row(p._tf_values(), "if", "any", p._tf_context), "")
+	p._render_trigger_rows()
+	var index: int = p._tf_values()["if"].size() - 1
+	p._add_sub_row(index, "turn")
+	assert_eq(p._tf_result.text, "", "the inner check is accepted")
+	p._set_sub_field("2", index, 0, "value")
+	assert_eq(p.apply_trigger(), PackedStringArray(), "the package stays valid")
+	var saved: Array = PackageEditor.open(COPY).templates.values_of("drill_hangar_opens")["if"]
+	assert_eq(saved[index]["check"], "any")
+	assert_eq(saved[index]["of"][0]["check"], "turn", "the inner check is saved inside the any")
+	assert_eq(saved[index]["of"][0]["value"], 2)
+	var q := await _loaded("drill_hangar_opens", "hangar_drill")
+	assert_eq(q._tf_if.get_child_count(), checks + 1, "the any is drawn when the trigger is loaded")
+	assert_eq(q._tf_values()["if"][index]["of"].size(), 1, "its inner check is read back")
+	assert_eq(q._tf_values()["if"][index]["of"][0]["value"], 2)
