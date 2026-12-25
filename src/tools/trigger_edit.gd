@@ -1,13 +1,14 @@
 class_name TriggerEdit
 extends RefCounted
 ## Edits to a trigger's definition made in the trigger form (sw-ll4.24,
-## GDD 04 §4.9, 03 §3.5): its event, checks, actions, fire limit and delay,
-## chosen from the closed vocabulary (TriggerRules), the same for every
+## GDD 04 §4.9, 03 §3.5): its event, event filters (`where`), checks (an
+## `any` holds checks of its own, one level deep), actions, fire limit and
+## delay, chosen from the closed vocabulary (TriggerRules), the same for every
 ## custom map. Each op changes a trigger's `values` in place and returns an
-## error ("" = ok). What the form does not show (`where`, `text`, the inner
-## checks of an `any`) is kept as written. PackageEditor validates the result
-## before anything is written, so these ops do not have to be perfect about
-## every rule; they only keep the form's own choices to the vocabulary.
+## error ("" = ok). What the form does not show (`text`) is kept as written.
+## PackageEditor validates the result before anything is written, so these
+## ops do not have to be perfect about every rule; they only keep the form's
+## own choices to the vocabulary.
 
 const TURN_RESOLVED := "turn_resolved"
 const LIST_KEYS: Array[String] = ["if", "do"]
@@ -38,8 +39,10 @@ const EVENTS: Dictionary = {
 
 ## Fields the form shows for each kind (TriggerRules' vocabulary). A check
 ## also takes "not" (true inverts it); every kind also accepts a "$field"
-## value that reads the triggering event.
+## value that reads the triggering event. An `any` has no fields of its own:
+## its checks are its `of` list, edited with the *_sub_* ops.
 const CHECK_FIELDS: Dictionary = {
+	"any": [],
 	"var": ["name", "op", "value"],
 	"turn": ["op", "value"],
 	"fired": ["trigger", "op", "value"],
@@ -90,15 +93,22 @@ static func context_of(owner_kind: String) -> String:
 	return ""
 
 
-## The check kinds the form offers in a context (no "any": its inner checks
-## are edited in the Template tab).
+## The check kinds the form offers in a context.
 static func check_kinds(context: String) -> Array[String]:
 	var out: Array[String] = []
-	for k: String in TriggerRules.COMMON_CHECKS:
-		if k != "any":
-			out.append(k)
+	out.append_array(TriggerRules.COMMON_CHECKS)
 	for k: String in TriggerRules.CHECKS.get(context, []):
 		out.append(k)
+	return out
+
+
+## The checks an `any` may hold: the offered checks but no `any`, so the form
+## edits one level of nesting (an `any` inside an `any` stays in the Template tab).
+static func inner_check_kinds(context: String) -> Array[String]:
+	var out: Array[String] = []
+	for k: String in check_kinds(context):
+		if k != "any":
+			out.append(k)
 	return out
 
 
@@ -166,24 +176,110 @@ static func add_row(values: Dictionary, list_key: String, kind: String, context:
 	if not kind in offered:
 		return "'%s' is not available in %s triggers" % [kind, context]
 	var rows: Array = _list(values, list_key)
-	rows.append({"check": kind} if list_key == "if" else {"do": kind})
+	var row: Dictionary = {"check": kind} if list_key == "if" else {"do": kind}
+	if kind == "any":
+		row["of"] = []
+	rows.append(row)
 	values[list_key] = rows
 	return ""
 
 
 ## Removes row `index` of `list_key`.
 static func remove_row(values: Dictionary, list_key: String, index: int) -> String:
-	var rows: Array = _list(values, list_key)
+	return _remove_in(_list(values, list_key), index)
+
+
+## Moves row `index` by `delta` (-1 up, +1 down) within `list_key`. Order
+## matters for actions. A move past either end is a no-op.
+static func move_row(values: Dictionary, list_key: String, index: int, delta: int) -> String:
+	return _move_in(_list(values, list_key), index, delta)
+
+
+## Sets one field of row `index`. Empty text removes the field. The text is
+## read as JSON when it is one (a number, true, a list), otherwise it is the
+## string itself, so "squad_name" and "$field" work as typed.
+static func set_field(values: Dictionary, list_key: String, index: int, field: String, text: String) -> String:
+	return _set_in(_list(values, list_key), index, field, text)
+
+
+## Sets an event filter (`where`): the event field `key` must match `text`,
+## read as set_field reads a field. Empty text removes the filter, and the
+## `where` dict goes with its last one. The runtime matches any field name,
+## so the keys are not checked here.
+static func set_where(values: Dictionary, key: String, text: String) -> String:
+	var k := key.strip_edges()
+	if k.is_empty():
+		return "a filter needs a field name"
+	var where: Dictionary = values["where"] if values.get("where") is Dictionary else {}
+	var t := text.strip_edges()
+	if t.is_empty():
+		where.erase(k)
+	else:
+		where[k] = parse(t)
+	if where.is_empty():
+		values.erase("where")
+	else:
+		values["where"] = where
+	return ""
+
+
+## The checks an `any` check holds (its `of` list, created if missing), or null
+## when row `index` of `if` is not an `any`.
+static func _any_of(values: Dictionary, index: int) -> Variant:
+	var rows: Array = _list(values, "if")
+	if index < 0 or index >= rows.size() or not rows[index] is Dictionary:
+		return null
+	var row: Dictionary = rows[index]
+	if row.get("check") != "any":
+		return null
+	return _list(row, "of")
+
+
+## Appends a check of `kind` inside the `any` at row `index` of `if`. The form
+## offers no `any` inside an `any` (inner_check_kinds).
+static func add_sub_row(values: Dictionary, index: int, kind: String, context: String) -> String:
+	var of: Variant = _any_of(values, index)
+	if of == null:
+		return "no any check at row %d" % index
+	if not kind in inner_check_kinds(context):
+		return "'%s' is not available inside an any in %s triggers" % [kind, context]
+	(of as Array).append({"check": kind})
+	return ""
+
+
+## Removes check `sub` from the `any` at row `index` of `if`.
+static func remove_sub_row(values: Dictionary, index: int, sub: int) -> String:
+	var of: Variant = _any_of(values, index)
+	if of == null:
+		return "no any check at row %d" % index
+	return _remove_in(of as Array, sub)
+
+
+## Moves check `sub` inside the `any` at row `index` by `delta` (-1 up, +1 down).
+static func move_sub_row(values: Dictionary, index: int, sub: int, delta: int) -> String:
+	var of: Variant = _any_of(values, index)
+	if of == null:
+		return "no any check at row %d" % index
+	return _move_in(of as Array, sub, delta)
+
+
+## Sets one field of check `sub` inside the `any` at row `index`, as set_field does.
+static func set_sub_field(values: Dictionary, index: int, sub: int, field: String, text: String) -> String:
+	var of: Variant = _any_of(values, index)
+	if of == null:
+		return "no any check at row %d" % index
+	return _set_in(of as Array, sub, field, text)
+
+
+## Row helpers shared by the top-level rows and the checks inside an `any`.
+static func _remove_in(rows: Array, index: int) -> String:
 	if index < 0 or index >= rows.size():
 		return "no row %d" % index
 	rows.remove_at(index)
 	return ""
 
 
-## Moves row `index` by `delta` (-1 up, +1 down) within `list_key`. Order
-## matters for actions. A move past either end is a no-op.
-static func move_row(values: Dictionary, list_key: String, index: int, delta: int) -> String:
-	var rows: Array = _list(values, list_key)
+static func _move_in(rows: Array, index: int, delta: int) -> String:
 	var to := index + delta
 	if index < 0 or index >= rows.size():
 		return "no row %d" % index
@@ -195,11 +291,7 @@ static func move_row(values: Dictionary, list_key: String, index: int, delta: in
 	return ""
 
 
-## Sets one field of row `index`. Empty text removes the field. The text is
-## read as JSON when it is one (a number, true, a list), otherwise it is the
-## string itself, so "squad_name" and "$field" work as typed.
-static func set_field(values: Dictionary, list_key: String, index: int, field: String, text: String) -> String:
-	var rows: Array = _list(values, list_key)
+static func _set_in(rows: Array, index: int, field: String, text: String) -> String:
 	if index < 0 or index >= rows.size() or not rows[index] is Dictionary:
 		return "no row %d" % index
 	var row: Dictionary = rows[index]
