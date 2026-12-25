@@ -28,12 +28,13 @@ what is left. The tasks are in beads under `sw-mv0m`.
 |---|---|---|
 | `sw-mv0m.7` | Hard: an AI that is stronger in every style | The settings tried so far do not make every style stronger; the numbers are on the bead |
 | `sw-mv0m.9` | The open battlefield's woods and ruins are a left-right mirror | Only armies with scouts feel it. It changes the look of the battlefield seen most, so look at it in play |
-| `sw-bafi.20` | Whether AI squads deploy by role by default | Older task. Its numbers come from when player 2 had an advantage, so measure again; the command is in its notes |
+| `sw-bafi.20` | Whether AI squads deploy by role by default | Older task, measured again on fair battlefields: deploying by role costs a side about the same from either end, so the automatic places stay the default. The numbers are in its notes; it can be closed unless somebody wants to improve the heuristic |
 
 ## Good to know
 
-- Checked on the last commit: 2,355 tests, and the UI tour at 1280×720, 1280×800
-  and 1280×720 at 150%. At 150% only the hint lines are shortened.
+- Checked on the last code change (`d3777804`): 2,355 tests, all 398 scripts
+  parse, and the UI tour at 1280×720, 1280×800 and 1280×720 at 150%. At 150%
+  only the hint lines are shortened.
 
 - **Battle results are of a new kind (harness era 17).** With one AI on both
   seats of `duel_crossroads` and no deployment jitter, the battle is an exact
