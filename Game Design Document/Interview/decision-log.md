@@ -382,3 +382,15 @@ The owner answered OQ-1 to OQ-6. Owner's words and readings: `docs/design/u1/ans
 - **Our calls:** recordings are stored unfiltered and projected when read; a player in a running match gets only their own perspective.
 - **Found (epic sw-45su):** own squads were included by different rules live and in playback; Creature Arena playback is all-seeing; an enemy's shown activity is worked out by two algorithms; squad details during playback come from the end of the turn.
 - **Built (2026-12-19, our calls):** Omniscient shows every side in full, as its own side knows it (before, it showed every side as an enemy does). An enemy that fired last tick reads as engaged, whatever its hidden order. An ability's use in playback is fogged like the rest. The arena offers other views only once the match is over, so a saved match that is still running replays from the player's own side.
+
+## Decision: Quality pass, overworld sight, pace and names (2026-12-25)
+- **Asked:** owner: an end-to-end quality pass so the game feels better to play and looks better, with free rein to change anything that is documented. Named as an example: overworld movement feels very fast compared with vision, yet needs a lot of backtracking, and fog of war does not always feel consistent; "half" fog showing terrain further out might help.
+- **Tried:** six variants of the rules, 8 seeds each, measured with new `feel.*` metrics (`docs/design/quality-pass/01-log.md`). Half fog alone ends blind steps but not outrunning or backtracking; evening out reach and sight stops the outrunning; claiming from beside the road stops the detours.
+- **Decided (our calls, under the owner's free rein):**
+  - Reach follows sight: a full turn over open ground ends within sight of where it began, by road within what was made out from there. Field commander sight 4 → 5; outrider movement 80 → 70 and sight 5 → 7; roads cost 7 instead of 5; caravans move 50 instead of 30.
+  - Survey (half fog), landmarks, vantage from hills, claim, and last sightings of hostile forces. GDD 02 §2.9.
+  - Hiring a commander is an owner action, done from anywhere at the remote markup. This amends the U1 synthesis default 05-Q3 ("hire needs a commander on the hex"); refit, convert, battle and offers still do.
+  - Commanders and places have names dealt from the match seed; squads are numbered; the interface never shows an ID.
+  - An event is told to whoever saw its hex at the moment it happened, not at any time that turn.
+- **Not decided:** whether terrain blocks overworld sight, a "halt when an enemy comes into sight" order, and a watchtower site.
+- The owner can amend any of this in a new bead. The numbers are data (`data/packages/core/defs/overworld.json`), and `data/sim/variants/pace_*.json` repeats the comparison.

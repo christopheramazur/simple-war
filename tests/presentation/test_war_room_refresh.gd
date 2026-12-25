@@ -69,7 +69,7 @@ func test_the_battle_menu_follows_a_new_battle() -> void:
 	var menu_text := ""
 	for t: String in _texts(w._menu):
 		menu_text += t
-	assert_true(menu_text.contains(WarRoom.battle_name(w.contexts.battles()[0])),
+	assert_true(menu_text.contains(w.battle_name(w.contexts.battles()[0])),
 		"the menu lists the battle once it exists")
 
 

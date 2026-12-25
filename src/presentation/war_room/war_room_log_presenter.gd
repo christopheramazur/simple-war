@@ -23,13 +23,14 @@ func battle_feed() -> void:
 			continue
 		var names := {}
 		for sq: Dictionary in bobs.get("squads", []):
-			names[int(sq["id"])] = String(sq["name"])
+			names[int(sq["id"])] = String(sq["name"]) if room.client.view.full(int(sq["player"])) \
+				else WarRoom._tr("names.squad.enemy").format({"kind": MapNames.within(sq["name"])})
 		var told := {}
 		for e: Dictionary in bobs.get("events", []):
 			var victim := int((e.get("data", {}) as Dictionary).get("squad", -1))
 			if told.has(victim):
 				continue
-			var line := EventText.battle_line(e, names)
+			var line := MapNames.sentence(EventText.battle_line(e, names))
 			if not line.is_empty():
 				told[victim] = true
 				room.messages.append("T%d · %s" % [room._log_turn, line])
@@ -82,8 +83,7 @@ func refresh_log() -> void:
 			elif e["type"] in [&"trigger_message", &"mission_ended"]:
 				room.messages.append(WarRoom._say(String(d.get("key", "")), String(d.get("text", ""))))
 			elif EventText.in_feed(e["type"]):
-				room._name_feature(d, obs)
-				var line := EventText.describe(e, room.client.rules, room.player)
+				var line := EventText.describe(e, room.client.names, room.player)
 				if not line.is_empty():
 					room.messages.append("T%d · %s" % [room._log_turn, line])
 					alert_from(e, d, line)

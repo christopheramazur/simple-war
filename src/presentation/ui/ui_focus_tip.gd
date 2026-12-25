@@ -49,7 +49,7 @@ static func show_for(host: Control) -> void:
 		tip = UiFocusTip.new()
 		host.add_child(tip, false, Node.INTERNAL_MODE_BACK)
 		host.set_meta(META, tip)
-	tip._text.text = host.tooltip_text
+	tip._text.text = KeyBindings.fill(host.tooltip_text)
 	tip._text.custom_minimum_size.x = 0.0
 	tip._text.autowrap_mode = TextServer.AUTOWRAP_OFF
 	UiTooltip.wrap_label(tip._text)

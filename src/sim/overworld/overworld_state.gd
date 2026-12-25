@@ -10,6 +10,8 @@ var engagements: OverworldEngagements
 var squads: OverworldSquads
 var detachments: OverworldDetachments
 var items: OverworldItems
+## What its commanders, places and squads are called.
+var names: OverworldNames = OverworldNames.new()
 ## Turns resolved so far.
 var turn: int = 0
 ## Planned routes: commander ID -> plots to enter, in order (start excluded).
@@ -80,6 +82,7 @@ var searches: Array[HexSearch] = []
 func _init(context_id: int, overworld_rules: OverworldRules, seed_value: int = 0) -> void:
 	super(context_id, &"overworld", seed_value)
 	rules = overworld_rules
+	names.seed_value = seed_value
 	features = OverworldFeatures.new()
 	commanders = OverworldCommanders.new()
 	engagements = OverworldEngagements.new()
@@ -167,6 +170,7 @@ func add_feature(p: int, f: int, owner: int = 0) -> int:
 	if row >= 0:
 		return features.id_at(row)
 	var id := features.spawn({&"plot": p, &"tmpl": f, &"owner": owner})
+	names.name_place(rules, p, f)
 	# Spawning appends a row and moves none, so the cache updates in place.
 	_index(p, f, features.row_of(id))
 	return id
@@ -184,6 +188,7 @@ func add_features(plots: PackedInt64Array, f: int, owner: int = 0) -> void:
 	for p in fresh:
 		_index(p, f, row)
 		row += 1
+		names.name_place(rules, p, f)
 
 
 ## Puts a row of template f into plot p's list, by ascending template.
@@ -236,7 +241,7 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		"supply_lines": supply_lines.duplicate(true),
 		"value": value.duplicate(), "offers": offers.duplicate(true),
 		"memory": memory.duplicate(true), "surveyed": surveyed.duplicate(true), "contacts": contacts.duplicate(true),
-		"teams": teams.duplicate(),
+		"teams": teams.duplicate(), "names": names.snapshot(),
 		"battleforces": battleforces.duplicate(true), "presets": presets.duplicate(true),
 		"vars": vars.duplicate(), "dialogues": dialogues.duplicate(), "fired": fired.duplicate(), "outcome": outcome.duplicate()}
 
@@ -261,6 +266,7 @@ func _restore_extra(snap: Dictionary) -> void:
 	surveyed = (snap["overworld"].get("surveyed", {}) as Dictionary).duplicate(true)
 	contacts = (snap["overworld"].get("contacts", {}) as Dictionary).duplicate(true)
 	teams = (snap["overworld"].get("teams", {}) as Dictionary).duplicate()
+	names.restore(snap["overworld"].get("names", {}))
 	battleforces = (snap["overworld"].get("battleforces", {}) as Dictionary).duplicate(true)
 	presets = (snap["overworld"].get("presets", {}) as Dictionary).duplicate(true)
 	vars = (snap["overworld"].get("vars", {}) as Dictionary).duplicate()
@@ -327,6 +333,7 @@ func state_hash() -> PackedByteArray:
 	for o in offers:
 		text += "O%d:%d:%d;" % [o["plot"], o["feature"], o["player"]]
 	text += TriggerRules.hash_text(vars, fired)
+	text += names.hash_text()
 	var dkeys: Array = dialogues.keys()
 	dkeys.sort()
 	for k: String in dkeys:

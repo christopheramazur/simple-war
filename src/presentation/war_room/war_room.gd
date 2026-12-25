@@ -91,6 +91,7 @@ var replay: MatchReplay
 ## Replay: play the next turn as soon as one has been shown.
 var auto_play: bool = false
 var _end_button: Button
+var _menu_button: Button
 ## The top bar's turn, phase and place.
 var _status: Label
 ## The Value held and what comes in a turn, first in the top bar.
@@ -396,7 +397,7 @@ func _build_ui() -> void:
 	bar_row.add_child(_status)
 	var menu := Button.new()
 	menu.name = "Menu"
-	menu.text = _tr("warroom.menu.button")
+	_menu_button = menu
 	menu.tooltip_text = _tr("warroom.menu.tip")
 	menu.focus_mode = Control.FOCUS_NONE  # Space stays "end turn"
 	menu.custom_minimum_size.y = 36
@@ -404,8 +405,6 @@ func _build_ui() -> void:
 	bar_row.add_child(menu)
 	var end := Button.new()
 	end.name = "EndTurn"
-	end.text = _tr("warroom.turn.end")
-	end.theme_type_variation = &"PrimaryButton"
 	end.custom_minimum_size = Vector2(150, 36)
 	end.pressed.connect(func() -> void: end_turn_requested.emit())
 	bar_row.add_child(end)
@@ -414,7 +413,6 @@ func _build_ui() -> void:
 	_top_bar = bar
 	panels["replay_controls"] = null
 	if replay != null:
-		end.text = _tr("warroom.turn.next")
 		var watch := HBoxContainer.new()
 		var auto := Button.new()
 		auto.text = _tr("warroom.replay.play_all")
@@ -527,14 +525,32 @@ func _next_dialogue() -> void:
 	_hold_end_turn()
 
 
-## End turn waits while a dialogue is on screen, and says why (GDD 08 §8.4).
 func _hold_end_turn() -> void:
+	refresh_turn_button()
+	_queue_refresh()
+
+
+## The main button says what it and its key do now: end the turn, play it after
+## the reactions, skip what is playing (then it is not the thing to press, so
+## not the bright one), or go on in a replay. It waits while a dialogue is on
+## screen, and says why (GDD 08 §8.4).
+func refresh_turn_button() -> void:
 	if _end_button == null:
 		return
+	var says := "warroom.turn.end"
+	if playing():
+		says = "warroom.turn.skip"
+	elif replay != null:
+		says = "warroom.turn.next"
+	elif client.is_reaction():
+		says = "warroom.turn.react"
+	_end_button.theme_type_variation = &"" if playing() else &"PrimaryButton"
+	_end_button.text = _tr(says)
+	UiTheme.hold_width(_end_button, ["warroom.turn.end", "warroom.turn.skip", "warroom.turn.next", "warroom.turn.react"].map(_tr))
 	var held := input.dialogue_holds_turn()
 	_end_button.disabled = held
 	_end_button.tooltip_text = _tr("warroom.dialogue.hold") if held else ""
-	_queue_refresh()
+	_menu_button.text = _tr("warroom.menu.button")
 
 
 ## Opens or closes the game menu (save, controls, options, main menu).
@@ -551,7 +567,10 @@ func open_options() -> void:
 	o.setting_changed.connect(func(_key: String) -> void:
 		_forget_panels()
 		_queue_refresh())
-	o.closed.connect(_queue_refresh)
+	o.closed.connect(func() -> void:
+		input.show_keys()  # they may have been rebound
+		_forget_panels()
+		_queue_refresh())
 
 
 ## Whether the room can go back to a main menu scene.
@@ -712,6 +731,7 @@ func _refresh_inner() -> void:
 	battle.planning.prune()
 	battle.sync_radial()
 	_sync_ui_context()
+	refresh_turn_button()
 	if playing():
 		hud_view.refresh_playback_side()
 		_show_play()
@@ -889,14 +909,14 @@ func hints() -> String:
 		return _tr("warroom.hints.replay.line").format({"view": PerspectivePicker.phrase(client.view), "where": where, "odd": odd})
 	if not orders.target.is_empty():
 		return _tr("warroom.hints.target.send").format({"what": orders.target["what"]})
+	if client.is_reaction():
+		return _tr("warroom.hints.reaction.overworld" if contexts.focus == ViewContexts.OVERWORLD else "warroom.hints.reaction")
 	if contexts.focus == ViewContexts.OVERWORLD:
 		if orders.own_detachment() >= 0:
 			return _tr("warroom.hints.overworld.convoy")
 		if orders.own_selected() >= 0:
 			return _tr("warroom.hints.overworld.commander")
 		return _tr("warroom.hints.overworld.idle")
-	if client.is_reaction():
-		return _tr("warroom.hints.reaction")
 	var pl := _focused_planner()
 	if deploying_now(pl) and not pl.deploying and not battle.planning.attack_armed:
 		if pl.selection.is_empty():
@@ -980,8 +1000,8 @@ func _on_squad_hovered(id: int) -> void:
 
 
 ## A short, stable name for a battle while it lasts (its engagement slot).
-static func battle_name(eid: int) -> String:
-	return BattleScreen.battle_name(eid)
+func battle_name(eid: int) -> String:
+	return client.names.battle(eid)
 
 
 # --- battle screen ---------------------------------------------------------------
@@ -1197,19 +1217,9 @@ func save_game(slot: String = "") -> String:
 	return path
 
 
-## Adds the template of a feature the event names, if the player knows it.
-func _name_feature(d: Dictionary, obs: Dictionary) -> void:
-	if not d.has("feature") or not d.has("plot"):
-		return
-	var plot: Dictionary = (obs.get("plots", {}) as Dictionary).get(int(d["plot"]), {})
-	for f: Dictionary in plot.get("features", []):
-		if int(f["id"]) == int(d["feature"]):
-			d["feature_tmpl"] = int(f["tmpl"])
-
-
 ## Display text for a key in locales/en.csv (sw-0dz2 localisation sweep).
 static func _tr(key: String) -> String:
-	return String(TranslationServer.translate(key))
+	return KeyBindings.fill(String(TranslationServer.translate(key)))
 
 
 ## A message's translation, its text as the fallback.
@@ -1288,6 +1298,7 @@ func _start_play(starts: Dictionary, turn: int) -> void:
 	_play_card_frame = -1
 	camera.start_turn()
 	battle.radial.hide()
+	refresh_turn_button()
 	cards.refresh_hover_card()
 	battle_panel.refresh_battle_panel()  # the card shows the turn being played, not the last planning
 	hud_view.refresh_playback_side()  # the side lists lock at once (sw-bafi.9)

@@ -55,7 +55,7 @@ static func return_guards(s: OverworldState) -> void:
 		var row := f.row_of(fid)
 		f.set_value(fid, &"cleared", 0)
 		f.set_value(fid, &"returns", -1)
-		s.events.push(&"guard_returned", {"plot": f.plot[row], "feature": fid,
+		s.events.push(&"guard_returned", {"plot": f.plot[row], "feature": fid, "feature_tmpl": f.tmpl[row],
 			"template": s.rules.feature_ids[f.tmpl[row]]}, s.tick)
 
 

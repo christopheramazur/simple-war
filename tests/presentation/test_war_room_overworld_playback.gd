@@ -69,6 +69,30 @@ func test_the_map_side_lists_and_top_bar_are_open_during_playback() -> void:
 	assert_string_contains(w.hints(), "Available in Planning")
 
 
+## The main button says what it does now, in the player's own key, and does
+## not change its width with its text.
+func test_the_main_button_says_what_it_does_now() -> void:
+	var w: WarRoom = load(ROOM).instantiate()
+	w.record_match = false
+	add_child_autofree(w)
+	await wait_frames(2)
+	assert_eq([w._end_button.text, w._end_button.theme_type_variation], ["End turn (Space)", &"PrimaryButton"])
+	var width := w._end_button.size.x
+	w.turn_seconds = 5.0
+	var seen := {}
+	for i in 4:
+		w.end_turn_requested.emit()
+		await wait_frames(2)
+		var now := "play" if w.playing() else ("react" if w.client.is_reaction() else "plan")
+		seen[now] = [w._end_button.text, w._end_button.theme_type_variation]
+		assert_eq(w._end_button.size.x, width, now)
+		if w.playing():
+			break
+	assert_eq(seen.get("play"), ["Skip (Space)", &""], str(seen))
+	if seen.has("react"):
+		assert_eq(seen["react"], ["Play the turn (Space)", &"PrimaryButton"])
+
+
 func test_the_camera_zooms_and_follows_during_overworld_playback() -> void:
 	var w := _playing_overworld()
 	await get_tree().process_frame

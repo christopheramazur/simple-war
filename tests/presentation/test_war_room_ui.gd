@@ -57,7 +57,7 @@ func test_a_battle_observation_says_how_to_draw_a_squad() -> void:
 	var mine: Array = obs["squads"].filter(func(q: Dictionary) -> bool: return q["player"] == 1)
 	assert_gt(mine.size(), 0)
 	var sq: Dictionary = mine[0]
-	assert_eq(sq["name"], "Rifle squad")
+	assert_string_ends_with(String(sq["name"]).to_lower(), "rifle squad", "whichever it is")
 	assert_eq([sq["alive"], sq["size"]], [8, 8])
 	assert_eq(sq["range"], 40 * Fixed.ONE, "its longest weapon")
 	assert_gt(sq["sight"], 0)
@@ -77,7 +77,7 @@ func test_the_squad_card_shows_strength_weapons_and_range() -> void:
 	var card := SquadCard.build(sq, insp, 1)
 	autofree(card)
 	var text := "\n".join(_texts(card))
-	assert_string_contains(text, "Rifle squad")
+	assert_string_contains(text, String(sq["name"]))
 	assert_string_contains(text, "8 / 8 units  ·  yours")
 	assert_string_contains(text, "Weapon range 40 m")
 	assert_string_contains(text, "60% to hit")
@@ -537,7 +537,7 @@ func test_hovering_a_hex_says_what_is_there() -> void:
 		return
 	var feat: Dictionary = info["features"].filter(func(f: Dictionary) -> bool: return not (f["produces"] as Array).is_empty())[0]
 	assert_gt(int(feat["produces"][0]["turns"]), 0)
-	var text := "\n".join(HexCard.lines(info, s.rules, 1).map(func(l: Array) -> String: return l[0]))
+	var text := "\n".join(HexCard.lines(info, w.client.names, 1).map(func(l: Array) -> String: return l[0]))
 	assert_string_contains(text, str(feat["name"]))
 	assert_string_contains(text, "every %d turn" % int(feat["produces"][0]["turns"]))
 	assert_eq(s.inspect_plot(1, -1)["known"], false)
@@ -553,8 +553,8 @@ func test_hovering_a_hex_says_what_is_there() -> void:
 	assert_false(w._hex_card.is_shown())
 	# The player's own commander's hex names the commander and its army.
 	var mine := _own_commander(w)
-	var here := "\n".join(HexCard.lines(s.inspect_plot(1, mine["plot"]), s.rules, 1).map(func(l: Array) -> String: return l[0]))
-	assert_string_contains(here, "Your Commander")
+	var here := "\n".join(HexCard.lines(s.inspect_plot(1, mine["plot"]), w.client.names, 1).map(func(l: Array) -> String: return l[0]))
+	assert_string_contains(here, w.client.names.commander(int(mine["id"])))
 
 
 func test_themes_are_data_and_fields_differ_from_buttons() -> void:

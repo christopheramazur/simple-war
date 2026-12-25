@@ -64,7 +64,7 @@
 			"army": ["civilian_group", "cr0_patrol"], "army_cap": 5}},
 
 		{"id": "hex_frontier_town", "kind": "hex_feature", "values": {"layout_priority": 3, "color": "b9a46a",
-			"name": "Frontier town", "controllable": true, "interaction": "stable", "landmark": true, "sight": 3,
+			"name": "Frontier town", "names": "names_frontier", "controllable": true, "interaction": "stable", "landmark": true, "sight": 3,
 			"produces": [{"squad": "civilian_group", "turns": 2, "cost": 0}]}},
 		{"id": "hex_cliffs", "kind": "hex_feature", "values": {"layer": "ground", "draw_order": 4, "color": "4a4440", "name": "Cliffs", "impassable": true}},
 		{"id": "hex_angel_blockade", "kind": "hex_feature", "values": {"layout_priority": 1, "color": "d9d2f2", 
@@ -84,11 +84,11 @@
 				{"op": "rect", "feature": "hex_cliffs", "col": 7, "row": 0, "w": 1, "h": 3},
 				{"op": "rect", "feature": "hex_cliffs", "col": 7, "row": 4, "w": 1, "h": 4},
 				{"op": "line", "feature": "hex_road", "col": 0, "row": 4, "to_col": 11, "to_row": 3},
-				{"op": "place", "feature": "hex_frontier_town", "col": 1, "row": 4, "owner": 1},
-				{"op": "place", "feature": "hex_frontier_town", "col": 4, "row": 1, "owner": 1},
-				{"op": "place", "feature": "hex_frontier_town", "col": 5, "row": 6, "owner": 1},
+				{"op": "place", "feature": "hex_frontier_town", "called": "Dustwell", "col": 1, "row": 4, "owner": 1},
+				{"op": "place", "feature": "hex_frontier_town", "called": "Larkspur", "col": 4, "row": 1, "owner": 1},
+				{"op": "place", "feature": "hex_frontier_town", "called": "Highmoor", "col": 5, "row": 6, "owner": 1},
 				{"op": "place", "feature": "hex_angel_blockade", "col": 7, "row": 3},
-				{"op": "place", "feature": "hex_spaceport", "col": 10, "row": 3}
+				{"op": "place", "feature": "hex_spaceport", "called": "Port Halcyon", "col": 10, "row": 3}
 			],
 			"starts": [{"player": 1, "commander": "jeff_commander", "col": 1, "row": 4}],
 			"triggers": ["af_intro", "af_dispersed", "af_angels_hunt", "af_evacuated", "af_jeff_lost"]}},
@@ -113,7 +113,7 @@
 			"if": [{"check": "turn", "op": ">=", "value": 4}],
 			"do": [
 				{"do": "add_feature", "feature": "hex_angel_blockade", "col": 5, "row": 5},
-				{"do": "message", "key": "angelfall.hunt", "text": "Jeff: They're going for the town in the hills."}
+				{"do": "message", "key": "angelfall.hunt", "text": "Jeff: They're going for Highmoor. The town in the hills."}
 			]}},
 		{"id": "af_evacuated", "kind": "trigger", "values": {
 			"text": "Winning the spaceport battle completes the evacuation.",

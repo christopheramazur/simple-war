@@ -191,8 +191,9 @@ func squad_obs(eid: int, squad: int) -> Dictionary:
 	return {}
 
 
-static func battle_name(eid: int) -> String:
-	return "Battle %d" % ((eid & 0xffffffff) + 1)
+## A squad's name as the player sees it ("a squad" when out of sight).
+func squad_name(eid: int, squad: int) -> String:
+	return String(squad_obs(eid, squad).get("name", tr("names.squad.unknown")))
 
 
 ## A planning action while a turn plays out: refused, with the reason in the

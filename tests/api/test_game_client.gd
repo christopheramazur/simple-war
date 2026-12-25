@@ -37,6 +37,25 @@ func test_battles_it_can_see_and_their_rules() -> void:
 	assert_null(me.battle_rules(-5))
 
 
+func test_own_squads_in_battle_go_by_their_names() -> void:
+	var r := _demo()
+	var s: OverworldSession = r[0]
+	var me: GameClient = r[1]
+	me.observe()
+	var eid: int = me.battle_ids()[0]
+	var o := me.observe_battle(eid)
+	for sq: Dictionary in o["squads"]:
+		var plain: String = me.battle_rules(eid).sq_names[me.battle_rules(eid).squad_index(sq["template"])]
+		if int(sq["player"]) != 1:
+			assert_eq(sq["name"], plain, "how many of a kind the enemy raised is not told")
+			continue
+		var id: int = o["links"][int(sq["id"])]
+		var led_by := int(s.state.names.led_by.get(id, -1))
+		assert_eq(sq["name"], me.names.squad_called(plain, int(s.state.names.squads.get(id, 0)), led_by))
+		assert_ne(sq["name"], plain)
+		assert_eq(me.inspect_battle(eid, int(sq["id"]))["name"], sq["name"], "the same in its card")
+
+
 func test_inspect_own_as_reads_own_squads_only() -> void:
 	var r := _demo()
 	var me: GameClient = r[1]

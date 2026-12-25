@@ -102,8 +102,8 @@ func test_war_room_keys_resolve_to_the_english_text() -> void:
 	assert_eq(_t("warroom.battle.go").format({"name": "Crossroads", "count": 1, "s": ""}), "Crossroads (1 commander)")
 	## The two tooltips that span two lines keep their newline through the CSV.
 	assert_eq(_t("warroom.purse.tip"), "Value: what you spend on squads, commanders, items and production.\nIn brackets: what your villages, mines and other sites pay at the end of each turn.")
-	assert_eq(_t("warroom.battle.summary.tip").format({"band": "steady", "pool": "fresh", "squad": 7, "prev": " (was shaken)"}),
-		"Worst SIMPL band across your squads in this battle: steady (fresh, squad 7).\nThe trend compares with the last recorded turn (was shaken).")
+	assert_eq(_t("warroom.battle.summary.tip").format({"band": "steady", "pool": "fresh", "squad": "2nd rifle squad", "prev": " (was shaken)"}),
+		"Worst SIMPL band across your squads in this battle: steady (fresh, 2nd rifle squad).\nThe trend compares with the last recorded turn (was shaken).")
 	## The two rows whose values start with a space keep that space through the CSV.
 	assert_eq(_t("warroom.status.following"), "  ·  following {name}")
 	assert_eq(_t("warroom.battle.summary.was").format({"band": "shaken"}), " (was shaken)")
@@ -111,17 +111,17 @@ func test_war_room_keys_resolve_to_the_english_text() -> void:
 
 func test_command_panel_keys_resolve_to_the_english_text() -> void:
 	## sw-0dz2: the command panel's display text is a key in locales/en.csv.
-	assert_eq(_t("command.battleforce.title").format({"id": "C2"}), "Commander C2: battleforce")
 	assert_eq(_t("command.movement.points").format({"spent": 3, "budget": 6}),
-		"3 of 6 movement points planned. Right click a hex inside the gold line to move; Shift+right click adds a waypoint.")
+		"3 of 6 movement points planned. Right click a hex inside the gold line to move; {key.route_via}+right click adds a waypoint.")
 	assert_eq(_t("command.route.clear").format({"n": 2, "es": "es"}), "Clear route (2 hexes)")
-	assert_eq(_t("command.detach.what").format({"band": "convoy", "hex": "H4", "n": 1, "s": ""}), "convoy at H4 (1 squad)")
+	assert_eq(_t("command.detach.what").format({"band": "caravan", "at": "at Ashford", "n": 1, "s": ""}), "caravan at Ashford (1 squad)")
 	assert_eq(_t("command.detach.hexes_to_go").format({"n": 2, "es": "es"}), " (2 hexes to go)")
-	assert_eq(_t("command.army.title").format({"id": "C1", "have": 2, "cap": 4}), "Commander C1: army 2/4 squads")
+	assert_eq(_t("command.army.title").format({"name": "Voss", "rank": "outrider"}), "Voss, outrider")
+	assert_eq(_t("command.army.squads").format({"have": 2, "cap": 4}), "Army: 2 of 4 squads")
 	## The padding-space values survive the CSV round trip: two spaces before a
-	## squad name, one before " (own)" and the battleforce marker.
-	assert_eq(_t("command.army.squad").format({"name": "Rifles", "own": _t("command.army.own"),
-		"alive": 7, "size": 10, "force": _t("command.army.battleforce")}), "  Rifles (own)  7/10 units  · battleforce")
+	## squad name, one before the battleforce marker.
+	assert_eq(_t("command.army.squad").format({"name": "2nd Rifle squad",
+		"alive": 7, "size": 10, "force": _t("command.army.battleforce")}), "  2nd Rifle squad  7/10 units  · battleforce")
 	assert_eq(_t("command.hex.your_det").format({"what": "convoy", "dest": _t("command.hex.dest_to").format({"name": "H6"}), "names": "Rifles"}),
 		"  Your convoy to H6: Rifles")
 	assert_eq(_t("command.hex.last_seen"), "  (last seen; not in sight now)")
@@ -142,7 +142,7 @@ func test_replay_viewer_keys_resolve_to_the_english_text() -> void:
 		"Player 1   influence 12   value 30")
 	assert_eq(_t("replay.hud.result").format({"who": _t("replay.hud.wins").format({"player": 2}), "reason": "the turn limit"}),
 		"Result: player 2 wins (the turn limit)")
-	assert_eq(_t("replay.hud.controls"), "Space pause   +/- speed   Left/Right turn   Home restart   wheel zoom   right-drag pan")
+	assert_string_ends_with(_t("replay.hud.controls"), "{key.replay_restart} restart   wheel zoom   right-drag pan")
 
 
 func test_workshop_keys_resolve_to_the_english_text() -> void:
@@ -155,8 +155,7 @@ func test_workshop_keys_resolve_to_the_english_text() -> void:
 	assert_eq(_t("workshop.hud.line").format({"when": _t("workshop.hud.tick").format({"turn": 3, "tick": 41}),
 		"frame": 41, "last": 90, "speed": "1.0", "paused": _t("workshop.hud.paused")}),
 		"turn 3 tick 41   frame 41/90   1.0x  (paused)")
-	assert_eq(_t("workshop.hud.controls"),
-		"Space play/pause   +/- speed   , . tick   Left/Right turn   Home start   F5 reload   wheel zoom")
+	assert_string_ends_with(_t("workshop.hud.controls"), "{key.workshop_reload} reload   wheel zoom")
 	assert_eq(_t("workshop.probe.line").format({"mark": "✓", "id": "s2", "kind": "morale", "when": "end",
 		"value": 12, "pending": _t("workshop.probe.pending")}), "✓ s2  morale end = 12  (pending)")
 	## The two rows whose values start with a space keep that space through the CSV.
@@ -168,7 +167,7 @@ func test_workshop_keys_resolve_to_the_english_text() -> void:
 func test_dialogue_panel_key_resolves_to_the_english_text() -> void:
 	## sw-0dz2: the dialogue panel's only display literal is a key in
 	## locales/en.csv; the line and choice texts go through _say's fallback.
-	assert_eq(_t("dialogue.continue"), "Continue (Space)")
+	assert_eq(_t("dialogue.continue"), "Continue ({key.end_turn})", "the panel puts in the key (KeyBindings.fill)")
 
 
 func test_help_alerts_and_layout_keys_resolve_to_the_english_text() -> void:

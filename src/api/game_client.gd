@@ -34,8 +34,14 @@ var templates: TemplateTable:
 var _s: OverworldSession
 
 
+## What this view calls commanders, places, battles and squads: learnt from what
+## it observes.
+var names: MapNames
+
+
 func _init(of_session: OverworldSession, as_player: int) -> void:
 	_s = of_session
+	names = MapNames.new(of_session.rules)
 	view = Perspective.of_player(as_player)
 
 
@@ -46,6 +52,8 @@ func view_as(v: Variant) -> bool:
 	var to := Perspective.of(v)
 	if not may_view(to):
 		return false
+	if not to.equals(view):
+		names = MapNames.new(_s.rules)  # another viewer's knowledge
 	view = to
 	return true
 
@@ -104,7 +112,9 @@ func set_keep_playback(on: bool) -> void:
 # --- views ----------------------------------------------------------------------
 
 func observe() -> Dictionary:
-	return _s.observe(view)
+	var obs := _s.observe(view)
+	names.learn(obs)
+	return obs
 
 
 ## The overworld as another perspective sees it ({} unless may_view): a replay

@@ -132,6 +132,7 @@ static func _run_battles(s: OverworldSession) -> void:
 			b.state.copy_from(ahead["state"])  # the forecast already ran this turn (sw-kd5)
 			if s.keep_playback:
 				s._playback[eid] = ahead["record"]
+				s._playback[eid]["links"] = b.links
 		elif s.keep_playback:
 			_record_turn(s, eid, b)
 		elif threads:
@@ -222,6 +223,7 @@ static func _turn_kept(s: OverworldSession, b: OverworldBattle, ahead: Dictionar
 
 static func _record_turn(s: OverworldSession, eid: int, b: OverworldBattle) -> void:
 	s._playback[eid] = record_turn(s._battle_sim, b.state)
+	s._playback[eid]["links"] = b.links
 
 
 static func record_turn(sim: BattleSim, state: BattleState) -> Dictionary:

@@ -113,11 +113,12 @@ static func disband(s: OverworldState, did: int, reason: String) -> void:
 		return
 	var player := d.player[row]
 	var p := d.plot[row]
+	var band := s.rules.band_ids[OverworldStats.band_of(s, row)]
 	for id in squads_of(s, did):
 		s.squads.despawn(id)
 	remove(s, did)
 	WarChest.tidy(s)
-	s.events.push(&"detachment_disbanded", {"detachment": did, "player": player, "plot": p, "reason": reason}, s.tick)
+	s.events.push(&"detachment_disbanded", {"detachment": did, "band": band, "player": player, "plot": p, "reason": reason}, s.tick)
 
 
 ## The detachment as plain data, like OverworldArmies.view.

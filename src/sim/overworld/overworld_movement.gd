@@ -314,7 +314,7 @@ static func _take(s: OverworldState, row: int, p: int, unowned: bool) -> void:
 		var t := f.tmpl[fr]
 		if s.rules.hf_controllable[t] == 1 and f.owner[fr] != player and (not unowned or f.owner[fr] == 0):
 			var fid := f.id_at(fr)
-			s.events.push(&"feature_captured", {"feature": fid, "plot": p, "player": player, "from": f.owner[fr]}, s.tick)
+			s.events.push(&"feature_captured", {"feature": fid, "feature_tmpl": t, "plot": p, "player": player, "from": f.owner[fr]}, s.tick)
 			f.set_value(fid, &"owner", player)
 			Convoys.on_captured(s, fid)
 		if s.rules.hf_cache_value[t] > 0 or not s.rules.hf_items[t].is_empty():

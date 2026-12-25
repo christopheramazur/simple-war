@@ -169,6 +169,6 @@ func test_a_replay_shows_no_owner_actions() -> void:
 func test_the_feed_names_a_cancelled_buy() -> void:
 	var w := _room()
 	var line := EventText.describe({"type": "owner_action_cancelled", "data": {"player": 1, "plot": _plot(w),
-		"option": "scout_team", "reason": "engaged"}}, w.driver.session.rules, 1)
-	assert_string_contains(line, "Your buy of Scout Team")
-	assert_string_contains(line, "(engaged)")
+		"option": "scout_team", "reason": OverworldOwnerActions.ENGAGED}}, w.client.names, 1)
+	assert_string_contains(line, "Your order for a scout team")
+	assert_string_contains(line, "cancelled: a battle is being fought there")

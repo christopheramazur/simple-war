@@ -16,13 +16,17 @@ extends RefCounted
 ## feature's supply line. A hired commander stands on the hex with its
 ## starting army, as if hired there in person.
 
-const NOT_YOURS := "not your feature"
-const GONE := "the feature is gone"
+## Why something planned was not done (an event's `reason`, OverworldActivities'
+## too): codes, which a viewer reads in words (EventText.why).
+const NOT_YOURS := "not_yours"
+const GONE := "gone"
 const ENGAGED := "engaged"
 const CONTESTED := "contested"
-const NOT_OFFERED := "no longer offered here"
-const LIMIT := "the limit for this turn is reached"
-const NO_VALUE := "not enough Value"
+const NOT_OFFERED := "not_offered"
+const LIMIT := "limit"
+const NO_VALUE := "no_value"
+const ARMY_FULL := "army_full"
+const NO_LOSSES := "no_losses"
 
 
 static func resolve(s: OverworldState) -> void:
@@ -75,25 +79,24 @@ static func _buy(s: OverworldState, player: int, fid: int, option: String, made:
 		elif s.value_of(player) < price:
 			why = NO_VALUE
 	if not why.is_empty():
-		s.events.push(&"owner_action_cancelled", {"player": player, "feature": fid, "plot": p,
+		s.events.push(&"owner_action_cancelled", {"player": player, "feature": fid, "feature_tmpl": f.tmpl[row] if row >= 0 else -1, "plot": p,
 			"action": s.rules.purchase_action(option), "option": option, "reason": why}, s.tick)
 		return false
 	s.add_value(player, -price, &"owner_action")
 	if not hire.is_empty():
 		var cid := Commanders.spawn_index(s, player, hire[0], p)
 		s.events.push(&"commander_hired", {"commander": cid, "by": -1, "tmpl": option, "plot": p, "player": player,
-			"feature": fid, "cost": price}, s.tick)
+			"feature": fid, "feature_tmpl": f.tmpl[row], "cost": price}, s.tick)
 		return true
 	var did := Convoys.output_detachment(s, fid, player, p)
 	if buy[0] >= 0:
 		var sq := buy[0]
-		var size := s.rules.sq_size[sq]
-		var id := s.squads.spawn({&"holder": -1, &"detachment": did, &"tmpl": sq, &"alive": size, &"size": size})
-		s.events.push(&"squad_bought", {"feature": fid, "player": player, "plot": p, "squad": id, "tmpl": sq,
+		var id := OverworldArmies.raise(s, player, sq, -1, did)
+		s.events.push(&"squad_bought", {"feature": fid, "feature_tmpl": f.tmpl[row], "player": player, "plot": p, "squad": id, "tmpl": sq,
 			"detachment": did, "cost": buy[3]}, s.tick)
 	else:
 		WarChest.add(s, buy[1], buy[2], -1, did, -1)
-		s.events.push(&"item_bought", {"feature": fid, "player": player, "plot": p, "item": buy[1],
+		s.events.push(&"item_bought", {"feature": fid, "feature_tmpl": f.tmpl[row], "player": player, "plot": p, "item": buy[1],
 			"count": buy[2], "detachment": did, "cost": buy[3]}, s.tick)
 	return true
 

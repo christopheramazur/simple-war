@@ -64,6 +64,7 @@ static func playback_moment(s: OverworldSession, view: Variant, eid: int, frame:
 	if st != null:
 		out = BattleProjection.observe(st, v, _allies_in(s, st, v), false)
 		out["engagement"] = eid
+		_call_squads(s, _links(s, eid), out["squads"], v)
 		rec["moment_key"] = key
 		rec["moment"] = out
 	PerfRecorder.end(&"playback_moment")
@@ -73,7 +74,7 @@ static func playback_moment(s: OverworldSession, view: Variant, eid: int, frame:
 static func playback_inspect(s: OverworldSession, view: Variant, eid: int, frame: int, squad_id: int) -> Dictionary:
 	var v := Perspective.of(view)
 	var st := _moment(s, v, eid, frame)
-	return _inspect_in(s, st, v, squad_id) if st != null else {}
+	return _inspect_in(s, st, v, squad_id, _links(s, eid)) if st != null else {}
 
 
 static func may_view(s: OverworldSession, view: Perspective) -> bool:
@@ -93,10 +94,9 @@ static func observe(s: OverworldSession, view: Variant) -> Dictionary:
 	o["remaining_ms"] = s.clock.remaining_ms(v.player) if v.is_player() else 0  # a player's own time
 	o["width"] = s.rules.width
 	o["height"] = s.rules.height
-	var evs := []
-	for e in OverworldVision.filter_events(s.state, v, s.last_events):
-		evs.append(e.to_dict())
-	o["events"] = evs
+	var told := OverworldVision.filter_events(s.state, v, s.last_events)
+	OverworldVision.name_in_events(s.state, told, o["names"])
+	o["events"] = told.map(func(e: SimEvent) -> Dictionary: return e.to_dict())
 	for bt: Dictionary in o["battles"]:
 		bt["battle"] = s.battles.has(bt["engagement"])
 	o["reactions"] = OverworldSessionInputs.reaction_opportunities(s, v.player)
@@ -119,7 +119,27 @@ static func observe_battle(s: OverworldSession, view: Variant, engagement_id: in
 		if id >= 0 and row >= 0 and v.full(b.state.squads.player[row]):
 			mine[bid] = id
 	o["links"] = mine
+	_call_squads(s, b.links, o["squads"], v)
 	return o
+
+
+## Gives the squads a view knows in full the names their side calls them by
+## (OverworldNames): "2nd Rifle squad", "Voss's rifle squad". `links`: battle
+## squad ID -> overworld squad ID.
+static func _call_squads(s: OverworldSession, links: Dictionary, squads: Array, v: Perspective) -> void:
+	var names := MapNames.new(s.rules)
+	names.learn({"names": s.state.names.all()})
+	for sq: Dictionary in squads:
+		var id := int(links.get(int(sq["id"]), -1))
+		if id >= 0 and v.full(int(sq["player"])):
+			sq["name"] = names.squad_called(sq["name"], int(s.state.names.squads.get(id, 0)), int(s.state.names.led_by.get(id, -1)))
+
+
+## Battle squad ID -> overworld squad ID of battle `eid`, or of its last
+## recorded turn once it is over.
+static func _links(s: OverworldSession, eid: int) -> Dictionary:
+	var b: OverworldBattle = s.battles.get(eid)
+	return b.links if b != null else (s._playback.get(eid, {}) as Dictionary).get("links", {})
 
 
 static func battle_summary(s: OverworldSession, player: int, engagement_id: int) -> Dictionary:
@@ -169,18 +189,19 @@ static func inspect_battle(s: OverworldSession, view: Variant, engagement_id: in
 	var b: OverworldBattle = s.battles.get(engagement_id)
 	if b == null or not may_view(s, v) or (v.is_player() and not b.state.players.has(v.player)):
 		return {}
-	return _inspect_in(s, b.state, v, squad_id)
+	return _inspect_in(s, b.state, v, squad_id, b.links)
 
 
 ## Inspection.squad of a squad `view` sees in `st`, with "visibility" for a
 ## squad shown in full; {} for one it does not see.
-static func _inspect_in(s: OverworldSession, st: BattleState, view: Perspective, squad_id: int) -> Dictionary:
+static func _inspect_in(s: OverworldSession, st: BattleState, view: Perspective, squad_id: int, links: Dictionary) -> Dictionary:
 	var row := st.squads.row_of(squad_id)
 	if row < 0 or not BattleSight.sees(st, view, row, _allies_in(s, st, view)):
 		return {}
 	var out := Inspection.squad(st, squad_id, view)
 	if view.full(st.squads.player[row]):
 		out["visibility"] = _visibility(s, st, st.squads.player[row], row)
+	_call_squads(s, links, [out], view)
 	return out
 
 
@@ -236,13 +257,13 @@ static func inspect_plot(s: OverworldSession, view: Variant, plot: int, moment: 
 			out["features"].append(fact)
 	for c: Dictionary in obs.get("commanders", []):
 		if int(c["plot"]) == plot:
-			out["commanders"].append({"id": c["id"], "player": c["player"], "engagement": c["engagement"],
+			out["commanders"].append({"id": c["id"], "player": c["player"], "tmpl": c["tmpl"], "engagement": c["engagement"],
 				"squads": (c["army"] as Array).size() if c.has("army") else -1})
 	for d: Dictionary in obs.get("detachments", []):
 		if int(d["plot"]) == plot:
 			var names := PackedStringArray()
 			for q: Dictionary in d.get("squads", []):
-				names.append(s.rules.sq_names[int(q["tmpl"])])
+				names.append(MapNames.new(s.rules).squad(q))
 			out["detachments"].append({"id": d["id"], "player": d["player"], "convoy": d.get("convoy", false), "squads": names})
 	for b: Dictionary in obs.get("battles", []):
 		if int(b["plot"]) == plot:

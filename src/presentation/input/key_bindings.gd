@@ -10,11 +10,18 @@ extends RefCounted
 ## GUIDE's own GUIDERemappingConfig is keyed by context instance, and our
 ## contexts are built in code per screen, so the overrides live here instead
 ## and are applied when a context is built (`primary`) or changed (`refresh`).
+##
+## A text names a key by what it does, `{key.end_turn}`, and `fill` puts in the
+## key the player has on that action now, so no button or hint ever names a key
+## that does something else.
 
 ## Keys a binding may never take: Escape backs out (and cancels a capture).
 const RESERVED: Array[Key] = [KEY_ESCAPE]
 ## Keys that only modify another key; a capture waits for the real key.
 const MODIFIERS: Array[Key] = [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]
+## Keys whose engine names read badly on a button ("BracketRight").
+const SHORT := {KEY_ESCAPE: "Esc", KEY_BRACKETLEFT: "[", KEY_BRACKETRIGHT: "]", KEY_EQUAL: "=", KEY_MINUS: "-",
+	KEY_COMMA: ",", KEY_PERIOD: ".", KEY_KP_ADD: "Num +", KEY_KP_SUBTRACT: "Num -", KEY_PAGEUP: "PgUp", KEY_PAGEDOWN: "PgDn"}
 
 ## Whether a key may never be bound.
 static func is_reserved(key: GUIDEInputKey) -> bool:
@@ -129,7 +136,38 @@ static func key_text(i: GUIDEInputKey) -> String:
 		s += "Shift+"
 	if i.alt:
 		s += "Alt+"
-	return s + OS.get_keycode_string(i.key)
+	return s + String(SHORT.get(i.key, OS.get_keycode_string(i.key)))
+
+
+## The key `action` has now in an open key set, the set opened last first; ""
+## when no open set has the action or it has no key.
+static func key_of(action: StringName) -> String:
+	for i in range(_live.size() - 1, -1, -1):
+		var o: Object = _live[i].get_ref()
+		if o == null:
+			continue
+		for m: GUIDEActionMapping in (o.get(&"context") as GUIDEMappingContext).mappings:
+			if m.action.name != action:
+				continue
+			for im: GUIDEInputMapping in m.input_mappings:
+				if im.input is GUIDEInputKey:
+					return key_text(im.input)
+	return ""
+
+
+## `text` with each `{key.<action>}` as the name of that action's key.
+static func fill(text: String) -> String:
+	var at := text.find("{key.")
+	while at >= 0:
+		var end := text.find("}", at)
+		if end < 0:
+			break
+		var word := key_of(StringName(text.substr(at + 5, end - at - 5)))
+		if word.is_empty():
+			word = String(TranslationServer.translate("options.keys.none"))
+		text = text.substr(0, at) + word + text.substr(end + 1)
+		at = text.find("{key.", at + word.length())
+	return text
 
 
 ## The saved form of a key: {key, ctrl, shift, alt}.

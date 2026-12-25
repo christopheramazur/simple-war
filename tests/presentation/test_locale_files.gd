@@ -56,6 +56,40 @@ func _rows() -> Array:
 	return out
 
 
+## `{key.follow}` in a text, of the locale file or the code, is the player's
+## key for that action (KeyBindings.fill): some screen must bind it.
+func test_every_key_a_text_names_is_an_action() -> void:
+	var known := {}
+	var planning := PlanningInput.new()
+	for set: Object in [DefaultKeys.war_room(), DefaultKeys.arena(), DefaultKeys.arena_commands(), DefaultKeys.replay(), DefaultKeys.workshop(), planning]:
+		known.merge(set.get(&"actions"))
+	planning.free()
+	var named := RegEx.create_from_string("\\{key\\.([^}]*)\\}")
+	var fixed := RegEx.create_from_string("\\((Space|Esc|Tab|F10|[A-Z])\\)")
+	for row: Array in _rows():
+		for m in named.search_all(row[1]):
+			assert_true(known.has(StringName(m.get_string(1))), "%s: no action %s" % [row[0], m.get_string(1)])
+		if not String(row[0]).begins_with("options."):  # Esc always closes a window
+			assert_null(fixed.search(row[1]), "%s names a key the player may have moved: %s" % row)
+	var in_code := RegEx.create_from_string("\\{key\\.([a-z_0-9]+)\\}")
+	var found := 0
+	for path: String in _scripts("res://src"):
+		for m in in_code.search_all(FileAccess.get_file_as_string(path)):
+			found += 1
+			assert_true(known.has(StringName(m.get_string(1))), "%s: no action %s" % [path, m.get_string(1)])
+	assert_gt(found, 0)
+
+
+static func _scripts(dir: String) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".gd"):
+			out.append(dir.path_join(f))
+	for d in DirAccess.get_directories_at(dir):
+		out.append_array(_scripts(dir.path_join(d)))
+	return out
+
+
 func test_csv_loads_at_startup() -> void:
 	assert_eq(TranslationServer.translate("glossary.see"), "See also: {terms}",
 		"the translation registered in project.godot is live under the test runner")
@@ -69,6 +103,19 @@ func test_csv_has_every_former_key_with_its_text() -> void:
 		assert_true(rows.has(key), "%s is in en.csv" % key)
 		assert_eq(rows.get(key, ""), FORMER[key], "%s text" % key)
 	assert_gte(rows.size(), 139, "every former table entry is a row")
+
+
+func test_every_row_is_one_key_and_one_text() -> void:
+	## A comma outside quotes cuts the text short on screen without an error.
+	var f := FileAccess.open(CSV, FileAccess.READ)
+	var seen := {}
+	while not f.eof_reached():
+		var row := f.get_csv_line()
+		if row.size() == 1 and row[0].is_empty():
+			continue
+		assert_eq(row.size(), 2, "one text: %s" % ",".join(row))
+		assert_false(seen.has(row[0]), "%s is there once" % row[0])
+		seen[row[0]] = true
 
 
 func test_every_row_resolves_through_translation_server() -> void:

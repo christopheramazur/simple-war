@@ -91,6 +91,17 @@ static func label(text: String, style: String = "", wrap: bool = false) -> Label
 	return l
 
 
+## Keeps a button as wide as the longest of the texts it shows in turn, so
+## nothing beside it moves when its text changes.
+static func hold_width(b: Button, texts: Array) -> void:
+	var font := b.get_theme_font(&"font")
+	var px := b.get_theme_font_size(&"font_size")
+	var w := 0.0
+	for t: String in texts:
+		w = maxf(w, font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x)
+	b.custom_minimum_size.x = maxf(b.custom_minimum_size.x, ceilf(w + b.get_theme_stylebox(&"normal").get_minimum_size().x))
+
+
 ## The name beside a row's control: it wraps rather than being cut, and hears
 ## the pointer, so a help line can follow it.
 static func row_label(text: String, width: float = 0.0) -> Label:

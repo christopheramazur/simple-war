@@ -33,7 +33,7 @@ func refresh_battle_panel() -> void:
 				break
 	var tps: int = r.tps if r != null else 10
 	if room._changed(&"battle_panel", [eid, room.player, r, bobs, squad, insp, ctx.get("opponent_insp", {})]):
-		room._battle_box.show_battle(WarRoom.battle_name(eid), bobs, squad, insp, room.player, tps, false, ctx)
+		room._battle_box.show_battle(room.battle_name(eid), bobs, squad, insp, room.player, tps, false, ctx)
 	refresh_relation_tip()
 
 
@@ -225,8 +225,7 @@ func card_for(eid: int, id: int) -> Control:
 
 ## A squad's name for the menu's title, or a placeholder for an unseen one.
 func squad_title(eid: int, id: int) -> String:
-	var template := String(shown(eid, id)[0].get("template", ""))
-	return EventText.squad_name(template) if template != "" else WarRoom._tr("warroom.squad.unknown").format({"id": id})
+	return String(shown(eid, id)[0].get("name", WarRoom._tr("names.squad.unknown")))
 
 
 ## The squad's position in metres as the view shows it (origin if unseen).

@@ -19,6 +19,8 @@ const KEEP: int = 30
 
 var dir: String = ""
 var _session: OverworldSession
+## Everything's name: the log is told to no one player.
+var _names: MapNames
 var _inputs_seen: int = 0
 var _notes: PackedStringArray = PackedStringArray()
 
@@ -35,6 +37,7 @@ static func start(session: OverworldSession, meta: Dictionary) -> MatchLog:
 	var m := MatchLog.new()
 	m.dir = root + "/" + name
 	m._session = session
+	m._names = MapNames.new(session.rules)
 	var info := meta.duplicate()
 	info.merge({"map": session.map_id, "seed": session.seed_value, "started": Time.get_datetime_string_from_system(),
 		"players": Array(session.players())})
@@ -58,6 +61,8 @@ func note(text: String) -> void:
 ## the session (at a phase boundary).
 func turn_resolved() -> void:
 	var s := _session
+	_names.learn({"names": s.state.names.all(), "battles": s.battles.values().map(func(b: OverworldBattle) -> Dictionary:
+		return {"engagement": b.engagement, "plot": b.plot})})
 	var lines := PackedStringArray(["", "## Turn %d" % s.turns_resolved(), ""])
 	if not _notes.is_empty():
 		lines.append("**Your actions**")
@@ -90,15 +95,14 @@ func turn_resolved() -> void:
 				moves[cid] = [happened.size(), int(data.get("from", -1)), int(data.get("to", -1)), 1]
 				happened.append("")
 			continue
-		_enrich(d)
-		var text := EventText.describe(d, s.rules, 0)
+		var text := EventText.describe(d, _names)
 		if text.is_empty():
 			text = "%s %s" % [String(d["type"]), _brief(data)]
 		happened.append("- %s" % text)
 	for cid: int in moves:
 		var m: Array = moves[cid]
-		happened[m[0]] = "- %s moved %s → %s (%d hex%s)." % [EventText.commander(cid), EventText.hex(m[1], s.rules),
-			EventText.hex(m[2], s.rules), m[3], "" if m[3] == 1 else "es"]
+		happened[m[0]] = "- %s moved %s → %s (%d hex%s)." % [_names.commander(cid), _names.place(m[1]),
+			_names.place(m[2]), m[3], "" if m[3] == 1 else "es"]
 	lines.append_array(happened if not happened.is_empty() else PackedStringArray(["- (nothing)"]))
 	if not s.state.outcome.is_empty():
 		lines.append("")
@@ -110,34 +114,24 @@ func turn_resolved() -> void:
 			f.store_buffer(s.save())
 
 
-## Adds a feature's template to events that name a feature (for its name).
-func _enrich(d: Dictionary) -> void:
-	var data: Dictionary = d["data"]
-	if data.has("feature"):
-		var row := _session.state.features.row_of(int(data["feature"]))
-		if row >= 0:
-			data["feature_tmpl"] = _session.state.features.tmpl[row]
-
-
 ## An accepted input in words ("" for ready, which every turn has).
 func _input_text(i: Dictionary) -> String:
-	var r := _session.rules
 	var p: Variant = i.get("payload")
 	var d: Dictionary = p if p is Dictionary else {}
-	var who := EventText.commander(int(d.get("commander", -1)))
+	var who := _names.commander(int(d.get("commander", -1)))
 	match String(i["kind"]):
 		"ready":
 			return ""
 		"route":
 			var plots: Array = Array(d.get("plots", []))
-			return "%s: route to %s (%d hex%s)" % [who, EventText.hex(int(plots[-1]) if not plots.is_empty() else -1, r),
+			return "%s: route to %s (%d hex%s)" % [who, _names.place(int(plots[-1]) if not plots.is_empty() else -1),
 				plots.size(), "" if plots.size() == 1 else "es"] if not plots.is_empty() else "%s: stop" % who
 		"activity":
 			return "%s: %s %s" % [who, String(d.get("activity", "")), String(d.get("option", ""))]
 		"convoy_route":
 			var way: Array = Array(d.get("plots", []))
-			var det := "Convoy %d" % (int(d.get("detachment", -1)) & 0xffff)
-			return "%s: route to %s (%d hex%s)" % [det, EventText.hex(int(way[-1]), r), way.size(), "" if way.size() == 1 else "es"] 				if not way.is_empty() else "%s: halt" % det
+			var det := "Caravan %d" % (int(d.get("detachment", -1)) & 0xffff)
+			return "%s: route to %s (%d hex%s)" % [det, _names.place(int(way[-1])), way.size(), "" if way.size() == 1 else "es"] 				if not way.is_empty() else "%s: halt" % det
 		"battle_orders":
 			var parts := PackedStringArray()
 			for o: Dictionary in d.get("orders", []):
@@ -152,9 +146,9 @@ func _input_text(i: Dictionary) -> String:
 			return "%s: reinforce with squad %d" % [who, int(d.get("squad", -1)) & 0xffff]
 		"battle_deploy":
 			var n := (d.get("placements", []) as Array).size()
-			return "battle %d: %d deployment placement%s" % [int(d.get("engagement", -1)), n, "" if n == 1 else "s"]
+			return "%s: %d deployment placement%s" % [_names.battle(int(d.get("engagement", -1))), n, "" if n == 1 else "s"]
 		"transfer":
-			return "squad %d to %s" % [int(d.get("squad", -1)) & 0xffff, EventText.commander(int(d.get("to", -1)))]
+			return "squad %d to %s" % [int(d.get("squad", -1)) & 0xffff, _names.commander(int(d.get("to", -1)))]
 		"battleforce":
 			return "%s: battleforce %s" % [who, String(d.get("preset", "")) if not String(d.get("preset", "")).is_empty() else "strongest first"]
 	return "%s: %s" % [String(i["kind"]), _brief(p)]

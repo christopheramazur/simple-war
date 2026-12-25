@@ -21,6 +21,9 @@ var _s: float = 1.0
 var _k: float = 0.001
 var _font: Font
 var _fs: int = 12
+## What the viewer calls things (the observation's `names`).
+var _commander_names: Dictionary = {}
+var _place_names: Dictionary = {}
 ## Side k's unit vector on screen (HexLayout.side_dir), computed once.
 var _sides: PackedVector2Array = PackedVector2Array()
 
@@ -37,6 +40,9 @@ func draw_overworld() -> void:
 	_k = _s / 1000.0
 	_font = view.get_theme_default_font()
 	_fs = int(clampf(_s * 0.42, 9.0, 16.0))
+	var names: Dictionary = view._obs.get("names", {})
+	_commander_names = names.get("commanders", {})
+	_place_names = names.get("places", {})
 	view._ground.show_hexes(view.hex_board.ground_field(), view.hex_fog.field(), view.size, _o, _s, not view._reach.is_empty(), ContextView.BG)
 	var in_view := view.hex_camera.in_view()
 	for p in in_view:
@@ -206,25 +212,23 @@ func _plot_owner(entry: Dictionary) -> int:
 	return 0
 
 
-## A hex's one label plate: every site's name on the hovered or selected hex;
-## from the name band the owned sites' names.
+## A hex's one label. The hovered or selected hex: the place's name and every
+## site on it. From the name band every known place's name, as a map has them.
 func _draw_site_plate(p: int) -> void:
-	var board := view.hex_board
-	var lay := board.layout(p)
+	var lay := view.hex_board.layout(p)
 	if lay.is_empty():
 		return
-	var text := ""
+	var place: String = _place_names.get(p, "")
+	var at := _at(p) + Vector2(0.0, -_s * 0.86)
 	if p == view._hover_plot or p == view._selected_plot:
-		text = lay["names"]
-	elif _s >= board.names_from:
-		var owned := PackedStringArray()
-		var feats: Array = board.known(p)["features"]
-		for i: int in lay["sites"]:
-			if int(feats[i].get("owner", 0)) > 0:
-				owned.append(board.info_of(int(feats[i]["tmpl"]))["name"])
-		text = " · ".join(owned)
-	if not text.is_empty():
-		_plate(text, _at(p) + Vector2(0.0, -_s * 0.86), maxi(_fs - 3, 9), 0.8)
+		var sites: String = lay["names"]
+		var text := place + (": " if not place.is_empty() and not sites.is_empty() else "") + sites
+		if not text.is_empty():
+			_plate(text, at, maxi(_fs - 2, 10), 0.8)
+	elif _s >= view.hex_board.names_from and not place.is_empty():
+		var px := maxi(_fs - 2, 10)
+		var known := view.hex_fog.clarity(p)
+		view._say(_font, at + Vector2(-_s, px), place, HORIZONTAL_ALIGNMENT_CENTER, _s * 2.0, px, Color(ContextView.TEXT, lerpf(0.6, 0.95, known)))
 
 
 ## A line of text on a dark plate, its top edge centred on `at`; kept inside
@@ -296,7 +300,7 @@ func _draw_route_preview() -> void:
 		return
 	var at := _at(to)
 	if preview.is_empty():
-		view._say(_font, at + Vector2(_s * 0.5, -_s * 0.5), "no way there", HORIZONTAL_ALIGNMENT_LEFT, -1, _fs, ContextView.BATTLE)
+		view._say(_font, at + Vector2(_s * 0.5, -_s * 0.5), view.tr("map.route.none"), HORIZONTAL_ALIGNMENT_LEFT, -1, _fs, ContextView.BATTLE)
 		return
 	var from: int = view._extra.get("preview_from", -1)
 	var prev := _at(from if from >= 0 else preview[0])
@@ -306,10 +310,10 @@ func _draw_route_preview() -> void:
 		prev = nxt
 	var cost: int = view._extra.get("preview_cost", 0)
 	var budget: int = view._extra.get("budget", 0)
-	var text := "%d of %d movement" % [cost, budget]
+	var text := view.tr("map.route.cost").format({"cost": cost, "budget": budget})
 	if preview[preview.size() - 1] != to:
 		view.draw_arc(prev, _s * 0.25, 0, TAU, 12, ContextView.GHOST, 2.0)
-		text = "out of reach this turn: stops at the ring (%d of %d)" % [cost, budget]
+		text = view.tr("map.route.beyond").format({"cost": cost, "budget": budget})
 	var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, _fs).x
 	var corner := at + Vector2(_s * 0.5, -_s * 0.5 - _fs)
 	corner.x = minf(corner.x, view.size.x - w - 10.0)
@@ -369,6 +373,10 @@ func _draw_commander(cmd: Dictionary, c: Vector2, r: float, alpha: float = 1.0) 
 	if _s < view.hex_board.rings_from:
 		return
 	_badge(c + Vector2(r * 1.05, -r * 0.85), r, str(player), pc, alpha)  # identity without colour (sw-ijp.5)
+	if _s >= view.hex_board.names_from:
+		var px := maxi(_fs - 3, 9)
+		view._say(_font, c + Vector2(-_s, r + px + 3.0), _commander_names.get(int(cmd["id"]), ""), HORIZONTAL_ALIGNMENT_CENTER, _s * 2.0, px,
+			Color(pc.lightened(0.45), alpha))
 	if cmd.has("army"):  # own and allied: squads besides the commander's own
 		var n := (cmd["army"] as Array).filter(func(q: Dictionary) -> bool: return not q.get("own", false)).size()
 		_badge(c + Vector2(r * 1.05, r * 0.85), r, str(n), pc, alpha)
@@ -387,9 +395,12 @@ func _draw_band(det: Dictionary, c: Vector2, r: float, alpha: float = 1.0) -> vo
 		_draw_shield(c, h * 0.5, alpha)
 	if int(det["id"]) == view._selected_det:
 		view.draw_arc(c, h * 1.9, 0, TAU, 20, ContextView.SELECT, 2.5)
+	if _s < view.hex_board.rings_from:
+		return
+	_badge(c + Vector2(r * 1.05, -r * 0.85), r, str(player), col, alpha)
 	var n := (det.get("squads", []) as Array).size()
-	if n > 0 and _s >= view.hex_board.rings_from:
-		view._say(_font, c + Vector2(h + 2, h), "P%d %d" % [player, n], HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(_fs - 3, 8), Color(ContextView.TEXT, alpha))
+	if n > 0:
+		_badge(c + Vector2(r * 1.05, r * 0.85), r, str(n), col, alpha)
 
 
 ## Where a hostile force was last seen (OverworldContacts): an open, broken

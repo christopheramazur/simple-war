@@ -514,8 +514,10 @@ static func observe(s: OverworldState, of_view: Variant, only_plot: int = -1) ->
 	for row in f.owned_rows():
 		if incomes.has(f.owner[row]):
 			incomes[f.owner[row]] += s.rules.hf_value_per_turn[f.tmpl[row]]
+	var contacts := OverworldContacts.view(s, lookers, mask)
 	return {"turn": s.turn, "player": view.player, "perspective": view.key(), "value": s.value_of(view.player), "values": values, "incomes": incomes, "plots": plots,
-		"surveyed": surveyed, "contacts": OverworldContacts.view(s, lookers, mask),
+		"surveyed": surveyed, "contacts": contacts,
+		"names": s.names.all() if view.is_omniscient() else s.names.told(_met(cmds, contacts, own), [plots, surveyed]),
 		"watch": [] if view.is_omniscient() else s.sight_log.of_players(_side(s, lookers)),
 		"commanders": cmds, "detachments": dets, "battles": battles, "routes": routes, "drops": drops,
 		"convoy_routes": croutes, "activities": acts, "offers": offers, "production": production, "supply_lines": lines, "owner_orders": owner_orders,
@@ -601,6 +603,25 @@ static func _saw(s: OverworldState, player: int, p: int, at: int, turn: int, wat
 		if Hex.plot_distance(e[OverworldSightLog.PLOT], p, s.rules.width) <= e[OverworldSightLog.SIGHT]:
 			return true
 	return false
+
+
+## The commanders a view knows by name: those it sees or saw last, and its own.
+static func _met(cmds: Array, contacts: Array, own: Dictionary) -> Dictionary:
+	var out := own.duplicate()
+	for c: Dictionary in cmds + contacts:
+		if c.get("kind", "commander") == "commander":
+			out[int(c["id"])] = true
+	return out
+
+
+## The names of the commanders that events told to a view are about: added to
+## its observation's names, so a fallen one can still be named.
+static func name_in_events(s: OverworldState, events: Array[SimEvent], names: Dictionary) -> void:
+	var cids := {}
+	for ev in events:
+		for k: String in ["commander"] + (_EVENT_FIELDS.get(ev.type, [[], [], []])[0] as Array):
+			cids[int(ev.data.get(k, -1))] = true
+	(names["commanders"] as Dictionary).merge(s.names.told(cids, [])["commanders"])
 
 
 ## Every player whose forces look for the lookers: they and their allies, as

@@ -61,7 +61,7 @@ static func window(room: WarRoom) -> UiWindow:
 		w.close()
 		room.open_options())
 	col.add_child(options)
-	var arrange := _wide("Arrange panels (F10)", "Move, resize and group the panels over the map")
+	var arrange := _wide(KeyBindings.fill("Arrange panels ({key.arrange_panels})"), "Move, resize and group the panels over the map")
 	arrange.name = "ArrangePanels"
 	arrange.pressed.connect(func() -> void:
 		w.close()

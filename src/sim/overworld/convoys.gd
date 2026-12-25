@@ -282,12 +282,11 @@ static func _make(s: OverworldState, fid: int, owner: int, p: int, sq: int, item
 	var did := output_detachment(s, fid, owner, p)
 	if sq < 0:
 		WarChest.add(s, item, count, -1, did, -1)
-		s.events.push(&"item_produced", {"feature": fid, "player": owner, "plot": p, "item": item,
+		s.events.push(&"item_produced", {"feature": fid, "feature_tmpl": s.features.get_value(fid, &"tmpl"), "player": owner, "plot": p, "item": item,
 			"count": count, "detachment": did}, s.tick)
 		return
-	var size := s.rules.sq_size[sq]
-	var id := s.squads.spawn({&"holder": -1, &"detachment": did, &"tmpl": sq, &"alive": size, &"size": size})
-	s.events.push(&"squad_produced", {"feature": fid, "player": owner, "plot": p, "squad": id,
+	var id := OverworldArmies.raise(s, owner, sq, -1, did)
+	s.events.push(&"squad_produced", {"feature": fid, "feature_tmpl": s.features.get_value(fid, &"tmpl"), "player": owner, "plot": p, "squad": id,
 		"tmpl": sq, "detachment": did}, s.tick)
 
 

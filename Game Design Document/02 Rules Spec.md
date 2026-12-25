@@ -333,15 +333,20 @@ Battlefield presence: a squad's effect on the shape and flow of battle beyond ra
 ### Map and features
 - **Map** (R3Q22, R4Q12): hex plots carry **features**, which come from map-generation passes, player activity and natural events. Features are not prescriptive terrain types. Maps come from seeded templates (R3Q13).
 - **Routes** (R4Q12, R4Q13): a commander's planned hex path.
-  - **Quick actions along the route:** drop off a battleforce, including up to 1 hex off the route at a movement cost; pick up caches.
+  - **Quick actions along the route:** drop off a battleforce, including up to 1 hex off the route at a movement cost; pick up caches; claim unheld sites beside it (see Claim).
   - **Activities:** refit, recruit, a commander-led battle, converting a resource node. These require ending the route on the hex.
   - **Battle tiles:** routing onto a battle tile ends all movement. To route elsewhere, that segment has to be removed.
 - **Interaction timing** (R6Q14):
   - **Uncertain outcomes** (negotiation, battle, interactive events) are presented at the start of a turn in which the player has a commander uncontested on the hex.
   - **Stable outcomes** (pickups, captures) happen as a commander routes through. Settings an owner keeps on its features (production output, rally points) and owner actions are made during planning from anywhere, with no commander (U1Q24).
-- **Control** (R6Q14, R7Q8): only Commanders flip a controllable feature, by passing through it. A garrisoned feature needs an engagement first.
+- **Control** (R6Q14, R7Q8): only Commanders flip a controllable feature. One that somebody holds has to be entered. One that nobody holds is also taken from beside the route (Claim, below). A garrisoned feature needs an engagement first.
+- **Names** (quality pass, 2026-12): commanders, towns, mines, forts and the like have names, so the player reads "the mine at Ravenmere", never a number or a grid reference.
+  - **Where they come from:** a commander kind or site kind may name a pool; the match seed deals from it, each name once. A map can name a hex itself (the story's places). A second site on a hex shares its place's name.
+  - **Squads** are counted as they are raised, per side and kind ("2nd Rifle squad"). The squad a commander leads carries the commander's name.
+  - **Fog:** a player learns a commander's or a place's name when they first meet it. An enemy's squads are only ever named by kind.
+  - Names are identity, not rules: nothing reads them, and dealing them changes no other roll.
 - **Turn order:** a turn resolves as movement, then activities, then production; then uncertain features are offered for the next turn.
-  - **Caches** are picked up automatically by any commander passing through or ending on an unguarded hex. Stable outcomes are configured while drafting the route and happen as the commander moves.
+  - **Caches** are picked up automatically by any commander passing through, ending on or claiming an unguarded hex. Stable outcomes are configured while drafting the route and happen as the commander moves.
   - **Activities** are planned per commander. A commander performs one only if it ends the turn on the planned hex and isn't in a battle; the feature's `activity_cost` in Value is paid then.
     - **Convert** replaces the feature with its `converts_to` feature, owned by the player.
     - **Battle** starts an engagement on the hex.
@@ -349,6 +354,7 @@ Battlefield presence: a squad's effect on the shape and flow of battle beyond ra
     - **Refit** restores every squad of the army to full strength, for `activity_cost` plus `refit_cost` per unit restored. Planning checks the cost against the army's losses at the time; resolving charges for the losses then.
   - **Owner actions** (U1Q24, amended by U1Q35; in the sim since sw-63wt.9; U1Q35 build sw-673l: dwelling growth, remote-buy any available squads at the 25% markup when no commander is there to join them, otherwise invest at the buy-over-turns price; the one-buy-per-turn cap below goes): a feature's owner may use it without a commander. Actions are planned during Planning and resolved after activities, before production. A feature lists which ones it allows in `owner_actions`; the vocabulary is closed:
     - **Buy:** one option of its `recruits` (a squad) or its `sells` (items, `count` per purchase). It costs the option's cost plus the feature's `remote_markup` percent (default 25, rounded up). Buying in person stays the commander's `recruit` activity, at the plain price, straight into the army.
+    - **Hire** (quality pass, 2026-12): a commander from its `hires`, at the listed cost plus the same `remote_markup`, so hiring in person stays the cheaper way. They stand on the feature's hex with their starting army, as if hired there in person. It counts as one of the feature's buys that turn, and is cancelled for the same reasons.
     - **Rally point:** set or clear where the feature's output goes (its supply line; see Production and logistics). Already an owner setting; listed here so the UI offers it per feature.
     - **Output:** choose which `produces` option it makes.
     - **Limits:** each feature takes `purchases_per_turn` buys a turn (default 1); planning refuses one more. The Value is paid when the action resolves, not when planned. Planning refuses a buy that alone costs more than the player's Value now; several buys that together cost more are allowed, and the later ones are cancelled.
@@ -357,7 +363,7 @@ Battlefield presence: a squad's effect on the shape and flow of battle beyond ra
     - **Cancelled, with nothing paid, when:** the feature is no longer the player's (captured during movement this turn); the hex is engaged (a battle is there); the hex is contested (a hostile commander, or a hostile garrison or caravan with squads, is on it when the action resolves); or the player lacks the Value. The owner sees the reason as an event (`owner_action_cancelled`: not your feature, engaged, contested, no longer offered, limit reached, not enough Value).
     - **Fog-safe reasons:** a contested hex is reported only as "contested", never naming the commander or band that contests it, so an enemy the owner does not see stays unseen. Cancellations are shown to the owner and its allies only.
     - **Fog:** an owned feature always sees its own hex, so planning never acts blind. Enemies see a bought squad or item appear as a garrison or caravan, never what it holds.
-    - **Not remote:** hire, refit, convert, battle and answering offers still need a commander on the hex (U1 synthesis defaults 05-Q3, 05-Q4).
+    - **Not remote:** refit, convert, battle and answering offers still need a commander on the hex (U1 synthesis defaults 05-Q3, 05-Q4). Hiring did too until the quality pass of 2026-12: walking a commander back to a village to hire the next one was the largest source of backtracking.
   - **Production:** every controlled feature pays its owner its `value_per_turn`, including one taken this turn.
   - **Offers:** after a turn resolves, each uncertain feature is offered to the one player whose free commanders stand on its hex. A hex with hostile commanders, or an engaged one, gets no offer. The player answers during planning with one of the feature's `choices`, once per offer; the map's triggers decide what the answer does.
 - **Hexes are places made of features** (U1Q20; U1Q37): a hex shows the features it holds as separate things, not as one terrain colour. Each feature has a drawing `layer`:
@@ -380,18 +386,27 @@ Battlefield presence: a squad's effect on the shape and flow of battle beyond ra
   - **Stopping:** a commander stops on entering a battle tile (joining it), a guarded hex (starting a guard engagement), or a hex holding a hostile commander at that moment, including one about to leave it. So two hostile commanders can't swap hexes or pass each other. Everyone on a hex where an engagement starts or is joined stops there.
   - **Banking:** only a commander stopped with route steps left banks. Arriving on the planned last hex, or being found there by an enemy, is not a cut plan.
   - **Control:** a commander that passes through or ends on an unguarded hex takes its controllable features.
+  - **Claim** (quality pass, 2026-12): a commander has a claim radius (`claim`, 1 hex for every core commander). Along its route it also takes the sites nobody holds, and picks up the caches, that lie within that radius, without entering them. So a road through a valley collects what stands beside it, and nobody has to zigzag.
+    - **Not claimed from beside:** a site someone holds, a guarded hex, a battle, a hex with hostile squads on it, or one that a free hostile commander is as close to claiming. Someone has to step onto those.
+    - **Order:** claims are settled once everyone who enters a hex at that moment has, so it never matters who is worked out first.
+  - **Pace** (quality pass, 2026-12): a commander moves about as far in a turn as it can see. Over open ground a full turn ends within the sight it started with; by road it ends within what it could make out from there (sight plus survey). It is a rule for content, checked by a test for every commander on every core map; the great cross, where half the map is road, is the one exception.
   - **Pathfinding** for route drafting is the cheapest path, with ties broken by plot index. It doesn't avoid guards, because the player sees the feature but never what its forces will do, and it never continues through a battle tile.
 - **Fog of war** (R8Q4):
   - **Sight sources:** commanders, controlled features, garrisons and caravans each have a sight radius in hexes (their effective sight, `OverworldStats`). A source always sees its own hex, so every controlled hex gives at least self-vision (U1Q26).
   - **Allies:** vision is shared with allies.
   - **Memory:** explored hexes keep their last-seen state.
+  - **Four tiers** (quality pass, 2026-12): a hex is **in sight**, **explored** (seen before, shown as last seen), **surveyed** (made out from afar) or **unknown**.
+  - **Survey:** beyond its sight a source makes out the lie of the land for a few hexes more (`survey`): the ground, the roads and the landmarks, but not who holds them, no forces and no finds. Surveyed hexes stay known.
+  - **Landmarks:** towns, forts, mines, depots and barracks show from survey range. Caches, camps, shrines and vaults have to be seen up close, so there is still something to scout for.
+  - **Vantage:** high ground adds to the sight of whoever looks from it (hills: 1 hex).
+  - **Contacts:** a hostile force that leaves a player's sight stays on that player's map where it was last seen, marked as a last sighting with its age, for `contact_turns` (3). It goes when the hex is seen empty. One seen walking out of sight is marked on the hex it stepped to. A force that dies unseen keeps its mark until then.
   - **Battle hexes:** their contents are hidden without sight.
   - **Sight:**
     - **Radius only:** sight is a radius in hexes; overworld terrain doesn't block it yet. Every source sees its own hex. An owned feature is a source; a neutral one isn't. Garrisons and caravans are sources too.
     - **Memory** records each explored hex's features (and owners) and the turn they were last seen. It's recorded at the start and end of every turn and around every hex a commander enters, so hexes glimpsed on the way are explored too. Commanders are never remembered, only seen.
     - **Battle tiles are public:** every player knows where battles are, because a route onto one ends there. What's in a battle (who and why) needs sight.
-    - **Orders use what the player knows.** Pathfinding, route costs and planned activities see unexplored hexes as open ground and explored ones as last seen. Movement uses the truth, so a route into an unseen lake stops at its shore without banking.
-    - **Events:** a player sees an event about its own or an allied commander or player, or on a hex it saw during that turn. Other battle starts and ends arrive reduced to where.
+    - **Orders use what the player knows.** Pathfinding, route costs and planned activities see explored hexes as last seen, surveyed ones as made out, and unknown ones as open ground. Movement uses the truth, so a route into an unseen lake stops at its shore without banking.
+    - **Events:** a player sees an event about its own or an allied commander or player, or on a hex it saw at the moment it happened (a scout that passed at dawn is not told of a capture at dusk). Other battle starts and ends arrive reduced to where.
     - **Allies** are players on the same team; until campaigns set teams, everyone is hostile.
 
 ### Production and logistics (R5Q10, R6Q13)

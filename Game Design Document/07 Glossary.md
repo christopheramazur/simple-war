@@ -110,6 +110,11 @@ Format: **Term**: definition. *(decision IDs; former names)*
 - **Quick action**: something done while passing along a route. *(R4Q12)*
 - **Activity**: something that requires ending the route on the hex. *(R4Q12)*
 - **Supply line**: a production rally route carried by convoys. *(R5Q10)*
+- **Survey**: the hexes beyond sight at which ground and landmarks can be made out, but not forces. *(quality pass, 2026-12)*
+- **Landmark**: a site that shows from survey range: a town, fort, mine or depot. *(quality pass, 2026-12)*
+- **Vantage**: extra sight for whoever looks from high ground. *(quality pass, 2026-12)*
+- **Claim**: taking an unheld site or a cache from beside the route, without entering its hex. *(quality pass, 2026-12)*
+- **Last sighting**: the mark where a hostile force was last seen before it left sight; fades after 3 turns. *(quality pass, 2026-12)*
 - **Movement bank**: 50% of unused movement kept when a plan is cut short. *(R6Q11)*
 
 ## Setting

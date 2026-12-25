@@ -110,6 +110,20 @@ func test_godots_own_tooltip_label_is_wrapped_as_it_enters_the_tree() -> void:
 	assert_eq(l.autowrap_mode, TextServer.AUTOWRAP_WORD_SMART)
 
 
+func test_a_tooltip_names_the_key_as_it_opens() -> void:
+	UiTooltip.install(get_tree())
+	var host: Button = add_child_autofree(Button.new())
+	host.tooltip_text = "Move the panels ({key.arrange_panels})"  # written before the screen has keys
+	var k := DefaultKeys.arena()
+	var l := Label.new()
+	l.theme_type_variation = &"TooltipLabel"
+	l.text = host.tooltip_text
+	add_child_autofree(l)
+	assert_eq(l.text, "Move the panels (%s)" % k.text_of(&"arrange_panels"))
+	UiFocusTip.show_for(host)
+	assert_eq(UiFocusTip.tip_of(host)._text.text, l.text, "on keyboard focus too")
+
+
 func test_the_delay_setting_holds_the_tooltip_back() -> void:
 	assert_eq(float(GameSettings.value("tooltip_delay")), 0.4, "about 400 ms by default")
 	assert_eq(float(ProjectSettings.get_setting("gui/timers/tooltip_delay_sec")), 0.0,

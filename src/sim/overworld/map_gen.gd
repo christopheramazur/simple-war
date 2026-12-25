@@ -30,6 +30,7 @@ static func generate(s: OverworldState) -> void:
 
 ## Adds a pass's feature on plot, and on its partner on a mirror map.
 static func _add(s: OverworldState, plot: int, p: Dictionary) -> void:
+	s.names.name_place(s.rules, plot, p["feature"], p["called"])
 	s.add_feature(plot, p["feature"], p["owner"])
 	if s.rules.mirror:
 		var m := s.rules.mirror_plot(plot)

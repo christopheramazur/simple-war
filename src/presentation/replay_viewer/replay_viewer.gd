@@ -27,7 +27,7 @@ const SPEEDS: Array[float] = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
 
 ## Display text for a key in locales/en.csv (sw-0dz2 localisation sweep).
 static func _tr(key: String) -> String:
-	return String(TranslationServer.translate(key))
+	return KeyBindings.fill(String(TranslationServer.translate(key)))
 
 
 @export_file("*.sav") var replay_path: String = ""

@@ -63,22 +63,52 @@ Batch `b20261225-081713`: `skirmish_seeded`, 8 seeds a variant, utility AI on bo
 - Cost: 2 to 8 ms a turn on the small maps, up to 74 ms on the great cross; a frame under 1 ms for a player.
 - Events now carry what they changed (`cache_picked`, `items_picked`, `feature_converted`, `commander_moved`), so a client can show the state before them.
 
-## View side: design (in progress)
-`ContextView` is 1,500 lines and mixes overworld and battle. The overworld state moves out of it first, so the new parts do not grow it further. Tests use few of its internals (`_layouts`, `_centre`, `_extra`, `_info`, `_hover_*`).
+## The view: one part per job (O2, O3, O6, O7)
+`ContextView` was 1,500 lines and mixed the overworld with battles, so the overworld's state moved out of it before anything was added:
 
-1. **`HexCamera`** (RefCounted): the overworld camera's maths. Where it should look (camera hex + pan, zoom) and where it looks now, which glides there (`glide` seconds; 0 = at once, as in tests and with reduced motion). Hex centre, origin, plot at a point, plots in view, clamping, the minimap's frame, zoom about the cursor. Takes over `_hex_size`, `_centre`, `_origin`, `_plots_in_view`, `_clamp_ow_pan`, `_ow_pan`, `overworld_*`, `plot_at`.
-2. **`HexLayouts`** (RefCounted): the per-hex layout cache and the lanes movers stand in. Takes over `_sync_layouts`, `_stale_around`, `_ids_on`, `_sync_lanes`, `_lane_*`. Lays out surveyed hexes too, and gives contacts a place in the lane.
-3. **`HexFog`** (RefCounted): how clearly each hex shows, one number from 0 (unknown) through 1 (surveyed) and 2 (explored) to 3 (in sight) that eases towards its target. Feeds the shader's state texture and the shade of glyphs, so ground and sites fade together. Looks (`fog` in `data/ui/terrain_look.json`) are data.
-4. **`WarRoomPlayback`** replaces the `_play` dictionary of `war_room.gd` (read by the battle panel, HUD, input, log and orders helpers, and by tests): time, turn, film per view, battles. The overworld shows `film.frame(points)` plus `film.walkers(points)`; the minimap shows the same frame. Length: (last step + tail) at the common pace, the full `turn_seconds` only when battles play, none when nothing moved.
-5. **Drawing:** tokens through one function for standing and walking forces (alpha for walkers coming into or going out of sight); contacts as faded tokens with a dashed ring, "?" and their age; sites on surveyed hexes as ghost glyphs without an owner; hexes a route would claim ringed in the preview.
-6. **Following a turn:** the camera keeps the player's walkers in view while they move, by a setting.
-7. Readers of `obs["plots"]` that need surveyed ground or contacts: `view_contexts.gd` (`_feature_entry`), `command_panel.gd`, `overworld_minimap.gd`, `war_room.gd` (`_name_feature`).
+| Part | Owns |
+|---|---|
+| `HexCamera` | Where the overworld is looked at from: hex centres, the plot at a point, plots in view, clamping, zoom about the cursor |
+| `HexBoard` | What lies on each hex: site layouts, roads, the lanes forces stand in, the detail bands (`data/ui/hex_layout.json`) |
+| `HexFog` | How clearly each hex shows: one number from 0 (unknown) over 1 (made out from afar) and 2 (seen before) to 3 (in sight), which eases to its target. The ground shader, the glyphs and the minimap all read it, so they never disagree. Looks: `fog` in `data/ui/terrain_look.json` |
+| `WarRoomPlayback` | The turn being played: time, turn, film per view, battles. It replaced a dictionary that nine scripts read |
+
+- **Half fog on screen:** ground made out from afar is drawn dim and hatched, with its landmarks as ghost glyphs and no owner.
+- **The map plays the film:** fog, sites and forces show what the player knew at that moment. A turn in which nothing was seen to happen ends at once.
+- **The camera follows** the player's own forces through a turn (setting `follow_moves`, on by default), and stops when the player pans or zooms.
+- **Last sightings** are drawn as a broken "?" ring in the side's colour that pales with age, with how many turns ago; never as a token.
+
+## Motion (O8)
+- `UiMotion` with `data/ui/motion.json`: how long things take to move or fade, in one table. The **Reduced motion** setting makes them all 0.
+- `CameraLag`: a camera glides to where it should be. The overworld, the battle view and the arena use the same one.
+- `KeyPan`: held keys pan smoothly at the player's **Panning speed**, in every view that pans.
+- Options pages are built from the settings table, so a new setting is one entry there plus its text.
+
+## Names (I1, I2)
+- **Rules:** content may give a commander kind or a site kind a pool of names (`name_pool`: 57 officers, 406 frontier places). `OverworldNames` deals them from the match seed, each once, with a random stream of its own, so no other roll changes. A map can name a hex itself (`called`): Angelfall now has Dustwell, Larkspur, Highmoor and Port Halcyon.
+- **Squads** are counted as they are raised ("2nd Rifle squad"); the one a commander leads is theirs ("Voss's rifle squad"). Only their own side knows these: an enemy's stays "rifle squad".
+- **What a player may know:** the observation carries only names of commanders and places its player has met (`obs["names"]`), so a name never gives a hidden army away.
+- **One place for words:** `MapNames` (`src/api/map_names.gd`) turns IDs into words for one viewer: "2 hexes north of Ashford", "the enemy's garrison", "Battle of Millwick", "2nd Battle of Millwick". The event feed, alerts, hex card, panels, battle screen and match log all ask it. Eight scripts had their own version of this before.
+- **Sentences are data:** every event line is a row in `locales/en.csv` (`event.ow.*`), and refusals are reason codes with their own rows, so nothing is worded in the rules.
+
+| Before | Now |
+|---|---|
+| Commander 0 took the a site at (6,1) | You took the mine at Ravenmere. |
+| Battle 1 · Commander 2: army 2/6 squads | Battle of Coldstead · Dlamini, field commander |
+| Hex (2,4) | East of Westhaven |
+
+### Found on the way
+- **The hex card could stretch to the full height of the screen** (1,986 px instead of 192) whenever the screen refreshed under the pointer. Wrapped text is as tall as a column until it is laid out, and the card reported no change once its new text ended up as tall as the old. Fixed in `PinCard`, so the battle's squad card is covered too.
+- **Buttons and hints named fixed keys** ("End turn (Space)") although the player can rebind them. A text now says `{key.end_turn}` and `KeyBindings.fill` puts in the player's own key; a test checks that every such name is a real action, and that no other text spells out a key.
+- **The main button said "End turn" whatever it did.** It now reads End turn, Play the turn (after reactions), Skip (while a turn plays, and then not in the bright colour) or Next turn (replay), at one width.
+- **During reactions the hint line still said "Right click: move there"** over the overworld.
+- An unquoted comma cut `mark.spotted_text` short on screen. A test now checks that every row of the locale file is one key and one text.
 
 ## Plan (order of work)
-1. **Overworld sight and pace (O1, O4, O5, O6).** Rules and content done (above); the view still has to draw surveyed ground, contacts and claims.
-2. **Playback truth (O2, O3, O7).** The film is done (above); the war room still has to play it, and the camera to follow.
-3. **Camera (O8).** Continuous position, eased, zoom to the cursor; settings for speed and reduced motion.
-4. **Names (I1, I2).** Name pools in packages; commanders and sites named from the match seed; events use names.
+1. **Overworld sight and pace (O1, O4, O5, O6).** Done, but for showing in the route preview which sites a move would claim.
+2. **Playback truth (O2, O3, O7).** Done.
+3. **Camera (O8).** Done.
+4. **Names (I1, I2).** Done.
 5. **Sound (L1).** Cue table as data, buses, volume settings in Options.
 6. **Look (L2 to L4).** Field surround, ground relief and variety from `terrain_look.json`.
 7. **Panels and setup (I3 to I6).**

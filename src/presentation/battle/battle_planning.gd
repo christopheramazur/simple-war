@@ -159,11 +159,11 @@ func on_draft(eid: int) -> void:
 		pending.erase(eid)
 		var errs := seat.submit_orders(eid, orders)
 		forecast(eid, orders)
-		screen.noted.emit("%s orders: %s%s" % [BattleScreen.battle_name(eid), orders_text(orders), "" if errs.is_empty() else " - refused: " + "; ".join(errs)])
+		screen.noted.emit("%s orders: %s%s" % [screen.seat.battle_name(eid), orders_text(orders), "" if errs.is_empty() else " - refused: " + "; ".join(errs)])
 	else:
 		pending[eid] = true
 		screen.hud_noted.emit("moves are locked until Planning: your drawn orders are queued")
-		screen.noted.emit("%s orders drawn in the %s phase (queued for Planning): %s" % [BattleScreen.battle_name(eid), seat.phase_name(), orders_text(orders)])
+		screen.noted.emit("%s orders drawn in the %s phase (queued for Planning): %s" % [screen.seat.battle_name(eid), seat.phase_name(), orders_text(orders)])
 	screen.refresh_requested.emit()
 
 
@@ -205,7 +205,7 @@ func on_deploy(eid: int) -> void:
 	if not screen.observe_battle(eid).get("arrival", false):
 		forecast(eid, pl.orders())  # the ghosts start from the placed squads (sw-bafi.17)
 	screen.hud_noted.emit("" if errs.is_empty() else "placement refused: " + "; ".join(errs))
-	screen.noted.emit("%s %s" % [BattleScreen.battle_name(eid), "; ".join(parts)])
+	screen.noted.emit("%s %s" % [screen.seat.battle_name(eid), "; ".join(parts)])
 	screen.refresh_requested.emit()
 
 
@@ -308,7 +308,7 @@ func flush_pending() -> void:
 		return
 	for eid: int in pending.keys():
 		if screen.seat.has_battle(eid):
-			screen.noted.emit("sending the queued orders for " + BattleScreen.battle_name(eid))
+			screen.noted.emit("sending the queued orders for " + screen.seat.battle_name(eid))
 			on_draft(eid)
 		else:
 			pending.erase(eid)
@@ -482,7 +482,7 @@ func reserves_model(eid: int) -> Dictionary:
 			elif why.is_empty():
 				text = "Send in %s" % what
 			squads.append({"text": text, "disabled": q["sent"] or not why.is_empty(), "commander": cid, "squad": int(q["squad"])})
-		groups.append({"title": "%s: reserves (%s)" % [EventText.commander(cid),
+		groups.append({"title": "%s: reserves (%s)" % [screen.seat.commander_name(cid),
 			"battleforce full" if open == 0 else "room for %d more" % open], "squads": squads})
 	return {"groups": groups}
 
@@ -499,9 +499,15 @@ func send_reserve(cid: int, squad: int) -> String:
 		return BattleScreen.PLANNING_ONLY_NOTE
 	var err := screen.seat.reinforce(cid, squad)
 	screen.hud_noted.emit(err)
-	screen.noted.emit("%s: send in squad %d%s" % [EventText.commander(cid), squad & 0xffff, "" if err.is_empty() else " - refused: " + err])
+	screen.noted.emit("%s: send in squad %d%s" % [screen.seat.commander_name(cid), squad & 0xffff, "" if err.is_empty() else " - refused: " + err])
 	screen.refresh_requested.emit()
 	return err
+
+
+## "Hold (H)": a button's name with the key its action has now.
+static func _with_key(what: String, action: StringName) -> String:
+	var key := KeyBindings.key_of(action)
+	return what if key.is_empty() else "%s (%s)" % [what, key]
 
 
 ## Rebuilds the orders panel: reserves, deployment, orders and abilities of
@@ -540,18 +546,17 @@ func refresh_panel(box: Container) -> void:
 	if pl.selection.is_empty():
 		return
 	var row := HFlowContainer.new()
-	for c: Array in [["Hold (H)", &"hold"], ["Attack-move (A)", &"attack_move"], ["Fall back (B)", &"fall_back"],
-			["Withdraw (⇧W)", &"withdraw"], ["Run (R)", &"run"]]:
+	for order: StringName in [&"hold", &"attack_move", &"fall_back", &"withdraw", &"run"]:
 		var b := Button.new()
-		b.text = c[0]
-		b.tooltip_text = OrderTips.tip(String(c[1]))
-		b.pressed.connect(on_command.bind(c[1], 0))
+		b.text = _with_key(OrderTips.name_of(order), order)
+		b.tooltip_text = OrderTips.tip(order)
+		b.pressed.connect(on_command.bind(order, 0))
 		row.add_child(b)
 	box.add_child(row)
 	var menu := pl.ability_menu()
 	if menu.is_empty():
 		return
-	var abt := screen.title("Abilities (Q)")
+	var abt := screen.title(_with_key("Abilities", &"abilities"))
 	abt.tooltip_text = OrderTips.tip("abilities")
 	box.add_child(abt)
 	var abl := HFlowContainer.new()

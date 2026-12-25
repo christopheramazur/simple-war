@@ -8,7 +8,7 @@ extends RefCounted
 var room: WarRoom
 ## The war room's GUIDE actions (DefaultKeys.war_room), enabled while it is
 ## in the tree. Name -> GUIDEAction is `keys.actions`.
-var keys: GuideKeys
+var keys := DefaultKeys.war_room()
 
 
 func _init(r: WarRoom) -> void:
@@ -28,7 +28,6 @@ func on_command(name: StringName, arg: int) -> void:
 
 
 func bind_keys() -> void:
-	keys = DefaultKeys.war_room()
 	for dir: Array in [[&"pan_left", Vector2.LEFT], [&"pan_right", Vector2.RIGHT], [&"pan_up", Vector2.UP], [&"pan_down", Vector2.DOWN]]:
 		keys.on(dir[0], on_nudge.bind(dir[1]))
 	room.camera.bind_keys(keys)
@@ -62,12 +61,18 @@ func bind_keys() -> void:
 	for card: PinCard in [room._hex_card, room._squad_card]:
 		if card != null:
 			card.hold_action = keys.actions[&"hold_card"]
-			# Faint reminders of the keys (sw-af41), from the bindings.
+	show_keys()
+	keys.enable(room)
+
+
+## Faint reminders of the keys (sw-af41), as they are bound now.
+func show_keys() -> void:
+	for card: PinCard in [room._hex_card, room._squad_card]:
+		if card != null:
 			card.pin_key = keys.text_of(&"pin_card")
 			card.hold_key = keys.text_of(&"hold_card")
 	if room.layout != null and room.layout.frames != null:
 		room.layout.frames.arrange_key = keys.text_of(&"arrange_panels")
-	keys.enable(room)
 
 
 ## The pin key: the hover card that shows becomes a panel (as its Pin button).

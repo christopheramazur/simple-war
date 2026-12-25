@@ -72,7 +72,10 @@ func test_hire_checks_and_spawns_a_commander_with_its_army() -> void:
 	assert_eq(s.commanders.plot[row], P(1, 6), "arrives on the hiring hex")
 	assert_eq(OverworldArmies.view(s, nid).size(), 3, "own squad + starting army")
 	assert_eq(s.value_of(1), 25 - 18 + 2, "paid; the village produced")
-	assert_true(EventText.describe({"type": hired[0].type, "data": hired[0].data}, _rules(), 1).contains("field commander"))
+	var names := MapNames.new(_rules())
+	names.learn({"names": s.names.all()})
+	assert_eq(EventText.describe({"type": hired[0].type, "data": hired[0].data}, names, 1),
+		"You hired %s, a commander, %s." % [s.names.commanders[nid], names.at(P(1, 6))])
 
 
 func test_hire_cancelled_without_value() -> void:

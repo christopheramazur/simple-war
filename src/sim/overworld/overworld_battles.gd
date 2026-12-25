@@ -165,7 +165,7 @@ static func reinforce(s: OverworldState, b: OverworldBattle) -> void:
 		var bid := BattleSetup.spawn_squad(b.state, pl, st, spot[0], spot[1], facing, alive,
 			WarChest.gear(s, id, alive))
 		b.links[bid] = id
-		s.events.push(&"squad_reinforced", {"engagement": b.engagement, "squad": id, "player": pl}, s.tick)
+		s.events.push(&"squad_reinforced", {"engagement": b.engagement, "plot": b.plot, "squad": id, "tmpl": s.squads.get_value(id, &"tmpl"), "player": pl}, s.tick)
 	b.arrivals = {}
 	b.places = {}
 	Centroids.update(b.state)
@@ -325,6 +325,7 @@ static func finish(s: OverworldState, b: OverworldBattle) -> void:
 	bids.sort()
 	var left := {}  # commander that left the battle -> its surviving squads
 	var lost := {}  # player -> templates of its squads destroyed here
+	var nth := {}  # beside it: which of their kind (OverworldNames)
 	for bid: int in bids:
 		var id: int = b.links[bid]
 		if id < 0 or s.squads.row_of(id) < 0:
@@ -335,6 +336,9 @@ static func finish(s: OverworldState, b: OverworldBattle) -> void:
 			var gone: PackedStringArray = lost.get(pl, PackedStringArray())
 			gone.append(s.rules.squad_ids[s.squads.get_value(id, &"tmpl")])
 			lost[pl] = gone
+			var which: PackedInt64Array = nth.get(pl, PackedInt64Array())
+			which.append(int(s.names.squads.get(id, 0)))
+			nth[pl] = which
 			WarChest.scavenge(s, id)
 			s.squads.despawn(id)
 			continue
@@ -352,7 +356,7 @@ static func finish(s: OverworldState, b: OverworldBattle) -> void:
 	losers.sort()
 	for pl: int in losers:  # squads destroyed in the battle (sw-ip8.7)
 		s.events.push(&"squads_lost", {"engagement": b.engagement, "plot": b.plot, "player": pl,
-			"squads": lost[pl], "count": (lost[pl] as PackedStringArray).size()}, s.tick)
+			"squads": lost[pl], "nth": nth[pl], "count": (lost[pl] as PackedStringArray).size()}, s.tick)
 	_end(s, b.engagement, b.plot, 0 if winner == NEUTRAL else winner, String(res["reason"]), winner != 0)
 
 
@@ -399,7 +403,7 @@ static func _face_guards(s: OverworldState, eid: int, p: int) -> void:
 		var turns := s.rules.hf_dispersal[f.tmpl[f.row_of(fid)]]
 		f.set_value(fid, &"cleared", 1)
 		f.set_value(fid, &"returns", s.turn + turns)
-		s.events.push(&"guard_dispersed", {"plot": p, "feature": fid, "player": player, "turns": turns,
+		s.events.push(&"guard_dispersed", {"plot": p, "feature": fid, "feature_tmpl": f.tmpl[f.row_of(fid)], "player": player, "turns": turns,
 			"template": s.rules.feature_ids[f.tmpl[f.row_of(fid)]]}, s.tick)
 	_end(s, eid, p, player, "dispersed", true)
 
@@ -430,7 +434,7 @@ static func _end(s: OverworldState, eid: int, p: int, winner: int, reason: Strin
 		for row in s.features_at(p):
 			if not s.rules.hf_guard[s.features.tmpl[row]].is_empty() and s.features.cleared[row] == 0:
 				s.features.set_value(s.features.id_at(row), &"cleared", 1)
-				s.events.push(&"guard_cleared", {"plot": p, "feature": s.features.id_at(row), "player": winner}, s.tick)
+				s.events.push(&"guard_cleared", {"plot": p, "feature": s.features.id_at(row), "feature_tmpl": s.features.tmpl[row], "player": winner}, s.tick)
 	OverworldMovement.end_engagement(s, eid)
 	s.events.push(&"battle_resolved", {"engagement": eid, "plot": p, "winner": winner, "reason": reason}, s.tick)
 	OverworldVictory.check(s)

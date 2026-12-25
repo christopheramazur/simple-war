@@ -44,6 +44,7 @@ The per-battle SIMPL ledger (R6Q3) is a primary input.
 - **Overworld runs:**
   - `value`, `value_earned`, `hexes_explored`, `fog_revealed_pct`, `features_owned`, `commanders_alive`;
   - `turns`, `battles`, `first_battle_turn`, `first_capture_turn`, and the mission outcome.
+  - **How it feels to play** (`OverworldFeel`, quality pass 2026-12), from what each player knew when it planned against what its commanders then did: `feel.blind_pct` (steps onto unknown ground), `feel.outrun_pct` (moves that ended past the commander's own sight), `feel.revisit_pct` (steps over ground walked before: backtracking), `feel.surprise_pct` (fights nobody saw coming), `feel.idle_pct`, `feel.steps_per_move`, `feel.sites_per_100` (sites and caches per 100 steps). Compare variants on `skirmish_seeded`, whose map changes with the seed.
 - **Factory metrics (sw-884.6, B1Q10):**
   - **Every run:** per-player result flags `won`, `drew`, `lost`, `forfeited`; `idle_turns` (turns with no order but "ready"); `forfeit_turn`; `turn_cap`.
   - **Forfeits** (leaving the game) are kept apart from withdrawing a battleforce, which is a legitimate move. A variant's controller can set `forfeit_turn` (the `quitter` variant), and the report then names the player who stayed as the winner.

@@ -142,3 +142,12 @@ func view_as(_view: Perspective) -> bool:
 
 func squad_name(_tmpl: int) -> String:
 	return ""
+
+
+## What the player calls a battle, and a commander in it.
+func battle_name(eid: int) -> String:
+	return "Battle %d" % ((eid & 0xffffffff) + 1)
+
+
+func commander_name(_cid: int) -> String:
+	return ""

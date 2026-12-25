@@ -92,7 +92,15 @@ func reinforce(commander: int, squad: int) -> String:
 
 
 func squad_name(tmpl: int) -> String:
-	return EventText.squad_name(client.rules.squad_ids[tmpl])
+	return client.names.kind(tmpl)
+
+
+func battle_name(eid: int) -> String:
+	return client.names.battle(eid)
+
+
+func commander_name(cid: int) -> String:
+	return client.names.commander(cid)
 
 
 ## Adds this player's arrivals in Planning (sw-bafi.18 joiners, sw-bafi.19

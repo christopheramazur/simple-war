@@ -22,6 +22,9 @@ extends RefCounted
 ##   tab; a control too big to be one object (a map, a whole panel) stands in
 ##   as a box around the pointer. The cursor's arrow is kept clear too.
 ##   Godot's own tooltips are moved there as they open (`install`).
+## - **Keys:** a tooltip that says `{key.<action>}` names the key the player
+##   has on it when it opens (KeyBindings.fill), so a control may be built
+##   before its screen has keys, and a rebind needs no rebuild.
 ##
 ## Keyboard focus does not show a tooltip: Godot has no call to open its
 ## tooltip for a focused control. Screens show the focused control's help in
@@ -74,6 +77,7 @@ static func _on_node_added(n: Node) -> void:
 		# inside one add_child). The tooltip panel places its child itself, so
 		# its full-rect anchors can go (sizing it then raises no warning).
 		(n as Label).set_anchors_preset(Control.PRESET_TOP_LEFT, true)
+		(n as Label).text = KeyBindings.fill((n as Label).text)
 		wrap_label(n as Label)
 	elif n is PopupPanel and (n as PopupPanel).theme_type_variation == &"TooltipPanel":
 		_hold(n as PopupPanel)

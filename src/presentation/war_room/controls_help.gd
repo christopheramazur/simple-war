@@ -5,7 +5,7 @@ extends RefCounted
 
 ## Display text for a key in locales/en.csv (sw-0dz2 localisation sweep).
 static func _tr(key: String) -> String:
-	return String(TranslationServer.translate(key))
+	return KeyBindings.fill(String(TranslationServer.translate(key)))
 
 
 ## The list, with war room keys read from its GUIDE actions (DefaultKeys),

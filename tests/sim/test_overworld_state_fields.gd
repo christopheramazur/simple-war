@@ -8,10 +8,11 @@ extends GutTest
 
 ## Fields that are not saved extras: the rules, the SoaTables (SoaTable
 ## snapshots and hashes its own columns) the derived plot index,
-## the kept path searches (scratch, OverworldPath) and the last turn's sight
-## log (OverworldSessionPersistence saves it beside the turn's events).
+## the kept path searches (scratch, OverworldPath), the last turn's sight
+## log (OverworldSessionPersistence saves it beside the turn's events) and the
+## names, an object that saves and hashes itself (test_overworld_names.gd).
 const NOT_SAVED := ["rules", "features", "commanders", "engagements", "squads",
-	"detachments", "items", "plot_features", "searches", "sight_log"]
+	"detachments", "items", "plot_features", "searches", "sight_log", "names"]
 
 var _rules_cache: OverworldRules
 

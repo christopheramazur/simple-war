@@ -195,14 +195,15 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	if view.compact or not d.has("name"):
 		return r
 	top -= halo + (5.0 if is_selected or marked else 0.0)
-	var text := "%s %d/%d · P%d" % [d["name"], int(d.get("alive", 0)), int(d.get("size", 0)), int(d["player"])]
+	# Its own side's squads have names of their own; the others say whose they are.
+	var text := "%s %d/%d" % [d["name"], int(d.get("alive", 0)), int(d.get("size", 0))] + ("" if own else " · P%d" % int(d["player"]))
 	# Dimmed labels keep WCAG AA (4.5:1) over the field: 0.75 gave 3.7-4.0:1 on the fire_cues mock (sw-tho3.12).
 	var fg := ContextView.TEXT if is_selected or marked else Color(ContextView.TEXT, 0.92)
 	# The name plate is queued, not drawn: LabelLayout places it above the
 	# squad, else below it, else collapses it to a side-number glyph, else
 	# hides it (GDD 08 §8.3, sw-nlv4.12).
 	var tsz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
-	var tw_drawn := minf(tsz.x, 140.0)
+	var tw_drawn := tsz.x
 	var asc := font.get_ascent(12)
 	# No unit art: one badge left of the text, inside the label's rect.
 	var badge: Texture2D = sprite if not per_unit and counter == null else null

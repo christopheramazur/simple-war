@@ -27,7 +27,7 @@ const MARK: Dictionary = {"pass": "✓", "fail": "✗", "report": "·", "error":
 
 ## Display text for a key in locales/en.csv (sw-0dz2 localisation sweep).
 static func _tr(key: String) -> String:
-	return String(TranslationServer.translate(key))
+	return KeyBindings.fill(String(TranslationServer.translate(key)))
 
 @export_file("*.json") var scenario_path: String = ""
 @export var variant: String = WorkshopScenario.BASE

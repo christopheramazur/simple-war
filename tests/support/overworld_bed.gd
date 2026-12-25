@@ -21,6 +21,8 @@ static func rules(changes: Dictionary = {}, map: String = "bed") -> OverworldRul
 	defs.append({"id": "bed", "kind": "overworld_map", "values": {"width": W, "height": H, "base_move_cost": 10,
 		"battle_scenario": "ow_field", "battleforce": {"squads": 3, "value": 250},
 		"passes": [{"op": "fill", "feature": "hex_plains"}]}})
+	defs.append({"id": "bed_officers", "kind": "name_pool", "values": {"names": ["Ada", "Bo", "Cy"]}})
+	defs.append({"id": "bed_places", "kind": "name_pool", "values": {"names": ["Ash", "Elm"], "endings": ["ford", "wick"]}})
 	for id: String in changes:
 		for d: Dictionary in defs:
 			if d["id"] == id:

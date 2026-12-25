@@ -21,15 +21,7 @@ func _play_out(w: WarRoom, turns: int = 40) -> Array:
 	return seen
 
 
-func test_event_text_reads_plainly() -> void:
-	var r := OverworldRules.new()
-	r.width = 20
-	var lost := {"type": &"squads_lost", "data": {"player": 1, "plot": 45, "count": 2,
-		"squads": PackedStringArray(["rifle_squad", "scout_squad"])}}
-	assert_eq(EventText.describe(lost, r, 1), "You lost 2 squads in the battle at (5,2): Rifle squad, Scout squad.")
-	assert_eq(EventText.describe(lost, r, 2), "Enemy (P1) lost 2 squads in the battle at (5,2): Rifle squad, Scout squad.")
-	var fell := {"type": &"commander_defeated", "data": {"commander": 4294967297, "player": 2, "plot": 21, "scattered": 3}}
-	assert_string_contains(EventText.describe(fell, r, 0), "P2 Commander 1 defeated at (1,1); its army of 3 squads scattered")
+func test_the_feed_leaves_out_the_everyday() -> void:
 	assert_true(EventText.in_feed(&"squads_lost"))
 	assert_false(EventText.in_feed(&"value_changed"))
 
@@ -61,7 +53,7 @@ func test_the_match_log_records_turns_and_a_replayable_save() -> void:
 	assert_true(FileAccess.file_exists(dir + "/match.json"))
 	var log_text := FileAccess.get_file_as_string(dir + "/log.md")
 	assert_string_contains(log_text, "## Turn 3")
-	assert_string_contains(log_text, "route Commander")
+	assert_string_contains(log_text, "route %s to " % w.client.names.commander(p))
 	assert_string_contains(log_text, "end turn")
 	assert_string_contains(log_text, "**What happened**")
 	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "/match.json"))

@@ -253,6 +253,8 @@ func dismiss() -> void:
 ## card no longer frees it.
 func take_content() -> Control:
 	var c := _content
+	if c != null and c.minimum_size_changed.is_connected(_on_card_resized):
+		c.minimum_size_changed.disconnect(_on_card_resized)
 	if c != null and c.get_parent() == _holder:
 		_holder.remove_child(c)
 	_content = null
@@ -540,6 +542,9 @@ func _set_content(c: Control) -> void:
 			c.get_parent().remove_child(c)
 		_holder.add_child(c)
 		_cap_width(c)
+		# Wrapped labels are as tall as a column until they are laid out. The
+		# card itself reports no change when new content ends as tall as the old.
+		c.minimum_size_changed.connect(_on_card_resized)
 	_place()
 
 

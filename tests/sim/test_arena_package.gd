@@ -17,7 +17,7 @@ const TMP := "user://test_arena_package"
 ## tag; the sapper legend reads it, so behaviour is unchanged), and the
 ## quality pass of 2026-12 (the overworld pace: movement, sight, survey,
 ## claims, landmarks; docs/design/quality-pass/01-log.md).
-const CORE_HASH := "22417d88a8a5a0faf5a1794de19a876416c0d543d1a169bb648989b6896fb9a0"
+const CORE_HASH := "5be0f8b5f315bbf26c1e1f9fb16a10553a73aa79de73ae7a44c7275b38ccdcf7"
 
 
 func _write(path: String, data: Variant) -> void:

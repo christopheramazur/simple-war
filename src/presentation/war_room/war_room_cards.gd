@@ -36,7 +36,7 @@ func refresh_hover_card() -> void:
 func hex_content(info: Dictionary) -> Control:
 	var col := VBoxContainer.new()
 	col.theme_type_variation = &"TightGap"
-	col.add_child(HexCard.build(info, room.client.rules, room.player))
+	col.add_child(HexCard.build(info, room.client.names, room.player))
 	for f: Dictionary in info.get("features", []):
 		if int(f.get("owner", 0)) != room.player or room.replay != null:
 			continue
@@ -95,7 +95,7 @@ func pin_card(key: Variant, card: PinCard) -> void:
 	var title := WarRoom._tr("warroom.card.title")
 	var view := "overworld"
 	if k.begins_with("hex:"):
-		title = WarRoom._tr("warroom.card.hex").format({"hex": EventText.hex(int(k.get_slice(":", 1)), room.client.rules), "turn": room.client.turns_resolved() + 1})
+		title = WarRoom._tr("warroom.card.hex").format({"place": room.client.names.heading(int(k.get_slice(":", 1))), "turn": room.client.turns_resolved() + 1})
 	elif k.begins_with("squad:"):
 		var sq := room._squad_obs(int(k.get_slice(":", 1)), int(k.get_slice(":", 2)))
 		title = WarRoom._tr("warroom.card.squad").format({"name": str(sq.get("name", WarRoom._tr("warroom.card.squad.fallback"))), "turn": room.client.turns_resolved() + 1})

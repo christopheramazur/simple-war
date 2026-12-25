@@ -321,7 +321,7 @@ func load_match(path: String, replay: bool = false) -> bool:
 		_saved_popup.hide()
 	_recruit.visible = false
 	if replay and arena.turn > 0:
-		open_battle(arena, "Replay of %s: %d turns. Space skips to where it was saved." % [path.get_file(), arena.turn], true)
+		open_battle(arena, KeyBindings.fill("Replay of %s: %d turns. {key.end_turn} skips to where it was saved.") % [path.get_file(), arena.turn], true)
 	else:
 		open_battle(arena, "Loaded %s at turn %d." % [path.get_file(), arena.turn + 1])
 	return true
@@ -1194,7 +1194,7 @@ func _build_battle() -> Control:
 	battle.creature_key.connect(key_command)
 	root.add_child(battle)
 	top.add_child(battle.view_pick)
-	var arrange := _small_button("Arrange panels", "Move, resize, fold and group the panels (F10); again to finish", func() -> void:
+	var arrange := _small_button("Arrange panels", "Move, resize, fold and group the panels ({key.arrange_panels}); again to finish", func() -> void:
 		if _layout != null and _layout.frames != null:
 			_layout.frames.toggle_arranging())
 	arrange.name = "Arrange"
@@ -1211,7 +1211,6 @@ func _build_battle() -> Control:
 	_fight.name = "Fight"
 	_fight.theme_type_variation = &"PrimaryButton"
 	_fight.text = "Fight turn"
-	_fight.tooltip_text = "Play the turn with these orders (Space)"
 	_fight.pressed.connect(fight_turn)
 	top.add_child(_fight)
 	_view = ContextView.new()

@@ -14,7 +14,7 @@ const LINE_WIDTH := 460.0
 
 ## Display text for a key in locales/en.csv (sw-0dz2 localisation sweep).
 static func _tr(key: String) -> String:
-	return String(TranslationServer.translate(key))
+	return KeyBindings.fill(String(TranslationServer.translate(key)))
 
 
 var _box: VBoxContainer

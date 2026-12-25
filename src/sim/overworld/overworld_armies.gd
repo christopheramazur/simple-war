@@ -31,10 +31,22 @@ static func cap(s: OverworldState, cid: int) -> int:
 	return s.rules.cm_army_cap[s.commanders.get_value(cid, &"tmpl")]
 
 
-## Adds a squad at full strength. Returns its ID.
-static func add(s: OverworldState, cid: int, sq: int, own: bool = false) -> int:
+## Raises a squad of template sq for a player, at full strength: into commander
+## cid's army or, with cid -1, detachment did. Returns its ID. Every squad of
+## an overworld begins here.
+static func raise(s: OverworldState, player: int, sq: int, cid: int, did: int = -1, own: bool = false) -> int:
 	var size := s.rules.sq_size[sq]
-	return s.squads.spawn({&"holder": cid, &"tmpl": sq, &"alive": size, &"size": size, &"own": 1 if own else 0})
+	var id := s.squads.spawn({&"holder": cid, &"detachment": did, &"tmpl": sq, &"alive": size, &"size": size, &"own": 1 if own else 0})
+	if own:
+		s.names.led_by[id] = cid
+	else:
+		s.names.count_squad(id, player, sq)
+	return id
+
+
+## Adds a squad at full strength to a commander's army. Returns its ID.
+static func add(s: OverworldState, cid: int, sq: int, own: bool = false) -> int:
+	return raise(s, s.commanders.get_value(cid, &"player"), sq, cid, -1, own)
 
 
 ## The commander's own squad and starting army (on spawning a commander).
@@ -100,5 +112,6 @@ static func view_ids(s: OverworldState, ids: PackedInt64Array) -> Array:
 	for id in ids:
 		var row := q.row_of(id)
 		out.append({"id": id, "tmpl": q.tmpl[row], "alive": q.alive[row], "size": q.size[row], "own": q.own[row] == 1,
+			"nth": int(s.names.squads.get(id, 0)), "led_by": int(s.names.led_by.get(id, -1)),
 			"items": WarChest.view(s, WarChest.on_squad(s, id))})
 	return out

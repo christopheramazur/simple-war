@@ -144,7 +144,7 @@ func _setup(t: TemplateTable, r: OverworldRules, map: String, seed_in: int, hash
 	data_hash = hash_hex
 	state = OverworldState.create(1, rules, seed_in)
 	for st in rules.starts:
-		Commanders.spawn_index(state, st["player"], st["commander"], st["plot"])
+		Commanders.spawn_index(state, st["player"], st["commander"], st["plot"], st["called"])
 	OverworldVision.update(state)
 	_players = rules.players()
 	bus = PulseBus.new()

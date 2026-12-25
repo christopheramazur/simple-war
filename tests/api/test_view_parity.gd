@@ -176,6 +176,11 @@ func _watch(label: String, s: OverworldSession, orders: Callable, turns: int) ->
 			if not live.has(ids[eid]) or s.playback(Perspective.omniscient()).get(eid, {}).is_empty():
 				continue
 			turns_seen += 1
+			# The session calls a side's own squads by their names, live as in
+			# playback (observe_battle, playback_moment); the battle knows none.
+			for f: int in live[ids[eid]]:
+				for v in views:
+					OverworldSessionQueries._call_squads(s, OverworldSessionQueries._links(s, eid), live[ids[eid]][f][v.key()]["squads"], v)
 			var bad := _agree("%s turn %d" % [label, i + 1], live[ids[eid]], views,
 				func(v: Perspective) -> Dictionary: return s.playback(v).get(eid, {}),
 				func(v: Perspective, f: int) -> Dictionary:

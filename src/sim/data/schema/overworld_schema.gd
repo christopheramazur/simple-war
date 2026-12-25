@@ -62,6 +62,8 @@ const OBJECTS: Dictionary = {
 		"commander": {"type": "ref:commander", "required": true},
 		"col": {"type": "int", "required": true, "min": 0},
 		"row": {"type": "int", "required": true, "min": 0},
+		## Its name (OverworldNames); else from its template's `names`.
+		"called": {"type": "string"},
 	},
 	## One map-generation pass. fill: every plot. rect: col,row,w,h. place:
 	## col,row. line: col,row to to_col,to_row. scatter: `count` plots picked
@@ -70,6 +72,8 @@ const OBJECTS: Dictionary = {
 	## pre-assigns a controllable feature to a player. `at` (place only) is
 	## the layout point of the object in its hex, [x, y] in thousandths of the
 	## hex circumradius, inside the hex (a drawing override, GDD 03 §3.5).
+	## `called` (place only) names the hex (OverworldNames); on a mirror map
+	## the partner hex gets a name of its own.
 	"map_pass": {
 		"op": {"type": "string", "required": true, "enum": DataSchema.MAP_PASSES},
 		"feature": {"type": "ref:hex_feature", "required": true},
@@ -83,6 +87,7 @@ const OBJECTS: Dictionary = {
 		"spacing": {"type": "int", "min": 0},
 		"avoid": {"type": "list:ref:hex_feature"},
 		"at": {"type": "list:int"},
+		"called": {"type": "string"},
 		"owner": {"type": "int", "min": 0},
 	},
 }
@@ -116,6 +121,8 @@ const KINDS: Dictionary = {
 		"connects": {"type": "list:ref:hex_feature"},
 		"color": {"type": "string"},
 		"name": {"type": "string"},
+		## The pool that names the hex such a site stands on (OverworldNames).
+		"names": {"type": "ref:name_pool"},
 		"tags": {"type": "list:string"},
 		"move_cost": {"type": "int"},
 		"impassable": {"type": "bool"},
@@ -194,6 +201,9 @@ const KINDS: Dictionary = {
 		## Drawing only (sw-kys.3): a package asset ID ("pkg:id", or a bare id).
 		"icon": {"type": "string"},
 		"name": {"type": "string"},
+		## The pool its own name comes from (OverworldNames); without one it
+		## goes by `name`, as a story character does.
+		"names": {"type": "ref:name_pool"},
 		"tags": {"type": "list:string"},
 		"movement_points": {"type": "int", "required": true, "min": 1},
 		"sight": {"type": "int", "min": 0},
@@ -233,6 +243,12 @@ const KINDS: Dictionary = {
 		"movement_points": {"type": "int", "min": 1},
 		"payload_stats": {"type": "list:string", "enum": DataSchema.BAND_STATS},
 		"caps": {"type": "map:int", "keys": DataSchema.BAND_STATS},
+	},
+	## Names to give (OverworldNames): `names`, each as it is, or with every
+	## one of `endings` added ("Ash" + "ford"). They change no rule.
+	"name_pool": {
+		"names": {"type": "list:string", "required": true},
+		"endings": {"type": "list:string"},
 	},
 	## A seeded overworld map template (R3Q13): an empty width x height hex
 	## rectangle (odd-r offset rows) that its passes fill with features.

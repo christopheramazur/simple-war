@@ -10,9 +10,11 @@ static func spawn(s: OverworldState, player: int, commander: String, p: int) -> 
 	return spawn_index(s, player, t, p)
 
 
-## Spawns commander template t with its own squad and starting army.
-static func spawn_index(s: OverworldState, player: int, t: int, p: int) -> int:
+## Spawns commander template t with its own squad and starting army. `called`:
+## its name, else one from its template's pool (OverworldNames).
+static func spawn_index(s: OverworldState, player: int, t: int, p: int, called: String = "") -> int:
 	var cid := s.commanders.spawn({&"player": player, &"tmpl": t, &"plot": p})
+	s.names.name_commander(s.rules, cid, t, called)
 	OverworldArmies.muster(s, cid)
 	return cid
 

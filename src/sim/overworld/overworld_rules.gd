@@ -35,6 +35,8 @@ var data_hash: String = ""
 # --- hex features ---
 var feature_ids: PackedStringArray = PackedStringArray()
 var hf_names: PackedStringArray = PackedStringArray()
+## The name pool a site's hex is named from ("" = the hex gets no name).
+var hf_names_from: PackedStringArray = PackedStringArray()
 var hf_tags: Array[PackedStringArray] = []
 var hf_move_cost: PackedInt64Array = PackedInt64Array()
 var hf_impassable: PackedByteArray = PackedByteArray()
@@ -117,6 +119,10 @@ var it_ow: Array[PackedInt64Array] = []
 # --- commanders ---
 var commander_ids: PackedStringArray = PackedStringArray()
 var cm_names: PackedStringArray = PackedStringArray()
+## The name pool its own name comes from ("" = it goes by cm_names).
+var cm_names_from: PackedStringArray = PackedStringArray()
+## Name pool ID -> every name it can give (OverworldNames).
+var name_pools: Dictionary = {}
 var cm_mp: PackedInt64Array = PackedInt64Array()
 var cm_sight: PackedInt64Array = PackedInt64Array()
 var cm_survey: PackedInt64Array = PackedInt64Array()
@@ -415,10 +421,18 @@ func _compile(t: TemplateTable, map: String) -> void:
 			errors.append("%s: the hire owner action needs 'hires'" % tid)
 		if rec.is_empty() == has_activity(f, "recruit"):
 			errors.append("%s: the recruit activity and 'recruits' go together" % tid)
+	for tid in _of_kind(t, "name_pool"):
+		var v := t.values_of(tid)
+		var given := PackedStringArray()
+		for first: String in v["names"]:
+			for ending: String in v.get("endings", [""]):
+				given.append(first + ending)
+		name_pools[tid] = given
 	for tid in _of_kind(t, "commander"):
 		var v := t.values_of(tid)
 		commander_ids.append(tid)
 		cm_names.append(String(v.get("name", tid)))
+		cm_names_from.append(String(v.get("names", "")))
 		cm_mp.append(int(v["movement_points"]))
 		cm_sight.append(int(v.get("sight", 2)))
 		cm_survey.append(int(v.get("survey", 0)))
@@ -489,9 +503,9 @@ func _compile(t: TemplateTable, map: String) -> void:
 			errors.append("%s start %d: outside the %dx%d map" % [map, i, width, height])
 		else:
 			var at := Hex.plot(int(v["col"]), int(v["row"]), width)
-			starts.append({"player": int(v["player"]), "commander": cm, "plot": at})
+			starts.append({"player": int(v["player"]), "commander": cm, "plot": at, "called": String(v.get("called", ""))})
 			if mirror:
-				starts.append({"player": mirror_player(int(v["player"])), "commander": cm, "plot": mirror_plot(at)})
+				starts.append({"player": mirror_player(int(v["player"])), "commander": cm, "plot": mirror_plot(at), "called": ""})
 
 
 ## The furthest any force or site can see: the largest base, plus the largest
@@ -631,6 +645,7 @@ func _compile_members(t: TemplateTable, v: Dictionary) -> void:
 func _compile_feature(tid: String, v: Dictionary) -> void:
 	feature_ids.append(tid)
 	hf_names.append(String(v.get("name", tid)))
+	hf_names_from.append(String(v.get("names", "")))
 	hf_tags.append(PackedStringArray(v.get("tags", [])))
 	hf_move_cost.append(int(v.get("move_cost", 0)))
 	hf_impassable.append(1 if v.get("impassable", false) else 0)
@@ -672,7 +687,7 @@ func _compile_pass(i: int, v: Dictionary) -> void:
 		"w": int(v.get("w", width - int(v.get("col", 0)))), "h": int(v.get("h", height - int(v.get("row", 0)))),
 		"to_col": int(v.get("to_col", 0)), "to_row": int(v.get("to_row", 0)),
 		"count": int(v.get("count", 1)), "spacing": int(v.get("spacing", 0)),
-		"avoid": PackedInt64Array(), "owner": int(v.get("owner", 0)),
+		"avoid": PackedInt64Array(), "owner": int(v.get("owner", 0)), "called": String(v.get("called", "")),
 	}
 	for a: String in v.get("avoid", []):
 		p["avoid"].append(feature_index(a))

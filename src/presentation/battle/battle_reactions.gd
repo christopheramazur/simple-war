@@ -72,7 +72,7 @@ func react(o: Dictionary, r: String) -> void:
 	var err := screen.seat.submit_reaction(o["engagement"], o["squad"], r, o["trigger"])
 	if err.is_empty():
 		reacted[key(o)] = r
-	screen.noted.emit("reaction %s for squad %d in %s%s" % [r, int(o["squad"]) & 0xffff, BattleScreen.battle_name(o["engagement"]),
+	screen.noted.emit("reaction %s for squad %d in %s%s" % [r, int(o["squad"]) & 0xffff, screen.seat.battle_name(o["engagement"]),
 		"" if err.is_empty() else " - refused: %s" % err])
 	screen.refresh_requested.emit()
 
@@ -88,8 +88,10 @@ func refresh_panel(box: Container) -> void:
 		var line := VBoxContainer.new()
 		var head := Button.new()
 		var queued: String = reacted.get(key(o), "")
-		head.text = "%s · squad %d ↔ %d%s" % [BattleScreen.battle_name(o["engagement"]), o["squad"] & 0xffff, o["trigger"] & 0xffff,
-			"" if queued.is_empty() else "  ✓ " + queued.capitalize()]
+		head.text = tr("battle.reaction.row").format({"squad": screen.squad_name(o["engagement"], o["squad"]),
+			"foe": MapNames.within(screen.squad_name(o["engagement"], o["trigger"])), "battle": screen.seat.battle_name(o["engagement"]),
+			"queued": "" if queued.is_empty() else "  ✓ " + queued.capitalize()})
+		head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		head.flat = true
 		head.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		head.pressed.connect(jump_to_reaction.bind(o))

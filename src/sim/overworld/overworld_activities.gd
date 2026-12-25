@@ -42,9 +42,9 @@ static func resolve(s: OverworldState) -> void:
 		if c.plot[row] != p:
 			why = "did not reach the hex"
 		elif c.engagement[row] >= 0:
-			why = "is in a battle"
+			why = OverworldOwnerActions.ENGAGED
 		elif fr < 0:
-			why = "no longer offered here"
+			why = OverworldOwnerActions.NOT_OFFERED
 		else:
 			var t := s.features.tmpl[fr]
 			cost = s.rules.hf_activity_cost[t]
@@ -53,23 +53,23 @@ static func resolve(s: OverworldState) -> void:
 					var sq := s.rules.squad_index(option)
 					var price := s.rules.recruit_cost(t, sq) if sq >= 0 else -1
 					if price < 0:
-						why = "no longer offered here"
+						why = OverworldOwnerActions.NOT_OFFERED
 					elif OverworldArmies.count(s, cid) >= OverworldArmies.cap(s, cid):
-						why = "the army is full"
+						why = OverworldOwnerActions.ARMY_FULL
 					cost += maxi(price, 0)
 				"hire":
 					var cm := s.rules.commander_index(option)
 					var fee := s.rules.hire_cost(t, cm) if cm >= 0 else -1
 					if fee < 0:
-						why = "no longer offered here"
+						why = OverworldOwnerActions.NOT_OFFERED
 					cost += maxi(fee, 0)
 				"refit":
 					var lost := OverworldArmies.losses(s, cid)
 					if lost == 0:
-						why = "the army has no losses"
+						why = OverworldOwnerActions.NO_LOSSES
 					cost += lost * s.rules.hf_refit_cost[t]
 			if why.is_empty() and s.value_of(c.player[row]) < cost:
-				why = "not enough Value"
+				why = OverworldOwnerActions.NO_VALUE
 		if not why.is_empty():
 			s.events.push(&"activity_cancelled", {"commander": cid, "plot": p, "activity": activity, "reason": why}, s.tick)
 			continue

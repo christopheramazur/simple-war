@@ -47,6 +47,18 @@ func test_the_card_shows_beside_the_hex_and_fits_its_text() -> void:
 	assert_false(card.intersects(w._main.plot_rect(w._hover_plot)), "never over the hex it describes")
 
 
+## The same hex asked for again (every refresh of the screen does) gives the
+## card new content of the same size.
+func test_a_refreshed_card_still_fits_its_text() -> void:
+	var w := _hovering()
+	await wait_frames(6)
+	var fitted := w._hex_card.card_rect().size
+	assert_lt(fitted.y, 360.0)
+	w._on_hex_hovered(w._hover_plot)
+	await wait_frames(6)
+	assert_eq(w._hex_card.card_rect().size, fitted)
+
+
 func test_entering_a_battle_with_the_cursor_on_the_map_hides_the_card() -> void:
 	var w := _hovering()
 	assert_true(w.contexts.tab_in())
@@ -95,12 +107,13 @@ func test_overworld_playback_keeps_the_card() -> void:
 func test_pin_makes_the_card_a_panel() -> void:
 	var w := _hovering()
 	var before := w.layout.frames.frames.size()
+	var place := w.client.names.heading(int(w._hex_card.shown_key().get_slice(":", 1)))
 	w._hex_card.pin_requested.emit(w._hex_card.shown_key())
 	await wait_frames(2)
 	assert_eq(w.layout.frames.frames.size(), before + 1, "a pinned panel")
 	var f: UiFrame = w.layout.frames.frames[-1]
 	assert_true(f.visible)
-	assert_string_contains(str(f.pages()[0]["title"]), "Hex")
+	assert_string_contains(str(f.pages()[0]["title"]), place)
 	assert_not_null(f.find_child("Close", true, false), "a pinned panel can be closed")
 	assert_false(w.layout.frames.to_data().any(func(d: Dictionary) -> bool: return d.get("transient", false)), "and is not saved")
 	w.layout.frames.close_pinned(f)

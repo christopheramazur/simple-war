@@ -32,7 +32,7 @@ func refresh_pips() -> void:
 		pip.moved.connect(func(e: int, off: Vector2) -> void: room.contexts.move_pip(e, off))
 		room._pip_layer.add_child(pip)
 		var sum := room.client.battle_summary(eid)
-		pip.view.title = WarRoom.battle_name(eid) + ("" if sum.is_empty() else " · " + EventText.battle_summary(sum))
+		pip.view.title = room.battle_name(eid) + ("" if sum.is_empty() else " · " + EventText.battle_summary(sum))
 		pip.view.show_battle(room._obs_battle(eid), {"terrain": room._battle_rules(eid)})
 
 
@@ -47,7 +47,7 @@ func refresh_menu() -> void:
 	for m: Dictionary in menu:
 		var line := HBoxContainer.new()
 		var go := Button.new()
-		go.text = ("▶ " if m["focused"] else "") + WarRoom._tr("warroom.battle.go").format({"name": WarRoom.battle_name(m["engagement"]),
+		go.text = ("▶ " if m["focused"] else "") + WarRoom._tr("warroom.battle.go").format({"name": room.battle_name(m["engagement"]),
 			"count": m["commanders"].size(), "s": "" if m["commanders"].size() == 1 else "s"})
 		go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		go.pressed.connect(room.contexts.focus_battle.bind(m["engagement"]))
@@ -64,7 +64,7 @@ func refresh_menu() -> void:
 			l.theme_type_variation = &"SmallAccentLabel"
 			l.tooltip_text = WarRoom._tr("warroom.battle.summary.tip").format({
 				"band": EventText.band_word(String(sum["band"])), "pool": EventText.pool_word(String(sum["pool"])),
-				"squad": int(sum["squad"]) & 0xffff,
+				"squad": MapNames.within(room.battle.squad_name(m["engagement"], int(sum["squad"]))),
 				"prev": "" if String(sum["prev_band"]).is_empty() else WarRoom._tr("warroom.battle.summary.was").format({"band": EventText.band_word(String(sum["prev_band"]))})})
 			room._menu.add_child(l)
 		var can_join := room.reserves_ready(m["engagement"])
@@ -111,7 +111,7 @@ func refresh_commanders() -> void:
 			tags.append(WarRoom._tr("warroom.tag.followed"))
 		if cmd["engagement"] >= 0:
 			tags.append(WarRoom._tr("warroom.tag.in_battle"))
-		b.text = WarRoom._tr("warroom.commander.row").format({"id": cmd["id"] & 0xffff, "tags": "" if tags.is_empty() else " (%s)" % ", ".join(tags)})
+		b.text = WarRoom._tr("warroom.commander.row").format({"name": room.client.names.commander(cmd["id"]), "tags": "" if tags.is_empty() else " (%s)" % ", ".join(tags)})
 		b.pressed.connect(room.contexts.select_commander.bind(cmd["id"]))
 		room._cmds.add_child(b)
 	# No heading over an empty list (GDD 08 §8.5).

@@ -90,7 +90,7 @@ func test_recruit_cancelled_when_the_army_fills_first() -> void:
 	var ev := OverworldTurn.resolve(s)
 	var cancel: Array = _of(ev, &"activity_cancelled")
 	assert_eq(cancel.size(), 1)
-	assert_eq(cancel[0].data["reason"], "the army is full")
+	assert_eq(cancel[0].data["reason"], OverworldOwnerActions.ARMY_FULL)
 	assert_eq(s.value_of(1), 20 + 2, "nothing paid")
 
 

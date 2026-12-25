@@ -69,6 +69,17 @@ func test_open_contexts_rebind_at_once() -> void:
 	assert_eq(k.text_of(&"follow"), "F")
 
 
+## A text says which action it means; the player reads their own key.
+func test_a_text_names_the_key_the_player_has() -> void:
+	var k := DefaultKeys.war_room()
+	assert_eq(KeyBindings.fill("End turn ({key.end_turn}), {key.cancel}: {n} left"), "End turn (Space), Esc: {n} left", "other fields stay")
+	KeyBindings.set_key("War room", &"end_turn", GuideKeys.key(KEY_ENTER))
+	assert_eq(KeyBindings.fill("End turn ({key.end_turn})"), "End turn (Enter)")
+	assert_eq(KeyBindings.key_of(&"replay_toggle"), "", "that screen is not open")
+	assert_eq(KeyBindings.fill("Pause ({key.replay_toggle})"), "Pause (no key)")
+	assert_eq(k.text_of(&"next_squad"), "]", "a key's sign, not its engine name")
+
+
 func test_escape_and_lone_modifiers_are_not_keys() -> void:
 	assert_ne(KeyBindings.set_key("War room", &"follow", GuideKeys.key(KEY_ESCAPE)), "")
 	assert_false(KeyBindings.is_rebound("War room", &"follow"))
