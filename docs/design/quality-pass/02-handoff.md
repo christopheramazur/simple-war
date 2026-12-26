@@ -1,7 +1,8 @@
 # Quality pass: hand-off
 
-Written 26 Dec 2026, 09:30. What was done and why is in `01-log.md`; this is
-what is left. The tasks are in beads under `sw-mv0m`.
+Written 26 Dec 2026, 09:30; compared with the tracker at 11:00. What was done
+and why is in `01-log.md`; this is what is left. Every open item has a bead, and
+the bead holds the details.
 
 ## Where it stands
 
@@ -18,17 +19,23 @@ what is left. The tasks are in beads under `sw-mv0m`.
    greys them out and says why. On this computer that is `autosave.sav` (Great
    cross, turn 6) and `playtest_overworld-turn7-20261119-191651.sav`. To finish
    one of them, play it on `main` first.
-2. **Somebody has to listen to the sounds.** They were only measured. Tools,
-   Sound board plays each one.
-3. Nobody has tried an exported build with the sounds and the package art.
+2. **Somebody has to listen to the sounds** (`sw-mv0m.11`). They were only
+   measured. Tools, Sound board plays each one.
+3. **An exported build has no package art** (`sw-kys.10`): the export skips the
+   art folders. The sounds and the tables are in it. Playing from the project
+   is not affected.
 
 ## Left
 
-| Bead | What | Note |
-|---|---|---|
-| `sw-mv0m.7` | Hard: an AI that is stronger in every style | The settings tried so far do not make every style stronger; the numbers are on the bead |
-| `sw-mv0m.9` | The open battlefield's woods and ruins are a left-right mirror | Only armies with scouts feel it. It changes the look of the battlefield seen most, so look at it in play |
-| `sw-bafi.20` | Whether AI squads deploy by role by default | Older task, measured again on fair battlefields: deploying by role costs a side about the same from either end, so the automatic places stay the default. The numbers are in its notes; it can be closed unless somebody wants to improve the heuristic |
+| Bead | What | Who | Note |
+|---|---|---|---|
+| `sw-kys.10` | Package art in exported builds | autopilot | Cause, fix and check are on the bead |
+| `sw-mv0m.7` | Hard: an AI that is stronger in every style | autopilot | One set of changes for all styles is not enough; the bead has the numbers and the steps |
+| `sw-mv0m.9` | The open battlefield's woods and ruins are a left-right mirror | autopilot | Only armies with scouts feel it. It changes the look of the battlefield seen most, so the bead asks for pictures before and after |
+| `sw-mv0m.11` | Listen to the sounds | owner | `hx human` asks |
+
+Settled when this list was compared with the tracker: `sw-bafi.20` (AI squads do
+not deploy by role by default) and `sw-2zfo` (playback step by step, done here).
 
 ## Good to know
 
