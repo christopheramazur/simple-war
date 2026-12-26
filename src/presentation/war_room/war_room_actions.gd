@@ -80,5 +80,5 @@ func open_squad(id: int) -> SquadWindow:
 	if old != null:
 		old.close()
 	var army := room.ui.find(&"army") as ArmyWindow
-	var ids: Array = army.squad_ids() if army != null and army.squad_ids().has(id) else 		SelectionModel.new(room.client, room._obs()).army_of_squad(id)
+	var ids: Array = army.squad_ids() if army != null and army.squad_ids().has(id) else SelectionModel.new(room.client, room._obs()).army_of_squad(id)
 	return room.ui.open(SquadWindow.new().setup(room, ids, id)) as SquadWindow

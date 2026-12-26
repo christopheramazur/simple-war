@@ -400,6 +400,10 @@ func _chips(s: Dictionary, items: Array) -> Control:
 	flow.theme_type_variation = &"CardGap"
 	for d: Dictionary in items:
 		var c := UiChip.make(d)
+		# The right-click line goes before the action's reasons, so a refusal
+		# ("Available in Planning") stays the last line of the tip.
+		if s.has("more"):
+			_more(c, s, d)
 		if s.has("action"):
 			var tip := c.tooltip_text
 			_arm(c, s, d)
@@ -407,8 +411,6 @@ func _chips(s: Dictionary, items: Array) -> Control:
 				c.tooltip_text = "%s\n%s" % [tip, c.tooltip_text]
 		elif c.toggle_mode:
 			_hold(c)
-		if s.has("more"):
-			_more(c, s, d)
 		flow.add_child(c)
 	return flow
 

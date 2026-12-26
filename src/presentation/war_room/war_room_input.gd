@@ -163,7 +163,6 @@ func cycle_squad(dir: int) -> void:
 	room._queue_refresh()
 
 
-## The card button: shows the selected squad's card, or hides it again.
 ## The army window key (sw-iqz6.2): on a focused squad chip, that squad's
 ## window; else the army window of the selected commander or band.
 func open_army_window() -> void:
@@ -176,6 +175,7 @@ func open_army_window() -> void:
 		room.actions.open_army("band", room.contexts.selected_detachment)
 
 
+## The card button: shows the selected squad's card, or hides it again.
 func toggle_inspect() -> void:
 	var pl := room._focused_planner()
 	if pl == null:

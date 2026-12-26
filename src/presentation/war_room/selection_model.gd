@@ -284,7 +284,7 @@ func squad_line(q: Dictionary) -> String:
 	var items := PackedStringArray()
 	for x: Dictionary in q.get("items", []):
 		items.append(Words.say("army.item", {"name": x["name"], "count": int(x["count"])}))
-	return Words.say("army.row", {"alive": int(q.get("alive", 0)), "size": int(q.get("size", 0)), "strength": strength(q)}) + 		("" if items.is_empty() else Words.say("army.row.items", {"items": ", ".join(items)}))
+	return Words.say("army.row", {"alive": int(q.get("alive", 0)), "size": int(q.get("size", 0)), "strength": strength(q)}) + ("" if items.is_empty() else Words.say("army.row.items", {"items": ", ".join(items)}))
 
 
 ## The squads of the army that holds squad `sid` (a commander's army or a

@@ -430,6 +430,7 @@ func _skirmish_tour() -> void:
 		await _wait(10)
 		await _shot("war_room_commander_selected")
 		await _route_stop(w, own)
+		await _army_stops(w, own)
 		# Arrange mode (GDD 08 §8.3a): the panels outlined over a paused view.
 		w.toggle_arranging()
 		await _wait(5)
@@ -496,6 +497,24 @@ func _route_stop(w: WarRoom, own: int) -> void:
 	await _shot("war_room_route_preview")
 	w._main.notification(Control.NOTIFICATION_MOUSE_EXIT)
 	w._hex_card.auto_tick = true
+
+
+## The army window of the selected commander, then its first squad's window
+## over it (sw-iqz6.2, GDD 08 §8.3a).
+func _army_stops(w: WarRoom, own: int) -> void:
+	var army := w.actions.open_army("commander", own)
+	await _wait(6)
+	await _shot("war_room_army_window")
+	var ids := army.squad_ids()
+	if ids.is_empty():
+		_missed.append("war_room_squad_window (the army has no squads)")
+	else:
+		var sq := w.actions.open_squad(int(ids[0]))
+		await _wait(6)
+		await _shot("war_room_squad_window")
+		sq.close()
+	army.close()
+	await _wait(2)
 
 
 ## A recorded match watched through each perspective (sw-45su.8).
