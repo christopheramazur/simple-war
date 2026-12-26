@@ -252,3 +252,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Find and remove the delegate route that returns 404 on every call** (decision, P3)
 
 > you can remove the route, usage for it is over, we can remove nous provider.
+
+## 2026-12-27 00:09 AEST · sw-b1wa · release
+**Add hx wait to the agent prompt next to the long-running godot commands** (blocked, P3)
+
+> sounds good, do so
