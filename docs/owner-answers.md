@@ -247,3 +247,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Reflection evidence counts classifier outages as tool errors** (decision, P3)
 
 > 1
+
+## 2026-12-27 00:09 AEST · sw-m8no · release
+**Find and remove the delegate route that returns 404 on every call** (decision, P3)
+
+> you can remove the route, usage for it is over, we can remove nous provider.
