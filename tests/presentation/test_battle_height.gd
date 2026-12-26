@@ -1,7 +1,8 @@
 extends GutTest
 ## Height in the battle view (Creature Arena 05 §6.1, sw-l1su.31): BattleHeight
 ## reads the sim's height layer and gives the view its shading, contours,
-## cliff faces, shadows and unit lift. Flat battles draw nothing new.
+## cliff faces and shadows. Flat battles draw nothing new. A unit is never
+## lifted for its level (sw-iqz6.9): the level shows as a pennant.
 
 ## The arena grove (60 by 40; the formats' map from sw-af71 until the vale,
 ## sw-l1su.57): a level 1 plateau at x 24..35, y 14..25, and a level 2 peak at
@@ -41,8 +42,6 @@ func test_arena_field_has_levels_and_lift() -> void:
 	assert_eq(BattleHeight.level(r, 0, 0), 0, "the base")
 	assert_eq(BattleHeight.level(r, 99, 99), 0, "off the map is flat")
 	assert_eq(BattleHeight.level_at_m(r, Vector2(29.5, 19.5)), 2, "a metre point reads its cell")
-	assert_eq(BattleHeight.lift_px(0), 0.0)
-	assert_eq(BattleHeight.lift_px(2), 16.0, "8 px a level (05 §6.1)")
 
 
 func test_shading_lightens_raised_cells_and_darkens_the_base() -> void:

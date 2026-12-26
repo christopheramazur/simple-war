@@ -596,7 +596,7 @@ The battlefield is a 2D isometric view with desaturated terrain, so squads and u
 - **Cliff face**: where a cell is one or more levels above a neighbour, draw a vertical face on the lower side, 6 px tall per level, darker than the top.
 - **Shadows**: cast down and to the right from raised cells and from units, with shadow length proportional to the level difference (so a level 3 cell throws a longer shadow). Shadows give the eye a depth cue without a colour change.
 - **Elevation numbers**: shown on the cell under the cursor, and on the top of every raised area when the player holds the "show heights" key. A number is always text, never colour alone.
-- **Unit lift**: a unit standing on level `L` is drawn `L * 8` px higher than its cell. Its ground shadow stays at the true cell position. A lifted unit gets a small "high ground" pennant icon, so the lift is not the only cue.
+- **Level, not lift** (sw-iqz6.9): a unit standing on level `L` is drawn on its own cell, its feet on the cell, at the same height in metres as on flat ground, so it is never raised or made to float. Its level shows as a small "high ground" pennant at its feet, with the contours and the shading.
 - **Range badge**: on attack previews, "+4 m, high ground" or "-4 m, low ground", with the arrow of the direction of fire.
 - **Sight line**: when the player selects a unit and hovers an enemy, a line shows the sight line: solid if clear, broken where a raised cell blocks it, with a small marker where the line is cut.
 
@@ -604,7 +604,7 @@ The battlefield is a 2D isometric view with desaturated terrain, so squads and u
 - The view is plan, not isometric (the ContextView camera). Cliff faces and shadows are drawn as plan-view strips: a face hangs 6 px a level into the lower cell on a drop to the south (the one side a plan view shows); shadows are one-cell bands down and to the right, as far as the drop is deep (a cell is never shaded by a cell no higher than its neighbour up-left).
 - Contours: one line per edge between two levels, on the higher cell's side (a drop of 2 levels gets one line, not two).
 - Shading: a white wash of 8% a level on raised cells; base cells get a black wash of 10% once the map has raised ground.
-- Unit lift: 8 px a level, sprite or dot; the ground halo stays on the cell. A pennant with its level as text ("L2") marks every lifted unit. Level labels on every raised cell appear with `ContextView.show_heights` (off by default; the mock turns it on).
+- Unit lift: removed (sw-iqz6.9). Units keep their cells at every level and their height in metres (the same for the still icon, the animated sprite and the dot). A pennant with its level as text ("L2") marks every unit above level 0. Level labels on every raised cell appear with `ContextView.show_heights` (off by default; the mock turns it on).
 - Not built: the range badge and the sight-line marker on the hover preview (§6.1, the preview beads), the cursor height readout, and east and west cliff faces (zero-width in plan).
 - Mock: `Game Design Document/Mocks/arena_height.png` (`src/presentation/mocks/arena_height_mock.gd`, the arena field with its plateau and peak). The playable scenario is the arena format scenarios, on `arena_grove` since sw-af71 (60 by 40 m: two groves, boulders and a pond a side, and the knoll in the middle; creatures see 22 to 34 m by their senses, so sight decides when they meet). `arena_field` (24 by 16) stays for labs and mocks.
 

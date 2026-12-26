@@ -7,8 +7,8 @@ extends RefCounted
 ## Everything is read from BattleRules.elev, which is empty unless the ruleset's
 ## height switch is on: a flat battle (every core battle) has no height layer,
 ## so nothing here draws and no unit moves. Coordinates are battlefield metres
-## (one cell is one metre), except `FACE_PX` and `LIFT_PX`, which are screen
-## pixels and do not scale with zoom.
+## (one cell is one metre), except `FACE_PX`, which is screen pixels and does not
+## scale with zoom.
 ##
 ## What it gives the view:
 ##   shade_image     a top-face wash per cell: lighter by 8% a level above
@@ -19,14 +19,13 @@ extends RefCounted
 ##                   6 px deep per level (the one side a plan view shows)
 ##   shadow_image    a dark patch on the cells a raised cell throws its shadow
 ##                   onto, down and to the right; longer the deeper the drop
-##   lift_px         how far a unit on level L is drawn above its cell (8 px a
-##                   level); its ground disc stays at the true cell
+##   (no lift)       a unit on level L is drawn on its own cell, at its size in
+##                   metres; the level shows as a pennant, the contours and the
+##                   shading, never by raising the unit (sw-iqz6.9)
 ##
 ## Labels ("L1".."L3", the pennant) are drawn by ContextView with the text; no
 ## height is shown by colour alone.
 
-## Unit lift per level, pixels (05 §6.1).
-const LIFT_PX: float = 8.0
 ## Cliff face depth per level of drop, pixels (05 §6.1).
 const FACE_PX: float = 6.0
 ## Lightness step per level for the top face (05 §6.1, about 8%).
@@ -57,11 +56,6 @@ static func level(r: BattleRules, cx: int, cy: int) -> int:
 ## Level of the cell under a battlefield point in metres.
 static func level_at_m(r: BattleRules, p: Vector2) -> int:
 	return level(r, floori(p.x), floori(p.y))
-
-
-## Pixels a unit on level `lvl` is drawn above its cell.
-static func lift_px(lvl: int) -> float:
-	return LIFT_PX * float(lvl)
 
 
 ## One pixel per cell: a white wash on raised cells (alpha 8% a level), a black

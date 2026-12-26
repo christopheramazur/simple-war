@@ -2,9 +2,9 @@ extends RefCounted
 ## Mock: height in the battle view (Creature Arena 05 §6.1, sw-l1su.31). The
 ## arena field (24 by 16 m) with raised ground: a level 1 plateau and a level 2
 ## peak. Left: the whole field, with the top-face wash, contours, cliff faces,
-## shadows and each unit lifted by its cell's level. Right: a close-up on the
-## hill with the level labels on, and a creature standing on the peak (lift 16 px)
-## beside its pennant. Creatures stand still for one turn (no orders).
+## shadows and each unit on its own cell, with its level as a pennant. Right: a
+## close-up on the hill with the level labels on, and a creature standing on the
+## peak (its feet on the cell, its height unchanged) beside its pennant. Creatures stand still for one turn (no orders).
 ## Render with `hx godot mock res://src/presentation/mocks/arena_height_mock.gd`.
 
 const SCENARIO: Dictionary = {

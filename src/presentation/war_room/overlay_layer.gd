@@ -85,7 +85,6 @@ func draw_fire_cues(pos: Dictionary, selected: Array) -> void:
 ## fading, what events touched, and projectiles in flight.
 func draw_fx(area: Rect2, k: float) -> void:
 	var f := view._frame_f()
-	var sz := ContextView._unit_px(k)
 	if not view.compact:
 		for d: Dictionary in view._fx.dying(f):
 			var tid := String(d["tmpl"])
@@ -93,8 +92,10 @@ func draw_fx(area: Rect2, k: float) -> void:
 			var at := area.position + (d["pos"] as Vector2) * k
 			var fade: float = d["fade"]
 			if tex != null:
+				# The unit's own size, as it stood (sw-iqz6.9): a death does not resize it.
+				var sz := ContextView._unit_px(k, float(d.get("body", 0.0)))
 				view.draw_set_transform(at, (1.0 - fade) * 1.2, Vector2.ONE)
-				view.draw_texture_rect(tex, Rect2(Vector2(-sz * 0.5, -sz * 0.85), Vector2(sz, sz)), false, Color(1, 0.7, 0.6, fade))
+				view.draw_texture_rect(tex, ContextView.still_rect(Vector2.ZERO, sz, tex.get_size()), false, Color(1, 0.7, 0.6, fade))
 				view.draw_set_transform(Vector2.ZERO)
 			else:
 				view.draw_circle(at, 3.0, Color(ContextView.BATTLE, fade))

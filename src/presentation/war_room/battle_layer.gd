@@ -93,12 +93,12 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 		if not arted:  # unit art brings its own team-coloured shadow
 			view.draw_circle(at, halo, Color(col, 0.22))
 		front = maxf(front, (at - c).dot(dir))
-		top = minf(top, at.y - view._unit_lift(p))
+		top = minf(top, at.y)
 	# Each unit as its own art (sw-aba), on a team-coloured shadow, with
 	# its health bar and activity tray; a dot without art or when compact.
+	# Each unit is drawn at its own body size (sw-iqz6.9): a squad of one is no
+	# larger than the same creature in a squad, and nothing lifts it.
 	var bodies: Array = d.get("body", [])
-	var least := ContextView.LONE_PX if (d["pts"] as Array).size() == 1 and not view.compact else 0.0
-	var sz := maxf(ContextView._unit_px(k, float(bodies[0]) if not bodies.is_empty() else 0.0), least)
 	var uids: Array = d.get("uids", [])
 	var uhp: Array = d.get("uhp", [])
 	var acts: Array = d.get("acts", [])
@@ -106,7 +106,7 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	var tilt: Dictionary = view._fx.recoil(view._frame_f()) if playing else {}
 	var flash: Dictionary = view._fx.flashes(view._frame_f()) if playing else {}
 	var per_unit := false
-	var art_h := sz * 0.85  # how far unit art reaches above its feet
+	var art_h := 0.0  # how far unit art reaches above its feet: the tallest unit's height
 	var status := []
 	var own: bool = d.get("own", false)
 	var holds: Array = d.get("holds", [])
@@ -125,7 +125,7 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	for j: int in order:
 		var at := area.position + (d["pts"][j] as Vector2) * k
 		var tid := String(tmpls[j]) if j < tmpls.size() else ""
-		var u_sz := maxf(ContextView._unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0), least)
+		var u_sz := ContextView._unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0)
 		var tex: Texture2D = view.art.texture(tid) if view.art != null and not tid.is_empty() else null
 		if tex == null:
 			tex = sprite
@@ -135,39 +135,39 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 		if not view.compact and anim != null and (lod == ContextView.LOD_NEAR or (lod == ContextView.LOD_MID and tex == null)):
 			per_unit = true
 			var a_uid: int = uids[j] if j < uids.size() else -1
-			var a_lift := view._unit_lift(d["pts"][j])
 			var a_act := int(acts[j]) if j < acts.size() else 0
 			var a_fired := j < fired.size() and bool(fired[j])
 			var a_sz := u_sz
-			art_h = maxf(art_h, a_sz * 1.3)
-			_draw_animated(anim, ContextView.anim_for(a_act, a_fired), ang, at, a_sz, col, float(tilt.get(a_uid, 0.0)), float(flash.get(a_uid, 0.0)), a_lift)
-			if a_lift > 0.0:
-				_draw_pennant(at, sz, roundi(a_lift / BattleHeight.LIFT_PX), font)
+			art_h = maxf(art_h, a_sz)
+			_draw_animated(anim, ContextView.anim_for(a_act, a_fired), ang, at, a_sz, col, float(tilt.get(a_uid, 0.0)), float(flash.get(a_uid, 0.0)))
+			var a_lvl := view._unit_level(d["pts"][j])
+			if a_lvl > 0:
+				_draw_pennant(at, a_sz, a_lvl, font)
 			var a_hold := int(holds[j]) if own and j < holds.size() else -1
-			status.append({"at": at + Vector2(0, -a_lift - a_sz * 1.3 - 3.0), "hp": float(uhp[j]) if j < uhp.size() else -1.0,
+			status.append({"at": at + Vector2(0, -a_sz - 3.0), "hp": float(uhp[j]) if j < uhp.size() else -1.0,
 				"size": a_sz, "squad": d["id"], "own": own, "hold": a_hold,
 				"reload": int(reloads[j]) if own and j < reloads.size() else 0,
 				"cooldown": int(cooldowns[j]) if own and j < cooldowns.size() else 0, "target": target,
 				"kinds": StatusMarks.unit_kinds(own, a_act, a_hold, a_fired)})
 			continue
 		if view.compact or lod == ContextView.LOD_FAR or tex == null:
-			var dot_lift := view._unit_lift(d["pts"][j])
-			view.draw_circle(at + Vector2(0.0, -dot_lift), ur, col)  # the ground halo stays at the cell
-			if dot_lift > 0.0:
-				_draw_pennant(at, sz, roundi(dot_lift / BattleHeight.LIFT_PX), font)
+			view.draw_circle(at, ur, col)
+			var dot_lvl := view._unit_level(d["pts"][j])
+			if dot_lvl > 0:
+				_draw_pennant(at, u_sz, dot_lvl, font)
 			continue
 		per_unit = true
 		var uid: int = uids[j] if j < uids.size() else -1
-		var lift := view._unit_lift(d["pts"][j])
-		_draw_unit(tex, tid, at, u_sz, col, float(tilt.get(uid, 0.0)), float(flash.get(uid, 0.0)), lift)
-		if lift > 0.0:
-			_draw_pennant(at, sz, roundi(lift / BattleHeight.LIFT_PX), font)
+		_draw_unit(tex, tid, at, u_sz, col, float(tilt.get(uid, 0.0)), float(flash.get(uid, 0.0)))
+		var lvl := view._unit_level(d["pts"][j])
+		if lvl > 0:
+			_draw_pennant(at, u_sz, lvl, font)
 		var act := int(acts[j]) if j < acts.size() else 0
 		var hold := int(holds[j]) if own and j < holds.size() else -1
 		var reload := int(reloads[j]) if own and j < reloads.size() else 0
 		var cool := int(cooldowns[j]) if own and j < cooldowns.size() else 0
-		status.append({"at": at + Vector2(0, -lift - sz * 0.85 - 3.0), "hp": float(uhp[j]) if j < uhp.size() else -1.0,
-			"size": sz, "squad": d["id"], "own": own, "hold": hold, "reload": reload, "cooldown": cool, "target": target,
+		status.append({"at": at + Vector2(0, -u_sz - 3.0), "hp": float(uhp[j]) if j < uhp.size() else -1.0,
+			"size": u_sz, "squad": d["id"], "own": own, "hold": hold, "reload": reload, "cooldown": cool, "target": target,
 			"kinds": StatusMarks.unit_kinds(own, act, hold, j < fired.size() and bool(fired[j]))})
 	# Bars over every sprite, so a neighbour never hides one.
 	var alone := int(d.get("size", 0)) == 1
@@ -200,8 +200,8 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	var body := foot.grow(halo)
 	for j in (d["pts"] as Array).size():
 		var at := area.position + (d["pts"][j] as Vector2) * k
-		var u := maxf(ContextView._unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0), least) if per_unit else ur * 2.0
-		var up := view._unit_lift(d["pts"][j]) + (art_h + 12.0 if per_unit else ur)
+		var u := ContextView._unit_px(k, float(bodies[j]) if j < bodies.size() else 0.0) if per_unit else ur * 2.0
+		var up := (art_h + 12.0) if per_unit else ur
 		body = body.merge(Rect2(at.x - u * 0.5, at.y - up, u, up + u * 0.25))
 	if counter != null or (lod == ContextView.LOD_FAR and not view.compact):
 		body = body.merge(Rect2(c - Vector2.ONE * ContextView.COUNTER_PX * 0.5, Vector2.ONE * ContextView.COUNTER_PX))
@@ -259,16 +259,16 @@ func _draw_counter(c: Vector2, icon: Texture2D, col: Color, d: Dictionary) -> vo
 		view._say(font, box.position + Vector2(0, half + 4), String(d["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, ContextView.COUNTER_PX, 12, col.lightened(0.4))
 
 
-## One unit's art standing at `at` (its feet), tilted by `tilt` radians
-## about its feet (recoil), on a team-coloured shadow; `flash` (0..1) rings
-## it in yellow-white and brightens it (a hit).
-## `lift` (pixels) draws the sprite that far above its feet (raised ground,
-## BattleHeight); the ground disc stays at the true cell.
-func _draw_unit(tex: Texture2D, tmpl: String, at: Vector2, sz: float, col: Color, tilt: float, flash: float, lift: float = 0.0) -> void:
+## One unit's art standing at `at` (its feet), `sz` pixels tall (its height in
+## metres at this zoom, the same as its animated sprite's), tilted by `tilt`
+## radians about its feet (recoil), on a team-coloured shadow; `flash` (0..1)
+## rings it in yellow-white and brightens it (a hit). Never lifted: its feet
+## are on its cell at every ground level (sw-iqz6.9).
+func _draw_unit(tex: Texture2D, tmpl: String, at: Vector2, sz: float, col: Color, tilt: float, flash: float) -> void:
 	view.draw_set_transform(at, 0.0, Vector2(1.0, 0.45))
 	view.draw_circle(Vector2.ZERO, sz * 0.42, Color(col, 0.85))
-	view.draw_set_transform(at + Vector2(0.0, -lift), tilt, Vector2.ONE)
-	var rect := Rect2(Vector2(-sz * 0.5, -sz * 0.85), Vector2(sz, sz))
+	view.draw_set_transform(at, tilt, Vector2.ONE)
+	var rect := ContextView.still_rect(Vector2.ZERO, sz, tex.get_size())
 	var sil := _silhouette(tmpl, tex) if flash > 0.0 else null
 	if sil != null:
 		var ring := Color(1.0, 0.95, 0.55, flash)
@@ -281,14 +281,15 @@ func _draw_unit(tex: Texture2D, tmpl: String, at: Vector2, sz: float, col: Color
 
 
 ## One unit's animated art (ArtSprite) with its feet at `at`: `anim` facing
-## `angle` (screen radians), on a team-coloured shadow; about 1.3 `sz` tall.
-## `flash` rings it in yellow-white (a hit), `tilt` leans it (recoil).
-func _draw_animated(spr: ArtSprite, anim: String, angle: float, at: Vector2, sz: float, col: Color, tilt: float, flash: float, lift: float) -> void:
+## `angle` (screen radians), on a team-coloured shadow; `sz` pixels tall, the
+## same height as the still icon (sw-iqz6.9). `flash` rings it in yellow-white
+## (a hit), `tilt` leans it (recoil). Never lifted.
+func _draw_animated(spr: ArtSprite, anim: String, angle: float, at: Vector2, sz: float, col: Color, tilt: float, flash: float) -> void:
 	view._animating = true
-	var scale := sz * 1.3 / maxf(float(spr.ay), 1.0)
+	var scale := ContextView.sprite_scale(sz, spr.h)
 	view.draw_set_transform(at, 0.0, Vector2(1.0, 0.45))
-	view.draw_circle(Vector2.ZERO, sz * 0.45, Color(col, 0.85))
-	view.draw_set_transform(at + Vector2(0.0, -lift), tilt, Vector2.ONE)
+	view.draw_circle(Vector2.ZERO, sz * 0.42, Color(col, 0.85))
+	view.draw_set_transform(at, tilt, Vector2.ONE)
 	var t := Time.get_ticks_msec() / 1000.0
 	var tex := spr.texture(anim)
 	var src := spr.region(anim, angle, t)

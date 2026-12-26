@@ -72,8 +72,10 @@ static func from_playback(rec: Dictionary) -> BattleFx:
 		for sid: int in frame:
 			var d: Dictionary = frame[sid]
 			var tmpls: Array = d.get("tmpls", [])
+			var bodies: Array = d.get("body", [])
 			for j in (d["ids"] as Array).size():
-				m[d["ids"][j]] = [d["units"][j], tmpls[j] if j < tmpls.size() else "", d["player"]]
+				# [point, template, player, body size (m)]: a death keeps the unit's own size (sw-iqz6.9).
+				m[d["ids"][j]] = [d["units"][j], tmpls[j] if j < tmpls.size() else "", d["player"], float(bodies[j]) if j < bodies.size() else 0.0]
 		fx._units.append(m)
 		var sm := {}
 		for sid: int in frame:
@@ -215,7 +217,7 @@ func _build(volleys: Array, hit_list: Array) -> void:
 		if stack[hk] == 1 and f < _units.size() and not (_units[f] as Dictionary).has(h[1]) \
 				and (_units[before] as Dictionary).has(h[1]):
 			var u: Array = _units[before][h[1]]
-			deaths.append({"at": float(f), "unit": h[1], "pos": u[0], "tmpl": u[1], "player": u[2]})
+			deaths.append({"at": float(f), "unit": h[1], "pos": u[0], "tmpl": u[1], "player": u[2], "body": u[3]})
 
 
 func _player_of(uid: int, i: int) -> int:

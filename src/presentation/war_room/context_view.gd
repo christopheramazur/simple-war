@@ -698,8 +698,6 @@ const LOD_MID_PX := 11.0
 ## From this many pixels units are drawn animated.
 const LOD_NEAR_PX := 26.0
 const COUNTER_PX := 34.0
-## A squad of one unit (a creature) is drawn at least this large.
-const LONE_PX := 32.0
 
 
 ## The detail level at `k` pixels per metre: LOD_FAR, LOD_MID or LOD_NEAR.
@@ -710,13 +708,29 @@ static func lod_for(k: float) -> int:
 	return LOD_MID if px < LOD_NEAR_PX else LOD_NEAR
 
 
-## A unit's art size in pixels at `k` pixels per metre: its body size in
+## A unit's drawn height in pixels at `k` pixels per metre: its body size in
 ## metres (BattleRules.ut_body, from the ruleset's body_m by size class; UNIT_M
-## when unknown) times k (sw-txnj.21). Only the zoom clamps it, the same for
-## every unit (UNIT_PX_MIN for legibility far out, UNIT_PX_MAX at the closest
-## zoom); a unit's neighbours never change its size.
+## when unknown) times k (sw-txnj.21). It is the only size a unit has: the still
+## icon and the animated sprite both stand this tall (sw-iqz6.9), and the detail
+## level (lod_for) changes how it is drawn, never how big. Only the zoom clamps
+## it, the same for every unit (UNIT_PX_MIN for legibility far out, UNIT_PX_MAX
+## at the closest zoom); neighbours, a squad of one, and a death never change it.
 static func _unit_px(k: float, body_m: float = 0.0) -> float:
 	return clampf(k * (body_m if body_m > 0.0 else UNIT_M), UNIT_PX_MIN, UNIT_PX_MAX)
+
+
+## A still icon of `tex_size` drawn `sz` pixels tall, its feet (bottom edge) on
+## `feet`, its width kept from the art. Feet on the true cell at every ground
+## level: height is never lifted (sw-iqz6.9).
+static func still_rect(feet: Vector2, sz: float, tex_size: Vector2) -> Rect2:
+	var w := sz * tex_size.x / tex_size.y if tex_size.y > 0.0 else sz
+	return Rect2(Vector2(feet.x - w * 0.5, feet.y - sz), Vector2(w, sz))
+
+
+## The scale that draws an animated frame `frame_h` pixels tall at `sz` pixels
+## tall. Its anchor (the feet) stands on the cell, as for every detail level.
+static func sprite_scale(sz: float, frame_h: int) -> float:
+	return sz / maxf(float(frame_h), 1.0)
 
 
 ## The animation for a unit's activity bits (BattleSession.ACT_*): attack
@@ -810,12 +824,13 @@ func _height_rules() -> BattleRules:
 	return t as BattleRules if BattleHeight.active(t) else null
 
 
-## How far a unit at metres `p` is lifted above its cell (0 when compact or flat).
-func _unit_lift(p: Vector2) -> float:
+## The ground level under a unit at metres `p` (0 when compact or flat). Units
+## are never drawn higher for it: the level shows as a pennant (sw-iqz6.9).
+func _unit_level(p: Vector2) -> int:
 	var r := _height_rules()
 	if compact or r == null:
-		return 0.0
-	return BattleHeight.lift_px(BattleHeight.level_at_m(r, p))
+		return 0
+	return BattleHeight.level_at_m(r, p)
 
 
 ## The legend item under view point `p`, as a tooltip mark ({} if none):

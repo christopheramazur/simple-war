@@ -119,6 +119,48 @@ func test_units_are_drawn_at_their_data_size() -> void:
 	assert_eq(out[0], far, "the squad further up the screen draws first")
 
 
+## sw-iqz6.9: one height in metres for a creature. Its still icon and its
+## animated sprite stand the same height just either side of the detail line,
+## in every activity, and the feet stay on the cell (no lift for the level).
+func _tall_sprite() -> ArtSprite:
+	var images := {"body": _sheet(Color.RED, Vector2i(0, 0))}
+	var block := {"anims": {ArtSprite.IDLE: "body", ArtSprite.MOVE: "body", ArtSprite.ATTACK: "body"}, "w": W, "h": H, "ax": 2, "ay": H}
+	return ArtSprite.from_block(block, _loader(images))
+
+
+func test_height_in_metres_is_the_same_either_side_of_the_detail_line() -> void:
+	var spr := _tall_sprite()
+	assert_not_null(spr)
+	var below := (ContextView.LOD_NEAR_PX - 0.5) / ContextView.UNIT_M
+	var above := (ContextView.LOD_NEAR_PX + 0.5) / ContextView.UNIT_M
+	assert_eq(ContextView.lod_for(below), ContextView.LOD_MID, "the still icon below the line")
+	assert_eq(ContextView.lod_for(above), ContextView.LOD_NEAR, "the animated sprite above it")
+	for body: float in [2.0, 2.6, 3.4, 4.8]:
+		for k: float in [below, above]:
+			var sz := ContextView._unit_px(k, body)
+			assert_almost_eq(ContextView.still_rect(Vector2.ZERO, sz, Vector2(8, 16)).size.y / k, body, 0.001, "still icon, %s m" % body)
+			var scale := ContextView.sprite_scale(sz, spr.h)
+			for anim: String in [ArtSprite.IDLE, ArtSprite.MOVE, ArtSprite.ATTACK]:
+				assert_almost_eq(spr.rect_at(Vector2.ZERO, scale).size.y / k, body, 0.001, "%s, %s m" % [anim, body])
+
+
+func test_feet_stay_on_the_cell() -> void:
+	var cell := Vector2(120, 80)
+	var sz := ContextView._unit_px(12.0, 2.6)
+	var still := ContextView.still_rect(cell, sz, Vector2(8, 16))
+	assert_almost_eq(still.end.y, cell.y, 1.0, "the still icon's feet are its bottom edge, on the cell")
+	var spr := _tall_sprite()
+	var r := spr.rect_at(cell, ContextView.sprite_scale(sz, spr.h))
+	assert_almost_eq(r.end.y, cell.y, 1.0, "the animated feet are its anchor, on the cell")
+
+
+func test_small_medium_and_large_keep_their_proportion() -> void:
+	var k := 10.0  # above the legibility floor for every size class
+	var medium := ContextView._unit_px(k, 2.6)
+	assert_almost_eq(ContextView._unit_px(k, 2.0) / medium, 2.0 / 2.6, 0.001, "small")
+	assert_almost_eq(ContextView._unit_px(k, 3.4) / medium, 3.4 / 2.6, 0.001, "large")
+
+
 func test_the_battle_observation_carries_each_units_body_size() -> void:
 	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
 	var r := BattleRules.compile(l.templates, "duel_crossroads", l.data_hash)
