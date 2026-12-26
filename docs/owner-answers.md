@@ -242,3 +242,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Cut the GUT suite runtime below the merge gate budget (14.6 min vs 1800s test_timeout_s)** (decision, P3)
 
 > 1
+
+## 2026-12-27 00:08 AEST · sw-gyn5 · release
+**Reflection evidence counts classifier outages as tool errors** (decision, P3)
+
+> 1
