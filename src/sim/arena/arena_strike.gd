@@ -29,8 +29,10 @@ const ACC_FLOOR: int = 50
 ## Strikes one victim unit `uid` of squad `ts` from squad `by`. `e` is the
 ## compiled strike effect (EffectRules: power, dtype, element, accuracy_pm).
 ## Returns the damage queued, in whole points (0 if the hit missed, or no
-## creature stat is on file for either side).
-static func strike(state: BattleState, by: int, ts: int, uid: int, e: Dictionary, depth: int = 0) -> int:
+## creature stat is on file for either side). `landing`: a hit on a creature
+## that is landing takes the landing bonus, as the body weapon's hits do
+## (BattleSwitch.landed_damage; a creature's fired moves, ArenaMoveFire).
+static func strike(state: BattleState, by: int, ts: int, uid: int, e: Dictionary, depth: int = 0, landing: bool = false) -> int:
 	var f := factors(state, by, ts, uid, e)
 	if f.is_empty():
 		return 0
@@ -57,6 +59,8 @@ static func strike(state: BattleState, by: int, ts: int, uid: int, e: Dictionary
 		var defence: int = ArenaFormula.crit_defence(f["defence"], f["base_defence"]) if crit else f["defence"]
 		dmg = ArenaFormula.damage(f["power"], f["attack"], defence, f["type_pm"], f["same_pm"],
 				ArenaFormula.CRIT if crit else ArenaFormula.NEUTRAL)
+		if landing:
+			dmg = BattleSwitch.landed_damage(state, state.squads.row_of(ts), dmg)
 	state.events.push(&"strike", {"squad": by, "target": ts, "unit": uid, "element": e["element"],
 		"power": f["power"], "attack": f["attack"], "defence": f["defence"], "type_pm": f["type_pm"],
 		"same_pm": f["same_pm"], "accuracy": f["accuracy"], "hit": hit, "crit": crit, "damage": dmg}, state.tick)

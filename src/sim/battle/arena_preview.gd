@@ -17,8 +17,7 @@ extends RefCounted
 ## - Disclosure (cards): every player sees each team's creature names,
 ##   elements, Value and size. Stats never show for an opponent's creature, and
 ##   an opponent's move shows only once revealed: the first time it is used
-##   (reveal_move, BattleState.revealed_moves). Until moves run in the sim
-##   (sw-l1su.16), a creature uses its strike move when it fires (reveal_fired).
+##   (reveal_move, BattleState.revealed_moves; reveal_fired after a turn).
 
 
 ## Why a team sheet cannot enter the battle (01 §2.2 rule 1, §3.2), "" if it can.
@@ -233,16 +232,11 @@ static func reveal_move(state: BattleState, sid: int, move_id: String) -> void:
 	state.events.push(&"move_revealed", {"squad": sid, "player": state.squads.player[row], "move": move_id}, state.tick)
 
 
-## After a turn: every creature that fired this turn used its strike move
-## (the stand-in until moves run in the sim, sw-l1su.16). Reads the turn log;
-## the new events join it.
+## After a turn: every move a creature fired this turn ("move_used",
+## ArenaMoveFire, sw-mg7p) is revealed. Its body's weapon (the Basic attack) is
+## not a move and reveals nothing. Reads the turn log; the new events join it.
 static func reveal_fired(state: BattleState) -> void:
-	var sq := state.squads
 	for e: SimEvent in state.turn_log.duplicate():
-		if e.type != &"squad_fired":
-			continue
-		var sid: int = e.data["squad"]
-		var row := sq.row_of(sid)
-		if row >= 0 and state.rules.creature_of.has(sq.tmpl[row]):
-			reveal_move(state, sid, state.rules.creature_of[sq.tmpl[row]]["strike"])
+		if e.type == &"move_used":
+			reveal_move(state, e.data["squad"], e.data["move"])
 	state.turn_log.append_array(state.events.drain())

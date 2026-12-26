@@ -271,6 +271,7 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 	# (hits are only queued), so its living positions are read once.
 	var living := FiringPositions.living_of(state, trow)
 	var staged := sq.stg_atk[row] != 0 or sq.stg_acc[row] != 0
+	var creatures := not r.creature_of.is_empty() and r.creature_of.has(sq.tmpl[row])
 	for urow in Centroids.units_of(state, row):
 		if u.hp[urow] <= 0:
 			continue
@@ -292,6 +293,19 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 		# that reached 0 means the unit may fire now. Never tick here too.
 		if u.reload[urow] > 0 or u.cooldown[urow] > 0:
 			continue
+		if creatures:
+			# A creature fires its first usable move instead (sw-mg7p).
+			var mv := ArenaMoveFire.fire(state, row, urow, trow, targets)
+			if not mv.is_empty():
+				shots_total += 1
+				if int(mv["damage"]) > 0:
+					hits_total += 1
+				var vic: int = mv["victim"]
+				if state.fx_listening.has("attack"):
+					Effects.on_event(state, "attack", sq.id_at(row), u.id_at(urow), sq.id_at(trow), u.id_at(vic), Fixed.ONE)
+				pending[vic] = int(pending.get(vic, 0)) + int(mv["damage"]) * Fixed.ONE
+				_after_fire(state, u, urow, row, m, w)
+				continue
 		# What this unit sees of the squad's queued hits (prowess coordination;
 		# every other policy sees them all).
 		var view := TargetPolicy.view(state, urow, pending, volley)

@@ -72,8 +72,10 @@ var team_loadouts: Dictionary = {}
 ## The team sheets compile() was given (from outside the scenario).
 var _team_sheets: Array = []
 ## Creature squads (ArenaCreatures): squad template index -> {"id", "element",
-## "value", "moves" (PackedStringArray), "strike" (the move its borrowed
-## weapon stands for, "" none)}; and move ID -> {"name", "element", "class"}.
+## "value", "moves" (PackedStringArray), "strike" (its first damaging move,
+## named on the team preview, "" none), "fire_moves" (the moves it fires,
+## ArenaMoveFire)}; and move ID -> {"name", "element", "class"}, plus a move
+## template's battle values (ArenaMoveFire.compile_move).
 var creature_of: Dictionary = {}
 var move_info: Dictionary = {}
 ## The element chart (ArenaFormula.compile_chart): attacker -> defender -> permille.

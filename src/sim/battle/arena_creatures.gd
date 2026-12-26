@@ -6,10 +6,10 @@ extends RefCounted
 ## the core units and squads, so no core template index moves and core
 ## battles hash as before with the arena package loaded.
 ##
-## Moves do not run in the sim yet (the strike op is sw-l1su.16). Until then a
-## creature borrows its `unit`'s movement, defence and weapon; its hp is its
-## own. The borrowed weapon stands for the creature's first damaging move
-## (its "strike"), which is the move revealed when it fires (ArenaPreview).
+## A creature borrows its `unit`'s movement and defence; its hp is its own.
+## Its damaging moves fire in battle through the strike op (ArenaMoveFire,
+## sw-mg7p); when none can fire, its body's weapon is its Basic attack. Its
+## "strike" (first damaging move) names its attack on the team preview.
 ## A creature without a `unit` is not compiled and cannot enter a battle.
 
 const DEFAULT_SIGHT_M: int = 40
@@ -32,6 +32,8 @@ static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv
 				var m := t.values_of(mid)
 				r.move_info[mid] = {"name": str(m.get("name", mid)), "element": str(m.get("element", "")),
 					"class": str(m.get("class", ""))}
+				if t.kind_of(mid) == "move":
+					ArenaMoveFire.compile_move(r, r.move_info[mid], m)
 		var body := str(v.get("unit", ""))
 		if body.is_empty():
 			continue
@@ -77,7 +79,7 @@ static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv
 			r.sq_learn_only[st] = only
 		var moves := PackedStringArray(v.get("moves", []))
 		r.creature_of[st] = {"id": tid, "element": str(v.get("element", "")), "types": types_of(v), "value": int(v["value"]),
-			"moves": moves, "strike": _strike(r, moves),
+			"moves": moves, "strike": _strike(r, moves), "fire_moves": ArenaMoveFire.fire_moves(r, moves),
 			"attack": int(v.get("attack", ArenaStrike.BASE_STAT)), "defence": int(v.get("defence", ArenaStrike.BASE_STAT)),
 			"archetype": str(v.get("archetype", "")), "simpl": grades(v), "training": int(v.get("training", MID_GRADE))}
 

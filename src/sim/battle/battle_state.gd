@@ -76,6 +76,10 @@ var pending_casts: Dictionary = {}
 ## still absorb, set the first time a shot strikes it. ProjectileSystem owns
 ## every write; hashed and saved only when non-empty.
 var ward_hp: Dictionary = {}
+## A creature's fired moves (sw-mg7p, ArenaMoveFire owns every write): squad ID
+## -> ArenaMoveFire.STRIDE ints per fire move (the tick it may fire again, the
+## points spent). Hashed and saved only when non-empty.
+var move_state: Dictionary = {}
 ## Conditional orders (sw-l1su.83, ArenaTriggers): squad ID -> its order's
 ## triggers, ArenaTriggers.TRIGGER_STRIDE ints each. BattleOrders sets them
 ## with the order, ArenaTriggers spends them; hashed and saved only when
@@ -365,6 +369,8 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		snap["battle"]["pending_casts"] = pending_casts.duplicate(true)
 	if not ward_hp.is_empty():
 		snap["battle"]["ward_hp"] = ward_hp.duplicate()
+	if not move_state.is_empty():
+		snap["battle"]["move_state"] = move_state.duplicate(true)
 	if not order_when.is_empty():
 		snap["battle"]["order_when"] = order_when.duplicate(true)
 	if not deploy_arc.is_empty():
@@ -399,6 +405,7 @@ func _restore_extra(snap: Dictionary) -> void:
 	order_keep = (b.get("order_keep", {}) as Dictionary).duplicate(true)
 	pending_casts = (b.get("pending_casts", {}) as Dictionary).duplicate(true)
 	ward_hp = (b.get("ward_hp", {}) as Dictionary).duplicate()
+	move_state = (b.get("move_state", {}) as Dictionary).duplicate(true)
 	order_when = (b.get("order_when", {}) as Dictionary).duplicate(true)
 	deploy_arc = (b.get("deploy_arc", {}) as Dictionary).duplicate()
 	field = (b.get("field", {}) as Dictionary).duplicate(true)
@@ -475,6 +482,11 @@ func state_hash() -> PackedByteArray:
 		wkeys.sort()
 		for k: int in wkeys:
 			text += "WH%d=%d;" % [k, ward_hp[k]]
+	if not move_state.is_empty():
+		var vkeys: Array = move_state.keys()
+		vkeys.sort()
+		for k: int in vkeys:
+			text += "MV%d=%s;" % [k, ",".join(Array(move_state[k]).map(func(x: int) -> String: return str(x)))]
 	if not order_when.is_empty():
 		var tkeys: Array = order_when.keys()
 		tkeys.sort()
