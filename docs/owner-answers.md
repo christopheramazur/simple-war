@@ -191,3 +191,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Creature Arena plays battles in the shared battle scene; delete creature_arena.gd's battle half** (decision, P2)
 
 > 1
+
+## 2026-12-26 23:35 AEST · sw-am9y · release
+**Overworld AI with no commander left cannot recruit or hire again** (decision, P2)
+
+> should be defined as part of campaign-level rules, with default allowing hiring commanders from owned features that can produce them at the defined cost (e.g. if normally 25% for remote, then use that).
