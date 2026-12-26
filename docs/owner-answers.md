@@ -196,3 +196,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Overworld AI with no commander left cannot recruit or hire again** (decision, P2)
 
 > should be defined as part of campaign-level rules, with default allowing hiring commanders from owned features that can produce them at the defined cost (e.g. if normally 25% for remote, then use that).
+
+## 2026-12-26 23:35 AEST · sw-c8zl · close
+**hx godot test gate fails on the engine's exit-time 'resources still in use' ERROR (pre-existing on main)** (decision, P2)
+
+> 1
