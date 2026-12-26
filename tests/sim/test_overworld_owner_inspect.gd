@@ -3,7 +3,8 @@ extends GutTest
 ## inspect_feature's "actions" (price with the markup, and why not) and
 ## "buys" (planned, cancellable one at a time). test_vale: player 1's village
 ## (1,6) recruits rifle squads for 6 (8), scouts for 4 (5) and engineers for
-## 5; it allows buy, rally and output, and buys one a turn.
+## 5; it allows buy, rally and output. A buy comes from the village's stock
+## (U1Q35, at the markup), or else is an investment at the plain price.
 
 const W := 16
 
@@ -66,7 +67,7 @@ func test_actions_list_price_with_markup_and_the_reason_not_to() -> void:
 	assert_eq(scout["reason"], OverworldOwnerActions.NO_VALUE, "a Value shortfall says why, as a code")
 
 
-func test_a_planned_buy_takes_the_limit_and_shows_as_pending() -> void:
+func test_a_planned_buy_shows_as_pending_and_no_cap_applies() -> void:
 	var s := _planning()
 	var village := _village(s)
 	s.state.value[1] = 30
@@ -75,15 +76,13 @@ func test_a_planned_buy_takes_the_limit_and_shows_as_pending() -> void:
 	assert_eq(info["buys"].size(), 1)
 	assert_eq(info["buys"][0]["option"], "scout_team")
 	assert_eq(int(info["buys"][0]["price"]), 5)
-	assert_eq(_action(info["actions"], "buy", "rifle_squad")["reason"], OverworldOwnerActions.LIMIT, "one buy a turn")
+	assert_eq(_action(info["actions"], "buy", "rifle_squad")["reason"], "", "no buy cap: another squad can still be bought")
 	assert_eq(int(s.observe(1)["value"]), 30, "nothing is paid while planned")
 
 
 func test_cancel_removes_one_planned_buy_and_keeps_the_rest() -> void:
 	var s := _planning()
 	var village := _village(s)
-	var t := s.rules.feature_index("hex_village")
-	s.rules.hf_buys[t] = 2
 	s.state.value[1] = 30
 	assert_eq(s.set_owner_action(1, village, "buy", "scout_team"), "")
 	assert_eq(s.set_owner_action(1, village, "buy", "rifle_squad"), "")
