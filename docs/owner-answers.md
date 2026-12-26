@@ -257,3 +257,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Add hx wait to the agent prompt next to the long-running godot commands** (blocked, P3)
 
 > sounds good, do so
+
+## 2026-12-27 00:10 AEST · sw-z8r4 · close
+**Point PowerShell searches to Bash/hx and fix the lowercase 'bash' tool calls** (blocked, P3)
+
+> 1
