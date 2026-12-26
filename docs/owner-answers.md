@@ -217,3 +217,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Guard stalemates: overworld commanders sit on guarded sites to the turn limit** (decision, P2)
 
 > let's build a more complex base testing scenario so we can see if desirable behaviours emerge; economy should be pushing ai to make more commanders, so we could disincentivize having more than one commander on a tile, and disincentivize having more army value on a tile than a certain ratio of that tile's limits. this will also likely change as we add more complex battle rules and diverse squads.
+
+## 2026-12-26 23:45 AEST · sw-c5p9 · release
+**Overworld AI on large maps: stranded garrisons, no recovery after losing commanders, stalled eliminations** (stalled, P2)
+
+> as noted in sw-v6e2, we first need to incentivize enough exploration and aggression that maps can be completed
