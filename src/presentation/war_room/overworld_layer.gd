@@ -49,22 +49,30 @@ func draw_overworld() -> void:
 	var names: Dictionary = view._obs.get("names", {})
 	_commander_names = names.get("commanders", {})
 	_place_names = names.get("places", {})
+	PerfRecorder.begin(&"ow_ground")
 	view._ground.show_hexes(view.hex_board.ground_field(), view.hex_fog.field(), view.size, _o, _s, not view._reach.is_empty(), ContextView.BG)
+	PerfRecorder.end(&"ow_ground")
+	PerfRecorder.begin(&"ow_hexes")
 	var in_view := view.hex_camera.in_view()
 	_bodies = []
 	view.labels.start()
 	for p in in_view:
 		_draw_hex(p)
+	PerfRecorder.end(&"ow_hexes")
+	PerfRecorder.begin(&"ow_forces")
 	_draw_routes()
 	_draw_route_preview()
 	_draw_forces()
+	PerfRecorder.end(&"ow_forces")
 	# Every word goes through the view's queue and is drawn last, so nothing
 	# covers it and it covers no site or token it could stand beside.
+	PerfRecorder.begin(&"ow_words")
 	for p in in_view:
 		_say_place(p)
 	for p: int in view._battles:
 		_say_battle(p)
 	view.labels.draw(_bodies, not view.hex_board.walking.is_empty())
+	PerfRecorder.end(&"ow_words")
 
 
 ## Plot p's centre in the view.

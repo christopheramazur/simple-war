@@ -32,6 +32,8 @@ var _open: Dictionary = {}
 var context: String = ""
 var _last_orphans: int = 0
 var _orphan_samples: int = 0
+## A bench's capture: sections only, never in the tree, no files.
+var _capture: bool = false
 
 
 ## Starts the recorder once per run if the game was launched with --perf.
@@ -43,6 +45,23 @@ static func start_if_requested(tree: SceneTree) -> void:
 	r.process_mode = Node.PROCESS_MODE_ALWAYS
 	tree.root.add_child.call_deferred(r)
 	_active = r
+
+
+## A recorder that only adds up sections for a bench (no files): read and
+## clear them with `take_sections` (sw-iqz6.3).
+static func start_capture() -> void:
+	if _active == null:
+		_active = PerfRecorder.new()
+		_active._capture = true
+
+
+## Section name -> [count, total µs, max µs] since the last call; cleared.
+static func take_sections() -> Dictionary:
+	if _active == null:
+		return {}
+	var out := _active._sec
+	_active._sec = {}
+	return out
 
 
 static func active() -> bool:

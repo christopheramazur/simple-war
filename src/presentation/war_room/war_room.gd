@@ -763,9 +763,13 @@ func _refresh_inner() -> void:
 	hud_view.refresh_hud()
 
 
-## The battle camera moved: only the main view redraws.
+## A camera moved: only the main view redraws. The overworld's zoom only
+## aims the map's camera and moves the minimap's frame (sw-iqz6.3).
 func _on_camera_changed() -> void:
-	if playing():
+	if contexts.focus == ViewContexts.OVERWORLD:
+		_main.aim_overworld(contexts)
+		_minimap.set_view(_main.hex_camera.grid_rect())
+	elif playing():
 		_show_play()
 	else:
 		_show_main()
@@ -780,8 +784,12 @@ func shown_obs() -> Dictionary:
 ## Shows an overworld observation on the map and the minimap (`extra` as in
 ## ContextView.show_overworld).
 func _show_map(obs: Dictionary, extra: Dictionary) -> void:
+	PerfRecorder.begin(&"show_map")
 	_main.show_overworld(obs, client.rules.feature_ids, contexts, extra)
+	PerfRecorder.end(&"show_map")
+	PerfRecorder.begin(&"minimap")
 	_minimap.show_overworld(obs, _main.hex_board, _main.hex_camera.grid_rect())
+	PerfRecorder.end(&"minimap")
 
 
 ## Draws the focused context into the main view (cheap: no panels).

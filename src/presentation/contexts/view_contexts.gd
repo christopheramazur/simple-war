@@ -25,7 +25,9 @@ extends RefCounted
 ## picture-in-picture views; the battles menu focuses or pins any of them.
 
 signal changed
-## The battle camera moved (set_battle_camera): only the main view redraws.
+## Only a camera moved: the battle camera (set_battle_camera) or the
+## overworld's zoom (zoom_by). Only the main view redraws; nothing else on
+## screen depends on it (sw-iqz6.3: a wheel notch was a whole refresh).
 signal camera_changed
 
 const OVERWORLD: int = -1
@@ -320,7 +322,10 @@ func zoom_by(factor: float) -> void:
 			focus_battle(eid)
 			return
 	zoom = z
-	changed.emit()
+	if focus == OVERWORLD:
+		camera_changed.emit()
+	else:
+		changed.emit()
 
 
 ## The battle on the hex in context: the selected hex, else the selected

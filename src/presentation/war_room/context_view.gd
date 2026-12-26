@@ -285,6 +285,13 @@ func show_overworld(obs: Dictionary, names: PackedStringArray, ctx: ViewContexts
 	queue_redraw()
 
 
+## The overworld's camera follows the contexts' zoom; nothing else changed.
+func aim_overworld(ctx: ViewContexts) -> void:
+	if mode == "overworld":
+		hex_camera.aim(ctx.camera_plot, ctx.zoom)
+		queue_redraw()
+
+
 ## Shows a battle (OverworldSession.observe_battle). `overlay` (all
 ## optional): "selected" (squad IDs), "ghosts" and "contacts"
 ## (IntentForecast), "drafts" (squad ID -> order), "reactable" (squad ID
