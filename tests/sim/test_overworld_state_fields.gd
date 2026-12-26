@@ -39,6 +39,8 @@ func _samples() -> Dictionary:
 		"outcome": {"outcome": "won", "key": "k", "text": "", "turn": 2},
 		"dialogues": {"intro": "n1"},
 		"value": {1: 9},
+		"stock": {7: {2: 3}},
+		"investing": {7: {2: 1}},
 		"offers": [{"plot": 1, "feature": 2, "player": 1}] as Array[Dictionary],
 		"memory": {1: {4: PackedInt64Array([1, 2, 3, 1])}},
 		"surveyed": {1: {5: PackedInt64Array([1, 2, 3, -1])}},

@@ -19,20 +19,23 @@ extends RefCounted
 ## as a share of that and the player's own Value there. Items (sells) are not
 ## bought: SimCriteria values no items.
 ##
+## A squad is bought from stock (dwelling growth, U1Q35): one candidate per
+## squad in stock at the feature, less the stock that buys already planned
+## take. The AI does not invest in future squads when none is in stock.
+##
 ## Candidates are taken best first while the Value held covers them (the plan
-## itself may spend up to all the Value held; the resolver then pays in order).
-## Skipped: a feature whose hex has an engagement or a hostile commander or
-## detachment on it (the resolver would cancel the buy), and a recruits squad
-## none of is in stock: the AI buys what the dwellings have accumulated
-## (dwelling growth, U1Q35); it does not invest in future squads. Ties go to
-## the lower feature ID, then the option ID.
+## itself may spend up to all the Value held, less the buys already planned;
+## the resolver then pays in order). Skipped: a feature whose hex has an
+## engagement or a hostile commander or detachment on it (the resolver would
+## cancel the buy). Ties go to the lower feature ID, then the option ID.
 
 ## The share of the Value held a buy must leave (0.5: a buy costs at most half).
 const KEEP_SHARE := 0.5
 
 ## Planned buys, best first: [{"feature": fid, "option": squad ID, "score"}].
-## Plans against the observation's Value; the session still checks each buy
-## when it is planned, so a plan that no longer fits is refused, not spent.
+## Plans against the observation's Value and stock, less the buys already
+## planned; the session still checks each buy when it is planned, so a plan
+## that no longer fits is refused, not spent.
 static func plan(obs: Dictionary, rules: OverworldRules) -> Array:
 	var me := int(obs["player"])
 	var value := int(obs.get("value", 0))
@@ -61,28 +64,69 @@ static func plan(obs: Dictionary, rules: OverworldRules) -> Array:
 				var price: int = o[1]
 				if float(price) > KEEP_SHARE * float(value):
 					continue
+				var sq := rules.squad_index(String(o[0]))
+				# One candidate per squad in stock; a squad not in stock is not offered.
+				var copies: int = 1 if sq < 0 else int((stock.get(fid, {}) as Dictionary).get(sq, 0))
 				var left := float(value - price) / float(value)
-				cands.append({"feature": fid, "tmpl": t, "option": o[0], "price": price,
-					"score": float(o[2]) * (1.0 + threat) * left})
+				for i in copies:
+					cands.append({"feature": fid, "tmpl": t, "option": o[0], "price": price,
+						"score": float(o[2]) * (1.0 + threat) * left})
 	cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a["score"] != b["score"]:
 			return a["score"] > b["score"]
 		if a["feature"] != b["feature"]:
 			return a["feature"] < b["feature"]
 		return String(a["option"]) < String(b["option"]))
-	# Greedy, best first: the Value held is spent as planned.
+	# Greedy, best first: the Value held is spent as planned, less the buys
+	# already planned (their Value, and the stock they take).
+	var planned := _planned(obs, rules)
+	var spent: int = planned[0]
+	var left_stock: Dictionary = planned[1]
 	var out := []
-	var spent := 0
 	for c: Dictionary in cands:
 		var fid: int = c["feature"]
 		if float(c["score"]) <= 0.0 or spent + int(c["price"]) > value:
 			continue
 		var sq := rules.squad_index(String(c["option"]))
-		if sq >= 0 and int((stock.get(fid, {}) as Dictionary).get(sq, 0)) <= 0:
-			continue  # nothing in stock; the AI does not invest (U1Q35)
+		if sq >= 0:
+			var st: Dictionary = left_stock.get(fid, {})
+			if int(st.get(sq, 0)) <= 0:
+				continue  # the stock is taken; the AI does not invest (U1Q35)
+			st[sq] = int(st[sq]) - 1
+			left_stock[fid] = st
 		spent += int(c["price"])
 		out.append({"feature": fid, "option": c["option"], "score": c["score"]})
 	return out
+
+
+## The Value and the stock the buys already planned take: [Value spent,
+## {feature ID: {squad index: stock still unplanned}}].
+static func _planned(obs: Dictionary, rules: OverworldRules) -> Array:
+	var me := int(obs["player"])
+	var tmpl_of := {}
+	for p: int in obs["plots"]:
+		for ft: Dictionary in obs["plots"][p]["features"]:
+			tmpl_of[int(ft["id"])] = int(ft["tmpl"])
+	var spent := 0
+	var left: Dictionary = (obs.get("stock", {}) as Dictionary).duplicate(true)
+	var orders: Dictionary = obs.get("owner_orders", {})
+	for fid: int in orders:
+		var order: Dictionary = orders[fid]
+		if int(order["player"]) != me or not tmpl_of.has(fid):
+			continue
+		var t: int = tmpl_of[fid]
+		for opt: String in order["buys"]:
+			var sq := rules.squad_index(opt)
+			if sq >= 0:
+				var buy := rules.buy_option(t, opt)
+				spent += int(buy[3]) if not buy.is_empty() else 0
+				var st: Dictionary = left.get(fid, {})
+				st[sq] = int(st.get(sq, 0)) - 1
+				left[fid] = st
+			else:
+				var hire := rules.hire_option(t, opt)
+				spent += int(hire[1]) if not hire.is_empty() else 0
+	return [spent, left]
 
 
 ## What feature t sells or hires out from afar that fights: [[option ID,
