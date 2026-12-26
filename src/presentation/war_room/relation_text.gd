@@ -63,6 +63,7 @@ const EN: Dictionary = {
 	"relation.hold.not_spotted": "Target not spotted",
 	"relation.hold.no_target": "No target",
 	"relation.hold.moving_to_fire": "Moving to a firing position",
+	"relation.hold.target_lost": "Target recalled",
 }
 
 

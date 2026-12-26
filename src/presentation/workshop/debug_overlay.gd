@@ -36,7 +36,7 @@ const TEAM: Dictionary = {1: Color("5aa0ff"), 2: Color("ff7a5a"), 3: Color("b98c
 const HOLD_GLYPH: Dictionary = {
 	"UNARMED": "U", "FALLING_BACK": "F", "RELOADING": "R", "COOLDOWN": "C",
 	"NO_MOVING_FIRE": "M", "MIN_RANGE": "m", "OUT_OF_RANGE": "O", "NO_LOS": "L",
-	"NOT_SPOTTED": "S", "NO_TARGET": "T",
+	"NOT_SPOTTED": "S", "NO_TARGET": "T", "TARGET_LOST": "X",
 }
 const FONT_SMALL: int = 11
 const FONT_MID: int = 14

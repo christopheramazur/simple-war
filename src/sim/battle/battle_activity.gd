@@ -20,9 +20,10 @@ enum Squad { IDLE, MOVING, CLOSING_IN, ENGAGED, READY, HOLDING, FALLING_BACK, WI
 ## Why an armed unit did not fire on the last completed tick. NONE = it
 ## fired, or nothing stops it (e.g. its squad has not engaged yet).
 ## MOVING_TO_FIRE (sw-txnj.5): under an attack order it is walking to its
-## firing position and has no shot on the way (GDD 02 §2.15).
+## firing position and has no shot on the way (GDD 02 §2.15). TARGET_LOST
+## (sw-iase, arena 01 §2.10 rule 1): the squad's attack target was recalled.
 enum Hold { NONE, UNARMED, FALLING_BACK, RELOADING, COOLDOWN,
-	NO_MOVING_FIRE, MIN_RANGE, OUT_OF_RANGE, NO_LOS, NOT_SPOTTED, NO_TARGET, MOVING_TO_FIRE, LANDING }
+	NO_MOVING_FIRE, MIN_RANGE, OUT_OF_RANGE, NO_LOS, NOT_SPOTTED, NO_TARGET, MOVING_TO_FIRE, LANDING, TARGET_LOST }
 
 
 static func squad(state: BattleState, row: int) -> int:
@@ -85,6 +86,10 @@ static func hold(state: BattleState, urow: int) -> int:
 	var m := CombatSystem.fire_mode(state, urow, CombatSystem.fires_moving(state, urow))
 	if m < 0:
 		return Hold.MOVING_TO_FIRE if walking else Hold.NO_MOVING_FIRE
+	# Before the engagement: pick_target gives a recalled target no retarget,
+	# so no other foe in reach changes this reason.
+	if _target_recalled(state, row):
+		return Hold.TARGET_LOST
 	var trow := sq.row_of(sq.engaged[row])
 	if trow >= 0 and sq.is_active(trow):
 		var th := _target_hold(state, urow, trow, w, m)
@@ -164,6 +169,18 @@ static func moving_to_fire(state: BattleState, urow: int) -> bool:
 ## number the fire pass stamped is state.tick - 1 once the tick has ended).
 static func fired_last_tick(fired: int, tick: int) -> bool:
 	return tick > 0 and fired == tick - 1
+
+
+## True when squad `row` attacks a creature recalled to the bench (arena 01
+## §2.10 rule 1). The same test CombatSystem.pick_target uses to give no
+## target. It reads state rather than the one-off target_lost event, so the
+## reason holds on every tick the target stays on the bench (sw-iase).
+static func _target_recalled(state: BattleState, row: int) -> bool:
+	var sq := state.squads
+	if sq.order[row] != BattleSquads.Order.ATTACK:
+		return false
+	var trow := sq.row_of(sq.target[row])
+	return trow >= 0 and sq.slot[trow] == BattleSquads.BENCH
 
 
 ## The engaged squad's nearest blocker: a valid target means nothing holds

@@ -135,6 +135,29 @@ func test_an_attack_on_a_recalled_creature_is_lost() -> void:
 	assert_eq(retasks[0]["reason"], "target_recalled")
 
 
+## The attacking squad of a recalled creature shows TARGET_LOST (sw-iase), not
+## the generic NO_TARGET: CombatSystem gives it no target and no retarget, so
+## its units hold fire for that reason until the target is back on the field.
+func test_attacker_of_a_recalled_target_shows_target_lost() -> void:
+	var s := _session()
+	var out := _field(s, 2, 0, 1)
+	_field(s, 2, 1, 2)
+	var into := _bench(s, 2)
+	var me := _field(s, 1, 0, 1)
+	var sq := s.state.squads
+	var mrow := _row(s, me)
+	BattleOrders.set_order(s.state, mrow, BattleSquads.Order.ATTACK, sq.cx[_row(s, out)], sq.cy[_row(s, out)], out, 0)
+	BattleSwitch.execute(s.state, 2, {"slot": 1, "in": into})
+	var armed := 0
+	for urow in Centroids.units_of(s.state, mrow):
+		if s.state.units.hp[urow] <= 0 or s.state.units.weapon[urow] < 0:
+			continue
+		armed += 1
+		assert_eq(BattleActivity.hold(s.state, urow), BattleActivity.Hold.TARGET_LOST,
+			"the recalled target is the reason, not the generic NO_TARGET")
+	assert_gt(armed, 0, "the attacking squad has armed units")
+
+
 # --- sw-l1su.46: landing gates abilities and reactions ----------------------
 
 ## An ability ordered for a landing creature waits as a pending cast and goes

@@ -29,6 +29,7 @@ hold.not_spotted,Target not spotted by our side
 hold.no_target,No target in reach
 hold.moving_to_fire,Moving to its firing position
 hold.landing,Landing: cannot act yet
+hold.target_lost,Target recalled: attack lost
 fx.flat,{sign}{amount}{unit} {stat}
 fx.increased,{amount}% increased {stat}
 fx.reduced,{amount}% reduced {stat}
