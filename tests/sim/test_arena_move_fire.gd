@@ -56,11 +56,11 @@ func _sid(s: BattleSession, player: int, creature: String) -> int:
 
 
 ## Plays `turns` turns with player 1's cindermole attack-moving on player 2's
-## shellguard (sw-l1su.30: it closes until it sees it, then fires); returns
+## mossbound (sw-l1su.30: it closes until it sees it, then fires); returns
 ## every event of those turns.
 func _play(s: BattleSession, turns: int) -> Array:
 	var mine := _sid(s, 1, "cindermole")
-	var trow := s.state.squads.row_of(_sid(s, 2, "shellguard"))
+	var trow := s.state.squads.row_of(_sid(s, 2, "mossbound"))
 	var all := []
 	for _t in turns:
 		s.submit_orders(1, [{"squad": mine, "type": "attack_move", "x": s.state.squads.cx[trow], "y": s.state.squads.cy[trow]}])
@@ -90,7 +90,7 @@ func test_moves_compile_with_their_battle_values() -> void:
 func test_a_creature_damages_through_its_move_strike() -> void:
 	var s := _session()
 	var mine := _sid(s, 1, "cindermole")
-	var ev := _play(s, 6)
+	var ev := _play(s, 14)
 	var used := _of(ev, &"move_used", mine)
 	assert_gt(used.size(), 0, "the cindermole fires a move")
 	if used.is_empty():
@@ -104,34 +104,42 @@ func test_a_creature_damages_through_its_move_strike() -> void:
 	for e in strikes:
 		landed += int(e.data["damage"])
 	assert_gt(landed, 0, "its strikes land")
-	var trow := s.state.squads.row_of(_sid(s, 2, "shellguard"))
-	assert_gt(s.state.squads.hp_lost[trow], 0, "the shellguard is hurt")
+	var trow := s.state.squads.row_of(_sid(s, 2, "mossbound"))
+	assert_gt(s.state.squads.hp_lost[trow], 0, "the mossbound is hurt")
 
 
-## (b) A move on cooldown is not fired again until its cooldown ends.
+## (b) A move on cooldown is not fired again until its cooldown ends. Any
+## move waits a turn after the last (one move a turn); Cinder Puff here has
+## a two-turn cooldown, so the second turn still refuses it.
 func test_a_move_on_cooldown_waits_for_it_to_end() -> void:
 	var b3 := _battle(10.0)
 	var st: BattleState = b3[0]
 	var r := st.rules
 	var info: Dictionary = r.move_info["cinder_puff"]
 	var was: int = info["cooldown_turns"]
-	info["cooldown_turns"] = 1
+	info["cooldown_turns"] = 2
 	var sq := st.squads
 	var ra := sq.row_of(b3[1])
 	var rb := sq.row_of(b3[2])
 	var urow := _unit_row(st, b3[1])
 	var targets := Centroids.units_of(st, rb)
+	var tpt := r.ticks_per_turn
 	var first := ArenaMoveFire.fire(st, ra, urow, rb, targets)
 	var again := ArenaMoveFire.fire(st, ra, urow, rb, targets)
-	st.tick += r.ticks_per_turn - 1
+	st.tick += tpt
+	var turn2 := ArenaMoveFire.fire(st, ra, urow, rb, targets)
+	assert_false(ArenaMoveFire.paced(st, b3[1]), "a turn on, moves may fire again")
+	assert_true(ArenaMoveFire.cooling(st, b3[1], 0), "but Cinder Puff still cools")
+	st.tick += tpt - 1
 	var still := ArenaMoveFire.fire(st, ra, urow, rb, targets)
 	st.tick += 1
 	var after := ArenaMoveFire.fire(st, ra, urow, rb, targets)
 	info["cooldown_turns"] = was
 	assert_eq(first.get("move", ""), "cinder_puff")
-	assert_true(again.is_empty(), "cooling down (Burrow Strike is out of reach): nothing fires")
-	assert_true(still.is_empty(), "one tick before the turn is up it still cools")
-	assert_eq(after.get("move", ""), "cinder_puff", "a turn later it fires again")
+	assert_true(again.is_empty(), "the same tick: nothing more fires")
+	assert_true(turn2.is_empty(), "cooling (Burrow Strike is out of reach): nothing fires")
+	assert_true(still.is_empty(), "one tick before its cooldown ends it still cools")
+	assert_eq(after.get("move", ""), "cinder_puff", "two turns later it fires again")
 
 
 ## In a whole battle: Cinder Puff on a long cooldown fires once; the
@@ -154,12 +162,12 @@ func test_points_run_out_then_the_body_weapon_fires() -> void:
 	var s := _session()
 	var mine := _sid(s, 1, "cindermole")
 	var st := s.state
-	st.rules.move_info["cinder_puff"]["points"] = 2
+	st.rules.move_info["cinder_puff"]["points"] = 1
 	st.rules.move_info["burrow_strike"]["points"] = 0
-	var ev := _play(s, 8)
+	var ev := _play(s, 14)
 	var used := _of(ev, &"move_used", mine)
 	var fired := _of(ev, &"squad_fired", mine)
-	assert_eq(used.size(), 2, "two points, two puffs; no Burrow Strike points")
+	assert_eq(used.size(), 1, "one point, one puff; no Burrow Strike points")
 	assert_gt(fired.size(), used.size(), "it keeps fighting with its body's weapon")
 	assert_eq(ArenaMoveFire.points_left(st, mine, "cinder_puff", 0), 0)
 

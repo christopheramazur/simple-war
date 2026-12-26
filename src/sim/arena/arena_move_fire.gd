@@ -8,19 +8,23 @@ extends RefCounted
 ##   -1 unlimited, R-MP2), is off cooldown and has a living creature of the
 ##   engaged squad within range_m and line of fire (R-P2: range is checked at
 ##   fire time). Its power, element, accuracy and contact come from the move.
-## - Then it paces like the body weapon (CombatSystem._after_fire), so a
-##   creature acts as often as before; the move's own cooldown is
-##   cooldown_turns turns, counted in real time from when it fired (02 §2.4:
-##   content writes turns; ticks_per_turn turns them into ticks).
+## - A creature fires at most one move a turn: a move is an order, one a
+##   turn, that fires once (02 §2.4, W-C1, W-T4), so after a move none fires
+##   for ticks_per_turn ticks. Each move's own cooldown is cooldown_turns
+##   turns, counted in real time from when it fired (02 §2.4: content writes
+##   turns; ticks_per_turn turns them into ticks).
+## - Firing a move paces the body weapon as a shot (CombatSystem._after_fire).
 ## - When no move can fire, the body weapon fires: the creature's Basic attack
 ##   (unlimited, R-MP2), as before this bead.
 ## - Costs (arena_energy) are paid when a move is ordered (R-W1); auto-fired
 ##   moves are not ordered, so they cost nothing here. Ordering moves, aim and
 ##   area shapes (02 §2.3) are later beads.
-## Per-move state is BattleState.move_state (squad ID -> STRIDE ints per
-## fire move); only this file writes it. It is hashed and saved only when
+## Per-move state is BattleState.move_state (squad ID -> HEAD ints, then
+## STRIDE ints per fire move); only this file writes it. It is hashed and saved only when
 ## non-empty, so a battle with no creature moves hashes as before.
 
+## The squad's own ints first: the first tick any move may fire again.
+const HEAD: int = 1
 const STRIDE: int = 2
 const S_READY: int = 0  ## the first tick the move may fire again
 const S_USED: int = 1   ## points spent this battle
@@ -63,13 +67,19 @@ static func points_left(state: BattleState, sid: int, mid: String, i: int) -> in
 	if pts < 0:
 		return -1
 	var st: PackedInt64Array = state.move_state.get(sid, PackedInt64Array())
-	return maxi(pts - (st[i * STRIDE + S_USED] if st.size() > i * STRIDE else 0), 0)
+	return maxi(pts - (st[HEAD + i * STRIDE + S_USED] if st.size() > HEAD + i * STRIDE else 0), 0)
 
 
 ## Whether the `i`-th fire move of squad `sid` is cooling down this tick.
 static func cooling(state: BattleState, sid: int, i: int) -> bool:
 	var st: PackedInt64Array = state.move_state.get(sid, PackedInt64Array())
-	return st.size() > i * STRIDE and state.tick < st[i * STRIDE + S_READY]
+	return st.size() > HEAD + i * STRIDE and state.tick < st[HEAD + i * STRIDE + S_READY]
+
+
+## Whether squad `sid` fired a move less than a turn ago.
+static func paced(state: BattleState, sid: int) -> bool:
+	var st: PackedInt64Array = state.move_state.get(sid, PackedInt64Array())
+	return not st.is_empty() and state.tick < st[0]
 
 
 ## Fires one move of the creature in squad row `row` (its unit row `urow`) at
@@ -83,6 +93,8 @@ static func fire(state: BattleState, row: int, urow: int, trow: int, targets: Pa
 	if fm.is_empty() or not r.creature_of.has(sq.tmpl[trow]):
 		return {}
 	var sid := sq.id_at(row)
+	if paced(state, sid):
+		return {}
 	for i in fm.size():
 		var mid := fm[i]
 		if points_left(state, sid, mid, i) == 0 or cooling(state, sid, i):
@@ -118,11 +130,12 @@ static func _victim(state: BattleState, urow: int, targets: PackedInt64Array, re
 
 
 ## Spends a point of the `i`-th of `n` fire moves of squad `sid` and starts
-## its cooldown of `cd_ticks`.
+## its cooldown of `cd_ticks`; no move fires for the next turn.
 static func _spend(state: BattleState, sid: int, n: int, i: int, cd_ticks: int) -> void:
 	var st: PackedInt64Array = state.move_state.get(sid, PackedInt64Array())
-	if st.size() < n * STRIDE:
-		st.resize(n * STRIDE)
-	st[i * STRIDE + S_READY] = state.tick + cd_ticks
-	st[i * STRIDE + S_USED] += 1
+	if st.size() < HEAD + n * STRIDE:
+		st.resize(HEAD + n * STRIDE)
+	st[0] = state.tick + state.rules.ticks_per_turn
+	st[HEAD + i * STRIDE + S_READY] = state.tick + cd_ticks
+	st[HEAD + i * STRIDE + S_USED] += 1
 	state.move_state[sid] = st
