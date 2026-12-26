@@ -20,4 +20,5 @@ fixed = false
 | Clean up worktrees | `hx worktree clean [--apply]` (finished ones only), `hx worktree remove <path>`; folder, git record and uv cache entries |
 | Check some scripts | `hx godot check src/a.gd src/b.gd` (parse only, no import) |
 | Run one scene or script headless | `hx godot run <scene.tscn \| script.gd> [--quit-after N] [-- args]` (errors plus the output tail; `--editor` loads editor plugins). Don't call the Godot exe directly |
+| Wait for a background run | To wait for a background run, use `hx wait <file> --contains REGEX --tail N --timeout S` or `hx wait --pid N` instead of polling with sleep, cat or until-loops |
 | Harness tests | `cd ~/harness && uv run pytest -q` |
