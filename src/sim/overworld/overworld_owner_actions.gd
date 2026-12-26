@@ -104,10 +104,11 @@ static func _buy(s: OverworldState, player: int, fid: int, option: String) -> bo
 		return true
 	if invest:
 		var inv: Dictionary = s.investing.get(fid, {})
-		inv[buy[0]] = int(inv.get(buy[0], 0)) + 1
+		# Work units, one a turn in Convoys.grow: each squad bought takes `turns` of them.
+		inv[buy[0]] = int(inv.get(buy[0], 0)) + turns
 		s.investing[fid] = inv
 		s.events.push(&"squad_invested", {"player": player, "feature": fid, "feature_tmpl": f.tmpl[row], "plot": p, "tmpl": buy[0],
-			"option": option, "cost": price, "count": inv[buy[0]], "turns": turns}, s.tick)
+			"option": option, "cost": price, "work": inv[buy[0]], "turns": turns}, s.tick)
 		return true
 	if buy[0] >= 0:
 		var sq := buy[0]

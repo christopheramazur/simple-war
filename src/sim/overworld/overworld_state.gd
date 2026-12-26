@@ -33,9 +33,10 @@ var owner_orders: Dictionary = {}
 ## growth per turn; an owner buy spends one. Zero entries are erased, so a
 ## feature with nothing available holds no entry.
 var stock: Dictionary = {}
-## Dwelling investment (U1Q35): feature ID -> {squad template index -> turns
-## of investment paid so far}. An owner invests when none is available;
-## Convoys.grow makes the squad once the option's turns are paid.
+## Dwelling investment (U1Q35): feature ID -> {squad template index -> work
+## units left}. An owner invests when none is available; each investment adds
+## the option's turns in units, and Convoys.grow takes one unit a turn and
+## makes a squad every `turns` units.
 var investing: Dictionary = {}
 ## Planned drop-offs (R4Q13): commander ID -> {"step" (route index the
 ## drop follows, -1 = before moving), "plot"}. Cleared when the turn resolves.
