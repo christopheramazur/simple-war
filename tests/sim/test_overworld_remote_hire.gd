@@ -68,6 +68,35 @@ func test_a_village_lost_on_the_way_hires_nobody() -> void:
 	assert_eq(s.value_of(1), 30, "nothing is paid")
 
 
+## sw-am9y: a player whose last commander fell keeps earning and hires one
+## back through the AI's own planner (OwnerBuys.plan, what UtilityOverworld's
+## economy and ExpandController feed to HeadlessOverworld.plan_for): with a
+## village and the Value it produces, a new commander stands on it within a
+## few turns, at the remote markup.
+func test_a_commanderless_player_hires_one_back() -> void:
+	var s := _s(30)
+	var village := Bed.feature(s, "hex_village", 3, 6, 1)
+	assert_eq(s.commanders.count(), 0, "the player has no commanders")
+	var hired_turn := -1
+	for turn in range(1, 7):
+		var plan := OwnerBuys.plan(OverworldVision.observe(s, 1), _rules_cache)
+		for b: Dictionary in plan:
+			var option := String(b["option"])
+			assert_eq(OverworldOrders.set_owner_action(s, 1, b["feature"], _rules_cache.purchase_action(option), option), "",
+				"the planned hire is accepted by the planning API")
+		OverworldTurn.resolve(s)
+		if s.commanders.count() > 0:
+			hired_turn = turn
+			break
+	assert_gt(hired_turn, 0, "a commander is hired back within a few turns")
+	assert_lt(hired_turn, 4, "and soon: 30 Value in hand, the 13 remote hire fits the reserve")
+	var cid: int = s.commanders.ids()[0]
+	assert_eq(s.commanders.get_value(cid, &"player"), 1, "it is the player's own")
+	assert_eq(s.commanders.get_value(cid, &"plot"), s.features.get_value(village, &"plot"), "standing on the village")
+	assert_eq(OverworldArmies.view(s, cid).size(), 2, "with its own squad and its starting army")
+	assert_eq(s.value_of(1), 30 + 2 * hired_turn - 13, "paid at the remote markup; the village produced")
+
+
 ## Content that offers the action without anyone to hire is a mistake the
 ## compile step reports, like a buy with nothing to sell.
 func test_the_action_needs_hires() -> void:
