@@ -191,3 +191,24 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Creature Arena plays battles in the shared battle scene; delete creature_arena.gd's battle half** (decision, P2)
 
 > 1
+
+## 2026-12-26 23:35 AEST · sw-am9y · release
+**Overworld AI with no commander left cannot recruit or hire again** (decision, P2)
+
+> should be defined as part of campaign-level rules, with default allowing hiring commanders from owned features that can produce them at the defined cost (e.g. if normally 25% for remote, then use that).
+
+## 2026-12-26 23:35 AEST · sw-c8zl · close
+**hx godot test gate fails on the engine's exit-time 'resources still in use' ERROR (pre-existing on main)** (decision, P2)
+
+> 1
+
+## 2026-12-26 23:35 AEST · sw-h5il · close
+**Godot exit-time leak: 58 resources in use at exit fails hx godot test check** (decision, P2)
+
+> 1
+
+## 2026-12-26 23:38 AEST · sw-mv0m.11 · release
+**Owner: listen to the new sounds and say which to change** (decision, P2)
+
+> menu sounds are just the wind and some slightly electronic fairly monotonic organ, which crackles/skips occasio
+> menu sound is a fairly monotonic electronic organ noise that occasionally swaps left to right with wind, and there seems to be crackling in the output.
