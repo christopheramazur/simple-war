@@ -68,6 +68,21 @@ static func adjacent(a: int, b: int, width: int) -> bool:
 	return plot_distance(a, b, width) == 1
 
 
+## The Hex.DIRS index that points from plot `at` to its neighbour `from`
+## (so `from` lies in that direction of `at`), or -1 if they are not adjacent.
+static func dir_of(at: int, from: int, width: int) -> int:
+	if not adjacent(at, from, width):
+		return -1
+	var offset := axial_of(from, width) - axial_of(at, width)
+	return DIRS.find(offset)
+
+
+## The battlefield edge a unit entering from each DIRS direction lands on
+## (sw-2080.1, U1Q36): the nearest edge on screen, by the side normals above
+## (E, NE, NW, W, SW, SE). Battlefield edges use screen names: top is y 0.
+const EDGE_OF_DIR: Array[StringName] = [&"east", &"top", &"top", &"west", &"bottom", &"bottom"]
+
+
 ## On-map plots within `radius` of p (p included), ascending.
 static func within(p: int, radius: int, width: int, height: int) -> PackedInt64Array:
 	var out := PackedInt64Array()

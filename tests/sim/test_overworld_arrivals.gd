@@ -282,3 +282,78 @@ func test_session_reinforce_with_a_place() -> void:
 	var rb: OverworldBattle = r2.battles[eid]
 	var rrow := rb.state.squads.row_of(_bid_of(rb, spare))
 	assert_eq(rb.state.squads.facing[rrow], 2048)
+
+
+func _side_facing(b: OverworldBattle, player: int) -> int:
+	for sd in b.rules.sides:
+		if sd["player"] == player:
+			return sd["facing"]
+	return -1
+
+
+## The plot one step from p in Hex.DIRS direction d (battle tile P(11, 3)).
+func _step(p: int, d: int) -> int:
+	return Hex.plot_of(Hex.axial_of(p, W) + Hex.DIRS[d], W, _rules().height)
+
+
+## A commander of `player` walks from plot `from` onto the battle tile: its
+## squads join the engagement as they do in a real move (sw-2080.1).
+func _walk_in(s: OverworldState, player: int, from: int, tile: int) -> void:
+	var c := Commanders.spawn(s, player, "field_commander", from)
+	OverworldOrders.set_route(s, player, c, PackedInt64Array([tile]))
+
+
+## Battle with joiners 2 (entering from the west) and 3 (from the east),
+## walked in through the movement step, planned and revealed: [state, battle].
+func _joined_by_entry() -> Array:
+	var sb := _battle()
+	var s: OverworldState = sb[0]
+	var b: OverworldBattle = sb[1]
+	var tile := P(11, 3)
+	_walk_in(s, 2, _step(tile, 3), tile)  # DIRS[3] = W
+	_walk_in(s, 3, _step(tile, 0), tile)  # DIRS[0] = E
+	OverworldTurn.resolve(s)
+	OverworldBattles.plan_arrivals(s, b)
+	OverworldBattles.reinforce(s, b)
+	return [s, b]
+
+
+func test_joiners_from_opposite_directions_land_on_opposite_edges() -> void:
+	var sj := _joined_by_entry()
+	var s: OverworldState = sj[0]
+	var b: OverworldBattle = sj[1]
+	assert_eq(OverworldBattles.entry_dir(s, b, 2), 3, "2 entered from the west")
+	assert_eq(OverworldBattles.entry_dir(s, b, 3), 0, "3 entered from the east")
+	var fw := b.rules.width * Fixed.ONE
+	assert_eq(b.arrivals, {}, "Reveal used the planned zones and cleared the plan")
+	var a2 := _side_area(b, 2)
+	var a3 := _side_area(b, 3)
+	assert_true(a2[0] + a2[2] <= fw / 2, "the west joiner's zone is on the west edge")
+	assert_true(a3[0] >= fw / 2, "the east joiner's zone is on the east edge")
+	assert_eq(_side_facing(b, 2), 0, "the west zone faces east, into the field")
+	assert_eq(_side_facing(b, 3), Fixed.ANGLE_HALF, "the east zone faces west")
+	for bid: int in b.links:
+		var row := b.state.squads.row_of(bid)
+		var pl := b.state.squads.player[row]
+		if pl == 2 or pl == 3:
+			assert_true(_inside(_side_area(b, pl), b.state.squads.ax[row], b.state.squads.ay[row]),
+				"a joiner's squad is placed inside its zone")
+
+
+func test_a_side_with_no_entry_keeps_the_farthest_rule() -> void:
+	var sb := _battle()
+	var s: OverworldState = sb[0]
+	var b: OverworldBattle = sb[1]
+	_send_in(s, b, 4)  # on the battle tile, but it never stepped in
+	assert_eq(OverworldBattles.entry_dir(s, b, 4), -1)
+	OverworldBattles.plan_arrivals(s, b)
+	assert_eq(b.arrivals[4], OverworldBattles.arrival_area(b, [], -1), "no entry: the farthest-from-squads rule")
+
+
+func test_entry_zones_replay_to_the_same_hash() -> void:
+	var first := _joined_by_entry()
+	var second := _joined_by_entry()
+	assert_eq((first[0] as OverworldState).state_hash(), (second[0] as OverworldState).state_hash(),
+		"the overworld hashes the same on a replay")
+	assert_eq((first[1] as OverworldBattle).state.state_hash(), (second[1] as OverworldBattle).state.state_hash(),
+		"and so does the battle")

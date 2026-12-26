@@ -13,12 +13,18 @@ extends RefCounted
 ## Joining: a player who enters a battle tile after the battle began (§2.10
 ## Stopping) becomes a new side at the next Reveal. Its arrival area is
 ## fixed at the start of Planning (plan_arrivals, arrival_area) and shown to
-## that player only: whichever of these is farthest from every squad
-## already fighting (first on a tie): the scenario's deployment areas, then
-## a strip of the same size along the middle of the top edge, then the
-## bottom edge. Two sides joining in one Reveal resolve ascending by player
-## ID, each counting the areas of those before it as taken. Its squads
-## spread along the area, facing the middle of the field, unless placed.
+## that player only. Where (sw-2080.1, U1Q36): a side whose commander stepped
+## onto the battle tile from a neighbour (its entry, entry_dir) lands on the
+## battlefield edge that direction points at (Hex.EDGE_OF_DIR), a strip of the
+## first area's size. Joiners from opposite directions land on opposite
+## edges, and two joiners on one edge share it (no seat order between them).
+## A side with no entry (a dropped detachment, a commander already on the
+## tile) keeps the old rule: whichever of these is farthest from every
+## squad already fighting (first on a tie): the scenario's deployment areas,
+## then a strip along the middle of the top edge, then the bottom edge. Those
+## sides resolve ascending by player ID, each counting the areas of those
+## before it as taken. Its squads spread along the area, facing the middle
+## of the field, unless placed.
 ## Placing: an arriving squad (joiner or reinforcement) may be placed at
 ## {x, y, facing} inside its area (place_error); it spawns there.
 ## Finishing: survivors carry their units alive back to their armies (those
@@ -137,7 +143,7 @@ static func reinforce(s: OverworldState, b: OverworldBattle) -> void:
 	for pl: int in joiners:
 		var a: Dictionary = b.arrivals.get(pl, {})
 		if a.is_empty():
-			a = arrival_area(b, taken)
+			a = arrival_area(b, taken, entry_dir(s, b, pl))
 		taken.append(a)
 		_join(s, b, pl, a)
 	var placed := {}  # player -> squads of a joining side placed so far
@@ -220,7 +226,7 @@ static func plan_arrivals(s: OverworldState, b: OverworldBattle) -> void:
 	b.arrivals = {}
 	var taken := []
 	for pl: int in joiners(s, b):
-		var a := arrival_area(b, taken)
+		var a := arrival_area(b, taken, entry_dir(s, b, pl))
 		taken.append(a)
 		b.arrivals[pl] = a
 	b.places = {}
@@ -237,7 +243,7 @@ static func arrival_area_of(s: OverworldState, b: OverworldBattle, player: int) 
 		return b.arrivals[player]
 	var taken := []
 	for pl: int in joiners(s, b):
-		var a := arrival_area(b, taken)
+		var a := arrival_area(b, taken, entry_dir(s, b, pl))
 		if pl == player:
 			return a
 		taken.append(a)
@@ -269,12 +275,20 @@ static func place_error(s: OverworldState, b: OverworldBattle, player: int, id: 
 	return ""
 
 
-## Where a side joining b arrives ({facing, deploy}): whichever of these is
-## farthest from every squad already fighting and from the centre of every
-## area in `taken` (first on a tie): the scenario's deployment areas, then a
-## strip of the same size along the middle of the top edge, then the bottom
-## edge.
-static func arrival_area(b: OverworldBattle, taken: Array = []) -> Dictionary:
+## Where a side joining b arrives ({facing, deploy}). With `entry` (the
+## Hex.DIRS direction its commander stepped in from, see entry_dir) it lands on
+## the strip along the edge that direction points at (sw-2080.1, U1Q36);
+## `taken` does not matter then. Without one: whichever of these is farthest
+## from every squad already fighting and from the centre of every area in
+## `taken` (first on a tie): the scenario's deployment areas, then a strip of
+## the same size along the middle of the top edge, then the bottom edge.
+static func arrival_area(b: OverworldBattle, taken: Array = [], entry: int = -1) -> Dictionary:
+	var fw := b.rules.width * Fixed.ONE
+	var fh := b.rules.height * Fixed.ONE
+	var options: Array = (b.areas if not b.areas.is_empty() else b.rules.sides).duplicate()
+	var first: PackedInt64Array = options[0]["deploy"]
+	if entry >= 0:
+		return _edge_strip(first, fw, fh, Hex.EDGE_OF_DIR[entry])
 	var bq := b.state.squads
 	var pts := []
 	for row in bq.count():
@@ -285,15 +299,8 @@ static func arrival_area(b: OverworldBattle, taken: Array = []) -> Dictionary:
 		pts.append([td[0] + td[2] / 2, td[1] + td[3] / 2])
 	var best := {}
 	var best_gap := -1
-	var options: Array = (b.areas if not b.areas.is_empty() else b.rules.sides).duplicate()
-	var fw := b.rules.width * Fixed.ONE
-	var fh := b.rules.height * Fixed.ONE
-	var first: PackedInt64Array = options[0]["deploy"]
-	var edge := mini(first[0], fh / 4)  # as far in from the edge as the first area is
-	var w := mini(first[3], fw)
-	var h := mini(first[2], fh / 2)
-	options.append({"facing": Fixed.atan2(Fixed.ONE, 0), "deploy": PackedInt64Array([(fw - w) / 2, edge, w, h])})
-	options.append({"facing": Fixed.atan2(-Fixed.ONE, 0), "deploy": PackedInt64Array([(fw - w) / 2, fh - edge - h, w, h])})
+	options.append(_edge_strip(first, fw, fh, &"top"))
+	options.append(_edge_strip(first, fw, fh, &"bottom"))
 	for a: Dictionary in options:
 		var d: PackedInt64Array = a["deploy"]
 		var gap := 1 << 62
@@ -303,6 +310,37 @@ static func arrival_area(b: OverworldBattle, taken: Array = []) -> Dictionary:
 			best_gap = gap
 			best = a
 	return {"facing": best["facing"], "deploy": (best["deploy"] as PackedInt64Array).duplicate()}
+
+
+## A strip of the first area's size along one battlefield edge ("top",
+## "bottom", "west" or "east"), facing into the field. Top and bottom keep the
+## strip the farthest rule has always used: the first area turned a quarter.
+static func _edge_strip(first: PackedInt64Array, fw: int, fh: int, edge: StringName) -> Dictionary:
+	if edge == &"top" or edge == &"bottom":
+		var w := mini(first[3], fw)
+		var h := mini(first[2], fh / 2)
+		var inset := mini(first[0], fh / 4)  # as far in from the edge as the first area is
+		var y := inset if edge == &"top" else fh - inset - h
+		var facing := Fixed.atan2(Fixed.ONE, 0) if edge == &"top" else Fixed.atan2(-Fixed.ONE, 0)
+		return {"facing": facing, "deploy": PackedInt64Array([(fw - w) / 2, y, w, h])}
+	var l := mini(first[3], fh)
+	var d := mini(first[2], fw / 2)
+	var x := 0 if edge == &"west" else fw - d
+	var facing := Fixed.atan2(0, Fixed.ONE) if edge == &"west" else Fixed.atan2(0, -Fixed.ONE)
+	return {"facing": facing, "deploy": PackedInt64Array([x, (fh - l) / 2, d, l])}
+
+
+## The Hex.DIRS direction, seen from the battle tile, that the commander of
+## `player` stepped in from to join b (its `entry`, sw-2080.1). -1 when no
+## commander of the player entered by a step: a side already there at the
+## start, or one whose squads came by a detachment.
+static func entry_dir(s: OverworldState, b: OverworldBattle, player: int) -> int:
+	var c := s.commanders
+	for other in Commanders.at(s, b.plot):
+		var row := c.row_of(other)
+		if c.player[row] == player and c.engagement[row] == b.engagement and c.entry[row] >= 0:
+			return Hex.dir_of(b.plot, c.entry[row], s.rules.width)
+	return -1
 
 
 ## Makes `pl` a side of a battle already running, arriving at area `a`.

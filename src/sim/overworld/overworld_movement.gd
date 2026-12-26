@@ -130,6 +130,7 @@ static func resolve(s: OverworldState) -> void:
 		at_step[cid] = i
 		s.events.push(&"commander_moved", {"commander": cid, "player": c.player[row], "tmpl": c.tmpl[row], "from": from, "to": to}, s.tick)
 		if _engages(s, c.player[row], to):
+			c.set_value(cid, &"entry", from)  # the edge a late joiner lands on (U1Q36)
 			_stop_all(s, to, moving, cut, last, at_step, convoying)
 		else:
 			arrive(s, row, to)
