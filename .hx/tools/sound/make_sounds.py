@@ -142,11 +142,6 @@ def _(rng):
     return tick(rng, A5)
 
 
-@sound("pick")
-def _(rng):
-    return tick(rng, D6, 0.6)
-
-
 @sound("on")
 def _(rng):
     return put(put(silence(0.16), tick(rng, A5), 0, 0.8), tick(rng, D6), 0.05)
@@ -155,12 +150,6 @@ def _(rng):
 @sound("off")
 def _(rng):
     return put(put(silence(0.16), tick(rng, D6), 0, 0.8), tick(rng, A5), 0.05)
-
-
-@sound("tab")
-def _(rng):
-    x = tick(rng, E6, 0.3)
-    return x + 0.25 * band(noise(0.09, rng), 3200, 0.7) * decay(0.09, 0.012, 0.004)
 
 
 @sound("slide")
@@ -178,17 +167,6 @@ def _(rng):
 def _(rng):
     x = band(noise(0.2, rng), slide(0.2, 1700, 450, 0.07), 1.1) * swell(0.2, (0, 0), (0.25, 1), (1, 0)) * 0.5
     return put(x, tick(rng, D5), 0.06, 0.8)
-
-
-@sound("commit")
-def _(rng):
-    """The turn is given: a stamp comes down."""
-    x = silence(0.4)
-    put(x, tone(0.3, slide(0.3, 135, 70, 0.03)) * decay(0.3, 0.07, 0.002), 0, 1.1)
-    put(x, struck(0.3, [(310, 0.05, 0.8), (497, 0.04, 0.6), (803, 0.03, 0.4), (1290, 0.05, 0.2), (2110, 0.035, 0.15)], rng, 0.01), 0, 0.8)
-    put(x, band(noise(0.08, rng), 1800, 0.8) * decay(0.08, 0.008, 0.0003), 0, 0.5)
-    put(x, tick(rng, D6), 0.09, 0.45)
-    return room(x, rng, 0.4, 0.16, 2500)
 
 
 @sound("refuse")

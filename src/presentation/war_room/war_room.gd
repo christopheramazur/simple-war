@@ -1199,7 +1199,9 @@ func _end_turn() -> void:
 		skip_playback()
 		return
 	wait_forecasts()
-	SoundDeck.play("commit")
+	# End turn is an ordinary press like every other control: the same cue, not a stamp.
+	# The key path (no button) plays it here; a click already played it in its own frame.
+	SoundDeck.play("press")
 	_hud_note = ""
 	orders.target = {}
 	_note("end turn (%s)" % client.phase_name())

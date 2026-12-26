@@ -65,7 +65,7 @@ func _menu() -> void:
 		await _secs(0.35)
 	o.close()
 	await _secs(0.8)
-	for cue: String in ["press", "pick", "on", "off", "select", "order", "radio", "order_off", "note", "refuse", "commit"]:
+	for cue: String in ["press", "on", "off", "select", "order", "radio", "order_off", "note", "refuse"]:
 		SoundDeck.play(cue)
 		await _secs(0.6)
 

@@ -249,7 +249,7 @@ func test_controls_are_heard_by_their_kind_and_their_style() -> void:
 	quiet.set_meta(UiSounds.CUE, "")
 	for b: Button in [plain, main, check, own, quiet]:
 		box.add_child(b)
-	for e: Array in [[plain, "press"], [main, "commit"], [own, "order"]]:
+	for e: Array in [[plain, "press"], [main, "press"], [own, "order"]]:
 		(e[0] as Button).pressed.emit()
 		assert_eq(_heard(), [e[1]])
 		SoundDeck.heard.clear()
@@ -259,6 +259,25 @@ func test_controls_are_heard_by_their_kind_and_their_style() -> void:
 	assert_eq(_heard(), ["on"])
 	quiet.pressed.emit()
 	assert_eq(_heard(), ["on"], "a control may be silent")
+
+
+func test_every_ordinary_control_is_one_press_at_one_pitch() -> void:
+	# Ordinary clicks must sound the same every time: one cue, no pitch variation.
+	assert_eq(float(SoundTable.cue("press")["pitch"]), 0.0, "press has no pitch variation")
+	for style: String in ["", "PrimaryButton", "CompactButton", "RowButton", "FeedButton", "FeedNewButton", "FeedBadButton", "FoldButton"]:
+		var b := Button.new()
+		add_child_autofree(b)
+		b.theme_type_variation = StringName(style)
+		assert_eq(UiSounds.cue_of(b, "Button"), "press", "style %s" % style)
+	for kind: String in ["TabBar", "chosen"]:
+		var k := Button.new()
+		add_child_autofree(k)
+		assert_eq(UiSounds.cue_of(k, kind), "press", "kind %s" % kind)
+	var compact := Button.new()
+	compact.theme_type_variation = &"CompactButton"
+	add_child_autofree(compact)
+	compact.pressed.emit()
+	assert_eq(_heard(), ["press"], "a compact button is pressed like any other")
 
 
 func test_a_slider_is_heard_in_the_hand_only() -> void:
@@ -430,7 +449,7 @@ func test_orders_and_a_turn_in_the_war_room_are_heard() -> void:
 	assert_eq(_heard(), ["order", "refuse"])
 	SoundDeck.heard.clear()
 	w.end_turn_requested.emit()
-	assert_eq(_heard(), ["commit"])
+	assert_eq(_heard(), ["press"], "End turn is an ordinary press")
 	assert_true(w.playing(), "the turn plays out")
 	w._process(0.3)
 	assert_gt(MapSounds.walking(w.playback.walkers(), 1), 0.0, "the commander is heard walking")
