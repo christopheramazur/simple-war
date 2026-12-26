@@ -19,7 +19,8 @@ static func help() -> Array:
 	return [
 		[_tr("help.section.anywhere"), _tr("help.anywhere").format({"end": end,
 			"next": k.text_of(&"next_battle"), "prev": k.text_of(&"previous_battle"),
-			"focus": k.text_of(&"focus_controls"), "cancel": cancel, "deselect": k.text_of(&"deselect_all")})],
+			"focus": k.text_of(&"focus_controls"), "cancel": cancel, "deselect": k.text_of(&"deselect_all"),
+			"hold": k.text_of(&"hold_card"), "pin": k.text_of(&"pin_card")})],
 		[_tr("help.section.overworld"), _tr("help.overworld").format({"route_via": k.text_of(&"route_via"),
 			"follow": k.text_of(&"follow")})],
 		[_tr("help.section.battle"), _tr("help.battle").format({"planning": _planning_line(), "compare": compare})],
@@ -68,7 +69,7 @@ static func _controller_text(k: GuideKeys) -> String:
 		"inspect": k.pad_text_of(&"inspect_squad"),
 		"focus": k.pad_text_of(&"focus_controls"), "press": k.pad_text_of(&"inspect_squad"),
 		"deselect": k.pad_text_of(&"deselect_all"), "route_via": k.pad_text_of(&"route_via"),
-		"compare": k.pad_text_of(&"compare_squads"),
+		"compare": k.pad_text_of(&"compare_squads"), "hold": k.pad_text_of(&"hold_card"),
 		"orders": " · ".join(orders)})
 
 

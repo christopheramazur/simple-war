@@ -829,6 +829,7 @@ help.anywhere,"{end}: end the turn (or skip a turn that is playing out)
 {focus}: focus the buttons; then Tab / Shift+Tab walk them and Space or Enter presses one. While a button has focus, Tab and Space belong to it; Escape lets go
 {cancel}: leave a battle for the overworld (or skip a turn that is playing out)
 Mouse wheel: zoom; zooming in on a battle hex enters it
+Hover card (a squad, site or hex): hold {hold} to keep it open; middle-click it to lock it, and middle-click again to release it; {pin} pins it as a panel
 {deselect}: deselect everything"
 help.overworld,"Left click: select a commander or a hex (the panel on the right says what is there)
 Left click a site: select it (or click its row in the panel); a commander or caravan token on top of it is picked first. Remembered sites show as last seen; enemy sites are for inspection
@@ -876,6 +877,7 @@ help.arena.high_ground,high ground
 help.arena.ring,command ring
 help.controller,"Pan: {pan_up}, {pan_down}, {pan_left}, {pan_right} (left stick)
 Zoom: {zoom_in} / {zoom_out}
+Hold {hold}: keep a hover card open (its Pin button makes it a panel)
 Cursor (right stick): a pointer for the battle. {click} clicks where it stands; hold it and move to drag a box or a squad; {right_click} is a right click (move or attack)
 {end}: end the turn or skip playback · {next} / {prev}: next / previous battle · {cancel}: leave a battle · {follow}: follow commander
 {next_squad} / {prev_squad}: select next / previous own squad (battle) · {inspect}: show or hide its card

@@ -41,6 +41,21 @@ func test_contexts_enable_with_the_scene_and_release_it() -> void:
 	assert_false(guide.is_mapping_context_enabled(g.context))
 
 
+func test_paddles_have_names_and_hold_cards_pad_default_reads_paddle_3() -> void:
+	assert_eq(GuideKeys.pad_text(GuideKeys.pad(JOY_BUTTON_PADDLE3)), "Paddle 3")
+	assert_eq(GuideKeys.pad_text(GuideKeys.pad(JOY_BUTTON_PADDLE1)), "Paddle 1")
+	assert_eq(DefaultKeys.war_room().pad_text_of(&"hold_card"), "Paddle 3", "not 'Button 15'-style")
+
+
+func test_controls_help_names_the_hover_card_hold_and_middle_click_lock() -> void:
+	var text := ""
+	for part: Array in ControlsHelp.help():
+		text += part[1]
+	assert_string_contains(text, "hold Alt to keep it open", "the keyboard hold")
+	assert_string_contains(text, "middle-click it to lock it", "the middle-click lock")
+	assert_string_contains(text, "Hold Paddle 3: keep a hover card open", "the pad hold")
+
+
 func test_controls_help_lists_the_bound_keys() -> void:
 	var text := ""
 	for part: Array in ControlsHelp.help():

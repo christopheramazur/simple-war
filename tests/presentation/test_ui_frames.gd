@@ -116,6 +116,68 @@ func test_arranging_resizes_within_limits() -> void:
 	assert_lt(a.size.y, 80.0, "arranging shows the whole (small) box")
 
 
+func test_snap_edges_lands_a_move_on_a_window_edge() -> void:
+	var s := UiFrames.snap_edges(Rect2(5, 100, 240, 400), Vector2(1280, 720), [Rect2(300, 300, 200, 100)])
+	assert_eq(s["rect"].position, Vector2(0, 100), "left edge 5 px from the window's left edge lands on it")
+	assert_eq(s["rect"].size, Vector2(240, 400), "a move never resizes")
+	assert_eq(s["axes"], Vector2(1, 0), "x snapped (kept exact), y did not")
+
+
+func test_snap_edges_abuts_a_move_to_another_panel() -> void:
+	var s := UiFrames.snap_edges(Rect2(700, 100, 240, 400), Vector2(1280, 720), [Rect2(945, 300, 200, 100)])
+	assert_eq(s["rect"].position.x, 705.0, "its right edge (940) moves 5 px to the other panel's left edge (945)")
+	assert_eq(s["rect"].position.y, 100.0)
+
+
+func test_snap_edges_a_move_uses_whichever_of_its_edges_is_in_reach() -> void:
+	# The right edge (946) is 4 px short of the other panel's left edge (950); the left edge (706) is far from everything.
+	var s := UiFrames.snap_edges(Rect2(706, 100, 240, 400), Vector2(1280, 720), [Rect2(950, 300, 200, 100)])
+	assert_eq(s["rect"].position.x, 710.0, "the whole frame shifts 4 px so its right edge meets 950")
+
+
+func test_snap_edges_grows_a_resize_to_meet_an_edge_and_leaves_the_rest() -> void:
+	var s := UiFrames.snap_edges(Rect2(8, 52, 240, 400), Vector2(1280, 720), [Rect2(252, 300, 100, 100)], true)
+	assert_eq(s["rect"].position, Vector2(8, 52), "a resize keeps the top-left corner")
+	assert_eq(s["rect"].size.x, 244.0, "the right edge (248) grows 4 px to the other panel's left edge (252)")
+	assert_eq(s["axes"], Vector2(1, 0), "only the snapped axis is exact")
+
+
+func test_snap_edges_leaves_a_frame_alone_when_nothing_is_near() -> void:
+	var rect := Rect2(400, 300, 100, 100)
+	var s := UiFrames.snap_edges(rect, Vector2(1280, 720), [])
+	assert_eq(s["rect"], rect)
+	assert_eq(s["axes"], Vector2.ZERO, "no edge snapped: the grid applies")
+
+
+func test_arranging_snaps_a_panel_edge_to_another_panel_and_keeps_the_grid_elsewhere() -> void:
+	var f := _host(_two(), {"p1": _panel(2), "p2": _panel(1)})
+	await wait_process_frames(2)
+	f.set_arranging(true)
+	var a := f.frame("a")
+	var b := f.frame("b")
+	# a's right edge is 5 px short of b's left edge: a snaps flush against b.
+	var near := Rect2(Vector2(b.position.x - a.size.x - 5.0, 100.0), a.size)
+	f._on_arranged({"kind": "move", "rect": near, "pointer": Vector2(-1, -1)}, a)
+	assert_almost_eq(a.position.x + a.size.x, b.position.x, 0.5, "flush with the other panel's left edge")
+	# Nothing near: the old 8 px grid still settles it (203 -> 200).
+	var far := Rect2(Vector2(203.0, 100.0), a.size)
+	f._on_arranged({"kind": "move", "rect": far, "pointer": Vector2(-1, -1)}, a)
+	assert_eq(a.spec["at"][0], 200.0, "off every edge, the 8 px grid still applies")
+
+
+func test_arranging_a_resize_snaps_its_bottom_right_edge() -> void:
+	var f := _host(_two(), {"p1": _panel(2), "p2": _panel(1)})
+	await wait_process_frames(2)
+	f.set_arranging(true)
+	var a := f.frame("a")
+	var b := f.frame("b")
+	# Grown until its right edge is 5 px short of b's left edge: it meets it.
+	var grown := Rect2(a.position, Vector2(b.position.x - 5.0 - a.position.x, 300.0))
+	f._on_arranged({"kind": "resize", "rect": grown, "pointer": Vector2(-1, -1)}, a)
+	assert_eq(a.spec["size"][0], b.position.x - a.position.x, "the right edge lands on the other panel's edge")
+	assert_eq(str(a.spec["corner"]), "top_left", "a resize keeps its corner")
+
+
 func test_dropping_a_frame_on_a_title_groups_them_as_tabs_and_dragging_a_tab_out_parts_them() -> void:
 	var p1 := _panel(2)
 	var p2 := _panel(1)

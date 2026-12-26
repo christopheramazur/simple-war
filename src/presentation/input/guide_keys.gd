@@ -145,6 +145,9 @@ const _BUTTON_NAMES := {
 	JOY_BUTTON_DPAD_UP: "Dpad up", JOY_BUTTON_DPAD_DOWN: "Dpad down",
 	JOY_BUTTON_DPAD_LEFT: "Dpad left", JOY_BUTTON_DPAD_RIGHT: "Dpad right",
 	JOY_BUTTON_MISC1: "Share",
+	# The rear paddles (sw-vwye.7): hold_card's pad default is Paddle 3.
+	JOY_BUTTON_PADDLE1: "Paddle 1", JOY_BUTTON_PADDLE2: "Paddle 2",
+	JOY_BUTTON_PADDLE3: "Paddle 3", JOY_BUTTON_PADDLE4: "Paddle 4",
 }
 
 

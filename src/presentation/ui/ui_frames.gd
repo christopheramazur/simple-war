@@ -4,7 +4,8 @@ extends Control
 ## layout's "frames" list (UiLayout). Each frame is pinned to the window
 ## corner nearest it, at an offset, so it stays put when the window
 ## resizes. In play the frames are locked; arrange mode (F10, or the game
-## menu) lets the player move, resize and group them, with an 8 px snap,
+## menu) lets the player move, resize and group them, snapping an edge to
+## the window's or another panel's edge within 8 px (else to an 8 px grid),
 ## and every change is saved through `changed`.
 ##
 ## Frame spec keys: id, title + panels (one page) or pages [{title,
@@ -26,6 +27,9 @@ signal placed
 
 const CORNERS: Array[String] = ["top_left", "top_right", "bottom_left", "bottom_right"]
 const SNAP := 8.0
+## How close (px) an edge of an arranged frame must come to a window edge or
+## another panel's edge to snap onto it (GDD 08 §8.3a, sw-vwye.7).
+const EDGE_REACH := 8.0
 ## At most this many panels share a frame as tabs (GDD 08 §8.3a).
 const MAX_PAGES := 5
 const FRAME_KEYS: Array[String] = ["id", "title", "panels", "pages", "views", "corner", "at", "size", "folded", "page", "after", "small", "transient", "over"]
@@ -461,12 +465,15 @@ func _on_arranged(what: Dictionary, f: UiFrame) -> void:
 			if onto != null and not pinned and onto.pages().size() + f.pages().size() <= MAX_PAGES:
 				_group(f, onto)
 				return
+			# An edge within reach of a window or panel edge lands on it.
+			var snap := snap_edges(what["rect"], size, _others(f))
 			# What it shows may be cut short by a frame below it; its own size stays.
-			_settle(f, what["rect"], ["corner", "at"])
+			_settle(f, snap["rect"], ["corner", "at"], snap["axes"])
 			if not str(f.value("after", "")).is_empty():
 				f.keep("after", "")  # it stays where the player put it
 		"resize":
-			_settle(f, what["rect"])
+			var grown := snap_edges(what["rect"], size, _others(f), true)
+			_settle(f, grown["rect"], ["corner", "at", "size"], grown["axes"])
 		"tab":
 			_tab_out(f, int(what.get("page", -1)), pointer)
 			return
@@ -474,16 +481,79 @@ func _on_arranged(what: Dictionary, f: UiFrame) -> void:
 	changed.emit()
 
 
-## Keeps a frame where it was dropped, or as large as it was made.
-func _settle(f: UiFrame, rect: Rect2, keys: Array = ["corner", "at", "size"]) -> void:
-	var to := _settled(rect)
+## Keeps a frame where it was dropped, or as large as it was made. `exact`
+## marks the axes that snapped to an edge (see `snap_edges`).
+func _settle(f: UiFrame, rect: Rect2, keys: Array = ["corner", "at", "size"], exact: Vector2 = Vector2.ZERO) -> void:
+	var to := _settled(rect, exact)
 	for key: String in keys:
 		f.keep(key, to[key])
 
 
-## The corner, offset and size of a frame dropped at `rect`.
-func _settled(rect: Rect2) -> Dictionary:
-	var r := Rect2(rect.position.snapped(Vector2(SNAP, SNAP)), rect.size.snapped(Vector2(SNAP, SNAP)))
+## The rects of the shown frames other than `f` (the edges it may snap to).
+func _others(f: UiFrame) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for g: UiFrame in frames:
+		if g != f and g.visible:
+			out.append(Rect2(g.position, g.size))
+	return out
+
+
+## `rect` (host px) with each edge that lies within EDGE_REACH of a window
+## edge (0 or `room`) or of an edge of one of `others` moved onto it. A move
+## (`grow` false) shifts the frame by the nearer of its two edges on each
+## axis. A resize (`grow` true) moves only the bottom-right edges, which is
+## the only corner it is dragged from, so the frame grows or shrinks to meet
+## the target. Returns {"rect": Rect2, "axes": Vector2} where an axis is 1 when
+## it snapped (0 when it did not, so the grid applies there).
+static func snap_edges(rect: Rect2, room: Vector2, others: Array[Rect2], grow: bool = false) -> Dictionary:
+	var pos := rect.position
+	var sz := rect.size
+	var axes := Vector2.ZERO
+	for axis: int in 2:
+		var targets: Array[float] = [0.0, room[axis]]
+		for o: Rect2 in others:
+			targets.append(o.position[axis])
+			targets.append(o.end[axis])
+		var edges: Array[float] = [rect.end[axis]]
+		if not grow:
+			edges.append(rect.position[axis])
+		var found := false
+		var best := 0.0
+		for t: float in targets:
+			for e: float in edges:
+				var d := t - e
+				if absf(d) <= EDGE_REACH and (not found or absf(d) < absf(best)):
+					found = true
+					best = d
+		if not found:
+			continue
+		if axis == 0:
+			axes.x = 1.0
+			if grow:
+				sz.x += best
+			else:
+				pos.x += best
+		else:
+			axes.y = 1.0
+			if grow:
+				sz.y += best
+			else:
+				pos.y += best
+	return {"rect": Rect2(pos, sz), "axes": axes}
+
+
+## The corner, offset and size of a frame dropped at `rect`. An `exact` axis
+## keeps the place it was dropped at; the others go to the 8 px grid.
+func _settled(rect: Rect2, exact: Vector2 = Vector2.ZERO) -> Dictionary:
+	var pos := rect.position.snapped(Vector2(SNAP, SNAP))
+	var sz := rect.size.snapped(Vector2(SNAP, SNAP))
+	if exact.x > 0.0:
+		pos.x = rect.position.x
+		sz.x = rect.size.x
+	if exact.y > 0.0:
+		pos.y = rect.position.y
+		sz.y = rect.size.y
+	var r := Rect2(pos, sz)
 	r.size = r.size.max(UiFrame.MIN_SIZE).min(size)
 	r.position = r.position.clamp(Vector2.ZERO, (size - r.size).max(Vector2.ZERO))
 	var right := r.get_center().x > size.x / 2.0
