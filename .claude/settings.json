@@ -82,5 +82,8 @@
       "Bash(bd ready *)",
       "Bash(bd search *)"
     ]
+  },
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
   }
 }
