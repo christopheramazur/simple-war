@@ -1,7 +1,7 @@
 class_name MatchLog
 extends RefCounted
 ## A record of one played game (sw-ip8.7), for reviewing a match afterwards:
-## user://matches/<started>-<map>-s<seed>/ (user://matches_headless/ for
+## user://matches/<started>-<ms>-<map>-s<seed>/ (user://matches_headless/ for
 ## runs without a display: tests and scripts) holds
 ##   match.json  what was played (map, seed, the human's side, AI profile,
 ##               the data hash it was played with)
@@ -30,7 +30,10 @@ var _notes: PackedStringArray = PackedStringArray()
 ## written.
 static func start(session: OverworldSession, meta: Dictionary) -> MatchLog:
 	var stamp := Time.get_datetime_string_from_system(false, false).replace(":", "").replace("-", "").replace("T", "-")
-	var name := "%s-%s-s%d" % [stamp, session.map_id, session.seed_value]
+	# Milliseconds make the folder names sort by when they were started: two
+	# runs in one second would otherwise sort by map name (sw-q7vl).
+	var ms := int(fposmod(Time.get_unix_time_from_system(), 1.0) * 1000.0)
+	var name := "%s-%03d-%s-s%d" % [stamp, ms, session.map_id, session.seed_value]
 	var root := root_dir()
 	if DirAccess.make_dir_recursive_absolute(root + "/" + name) != OK:
 		return null

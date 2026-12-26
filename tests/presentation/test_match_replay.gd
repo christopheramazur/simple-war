@@ -6,8 +6,8 @@ extends GutTest
 
 ## Plays a short skirmish with the match log on. Returns [log folder, the
 ## played session].
-func _record(turns: int = 3) -> Array:
-	var w := MainMenu.skirmish_room("profile_utility", "skirmish_mirror", 5)
+func _record(turns: int = 3, map_id: String = "skirmish_mirror", seed_value: int = 5) -> Array:
+	var w := MainMenu.skirmish_room("profile_utility", map_id, seed_value)
 	add_child_autofree(w)
 	assert_not_null(w.match_log)
 	var cid := -1
@@ -51,6 +51,17 @@ func test_a_recording_replays_turn_by_turn_with_the_same_hashes() -> void:
 	assert_eq([found[0]["map"], found[0]["seed"]], ["skirmish_mirror", 5])
 	assert_null(MatchReplay.open("user://no_such_match"))
 	assert_string_contains(MatchReplay.last_error, "no recording")
+
+
+# sw-q7vl: two recordings started in the same second must list newest first,
+# even when the newer one sorts lower by map name (mirror < seeded).
+func test_recordings_started_in_one_second_list_newest_first() -> void:
+	var first := _record(1, "skirmish_seeded", 3)
+	var second := _record(1)
+	var found := MatchReplay.list()
+	assert_true(found.size() >= 2)
+	assert_eq(found[0]["dir"], second[0], "the later recording is first")
+	assert_eq(found[1]["dir"], first[0])
 
 
 func test_the_war_room_watches_a_replay_from_either_side() -> void:
