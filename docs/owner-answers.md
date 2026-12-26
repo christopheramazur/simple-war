@@ -212,3 +212,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 
 > menu sounds are just the wind and some slightly electronic fairly monotonic organ, which crackles/skips occasio
 > menu sound is a fairly monotonic electronic organ noise that occasionally swaps left to right with wind, and there seems to be crackling in the output.
+
+## 2026-12-26 23:44 AEST · sw-v6e2 · release
+**Guard stalemates: overworld commanders sit on guarded sites to the turn limit** (decision, P2)
+
+> let's build a more complex base testing scenario so we can see if desirable behaviours emerge; economy should be pushing ai to make more commanders, so we could disincentivize having more than one commander on a tile, and disincentivize having more army value on a tile than a certain ratio of that tile's limits. this will also likely change as we add more complex battle rules and diverse squads.
