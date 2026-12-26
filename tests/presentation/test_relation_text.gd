@@ -106,6 +106,22 @@ func test_hold_reason_text_by_hold_value() -> void:
 	assert_eq(RelationText.hold_reason([_fact("range", "in_range")]), "")
 
 
+func test_landing_hold_reason_is_english_not_the_raw_key() -> void:
+	var text := RelationText.hold_reason([_aiming(BattleActivity.Hold.LANDING)])
+	assert_eq(text, "Landing: cannot act yet")
+	assert_false(text.begins_with("relation."), "no raw key in " + text)
+
+
+func test_every_hold_reason_has_english_text() -> void:
+	for name in BattleActivity.Hold.keys():
+		var h: int = BattleActivity.Hold[name]
+		if h == BattleActivity.Hold.NONE:
+			continue
+		var text := RelationText.hold_reason([_aiming(h)])
+		assert_ne(text, "", "text for hold %s" % name)
+		assert_false(text.begins_with("relation."), "no raw key for %s: %s" % [name, text])
+
+
 func test_would_engage_reads_as_likely() -> void:
 	var lines := RelationText.lines([_fact("would_engage", "likely")])
 	assert_eq(lines, PackedStringArray(["Likely to engage next"]))
