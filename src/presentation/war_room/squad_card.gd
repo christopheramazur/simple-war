@@ -44,7 +44,9 @@ static func build(squad: Dictionary, insp: Dictionary, viewer: int, tps: int = 1
 	return UiPanel.build("squad_card", model(squad, insp, viewer, tps, verbose, ctx))
 
 
-## The view model (sw-zsm): {"items": [...]} for data/ui/panels/squad_card.json.
+## The view model (sw-zsm): {"items": [...], "weapons": [...], "unit_blocks": [...]}
+## for data/ui/panels/squad_card.json. The weapons and unit blocks are folded
+## sections (sw-nlv4.18), so they carry has_weapons / has_units and a unit_note.
 ## Each item carries one of: head, text / wrapped (+ style, tip), bar, meter,
 ## kv, progress. The panel only draws it; every number is the simulation's.
 static func model(squad: Dictionary, insp: Dictionary, viewer: int, tps: int = 10, verbose: bool = false, ctx: Dictionary = {}) -> Dictionary:
@@ -95,16 +97,21 @@ static func model(squad: Dictionary, insp: Dictionary, viewer: int, tps: int = 1
 				items.append({"meter": _meter_model(p, pd, floors, verbose, ctx.get("glossary") as Glossary)})
 			else:
 				items.append({"bar": _bar_model(p.capitalize(), frac, _pool_tone(p),
-					"%s  %s" % [Fixed.to_display(pd["value"]), String(pd["band"]).capitalize()])})
+					String(pd["band"]).capitalize(), _pool_tip(p, pd))})
 	items.append({"head": "Reach"})
 	var reach := "Weapon range %s m" % Fixed.to_display(int(squad.get("range", 0))) if int(squad.get("range", 0)) > 0 else "No ranged weapon"
 	items.append(_t("%s  ·  sight %s m" % [reach, Fixed.to_display(int(squad.get("sight", 0)))], "SmallLabel"))
 	if own and insp.has("fire"):
 		items.append(_fire_item(insp, ctx.get("glossary") as Glossary))
+	# Weapons and the per-unit-type blocks fold (data/ui/panels/squad_card.json);
+	# the rest stays at rest: name, strength, order, pools, reach, effects.
+	var weapons: Array = []
+	var unit_blocks: Array = []
 	if own and not insp.is_empty():
-		_weapons(items, insp, ctx, tps, verbose)
+		_weapons(weapons, insp, ctx, tps, verbose)
 	if insp.is_empty():
-		return {"items": items}
+		return _card(items, weapons, unit_blocks, 0)
+	_effects(items, insp, tps)
 	# One block per unit type: count, health, weapon modes, movement, defence.
 	var groups := {}
 	var order_of := []
@@ -122,8 +129,8 @@ static func model(squad: Dictionary, insp: Dictionary, viewer: int, tps: int = 1
 		for u: Dictionary in us:
 			hp += int(u["hp"])
 			hp_top += int(u["hp_max"])
-		items.append({"head": "%d × %s" % [us.size(), first["name"]]})
-		items.append(_t("Health %s / %s" % [Fixed.to_display(hp), Fixed.to_display(hp_top)], "SmallLabel"))
+		unit_blocks.append({"head": "%d × %s" % [us.size(), first["name"]]})
+		unit_blocks.append(_t("Health %s / %s" % [Fixed.to_display(hp), Fixed.to_display(hp_top)], "SmallLabel"))
 		var defence := PackedStringArray()
 		var move := PackedStringArray()
 		for e: Dictionary in first.get("stats", []):
@@ -134,21 +141,11 @@ static func model(squad: Dictionary, insp: Dictionary, viewer: int, tps: int = 1
 				move.append("run %s" % _fmt(e))
 			elif stat.begins_with("defense.") and int(e["value"]) != 0:
 				defence.append("%s %s" % [e["name"], _fmt(e)])
-		_mode_items(items, first)
+		_mode_items(unit_blocks, first)
 		if not move.is_empty():
-			items.append(_t("Speed: " + ", ".join(move), "SmallLabel"))
-		items.append(_t("Defence: " + (", ".join(defence) if not defence.is_empty() else "none"), "CaptionDimLabel", true))
-	var effects: Array = insp.get("effects", [])
-	if not effects.is_empty():
-		items.append({"head": "Effects"})
-		for fx: Dictionary in effects:
-			var left := int(fx.get("remaining_ticks", -1))
-			var time := "lasts the battle" if left < 0 else "%.1f s left" % (float(left) / maxi(tps, 1))
-			var stacks := "" if int(fx.get("stacks", 1)) <= 1 else " ×%d" % int(fx["stacks"])
-			items.append(_t("%s%s  (%s)" % [fx["name"], stacks, time], "SmallAccentLabel"))
-			for text: String in fx.get("lines", []):
-				items.append(_t("  " + text, "CaptionDimLabel", true))
-	return {"items": items}
+			unit_blocks.append(_t("Speed: " + ", ".join(move), "SmallLabel"))
+		unit_blocks.append(_t("Defence: " + (", ".join(defence) if not defence.is_empty() else "none"), "CaptionDimLabel", true))
+	return _card(items, weapons, unit_blocks, order_of.size())
 
 
 ## The fire-discipline line (sw-pd2l.8): "Fire discipline: focus K of N,
@@ -178,8 +175,8 @@ static func _t(text: String, style: String, wrap: bool = false) -> Dictionary:
 	return {"wrapped" if wrap else "text": text, "style": style}
 
 
-static func _bar_model(name: String, frac: float, tone: String, text: String) -> Dictionary:
-	return {"name": name, "frac": frac, "tone": tone, "text": text}
+static func _bar_model(name: String, frac: float, tone: String, text: String, tip: String = "") -> Dictionary:
+	return {"name": name, "frac": frac, "tone": tone, "text": text, "tip": tip}
 
 
 ## The accuracy / damage line of each weapon mode in `unit`'s stats (a kv item each).
@@ -208,6 +205,30 @@ static func _mode_items(items: Array, unit: Dictionary) -> void:
 ## reason in the glossary's words, and shots / hits this turn when the
 ## caller carries them (playback). Units with identical state share one
 ## line and one mini-bar (sw-ll4.27.7). Every number is the simulation's.
+## The card's view model: the at-rest lines in `items`, and the two sections
+## that fold (`weapons`, `unit_blocks`). `types` is how many unit types the
+## units section counts in its note.
+static func _card(items: Array, weapons: Array, unit_blocks: Array, types: int) -> Dictionary:
+	return {"items": items, "weapons": weapons, "unit_blocks": unit_blocks,
+		"has_weapons": not weapons.is_empty(), "has_units": not unit_blocks.is_empty(),
+		"unit_note": "%d type%s" % [types, "" if types == 1 else "s"]}
+
+
+## The effects on the squad, at rest with the card's lines.
+static func _effects(items: Array, insp: Dictionary, tps: int) -> void:
+	var effects: Array = insp.get("effects", [])
+	if effects.is_empty():
+		return
+	items.append({"head": "Effects"})
+	for fx: Dictionary in effects:
+		var left := int(fx.get("remaining_ticks", -1))
+		var time := "lasts the battle" if left < 0 else "%.1f s left" % (float(left) / maxi(tps, 1))
+		var stacks := "" if int(fx.get("stacks", 1)) <= 1 else " ×%d" % int(fx["stacks"])
+		items.append(_t("%s%s  (%s)" % [fx["name"], stacks, time], "SmallAccentLabel"))
+		for text: String in fx.get("lines", []):
+			items.append(_t("  " + text, "CaptionDimLabel", true))
+
+
 static func _weapons(items: Array, insp: Dictionary, ctx: Dictionary, tps: int, verbose: bool) -> void:
 	var units: Array = insp.get("units", [])
 	var groups := {}
@@ -227,7 +248,6 @@ static func _weapons(items: Array, insp: Dictionary, ctx: Dictionary, tps: int, 
 		any_shots = any_shots or u.has("shots")
 	if order.is_empty():
 		return
-	items.append({"head": "Weapons"})
 	if not any_shots:
 		items.append(_t("Shots and hits this turn show during playback.", "CaptionDimLabel", true))
 	var rules: BattleRules = ctx.get("rules")
@@ -445,10 +465,11 @@ static func _meter_model(pool: String, pd: Dictionary, floors: Array, verbose: b
 	var cap := float(pd["capacity"])
 	d["pct"] = float(pd["value"]) / cap * 100.0 if cap > 0.0 else 0.0
 	var band := String(pd["band"])
-	var text := "%s %s  %s" % [_band_icon(band), _band_word(band), Fixed.to_display(pd["value"])]
+	# The number and its sources are in the tooltip (_pool_tip); the bar says the band.
+	var text := "%s %s" % [_band_icon(band), _band_word(band)]
 	if verbose:
 		var pct_i := Fixed.round_div(int(pd["value"]) * 100, int(pd["capacity"])) if int(pd["capacity"]) > 0 else 0
-		text += " / %s  (%d%%)" % [Fixed.to_display(pd["capacity"]), pct_i]
+		text += "  %s / %s  (%d%%)" % [Fixed.to_display(pd["value"]), Fixed.to_display(pd["capacity"]), pct_i]
 		# The distance is the sim's own arithmetic (sw-1jy.4), read here,
 		# never recomputed: how many points this pool can lose before the
 		# band drops. Broken has no lower band, so it adds nothing.
@@ -457,8 +478,17 @@ static func _meter_model(pool: String, pd: Dictionary, floors: Array, verbose: b
 		if drop >= 0 and bi > 0:
 			text += "  · %s to %s" % [Fixed.to_display(drop), _band_word(DataSchema.BANDS[bi - 1])]
 	d["text"] = text
-	d["tip"] = ledger_text(pool, pd.get("ledger", []))
+	d["tip"] = _pool_tip(pool, pd)
 	return d
+
+
+## A pool's value against its capacity, then the ledger of net changes by
+## source (sw-1jy.6): what the bar's tooltip says about the number.
+static func _pool_tip(pool: String, pd: Dictionary) -> String:
+	var cap := int(pd["capacity"])
+	var pct := Fixed.round_div(int(pd["value"]) * 100, cap) if cap > 0 else 0
+	var line := "%s: %s / %s  (%d%%)" % [pool.capitalize(), Fixed.to_display(pd["value"]), Fixed.to_display(pd["capacity"]), pct]
+	return "%s\n%s" % [line, ledger_text(pool, pd.get("ledger", []))]
 
 
 ## The pool's glyph through the translation table, with the placeholder

@@ -40,6 +40,14 @@ func eye(c: Vector2, col: Color) -> void:
 ## its facing, its name and strength, and (own squads) a health bar.
 ## Selected, hovered or inspected squads also show their weapon range, and
 ## own selected ones their sight. Returns the footprint's radius in pixels.
+## Reach ring of a selected or marked squad. Neutral, not the squad's team
+## colour: own deployment areas (overlay_layer) are drawn in that colour, so a
+## team-coloured ring would read as part of the deployment area.
+const RANGE_RING: Color = Color("e8eae4", 0.6)
+## Sight ring of the one selected squad (neutral, fainter than the reach ring).
+const SIGHT_RING: Color = Color("ffffff", 0.22)
+
+
 func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: bool, marked: bool) -> float:
 	var col: Color = TeamPalette.color(d["player"], ContextView.TEXT)
 	var c: Vector2 = area.position + (d["c"] as Vector2) * k
@@ -52,15 +60,17 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	if not view.compact and (is_selected or marked):
 		var reach := float(d.get("range", 0)) / ContextView.ONE * k
 		if reach > 0.0:
-			view.draw_arc(c, reach, 0, TAU, 64, Color(col, 0.7), 1.0)
-			view.draw_circle(c, reach, Color(col, 0.05))
+			# Drawn on the view, which clips to its rect (ContextView sets clip_contents), so a
+			# reach or sight ring wider than the view stops at its edge.
+			view.draw_arc(c, reach, 0, TAU, 64, RANGE_RING, 1.0)
+			view.draw_circle(c, reach, Color(RANGE_RING, 0.05))
 			if marked or (view._overlay.get("selected", []) as Array).size() == 1:
 				view.note(c, Words.say("battle.mark.range", {"n": int(float(d["range"]) / ContextView.ONE)}), Color(col.lightened(0.4), 0.9), 12,
 					{"of": Rect2(c, Vector2.ZERO).grow(reach), "first": LabelLayout.ABOVE, "gap": 2.0,
 						"mark": {"kind": StatusMarks.RANGE, "own": d.get("own", false)}})
 		var sight := float(d.get("sight", 0)) / ContextView.ONE * k
 		if is_selected and sight > 0.0 and (view._overlay.get("selected", []) as Array).size() == 1:
-			view.draw_arc(c, sight, 0, TAU, 96, Color(1, 1, 1, 0.22), 1.0)
+			view.draw_arc(c, sight, 0, TAU, 96, SIGHT_RING, 1.0)
 			view.note(c, Words.say("battle.mark.sight", {"n": int(float(d["sight"]) / ContextView.ONE)}), Color(ContextView.TEXT, 0.8), 12,
 				{"of": Rect2(c, Vector2.ZERO).grow(sight), "first": LabelLayout.BELOW, "gap": 2.0, "priority": LabelLayout.ASIDE})
 	# The footprint follows the formation: a soft disc under every unit.

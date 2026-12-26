@@ -194,10 +194,16 @@ func test_a_unit_shown_by_its_behaviour_has_no_tally() -> void:
 
 # --- the timers and the grouped weapon block (sw-ll4.27.7) -------------------
 
+## Every item of a card model: the card's own, then the folded Weapons and Units
+## blocks (sw-nlv4.18 moved weapon and unit lines into those lists).
+func _every(m: Dictionary) -> Array:
+	return m["items"] + m["weapons"] + m["unit_blocks"]
+
+
 ## Every text line of a card model: label text and wrapped body lines.
 func _model_lines(m: Dictionary) -> PackedStringArray:
 	var out := PackedStringArray()
-	for it: Dictionary in m["items"]:
+	for it: Dictionary in _every(m):
 		if it.has("text"):
 			out.append(String(it["text"]))
 		elif it.has("wrapped"):
@@ -243,7 +249,7 @@ func test_fires_in_is_the_longer_timer_not_the_sum() -> void:
 		"the sim's RELOADING priority does not hide the longer cooldown")
 	# The mini-bar tracks the same longer timer: 60 of the cooldown's total.
 	var frac := -1.0
-	for it: Dictionary in m["items"]:
+	for it: Dictionary in _every(m):
 		if it.has("progress"):
 			frac = float((it["progress"] as Dictionary)["frac"])
 	assert_almost_eq(frac, 1.0 - 60.0 / float(_cool_total("mortar")), 0.0001, "the bar follows the cooldown, not the reload")

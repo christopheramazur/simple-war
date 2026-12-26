@@ -1015,6 +1015,8 @@ panel.selection,Selection
 panel.minimap,Minimap
 panel.battles,Battles
 panel.squad,Squad
+panel.squad_card.weapons,Weapons
+panel.squad_card.units,Units
 panel.events,Events
 panel.orders,Orders
 panel.replay,Replay

@@ -216,7 +216,8 @@ func test_pool_tooltip_matches_the_battle_ledger_exactly() -> void:
 		assert_false(tip.to_lower().contains(w), "no vague magnitude word " + w)
 	var found := false
 	for n: Node in _with_meta_tooltip(_card()):
-		found = found or (n as Control).tooltip_text == SquadCard.ledger_text("morale", pd["ledger"])
+		# sw-nlv4.18: the row's tip is the value and capacity, then the ledger.
+		found = found or (n as Control).tooltip_text.ends_with(SquadCard.ledger_text("morale", pd["ledger"]))
 	assert_true(found, "the morale meter row carries the tooltip")
 
 

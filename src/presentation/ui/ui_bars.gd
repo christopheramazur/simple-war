@@ -11,7 +11,8 @@ static func tone(d: Dictionary, fallback: String = "Text") -> String:
 	return want if (UiTheme.styles().get("tones", {}) as Dictionary).has(want) and not want.is_empty() else "Text"
 
 
-## {name, frac (0..1), tone, text}: a stat's name, its bar and its words.
+## {name, frac (0..1), tone, text, tip}: a stat's name, its bar and its words.
+## The tip (the number and its sources, for a pool) shows on hover and focus.
 static func stat(d: Dictionary) -> Control:
 	var row := HBoxContainer.new()
 	var l := UiTheme.label(str(d.get("name", "")), "Caption%sLabel" % tone(d))
@@ -24,6 +25,11 @@ static func stat(d: Dictionary) -> Control:
 	var text := str(d.get("text", ""))
 	if not text.is_empty():
 		row.add_child(UiTheme.label(text, "CaptionDimLabel"))
+	if not str(d.get("tip", "")).is_empty():
+		row.tooltip_text = str(d["tip"])
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.focus_mode = Control.FOCUS_ALL  # reachable by keyboard, as the meter is (sw-1jy.6)
+		UiFocusTip.attach(row)
 	return row
 
 
