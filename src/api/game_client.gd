@@ -131,6 +131,12 @@ func inspect_battle(eid: int, squad: int) -> Dictionary:
 	return _s.inspect_battle(view, eid, squad)
 
 
+## Full details of one of the viewer's overworld squads (army window,
+## sw-iqz6.2); {} for a squad of an army it may not see in full.
+func inspect_army_squad(squad: int) -> Dictionary:
+	return _s.inspect_army_squad(view, squad)
+
+
 ## What opponent `p` is shown of this player's OWN squad `squad` (E2Q12);
 ## {} for a squad that is not the player's.
 func inspect_own_as(p: int, eid: int, squad: int) -> Dictionary:

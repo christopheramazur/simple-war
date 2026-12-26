@@ -192,6 +192,58 @@ static func inspect_battle(s: OverworldSession, view: Variant, engagement_id: in
 	return _inspect_in(s, b.state, v, squad_id, b.links)
 
 
+## Compiled preview battle rules by data hash and scenario (army details).
+static var _preview_rules: Dictionary = {}
+
+
+## Full details of an overworld squad for the army window (sw-iqz6.2): the
+## squad as it would enter a battle now, on the map's default battlefield.
+## {"squad": BattleProjection squad entry (units, health, SIMPL pools at the
+## start of a battle), "inspect": Inspection.squad (weapons, abilities,
+## stats), "rules": the BattleRules (names for SquadCard), "overworld": its
+## OverworldArmies.view_ids entry (items, leader, size)}. {} unless `view`
+## sees the owner's armies in full (fog: an enemy army shows nothing more
+## than the observation) and the squad is alive.
+static func inspect_army_squad(s: OverworldSession, view: Variant, squad_id: int) -> Dictionary:
+	var v := Perspective.of(view)
+	var os := s.state
+	if os == null or os.squads.row_of(squad_id) < 0:
+		return {}
+	var owner := OverworldArmies.player_of(os, squad_id)
+	var alive := os.squads.get_value(squad_id, &"alive")
+	if owner < 0 or alive <= 0 or not v.full(owner):
+		return {}
+	var scenario := os.rules.battle_scenario
+	var key := "%s|%s" % [s.data_hash, scenario]
+	var br: BattleRules = _preview_rules.get(key)
+	if br == null:
+		br = BattleRules.compile(s.templates, scenario, s.data_hash)
+		_preview_rules[key] = br
+	if not br.is_valid() or br.sides.is_empty():
+		return {}
+	var tmpl := br.squad_index(os.rules.squad_ids[os.squads.get_value(squad_id, &"tmpl")])
+	if tmpl < 0:
+		return {}
+	var st := BattleState.new(0, br, 0)
+	var side: Dictionary = br.sides[0]
+	var facing: int = side["facing"]
+	var spot := OverworldBattles.default_spot(side["deploy"], 0, 0, facing)
+	var bid := BattleSetup.spawn_squad(st, owner, tmpl, spot[0], spot[1], facing, alive,
+		WarChest.gear(os, squad_id, alive))
+	if bid < 0:
+		return {}
+	Centroids.update(st)
+	var entry := {}
+	for q: Dictionary in BattleProjection.observe(st, owner, PackedInt64Array(), false).get("squads", []):
+		if int(q["id"]) == bid:
+			entry = q
+	var ow: Array = OverworldArmies.view_ids(os, PackedInt64Array([squad_id]))
+	entry["id"] = squad_id
+	var insp := Inspection.squad(st, bid, owner)
+	insp["id"] = squad_id
+	return {"squad": entry, "inspect": insp, "rules": br, "overworld": ow[0] if not ow.is_empty() else {}}
+
+
 ## Inspection.squad of a squad `view` sees in `st`, with "visibility" for a
 ## squad shown in full; {} for one it does not see.
 static func _inspect_in(s: OverworldSession, st: BattleState, view: Perspective, squad_id: int, links: Dictionary) -> Dictionary:

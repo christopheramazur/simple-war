@@ -566,6 +566,12 @@ func inspect_battle(view: Variant, engagement_id: int, squad_id: int) -> Diction
 	return OverworldSessionQueries.inspect_battle(self, view, engagement_id, squad_id)
 
 
+## Full details of an overworld squad `view` sees in full, for the army
+## window (OverworldSessionQueries.inspect_army_squad); {} otherwise.
+func inspect_army_squad(view: Variant, squad_id: int) -> Dictionary:
+	return OverworldSessionQueries.inspect_army_squad(self, view, squad_id)
+
+
 ## What `player` knows about one hex, for inspecting it (hover cards, the
 ## selection panel): {"plot", "known" (ever seen), "visible" (in sight
 ## now), "cost" (movement points to enter, -1 impassable), "features":
