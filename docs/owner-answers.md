@@ -232,3 +232,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Tag one-turn chat sessions with no follow-up as abandoned, not completed** (decision, P3)
 
 > 1
+
+## 2026-12-26 23:53 AEST · sw-cocx · release
+**Should arena turn-1 placements hide foes like a main-game deployment?** (decision, P3)
+
+> campaign and battle rules should cover whether players can see each others' reserves and when. for creature arena right now, default to hiding each other's creatures that haven't already been revealed. returned creatures should have their last known information kept available, with an indicator on whether that information was confirmed when they were returned or not.
