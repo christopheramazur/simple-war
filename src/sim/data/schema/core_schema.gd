@@ -528,6 +528,10 @@ const KINDS: Dictionary = {
 		"order": {"type": "int"},
 		"default": {"type": "bool"},
 		"changes": {"type": "obj:profile_changes"},
+		## Changes for one style only, keyed by controller_profile ID: laid
+		## over `changes` for that style, so each style can be made stronger
+		## its own way and stay that style (sw-mv0m.7).
+		"styles": {"type": "map:obj:profile_changes"},
 	},
 	"tag": {
 		"name": {"type": "string"},

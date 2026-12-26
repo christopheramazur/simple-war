@@ -103,8 +103,8 @@ func controller(player: int, default: String, seed_value: int = 0) -> Object:
 	else:
 		profile = builtin(name, params)
 	var level := String(spec.get("difficulty", ""))
-	if templates != null and templates.has(level) and templates.kind_of(level) == "difficulty":
-		profile = ProfileController.overlaid(profile, templates.values_of(level).get("changes", {}))
+	if templates != null:
+		profile = MatchDriver.at_difficulty(templates, profile, name, level)
 	if spec.has("deploy"):
 		profile = profile.duplicate(true)
 		profile["deploy"] = spec["deploy"]

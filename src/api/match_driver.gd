@@ -96,9 +96,20 @@ static func opponent_values(t: TemplateTable, profile: String, difficulty: Strin
 	var values: Dictionary = {}
 	if t.has(profile) and t.kind_of(profile) == "controller_profile":
 		values = t.values_of(profile)
-	if t.has(difficulty) and t.kind_of(difficulty) == "difficulty":
-		values = ProfileController.overlaid(values, t.values_of(difficulty).get("changes", {}))
-	return values
+	return at_difficulty(t, values, profile, difficulty)
+
+
+## `values` (the profile `profile` plays by) at `difficulty`: its `changes`,
+## then its changes for that style (`styles[profile]`), laid over them.
+static func at_difficulty(t: TemplateTable, values: Dictionary, profile: String, difficulty: String) -> Dictionary:
+	if not (t.has(difficulty) and t.kind_of(difficulty) == "difficulty"):
+		return values
+	var d := t.values_of(difficulty)
+	var out := ProfileController.overlaid(values, d.get("changes", {}))
+	var styles: Dictionary = d.get("styles", {})
+	if styles.has(profile):
+		out = ProfileController.overlaid(out, styles[profile])
+	return out
 
 
 ## Every player but `human_player` played by a controller profile at a

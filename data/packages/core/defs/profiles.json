@@ -45,6 +45,16 @@
 		"name": "Normal",
 		"order": 2,
 		"default": true,
-		"text": "Plays its style as it was made."}}
+		"text": "Plays its style as it was made."}},
+
+	{"id": "difficulty_hard", "kind": "difficulty", "values": {
+		"name": "Hard",
+		"order": 3,
+		"text": "Plays its style with sharper judgement.",
+		"styles": {
+			"profile_utility": {"overworld": {"params": {"risk": "0.6"}}},
+			"profile_turtle": {"overworld": {"params": {"risk": "0.6"}}},
+			"profile_aggressor": {}
+		}}}
 ]
 }

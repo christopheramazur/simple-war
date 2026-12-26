@@ -63,6 +63,37 @@ func test_an_easy_opponent_keeps_its_style_and_looks_after_less() -> void:
 		assert_eq(_t.values_of(style), was, "the template itself is untouched")
 
 
+## A difficulty's changes for one style are laid over its changes for all,
+## for that style only (sw-mv0m.7).
+func test_changes_for_one_style_reach_only_that_style() -> void:
+	var defs := [
+		{"id": "s_a", "kind": "controller_profile", "values": {"name": "A", "overworld": {"process": "utility", "params": {"risk": "1.0"}}, "battle": {"process": "utility"}}},
+		{"id": "s_b", "kind": "controller_profile", "values": {"name": "B", "overworld": {"process": "utility", "params": {"risk": "1.0"}}, "battle": {"process": "utility"}}},
+		{"id": "d_x", "kind": "difficulty", "values": {"name": "X", "changes": {"fuzz": 3, "overworld": {"params": {"risk": "1.2"}}},
+			"styles": {"s_a": {"overworld": {"params": {"risk": "0.6"}}, "battle": {"params": {"fall_back_pct": 10}}}}}},
+	]
+	var t := TemplateTable.build(defs)
+	assert_true(t.is_valid(), "; ".join(t.errors))
+	var a := MatchDriver.opponent_values(t, "s_a", "d_x")
+	var b := MatchDriver.opponent_values(t, "s_b", "d_x")
+	assert_eq(String(a["overworld"]["params"]["risk"]), "0.6", "the style's own change wins")
+	assert_eq(int(a["battle"]["params"]["fall_back_pct"]), 10)
+	assert_eq(int(a["fuzz"]), 3, "and the changes for all still hold")
+	assert_eq(String(b["overworld"]["params"]["risk"]), "1.2", "another style gets only the changes for all")
+	assert_false((b["battle"] as Dictionary).has("params"))
+	var v := SimVariant.new()
+	v.templates = t
+	v.data = {"controllers": {"1": {"profile": "s_a", "difficulty": "d_x"}}}
+	var pc: ProfileController = v.controller(1, "utility")
+	assert_eq(pc.fuzz_pct, 3, "harness runs lay it the same way")
+
+
+func test_hard_names_only_styles_that_exist() -> void:
+	for d: String in _difficulties():
+		for style: String in (_t.values_of(d).get("styles", {}) as Dictionary):
+			assert_true(_t.has(style) and _t.kind_of(style) == "controller_profile", "%s names %s" % [d, style])
+
+
 func test_changes_are_laid_over_sections_not_in_place_of_them() -> void:
 	var values := {"fuzz": 5, "battle": {"process": "utility", "params": {"run": true, "reinforce": 1}}, "mask": {"tempo": {"base": 1}}}
 	var changes := {"attention": 1, "battle": {"params": {"reinforce": 0}}}
