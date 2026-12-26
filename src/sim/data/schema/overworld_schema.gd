@@ -16,10 +16,17 @@ const OBJECTS: Dictionary = {
 		"leader_margin": {"type": "string"},
 	},
 	## A squad a feature's recruit activity offers, and its price in Value
-	## (separate from the squad's battle value, R6Q15).
+	## (separate from the squad's battle value, R6Q15). Dwelling growth
+	## (U1Q35): `growth` squads of it accumulate at the owned feature each
+	## turn without a cap (default 1; 0 = none), and the owner may remote-buy
+	## as many as they like. `turns` is how many turns of investment it takes
+	## to bring a squad into being when none is available (default 2;
+	## 0 = no investment).
 	"recruit_option": {
 		"squad": {"type": "ref:squad", "required": true},
 		"cost": {"type": "int", "required": true, "min": 0},
+		"growth": {"type": "int", "min": 0},
+		"turns": {"type": "int", "min": 0},
 	},
 	## A commander a feature's hire activity offers (GDD 02 §2.5: Value
 	## recruits commanders), and its price in Value. The hired commander
@@ -154,16 +161,17 @@ const KINDS: Dictionary = {
 		"produces": {"type": "list:obj:production_option"},
 		## Value per lost unit the refit activity restores here.
 		"refit_cost": {"type": "int", "min": 0},
-		## Owner actions (U1Q24): what its owner may do with it from anywhere
-		## during planning (default rally and output for producers, else
-		## none). buy takes one of `recruits` or `sells` per purchase, for its
-		## cost plus remote_markup percent (default 25, rounded up), at most
-		## purchases_per_turn a turn (default 1). hire takes one of `hires` on
-		## the same terms and out of the same limit.
+		## Owner actions (U1Q24, U1Q35): what its owner may do with it from
+		## anywhere during planning (default rally and output for producers,
+		## else none). buy takes one of `recruits` or `sells` per purchase,
+		## for its cost plus remote_markup percent (default 25, rounded up):
+		## as many of a recruit's available squads (its `growth` stock,
+		## U1Q35) as the owner likes, and otherwise an investment in future
+		## squads at the plain cost. hire takes one of `hires` on the same
+		## terms (always buyable; it joins no stock).
 		"owner_actions": {"type": "list:string", "enum": DataSchema.HEX_OWNER_ACTIONS},
 		"sells": {"type": "list:obj:item_option"},
 		"remote_markup": {"type": "int", "min": 0},
-		"purchases_per_turn": {"type": "int", "min": 0},
 		## The battlefield its battles are fought on (else the map's).
 		"battlefield": {"type": "ref:scenario"},
 		## Answers its offer takes (uncertain features; default accept,

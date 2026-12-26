@@ -293,11 +293,14 @@ static func leave_battle(s: OverworldState, player: int, commander_id: int) -> S
 
 
 ## Plans an owner action on one of the player's features, from anywhere
-## (U1Q24, GDD 02 §2.9). "" clears the feature's planned buys.
+## (U1Q24, U1Q35, GDD 02 §2.9). "" clears the feature's planned buys.
 ##   buy:    `option` names one of its recruits (a squad) or sells (an
-##           item); each call adds one buy, up to purchases_per_turn ("" as
-##           the option clears them). Refused when this buy alone costs
-##           more Value than the player has now; paid when it resolves.
+##           item); each call adds one buy, with no per-turn limit ("" as
+##           the option clears them). A squad buy spends one of the
+##           feature's accumulated stock, or invests in a future squad when
+##           none is available (OverworldOwnerActions). Refused when this
+##           buy alone costs more Value than the player has now; paid when
+##           it resolves.
 ##   hire:   `option` names one of its hires (a commander). It takes a turn's
 ##           purchase like a buy, on the same terms.
 ##   output: `option` is the produces option's index (Convoys.set_output).
@@ -333,9 +336,6 @@ static func set_owner_action(s: OverworldState, player: int, feature_id: int, ac
 	var price := offer[offer.size() - 1]
 	var order: Dictionary = s.owner_orders.get(feature_id, {"player": player, "buys": PackedStringArray()})
 	var buys: PackedStringArray = order["buys"]
-	var limit := s.rules.hf_buys[t]
-	if buys.size() >= limit:
-		return "this feature takes %d buy%s a turn" % [limit, "" if limit == 1 else "s"]
 	if s.value_of(player) < price:
 		return "buying %s costs %d Value, you have %d" % [option, price, s.value_of(player)]
 	buys.append(option)

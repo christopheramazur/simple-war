@@ -3,7 +3,9 @@ extends RefCounted
 ## Resolves one overworld turn after planning (GDD 02 §2.2, §2.9):
 ##   1. movement, with captures and cache pickups on the way;
 ##   2. activities of commanders that ended on their planned hex;
-##   3. owner actions: remote buys at owned features (OverworldOwnerActions);
+##   3. owner actions: remote buys and investments at owned features
+##      (OverworldOwnerActions);
+##   3a. dwelling growth: stocks build up and investments mature (Convoys.grow);
 ##   3b. production: controlled features pay their owners Value;
 ##   4. the turn advances, and uncertain-outcome features are offered to
 ##      players with a commander uncontested on their hex (R6Q14);
@@ -29,6 +31,7 @@ static func resolve(s: OverworldState) -> Array[SimEvent]:
 	OverworldActivities.resolve(s)
 	s.activities = {}
 	OverworldOwnerActions.resolve(s)
+	Convoys.grow(s)
 	produce(s)
 	OverworldVision.update(s)
 	s.sight_log.renew(s)

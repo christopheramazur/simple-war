@@ -456,6 +456,8 @@ event.ow.squad_produced.unseen,{who} raised a squad {at}.
 event.ow.item_produced,{whose} {site} {at} has supplies ready.
 event.ow.squad_bought,{who} bought {a_squad} {at}.
 event.ow.squad_bought.unseen,{who} bought a squad {at}.
+event.ow.squad_invested,{who} invested in a future {a_squad} at {site} {at}.
+event.ow.squad_invested.unseen,{who} invested in a future squad {at}.
 event.ow.item_bought,{who} bought supplies {at}.
 event.ow.owner_action_cancelled,{whose} order for {a_squad} {at} was cancelled: {why}.
 event.ow.owner_action_cancelled.hire,{whose} hiring of {a_rank} {at} was cancelled: {why}.
@@ -491,7 +493,7 @@ event.why.gone,the site is gone
 event.why.engaged,a battle is being fought there
 event.why.contested,the hex is contested
 event.why.not_offered,it is no longer offered there
-event.why.limit,the limit for this turn is reached
+event.why.no_stock,no squad is available there and none can be invested in
 event.why.no_value,not enough Value
 event.why.army_full,the army is full
 event.why.no_losses,the army has no losses

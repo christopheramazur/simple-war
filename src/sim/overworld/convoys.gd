@@ -295,6 +295,47 @@ static func on_captured(s: OverworldState, fid: int) -> void:
 	s.features.set_value(fid, &"progress", 0)
 	s.features.set_value(fid, &"output", 0)
 	s.supply_lines.erase(fid)
+	s.stock.erase(fid)
+	s.investing.erase(fid)
+
+
+# --- dwelling growth (U1Q35) --------------------------------------------------
+
+## Advances every owned feature that grows or takes investment: investment
+## that has paid its turns becomes a squad now, and each option adds its
+## `growth` squads to the feature's stock for a remote buy. Stock accumulates
+## without a cap (U1Q35: the owner may buy as many as they like). As with
+## production, an engaged hex does not grow.
+static func grow(s: OverworldState) -> void:
+	var f := s.features
+	var fids := f.ids()
+	fids.sort()
+	for fid in fids:
+		var row := f.row_of(fid)
+		var owner := f.owner[row]
+		var t := f.tmpl[row]
+		if owner <= 0 or (not s.rules.grows(t) and not s.rules.invests(t)):
+			continue
+		if s.engagement_at(f.plot[row]) >= 0:
+			continue
+		var inv: Dictionary = s.investing.get(fid, {})
+		for sq: int in inv.keys():
+			var turns: int = s.rules.invest_turns_of(t, sq)
+			while turns > 0 and int(inv[sq]) >= turns:
+				inv[sq] = int(inv[sq]) - turns
+				_make(s, fid, owner, f.plot[row], sq, -1, 1)
+		if inv.is_empty():
+			s.investing.erase(fid)
+		else:
+			s.investing[fid] = inv
+		if s.rules.grows(t):
+			var st: Dictionary = s.stock.get(fid, {})
+			var g := s.rules.hf_growth[t]
+			for i in g.size() / 2:
+				var growth: int = g[i * 2 + 1]
+				if growth > 0:
+					st[g[i * 2]] = int(st.get(g[i * 2], 0)) + growth
+			s.stock[fid] = st
 
 
 # --- movement ----------------------------------------------------------------

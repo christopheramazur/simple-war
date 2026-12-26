@@ -19,12 +19,13 @@ extends RefCounted
 ## as a share of that and the player's own Value there. Items (sells) are not
 ## bought: SimCriteria values no items.
 ##
-## Candidates are taken best first while the Value held covers them and the
-## feature is under its purchases-per-turn limit (the plan itself may spend up
-## to all the Value held; the resolver then pays in order). Skipped: a feature
-## whose hex has an engagement or a hostile commander or detachment on it (the
-## resolver would cancel the buy). Ties go to the lower feature ID, then the
-## option ID.
+## Candidates are taken best first while the Value held covers them (the plan
+## itself may spend up to all the Value held; the resolver then pays in order).
+## Skipped: a feature whose hex has an engagement or a hostile commander or
+## detachment on it (the resolver would cancel the buy), and a recruits squad
+## none of is in stock: the AI buys what the dwellings have accumulated
+## (dwelling growth, U1Q35); it does not invest in future squads. Ties go to
+## the lower feature ID, then the option ID.
 
 ## The share of the Value held a buy must leave (0.5: a buy costs at most half).
 const KEEP_SHARE := 0.5
@@ -37,7 +38,7 @@ static func plan(obs: Dictionary, rules: OverworldRules) -> Array:
 	var value := int(obs.get("value", 0))
 	if value <= 0:
 		return []
-	var orders: Dictionary = obs.get("owner_orders", {})
+	var stock: Dictionary = obs.get("stock", {})
 	var plots: Dictionary = obs["plots"]
 	var foes: Array = SimCriteria.forces(obs, rules)[2]
 	var busy := {}
@@ -69,18 +70,17 @@ static func plan(obs: Dictionary, rules: OverworldRules) -> Array:
 		if a["feature"] != b["feature"]:
 			return a["feature"] < b["feature"]
 		return String(a["option"]) < String(b["option"]))
-	# Greedy, best first: the Value held and each feature's limit are spent as planned.
+	# Greedy, best first: the Value held is spent as planned.
 	var out := []
 	var spent := 0
-	var counts := {}
 	for c: Dictionary in cands:
 		var fid: int = c["feature"]
-		var order: Dictionary = orders.get(fid, {})
-		var used: int = (order.get("buys", PackedStringArray()) as PackedStringArray).size() + int(counts.get(fid, 0))
-		if float(c["score"]) <= 0.0 or spent + int(c["price"]) > value or used >= rules.hf_buys[c["tmpl"]]:
+		if float(c["score"]) <= 0.0 or spent + int(c["price"]) > value:
 			continue
+		var sq := rules.squad_index(String(c["option"]))
+		if sq >= 0 and int((stock.get(fid, {}) as Dictionary).get(sq, 0)) <= 0:
+			continue  # nothing in stock; the AI does not invest (U1Q35)
 		spent += int(c["price"])
-		counts[fid] = int(counts.get(fid, 0)) + 1
 		out.append({"feature": fid, "option": c["option"], "score": c["score"]})
 	return out
 

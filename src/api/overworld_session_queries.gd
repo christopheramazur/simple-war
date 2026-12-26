@@ -322,9 +322,17 @@ static func _feature_facts(s: OverworldSession, obs: Dictionary, fid: int, t: in
 	for i in OverworldRules.ACTIVITIES.size():
 		if s.rules.hf_activities[t] & (1 << i) != 0:
 			acts.append(OverworldRules.ACTIVITIES[i])
+	var own := owner > 0 and owner == int(obs.get("player", -1))
 	var recruits := []
+	# Dwelling growth (U1Q35): the owner alone sees how many squads have
+	# accumulated (`available`, -1 for everyone else) and the option's `growth`
+	# and `turns`.
+	var st: Dictionary = s.state.stock.get(fid, {}) if own else {}
 	for i in range(0, s.rules.hf_recruits[t].size(), 2):
-		recruits.append({"id": s.rules.squad_ids[s.rules.hf_recruits[t][i]], "name": s.rules.sq_names[s.rules.hf_recruits[t][i]], "cost": s.rules.hf_recruits[t][i + 1]})
+		var sq := s.rules.hf_recruits[t][i]
+		recruits.append({"id": s.rules.squad_ids[sq], "name": s.rules.sq_names[sq], "cost": s.rules.hf_recruits[t][i + 1],
+			"growth": s.rules.growth_of(t, sq), "turns": s.rules.invest_turns_of(t, sq),
+			"available": int(st.get(sq, 0)) if own else -1})
 	var hires := []
 	for i in range(0, s.rules.hf_hires[t].size(), 2):
 		var cm := s.rules.hf_hires[t][i]
@@ -340,7 +348,6 @@ static func _feature_facts(s: OverworldSession, obs: Dictionary, fid: int, t: in
 		var chosen: bool = not made.is_empty() and int(made["output"]) == i
 		produces.append({"name": what, "turns": opts[o + 1], "cost": opts[o + 2], "selected": chosen,
 			"progress": int(made["progress"]) if chosen else -1})
-	var own := owner > 0 and owner == int(obs.get("player", -1))
 	return {"id": fid, "tmpl": t, "name": s.rules.hf_names[t], "owner": owner,
 		"controllable": s.rules.hf_controllable[t] == 1, "guard": guard, "value_per_turn": s.rules.hf_value_per_turn[t],
 		"cache_value": s.rules.hf_cache_value[t], "activities": acts, "recruits": recruits, "hires": hires, "produces": produces,
@@ -356,12 +363,15 @@ static func _feature_facts(s: OverworldSession, obs: Dictionary, fid: int, t: in
 ## an output per production option ({"action": "output", "option" (its
 ## index), "name", "turns", "cost", "selected"}) and "rally" when the
 ## feature allows it. Every action has a "reason": "" if it can be planned
-## now, else why not (engaged, contested, the buy limit, or the Value).
+## now, else why not (engaged, contested, no squad in stock and none
+## investable, or the Value). A squad option also has "available" (squads in
+## stock) and "invested" (turns of investment paid).
 static func _owner_actions(s: OverworldSession, obs: Dictionary, fid: int, t: int, produces: Array) -> Array:
 	var out := []
 	var plot := s.state.features.plot[s.state.features.row_of(fid)]
 	var value := int(obs.get("value", 0))
-	var planned := _planned_buys(s, obs, fid, t)
+	var stock: Dictionary = s.state.stock.get(fid, {})
+	var investing: Dictionary = s.state.investing.get(fid, {})
 	var blocked := ""
 	if s.state.engagement_at(plot) >= 0:
 		blocked = OverworldOwnerActions.ENGAGED
@@ -379,8 +389,13 @@ static func _owner_actions(s: OverworldSession, obs: Dictionary, fid: int, t: in
 	for id: String in ids:
 		var o := _purchase(s, t, id)
 		var why := blocked
-		if why.is_empty() and planned.size() >= s.rules.hf_buys[t]:
-			why = OverworldOwnerActions.LIMIT
+		var sq := s.rules.squad_index(id)
+		if why.is_empty() and sq >= 0 and s.rules.has_owner_action(t, "buy"):
+			# Dwelling growth (U1Q35): a squad can still be bought from stock
+			# or invested in; otherwise the buy is refused.
+			if int(stock.get(sq, 0)) == 0 and s.rules.invest_turns_of(t, sq) <= 0:
+				why = OverworldOwnerActions.NO_STOCK
+			o.merge({"available": int(stock.get(sq, 0)), "invested": int(investing.get(sq, 0))})
 		if why.is_empty() and value < int(o["price"]):
 			why = OverworldOwnerActions.NO_VALUE
 		o.merge({"action": s.rules.purchase_action(id), "option": id, "markup": s.rules.hf_markup[t], "reason": why})

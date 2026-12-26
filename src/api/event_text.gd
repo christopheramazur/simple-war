@@ -57,7 +57,7 @@ static func _variant(type: String, d: Dictionary) -> String:
 			return ".draw" if int(d.get("winner", 0)) <= 0 else ""
 		"commander_defeated":
 			return ".scattered" if int(d.get("scattered", 0)) > 0 else ""
-		"squad_produced", "squad_bought":
+		"squad_produced", "squad_bought", "squad_invested":
 			return "" if d.has("tmpl") else ".unseen"
 		"convoy_delivered", "convoy_rallied", "squad_picked_up", "battleforce_dropped", "battleforce_deployed":
 			return "" if d.has("commander") else ".unseen"

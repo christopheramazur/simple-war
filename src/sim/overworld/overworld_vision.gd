@@ -68,6 +68,7 @@ const _EVENT_FIELDS := {
 	&"convoy_rallied": [["commander"], ["player"], ["plot"]],
 	&"item_produced": [[], ["player"], ["plot"]],
 	&"squad_bought": [[], ["player"], ["plot"]],
+	&"squad_invested": [[], ["player"], ["plot"]],
 	&"item_bought": [[], ["player"], ["plot"]],
 	&"owner_action_cancelled": [[], ["player"], []],
 	&"items_picked": [["commander"], ["player"], ["plot"]],
@@ -97,6 +98,7 @@ const _HOSTILE := {
 	&"convoy_rallied": ["detachment", "player", "plot"],
 	&"item_produced": ["feature", "player", "plot", "detachment"],
 	&"squad_bought": ["feature", "player", "plot", "detachment"],
+	&"squad_invested": ["feature", "player", "plot"],
 	&"item_bought": ["feature", "player", "plot", "detachment"],
 	&"owner_action_cancelled": ["player", "feature", "plot"],
 	&"items_picked": ["commander", "player", "plot", "feature", "tmpl"],
@@ -489,6 +491,18 @@ static func observe(s: OverworldState, of_view: Variant, only_plot: int = -1) ->
 	for fid: int in s.supply_lines:
 		if view.full(s.supply_lines[fid]["player"]):
 			lines[fid] = (s.supply_lines[fid] as Dictionary).duplicate()
+	# Dwelling growth (U1Q35): a feature's accumulated stock and paid
+	# investment, to its owner alone.
+	var stock := {}
+	for fid: int in s.stock:
+		var srow := f.row_of(fid)
+		if srow >= 0 and view.full(f.owner[srow]):
+			stock[fid] = (s.stock[fid] as Dictionary).duplicate()
+	var investing := {}
+	for fid: int in s.investing:
+		var irow := f.row_of(fid)
+		if irow >= 0 and view.full(f.owner[irow]):
+			investing[fid] = (s.investing[fid] as Dictionary).duplicate()
 	var owner_orders := {}
 	for fid: int in s.owner_orders:
 		if view.full(s.owner_orders[fid]["player"]):
@@ -526,6 +540,7 @@ static func observe(s: OverworldState, of_view: Variant, only_plot: int = -1) ->
 		"watch": [] if view.is_omniscient() else s.sight_log.of_players(_side(s, lookers)),
 		"commanders": cmds, "detachments": dets, "battles": battles, "routes": routes, "drops": drops,
 		"convoy_routes": croutes, "activities": acts, "offers": offers, "production": production, "supply_lines": lines, "owner_orders": owner_orders,
+		"stock": stock, "investing": investing,
 		"presets": (s.presets.get(view.player, {}) as Dictionary).duplicate(true)}
 
 

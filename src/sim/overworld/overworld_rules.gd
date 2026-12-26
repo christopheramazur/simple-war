@@ -7,7 +7,11 @@ const ACTIVITIES: Array[String] = DataSchema.HEX_ACTIVITIES
 const INTERACTIONS: Array[String] = DataSchema.HEX_INTERACTIONS
 const OWNER_ACTIONS: Array[String] = DataSchema.HEX_OWNER_ACTIONS
 const DEFAULT_REMOTE_MARKUP: int = 25
-const DEFAULT_PURCHASES_PER_TURN: int = 1
+## Dwelling growth (U1Q35): squads a recruit option accumulates per owned
+## turn (0 = none), and turns of investment to bring a squad into being when
+## none is available (0 = no investment).
+const DEFAULT_GROWTH: int = 1
+const DEFAULT_INVEST_TURNS: int = 2
 const PASSES: Array[String] = DataSchema.MAP_PASSES
 const DEFAULT_BASE_COST: int = 10
 const DEFAULT_ARMY_CAP: int = 6
@@ -63,6 +67,12 @@ var hf_activity_cost: PackedInt64Array = PackedInt64Array()
 var hf_converts_to: PackedInt64Array = PackedInt64Array()
 ## Recruit options: [squad index, cost, squad index, cost, ...].
 var hf_recruits: Array[PackedInt64Array] = []
+## Dwelling growth (U1Q35), parallel to hf_recruits: squads the option
+## accumulates per owned turn ([squad index, growth, ...]; 0 = none) and
+## turns of investment it takes when none is available
+## ([squad index, turns, ...]; 0 = no investment).
+var hf_growth: Array[PackedInt64Array] = []
+var hf_invest_turns: Array[PackedInt64Array] = []
 ## Hire options: [commander index, cost, ...].
 var hf_hires: Array[PackedInt64Array] = []
 ## Production options: [squad (-1 = item), turns, cost, item (-1), count]
@@ -74,8 +84,6 @@ var hf_owner_actions: PackedInt64Array = PackedInt64Array()
 var hf_sells: Array[PackedInt64Array] = []
 ## Percent a remote buy adds to the option's cost.
 var hf_markup: PackedInt64Array = PackedInt64Array()
-## Remote buys the feature takes a turn.
-var hf_buys: PackedInt64Array = PackedInt64Array()
 ## Value per lost unit restored by refitting here.
 var hf_refit_cost: PackedInt64Array = PackedInt64Array()
 ## Scenario ID of the feature's battlefield ("" = the map's).
@@ -283,6 +291,45 @@ func recruit_cost(f: int, sq: int) -> int:
 	return -1
 
 
+## Squads the recruit option `sq` accumulates per owned turn at f (U1Q35;
+## 0 = none, -1 = not offered).
+func growth_of(f: int, sq: int) -> int:
+	var g := hf_growth[f]
+	for i in range(0, g.size(), 2):
+		if g[i] == sq:
+			return g[i + 1]
+	return -1
+
+
+## Turns of investment the recruit option `sq` takes at f before a squad is
+## brought into being when none is available (U1Q35; 0 = no investment,
+## -1 = not offered).
+func invest_turns_of(f: int, sq: int) -> int:
+	var it := hf_invest_turns[f]
+	for i in range(0, it.size(), 2):
+		if it[i] == sq:
+			return it[i + 1]
+	return -1
+
+
+## Whether any of f's recruit options grows stock (dwelling, U1Q35).
+func grows(f: int) -> bool:
+	var g := hf_growth[f]
+	for i in range(0, g.size(), 2):
+		if g[i + 1] > 0:
+			return true
+	return false
+
+
+## Whether any of f's recruit options takes investment (U1Q35).
+func invests(f: int) -> bool:
+	var it := hf_invest_turns[f]
+	for i in range(0, it.size(), 2):
+		if it[i + 1] > 0:
+			return true
+	return false
+
+
 ## The cost of hiring commander index `cm` at feature f, or -1 if not offered.
 func hire_cost(f: int, cm: int) -> int:
 	var r := hf_hires[f]
@@ -392,9 +439,15 @@ func _compile(t: TemplateTable, map: String) -> void:
 		if to < 0 and has_activity(feature_index(tid), "convert"):
 			errors.append("%s: the convert activity needs 'converts_to'" % tid)
 		var rec := PackedInt64Array()
+		var grow := PackedInt64Array()
+		var invest := PackedInt64Array()
 		for o: Dictionary in t.values_of(tid).get("recruits", []):
 			rec.append_array([squad_index(String(o["squad"])), int(o["cost"])])
+			grow.append_array([squad_index(String(o["squad"])), int(o.get("growth", DEFAULT_GROWTH))])
+			invest.append_array([squad_index(String(o["squad"])), int(o.get("turns", DEFAULT_INVEST_TURNS))])
 		hf_recruits.append(rec)
+		hf_growth.append(grow)
+		hf_invest_turns.append(invest)
 		var prod := PackedInt64Array()
 		for o: Dictionary in t.values_of(tid).get("produces", []):
 			if o.has("squad") == o.has("item"):
@@ -414,7 +467,6 @@ func _compile(t: TemplateTable, map: String) -> void:
 			bits |= 1 << OWNER_ACTIONS.find(a)
 		hf_owner_actions.append(bits)
 		hf_markup.append(int(v.get("remote_markup", DEFAULT_REMOTE_MARKUP)))
-		hf_buys.append(int(v.get("purchases_per_turn", DEFAULT_PURCHASES_PER_TURN)))
 		if acts.has("buy") and rec.is_empty() and sells.is_empty():
 			errors.append("%s: the buy owner action needs 'recruits' or 'sells'" % tid)
 		if acts.has("hire") and (v.get("hires", []) as Array).is_empty():

@@ -27,7 +27,7 @@ const EVENTS: Dictionary = {
 		"feature_converted", "guard_cleared", "guard_dispersed", "guard_returned",
 		"interaction_offered", "item_bought", "item_equipped", "item_given", "item_produced",
 		"item_unequipped", "items_picked", "items_seized", "items_taken", "mission_ended",
-		"offer_answered", "owner_action_cancelled", "squad_bought", "squad_picked_up",
+		"offer_answered", "owner_action_cancelled", "squad_bought", "squad_invested", "squad_picked_up",
 		"squad_produced", "squad_recruited", "squad_reinforced", "squad_transferred",
 		"squads_lost", "value_changed"],
 	"battle": ["ability_auto_off", "ability_ended", "ability_interrupted", "ability_ready",

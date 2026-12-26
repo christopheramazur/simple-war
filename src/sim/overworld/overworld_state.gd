@@ -28,6 +28,15 @@ var activities: Dictionary = {}
 ## Set during planning by OverworldOrders.set_owner_action; resolved and
 ## cleared by OverworldOwnerActions.
 var owner_orders: Dictionary = {}
+## Dwelling growth (U1Q35): feature ID -> {squad template index -> squads
+## accumulated but not bought yet}. Convoys.grow adds each owned feature's
+## growth per turn; an owner buy spends one. Zero entries are erased, so a
+## feature with nothing available holds no entry.
+var stock: Dictionary = {}
+## Dwelling investment (U1Q35): feature ID -> {squad template index -> turns
+## of investment paid so far}. An owner invests when none is available;
+## Convoys.grow makes the squad once the option's turns are paid.
+var investing: Dictionary = {}
 ## Planned drop-offs (R4Q13): commander ID -> {"step" (route index the
 ## drop follows, -1 = before moving), "plot"}. Cleared when the turn resolves.
 var drops: Dictionary = {}
@@ -239,6 +248,7 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		cr[did] = (convoy_routes[did] as PackedInt64Array).duplicate()
 	snap["overworld"] = {"turn": turn, "routes": r, "convoy_routes": cr, "activities": activities.duplicate(true), "owner_orders": owner_orders.duplicate(true), "drops": drops.duplicate(true),
 		"supply_lines": supply_lines.duplicate(true),
+		"stock": stock.duplicate(true), "investing": investing.duplicate(true),
 		"value": value.duplicate(), "offers": offers.duplicate(true),
 		"memory": memory.duplicate(true), "surveyed": surveyed.duplicate(true), "contacts": contacts.duplicate(true),
 		"teams": teams.duplicate(), "names": names.snapshot(),
@@ -260,6 +270,8 @@ func _restore_extra(snap: Dictionary) -> void:
 	owner_orders = (snap["overworld"].get("owner_orders", {}) as Dictionary).duplicate(true)
 	drops = (snap["overworld"].get("drops", {}) as Dictionary).duplicate(true)
 	supply_lines = (snap["overworld"].get("supply_lines", {}) as Dictionary).duplicate(true)
+	stock = (snap["overworld"].get("stock", {}) as Dictionary).duplicate(true)
+	investing = (snap["overworld"].get("investing", {}) as Dictionary).duplicate(true)
 	value = (snap["overworld"].get("value", {}) as Dictionary).duplicate()
 	offers.assign((snap["overworld"].get("offers", []) as Array).duplicate(true))
 	memory = (snap["overworld"].get("memory", {}) as Dictionary).duplicate(true)
@@ -326,6 +338,20 @@ func state_hash() -> PackedByteArray:
 	for fid: int in ids:
 		var sl: Dictionary = supply_lines[fid]
 		text += "S%d:%d:%d:%d;" % [fid, sl["player"], sl["plot"], sl["commander"]]
+	ids = stock.keys()
+	ids.sort()
+	for fid: int in ids:
+		var sk: Array = (stock[fid] as Dictionary).keys()
+		sk.sort()
+		for sq: int in sk:
+			text += "G%d:%d:%d;" % [fid, sq, stock[fid][sq]]
+	ids = investing.keys()
+	ids.sort()
+	for fid: int in ids:
+		var ik: Array = (investing[fid] as Dictionary).keys()
+		ik.sort()
+		for sq: int in ik:
+			text += "I%d:%d:%d;" % [fid, sq, investing[fid][sq]]
 	var players: Array = value.keys()
 	players.sort()
 	for p: int in players:
