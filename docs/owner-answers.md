@@ -206,3 +206,9 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Godot exit-time leak: 58 resources in use at exit fails hx godot test check** (decision, P2)
 
 > 1
+
+## 2026-12-26 23:38 AEST · sw-mv0m.11 · release
+**Owner: listen to the new sounds and say which to change** (decision, P2)
+
+> menu sounds are just the wind and some slightly electronic fairly monotonic organ, which crackles/skips occasio
+> menu sound is a fairly monotonic electronic organ noise that occasionally swaps left to right with wind, and there seems to be crackling in the output.
