@@ -85,6 +85,8 @@ static func observe(state: BattleState, of_view: Variant, allies: PackedInt64Arr
 			events.append(e.to_dict())
 	return {
 		"player": view.player, "perspective": view.key(), "turn": state.turn + 1,
+		# Public: the battle AI counts the turns left (sw-v6e2).
+		"turn_limit": rules.turn_limit,
 		"width": rules.width, "height": rules.height,
 		"squads": squads, "units": units, "zones": _zones(state), "scores": scores, "events": events,
 		# The viewer's handler pools (sw-l1su.3, 02 G-4), shared by its
