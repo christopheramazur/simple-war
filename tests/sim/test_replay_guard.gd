@@ -29,7 +29,8 @@ const ARENA_TURNS := 8
 ## state_hash_hex of the arena match after ARENA_TURNS autoplay turns.
 ## Repinned by sw-mv0m.8: routes of the side facing 180° read a point between
 ## two cells from its own end.
-const ARENA_PIN := "06760e979d806afb24e43e703e874129be6fd04d2fce2beb7574144f9169dbd3"
+## Repinned by sw-mg7p: creatures fire their moves through the strike op.
+const ARENA_PIN := "f3a33feba416bda6d6b9fb7760a517afca7bbee60fdc53ddfafd79ed744b80e2"
 
 static var _loader: PackageLoader
 

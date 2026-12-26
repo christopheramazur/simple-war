@@ -142,7 +142,7 @@ func test_each_ability_can_be_used() -> void:
 				var info := m.moves().ability(me, aid)
 				var reach := float(info["range"]) + float(info["radius"])
 				var target := foe if info["aim"] in ["foe", "ground"] else ("" if info["aim"] == "self" else me)
-				var close: bool = info["aim"] != "foe" or reach < 0.0 or m.pos(me).distance_to(m.pos(foe)) <= reach - 0.2
+				var close: bool = info["aim"] != "foe" or reach < 0.0 or m.pos(me).distance_to(m.pos(foe)) <= reach
 				var o := {"type": ArenaMatch.ATTACK, "target": foe}
 				if info["ready"] and close:
 					o["ability"] = {"id": aid, "target": target}
@@ -382,6 +382,10 @@ func test_retaliation_sparks_drain_and_recoil() -> void:
 		BattleSim.new().execute_turn(f.state)
 		biter.append(_hp(f, "p2_0"))
 		var g := m.run.fork()
+		# Neither fires a move this turn (sw-mg7p: both moves reach 14 m), so
+		# only the field's sparks can hurt the foe.
+		for key: String in ["p1_0", "p2_0"]:
+			g.state.move_state[g.sids[key]] = PackedInt64Array([g.state.tick + 10 * g.state.rules.ticks_per_turn])
 		if on:
 			Effects.apply(g.state, g.state.rules.fx.index_of("storm_sentinel_fx"), g.sids["p1_0"])
 		assert_true(g.apply_orders([{"squad": "p1_0", "type": "hold"}, {"squad": "p2_0", "type": "hold"}]))
