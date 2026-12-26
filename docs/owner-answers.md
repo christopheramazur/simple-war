@@ -186,3 +186,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Main checkout has uncommitted files that block autopilot fast-forward of main** (decision, P1)
 
 > 1
+
+## 2026-12-26 22:34 AEST · sw-4upn.11 · close
+**Creature Arena plays battles in the shared battle scene; delete creature_arena.gd's battle half** (decision, P2)
+
+> 1
