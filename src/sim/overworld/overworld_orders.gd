@@ -132,8 +132,12 @@ static func transfer_squad(s: OverworldState, player: int, squad_id: int, to_com
 		s.events.push(&"squad_picked_up", {"squad": squad_id, "detachment": did, "commander": to_commander,
 			"player": player, "plot": from_plot}, s.tick)
 		if Detachments.squads_of(s, did).is_empty():
-			WarChest.hand_over(s, did, to_commander)
-			Detachments.disband(s, did, "picked_up")
+			if OverworldStats.is_caravan(s, dr):
+				# A caravan keeps its chest: it goes once the chest is taken or seized (sw-iqz6.1).
+				Convoys.retire_if_empty(s, did, "picked_up")
+			else:
+				WarChest.hand_over(s, did, to_commander)
+				Detachments.disband(s, did, "picked_up")
 	else:
 		s.events.push(&"squad_transferred", {"squad": squad_id, "from": from, "to": to_commander, "player": player}, s.tick)
 	return ""

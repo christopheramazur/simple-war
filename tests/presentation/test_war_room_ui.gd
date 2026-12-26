@@ -501,9 +501,7 @@ func test_a_convoy_that_delivers_is_still_seen_walking() -> void:
 	s.squads.spawn({&"holder": -1, &"detachment": did, &"tmpl": s.rules.squad_index("rifle_squad"), &"alive": 8, &"size": 8})
 	w.end_turn_requested.emit()
 	assert_true(w.playing())
-	assert_true(s.detachments.is_alive(did), "the shell stays after delivery (sw-ll4.26.2)")
-	assert_eq(s.detachments.get_value(did, &"plot"), me["plot"])
-	assert_false(Convoys.is_convoy(s, s.detachments.row_of(did)), "it halts there")
+	assert_false(s.detachments.is_alive(did), "delivered and empty: removed the same turn (sw-iqz6.1)")
 	var walked := []
 	for points in w.playback.film.span:
 		for x: Dictionary in w.playback.film.walkers(points + 0.5):

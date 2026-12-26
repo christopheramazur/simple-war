@@ -142,10 +142,8 @@ func test_supply_line_to_a_commander() -> void:
 	var got := _of(ev, &"convoy_delivered")
 	assert_eq(got.size(), 1)
 	assert_eq(OverworldArmies.count(s, a), 3, "two rifle squads plus the delivered one")
-	assert_eq(s.detachments.count(), 1, "the empty shell stays (sw-ll4.26.2)")
-	var shell := Detachments.at(s, P(8, 4))[0]
-	assert_true(Detachments.squads_of(s, shell).is_empty())
-	assert_false(Convoys.is_convoy(s, s.detachments.row_of(shell)), "no route left: it halts there")
+	assert_eq(s.detachments.count(), 0, "the empty caravan is removed the same turn (sw-iqz6.1)")
+	assert_eq(Detachments.at(s, P(8, 4)).size(), 0)
 
 
 func test_convoys_route_around_known_guards() -> void:
@@ -190,10 +188,10 @@ func test_a_convoy_heads_for_where_its_commander_is_going() -> void:
 	assert_eq(Convoys.aim(s, did), P(4, 9), "the end of the route it can afford")
 	var ev := OverworldTurn.resolve(s)
 	assert_eq(s.commanders.get_value(a, &"plot"), P(4, 9))
-	assert_true(s.detachments.is_alive(did), "the shell stays after delivery (sw-ll4.26.2)")
+	assert_false(s.detachments.is_alive(did), "delivered and empty: removed the same turn (sw-iqz6.1)")
 	assert_true(Detachments.squads_of(s, did).is_empty(), "it caught up and joined the army")
-	assert_eq(s.detachments.get_value(did, &"plot"), P(4, 9))
-	assert_false(Convoys.is_convoy(s, s.detachments.row_of(did)), "no route left: it halts there")
+	assert_eq(_of(ev, &"convoy_halted").size(), 0, "removed, not halted")
+	assert_eq(_of(ev, &"detachment_disbanded")[0].data["reason"], "delivered")
 	assert_eq(OverworldArmies.count(s, a), before + 1)
 	assert_eq(_of(ev, &"convoy_delivered")[0].data["plot"], P(4, 9))
 
@@ -220,41 +218,58 @@ func test_a_commander_picks_up_its_convoy_on_the_way() -> void:
 	assert_eq(Convoys.aim(s, did), end)
 	var ev := OverworldTurn.resolve(s)
 	assert_eq(s.commanders.get_value(a, &"plot"), end, "the commander finished its route")
-	assert_true(s.detachments.is_alive(did), "the shell stays after the pickup (sw-ll4.26.2)")
+	assert_false(s.detachments.is_alive(did), "picked up and empty: removed (sw-iqz6.1)")
 	assert_true(Detachments.squads_of(s, did).is_empty())
 	assert_eq(OverworldArmies.count(s, a), before + 1)
 	var met: int = _of(ev, &"convoy_delivered")[0].data["plot"]
 	assert_ne(met, end, "they met on the way, before the route's end")
 	assert_true(route.has(met))
-	assert_eq(s.detachments.get_value(did, &"plot"), met, "it halts where it was picked up")
-	assert_false(Convoys.is_convoy(s, s.detachments.row_of(did)))
+	assert_eq(_of(ev, &"detachment_disbanded")[0].data["plot"], met, "it is removed where it was picked up")
 
 
-## A delivered convoy with no route left halts on the hex as an empty shell:
-## it cannot fight, and a hostile commander seizes its chest (sw-ll4.26.2).
-func test_delivery_halts_the_empty_shell_on_the_hex() -> void:
+## A delivered caravan with no squads left and no chest is removed the same
+## turn, not left behind as an empty shell (sw-iqz6.1, acceptance a).
+func test_delivery_removes_the_empty_caravan() -> void:
 	var s := _s()
 	var a := Commanders.spawn(s, 1, "field_commander", P(2, 9))
 	var did := s.detachments.spawn({&"player": 1, &"plot": P(1, 9), &"dest_commander": a})
 	s.squads.spawn({&"holder": -1, &"detachment": did, &"tmpl": _rules().squad_index("rifle_squad"), &"alive": 8, &"size": 8})
 	var ev := OverworldTurn.resolve(s)
 	assert_eq(_of(ev, &"convoy_delivered").size(), 1)
-	assert_true(s.detachments.is_alive(did), "the shell stays")
+	assert_false(s.detachments.is_alive(did), "delivered and empty: removed the same turn (sw-iqz6.1)")
 	assert_true(Detachments.squads_of(s, did).is_empty())
-	assert_eq(s.detachments.get_value(did, &"plot"), P(2, 9))
-	assert_false(Convoys.is_convoy(s, s.detachments.row_of(did)), "no route left: it halts")
-	var halted := _of(ev, &"convoy_halted")
-	assert_eq(halted.size(), 1)
-	assert_eq(halted[0].data["reason"], "delivered")
-	# The empty shell cannot fight; a hostile commander seizes its chest.
+	assert_eq(_of(ev, &"convoy_halted").size(), 0, "removed, not halted")
+	assert_eq(_of(ev, &"detachment_disbanded")[0].data["reason"], "delivered")
+
+
+## A caravan with only War Chest items left (no squads) stays on its hex until
+## the chest is taken (sw-iqz6.1, acceptance d). Its band is set explicitly:
+## a bare row with no destination would read as a garrison.
+func test_a_chest_only_caravan_stays_until_the_chest_is_taken() -> void:
+	var s := _s()
+	var a := Commanders.spawn(s, 1, "field_commander", P(2, 9))
+	var did := s.detachments.spawn({&"player": 1, &"plot": P(2, 9), &"band": s.rules.band_caravan})
 	WarChest.add(s, _rules().item_index("carapace_plates"), 1, -1, did, -1)
-	assert_eq(OverworldOrders.set_route(s, 1, a, PackedInt64Array([P(1, 9)])), "")
+	var ev := OverworldTurn.resolve(s)
+	assert_true(s.detachments.is_alive(did), "chest items keep the caravan on the map")
+	assert_eq(_of(ev, &"detachment_disbanded").size(), 0)
+	assert_eq(WarChest.take(s, 1, a, did), "")
+	assert_false(s.detachments.is_alive(did), "taken: the empty caravan is removed")
+	assert_eq(Detachments.at(s, P(2, 9)).size(), 0)
+
+
+## A chest-only caravan is removed when a hostile commander seizes its chest
+## (sw-iqz6.1, acceptance d).
+func test_a_chest_only_caravan_is_removed_when_its_chest_is_seized() -> void:
+	var s := _s()
+	var did := s.detachments.spawn({&"player": 1, &"plot": P(2, 9), &"band": s.rules.band_caravan})
+	WarChest.add(s, _rules().item_index("carapace_plates"), 1, -1, did, -1)
 	var b := Commanders.spawn(s, 2, "field_commander", P(3, 9))
 	assert_eq(OverworldOrders.set_route(s, 2, b, PackedInt64Array([P(2, 9)])), "")
-	ev = OverworldTurn.resolve(s)
+	var ev := OverworldTurn.resolve(s)
 	assert_eq(_of(ev, &"items_seized").size(), 1, "a chest without squads cannot fight")
 	assert_eq(s.engagement_at(P(2, 9)), -1)
-	assert_false(s.detachments.is_alive(did), "seized: the shell is disbanded")
+	assert_false(s.detachments.is_alive(did), "seized: the empty caravan is removed")
 
 
 ## A convoy whose commander's army is full does not stay a garrison: the
@@ -302,6 +317,7 @@ func test_a_full_army_with_no_room_elsewhere_halts_the_convoy() -> void:
 	assert_eq(halted[0].data["reason"], "army_full")
 	assert_false(Convoys.is_convoy(s, s.detachments.row_of(did)), "no room anywhere: it halts")
 	assert_eq(Detachments.squads_of(s, did).size(), 1)
+	assert_true(s.detachments.is_alive(did), "squads did not all fit: the caravan stays (sw-iqz6.1, acceptance c)")
 
 
 ## A convoy whose commander dies on the way walks on to the nearest own
@@ -328,9 +344,10 @@ func test_a_convoy_whose_commander_dies_walks_on_to_one_with_room() -> void:
 	assert_true(Detachments.squads_of(s, did).is_empty())
 
 
-## A delivered convoy with a steered route left keeps walking it
-## (sw-ll4.26.2): delivery hands over the load, not the movement order.
-func test_delivery_continues_a_steered_route() -> void:
+## A delivered caravan with a steered route left is removed with its route
+## (sw-iqz6.1, acceptance b): the route only lives while squads walk it, so no
+## stale entry is left in the state hash.
+func test_delivery_removes_a_steered_convoy_with_its_route() -> void:
 	var s := _s()
 	var a := Commanders.spawn(s, 1, "field_commander", P(2, 9))
 	var before := OverworldArmies.count(s, a)
@@ -341,17 +358,29 @@ func test_delivery_continues_a_steered_route() -> void:
 	var ev := OverworldTurn.resolve(s)
 	assert_eq(_of(ev, &"convoy_delivered").size(), 1)
 	assert_eq(OverworldArmies.count(s, a), before + 1)
-	assert_true(s.detachments.is_alive(did), "the shell stays")
-	assert_true(Detachments.squads_of(s, did).is_empty())
-	assert_eq(s.detachments.get_value(did, &"plot"), P(2, 9))
-	assert_eq(s.detachments.get_value(did, &"dest_commander"), -1, "delivery done")
-	assert_true(Convoys.is_convoy(s, s.detachments.row_of(did)), "the route left is its own order")
-	assert_eq(s.convoy_routes[did], PackedInt64Array([P(3, 9), P(4, 9)]), "walked plots leave the route")
+	assert_false(s.detachments.is_alive(did), "delivered and empty: removed the same turn")
+	assert_false(s.convoy_routes.has(did), "its steered route goes with it")
 	ev = OverworldTurn.resolve(s)
-	assert_gt(_of(ev, &"convoy_moved").size(), 0, "it walks on")
-	assert_eq(s.detachments.get_value(did, &"plot"), P(4, 9))
-	assert_eq(_of(ev, &"convoy_arrived").size(), 1)
-	assert_false(Convoys.is_convoy(s, s.detachments.row_of(did)), "route done: a garrison again")
+	assert_eq(_of(ev, &"convoy_moved").size(), 0, "nothing walks on")
+	assert_eq(_of(ev, &"convoy_arrived").size(), 0)
+
+
+## The removal is part of the simulation, so a rerun from the same seed gives
+## the same state hash on every turn (sw-iqz6.1).
+func test_caravan_removal_is_deterministic_per_seed() -> void:
+	var hashes := []
+	for run in 2:
+		var s := _s()
+		var a := Commanders.spawn(s, 1, "field_commander", P(2, 9))
+		var did := s.detachments.spawn({&"player": 1, &"plot": P(1, 9), &"dest_commander": a})
+		s.squads.spawn({&"holder": -1, &"detachment": did, &"tmpl": _rules().squad_index("rifle_squad"), &"alive": 8, &"size": 8})
+		var run_hashes := [s.state_hash()]
+		for i in 3:
+			OverworldTurn.resolve(s)
+			run_hashes.append(s.state_hash())
+		assert_false(s.detachments.is_alive(did), "removed the same turn in run %d" % run)
+		hashes.append(run_hashes)
+	assert_eq(hashes[0], hashes[1], "same seed, same hashes, turn by turn")
 
 
 func test_convoys_on_one_line_merge() -> void:

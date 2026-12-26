@@ -38,9 +38,13 @@ extends RefCounted
 ##   - Arrival: at a plot, it becomes a detachment holding it (joining the
 ##     player's one there). At its commander's hex, its squads join the army
 ##     up to the cap. The rest walk on to the nearest own commander with room
-##     (sw-c5p9), or halt there if none has room. The shell stays
-##     (sw-ll4.26.2): any steered route left it keeps walking, otherwise it
-##     halts on the hex. A convoy whose commander is gone halts where it is.
+##     (sw-c5p9), or halt there if none has room. A caravan left with no
+##     squads and no War Chest items is removed at once (sw-iqz6.1), whatever
+##     steered route it had: it is the last step of delivery, pickup, arrival,
+##     a lost commander, a squad transferred by hand, or its chest taken or
+##     seized (retire_if_empty). A caravan with only chest items stays until
+##     they go. A convoy whose commander is gone halts where it is, or is
+##     removed if it is empty. Old saves' empty caravans go at the next settle.
 
 
 static func is_convoy(s: OverworldState, row: int) -> bool:
@@ -401,12 +405,12 @@ static func plan(s: OverworldState, did: int, masks: Dictionary, costs: Dictiona
 
 
 ## A convoy on its commander's hex hands over its squads, up to the army
-## cap, and its chest. The shell stays (sw-ll4.26.2). Squads that did not
-## fit send it on to the nearest own commander with room (sw-c5p9), or halt
-## it there if none has room. A steered route left is the owner's own order,
-## so it is kept and the squads halt the shell as before. With no squads
-## left it keeps walking any steered route, or halts on the hex. Returns
-## whether it reached its commander.
+## cap, and its chest. Squads that did not fit send it on to the nearest own
+## commander with room (sw-c5p9), or halt it there if none has room: it stays
+## with its squads and any steered route left. With no squads left its chest
+## has gone too, so it is removed (sw-iqz6.1), steered route or not: a
+## steered route is only kept while squads still walk it. Returns whether it
+## reached its commander.
 static func deliver(s: OverworldState, did: int) -> bool:
 	var d := s.detachments
 	var row := d.row_of(did)
@@ -433,13 +437,8 @@ static func deliver(s: OverworldState, did: int) -> bool:
 			_walk_on(s, did, next)
 		else:
 			_halt(s, did, "army_full")
-	elif steered:
-		# Delivery done; the steered route is its own order: walk the rest.
-		var route: PackedInt64Array = s.convoy_routes[did]
-		d.set_value(did, &"dest_plot", route[route.size() - 1])
-		d.set_value(did, &"dest_commander", -1)
-		d.set_value(did, &"line", -1)
 	else:
+		# Delivered and empty: its chest went with it, so it is removed (sw-iqz6.1).
 		_halt(s, did, "delivered")
 	return true
 
@@ -451,6 +450,7 @@ static func deliver(s: OverworldState, did: int) -> bool:
 static func settle(s: OverworldState) -> void:
 	var d := s.detachments
 	_trim_routes(s)
+	_retire_empty(s)
 	for did in ids(s):
 		var row := d.row_of(did)
 		if row < 0 or d.engagement[row] >= 0:
@@ -535,6 +535,8 @@ static func _arrive(s: OverworldState, did: int) -> void:
 	var p := d.plot[row]
 	var player := d.player[row]
 	s.events.push(&"convoy_arrived", {"detachment": did, "player": player, "plot": p}, s.tick)
+	if retire_if_empty(s, did, "arrived"):
+		return
 	_stop(s, did)
 	d.set_value(did, &"band", s.rules.band_garrison)
 	for other in Detachments.at(s, p):
@@ -547,7 +549,35 @@ static func _arrive(s: OverworldState, did: int) -> void:
 			return
 
 
+## A caravan with no squads and no War Chest items is gone (sw-iqz6.1): it is
+## removed, its steered route with it. Returns whether it was removed. Only
+## caravans: garrisons stay, and so does a caravan still holding squads or
+## chest items (e.g. a chest left to be taken or seized).
+static func retire_if_empty(s: OverworldState, did: int, reason: String) -> bool:
+	var row := s.detachments.row_of(did)
+	if row < 0 or s.detachments.engagement[row] >= 0 or not OverworldStats.is_caravan(s, row):
+		return false
+	if not Detachments.squads_of(s, did).is_empty() or not WarChest.of_detachment(s, did).is_empty():
+		return false
+	Detachments.disband(s, did, reason)
+	return true
+
+
+## Old saves may hold empty caravans; they go at the next settle (sw-iqz6.1).
+## Collected first, then removed, so rows do not shift under the walk.
+static func _retire_empty(s: OverworldState) -> void:
+	var d := s.detachments
+	var found := PackedInt64Array()
+	for row in d.count():
+		found.append(d.id_at(row))
+	found.sort()
+	for did in found:
+		retire_if_empty(s, did, "empty")
+
+
 static func _halt(s: OverworldState, did: int, reason: String) -> void:
+	if retire_if_empty(s, did, reason):
+		return
 	var d := s.detachments
 	var row := d.row_of(did)
 	s.events.push(&"convoy_halted", {"detachment": did, "player": d.player[row], "plot": d.plot[row], "reason": reason}, s.tick)

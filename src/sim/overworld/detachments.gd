@@ -105,7 +105,8 @@ static func remove(s: OverworldState, did: int) -> void:
 	s.detachments.despawn(did)
 
 
-## Removes a detachment, every squad it still holds and its War Chest.
+## Removes a detachment, every squad it still holds, its War Chest and any
+## steered route it was walking (sw-iqz6.1: every removal path clears it here).
 static func disband(s: OverworldState, did: int, reason: String) -> void:
 	var d := s.detachments
 	var row := d.row_of(did)
@@ -116,6 +117,7 @@ static func disband(s: OverworldState, did: int, reason: String) -> void:
 	var band := s.rules.band_ids[OverworldStats.band_of(s, row)]
 	for id in squads_of(s, did):
 		s.squads.despawn(id)
+	s.convoy_routes.erase(did)
 	remove(s, did)
 	WarChest.tidy(s)
 	s.events.push(&"detachment_disbanded", {"detachment": did, "band": band, "player": player, "plot": p, "reason": reason}, s.tick)
