@@ -120,6 +120,17 @@ func test_safe_settings_apply_without_asking() -> void:
 	assert_eq(float(GameSettings.value("tooltip_delay")), 0.0)
 
 
+func test_the_arena_speed_applies_at_once_and_is_saved() -> void:
+	var o := _open()
+	var pick := o.find_child("ArenaSpeed", true, false) as OptionButton
+	assert_not_null(pick, "the Gameplay tab has the arena playback speed")
+	pick.item_selected.emit(3)
+	assert_false(o.asking(), "a playback speed needs no confirmation")
+	assert_eq(float(GameSettings.value("arena_speed")), 2.0)
+	GameSettings._loaded_from = ""
+	assert_eq(float(GameSettings.value("arena_speed")), 2.0, "read back from user settings")
+
+
 func test_ui_scales_that_leave_too_little_room_are_greyed_with_the_reason() -> void:
 	assert_true(GameSettings.scale_fits(1.5, Vector2i(1280, 720)), "150% at 720p is the largest supported (GDD 08 §8.2)")
 	assert_false(GameSettings.scale_fits(2.0, Vector2i(1280, 720)))

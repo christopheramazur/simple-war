@@ -152,6 +152,12 @@ var _silhouettes: Dictionary = {}
 var _animating: bool = false
 var _anim_wait: float = 0.0
 const ANIM_HZ: float = 12.0
+## The view's animation clock: seconds that advance with clock_rate, not with
+## the wall clock, so a playback that runs slow slows its animations too
+## (sw-iqz6.10). The arena sets clock_rate to its playback speed while a turn
+## plays; 1.0 otherwise.
+var clock_rate: float = 1.0
+var _clock: float = 0.0
 ## What the last battle draw showed: [{"id", "c" (metres), "pts", ...}].
 var _shown: Array = []
 var _press_at: Vector2 = Vector2.ZERO
@@ -495,7 +501,7 @@ func _draw_battle() -> void:
 	# What lasts (sw-l1su.94): runtime terrain and fields under the squads,
 	# buffs and debuffs over them.
 	var lasting := ongoing_items(_shown)
-	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) / 1000.0 * TAU * 0.6)
+	var pulse := 0.5 + 0.5 * sin(_clock * TAU * 0.6)
 	battle_layer.draw_lasting_ground(area, k, lasting)
 	if not playing:
 		overlay_layer.draw_zones(font, area, k)
@@ -746,6 +752,7 @@ static func anim_for(acts: int, fired: bool) -> String:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	_clock += delta * clock_rate
 	sounds.ambience()
 	if mode == "overworld":
 		_move_map(delta)
@@ -757,6 +764,12 @@ func _process(delta: float) -> void:
 	if _anim_wait <= 0.0:
 		_anim_wait = 1.0 / ANIM_HZ
 		queue_redraw()
+
+
+## Seconds on the animation clock (see clock_rate); what the sprites and the
+## fields are drawn by.
+func anim_seconds() -> float:
+	return _clock
 
 
 ## Lets the camera glide and the fog fade on. Another hex may come under a

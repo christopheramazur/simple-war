@@ -12,12 +12,15 @@ const SIZES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1280, 800), Vector
 	Vector2i(2560, 1440), Vector2i(3840, 2160)]
 const UI_SCALES: Array[float] = [0.75, 1.0, 1.25, 1.5, 2.0]
 const TURN_SECONDS: Array[float] = [0.0, 2.0, 5.0, 10.0]
+## How fast the Creature Arena plays its turns, times its usual speed (sw-iqz6.10):
+## a 30-tick turn takes 3 s at 1x.
+const ARENA_SPEEDS: Array[float] = [0.25, 0.5, 1.0, 2.0]
 ## How long a battle alert stays marked NEW (sw-9un): 0 = until dismissed.
 const ALERT_SECONDS: Array[float] = [6.0, 20.0, 60.0, 120.0, 0.0]
 ## Frame rate caps (sw-gtj): 0 = uncapped. Keeps planning from burning a core.
 const MAX_FPS: Array[int] = [30, 60, 120, 144, 240, 0]
 const DEFAULTS: Dictionary = {
-	"window_mode": "windowed", "width": 1280, "height": 720, "vsync": true, "max_fps": 144, "ui_scale": 1.0, "turn_seconds": 5.0,
+	"window_mode": "windowed", "width": 1280, "height": 720, "vsync": true, "max_fps": 144, "ui_scale": 1.0, "turn_seconds": 5.0, "arena_speed": 1.0,
 	"ui_theme": "default", "side_width": 300, "team_palette": "okabe_ito", "alert_seconds": 6.0,
 	"forecast_detail": "summary", "telemetry_opt_in": false, "tooltip_delay": 0.4, "display_revert_seconds": 15.0,
 	"untimed": false, "reduced_motion": false, "pan_speed": 1.0, "follow_moves": true,

@@ -143,6 +143,7 @@ func _page(tab: String) -> VBoxContainer:
 	match tab:
 		"gameplay":
 			add.call("turn", _pick("Turn", "turn_seconds", GameSettings.TURN_SECONDS, _seconds.bind("options.turn.instant")))
+			add.call("arena_speed", _pick("ArenaSpeed", "arena_speed", GameSettings.ARENA_SPEEDS, _arena_speed_name))
 			add.call("follow_moves", _toggle("FollowMoves", "follow_moves"))
 			add.call("alerts", _pick("AlertSeconds", "alert_seconds", GameSettings.ALERT_SECONDS, _seconds.bind("options.alert.until_dismissed")))
 			add.call("forecast", _pick("ForecastDetail", "forecast_detail", GameSettings.FORECAST_DETAILS,
@@ -203,6 +204,10 @@ func _page(tab: String) -> VBoxContainer:
 ## "5 seconds", or what no time at all means for the setting.
 func _seconds(s: float, none: String) -> String:
 	return tr(none) if s <= 0.0 else tr("options.seconds").format({"n": int(s)})
+
+
+func _arena_speed_name(x: float) -> String:
+	return tr("options.speed.value").format({"x": str(snappedf(x, 0.01))})
 
 
 func _percent(v: float) -> String:

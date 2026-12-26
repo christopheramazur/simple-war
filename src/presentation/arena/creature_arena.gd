@@ -1025,8 +1025,13 @@ func start_battle() -> bool:
 ## A turn finished playing in the view.
 signal turn_shown(turn: int)
 
-## Playback speed, battle ticks per second shown.
-const PLAY_TPS: float = 20.0
+## How long a turn takes to play at 1x (sw-iqz6.10). The turn's ticks are spread
+## over it, so the arena_speed setting (GameSettings) is the only thing that
+## changes the pace. A turn records one frame more than its ticks (the state
+## before it), so a fixed ticks-per-second would make it 3.1 s, not 3 s.
+const PLAY_SECONDS: float = 3.0
+## Ticks shown per second for the turn being played (fight_turn sets it).
+var _play_tps: float = 0.0
 
 ## Planning lives in the seat's order vocabulary (ArenaPlan, sw-4upn.21):
 ## squad key -> order, the switch {"slot", "in"} or {}, and who fills each
@@ -2091,6 +2096,7 @@ func fight_turn() -> bool:
 		return false
 	_rec = arena.watch(view)
 	play_pos = float(arena.turn_start_frame(arena.turn))
+	_play_tps = (float(arena.run.frame_turn.size() - 1) - play_pos) / PLAY_SECONDS
 	playing = true
 	var lines := PackedStringArray(["Turn %d." % arena.turn])
 	lines.append_array(arena.notes)
@@ -2139,10 +2145,15 @@ func finish_playback() -> void:
 
 
 func _process(delta: float) -> void:
+	# The view's clock (walk cycles, field sweeps, the ambient pulse) runs at the
+	# playback speed while a turn plays, so it slows with the ticks (sw-iqz6.10).
+	var speed := float(GameSettings.value("arena_speed"))
+	if battle != null and battle.view != null:
+		battle.view.clock_rate = speed if playing else 1.0
 	if not playing or arena == null or _rec.is_empty():
 		return
 	var last := float(arena.run.frame_turn.size() - 1)
-	play_pos = minf(play_pos + delta * PLAY_TPS, last)
+	play_pos = minf(play_pos + delta * _play_tps * speed, last)
 	var sids := []
 	for k: String in selection:
 		if arena.run.sids.has(k):

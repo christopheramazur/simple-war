@@ -290,7 +290,7 @@ func _draw_animated(spr: ArtSprite, anim: String, angle: float, at: Vector2, sz:
 	view.draw_set_transform(at, 0.0, Vector2(1.0, 0.45))
 	view.draw_circle(Vector2.ZERO, sz * 0.42, Color(col, 0.85))
 	view.draw_set_transform(at, tilt, Vector2.ONE)
-	var t := Time.get_ticks_msec() / 1000.0
+	var t := view.anim_seconds()
 	var tex := spr.texture(anim)
 	var src := spr.region(anim, angle, t)
 	var rect := spr.rect_at(Vector2.ZERO, scale)
@@ -488,7 +488,7 @@ func draw_fields(area: Rect2, k: float, lasting: Dictionary, pulse: float) -> vo
 	if not (lasting["effects"] as Array).is_empty():
 		view._animating = true
 		OngoingMarks.draw_fields(view, view.note, area.position, k, lasting["effects"], pulse,
-			fmod(float(Time.get_ticks_msec()) / 2000.0, 1.0), view.compact)
+			fmod(view.anim_seconds() / 2.0, 1.0), view.compact)
 
 
 ## Every shown squad (`pos`: squad ID -> its centre in view pixels), with

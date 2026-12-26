@@ -306,6 +306,8 @@ options.row.theme,Theme
 options.row.team_colours,Team colours
 options.row.ui_scale,UI scale
 options.row.turn,A turn plays out over
+options.row.arena_speed,Arena plays at
+options.speed.value,{x}×
 options.row.alerts,Battle alerts stay new for
 options.row.follow_moves,Map follows your moves
 options.row.pan_speed,Panning speed
@@ -352,6 +354,7 @@ options.scale.too_small,"{percent}% in a {w} × {h} window leaves less than {min
 options.controls.note,"Click a key, or move to it and press Enter, then press the new key. Escape cancels."
 options.help.default,Point at a setting or move to it to see what it does.
 options.help.turn,How long a turn takes to play out after you end it. Instant skips the playback.
+options.help.arena_speed,"How fast the Creature Arena plays out a turn: 1× is about three seconds for a turn. Applies at once, even during a turn; Space still skips to its end."
 options.help.alerts,How long a battle alert stays marked new.
 options.help.follow_moves,"While a turn plays out, the map moves along with your forces when they would walk out of view. Move the map yourself and it stays where you put it."
 options.help.pan_speed,"How fast the view moves while an arrow key or the stick is held. Dragging with the middle mouse button always follows the pointer."
