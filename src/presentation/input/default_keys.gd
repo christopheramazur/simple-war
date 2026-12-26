@@ -31,6 +31,9 @@ static func war_room() -> GuideKeys:
 	# The comparison menu (sw-bafi.8): the selected (or inspected) squad against
 	# the one under the cursor, else the nearest squad of the other side.
 	g.bind(&"compare_squads", "Compare squads (relation menu)", [GuideKeys.key(KEY_C, false, false, true), GuideKeys.pad(JOY_BUTTON_PADDLE2)])
+	# The army window (sw-iqz6.2, GDD 08 §8.3a) of the selected commander or
+	# band; on a focused squad chip, that squad's window.
+	g.bind(&"army_window", "Army window (or the focused squad's details)", [GuideKeys.key(KEY_G, false, false, true)])
 	# Floating panels (GDD 08 §8.3a): tap to arrange, tap again to finish, or
 	# hold to arrange until let go.
 	g.bind(&"arrange_panels", "Arrange the panels (tap, or hold)", [GuideKeys.key(KEY_F10, false, false, true)], GuideKeys.DOWN)

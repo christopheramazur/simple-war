@@ -49,7 +49,7 @@ const KEYS: Dictionary = {
 	"button": ["bind", "text", "style", "style_bind", "tip", "tip_text", "disabled", "inspect", "on", "action", "args", "hover", "wrap", "clip", "fill"],
 	"check": ["bind", "text", "tip", "tip_text", "disabled", "inspect", "on", "action", "args"],
 	"pick": ["bind", "value", "tip", "tip_text", "disabled", "inspect", "action", "args", "fill"],
-	"chips": ["bind", "disabled", "inspect", "action", "args"],
+	"chips": ["bind", "disabled", "inspect", "action", "args", "more", "more_args"],
 	"icon": ["bind", "size"],
 	"list": ["bind", "each"],
 	"row": ["sections"],
@@ -407,8 +407,30 @@ func _chips(s: Dictionary, items: Array) -> Control:
 				c.tooltip_text = "%s\n%s" % [tip, c.tooltip_text]
 		elif c.toggle_mode:
 			_hold(c)
+		if s.has("more"):
+			_more(c, s, d)
 		flow.add_child(c)
 	return flow
+
+
+## A chip's second action (sw-iqz6.2): a right click opens what "more" names,
+## with "more_args" looked up in the chip's model. It works on a disabled chip
+## too (a squad that cannot be moved can still be looked at), and the panel's
+## lock never stops it: it only shows.
+func _more(c: BaseButton, s: Dictionary, d: Dictionary) -> void:
+	var args := []
+	for k: Variant in s.get("more_args", []):
+		args.append(lookup(d, str(k)))
+	c.set_meta(&"more", str(s["more"]))
+	c.set_meta(&"more_args", args)
+	var line := Words.say("panel.chip.more")
+	c.tooltip_text = line if c.tooltip_text.is_empty() else "%s
+%s" % [c.tooltip_text, line]
+	c.gui_input.connect(func(e: InputEvent) -> void:
+		var m := e as InputEventMouseButton
+		if m != null and m.pressed and m.button_index == MOUSE_BUTTON_RIGHT:
+			c.accept_event()
+			action_invoked.emit(str(s["more"]), args))
 
 
 func _section(s: Dictionary, model: Dictionary) -> UiFold:

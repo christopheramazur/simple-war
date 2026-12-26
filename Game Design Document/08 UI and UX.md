@@ -103,6 +103,11 @@ Owner direction 2026-12-04 (decision log, "Floating panels"): in the war room th
   - **P** pins the hover card that shows, as its Pin button does. The key sits in the Pin button's corner, with "hold Alt · middle-click: lock" beside it ("middle-click: unlock" while locked).
   - Each floating panel shows the arrange key (**F10**) just before its fold button, and the fold button's tooltip says what the key does. The reminder hides while arranging, when the hint bar's "Done (F10)" names the key.
   - A reminder never takes the pointer.
+- **Army and squad windows (sw-iqz6.2, HoMM-style submenus):** the Selection panel stays short; the whole of an army opens in a window over the map.
+  - **The army window** opens from the **Army** button beside the selected commander, garrison or caravan in Selection, or with **G**. It lists every squad: chip (its picture), name, units alive of its size and strength, and the items it carries. A commander's window adds its trait, its details and its War Chest; a band's adds what it sees. It is a table (`data/ui/panels/army_window.json`, model `SelectionModel.army`).
+  - **The squad window** opens from a squad's **Details** button in the army window, a **right click** on any squad chip (Selection or army window; the chip's tooltip says so), or **G** with a chip focused. It is the battle's squad card (`InspectionTabs`: units alive, health, weapons, abilities, SIMPL pools) as the squad would enter a battle now, then what it does on the overworld: items, the commander leading it, what it adds to a band's sight, movement and survey. **Previous / Next** step through the army without closing.
+  - **One level back:** Esc or a right click on a window closes only the top one, so the squad window goes back to the army window and then to the map. Both windows only look; orders stay in Selection.
+  - **Fog:** the numbers come through the API (`GameClient.inspect_army_squad`). An enemy army shows only what the observation holds (its squad chips when seen, else "not seen"), and an enemy squad's window says nothing more.
 
 ## 8.4 Tooltips
 - **Delay about 400 ms for mouse** (our call from design-system defaults of 300–500 ms), 150 ms when moving to a neighbouring tooltip, **0 ms on keyboard or controller focus**. The delay is a setting.
@@ -122,6 +127,7 @@ Owner direction 2026-12-04 (decision log, "Floating panels"): in the war room th
   - **Hover cards** use their own order (right, left, below, above), so a squad's card and its relation tip do not land on each other.
   - **Godot's own tooltips** are moved to that place as they open (UiTooltip.beside).
 - **Nested tooltips** for glossary terms inside tooltips (GDD 07), depth at most three, lockable by a click (middle click or a controller button) as well as by a timer. Any click outside closes them.
+- **A chip that opens more** (sw-iqz6.2): a squad chip whose right click opens its squad window ends its tooltip with a dim "Right click: details" line; a left click still does what it always did (the battle's `fights`).
 - **Show the number the simulation uses.** The simulation is deterministic; a displayed figure never differs from the one resolved.
 - **Never colour alone:** a beneficial modification is green *and* signed (+), a harmful one red *and* signed (−).
 - **Disabled controls say why.** Every disabled button keeps hover and focus and shows its reason (as the owner actions already do: "not enough Value (costs n, you have m)").

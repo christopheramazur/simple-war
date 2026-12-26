@@ -1,0 +1,27 @@
+{
+	"gap": "ListGap",
+	"sections": [
+		{"kind": "row", "sections": [
+			{"kind": "icon", "bind": "template", "size": 28},
+			{"kind": "label", "bind": "heading", "style": "CardHeadLabel", "wrap": true, "fill": true}
+		]},
+		{"kind": "label", "bind": "trait", "style": "CaptionDimLabel", "show": "trait", "wrap": true},
+		{"kind": "label", "bind": "note", "style": "DimLabel", "show": "note", "wrap": true},
+		{"kind": "label", "bind": "details", "style": "SmallDimLabel", "show": "details"},
+		{"kind": "label", "bind": "count", "style": "DimLabel", "show": "count"},
+		{"kind": "list", "bind": "rows", "each": [
+			{"kind": "row", "sections": [
+				{"kind": "chips", "bind": "chip", "more": "squad_details", "more_args": ["id"]},
+				{"kind": "label", "bind": "name", "style": "SmallLabel", "fill": true, "clip": true},
+				{"kind": "button", "text": "army.details", "tip_text": "army.details.tip", "style": "CompactButton", "action": "squad_details", "args": ["id"]}
+			]},
+			{"kind": "label", "bind": "line", "style": "CaptionDimLabel", "wrap": true}
+		]},
+		{"kind": "section", "id": "chest", "text": "army.chest.title", "show": "has_chest", "sections": [
+			{"kind": "label", "bind": "chest_empty", "style": "CaptionDimLabel", "show": "chest_empty"},
+			{"kind": "list", "bind": "chest", "each": [
+				{"kind": "label", "bind": "text", "style": "SmallLabel"}
+			]}
+		]}
+	]
+}

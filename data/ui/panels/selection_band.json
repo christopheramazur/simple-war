@@ -1,8 +1,11 @@
 {
 	"gap": "ListGap",
 	"sections": [
-		{"kind": "label", "bind": "heading", "style": "CardHeadLabel", "linked": true},
-		{"kind": "chips", "bind": "chips"},
+		{"kind": "row", "sections": [
+			{"kind": "label", "bind": "heading", "style": "CardHeadLabel", "linked": true, "fill": true},
+			{"kind": "button", "text": "army.open", "tip_text": "army.open.tip", "style": "CompactButton", "action": "army", "args": ["kind", "id"]}
+		]},
+		{"kind": "chips", "bind": "chips", "more": "squad_details", "more_args": ["id"]},
 		{"kind": "label", "bind": "going", "style": "SmallLabel"},
 		{"kind": "label", "bind": "sight", "style": "SmallDimLabel", "show": "sight"},
 		{"kind": "label", "bind": "moves", "style": "CaptionDimLabel"},

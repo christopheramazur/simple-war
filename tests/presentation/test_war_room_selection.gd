@@ -79,7 +79,7 @@ func test_every_action_the_specs_name_does_something() -> void:
 		var spec := UiPanel.spec(id)
 		assert_false(spec.is_empty(), "%s is a valid spec" % id)
 		for s: Dictionary in UiPanel.sections_of(spec):
-			for k: String in ["action", "hover"]:
+			for k: String in ["action", "hover", "more"]:
 				if s.has(k):
 					named[str(s[k])] = id
 	assert_gt(named.size(), 10, "the specs name actions")

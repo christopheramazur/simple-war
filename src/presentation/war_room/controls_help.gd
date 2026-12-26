@@ -22,7 +22,7 @@ static func help() -> Array:
 			"focus": k.text_of(&"focus_controls"), "cancel": cancel, "deselect": k.text_of(&"deselect_all"),
 			"hold": k.text_of(&"hold_card"), "pin": k.text_of(&"pin_card")})],
 		[_tr("help.section.overworld"), _tr("help.overworld").format({"route_via": k.text_of(&"route_via"),
-			"follow": k.text_of(&"follow")})],
+			"follow": k.text_of(&"follow"), "army": k.text_of(&"army_window")})],
 		[_tr("help.section.battle"), _tr("help.battle").format({"planning": _planning_line(), "compare": compare})],
 		[_tr("help.section.deployment"), _tr("help.deployment").format({"next": k.text_of(&"next_squad"),
 			"prev": k.text_of(&"previous_squad")})],

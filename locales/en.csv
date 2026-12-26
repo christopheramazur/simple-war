@@ -838,6 +838,7 @@ Right click: move the selected commander there. The gold line is what it can rea
 {route_via} + right click: add a waypoint, so the route goes there next
 Right click the commander itself: clear its route
 {follow}: follow the selected commander
+{army}, or the Army button: the army window of the selected commander, garrison or caravan (every squad, the War Chest). Right click a squad chip, or its Details button: the squad window (units, weapons, abilities, items); Esc or a right click goes back
 Garrisons, caravans and producing sites: select them, press ""Send to"" or ""Set rally point…"", then click a hex or one of your commanders"
 help.battle,"Left click or drag a box: select your squads (Shift adds, Ctrl toggles, double click selects the type)
 Left click any squad: show its card on the left. Hovering shows its weapon range
@@ -1022,6 +1023,37 @@ panel.squad_card.units,Units
 panel.events,Events
 panel.orders,Orders
 panel.replay,Replay
+panel.chip.more,Right click: details
+army.open,Army
+army.open.tip,"See every squad of this army, with its numbers and items"
+army.title.commander,"{name}, {rank}: the army"
+army.title.band,The {band}
+army.unknown,You do not know what this army holds.
+army.chest.title,War Chest
+army.chest.row,{name} ×{count} · {slot}
+army.chest.empty,The War Chest is empty.
+army.details.band,"{n} squads · {sight}"
+army.details.band.one,"1 squad · {sight}"
+army.count,{n} squads
+army.count.one,1 squad
+army.row,{alive} of {size} units · strength {strength}
+army.row.items, · carries {items}
+army.item,{name} ×{count}
+army.details,Details
+army.details.tip,"Everything about this squad: units, weapons, abilities, items"
+army.close,Close
+squad.window.title,{name}
+squad.window.prev,Previous
+squad.window.next,Next
+squad.window.unknown,You do not know this squad.
+squad.window.overworld,On the overworld
+squad.window.items,Carries: {items}
+squad.window.items.none,Carries nothing.
+squad.window.led_by,Led by {name}
+squad.window.adds,Adds to its band: {adds}
+squad.window.adds.none,Adds nothing to its band's sight or movement.
+squad.window.pools,"Pools, health and weapons as the squad would enter a battle now."
+squad.window.of,{n} of {count}
 card.pin,Pin
 card.pin.tip,Make this card a panel you can place
 card.pin.tip.key,Make this card a panel you can place ({key})

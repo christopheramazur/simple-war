@@ -6,7 +6,7 @@ extends RefCounted
 ## else in code. The orders themselves check whether they are allowed now.
 
 ## The panel specs that act through this table.
-const SPECS: Array[String] = ["selection_commander", "selection_band", "selection_hex", "commanders", "battles", "events"]
+const SPECS: Array[String] = ["selection_commander", "selection_band", "selection_hex", "commanders", "battles", "events", "army_window"]
 
 var room: WarRoom
 
@@ -32,6 +32,9 @@ func table() -> Dictionary:
 				o.rally(id, -1, to, what)
 			else:
 				o.supply_line(id, -1, to, what),
+		# An army (sw-iqz6.2): look only.
+		"army": open_army,
+		"squad_details": open_squad,
 		# A band.
 		"select_band": room.contexts.select_detachment,
 		"send_band": func(id: int, what: String) -> void: o.arm_target("rally", id, what),
@@ -62,3 +65,20 @@ func run(action: String, args: Array) -> void:
 		does.callv(args)
 	else:
 		push_error("WarRoomActions: nothing does '%s'" % action)
+
+
+## Opens the army window of a commander ("commander") or a band ("band"), or
+## closes it if it is open (sw-iqz6.2).
+func open_army(kind: String, id: int) -> ArmyWindow:
+	return room.ui.toggle(&"army", func() -> UiWindow: return ArmyWindow.new().setup(room, kind, id)) as ArmyWindow
+
+
+## Opens the squad window on squad `id`, stepping through the army that holds
+## it; over the army window if that is open (Esc goes back to it).
+func open_squad(id: int) -> SquadWindow:
+	var old := room.ui.find(&"squad_details")
+	if old != null:
+		old.close()
+	var army := room.ui.find(&"army") as ArmyWindow
+	var ids: Array = army.squad_ids() if army != null and army.squad_ids().has(id) else 		SelectionModel.new(room.client, room._obs()).army_of_squad(id)
+	return room.ui.open(SquadWindow.new().setup(room, ids, id)) as SquadWindow

@@ -46,7 +46,7 @@ func commander(cid: int) -> Dictionary:
 	var fights := int(me["engagement"]) >= 0
 	var ready := client.is_planning() and not fights
 	var style := rules.trait_of(t)
-	var out := {"spec": "selection_commander", "template": rules.commander_ids[t], "name": names.commander(cid),
+	var out := {"spec": "selection_commander", "id": cid, "kind": "commander", "template": rules.commander_ids[t], "name": names.commander(cid),
 		"heading": Words.say("command.army.title", {"name": names.commander(cid), "rank": MapNames.within(names.rank(t, cid))}),
 		"trait": "" if style.is_empty() else "%s: %s" % [style["name"], style["text"]],
 		"held": Words.say("command.movement.in_battle") if fights else ""}
@@ -217,7 +217,7 @@ func band(did: int) -> Dictionary:
 		going = Words.say("command.detach.heading_hex", {"place": names.place(int(me["dest_plot"])),
 			"rest": "" if route.is_empty() else Words.count("command.detach.hexes_to_go", route.size())})
 	var ready := int(me["engagement"]) < 0 and client.is_planning()
-	return {"spec": "selection_band", "id": did, "heading": MapNames.sentence("%s %s" % [names.band(me), names.at(int(me["plot"]))]),
+	return {"spec": "selection_band", "id": did, "kind": "band", "heading": MapNames.sentence("%s %s" % [names.band(me), names.at(int(me["plot"]))]),
 		"chips": (me.get("squads", []) as Array).map(func(q: Dictionary) -> Dictionary: return _chip(q)),
 		"going": going, "sight": sight_text(me["sight"]) if me.has("sight") else "",
 		"moves": Words.say("command.detach.moves", {"n": rules.convoy_mp}),
@@ -233,6 +233,102 @@ static func sight_text(sight: Dictionary) -> String:
 		var name := String(t["name"]).to_lower()
 		parts.append("%s +%d" % [name, int(t["amount"])] if bool(t.get("payload", false)) else "%s %d" % [name, int(t["amount"])])
 	return Words.say("command.sight.value", {"n": int(sight["value"])}) + ("" if parts.is_empty() else Words.say("command.sight.terms", {"terms": ", ".join(parts)})) + "."
+
+
+# --- an army (sw-iqz6.2) ------------------------------------------------------------
+
+## The army window of a commander ("commander") or a band ("band"): who leads
+## it, its War Chest, and one row per squad (chip, name, units, strength, items,
+## a Details button). An army the player may not see in full (an enemy's) says
+## only what the observation tells: its name and how many squads it has. {} for
+## one not in sight.
+func army(kind: String, id: int) -> Dictionary:
+	var me := _find("commanders" if kind == "commander" else "detachments", id)
+	if me.is_empty():
+		return {}
+	var squads: Array = me.get("army" if kind == "commander" else "squads", [])
+	var known := me.has("army") or me.has("squads")
+	var out := {"spec": "army_window", "kind": kind, "id": id, "known": known}
+	if kind == "commander":
+		var t := int(me["tmpl"])
+		var style := rules.trait_of(t)
+		out.merge({"template": rules.commander_ids[t],
+			"heading": Words.say("army.title.commander", {"name": names.commander(id), "rank": MapNames.within(names.rank(t, id))}),
+			"trait": "" if style.is_empty() else "%s: %s" % [style["name"], style["text"]]})
+	else:
+		out["heading"] = MapNames.sentence(Words.say("army.title.band", {"band": names.band(me)}))
+	if not known:
+		out["note"] = Words.say("army.unknown")
+		return out
+	if kind == "commander":
+		out["details"] = String(_army(me, false)["army"])
+		var chest := []
+		for x: Dictionary in me.get("chest", []):
+			chest.append({"text": Words.say("army.chest.row", {"name": x["name"], "count": int(x["count"]), "slot": x["slot"]})})
+		out["chest"] = chest
+		out["has_chest"] = true
+		out["chest_empty"] = Words.say("army.chest.empty") if chest.is_empty() else ""
+	else:
+		out["details"] = Words.count("army.details.band", squads.size(), {"sight": sight_text(me["sight"]) if me.has("sight") else ""})
+	var rows := []
+	for q: Dictionary in squads:
+		rows.append({"id": int(q["id"]), "chip": [_chip(q)], "name": names.squad(q), "line": squad_line(q)})
+	out["rows"] = rows
+	out["count"] = Words.count("army.count", rows.size())
+	return out
+
+
+## "8 of 10 units · strength 24 · carries Rifles ×2": a squad's row in the army
+## window, from its observation entry.
+func squad_line(q: Dictionary) -> String:
+	var items := PackedStringArray()
+	for x: Dictionary in q.get("items", []):
+		items.append(Words.say("army.item", {"name": x["name"], "count": int(x["count"])}))
+	return Words.say("army.row", {"alive": int(q.get("alive", 0)), "size": int(q.get("size", 0)), "strength": strength(q)}) + 		("" if items.is_empty() else Words.say("army.row.items", {"items": ", ".join(items)}))
+
+
+## The squads of the army that holds squad `sid` (a commander's army or a
+## band's), in its order, so the squad window can step through them; just
+## [sid] when no army in the observation holds it.
+func army_of_squad(sid: int) -> Array:
+	for key: String in ["commanders", "detachments"]:
+		for me: Dictionary in obs.get(key, []):
+			var ids := []
+			for q: Dictionary in me.get("army" if key == "commanders" else "squads", []):
+				ids.append(int(q["id"]))
+			if ids.has(sid):
+				return ids
+	return [sid]
+
+
+## What the squad window says of a squad on the overworld, from its army entry
+## (GameClient.inspect_army_squad's "overworld"): what it carries, who leads
+## it, what it adds to a band.
+func overworld_lines(q: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	var items := PackedStringArray()
+	for x: Dictionary in q.get("items", []):
+		items.append(Words.say("army.item", {"name": x["name"], "count": int(x["count"])}))
+	out.append(Words.say("squad.window.items.none") if items.is_empty() else Words.say("squad.window.items", {"items": ", ".join(items)}))
+	var lead := int(q.get("led_by", -1))
+	if lead >= 0:
+		out.append(Words.say("squad.window.led_by", {"name": names.commander(lead)}))
+	var adds := adds_on_overworld(int(q.get("tmpl", -1)))
+	out.append(Words.say("squad.window.adds.none") if adds.is_empty() else Words.say("squad.window.adds", {"adds": adds}))
+	return out
+
+
+## What a squad of template `t` adds to the band that carries it on the
+## overworld ("sight +1, movement +2"), from the rules' table; "" for nothing.
+func adds_on_overworld(t: int) -> String:
+	var parts := PackedStringArray()
+	if t < 0 or t >= rules.sq_ow.size():
+		return ""
+	for i in OverworldRules.BAND_STATS.size():
+		var n := int(rules.sq_ow[t][i]) if i < rules.sq_ow[t].size() else 0
+		if n > 0:
+			parts.append("%s +%d" % [OverworldRules.BAND_STATS[i].replace("_", " "), n])
+	return ", ".join(parts)
 
 
 # --- a hex ------------------------------------------------------------------------

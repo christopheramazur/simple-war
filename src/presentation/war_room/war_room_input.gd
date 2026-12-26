@@ -59,6 +59,7 @@ func bind_keys() -> void:
 	keys.on(&"inspect_squad", func() -> void: hotkey_free(toggle_inspect))
 	keys.on(&"compare_squads", func() -> void: key_command(room._compare_keys))
 	keys.on(&"pin_card", func() -> void: key_command(pin_shown_card))
+	keys.on(&"army_window", func() -> void: key_command(open_army_window))
 	for card: PinCard in [room._hex_card, room._squad_card]:
 		if card != null:
 			card.hold_action = keys.actions[&"hold_card"]
@@ -163,6 +164,18 @@ func cycle_squad(dir: int) -> void:
 
 
 ## The card button: shows the selected squad's card, or hides it again.
+## The army window key (sw-iqz6.2): on a focused squad chip, that squad's
+## window; else the army window of the selected commander or band.
+func open_army_window() -> void:
+	var f := room.get_viewport().gui_get_focus_owner()
+	if f != null and f.has_meta(&"more") and str(f.get_meta(&"more")) == "squad_details":
+		room.actions.run("squad_details", f.get_meta(&"more_args", []))
+	elif room.contexts.selected >= 0:
+		room.actions.open_army("commander", room.contexts.selected)
+	elif room.contexts.selected_detachment >= 0:
+		room.actions.open_army("band", room.contexts.selected_detachment)
+
+
 func toggle_inspect() -> void:
 	var pl := room._focused_planner()
 	if pl == null:

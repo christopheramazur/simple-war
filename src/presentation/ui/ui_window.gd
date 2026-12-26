@@ -58,6 +58,7 @@ var _body_scroll: ScrollContainer
 var _body: VBoxContainer
 var _actions: HBoxContainer
 var _wanted_width: float = 0.0
+var _shade: Panel
 ## The tallest the scrolling body may grow, in logical pixels (0: as tall as
 ## the window allows). A tabbed dialog sets it so every tab is the same
 ## height and a long tab scrolls instead of moving the tab bar (sw-nlv4.8).
@@ -79,7 +80,8 @@ var body_max_height: float = 0.0
 func dialog(width: float, shade: bool = true) -> VBoxContainer:
 	_wanted_width = width
 	if shade:
-		add_child(UiTheme.backdrop("ScreenShadePanel"))
+		_shade = UiTheme.backdrop("ScreenShadePanel")
+		add_child(_shade)
 	var centre := CenterContainer.new()
 	centre.name = "Centre"
 	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -142,6 +144,22 @@ func pin_below(c: Control) -> Control:
 func set_dialog_width(width: float) -> void:
 	_wanted_width = width
 	_fit_dialog()
+
+
+## A right click on the dialog (not on a control that takes it, such as a
+## squad chip) or on its shade closes it, as Esc does: one level back
+## (sw-iqz6.2). Call after `dialog`.
+func close_on_right_click() -> void:
+	for c: Control in [_panel, _shade]:
+		if c != null:
+			c.gui_input.connect(_right_click_closes)
+
+
+func _right_click_closes(e: InputEvent) -> void:
+	var m := e as InputEventMouseButton
+	if m != null and m.pressed and m.button_index == MOUSE_BUTTON_RIGHT and (root == null or root.top() == self):
+		accept_event()
+		close()
 
 
 ## Adds a button to the pinned row: expanding, 36 px tall.

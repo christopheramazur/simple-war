@@ -13,8 +13,11 @@
 		{"kind": "list", "bind": "offers.rows", "each": [
 			{"kind": "button", "bind": "text", "style": "RowButton", "on": "on", "tip": "tip", "disabled": "why", "action": "activity", "args": ["do", "with"]}
 		]},
-		{"kind": "label", "bind": "army", "style": "SmallDimLabel", "linked": true},
-		{"kind": "chips", "bind": "chips", "disabled": "why", "action": "fights", "args": ["id", "to"]},
+		{"kind": "row", "sections": [
+			{"kind": "label", "bind": "army", "style": "SmallDimLabel", "linked": true, "fill": true},
+			{"kind": "button", "text": "army.open", "tip_text": "army.open.tip", "style": "CompactButton", "action": "army", "args": ["kind", "id"]}
+		]},
+		{"kind": "chips", "bind": "chips", "disabled": "why", "action": "fights", "args": ["id", "to"], "more": "squad_details", "more_args": ["id"]},
 		{"kind": "label", "bind": "fighting", "style": "CaptionDimLabel", "show": "fighting"},
 		{"kind": "pick", "bind": "presets", "value": "preset", "show": "presets", "tip_text": "command.battleforce.tip", "action": "battleforce"},
 		{"kind": "list", "bind": "pickups", "each": [
