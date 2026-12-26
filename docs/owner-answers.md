@@ -181,3 +181,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Fix or drop the dead nous model route and stop retrying it after a 404** (decision, P3)
 
 > close as covered
+
+## 2026-12-26 22:33 AEST · sw-hvlg · close
+**Main checkout has uncommitted files that block autopilot fast-forward of main** (decision, P1)
+
+> 1
