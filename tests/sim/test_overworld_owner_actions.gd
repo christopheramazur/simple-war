@@ -1,5 +1,6 @@
 extends GutTest
-## Owner actions: remote buys at owned features (U1Q24, GDD 02 §2.9).
+## Owner actions: remote buys at owned features (GDD 02 Owner actions; U1Q35:
+## buys come from a dwelling's stock at the markup, investments take turns).
 ## Task sw-63wt.9. test_vale: barracks (8,7) recruits assault squads and
 ## mortar teams for 7 (9 remote, 25% rounded up); depot (6,4) sells one camo
 ## netting for 8 (10 remote); player 1's village (1,6) recruits rifle squads
@@ -63,6 +64,21 @@ func _cancel_reasons(events: Array) -> Array:
 	return _of(events, &"owner_action_cancelled").map(func(e: SimEvent) -> String: return e.data["reason"])
 
 
+## Sets feature fid's stock of option to n (what its dwelling has grown).
+func _stock(s: OverworldState, fid: int, option: String, n: int) -> void:
+	var st: Dictionary = s.stock.get(fid, {})
+	st[_rules().squad_index(option)] = n
+	s.stock[fid] = st
+
+
+func _stock_of(s: OverworldState, fid: int, option: String) -> int:
+	return int((s.stock.get(fid, {}) as Dictionary).get(_rules().squad_index(option), 0))
+
+
+func _invested(s: OverworldState, fid: int, option: String) -> int:
+	return int((s.investing.get(fid, {}) as Dictionary).get(_rules().squad_index(option), 0))
+
+
 func test_rules_compile_owner_actions() -> void:
 	var r := _rules()
 	var barracks := r.feature_index("hex_barracks")
@@ -73,7 +89,8 @@ func test_rules_compile_owner_actions() -> void:
 	assert_false(r.has_owner_action(depot, "rally"))
 	assert_false(r.has_owner_action(r.feature_index("hex_mine"), "buy"))
 	assert_eq(r.hf_markup[barracks], 25)
-	assert_eq(r.hf_buys[barracks], 1)
+	assert_eq(r.growth_of(barracks, r.squad_index("assault_squad")), 1, "a dwelling grows one squad a turn")
+	assert_eq(r.invest_turns_of(barracks, r.squad_index("assault_squad")), 2, "an investment takes two turns")
 	assert_eq(Array(r.buy_option(depot, "camo_netting")), [-1, r.item_index("camo_netting"), 1, 10])
 	assert_true(r.buy_option(depot, "rifle_squad").is_empty())
 
@@ -92,6 +109,7 @@ func test_buy_with_no_line_joins_the_garrison() -> void:
 	var s := _s()
 	var fid := _own(s, 8, 7, "hex_barracks")
 	s.value[1] = 20
+	_stock(s, fid, "assault_squad", 1)
 	assert_eq(OverworldOrders.set_owner_action(s, 1, fid, "buy", "assault_squad"), "")
 	var ev := OverworldTurn.resolve(s)
 	assert_eq(_of(ev, &"squad_bought").size(), 1)
@@ -111,6 +129,7 @@ func test_buy_with_a_line_leaves_as_a_caravan() -> void:
 	var s := _s()
 	var fid := _own(s, 8, 7, "hex_barracks")
 	s.value[1] = 20
+	_stock(s, fid, "mortar_team", 1)
 	assert_eq(Convoys.set_line(s, 1, fid, P(0, 11), -1), "")
 	assert_eq(OverworldOrders.set_owner_action(s, 1, fid, "buy", "mortar_team"), "")
 	OverworldTurn.resolve(s)
@@ -154,29 +173,74 @@ func test_planning_refusals() -> void:
 	assert_true(s.owner_orders.is_empty())
 
 
-func test_limit_one_buy_a_turn_per_feature() -> void:
+## No cap on buys a turn (U1Q35): every stocked squad can be bought, each at the markup.
+func test_several_squads_buy_from_stock_at_the_markup() -> void:
 	var s := _s()
-	var barracks := _own(s, 8, 7, "hex_barracks")
-	var depot := _own(s, 6, 4, "hex_depot")
+	var fid := _own(s, 8, 7, "hex_barracks")
 	s.value[1] = 50
-	assert_eq(OverworldOrders.set_owner_action(s, 1, barracks, "buy", "assault_squad"), "")
-	assert_eq(OverworldOrders.set_owner_action(s, 1, barracks, "buy", "mortar_team"), "this feature takes 1 buy a turn")
-	assert_eq(OverworldOrders.set_owner_action(s, 1, depot, "buy", "camo_netting"), "", "the limit is per feature")
-	# Clearing frees the slot.
-	assert_eq(OverworldOrders.set_owner_action(s, 1, barracks, "buy", ""), "")
-	assert_eq(OverworldOrders.set_owner_action(s, 1, barracks, "buy", "mortar_team"), "")
-	# The resolver holds the limit too, against orders that skip planning.
-	s.owner_orders[barracks]["buys"] = PackedStringArray(["mortar_team", "assault_squad"])
+	_stock(s, fid, "assault_squad", 2)
+	_stock(s, fid, "mortar_team", 1)
+	assert_eq(OverworldOrders.set_owner_action(s, 1, fid, "buy", "assault_squad"), "")
+	assert_eq(OverworldOrders.set_owner_action(s, 1, fid, "buy", "assault_squad"), "")
+	assert_eq(OverworldOrders.set_owner_action(s, 1, fid, "buy", "mortar_team"), "")
 	var ev := OverworldTurn.resolve(s)
-	assert_eq(_of(ev, &"squad_bought").size(), 1)
-	assert_eq(_of(ev, &"item_bought").size(), 1)
-	assert_eq(_cancel_reasons(ev), [OverworldOwnerActions.LIMIT])
+	assert_eq(_of(ev, &"squad_bought").size(), 3)
+	assert_eq(_of(ev, &"squad_invested").size(), 0, "nothing is invested while stock lasts")
+	assert_eq(_spent(ev, 1), 27, "three buys at 9 (7 plus 25%, rounded up)")
+	assert_eq(_stock_of(s, fid, "assault_squad"), 1, "the stock is used up, then grows back by one this turn")
+	assert_eq(_stock_of(s, fid, "mortar_team"), 1)
+
+
+## With stock for one squad of two, the second is invested in at the plain cost.
+func test_stock_runs_out_then_the_rest_is_invested() -> void:
+	var s := _s()
+	var fid := _own(s, 8, 7, "hex_barracks")
+	s.value[1] = 50
+	_stock(s, fid, "assault_squad", 1)
+	assert_eq(OverworldOrders.set_owner_action(s, 1, fid, "buy", "assault_squad"), "")
+	assert_eq(OverworldOrders.set_owner_action(s, 1, fid, "buy", "assault_squad"), "")
+	var ev := OverworldTurn.resolve(s)
+	assert_eq(_of(ev, &"squad_bought").size(), 1, "the stocked squad, at the markup")
+	assert_eq(_of(ev, &"squad_invested").size(), 1, "the other is invested in")
+	assert_eq(_spent(ev, 1), 9 + 7, "9 for the stocked squad, the plain 7 for the invested one")
+	assert_eq(_invested(s, fid, "assault_squad"), 1, "two turns of work, one done this turn")
+
+
+## An investment takes its turns: nothing is made on the turn it is paid, and
+## the squad appears once the work is done.
+func test_an_investment_matures_after_its_turns() -> void:
+	var s := _s()
+	var fid := _own(s, 8, 7, "hex_barracks")
+	s.value[1] = 50
+	assert_eq(OverworldOrders.set_owner_action(s, 1, fid, "buy", "assault_squad"), "")
+	var ev := OverworldTurn.resolve(s)
+	assert_eq(_of(ev, &"squad_invested").size(), 1)
+	assert_true(Detachments.at(s, P(8, 7)).is_empty(), "no squad on the turn it is paid")
+	assert_eq(_invested(s, fid, "assault_squad"), 1)
+	OverworldTurn.resolve(s)
+	assert_eq(_invested(s, fid, "assault_squad"), 0, "the investment is paid out")
+	var dets := Detachments.at(s, P(8, 7))
+	assert_eq(dets.size(), 1, "the squad is made after its two turns")
+	var sq := Detachments.squads_of(s, dets[0])
+	assert_eq(sq.size(), 1)
+	assert_eq(s.squads.get_value(sq[0], &"tmpl"), _rules().squad_index("assault_squad"))
+
+
+## A dwelling grows one squad of each option a turn, with no purchase.
+func test_stock_builds_up_over_turns() -> void:
+	var s := _s()
+	var fid := _own(s, 8, 7, "hex_barracks")
+	for i in 3:
+		OverworldTurn.resolve(s)
+	assert_eq(_stock_of(s, fid, "assault_squad"), 3, "one squad a turn of growth")
+	assert_eq(_stock_of(s, fid, "mortar_team"), 3)
 
 
 func test_captured_during_movement_cancels() -> void:
 	var s := _s()
 	var fid := _own(s, 8, 7, "hex_barracks")
 	s.value[1] = 20
+	_stock(s, fid, "assault_squad", 1)
 	var enemy := Commanders.spawn(s, 2, "field_commander", P(9, 7))
 	assert_eq(OverworldOrders.set_owner_action(s, 1, fid, "buy", "assault_squad"), "")
 	assert_eq(OverworldOrders.set_route(s, 2, enemy, PackedInt64Array([P(8, 7)])), "")
@@ -191,6 +255,7 @@ func test_engaged_hex_cancels() -> void:
 	var s := _s()
 	var fid := _own(s, 8, 7, "hex_barracks")
 	s.value[1] = 20
+	_stock(s, fid, "assault_squad", 1)
 	assert_eq(OverworldOrders.set_owner_action(s, 1, fid, "buy", "assault_squad"), "")
 	s.engagements.spawn({&"plot": P(8, 7), &"kinds": OverworldEngagements.ACTIVITY, &"turn": s.turn})
 	var ev := OverworldTurn.resolve(s)
@@ -202,6 +267,7 @@ func test_hostile_commander_on_the_hex_contests_it() -> void:
 	var s := _s()
 	var fid := _own(s, 8, 7, "hex_barracks")
 	s.value[1] = 20
+	_stock(s, fid, "assault_squad", 1)
 	var enemy := Commanders.spawn(s, 2, "outrider", P(8, 7))
 	assert_eq(OverworldOrders.set_owner_action(s, 1, fid, "buy", "assault_squad"), "")
 	var ev := OverworldTurn.resolve(s)
@@ -224,6 +290,7 @@ func test_hostile_band_with_squads_contests_the_hex() -> void:
 	var s := _s()
 	var fid := _own(s, 8, 7, "hex_barracks")
 	s.value[1] = 20
+	_stock(s, fid, "assault_squad", 2)
 	var did := s.detachments.spawn({&"player": 2, &"plot": P(8, 7)})
 	assert_eq(OverworldOrders.set_owner_action(s, 1, fid, "buy", "assault_squad"), "")
 	# An empty shell does not contest.
@@ -248,6 +315,9 @@ func test_resolution_order_with_buys_short_of_value() -> void:
 	var enemy_village := _feature(s, 14, 5, "hex_village")
 	s.value[1] = 10
 	s.value[2] = 10
+	_stock(s, barracks, "assault_squad", 1)
+	_stock(s, village, "scout_team", 1)
+	_stock(s, enemy_village, "rifle_squad", 1)
 	var cost := {village: 5, barracks: 9, depot: 10}
 	assert_eq(OverworldOrders.set_owner_action(s, 1, depot, "buy", "camo_netting"), "")
 	assert_eq(OverworldOrders.set_owner_action(s, 1, barracks, "buy", "assault_squad"), "")
@@ -323,6 +393,8 @@ func test_session_buy_replays() -> void:
 		s.ready(1)
 		s.ready(2)
 	assert_eq(s.phase_name(), "PLANNING")
+	# Growth may already have stocked a scout team; without stock the buy is an investment.
+	var stocked := _stock_of(s.state, village, "scout_team") > 0
 	assert_eq(s.set_owner_action(1, village, "buy", "scout_team"), "")
 	assert_eq((s.observe(1)["owner_orders"] as Dictionary).keys(), [village])
 	var turn := s.state.turn
@@ -337,7 +409,11 @@ func test_session_buy_replays() -> void:
 	for did in Detachments.at(s.state, P(1, 6)):
 		for q in Detachments.squads_of(s.state, did):
 			found = found or s.state.squads.get_value(q, &"tmpl") == scout
-	assert_true(found, "the scout team waits in the village garrison")
+	if stocked:
+		assert_true(found, "the scout team from stock waits in the village garrison")
+	else:
+		assert_eq(_invested(s.state, village, "scout_team"), 1, "the scout is invested in: one turn of its two left")
+		assert_false(found, "nothing is made on the turn it is invested in")
 	var r := OverworldSession.rebuild(s.save(), l.templates, l.data_hash)
 	assert_not_null(r, OverworldSession.last_error)
 	assert_eq(r.state.state_hash_hex(), s.state.state_hash_hex())
