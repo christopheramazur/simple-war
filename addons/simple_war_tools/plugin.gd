@@ -4,6 +4,8 @@ extends EditorPlugin
 ## trigger graph view (GDD 04 §4.9, R8Q7).
 
 var _panel: Control
+## Puts the .gdignored package art into exports (sw-kys.10).
+var _art_export: PackageArtExport
 
 
 func _enter_tree() -> void:
@@ -11,9 +13,14 @@ func _enter_tree() -> void:
 	_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	EditorInterface.get_editor_main_screen().add_child(_panel)
 	_make_visible(false)
+	_art_export = PackageArtExport.new()
+	add_export_plugin(_art_export)
 
 
 func _exit_tree() -> void:
+	if _art_export != null:
+		remove_export_plugin(_art_export)
+		_art_export = null
 	if _panel != null:
 		_panel.queue_free()
 		_panel = null
