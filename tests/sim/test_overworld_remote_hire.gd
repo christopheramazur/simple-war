@@ -34,11 +34,13 @@ func test_a_commander_is_hired_without_one_there() -> void:
 	assert_true(s.owner_orders.is_empty(), "the order is used up")
 
 
-func test_a_hire_takes_the_turns_purchase() -> void:
+## U1Q35: there is no per-turn buy cap, and a hire is not a buy from stock, so
+## a hire leaves the village free to take a buy the same turn.
+func test_a_hire_does_not_take_a_buy_slot() -> void:
 	var s := _s()
 	var village := Bed.feature(s, "hex_village", 3, 6, 1)
 	assert_eq(OverworldOrders.set_owner_action(s, 1, village, "hire", "outrider"), "")
-	assert_eq(OverworldOrders.set_owner_action(s, 1, village, "buy", "rifle_squad"), "this feature takes 1 buy a turn")
+	assert_eq(OverworldOrders.set_owner_action(s, 1, village, "buy", "rifle_squad"), "")
 
 
 func test_what_is_refused() -> void:
