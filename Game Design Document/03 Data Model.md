@@ -68,7 +68,7 @@ Gameplay lives in data, never in scenes (AGENTS.md §5). Official content ships 
     - **Storage:** the scenario's `placed` list, entries `{side, squad, x, y, facing?}`; `facing` defaults to the side's.
     - **Inside the area:** a placed point must lie inside its side's deployment area.
     - **Dealing:** unplaced squads deal evenly over the rest of the area; placed ones go to their cell, or the nearest one they can enter.
-    - **Overworld battles** ignore `placed` (a map's `battle_scenario` lends terrain, zones and areas only).
+    - **Overworld battles** ignore `placed` (a map's `battle_scenario` lends terrain, zones and areas only). A side joining one later lands on the edge its commander entered from (GDD 02 §2.4, U1Q36); that rule is in the code (`Hex.EDGE_OF_DIR`), not in data.
     - **Planner:** the AI planner reads positions from the battle state after deployment, not from `placed`.
     - **Validation:** two entries on one cell, or a squad placed twice, are refused.
     - **Defaults, not pins:** placed entries are the squads' automatic places, which the player may move in deployment; `locked: true` pins one.
