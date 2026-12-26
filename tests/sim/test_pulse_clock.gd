@@ -205,3 +205,15 @@ func test_deployment_bonus_survives_snapshot() -> void:
 	var legacy := _clock()
 	legacy.restore(old)
 	assert_eq(legacy.remaining_ms(1), 60000 + 30000, "no deploying key: no bonus")
+
+
+## sw-abcf: an id that is no player of the clock (0, a refused perspective) has no
+## limit and no reserve; the clock must not index its player tables with it.
+func test_non_player_has_no_limit_or_reserve() -> void:
+	var c := _clock()
+	assert_eq(c.remaining_ms(0), -1, "player 0 is no clock player")
+	assert_eq(c.reserve_ms(0), 0, "player 0 holds no reserve")
+	assert_eq(c.remaining_ms(99), -1, "an unknown id has no limit")
+	c.start()
+	assert_eq(c.remaining_ms(0), -1, "still no limit in Planning")
+	assert_true(c.remaining_ms(1) > 0, "a real player is timed in Planning")

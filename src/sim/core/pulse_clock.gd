@@ -70,7 +70,7 @@ func set_deploying(player_id: int, battles: int) -> void:
 
 
 func reserve_ms(player_id: int) -> int:
-	return _reserve[player_id]
+	return _reserve.get(player_id, 0)  # no clock for a non-player: no reserve
 
 
 ## Caps one player's Planning at `ms` from the start of the phase (a per-phase
@@ -167,7 +167,9 @@ func _planning_bonus_ms(player_id: int) -> int:
 
 
 func _player_limit(player_id: int) -> int:
-	if config.untimed:
+	# Not a player of this clock (0, the no-player id of a refused perspective):
+	# no clock, so no limit. Players are the only keys _battles and _reserve hold.
+	if config.untimed or not _players.has(player_id):
 		return -1
 	match phase:
 		Phase.PLANNING:
