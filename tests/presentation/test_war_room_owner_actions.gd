@@ -2,7 +2,7 @@ extends GutTest
 ## Owner actions in the war room (sw-63wt.10, U1Q24, U1Q32): the selected
 ## owned village lists its buy options with price and markup; a planned buy
 ## shows as a pending line that can be cancelled; a buy the Value can't cover
-## says why; a buy paid at end turn grows the garrison; during playback the
+## says why; a buy paid from stock at end turn grows the garrison (U1Q35); during playback the
 ## actions are disabled with the reason, and a replay shows none. Skirmish
 ## mirror: player 1's village is at (1,4) and sells rifle, scout and
 ## engineer squads.
@@ -40,12 +40,22 @@ func _village(w: WarRoom) -> int:
 	return -1
 
 
-## The village selected, with `value` Value, shown.
+## Stocks the village with 3 of every squad: what its dwelling has grown (U1Q35).
+func _stock_all(w: WarRoom, fid: int) -> void:
+	var rules = w.driver.session.rules
+	var st: Dictionary = w.driver.session.state.stock.get(fid, {})
+	for id in rules.squad_ids:
+		st[rules.squad_index(id)] = 3
+	w.driver.session.state.stock[fid] = st
+
+
+## The village selected, with `value` Value and stock, shown.
 func _select(w: WarRoom, value: int) -> int:
 	var village := _village(w)
 	assert_true(village >= 0, "player 1 owns the village")
 	w.select_feature(village, _plot(w))
 	w.driver.session.state.value[1] = value
+	_stock_all(w, village)
 	w._refresh()
 	return village
 
@@ -104,7 +114,7 @@ func test_a_planned_buy_is_pending_and_can_be_cancelled() -> void:
 	assert_eq((w.driver.session.inspect_feature(1, village)["buys"] as Array).size(), 1, "the buy is planned")
 	w._refresh()
 	assert_true(_has_text(w._selection, "Planned: buy"), "a pending line")
-	assert_true(_has_text(w._selection, "Can't buy: the limit for this turn is reached"), "one buy a turn")
+	assert_false(_has_text(w._selection, "limit for this turn"), "no buy cap: the village still offers its stock")
 	var cancel := _buttons(w._selection, "Cancel")
 	assert_eq(cancel.size(), 1)
 	cancel[0].pressed.emit()
