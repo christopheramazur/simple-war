@@ -1,0 +1,14 @@
+{
+	"name": "difficulty_hard_defensive_p1",
+	"text": "Defensive at Hard as player 1 against Defensive at Normal. Run both seats: how much harder Hard is (GDD 05 §5.4).",
+	"controllers": {
+		"1": {
+			"profile": "profile_turtle",
+			"difficulty": "difficulty_hard"
+		},
+		"2": {
+			"profile": "profile_turtle",
+			"difficulty": "difficulty_normal"
+		}
+	}
+}

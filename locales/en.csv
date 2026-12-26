@@ -190,6 +190,7 @@ menu.opponent,Opponent
 menu.difficulty,Difficulty
 menu.difficulty.difficulty_easy,Looks after two squads at a time and sends no reserves into its battles.
 menu.difficulty.difficulty_normal,"Plays its style as it was made: every squad, every reserve."
+menu.difficulty.difficulty_hard,Sends its commanders into a fight as soon as its side is a match for the enemy in sight.
 menu.opponent.tip,How this opponent plays:
 menu.profile.fallback,{difficulty} opponent.
 menu.profile.profile_utility,Takes ground and fights when the odds favour it.

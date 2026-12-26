@@ -149,16 +149,17 @@ A harness mode for tuning SIMPL parameters (drift, distribution, bands, sensitiv
   - Curated "feels" come from archive cells.
   - AlphaStar-style exploiter slots are an option to revisit later.
 - **Difficulty** (B1Q9) comes from masks, fuzz strength and visible behaviour limits (commander caps, think budget), never from resource or information cheats.
-  - **In play (quality pass, 2026-12): apart from the style.** A `difficulty` (03 §3.6) is laid over whichever style plays. Two ship, and the setup says at rest what each does:
+  - **In play (quality pass, 2026-12): apart from the style.** A `difficulty` (03 §3.6) is laid over whichever style plays. Three ship, and the setup says at rest what each does:
 
     | | changes | score against Normal, same style (40 matches, both seats) |
     |---|---|---|
     | Easy | new orders for two squads a battle turn; no reserves sent into battles | Balanced 0.26, Defensive 0.29, Aggressive 0.10 |
     | Normal (default) | nothing: the style as it was made | 0.50 |
+    | Hard | commanders attack once their side is a match for the enemy in sight (battle `leader_margin` 1.0, from 1.5) | Balanced 0.68 [0.60, 0.76], Defensive 0.67 [0.60, 0.74], Aggressive 0.82 [0.76, 0.87] (120 matches, fresh seeds) |
 
     Measure again with `hx sim run skirmish_seeded --variant difficulty_easy_p1 --variant difficulty_easy_p2 --seeds 20 --jobs 14`. A score is the share of wins, with a draw or an undecided match as half; with 40 matches it is good to about ±0.13.
   - **Fuzz is not a difficulty dial for these AIs.** 40% and 80% scored 0.57 and 0.50 against none: near-best moves are nearly as good. It makes an opponent less predictable, not weaker.
-  - **There is no Hard yet.** Aggressive used to be labelled Hard, but scores 0.57 [0.42, 0.73] against Balanced. The factory's best numbers (`risk` 0.6) score 0.57 [0.44, 0.71] for Balanced and 0.59 [0.45, 0.72] for Defensive, which may be chance, and change nothing for Aggressive (all measured with fair battlefields, 02 §2.4); its best whole profiles score 0.68 to 0.71 but replace the style. A level that is not harder in every style is not offered.
+  - **How Hard was found** (sw-mv0m.7, 2026-12-26). Each style was screened against itself at Normal on `skirmish_seeded` seeds 1-20 (40 matches, both seats), then the choice confirmed on seeds 101-160, which the screening did not use. Only `leader_margin` mattered: 1.0 scored 0.69 to 0.75 in every style, 1.2 nothing. `risk` 0.6 added at most 0.04 on top (within chance), and none for Aggressive; `fall_back_pct`, battle and overworld `outcome_weight` changed nothing or made it weaker (Aggressive without `run` 0.18). So one change serves every style and leaves its mask, and each style's own numbers, alone; a difficulty can still hold changes for one style (`styles`, 03 §3.6) when a later style needs them. Aggressive used to be labelled Hard but scores 0.57 [0.42, 0.73] against Balanced; the factory's best whole profiles score 0.68 to 0.71 but replace the style. Measure again with `--variant difficulty_hard_<style>_p1 --variant difficulty_hard_<style>_p2` (balanced, defensive, aggressive).
 - **Evaluation protocol** (B1Q11):
   - Every pairing plays both sides on at least 3 seeds or map variants.
   - Each decision has a hard think-time limit.

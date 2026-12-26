@@ -50,11 +50,7 @@
 	{"id": "difficulty_hard", "kind": "difficulty", "values": {
 		"name": "Hard",
 		"order": 3,
-		"text": "Plays its style with sharper judgement.",
-		"styles": {
-			"profile_utility": {"overworld": {"params": {"risk": "0.6"}}},
-			"profile_turtle": {"overworld": {"params": {"risk": "0.6"}}},
-			"profile_aggressor": {}
-		}}}
+		"text": "Sends its commanders into a fight as soon as its side is a match for the enemy in sight.",
+		"changes": {"battle": {"params": {"leader_margin": "1.0"}}}}}
 ]
 }

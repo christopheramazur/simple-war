@@ -150,7 +150,7 @@ func test_the_difficulty_is_picked_apart_from_the_style() -> void:
 	var m := _menu()
 	var w := m.open_skirmish()
 	var pick := w.find_child("Difficulty", true, false) as OptionButton
-	assert_eq(range(pick.item_count).map(func(i: int) -> String: return pick.get_item_text(i)), ["Easy", "Normal"])
+	assert_eq(range(pick.item_count).map(func(i: int) -> String: return pick.get_item_text(i)), ["Easy", "Normal", "Hard"])
 	assert_eq(w.choice()["difficulty"], "difficulty_normal")
 	var said := w.find_child("DifficultyLine", true, false) as Label
 	assert_eq(said.text, "Plays its style as it was made: every squad, every reserve.")
@@ -159,6 +159,8 @@ func test_the_difficulty_is_picked_apart_from_the_style() -> void:
 	assert_eq(said.text, "Looks after two squads at a time and sends no reserves into its battles.")
 	for limit: String in ["Gives new orders to 2 squads a battle turn.", "Sends no reserves into its battles."]:
 		assert_string_contains(said.tooltip_text, limit, "read from what it plays by")
+	w.pick_profile("profile_aggressor", "difficulty_hard")
+	assert_eq(said.text, "Sends its commanders into a fight as soon as its side is a match for the enemy in sight.")
 
 
 ## The setup keeps its size whatever is chosen (the owner's report on menus

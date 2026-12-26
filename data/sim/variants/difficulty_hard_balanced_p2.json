@@ -1,0 +1,14 @@
+{
+	"name": "difficulty_hard_balanced_p2",
+	"text": "Balanced at Hard as player 2 against Balanced at Normal. Run both seats: how much harder Hard is (GDD 05 §5.4).",
+	"controllers": {
+		"2": {
+			"profile": "profile_utility",
+			"difficulty": "difficulty_hard"
+		},
+		"1": {
+			"profile": "profile_utility",
+			"difficulty": "difficulty_normal"
+		}
+	}
+}

@@ -20,8 +20,8 @@ const TMP := "user://test_arena_package"
 ## fields that only say how something looks or sounds out of the hash, so new
 ## art or a new sound no longer moves it; and its difficulty levels and plainer
 ## names for styles and the great cross (sw-mv0m.5), and the deployment areas
-## centred on their maps (sw-mv0m.8).
-const CORE_HASH := "40ab1573d7d010208e63b6f4df0cbef675dc2265f1a6c1a81dfc159669f055f9"
+## centred on their maps (sw-mv0m.8), and the Hard difficulty (sw-mv0m.7).
+const CORE_HASH := "c1e649d0aafbc10ab217e73eac39edcaff626e4a013c038b3e798b09a29793d5"
 
 
 func _write(path: String, data: Variant) -> void:

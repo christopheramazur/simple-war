@@ -88,10 +88,26 @@ func test_changes_for_one_style_reach_only_that_style() -> void:
 	assert_eq(pc.fuzz_pct, 3, "harness runs lay it the same way")
 
 
-func test_hard_names_only_styles_that_exist() -> void:
+## Hard (sw-mv0m.7): commanders attack once their side is a match, and
+## nothing else about the style moves. Measured stronger in every style
+## (GDD 05 §5.4).
+func test_a_hard_opponent_keeps_its_style_and_commits_its_commanders() -> void:
+	for style in STYLES:
+		var was := _t.values_of(style).duplicate(true)
+		var hard := MatchDriver.opponent_values(_t, style, "difficulty_hard")
+		assert_eq(float(hard["battle"]["params"]["leader_margin"]), 1.0, style)
+		assert_eq(hard.get("mask"), was.get("mask"), "it wants what its style wants")
+		assert_eq(hard["overworld"], was["overworld"])
+		for k: String in (was["battle"].get("params", {}) as Dictionary):
+			assert_eq(hard["battle"]["params"][k], was["battle"]["params"][k], "%s keeps %s" % [style, k])
+		assert_eq(ProfileController.new(2, hard).attention, 0, "it looks after every squad")
+
+
+func test_changes_per_style_name_styles_that_exist() -> void:
+	var named: Array = []
 	for d: String in _difficulties():
-		for style: String in (_t.values_of(d).get("styles", {}) as Dictionary):
-			assert_true(_t.has(style) and _t.kind_of(style) == "controller_profile", "%s names %s" % [d, style])
+		named.append_array((_t.values_of(d).get("styles", {}) as Dictionary).keys())
+	assert_eq(named.filter(func(style: String) -> bool: return not (_t.has(style) and _t.kind_of(style) == "controller_profile")), [])
 
 
 func test_changes_are_laid_over_sections_not_in_place_of_them() -> void:
