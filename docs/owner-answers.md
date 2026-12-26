@@ -201,3 +201,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **hx godot test gate fails on the engine's exit-time 'resources still in use' ERROR (pre-existing on main)** (decision, P2)
 
 > 1
+
+## 2026-12-26 23:35 AEST · sw-h5il · close
+**Godot exit-time leak: 58 resources in use at exit fails hx godot test check** (decision, P2)
+
+> 1
