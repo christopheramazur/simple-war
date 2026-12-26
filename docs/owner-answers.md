@@ -212,3 +212,23 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 
 > menu sounds are just the wind and some slightly electronic fairly monotonic organ, which crackles/skips occasio
 > menu sound is a fairly monotonic electronic organ noise that occasionally swaps left to right with wind, and there seems to be crackling in the output.
+
+## 2026-12-26 23:44 AEST · sw-v6e2 · release
+**Guard stalemates: overworld commanders sit on guarded sites to the turn limit** (decision, P2)
+
+> let's build a more complex base testing scenario so we can see if desirable behaviours emerge; economy should be pushing ai to make more commanders, so we could disincentivize having more than one commander on a tile, and disincentivize having more army value on a tile than a certain ratio of that tile's limits. this will also likely change as we add more complex battle rules and diverse squads.
+
+## 2026-12-26 23:45 AEST · sw-c5p9 · release
+**Overworld AI on large maps: stranded garrisons, no recovery after losing commanders, stalled eliminations** (stalled, P2)
+
+> as noted in sw-v6e2, we first need to incentivize enough exploration and aggression that maps can be completed
+
+## 2026-12-26 23:50 AEST · sw-rji8 · release
+**Overworld AI commanders attack pass forts and camps and lose to the guards** (stalled, P2)
+
+> would it make sense to provide a model of battles to the computer faction based on their disposition so that they can have disposition-based expectations of which battles they'll win or not, and act in-line with their dispositions? e.g. if during training we first provide full battle % chance to win based on historic maskless matchup, then mask differently for different dispositions?
+
+## 2026-12-26 23:50 AEST · sw-7kl4 · release
+**Tag one-turn chat sessions with no follow-up as abandoned, not completed** (decision, P3)
+
+> 1
