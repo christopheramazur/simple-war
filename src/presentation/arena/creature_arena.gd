@@ -1167,6 +1167,8 @@ func _build_battle_screen() -> void:
 	var pan := KeyPan.new(keys, _battle_keys_free)
 	pan.panned.connect(func(by: Vector2) -> void: _view.pan_camera(by))
 	add_child(pan, false, INTERNAL_MODE_FRONT)  # a helper: the windows stay the last child
+	# A click on an order or picker button does not leave Space on that button (sw-iqz6.7).
+	add_child(ClickFocus.new(), false, INTERNAL_MODE_FRONT)
 	keys.on(&"zoom_in", func() -> void: _battle_key(func() -> void: _view.zoom_camera(1.25, _view.size * 0.5)))
 	keys.on(&"zoom_out", func() -> void: _battle_key(func() -> void: _view.zoom_camera(0.8, _view.size * 0.5)))
 	keys.on(&"arrange_panels", func() -> void: _battle_key(func() -> void:

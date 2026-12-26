@@ -186,6 +186,8 @@ var _results_shown: bool = false
 
 
 func _ready() -> void:
+	# A click on a button does not leave Space on it: Space ends the turn (sw-iqz6.7).
+	add_child(ClickFocus.new(), false, INTERNAL_MODE_FRONT)
 	if replay != null:
 		driver = MatchDriver.new(null, player)
 		driver.follow(replay)
