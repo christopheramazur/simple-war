@@ -6,19 +6,19 @@ the bead holds the details.
 
 ## Where it stands
 
-- Branch `quality-pass-2026-12`, draft PR 3. All steps of the plan are done:
+- Merged into `main` on 26 Dec 2026 (PR 3). All steps of the plan are done:
   overworld sight and pace, playback, motion, names, map look, sound, the war
   room's panels, the skirmish setup, the owner's requests of 26 December, and
   fair battlefields.
 - The staged change to `.claude/settings.json` is the owner's. It is not part
   of any commit here: commit by explicit path.
 
-## Before merging
+## To know about the merge
 
-1. **Saved games and replays made before this branch do not load.** The menu
-   greys them out and says why. On this computer that is `autosave.sav` (Great
-   cross, turn 6) and `playtest_overworld-turn7-20261119-191651.sav`. To finish
-   one of them, play it on `main` first.
+1. **Saved games and replays made before it do not load.** The menu greys them
+   out and says why. On this computer that is `autosave.sav` (Great cross,
+   turn 6) and `playtest_overworld-turn7-20261119-191651.sav`. To finish one of
+   them, play it on the last commit before the merge, `afb0c6d6`.
 2. **Somebody has to listen to the sounds** (`sw-mv0m.11`). They were only
    measured. Tools, Sound board plays each one.
 3. **An exported build has no package art** (`sw-kys.10`): the export skips the
