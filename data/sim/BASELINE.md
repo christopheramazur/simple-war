@@ -83,3 +83,8 @@ Outcomes differ from era 16 on purpose (GDD 02 §2.4 Fair sides): each side deal
 Batch `b20261225-224752` (it also holds the seat check of `skirmish_seeded`: seat 1 to seat 2 won 9 to 7 Aggressive, 7 to 9 Balanced, 8 to 8 Defensive, 20 matches each): duel_crossroads, hangar_drill, angelfall_spaceport x baseline, cautious x seeds 1-3 (18 runs, 0 failed). Baseline p1 win 0.67 / 0.67 / 0.67, turns 8.7 / 8.7 / 5.7; cautious p1 win 0.67 / 0.67 / 0.67, turns 9 / 9 / 5.7.
 Seats over 40 seeds of the duel (`b20261225-224845`): the utility AI on both, p1 win 0.53, value lost 419 to 435; the zone controllers (baseline), p1 win 0.63, value lost 274 to 353 (79 apart, standard error 48: within chance). Without deployment jitter (a game, not a harness run) both duels are exact mirrors and end in a draw.
 Compare fitness only within era 17.
+
+## Era 18 (field_map is a half-turn image, sw-mv0m.9) - the commit that adds this section
+Outcomes do not change on purpose: none of the three batch scenarios uses `field_map`. `duel_crossroads` uses `crossroads_map`, `hangar_drill` inherits that map, and `angelfall_spaceport` has its own terrain list and no map key. The change is to `field_map` alone (scenario `ow_field`, and `ow_field_hills` through it), which this batch does not run.
+Batches `b20261226-100427` (duel_crossroads), `b20261226-100443` (hangar_drill) and `b20261226-100459` (angelfall_spaceport): baseline and cautious x seeds 1-3 (18 runs, 0 failed). Baseline p1 win 0.67 / 0.67 / 0.67, turns 8.7 / 8.7 / 5.7; cautious p1 win 0.67 / 0.67 / 0.67, turns 9 / 9 / 5.7. These match era 17. Value lost (p1 / p2): baseline 310 / 387, 310 / 387, 66 / 147; cautious 318 / 397, 318 / 397, 65 / 147 (era 17 did not record value lost).
+Compare fitness only within era 18.
