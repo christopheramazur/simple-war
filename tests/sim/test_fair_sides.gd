@@ -133,3 +133,53 @@ func test_deployment_areas_are_centred_on_the_map() -> void:
 		assert_eq(a[1] + b[1] + b[3], Fixed.from_int(r.height), "%s: north-south" % id)
 		checked += 1
 	assert_gt(checked, 1, "there are such scenarios")
+
+
+## Two scout teams a side on the field, at a run: the armies are not the
+## rifle squads of the test above, so a different mix of weapons meets the
+## woods, the ruins and the hill of field_map (sw-mv0m.9).
+func test_two_scout_teams_a_side_on_the_field_are_even() -> void:
+	var s := _play("ow_field", "profile_aggressor", ["scout_team", "scout_team"])
+	assert_eq(_broken, "", "the battle stays a mirror image")
+	assert_gt(_ticks, 100, "it was a fight, not a stand-off")
+	assert_eq(int(s.state.result["winner"]), 0, "nobody wins it")
+
+
+## field_map is its own half-turn image (sw-mv0m.9): every one of its 180 x 120
+## cells has the same feature and elevation as the cell diagonally opposite,
+## so the two seats see the same ground from their own corners (GDD 02 §2.4).
+func test_field_map_is_a_half_turn_image() -> void:
+	if _loader == null:
+		_loader = PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
+	var field := {}
+	for d: Dictionary in _loader.defs:
+		if d.get("id") == "field_map":
+			field = d["values"]
+	assert_false(field.is_empty(), "field_map is in the core package")
+	var w := int(field["width"])
+	var h := int(field["height"])
+	var feat := []
+	var elev := []
+	feat.resize(w * h)
+	elev.resize(w * h)
+	feat.fill(String(field["base"]))
+	elev.fill(0)
+	for c: Dictionary in field["cells"]:
+		for yy in range(int(c["y"]), int(c["y"]) + int(c["h"])):
+			for xx in range(int(c["x"]), int(c["x"]) + int(c["w"])):
+				var i := yy * w + xx
+				if c.has("feature"):
+					feat[i] = String(c["feature"])
+				else:
+					elev[i] = int(c["elevation"])
+	var mismatches := 0
+	var first := ""
+	for yy in h:
+		for xx in w:
+			var i := yy * w + xx
+			var j := (h - 1 - yy) * w + (w - 1 - xx)
+			if feat[i] != feat[j] or elev[i] != elev[j]:
+				mismatches += 1
+				if first.is_empty():
+					first = "(%d,%d) against (%d,%d)" % [xx, yy, w - 1 - xx, h - 1 - yy]
+	assert_eq(mismatches, 0, "cells that differ from their half-turn twin, first %s" % first)

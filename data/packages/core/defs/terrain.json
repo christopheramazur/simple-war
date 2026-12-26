@@ -38,10 +38,12 @@
 			"name": "Field",
 			"width": 180, "height": 120, "base": "open",
 			"cells": [
-				{"feature": "forest", "x": 75, "y": 15, "w": 30, "h": 22},
-				{"feature": "ruins", "x": 81, "y": 75, "w": 18, "h": 15},
-				{"elevation": 1, "x": 76, "y": 44, "w": 28, "h": 24},
-				{"elevation": 2, "x": 84, "y": 50, "w": 12, "h": 12}
+				{"feature": "forest", "x": 66, "y": 14, "w": 20, "h": 16},
+				{"feature": "forest", "x": 94, "y": 90, "w": 20, "h": 16},
+				{"feature": "ruins", "x": 74, "y": 84, "w": 12, "h": 12},
+				{"feature": "ruins", "x": 94, "y": 24, "w": 12, "h": 12},
+				{"elevation": 1, "x": 76, "y": 48, "w": 28, "h": 24},
+				{"elevation": 2, "x": 84, "y": 54, "w": 12, "h": 12}
 			]}},
 		{"id": "new_1", "kind": "battle_map", "values": {
 			"name": "New 1",

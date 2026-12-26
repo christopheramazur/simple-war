@@ -37,7 +37,8 @@ func test_the_toggle_raises_the_field_hill() -> void:
 	assert_true(r.elevation)
 	assert_eq(r.el_max, 2)
 	assert_eq(Elevation.level_at(r, _c(90), _c(56)), 2, "the hilltop on the objective")
-	assert_eq(Elevation.level_at(r, _c(78), _c(46)), 1, "the hill's lower ring")
+	# Repinned by sw-mv0m.9: the hill moved to centre on (90, 60); (78, 50) is still its lower ring.
+	assert_eq(Elevation.level_at(r, _c(78), _c(50)), 1, "the hill's lower ring")
 	assert_eq(Elevation.level_at(r, _c(10), _c(10)), 0, "the flat")
 	var w := r.ut_weapon[Array(r.unit_ids).find("trooper")]
 	assert_gt(r.reach(w, _c(90), _c(56), _c(120), _c(56)), r.wp_range[w], "the hill outranges the flat")

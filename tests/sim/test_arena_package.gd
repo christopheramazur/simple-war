@@ -21,7 +21,8 @@ const TMP := "user://test_arena_package"
 ## art or a new sound no longer moves it; and its difficulty levels and plainer
 ## names for styles and the great cross (sw-mv0m.5), and the deployment areas
 ## centred on their maps (sw-mv0m.8), and the Hard difficulty (sw-mv0m.7).
-const CORE_HASH := "c1e649d0aafbc10ab217e73eac39edcaff626e4a013c038b3e798b09a29793d5"
+## Repinned by sw-mv0m.9: field_map is its own half-turn image, so its cells changed.
+const CORE_HASH := "4a5e39d608d20371083e1a2e3850bf6a35699eef78b2c2dd910cbed2e1e56eff"
 
 
 func _write(path: String, data: Variant) -> void:
