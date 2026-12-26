@@ -216,6 +216,21 @@ static func a(name: String) -> String:
 	return _tr("names.an" if n.left(1).to_lower() in ["a", "e", "i", "o", "u"] else "names.a").format({"name": n})
 
 
+## The plural of a name's last word: "Rifle squad" -> "Rifle squads", "Sentry" ->
+## "Sentries", "Box" -> "Boxes"; a name that is plural already ("Civilians") stays.
+static func plural(name: String) -> String:
+	var cut := name.rfind(" ") + 1
+	var last := name.substr(cut)
+	var l := last.to_lower()
+	if l.is_empty() or (l.ends_with("s") and not l.ends_with("ss")):
+		return name
+	if l.ends_with("y") and l.length() > 1 and not "aeiou".contains(l[l.length() - 2]):
+		return name.left(cut) + last.left(-1) + "ies"
+	if l.ends_with("ss") or l.ends_with("sh") or l.ends_with("ch") or l.ends_with("x") or l.ends_with("z"):
+		return name + "es"
+	return name + "s"
+
+
 static func sentence(text: String) -> String:
 	return text.left(1).to_upper() + text.substr(1)
 

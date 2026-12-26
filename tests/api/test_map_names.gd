@@ -148,3 +148,21 @@ func test_every_sentence_has_its_fields_filled_in() -> void:
 			checked += 1
 			assert_false(row[1].format(fields).contains("{"), "%s: %s" % [row[0], row[1].format(fields)])
 	assert_gt(checked, 40)
+
+
+func test_the_plural_of_a_squad_name() -> void:
+	assert_eq(["Rifle squad", "Sentry", "Day", "Box", "Dress", "Civilians", "Jeff and the stragglers", ""].map(MapNames.plural),
+		["Rifle squads", "Sentries", "Days", "Boxes", "Dresses", "Civilians", "Jeff and the stragglers", ""])
+
+
+func _produced(plot: int) -> Dictionary:
+	return {"type": &"squad_produced", "data": {"player": 1, "plot": plot, "feature_tmpl": 0, "tmpl": "rifle_squad"}}
+
+
+func test_a_counted_production_names_the_place_and_the_plural() -> void:
+	assert_eq(EventText.describe(_produced(ASHFORD), _names(), 1, 1), "Your mine at Ashford has a rifle squad ready.", "one is told as before")
+	assert_eq(EventText.describe(_produced(ASHFORD), _names(), 1, 3), "Your mine at Ashford has 3 rifle squads ready.")
+
+
+func test_a_counted_production_far_from_every_place_has_its_grid_reference() -> void:
+	assert_eq(EventText.describe(_produced(25), MapNames.new(_rules()), 1, 3), "Your mine at (5,2) has 3 rifle squads ready.")

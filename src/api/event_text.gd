@@ -20,20 +20,24 @@ const TOLD: Array[String] = ["picked_up", "seized"]
 
 
 ## A line for one event ({"type", "data"} as OverworldSession.observe
-## returns them), or "" for events with nothing to say.
-static func describe(e: Dictionary, names: MapNames, viewer: int = Perspective.NO_PLAYER) -> String:
+## returns them), or "" for events with nothing to say. `count`: how many such
+## events the line stands for (identical lines of one turn merge, EventFeed).
+static func describe(e: Dictionary, names: MapNames, viewer: int = Perspective.NO_PLAYER, count: int = 1) -> String:
 	var d: Dictionary = e.get("data", {})
-	var line := _sentence("event.ow." + String(e.get("type", "")), d)
-	return MapNames.sentence(line.format(_fields(d, names, viewer))) if not line.is_empty() else ""
+	var line := _sentence("event.ow." + String(e.get("type", "")), d, count)
+	return MapNames.sentence(line.format(_fields(d, names, viewer, count))) if not line.is_empty() else ""
 
 
 ## The sentence for an event: its variant's, else its reason's, else the usual
-## one; "" when there is none.
-static func _sentence(key: String, d: Dictionary) -> String:
+## one; "" when there is none. A count of more than one takes the `.many` form
+## of the usual one, where there is one.
+static func _sentence(key: String, d: Dictionary, count: int = 1) -> String:
 	var reason := String(d.get("reason", ""))
 	if reason in TOLD:
 		return ""
 	var variant := _variant(key.get_slice(".", 2), d)
+	if count > 1 and variant.is_empty() and _event(key + ".many") != key + ".many":
+		return _event(key + ".many")
 	for suffix: String in [variant] if not variant.is_empty() else ["." + reason, ""]:
 		var line := _event(key + suffix)
 		if line != key + suffix:
@@ -71,7 +75,7 @@ static func _variant(type: String, d: Dictionary) -> String:
 
 
 ## Everything a sentence may name, from the event's data.
-static func _fields(d: Dictionary, names: MapNames, viewer: int) -> Dictionary:
+static func _fields(d: Dictionary, names: MapNames, viewer: int, count: int = 1) -> Dictionary:
 	var player := int(d.get("winner", d.get("player", 0)))
 	var what: Variant = d.get("tmpl", d.get("option", ""))
 	var hired := names.rules.commander_index(String(what)) if not what is int else -1
@@ -79,13 +83,16 @@ static func _fields(d: Dictionary, names: MapNames, viewer: int) -> Dictionary:
 	var n := int(d.get("count", d.get("scattered", d.get("units", 0))))
 	if d.has("squads") and not d.has("count"):
 		n = (d["squads"] as Array).size() if d["squads"] is Array else d["squads"].size()
+	if count > 1:
+		n = count
+	var squad: String = names.kind(what) if hired < 0 else ""
 	return {
 		"who": names.side(player, viewer), "whose": names.whose(player, viewer),
 		"commander": names.commander(int(d.get("commander", -1))),
 		"at": names.at(int(d.get("plot", -1))), "place": names.place(int(d.get("plot", -1))),
 		"start": names.place(int(d.get("from", -1))), "end": names.place(int(d.get("to", -1))),
 		"loser": names.side(int(d.get("from", 0)), viewer),
-		"squad": names.kind(what) if hired < 0 else "", "a_squad": MapNames.a(names.kind(what)) if hired < 0 else "",
+		"squad": squad, "squads": MapNames.within(MapNames.plural(squad)), "a_squad": MapNames.a(squad) if hired < 0 else "",
 		"a_rank": MapNames.a(names.rank(hired, int(d.get("commander", -1)))), "site": MapNames.within(site), "a_site": MapNames.a(site),
 		"band": names.band(d),
 		"n": n, "s": "" if n == 1 else "s", "list": _lost(d, names),

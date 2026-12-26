@@ -16,18 +16,21 @@ const KINDS: Dictionary = {"start": "FeedNewButton", "end": "FeedNewButton", "al
 
 ## {"turn", "text", "n" (how often it was told that turn), "kind" ("" for a line
 ## that only tells), "eid" and "plot" (the battle and the hex it is about, -1 for
-## none), "new"}, oldest first.
+## none), "new", "render" (a Callable(n) -> the line for n repeats, or none: the
+## repeats then read "×N")}, oldest first.
 var entries: Array[Dictionary] = []
 
 
 ## Adds a line of turn `turn`; one told already that turn counts up instead.
 ## `watched`: the player is looking at that battle now, so it is not new.
-func tell(turn: int, text: String, kind: String = "", eid: int = -1, plot: int = -1, watched: bool = false) -> void:
+## `render`: words the line for a count of repeats (a Callable(n) -> String), for
+## a line that says its count in its own words.
+func tell(turn: int, text: String, kind: String = "", eid: int = -1, plot: int = -1, watched: bool = false, render: Callable = Callable()) -> void:
 	for e in entries:
 		if e["turn"] == turn and e["text"] == text and e["eid"] == eid:
 			e["n"] += 1
 			return
-	entries.append({"turn": turn, "text": text, "n": 1, "kind": kind, "eid": eid, "plot": plot, "new": KINDS.has(kind) and not watched})
+	entries.append({"turn": turn, "text": text, "n": 1, "kind": kind, "eid": eid, "plot": plot, "new": KINDS.has(kind) and not watched, "render": render})
 	while entries.size() > KEEP:
 		entries.pop_front()
 
@@ -81,9 +84,14 @@ func model(battles: Array, waits: bool = false) -> Dictionary:
 
 func _row(e: Dictionary, goes_on: bool) -> Dictionary:
 	var text: String = e["text"]
+	# A line that words its own count (render) is told again in those words; any
+	# other repeated line reads "×N".
+	var worded: bool = e["n"] > 1 and e["render"].is_valid()
+	if worded:
+		text = String(e["render"].call(e["n"]))
 	if KINDS.has(e["kind"]):
 		text = Words.say("events.mark." + e["kind"], {"text": text})
-	if e["n"] > 1:
+	if e["n"] > 1 and not worded:
 		text = Words.say("events.times", {"text": text, "n": e["n"]})
 	var goes: bool = goes_on or e["plot"] >= 0
 	return {"text": text, "eid": e["eid"], "plot": e["plot"], "goes": goes, "stays": not goes, "new": e["new"],

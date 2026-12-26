@@ -452,6 +452,7 @@ event.ow.commander_left_battle,{commander} left the battle {at}.
 event.ow.commander_hired,"{who} hired {commander}, {a_rank}, {at}."
 event.ow.squad_recruited,{commander} recruited {a_squad} {at}.
 event.ow.squad_produced,{whose} {site} {at} has {a_squad} ready.
+event.ow.squad_produced.many,{whose} {site} {at} has {n} {squads} ready.
 event.ow.squad_produced.unseen,{who} raised a squad {at}.
 event.ow.item_produced,{whose} {site} {at} has supplies ready.
 event.ow.squad_bought,{who} bought {a_squad} {at}.

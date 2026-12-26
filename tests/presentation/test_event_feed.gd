@@ -44,6 +44,17 @@ func test_a_line_told_again_that_turn_counts_up() -> void:
 	assert_eq(_shown(f), [["Turn 5", ["A village raised a squad."]], ["Turn 4", ["A village raised a squad.  ×3", "other  ×3"]]])
 
 
+func test_a_counted_line_is_told_once_in_its_own_words() -> void:
+	var f := EventFeed.new()
+	var words := func(n: int) -> String: return "A mine has %d rifle squads ready." % n
+	for i in 3:
+		f.tell(6, "A mine has a rifle squad ready.", "", -1, 20, false, words)
+	assert_eq(_shown(f), [["Turn 6", ["A mine has 3 rifle squads ready."]]], "one row, worded for the count, no ×3")
+	assert_eq(f.entries[0]["n"], 3)
+	f.tell(7, "A mine has a rifle squad ready.", "", -1, 20, false, words)
+	assert_eq(_shown(f)[0][1], ["A mine has a rifle squad ready."], "one is told as it was")
+
+
 func test_old_turns_make_way() -> void:
 	var f := EventFeed.new()
 	for t in 100:

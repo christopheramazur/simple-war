@@ -61,7 +61,12 @@ func _tell(e: Dictionary) -> void:
 		var eid := int(d.get("engagement", -1))
 		var watched := eid >= 0 and room.contexts.focus == eid
 		var kind := String(MATTERS.get(type, ""))
-		room.feed.tell(room._log_turn, line, kind, eid, int(d.get("plot", -1)), watched)
+		# A repeated production is told again in full ("has 3 rifle squads ready"),
+		# worded by the names of the moment the panel is drawn (sw-nlv4.17).
+		var render := Callable()
+		if type == &"squad_produced" and d.has("tmpl"):
+			render = func(n: int) -> String: return EventText.describe(e, room.client.names, room.player, n)
+		room.feed.tell(room._log_turn, line, kind, eid, int(d.get("plot", -1)), watched, render)
 		if kind == "alert" and not watched:
 			SoundDeck.play("note")
 
