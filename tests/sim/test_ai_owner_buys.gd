@@ -1,8 +1,9 @@
 extends GutTest
-## AI remote buys (sw-63wt.11, U1 E10): OwnerBuys plans the buy a human makes
-## from anywhere, from the observation alone. test_vale: player 1's village
-## (1,6) recruits rifle squads for 6 (8 remote), scouts for 4 (5) and engineers
-## for 5 (7 rounded up); barracks (8,7) recruits assault squads for 7 (9).
+## AI remote buys (sw-63wt.11, U1 E10; U1Q35): OwnerBuys plans the buy a human
+## makes from anywhere, from the observation alone. It buys only from a
+## feature's stock (dwelling growth), at the remote markup, and never invests.
+## test_vale: player 1's village (1,6) grows rifle squads (8 remote), scouts
+## (5) and engineers (7); barracks (8,7) grows assault squads (9).
 
 const W := 16
 
@@ -45,6 +46,13 @@ func _own(s: OverworldState, col: int, row: int, id: String, player: int = 1) ->
 	return fid
 
 
+## Sets feature fid's stock of option to n (what its dwelling has grown).
+func _stock(s: OverworldState, fid: int, option: String, n: int) -> void:
+	var st: Dictionary = s.stock.get(fid, {})
+	st[_rules().squad_index(option)] = n
+	s.stock[fid] = st
+
+
 func _options_of(plan: Array, fid: int) -> Array:
 	return plan.filter(func(b: Dictionary) -> bool: return b["feature"] == fid).map(func(b: Dictionary) -> String: return b["option"])
 
@@ -52,9 +60,11 @@ func _options_of(plan: Array, fid: int) -> Array:
 func test_plans_a_buy_at_an_owned_village() -> void:
 	var s := _s()
 	var village := _own(s, 1, 6, "hex_village")
+	_stock(s, village, "scout_team", 1)
+	_stock(s, village, "rifle_squad", 1)
 	s.value[1] = 20
 	var plan := OwnerBuys.plan(OverworldVision.observe(s, 1), _rules())
-	assert_false(plan.is_empty(), "with Value to spare the AI buys")
+	assert_false(plan.is_empty(), "with Value to spare and stock the AI buys")
 	for b: Dictionary in plan:
 		assert_eq(b["feature"], village, "only its owned village sells")
 		assert_true(_rules().squad_ids.has(b["option"]), "a squad, not an item")
@@ -62,44 +72,63 @@ func test_plans_a_buy_at_an_owned_village() -> void:
 
 func test_no_plan_without_value() -> void:
 	var s := _s()
-	_own(s, 1, 6, "hex_village")
+	var village := _own(s, 1, 6, "hex_village")
+	_stock(s, village, "scout_team", 1)
 	s.value[1] = 3
 	assert_true(OwnerBuys.plan(OverworldVision.observe(s, 1), _rules()).is_empty(), "the cheapest squad costs 5")
 
 
-func test_plan_is_affordable_as_a_whole() -> void:
+## U1Q35: the AI does not invest. With no stock, a dwelling offers nothing to buy.
+func test_the_ai_does_not_invest() -> void:
 	var s := _s()
 	_own(s, 1, 6, "hex_village")
 	_own(s, 8, 7, "hex_barracks")
+	s.value[1] = 100
+	assert_true(OwnerBuys.plan(OverworldVision.observe(s, 1), _rules()).is_empty(),
+		"with no stock there is nothing to buy: the AI does not invest")
+
+
+func test_plan_is_affordable_as_a_whole() -> void:
+	var s := _s()
+	var village := _own(s, 1, 6, "hex_village")
+	var barracks := _own(s, 8, 7, "hex_barracks")
+	_stock(s, village, "rifle_squad", 2)
+	_stock(s, village, "scout_team", 1)
+	_stock(s, barracks, "assault_squad", 2)
 	s.value[1] = 12
 	var plan := OwnerBuys.plan(OverworldVision.observe(s, 1), _rules())
 	var spent := 0
 	for b: Dictionary in plan:
-		var t := _rules().feature_index("hex_village") if b["feature"] == _feature(s, 1, 6, "hex_village") else _rules().feature_index("hex_barracks")
+		var t := _rules().feature_index("hex_village") if b["feature"] == village else _rules().feature_index("hex_barracks")
 		spent += _rules().buy_option(t, b["option"])[3]
 	assert_true(spent <= 12, "the plan spends no more than the Value held (%d)" % spent)
 
 
-func test_limit_one_buy_a_turn_per_feature() -> void:
+## One buy a turn is gone (U1Q35): every stocked copy the Value covers is planned.
+func test_buys_every_stocked_copy_it_can_afford() -> void:
 	var s := _s()
 	var barracks := _own(s, 8, 7, "hex_barracks")
+	_stock(s, barracks, "assault_squad", 2)
 	s.value[1] = 100
 	var plan := OwnerBuys.plan(OverworldVision.observe(s, 1), _rules())
-	assert_eq(_options_of(plan, barracks).size(), 1, "barracks take one buy a turn")
+	assert_eq(_options_of(plan, barracks), ["assault_squad", "assault_squad"], "one candidate per stocked copy")
 
 
-func test_already_planned_buys_count_against_the_limit() -> void:
+## A buy already planned takes its stock out of the plan (no double counting).
+func test_already_planned_buys_use_up_the_stock() -> void:
 	var s := _s()
 	var barracks := _own(s, 8, 7, "hex_barracks")
+	_stock(s, barracks, "assault_squad", 1)
 	s.value[1] = 100
 	assert_eq(OverworldOrders.set_owner_action(s, 1, barracks, "buy", "assault_squad"), "")
 	var plan := OwnerBuys.plan(OverworldVision.observe(s, 1), _rules())
-	assert_true(_options_of(plan, barracks).is_empty(), "its one buy is planned already")
+	assert_true(_options_of(plan, barracks).is_empty(), "its one stocked squad is planned already")
 
 
 func test_no_buy_on_a_hex_with_a_hostile_commander() -> void:
 	var s := _s()
 	var barracks := _own(s, 8, 7, "hex_barracks")
+	_stock(s, barracks, "assault_squad", 1)
 	s.value[1] = 100
 	Commanders.spawn(s, 2, "outrider", P(8, 7))
 	assert_true(_options_of(OwnerBuys.plan(OverworldVision.observe(s, 1), _rules()), barracks).is_empty(),
@@ -108,8 +137,10 @@ func test_no_buy_on_a_hex_with_a_hostile_commander() -> void:
 
 func test_plans_apply_as_planned() -> void:
 	var s := _s()
-	_own(s, 1, 6, "hex_village")
-	_own(s, 8, 7, "hex_barracks")
+	var village := _own(s, 1, 6, "hex_village")
+	var barracks := _own(s, 8, 7, "hex_barracks")
+	_stock(s, village, "scout_team", 1)
+	_stock(s, barracks, "assault_squad", 1)
 	s.value[1] = 30
 	var plan := OwnerBuys.plan(OverworldVision.observe(s, 1), _rules())
 	assert_false(plan.is_empty())
@@ -126,6 +157,7 @@ func test_expand_controller_buys_through_economy() -> void:
 		if f["name"] == "Village":
 			village = f["id"]
 	assert_true(village >= 0)
+	_stock(x.state, village, "scout_team", 1)
 	x.state.value[1] = 20
 	var out := ExpandController.new(1).economy(x.observe(1), x)
 	assert_false(out.is_empty(), "the expand process buys too")
@@ -142,6 +174,7 @@ func test_headless_overworld_applies_buys() -> void:
 	for f: Dictionary in x.inspect_plot(1, P(1, 6))["features"]:
 		if f["name"] == "Village":
 			village = f["id"]
+	_stock(x.state, village, "scout_team", 1)
 	x.state.value[1] = 20
 	var c := ExpandController.new(1)
 	HeadlessOverworld.plan_for(x, 1, c)
@@ -153,6 +186,8 @@ func test_headless_overworld_applies_buys() -> void:
 func test_a_buy_keeps_at_least_half_the_value() -> void:
 	var s := _s()
 	var village := _own(s, 1, 6, "hex_village")
+	_stock(s, village, "rifle_squad", 1)
+	_stock(s, village, "scout_team", 1)
 	s.value[1] = 12
 	var plan := OwnerBuys.plan(OverworldVision.observe(s, 1), _rules())
 	var t := _rules().feature_index("hex_village")
