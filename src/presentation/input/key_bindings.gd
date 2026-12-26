@@ -1,11 +1,14 @@
 class_name KeyBindings
 extends RefCounted
 ## The player's rebound keys (sw-ll4.10, GDD 08 §8.6 "remappable controls").
-## Each action keeps one rebindable keyboard key: its primary key (the first
-## keyboard input it was bound with). Alternates (Num +) and gamepad inputs
-## stay as bound. Kept in `user://keys.cfg` by context and action name, so a
-## context built later (every screen builds its own) picks the key up, and
-## contexts that are open hear about the change and rebind at once.
+## Each action keeps one rebindable keyboard key (its primary key: the first
+## keyboard input it was bound with) and one rebindable gamepad button (its
+## first joy button, sw-ll4.31). Alternates (Num +), other buttons and stick
+## axes stay as bound. Kept in `user://keys.cfg` by context and action name,
+## so a context built later (every screen builds its own) picks the key up,
+## and contexts that are open hear about the change and rebind at once.
+## A saved entry has `key` (the keyboard spec, see `spec`) and/or `pad` (a
+## JoyButton value); each part is optional, so either can be rebound alone.
 ##
 ## GUIDE's own GUIDERemappingConfig is keyed by context instance, and our
 ## contexts are built in code per screen, so the overrides live here instead
@@ -17,6 +20,9 @@ extends RefCounted
 
 ## Keys a binding may never take: Escape backs out (and cancels a capture).
 const RESERVED: Array[Key] = [KEY_ESCAPE]
+## Gamepad buttons a binding may never take: the East button backs out (and
+## cancels a capture), as Escape does on the keyboard (sw-ll4.31).
+const PAD_RESERVED: Array[JoyButton] = [JOY_BUTTON_B]
 ## Keys that only modify another key; a capture waits for the real key.
 const MODIFIERS: Array[Key] = [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]
 ## Keys whose engine names read badly on a button ("BracketRight").
@@ -26,6 +32,11 @@ const SHORT := {KEY_ESCAPE: "Esc", KEY_BRACKETLEFT: "[", KEY_BRACKETRIGHT: "]", 
 ## Whether a key may never be bound.
 static func is_reserved(key: GUIDEInputKey) -> bool:
 	return RESERVED.has(key.key) or MODIFIERS.has(key.key)
+
+
+## Whether a gamepad button may never be bound.
+static func pad_reserved(button: JoyButton) -> bool:
+	return PAD_RESERVED.has(button)
 
 
 ## Where the keys are kept (tests point this elsewhere).
@@ -52,7 +63,7 @@ static func _load() -> void:
 	for section in cfg.get_sections():
 		for action in cfg.get_section_keys(section):
 			var v: Variant = cfg.get_value(section, action)
-			if v is Dictionary and int((v as Dictionary).get("key", 0)) != 0:
+			if v is Dictionary and (int((v as Dictionary).get("key", 0)) != 0 or (v as Dictionary).has("pad")):
 				_values[section + "/" + action] = v
 
 
@@ -78,18 +89,48 @@ static func is_rebound(category: String, action: StringName) -> bool:
 static func primary(category: String, action: StringName, default: GUIDEInputKey) -> GUIDEInputKey:
 	_load()
 	var d: Variant = _values.get(slug(category) + "/" + String(action))
-	if d == null:
+	if d == null or not (d as Dictionary).has("key"):
 		return default
 	return from_spec(d, default.allow_additional_modifiers)
 
 
+## The gamepad button an action fires on now: the saved one, else `default`
+## (a new GUIDEInputJoyButton, as with `primary`).
+static func primary_pad(category: String, action: StringName, default: GUIDEInputJoyButton) -> GUIDEInputJoyButton:
+	_load()
+	var d: Variant = _values.get(slug(category) + "/" + String(action))
+	if d == null or not (d as Dictionary).has("pad"):
+		return default
+	var i := GUIDEInputJoyButton.new()
+	i.button = int((d as Dictionary).get("pad")) as JoyButton
+	return i
+
+
 ## Saves `key` as the action's key and rebinds the open contexts. Returns ""
-## or why it was not saved.
+## or why it was not saved. A saved gamepad button is kept.
 static func set_key(category: String, action: StringName, key: GUIDEInputKey) -> String:
 	_load()
 	if RESERVED.has(key.key) or MODIFIERS.has(key.key):
 		return String(TranslationServer.translate("options.keys.err.reserved")).format({"key": key_text(key)})
-	_values[slug(category) + "/" + String(action)] = spec(key)
+	var k := slug(category) + "/" + String(action)
+	var d := spec(key)
+	var old: Dictionary = _values.get(k, {})
+	if old.has("pad"):
+		d["pad"] = old["pad"]
+	_values[k] = d
+	return _changed()
+
+
+## Saves `button` as the action's gamepad button and rebinds the open contexts.
+## A saved keyboard key is kept. Returns "" or why it was not saved.
+static func set_pad(category: String, action: StringName, button: int) -> String:
+	_load()
+	if PAD_RESERVED.has(button as JoyButton):
+		return String(TranslationServer.translate("options.keys.err.reserved")).format({"key": "button %d" % button})
+	var k := slug(category) + "/" + String(action)
+	var d: Dictionary = (_values.get(k, {}) as Dictionary).duplicate()
+	d["pad"] = button
+	_values[k] = d
 	return _changed()
 
 
@@ -203,22 +244,32 @@ static func same(a: GUIDEInputKey, b: GUIDEInputKey) -> bool:
 	return a != null and b != null and a.key == b.key and a.control == b.control and a.shift == b.shift and a.alt == b.alt
 
 
-## Rebinds a context's primary keys from the saved keys (each action's
-## default is on its meta `default_key`) and has GUIDE re-read the context
-## when it is enabled. Returns name -> the key now bound.
+## Rebinds a context's primary keys and gamepad buttons from the saved ones
+## (each action's defaults are on its meta `default_key` and `default_pad`)
+## and has GUIDE re-read the context when it is enabled. Returns name ->
+## {key, pad}: the keyboard key and gamepad button now bound (each present
+## only when the action has that slot).
 static func refresh_context(context: GUIDEMappingContext, category: String) -> Dictionary:
 	var now: Dictionary = {}
 	for m: GUIDEActionMapping in context.mappings:
 		var a := m.action
-		if a == null or not a.has_meta(&"default_key"):
+		if a == null:
 			continue
-		var default: GUIDEInputKey = a.get_meta(&"default_key")
+		var got: Dictionary = {}
 		var at := int(a.get_meta(&"primary_index", -1))
-		if at < 0 or at >= m.input_mappings.size():
-			continue
-		var k := primary(category, a.name, default)
-		m.input_mappings[at].input = k
-		now[a.name] = k
+		if a.has_meta(&"default_key") and at >= 0 and at < m.input_mappings.size():
+			var default: GUIDEInputKey = a.get_meta(&"default_key")
+			var k := primary(category, a.name, default)
+			m.input_mappings[at].input = k
+			got["key"] = k
+		var pat := int(a.get_meta(&"pad_index", -1))
+		if a.has_meta(&"default_pad") and pat >= 0 and pat < m.input_mappings.size():
+			var pad_default: GUIDEInputJoyButton = a.get_meta(&"default_pad")
+			var p := primary_pad(category, a.name, pad_default)
+			m.input_mappings[pat].input = p
+			got["pad"] = p
+		if not got.is_empty():
+			now[a.name] = got
 	var tree := Engine.get_main_loop() as SceneTree
 	# Untyped: the GUIDE autoload's script has the context methods.
 	var guide: Variant = tree.root.get_node_or_null(^"GUIDE") if tree != null else null
@@ -234,3 +285,17 @@ static func refresh_context(context: GUIDEMappingContext, category: String) -> D
 static func mark_primary(a: GUIDEAction, default: GUIDEInputKey, index: int) -> void:
 	a.set_meta(&"default_key", default)
 	a.set_meta(&"primary_index", index)
+
+
+## Makes `input` the action's gamepad slot when it is the action's first joy
+## button (sw-ll4.31; GuideKeys and PlanningInput both bind through here):
+## notes the default and its place in the mapping, and returns the button the
+## mapping starts with, the saved one when there is one. Other inputs (stick
+## axes, further buttons) and a second joy button are returned as they are.
+static func bind_pad(category: String, a: GUIDEAction, input: GUIDEInput, index: int) -> GUIDEInput:
+	if not input is GUIDEInputJoyButton or a.has_meta(&"default_pad"):
+		return input
+	var default := input as GUIDEInputJoyButton
+	a.set_meta(&"default_pad", default)
+	a.set_meta(&"pad_index", index)
+	return primary_pad(category, a.name, default)

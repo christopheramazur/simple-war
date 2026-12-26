@@ -1,30 +1,38 @@
 class_name KeyRebindList
 extends VBoxContainer
-## The key rows of Options > Controls (sw-ll4.10, GDD 08 §8.6): every
-## rebindable action by the screen it works on, its key, and Reset. Click a
-## key (or focus it and press Enter), then press the new key; Escape or a
-## click elsewhere cancels. A key another action here already uses is
-## offered as a swap; a key held by a fixed binding (control groups, camera
-## bookmarks, a second key) is refused. Keys are saved by KeyBindings and
-## open screens rebind at once.
+## The key rows of Options > Controls (sw-ll4.10, GDD 08 §8.6; the gamepad
+## column is sw-ll4.31): every rebindable action by the screen it works on, its
+## key, its gamepad button, and Reset. Click a key (or focus it and press Enter),
+## then press the new key; the gamepad column works the same with a button press.
+## Escape (or the East button, for a pad) or a click elsewhere cancels. A key or
+## button another action here already uses is offered as a swap; one a fixed
+## binding holds (control groups, camera bookmarks, a second key) is refused.
+## Stick axes stay fixed. Keys and buttons are saved by KeyBindings and open
+## screens rebind at once.
 
 ## Says what the pointed-at row does, or what the list is waiting for.
 signal hint(text: String)
-## A key was changed or reset.
+## A key or button was changed or reset.
 signal changed
 
-## Width of the key buttons.
+## Width of the key and gamepad buttons.
 const KEY_WIDTH: float = 150.0
 
 ## [title, entries] per group; each entry is a Dictionary: category, name,
-## display, default (GUIDEInputKey), group (index), button, reset.
+## display, default (GUIDEInputKey), pad_default (GUIDEInputJoyButton, or null
+## when the action has no gamepad button), pad_static (the stick text of an
+## action without a button), group (index), button (its key button), pad_button
+## (its gamepad button, or null), reset.
 var groups: Array = []
-## Every keyboard input of a group's contexts, by group index: {name,
-## display, key, entry}: a fixed key, or (key null) an entry whose key moves.
+## Every key and gamepad button a group's contexts use, by group index:
+## {display, input, entry, slot}. A fixed input has entry null. A listed (or
+## skipped) action has an entry per slot and input null: what it holds moves
+## with its choice. slot is "key" or "pad".
 var _taken: Array = []
-## The entry waiting for a key press (empty when none).
+## The entry waiting for an input (empty when none), and the slot it waits on.
 var capturing: Dictionary = {}
-## The swap on offer: {entry, other, key}; empty when none.
+var capturing_slot: String = "key"
+## The swap on offer: {entry, other, input, slot}; empty when none.
 var offer: Dictionary = {}
 var _status: Label
 var _swap: Button
@@ -36,6 +44,7 @@ func _ready() -> void:
 	name = "Keys"
 	add_theme_constant_override(&"separation", 4)
 	set_process_input(false)
+	add_child(_columns())
 	for g: Array in DefaultKeys.rebind_groups():
 		_add_group(str(g[0]), g[1])
 	var bar := HBoxContainer.new()
@@ -65,6 +74,21 @@ func _ready() -> void:
 	sync()
 
 
+## The column titles over the rows: the keyboard key, then the gamepad button.
+func _columns() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "Columns"
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(gap)
+	for id: String in ["options.keys.col.key", "options.keys.col.pad"]:
+		var l := _label(tr(id), "SoftLabel")
+		l.custom_minimum_size.x = KEY_WIDTH
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		row.add_child(l)
+	return row
+
+
 ## `contexts`: [category, GUIDEMappingContext, skip (Callable name -> bool)].
 func _add_group(title: String, contexts: Array) -> void:
 	add_child(_label(title, "AccentLabel"))
@@ -79,18 +103,23 @@ func _add_group(title: String, contexts: Array) -> void:
 			if a == null:
 				continue
 			var at := int(a.get_meta(&"primary_index", -1))
+			var pat := int(a.get_meta(&"pad_index", -1))
 			for i in m.input_mappings.size():
-				if m.input_mappings[i].input is GUIDEInputKey and i != at:
-					taken.append({"name": a.name, "display": a.display_name, "key": m.input_mappings[i].input, "entry": null})
+				var input: GUIDEInput = m.input_mappings[i].input
+				if (input is GUIDEInputKey and i != at) or (input is GUIDEInputJoyButton and i != pat):
+					taken.append({"display": a.display_name, "input": input, "entry": null, "slot": _slot_of(input)})
 			if at < 0:
 				continue
-			var e := {"category": category, "name": a.name, "display": a.display_name, "default": a.get_meta(&"default_key"), "group": groups.size()}
-			if skip.call(a.name):
-				taken.append({"name": a.name, "display": a.display_name, "key": null, "entry": e})
-				continue
-			_add_row(e)
-			entries.append(e)
-			taken.append({"name": a.name, "display": a.display_name, "key": null, "entry": e})
+			var e := {"category": category, "name": a.name, "display": a.display_name, "default": a.get_meta(&"default_key"),
+				"pad_default": a.get_meta(&"default_pad") if a.has_meta(&"default_pad") else null,
+				"pad_static": _pad_axes_text(m), "group": groups.size(),
+				"button": null, "pad_button": null}
+			if not skip.call(a.name):
+				_add_row(e)
+				entries.append(e)
+			taken.append({"display": a.display_name, "input": null, "entry": e, "slot": "key"})
+			if e.pad_default != null:
+				taken.append({"display": a.display_name, "input": null, "entry": e, "slot": "pad"})
 	groups.append([title, entries])
 	_taken.append(taken)
 
@@ -103,12 +132,13 @@ func _add_row(e: Dictionary) -> void:
 	var b := Button.new()
 	b.name = "Key_%s_%s" % [KeyBindings.slug(str(e.category)), e.name]
 	b.custom_minimum_size.x = KEY_WIDTH
-	b.pressed.connect(begin_capture.bind(e))
+	b.pressed.connect(begin_capture.bind(e, "key"))
 	var tell := func() -> void: hint.emit(tr("options.keys.hint").format({"action": str(e.display)}))
 	b.focus_entered.connect(tell)
 	b.mouse_entered.connect(tell)
 	l.mouse_entered.connect(tell)
 	row.add_child(b)
+	row.add_child(_pad_slot(e))
 	var r := Button.new()
 	r.name = "Reset"
 	r.text = tr("options.keys.reset")
@@ -119,9 +149,34 @@ func _add_row(e: Dictionary) -> void:
 	add_child(row)
 
 
+## A row's gamepad column: a button to capture, or the fixed stick text (or
+## "no button") of an action that has no gamepad button.
+func _pad_slot(e: Dictionary) -> Control:
+	if e.pad_default == null:
+		var text := str(e.pad_static) if not str(e.pad_static).is_empty() else tr("options.keys.no_pad")
+		var s := _label(text, "SoftLabel")
+		s.custom_minimum_size.x = KEY_WIDTH
+		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		return s
+	var p := Button.new()
+	p.name = "Pad_%s_%s" % [KeyBindings.slug(str(e.category)), e.name]
+	p.custom_minimum_size.x = KEY_WIDTH
+	p.pressed.connect(begin_capture.bind(e, "pad"))
+	var tell := func() -> void: hint.emit(tr("options.keys.hint_pad").format({"action": str(e.display)}))
+	p.focus_entered.connect(tell)
+	p.mouse_entered.connect(tell)
+	e["pad_button"] = p
+	return p
+
+
 ## The key an entry fires on now.
 static func key_of(e: Dictionary) -> GUIDEInputKey:
 	return KeyBindings.primary(str(e.category), e.name, e.default)
+
+
+## The gamepad button an entry fires on now.
+static func pad_of(e: Dictionary) -> GUIDEInputJoyButton:
+	return KeyBindings.primary_pad(str(e.category), e.name, e.pad_default)
 
 
 ## Every hint the rows may give (what shows them takes room for the longest).
@@ -129,7 +184,7 @@ func hints() -> PackedStringArray:
 	var out := PackedStringArray()
 	for g: Array in groups:
 		for e: Dictionary in g[1]:
-			for id: String in ["options.keys.hint", "options.keys.capturing"]:
+			for id: String in ["options.keys.hint", "options.keys.capturing", "options.keys.hint_pad", "options.keys.capturing_pad"]:
 				out.append(tr(id).format({"action": str(e.display)}))
 	return out
 
@@ -143,12 +198,15 @@ func entry(category: String, action: StringName) -> Dictionary:
 	return {}
 
 
-## Shows every row's key and whether it can be reset.
+## Shows every row's key and gamepad button, and whether each can be reset.
 func sync() -> void:
 	for g: Array in groups:
 		for e: Dictionary in g[1]:
 			var b: Button = e.button
-			b.text = tr("options.keys.press") if capturing == e else GuideKeys.key_text(key_of(e))
+			b.text = tr("options.keys.press") if _awaits(e, "key") else GuideKeys.key_text(key_of(e))
+			var p: Button = e.pad_button
+			if p != null:
+				p.text = tr("options.keys.press_pad") if _awaits(e, "pad") else GuideKeys.pad_text(pad_of(e))
 			(e.reset as Button).disabled = not KeyBindings.is_rebound(str(e.category), e.name)
 	_reset_all.disabled = not _any_rebound()
 
@@ -161,16 +219,23 @@ func _any_rebound() -> bool:
 	return false
 
 
-## Waits for the next key press to become `e`'s key.
-func begin_capture(e: Dictionary) -> void:
+## Whether `e` waits for an input on `slot`.
+func _awaits(e: Dictionary, slot: String) -> bool:
+	return capturing == e and capturing_slot == slot
+
+
+## Waits for the next press on `slot` ("key" or "pad") to become `e`'s input there.
+func begin_capture(e: Dictionary, slot: String = "key") -> void:
 	_show_offer("")
 	capturing = e
+	capturing_slot = slot
 	set_process_input(true)
 	sync()
-	hint.emit(tr("options.keys.capturing").format({"action": str(e.display)}))
+	var text := "options.keys.capturing_pad" if slot == "pad" else "options.keys.capturing"
+	hint.emit(tr(text).format({"action": str(e.display)}))
 
 
-## Stops waiting for a key and drops any swap on offer.
+## Stops waiting for an input and drops any swap on offer.
 func cancel() -> void:
 	var was: Dictionary = capturing if not capturing.is_empty() else offer.get("entry", {})
 	capturing = {}
@@ -188,6 +253,13 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		cancel()
 		return
+	if capturing_slot == "pad":
+		_input_pad(event)
+	else:
+		_input_key(event)
+
+
+func _input_key(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k == null:
 		return
@@ -203,67 +275,93 @@ func _input(event: InputEvent) -> void:
 	choose(capturing, key)
 
 
-## Makes `key` `e`'s key: at once when it is free, as a swap on offer when
-## another listed action has it, refused when a fixed binding has it.
-func choose(e: Dictionary, key: GUIDEInputKey) -> void:
-	capturing = {}
-	set_process_input(false)
-	if KeyBindings.same(key, key_of(e)):
+## A gamepad press becomes the new button; the East button cancels (it can
+## never be bound, as Escape cannot). Sticks and other motion are ignored.
+func _input_pad(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k != null:
+		get_viewport().set_input_as_handled()
+		if k.pressed and not k.echo and k.keycode == KEY_ESCAPE:
+			cancel()
+		return
+	var j := event as InputEventJoypadButton
+	if j == null:
+		return
+	get_viewport().set_input_as_handled()
+	if not j.pressed:
+		return
+	if KeyBindings.pad_reserved(j.button_index):
 		cancel()
 		return
-	if KeyBindings.is_reserved(key):
-		_show_offer(tr("options.keys.err.reserved").format({"key": GuideKeys.key_text(key)}))
+	choose(capturing, GuideKeys.pad(j.button_index))
+
+
+## Makes `input` (a key or a gamepad button) `e`'s input in its slot: at once
+## when it is free, as a swap on offer when another listed action has it,
+## refused when a fixed binding has it.
+func choose(e: Dictionary, input: GUIDEInput) -> void:
+	var slot := _slot_of(input)
+	capturing = {}
+	set_process_input(false)
+	if _same(input, _current(e, slot)):
+		cancel()
+		return
+	if _reserved(input):
+		_show_offer(tr("options.keys.err.reserved").format({"key": _name_of(input)}))
 		sync()
 		return
-	var held := holder(e, key)
+	var held := holder(e, input, slot)
 	if held.is_empty():
-		_apply(e, key)
+		_apply(e, input)
 		return
 	if held.entry == null:
-		_show_offer(tr("options.keys.taken_fixed").format({"key": GuideKeys.key_text(key), "action": str(held.display)}))
+		_show_offer(tr("options.keys.taken_fixed").format({"key": _name_of(input), "action": str(held.display)}))
 		sync()
 		return
-	offer = {"entry": e, "other": held.entry, "key": key}
-	_show_offer(tr("options.keys.taken").format({"key": GuideKeys.key_text(key), "action": str(held.display)}), true)
+	offer = {"entry": e, "other": held.entry, "input": input, "slot": slot}
+	_show_offer(tr("options.keys.taken").format({"key": _name_of(input), "action": str(held.display)}), true)
 	sync()
 	_swap.grab_focus()
 
 
-## What in `e`'s group already uses `key` (besides `e`): {display, entry}
-## with entry null for a fixed binding; empty when the key is free.
-func holder(e: Dictionary, key: GUIDEInputKey) -> Dictionary:
+## What in `e`'s group already uses `input` on `slot` (besides `e`): {display,
+## entry} with entry null for a fixed binding; empty when the input is free.
+func holder(e: Dictionary, input: GUIDEInput, slot: String) -> Dictionary:
 	for t: Dictionary in _taken[int(e.group)]:
-		if t.entry == e:
+		if t.entry == e or t.slot != slot:
 			continue
-		var k: GUIDEInputKey = t.key if t.entry == null else key_of(t.entry)
-		if KeyBindings.same(k, key):
-			var listed: bool = t.entry != null and (t.entry as Dictionary).has("button")
+		var k: GUIDEInput = t.input if t.entry == null else _current(t.entry, slot)
+		if _same(k, input):
+			var listed: bool = t.entry != null and (t.entry.button != null if slot == "key" else t.entry.pad_button != null)
 			return {"display": t.display, "entry": t.entry if listed else null}
 	return {}
 
 
-## Takes the swap on offer: the key goes to the chosen action, and the action
-## that had it gets the chosen one's old key.
+## Takes the swap on offer: the input goes to the chosen action, and the action
+## that had it gets the chosen one's old input in the same slot.
 func accept_offer() -> void:
 	if offer.is_empty():
 		return
 	var e: Dictionary = offer.entry
 	var other: Dictionary = offer.other
-	var key: GUIDEInputKey = offer.key
+	var input: GUIDEInput = offer.input
+	var slot: String = offer.slot
 	offer = {}
-	var err := KeyBindings.set_key(str(other.category), other.name, key_of(e))
+	var err := _store(other, slot, _current(e, slot))
 	if not err.is_empty():
 		_show_offer(err)
 		return
-	_apply(e, key)
+	_apply(e, input)
 
 
-func _apply(e: Dictionary, key: GUIDEInputKey) -> void:
-	var err := KeyBindings.set_key(str(e.category), e.name, key)
+func _apply(e: Dictionary, input: GUIDEInput) -> void:
+	var slot := _slot_of(input)
+	var err := _store(e, slot, input)
 	_show_offer(err)
 	sync()
 	changed.emit()
-	(e.button as Button).grab_focus()
+	var b: Button = e.pad_button if slot == "pad" else e.button
+	b.grab_focus()
 
 
 func reset(e: Dictionary) -> void:
@@ -276,6 +374,51 @@ func reset_all() -> void:
 	_show_offer(KeyBindings.reset_all())
 	sync()
 	changed.emit()
+
+
+## `e`'s input in `slot` now.
+func _current(e: Dictionary, slot: String) -> GUIDEInput:
+	return key_of(e) if slot == "key" else pad_of(e)
+
+
+## Saves `input` as `e`'s input in `slot`; "" or why it was not saved.
+static func _store(e: Dictionary, slot: String, input: GUIDEInput) -> String:
+	if slot == "pad":
+		return KeyBindings.set_pad(str(e.category), e.name, (input as GUIDEInputJoyButton).button)
+	return KeyBindings.set_key(str(e.category), e.name, input as GUIDEInputKey)
+
+
+static func _slot_of(input: GUIDEInput) -> String:
+	return "pad" if input is GUIDEInputJoyButton else "key"
+
+
+static func _same(a: GUIDEInput, b: GUIDEInput) -> bool:
+	if a is GUIDEInputKey and b is GUIDEInputKey:
+		return KeyBindings.same(a as GUIDEInputKey, b as GUIDEInputKey)
+	if a is GUIDEInputJoyButton and b is GUIDEInputJoyButton:
+		return (a as GUIDEInputJoyButton).button == (b as GUIDEInputJoyButton).button
+	return false
+
+
+static func _reserved(input: GUIDEInput) -> bool:
+	if input is GUIDEInputJoyButton:
+		return KeyBindings.pad_reserved((input as GUIDEInputJoyButton).button)
+	return KeyBindings.is_reserved(input as GUIDEInputKey)
+
+
+static func _name_of(input: GUIDEInput) -> String:
+	if input is GUIDEInputJoyButton:
+		return GuideKeys.pad_text(input)
+	return GuideKeys.key_text(input as GUIDEInputKey)
+
+
+## The stick text of an action's axes ("Left stick left"), joined; "" for none.
+static func _pad_axes_text(m: GUIDEActionMapping) -> String:
+	var parts: PackedStringArray = []
+	for im: GUIDEInputMapping in m.input_mappings:
+		if im.input is GUIDEInputJoyAxis1D:
+			parts.append(GuideKeys.pad_text(im.input))
+	return " / ".join(parts)
 
 
 func _show_offer(text: String, swap: bool = false) -> void:

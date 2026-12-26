@@ -543,6 +543,12 @@ options.keys.taken,"{key} is already the key for {action}. Swap them?"
 options.keys.taken_fixed,"{key} is already used for {action}, which keeps its key. Pick another key."
 options.keys.none,no key
 options.keys.err.reserved,{key} cannot be bound: it always goes back.
+options.keys.col.key,Key
+options.keys.col.pad,Gamepad
+options.keys.press_pad,Press a button…
+options.keys.hint_pad,"{action}: click, or press Enter, then press the new button. The East button or Escape cancels."
+options.keys.capturing_pad,"Press the new button for {action}. The East button or Escape cancels."
+options.keys.no_pad,no button
 options.heading.how_controls_work,How the controls work
 warroom.menu.button,Menu ({key.cancel})
 warroom.menu.tip,"Save, controls, options, main menu"

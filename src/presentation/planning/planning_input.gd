@@ -83,6 +83,8 @@ func _bind(name: StringName, display: String, arg: int, inputs: Array) -> void:
 		if input is GUIDEInputKey and not a.has_meta(&"default_key"):
 			KeyBindings.mark_primary(a, input, at)
 			input = KeyBindings.primary(context.display_name, name, input)
+		elif input is GUIDEInputJoyButton:
+			input = KeyBindings.bind_pad(context.display_name, a, input, at)
 		var im := GUIDEInputMapping.new()
 		im.input = input
 		var trig: Array[GUIDETrigger] = [GUIDETriggerPressed.new()]
@@ -105,6 +107,13 @@ func _bind(name: StringName, display: String, arg: int, inputs: Array) -> void:
 ## Rebinds the primary keys from KeyBindings (it calls this after a change).
 func refresh_bindings() -> void:
 	KeyBindings.refresh_context(context, context.display_name)
+	# The orders help names the pad buttons as they are now (sw-ll4.31).
+	for m: GUIDEActionMapping in context.mappings:
+		var names: Array = []
+		for im: GUIDEInputMapping in m.input_mappings:
+			if not im.input is GUIDEInputKey:
+				names.append(GuideKeys.pad_text(im.input))
+		pad_names[m.action.name] = names
 
 
 static func _key(k: Key, ctrl: bool = false, shift: bool = false) -> GUIDEInputKey:

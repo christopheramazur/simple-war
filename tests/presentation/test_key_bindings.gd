@@ -190,3 +190,106 @@ func test_the_options_controls_tab_lists_the_keys() -> void:
 		if c.is_in_group(&"controls_help") and c is Label and (c as Label).text.contains("G: follow the selected commander"):
 			found = true
 	assert_true(found, "the help under the keys names the new key")
+
+
+## The gamepad buttons a context's action is mapped to (sw-ll4.31).
+func _mapped_pads(k: GuideKeys, action: StringName) -> Array:
+	var out: Array = []
+	for m: GUIDEActionMapping in k.context.mappings:
+		if m.action.name == action:
+			for im: GUIDEInputMapping in m.input_mappings:
+				if im.input is GUIDEInputJoyButton:
+					out.append((im.input as GUIDEInputJoyButton).button)
+	return out
+
+
+func _pad(b: JoyButton) -> InputEventJoypadButton:
+	var j := InputEventJoypadButton.new()
+	j.button_index = b
+	j.pressed = true
+	return j
+
+
+func test_a_saved_gamepad_button_replaces_the_pad_button() -> void:
+	assert_eq(_mapped_pads(DefaultKeys.war_room(), &"follow"), [JOY_BUTTON_Y])
+	assert_eq(KeyBindings.set_pad("War room", &"follow", JOY_BUTTON_X), "")
+	var k := DefaultKeys.war_room()
+	assert_eq(_mapped_pads(k, &"follow"), [JOY_BUTTON_X], "the mapping GUIDE reads is rebound")
+	assert_eq((k.pads[&"follow"][0] as GUIDEInputJoyButton).button, JOY_BUTTON_X, "the help reads it too")
+	assert_eq(k.text_of(&"follow"), "F", "the keyboard key stays")
+	assert_true(KeyBindings.is_rebound("War room", &"follow"))
+	KeyBindings._loaded_from = ""
+	assert_eq(_mapped_pads(DefaultKeys.war_room(), &"follow"), [JOY_BUTTON_X], "kept in the file")
+
+
+func test_open_contexts_rebind_their_gamepad_button_at_once() -> void:
+	var k := DefaultKeys.war_room()
+	KeyBindings.set_pad("War room", &"follow", JOY_BUTTON_X)
+	assert_eq(_mapped_pads(k, &"follow"), [JOY_BUTTON_X])
+	assert_eq(k.pad_text_of(&"follow"), GuideKeys.pad_text(GuideKeys.pad(JOY_BUTTON_X)), "the help names the new button")
+	KeyBindings.reset("War room", &"follow")
+	assert_eq(_mapped_pads(k, &"follow"), [JOY_BUTTON_Y], "reset puts the default back")
+
+
+func test_keyboard_and_gamepad_saves_keep_each_other() -> void:
+	KeyBindings.set_pad("War room", &"follow", JOY_BUTTON_X)
+	KeyBindings.set_key("War room", &"follow", GuideKeys.key(KEY_G))
+	assert_eq(_mapped_pads(DefaultKeys.war_room(), &"follow"), [JOY_BUTTON_X], "a key change keeps the button")
+	assert_eq(DefaultKeys.war_room().text_of(&"follow"), "G")
+	assert_eq(KeyBindings.set_pad("War room", &"follow", JOY_BUTTON_X), "")
+
+
+func test_the_east_button_can_never_be_bound() -> void:
+	assert_true(KeyBindings.pad_reserved(JOY_BUTTON_B))
+	assert_ne(KeyBindings.set_pad("War room", &"follow", JOY_BUTTON_B), "", "refused")
+	assert_false(KeyBindings.is_rebound("War room", &"follow"))
+
+
+func test_a_gamepad_button_another_action_has_is_offered_as_a_swap() -> void:
+	var l := _list()
+	var follow := l.entry("War room", &"follow")
+	# Next commander without orders has the paddle 4 button on the pad.
+	l.choose(follow, GuideKeys.pad(JOY_BUTTON_PADDLE4))
+	assert_false(l.offer.is_empty(), "a pad swap is offered")
+	assert_eq(l.offer.slot, "pad")
+	assert_false(KeyBindings.is_rebound("War room", &"follow"), "nothing changes before the answer")
+	l.accept_offer()
+	assert_eq(KeyRebindList.pad_of(follow).button, JOY_BUTTON_PADDLE4)
+	assert_eq(KeyRebindList.pad_of(l.entry("War room", &"next_idle")).button, JOY_BUTTON_Y, "the other takes the old button")
+	assert_eq(KeyRebindList.key_of(follow).key, KEY_F, "the keyboard key is untouched")
+
+
+func test_the_list_captures_the_next_gamepad_button() -> void:
+	var l := _list()
+	var e := l.entry("War room", &"follow")
+	var p := e.pad_button as Button
+	assert_eq(p.text, GuideKeys.pad_text(GuideKeys.pad(JOY_BUTTON_Y)))
+	p.pressed.emit()
+	assert_eq(p.text, tr("options.keys.press_pad"))
+	assert_eq(l.capturing_slot, "pad")
+	l._input(_press(KEY_U))
+	assert_false(l.capturing.is_empty(), "a key press does not answer a gamepad capture")
+	# X is planning's Ability menu on the pad, so it is offered as a swap first.
+	l._input(_pad(JOY_BUTTON_X))
+	assert_true(l.capturing.is_empty())
+	assert_eq(l.offer.slot, "pad")
+	assert_eq(p.text, GuideKeys.pad_text(GuideKeys.pad(JOY_BUTTON_Y)), "nothing changes before the answer")
+	l.accept_offer()
+	assert_eq(p.text, GuideKeys.pad_text(GuideKeys.pad(JOY_BUTTON_X)))
+	assert_eq(KeyRebindList.pad_of(l.entry("Planning", &"abilities")).button, JOY_BUTTON_Y, "Ability menu takes Follow's old button")
+	assert_eq((e.button as Button).text, "F", "the key column is unchanged")
+
+
+func test_stick_only_actions_show_their_stick_and_no_pad_button() -> void:
+	var l := _list()
+	var pan := l.entry("War room", &"pan_left")
+	assert_null(pan.pad_button, "a stick cannot be rebound")
+	assert_eq(pan.pad_static, "Left stick left")
+	var move := l.entry("Creature Arena", &"arena_move")
+	assert_false(move.is_empty(), "the arena's Move is listed")
+	assert_null(move.pad_button, "an action with no gamepad button has no pad button")
+	assert_eq(move.pad_static, "", "and no stick text either")
+	l.begin_capture(l.entry("War room", &"follow"), "pad")
+	l._input(_pad(JOY_BUTTON_B))
+	assert_true(l.capturing.is_empty(), "the East button cancels a gamepad capture")
+	assert_false(KeyBindings.is_rebound("War room", &"follow"))

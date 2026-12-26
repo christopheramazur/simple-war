@@ -48,6 +48,7 @@ func bind(name: StringName, display: String, inputs: Array, kind: int = PRESSED)
 				input = KeyBindings.primary(category, name, input)
 			key_inputs.append(input)
 		else:
+			input = KeyBindings.bind_pad(category, a, input, at)
 			pad_inputs.append(input)
 		var im := GUIDEInputMapping.new()
 		im.input = input
@@ -184,9 +185,16 @@ func disable(node: Node) -> void:
 func refresh_bindings() -> void:
 	var now := KeyBindings.refresh_context(context, category)
 	for n: StringName in now:
+		var got: Dictionary = now[n]
 		var list: Array = keys.get(n, [])
-		if not list.is_empty():
-			list[0] = now[n]
+		if got.has("key") and not list.is_empty():
+			list[0] = got.key
+		var pad_list: Array = pads.get(n, [])
+		if got.has("pad"):
+			for i in pad_list.size():
+				if pad_list[i] is GUIDEInputJoyButton:
+					pad_list[i] = got.pad
+					break
 
 
 ## Runs `fn` whenever the action fires.
