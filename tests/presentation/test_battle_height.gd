@@ -34,7 +34,21 @@ func test_flat_battles_show_no_height() -> void:
 	assert_false(BattleHeight.active(null), "a missing rules object is flat")
 
 
-func test_arena_field_has_levels_and_lift() -> void:
+func test_feet_stay_on_the_cell_at_every_ground_level() -> void:
+	# sw-iqz6.9: a creature on the peak, on the plateau and on the base stands
+	# on its own cell. Placement takes no level, so no level can lift it.
+	var r := _arena_rules()
+	var sz := ContextView._unit_px(12.0, 2.6)
+	var grounds := [[Vector2(29.5, 19.5), 2], [Vector2(25.5, 15.5), 1], [Vector2(0.5, 0.5), 0]]
+	for g: Array in grounds:
+		var p: Vector2 = g[0]
+		assert_eq(BattleHeight.level_at_m(r, p), int(g[1]), "the ground under %s" % p)
+		var cell := p * 12.0
+		var still := ContextView.still_rect(cell, sz, Vector2(8, 16))
+		assert_almost_eq(still.end.y, cell.y, 1.0, "still feet on the cell at level %s" % g[1])
+
+
+func test_arena_field_has_levels() -> void:
 	var r := _arena_rules()
 	assert_true(BattleHeight.active(r))
 	assert_eq(BattleHeight.level(r, 29, 19), 2, "the peak")
