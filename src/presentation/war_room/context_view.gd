@@ -282,6 +282,7 @@ func show_overworld(obs: Dictionary, names: PackedStringArray, ctx: ViewContexts
 	hex_camera.size = size
 	hex_camera.aim(ctx.camera_plot, ctx.zoom)
 	field_lag.settle()
+	overworld_layer.forget()
 	queue_redraw()
 
 
@@ -748,11 +749,17 @@ func _process(delta: float) -> void:
 ## cursor that holds still.
 func _move_map(delta: float) -> void:
 	var moved := hex_camera.step(delta)
-	if hex_fog.step(delta) or moved:
+	if hex_fog.step(delta):
+		overworld_layer.forget()
+		queue_redraw()
+	elif moved:
 		queue_redraw()
 	if moved:
 		map_moved.emit(false)
-		if _hover_plot >= 0:
+		# The hex under a still cursor is looked at again once the camera has
+		# settled, not on every frame of a glide: with a mover selected a new
+		# hex redraws its route, and so the whole map (sw-iqz6.3).
+		if _hover_plot >= 0 and hex_camera.is_settled():
 			_hover_map(get_local_mouse_position())
 
 

@@ -187,14 +187,24 @@ func plot_at(at: Vector2) -> int:
 ## screen, not the size of the map (sw-f7ud).
 func in_view() -> PackedInt64Array:
 	var out := PackedInt64Array()
+	var cells := view_cells()
+	for row in range(cells.position.y, cells.end.y):
+		for col in range(cells.position.x, cells.end.x):
+			out.append(row * width + col)
+	return out
+
+
+## The columns and rows in_view covers (end exclusive; empty off the map).
+func view_cells() -> Rect2i:
 	var grid := Vector2(COL, ROW)
 	var margin := Vector2(HEX_SIZE, HEX_SIZE) * 2.0
 	var first := ((to_world(Vector2.ZERO) - margin) / grid).floor()
 	var last := ((to_world(size) + margin) / grid).ceil()
-	for row in range(maxi(int(first.y), 0), mini(int(last.y) + 1, height)):
-		for col in range(maxi(int(first.x) - 1, 0), mini(int(last.x) + 1, width)):
-			out.append(row * width + col)
-	return out
+	var c0 := maxi(int(first.x) - 1, 0)
+	var r0 := maxi(int(first.y), 0)
+	var c1 := mini(int(last.x) + 1, width)
+	var r1 := mini(int(last.y) + 1, height)
+	return Rect2i(c0, r0, maxi(c1 - c0, 0), maxi(r1 - r0, 0))
 
 
 ## The part of the plot grid in view, in plot units (one plot is 1 wide and 1

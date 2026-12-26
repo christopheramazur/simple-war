@@ -33,9 +33,37 @@ var _sides: PackedVector2Array = PackedVector2Array()
 ## The sites and tokens this draw put down: texts keep off them.
 var _bodies: Array[Rect2] = []
 
+## Hexes a side of a chunk: while the camera glides, the hexes' roads and
+## sites are recorded once per chunk and moved and scaled, not drawn again
+## each frame (sw-iqz6.3). A settled camera draws every hex as it is.
+const CHUNK: int = 8
+## Where the hexes' ground marks are drawn now: the view, or a chunk being
+## recorded.
+var _ci: CanvasItem
+## While a chunk records: world px to its px (else 0).
+var _rec_scale: float = 0.0
+## Chunk (Vector2i, in chunks) -> HexChunk; those shown by the last draw.
+var _chunks: Dictionary = {}
+var _shown: Array = []
+## Nothing the map shows changed since the last draw (forget).
+var _fresh: bool = false
+
+
+## A chunk's roads and sites, recorded at hex radius `s_rec` with the map's
+## origin at its own; `bodies` are what they put down, in its px.
+class HexChunk extends Node2D:
+	var layer: OverworldLayer
+	var cell: Vector2i
+	var s_rec: float = 1.0
+	var bodies: Array[Rect2] = []
+
+	func _draw() -> void:
+		layer._record(self)
+
 
 func _init(v: ContextView) -> void:
 	view = v
+	_ci = v
 	for side in HexLayout.SIDES:
 		_sides.append(HexLayout.side_dir(side))
 
@@ -56,8 +84,15 @@ func draw_overworld() -> void:
 	var in_view := view.hex_camera.in_view()
 	_bodies = []
 	view.labels.start()
-	for p in in_view:
-		_draw_hex(p)
+	var gliding := _fresh and not view.hex_camera.is_settled()
+	_fresh = true
+	if gliding:
+		_show_chunks(view.hex_camera.view_cells())
+		_draw_marks()
+	else:
+		_hide_chunks()
+		for p in in_view:
+			_draw_hex(p)
 	PerfRecorder.end(&"ow_hexes")
 	PerfRecorder.begin(&"ow_forces")
 	_draw_routes()
@@ -77,26 +112,130 @@ func draw_overworld() -> void:
 
 ## Plot p's centre in the view.
 func _at(p: int) -> Vector2:
+	if _rec_scale > 0.0:
+		return _o + view.hex_camera.world(p) * _rec_scale
 	return _o + view.hex_camera.centre(p)
+
+
+## What the map shows changed: the chunks are recorded again when next needed.
+func forget() -> void:
+	_fresh = false
+	for ch: HexChunk in _chunks.values():
+		ch.queue_free()
+	_chunks = {}
+	_shown = []
+
+
+# --- chunks (sw-iqz6.3) -----------------------------------------------------------
+
+## Shows the chunks over `cells` (HexCamera.view_cells) where the camera is
+## now, recording the ones not yet made, and takes in the bodies they put down.
+func _show_chunks(cells: Rect2i) -> void:
+	var was := _shown
+	_shown = []
+	if cells.size.x <= 0 or cells.size.y <= 0:
+		_hide(was)
+		return
+	@warning_ignore("integer_division")
+	var from := Vector2i(cells.position.x / CHUNK, cells.position.y / CHUNK)
+	@warning_ignore("integer_division")
+	var to := Vector2i((cells.end.x - 1) / CHUNK, (cells.end.y - 1) / CHUNK)
+	for cy in range(from.y, to.y + 1):
+		for cx in range(from.x, to.x + 1):
+			var key := Vector2i(cx, cy)
+			var ch: HexChunk = _chunks.get(key)
+			if ch == null:
+				ch = HexChunk.new()
+				ch.layer = self
+				ch.cell = key * CHUNK
+				ch.s_rec = _s
+				ch.show_behind_parent = true  # over the ground, under the rest
+				_chunks[key] = ch
+				view.add_child(ch, false, Node.INTERNAL_MODE_BACK)
+			var ratio := _s / ch.s_rec
+			ch.position = _o
+			ch.scale = Vector2(ratio, ratio)
+			# Straight to the server: a node made visible draws itself again.
+			RenderingServer.canvas_item_set_visible(ch.get_canvas_item(), true)
+			_shown.append(ch)
+			for b: Rect2 in ch.bodies:
+				_bodies.append(Rect2(_o + b.position * ratio, b.size * ratio))
+	_hide(was.filter(func(c: HexChunk) -> bool: return not _shown.has(c)))
+
+
+func _hide_chunks() -> void:
+	_hide(_shown)
+	_shown = []
+
+
+static func _hide(chunks: Array) -> void:
+	for ch: HexChunk in chunks:
+		if is_instance_valid(ch):
+			RenderingServer.canvas_item_set_visible(ch.get_canvas_item(), false)
+
+
+## A chunk draws its hexes' roads and sites (HexChunk._draw).
+func _record(ch: HexChunk) -> void:
+	PerfRecorder.begin(&"ow_chunks")
+	var keep := [_o, _s, _k, _fs, _bodies]
+	_ci = ch
+	_o = Vector2.ZERO
+	_s = ch.s_rec
+	_k = _s / 1000.0
+	_fs = int(clampf(_s * 0.42, 9.0, 16.0))
+	_rec_scale = _s / HexCamera.HEX_SIZE
+	if _font == null:
+		_font = view.get_theme_default_font()
+	_bodies = []
+	var w := view.hex_board.width
+	for row in range(ch.cell.y, mini(ch.cell.y + CHUNK, view.hex_board.height)):
+		for col in range(ch.cell.x, mini(ch.cell.x + CHUNK, w)):
+			_draw_ground_marks(row * w + col)
+	ch.bodies = _bodies
+	_o = keep[0]
+	_s = keep[1]
+	_k = keep[2]
+	_fs = keep[3]
+	_bodies = keep[4]
+	_ci = view
+	_rec_scale = 0.0
+	PerfRecorder.end(&"ow_chunks")
+
+
+## What a glide draws over the chunks: battles, the selected and hovered hex.
+func _draw_marks() -> void:
+	for p: int in view._battles:
+		view.draw_arc(_at(p), _s * 0.62, 0, TAU, 24, ContextView.BATTLE, 3.0)
+	if view._selected_plot >= 0:
+		view.draw_polyline(_outline(_at(view._selected_plot)), ContextView.SELECT, 3.0, true)
+	if view._hover_plot >= 0:
+		view.draw_polyline(_outline(_at(view._hover_plot)), Color(1, 1, 1, 0.75), 2.0, true)
 
 
 # --- hexes ------------------------------------------------------------------------
 
 func _draw_hex(p: int) -> void:
 	var c := _at(p)
-	var lay := view.hex_board.layout(p)
-	if not lay.is_empty():
-		var shade := view.hex_fog.shade(p)
-		if not view._reach.is_empty() and not view._reach.has(p):
-			shade *= OUT_OF_REACH
-		_draw_paths(lay, c, shade)
-		_draw_sites(view.hex_board.known(p), lay, c, shade)
+	_draw_ground_marks(p)
 	if view._battles.has(p):
 		view.draw_arc(c, _s * 0.62, 0, TAU, 24, ContextView.BATTLE, 3.0)
 	if p == view._selected_plot:
 		view.draw_polyline(_outline(c), ContextView.SELECT, 3.0, true)
 	if p == view._hover_plot:
 		view.draw_polyline(_outline(c), Color(1, 1, 1, 0.75), 2.0, true)
+
+
+## A hex's roads and sites, onto _ci.
+func _draw_ground_marks(p: int) -> void:
+	var lay := view.hex_board.layout(p)
+	if lay.is_empty():
+		return
+	var c := _at(p)
+	var shade := view.hex_fog.shade(p)
+	if not view._reach.is_empty() and not view._reach.has(p):
+		shade *= OUT_OF_REACH
+	_draw_paths(lay, c, shade)
+	_draw_sites(view.hex_board.known(p), lay, c, shade)
 
 
 func _outline(c: Vector2) -> PackedVector2Array:
@@ -120,8 +259,8 @@ func _draw_paths(lay: Dictionary, c: Vector2, shade: float) -> void:
 			var w := half_w * (2.0 if verge else 1.35)
 			var pc := Color(0.08, 0.07, 0.05, 0.5 * shade) if verge else col
 			for side in sides:
-				view.draw_line(c, c + _sides[side] * (HexLayout.APOTHEM * _k), pc, w)
-			view.draw_circle(c, end_r * (1.35 if verge else 1.0), pc)
+				_ci.draw_line(c, c + _sides[side] * (HexLayout.APOTHEM * _k), pc, w)
+			_ci.draw_circle(c, end_r * (1.35 if verge else 1.0), pc)
 
 
 ## A hex's sites by detail band (GDD 04 §4.8): below the glyph band one glyph
@@ -143,7 +282,7 @@ func _draw_sites(entry: Dictionary, lay: Dictionary, c: Vector2, shade: float) -
 				_take_mark(int(feats[i]["id"]), c, r)
 				_site_mark(int(feats[i]["id"]), c, r)
 			if sites.size() > 1 and _s >= 12.0:
-				view._say(_font, c + Vector2(r * 0.6, r * 1.6), str(sites.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, ContextView.TEXT)
+				_say(c + Vector2(r * 0.6, r * 1.6), str(sites.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, ContextView.TEXT)
 		else:
 			var production: Dictionary = view._obs.get("production", {})
 			var r := HexBoard.site_radius(lay, _k)
@@ -163,7 +302,7 @@ func _draw_sites(entry: Dictionary, lay: Dictionary, c: Vector2, shade: float) -
 						_progress_pip(f, production[f["id"]], at + Vector2(r, r) * 0.8, maxf(r * 0.32, 3.0))
 			if int(hl["overflow"]) > 0:
 				var last := c + Vector2(points[order[order.size() - 1]]) * _k
-				view._say(_font, last + Vector2(r, r), "+%d" % int(hl["overflow"]), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(_fs - 3, 8), ContextView.TEXT)
+				_say(last + Vector2(r, r), "+%d" % int(hl["overflow"]), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(_fs - 3, 8), ContextView.TEXT)
 	if _s < board.rings_from:
 		var owner := _plot_owner(entry)
 		if owner > 0:
@@ -176,19 +315,19 @@ func _draw_site(f: Dictionary, at: Vector2, r: float, shade: float) -> void:
 	var tmpl := int(f["tmpl"])
 	var id := view.hex_board.name_of(tmpl)
 	var what := MapGlyphs.kind(id)
-	MapGlyphs.draw(view, what, at, r, view.hex_board.info_of(tmpl)["color"], shade)
+	MapGlyphs.draw(_ci, what, at, r, view.hex_board.info_of(tmpl)["color"], shade)
 	if what.is_empty() and view.art != null and not id.is_empty():
 		var field := "icon" if view.art.has_art(id, "icon") else ("tile" if view.art.has_art(id, "tile") else "")
 		if not field.is_empty():
-			view.draw_texture_rect(view.art.texture(id, field), Rect2(at - Vector2(r, r) * 0.7, Vector2(r, r) * 1.4), false, Color(shade, shade, shade))
+			_ci.draw_texture_rect(view.art.texture(id, field), Rect2(at - Vector2(r, r) * 0.7, Vector2(r, r) * 1.4), false, Color(shade, shade, shade))
 
 
 ## The selected site gets the selection ring; the hovered one a pale ring.
 func _site_mark(fid: int, at: Vector2, r: float) -> void:
 	if fid == view._selected_feature:
-		view.draw_arc(at, r + 4.0, 0, TAU, 24, ContextView.SELECT, 2.5)
+		_ci.draw_arc(at, r + 4.0, 0, TAU, 24, ContextView.SELECT, 2.5)
 	elif fid == view._hover_feature:
-		view.draw_arc(at, r + 3.5, 0, TAU, 24, Color(1, 1, 1, 0.7), 1.5)
+		_ci.draw_arc(at, r + 3.5, 0, TAU, 24, Color(1, 1, 1, 0.7), 1.5)
 
 
 ## A site the turn as planned will take (WarRoomDrafts.takes): a broken ring
@@ -199,7 +338,7 @@ func _take_mark(fid: int, at: Vector2, r: float) -> void:
 		return
 	var col := Color(TeamPalette.color(int(view._obs.get("player", 0)), ContextView.SELECT), 1.0 if takes[fid] else 0.45)
 	for i in TAKE_DASHES:
-		view.draw_arc(at, r + 4.0, TAU * i / TAKE_DASHES, TAU * (i + 0.6) / TAKE_DASHES, 5, col, 3.0)
+		_ci.draw_arc(at, r + 4.0, TAU * i / TAKE_DASHES, TAU * (i + 0.6) / TAKE_DASHES, 5, col, 3.0)
 
 
 ## A site's owner: a ring of the side's colour, or a square, so sides differ
@@ -207,20 +346,20 @@ func _take_mark(fid: int, at: Vector2, r: float) -> void:
 func _owner_ring(at: Vector2, r: float, owner: int) -> void:
 	var oc: Color = TeamPalette.color(owner, ContextView.TEXT)
 	if TeamPalette.square(owner):
-		view.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), oc, false, 2.0)
+		_ci.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), oc, false, 2.0)
 	else:
-		view.draw_arc(at, r, 0, TAU, 20, oc, 2.0)
+		_ci.draw_arc(at, r, 0, TAU, 20, oc, 2.0)
 
 
 ## A hex's owner mark (coarse bands): a dot or a square.
 func _owner_mark(at: Vector2, r: float, owner: int) -> void:
 	var oc: Color = TeamPalette.color(owner, ContextView.TEXT)
 	if TeamPalette.square(owner):
-		view.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), oc)
-		view.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), ContextView.BG, false, 1.0)
+		_ci.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), oc)
+		_ci.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), ContextView.BG, false, 1.0)
 	else:
-		view.draw_circle(at, r, oc)
-		view.draw_arc(at, r, 0, TAU, 12, ContextView.BG, 1.0)
+		_ci.draw_circle(at, r, oc)
+		_ci.draw_arc(at, r, 0, TAU, 12, ContextView.BG, 1.0)
 
 
 ## How far an own producing site is towards its next output: a pie.
@@ -229,10 +368,17 @@ func _progress_pip(f: Dictionary, prod: Dictionary, at: Vector2, r: float) -> vo
 	var opt := int(prod.get("output", 0))
 	var whole: int = turns[opt] if opt >= 0 and opt < turns.size() else 1
 	var frac := clampf(float(prod.get("progress", 0)) / float(maxi(whole, 1)), 0.0, 1.0)
-	view.draw_circle(at, r, ContextView.BG)
+	_ci.draw_circle(at, r, ContextView.BG)
 	if frac > 0.0:
-		view.draw_arc(at, r * 0.5, -PI / 2.0, -PI / 2.0 + TAU * frac, 12, ContextView.SELECT, r)
-	view.draw_arc(at, r, 0, TAU, 12, ContextView.SELECT, 1.0)
+		_ci.draw_arc(at, r * 0.5, -PI / 2.0, -PI / 2.0 + TAU * frac, 12, ContextView.SELECT, r)
+	_ci.draw_arc(at, r, 0, TAU, 12, ContextView.SELECT, 1.0)
+
+
+## A text onto _ci, as ContextView._say draws it.
+func _say(at: Vector2, text: String, align: HorizontalAlignment, width: float, px: int, col: Color) -> void:
+	if col.get_luminance() > 0.25:
+		_ci.draw_string_outline(_font, at, text, align, width, px, 4, Color(ContextView.BG, 0.85 * col.a))
+	_ci.draw_string(_font, at, text, align, width, px, col)
 
 
 func _plot_owner(entry: Dictionary) -> int:
@@ -253,13 +399,13 @@ func _took(at: Vector2, r: float) -> void:
 ## and every site on it, on a plate; from the name band every known place's
 ## name, as a map has them, where nothing lies in its way.
 func _say_place(p: int) -> void:
+	var pointed := p == view._hover_plot or p == view._selected_plot
+	if not pointed and _s < view.hex_board.names_from:
+		return
 	var lay := view.hex_board.layout(p)
 	if lay.is_empty():
 		return
 	var place: String = _place_names.get(p, "")
-	var pointed := p == view._hover_plot or p == view._selected_plot
-	if not pointed and _s < view.hex_board.names_from:
-		return
 	var text := place
 	var px := maxi(_fs - 2, 10)
 	var c := _at(p)

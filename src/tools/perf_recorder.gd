@@ -55,6 +55,13 @@ static func start_capture() -> void:
 		_active._capture = true
 
 
+## Ends a bench's capture.
+static func stop_capture() -> void:
+	if _active != null and _active._capture:
+		_active.free()
+		_active = null
+
+
 ## Section name -> [count, total µs, max µs] since the last call; cleared.
 static func take_sections() -> Dictionary:
 	if _active == null:

@@ -244,3 +244,33 @@ func test_words_over_the_map_keep_clear() -> void:
 			var at := v.hex_camera.spot(m["plot"]) + Vector2(m["at"]) * v.hex_camera.hex_size() / 1000.0
 			assert_gt((said[text]["rect"] as Rect2).get_center().distance_to(at), HexBoard.token_px(m["radius"], v.hex_camera.hex_size() / 1000.0),
 				"%s: not on a token" % text)
+
+
+## While the camera glides, the hexes' roads and sites are drawn from chunks
+## recorded once and moved (sw-iqz6.3); a settled camera draws them itself,
+## and a new observation drops the chunks.
+func test_a_glide_moves_recorded_chunks() -> void:
+	var still := UiMotion.still
+	UiMotion.still = false  # the camera glides
+	var v := _view(1.0)
+	add_child(v)
+	v.hex_fog.settle()
+	await wait_process_frames(2)
+	var layer := v.overworld_layer
+	assert_true(layer._chunks.is_empty(), "settled: the hexes are drawn as they are")
+	v.hex_camera.zoom_about(VIEW / 2.0, 0.5)
+	v.queue_redraw()
+	await wait_process_frames(2)
+	assert_false(v.hex_camera.is_settled(), "still gliding")
+	assert_eq(layer._chunks.size(), 1, "a 4 x 3 map is one chunk")
+	var ch: Node2D = layer._chunks.values()[0]
+	assert_eq(ch.get_parent(), v)
+	assert_false((ch.get("bodies") as Array).is_empty(), "it put the sites down")
+	v.hex_camera.settle()
+	v.queue_redraw()
+	await wait_process_frames(2)
+	assert_true(layer._shown.is_empty(), "settled again: no chunk shows")
+	assert_eq(layer._chunks.size(), 1, "kept for the next glide")
+	v.show_overworld({"width": W, "height": H, "plots": _plots()}, PackedStringArray(NAMES), ViewContexts.new(1))
+	assert_true(layer._chunks.is_empty(), "a new observation drops them")
+	UiMotion.still = still

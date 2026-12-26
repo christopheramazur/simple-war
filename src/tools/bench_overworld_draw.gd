@@ -24,8 +24,8 @@ extends SceneTree
 const VIEW := Vector2(1280, 720)
 ## Sections reported, in order; "other" is the frame less the top-level ones.
 const PARTS: Array[StringName] = [&"ui_refresh", &"show_map", &"minimap", &"draw_overworld",
-	&"ow_ground", &"ow_hexes", &"ow_forces", &"ow_words"]
-const TOP: Array[StringName] = [&"ui_refresh", &"draw_overworld"]
+	&"ow_ground", &"ow_hexes", &"ow_forces", &"ow_words", &"ow_chunks"]
+const TOP: Array[StringName] = [&"ui_refresh", &"draw_overworld", &"ow_chunks"]
 
 var _room: WarRoom
 var _map: String = ""
@@ -140,6 +140,10 @@ func _process(_delta: float) -> bool:
 				f.store_string("
 ".join(_lines) + "
 ")
+			_room.get_parent().queue_free()
+			_phase = "quit"
+		"quit":
+			PerfRecorder.stop_capture()
 			return true
 	return false
 
