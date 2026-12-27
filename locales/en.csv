@@ -535,6 +535,20 @@ event.pushed,{by} pushed {who} back {m} m.
 event.push_held,{who} held against {by}'s push ({reason}).
 event.trigger,"{who} reacted: {if}, so {then}."
 event.trigger_failed,{who}'s reaction failed: {reason}.
+event.strike.missed,{who} missed {target}.
+event.strike.aloft,{who} could not reach {target} at another height.
+event.squad_damaged,{who} hit {target} for {n}{how}.
+event.squad_damaged.none,{target} shrugged off {who}'s blow.
+event.squad_healed,{target} recovered {n} HP.
+event.squad_destroyed,{who} fainted.
+event.effect_applied,{who} is {status}.
+event.effect_ended,{who} is no longer {status}.
+event.effect_immune,{who} is immune to {status}.
+event.ability_used,{who} used {ability}.
+event.ability_used.at,{who} used {ability} on {target}.
+event.ability_fizzled,{who}'s {ability} fizzled.
+event.ability_interrupted,{who}'s {ability} was interrupted.
+event.shield,{who} raised a shield of {n}.
 options.keys.group.war_room,War room and battles
 options.keys.group.arena,Creature Arena
 options.keys.group.replay,Replay viewer

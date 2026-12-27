@@ -183,7 +183,9 @@ static func _event(key: String) -> String:
 ## display name (the caller resolves them; unknown IDs read "A squad").
 ## Today: a unit killed by the first volley that landed on it (unit_killed
 ## with one_volley), fire discipline at work.
-static func battle_line(e: Dictionary, names: Dictionary = {}) -> String:
+## `facts`: also the facts playback tells (BattleOngoing.FACT_TYPES, the
+## numbers of each blow); the war room's feed leaves them out.
+static func battle_line(e: Dictionary, names: Dictionary = {}, facts: bool = false) -> String:
 	var d: Dictionary = e.get("data", {})
 	match StringName(e.get("type", "")):
 		&"unit_killed":
@@ -201,7 +203,36 @@ static func battle_line(e: Dictionary, names: Dictionary = {}) -> String:
 		"foe": String(names.get(int(d.get("foe", -1)), "a foe")), "reason": String(d.get("reason", "")).replace("_", " "),
 		"if": String(d.get("if", "")).replace("_", " "), "then": String(d.get("then", "")).replace("_", " "),
 		"a": String(names.get(int(d.get("a", -1)), "A shot")), "b": String(names.get(int(d.get("b", -1)), "another")),
-		"hit": int(d.get("hit", 0)), "m": "%.1f" % (Vector2(float(d.get("dx", 0)), float(d.get("dy", 0))).length() / Fixed.ONE)}
+		"hit": int(d.get("hit", 0)), "m": "%.1f" % (Vector2(float(d.get("dx", 0)), float(d.get("dy", 0))).length() / Fixed.ONE),
+		"n": points(int(d.get("damage", d.get("amount", 0)))), "how": String(d.get("how", "")),
+		"status": String(names.get(String(d.get("bundle", "")), String(d.get("bundle", "")).replace("_", " ")))}
+	# What playback tells of each blow and turn of fortune (sw-iqz6.12, the
+	# facts of BattleOngoing.FACT_TYPES): who did what to whom, with the number.
+	match StringName(e.get("type", "")) if facts else &"":
+		&"strike":
+			if bool(d.get("hit", true)):
+				return ""
+			return _event("event.strike.aloft" if bool(d.get("aloft", false)) else "event.strike.missed").format(f)
+		&"squad_damaged":
+			return _event("event.squad_damaged" if int(d.get("damage", 0)) > 0 else "event.squad_damaged.none").format(f)
+		&"squad_healed":
+			return _event("event.squad_healed").format(f) if int(d.get("amount", 0)) > 0 else ""
+		&"squad_destroyed":
+			return _event("event.squad_destroyed").format(f)
+		&"effect_applied":
+			return _event("event.effect_applied").format(f)
+		&"effect_ended":
+			return _event("event.effect_ended").format(f)
+		&"effect_immune":
+			return _event("event.effect_immune").format(f)
+		&"ability_used":
+			return _event("event.ability_used.at" if int(d.get("target", -1)) >= 0 else "event.ability_used").format(f)
+		&"ability_fizzled":
+			return _event("event.ability_fizzled").format(f)
+		&"ability_interrupted":
+			return _event("event.ability_interrupted").format(f)
+		&"shield":
+			return _event("event.shield").format(f) if int(d.get("amount", 0)) > 0 else ""
 	match StringName(e.get("type", "")):
 		&"entry":
 			return _event("event.entry").format(f)
@@ -236,3 +267,11 @@ static func battle_line(e: Dictionary, names: Dictionary = {}) -> String:
 		&"trigger_failed":
 			return _event("event.trigger_failed").format(f)
 	return ""
+
+
+## Fixed-point hit points as the whole number shown (at least 1 when some
+## were lost or gained).
+static func points(fixed: int) -> int:
+	if fixed == 0:
+		return 0
+	return maxi(roundi(float(absi(fixed)) / Fixed.ONE), 1) * signi(fixed)
