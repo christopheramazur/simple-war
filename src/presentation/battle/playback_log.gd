@@ -1,4 +1,4 @@
-class_name MatchLog
+class_name PlaybackLog
 extends VBoxContainer
 ## The log of a whole match as its playback reaches each moment (sw-iqz6.12):
 ## one line per thing seen (PlaybackTell's log lines, told up to the frame

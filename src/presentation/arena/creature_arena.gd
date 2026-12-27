@@ -1134,7 +1134,7 @@ var _theirs_box: VBoxContainer
 var _plan_box: VBoxContainer
 var _notes: Label
 ## The match's log as the playback reaches each moment (sw-iqz6.12).
-var _log: MatchLog
+var _log: PlaybackLog
 ## The squads the log's hovered or pinned line names, ringed instead of the
 ## selection while set (sw-iqz6.12).
 var log_marked: Array = []
@@ -1490,8 +1490,8 @@ func _build_battle() -> Control:
 	var notes_box := VBoxContainer.new()
 	notes_box.name = "NotesPanel"
 	notes_box.add_child(_notes)
-	_log = MatchLog.new()
-	_log.name = "MatchLog"
+	_log = PlaybackLog.new()
+	_log.name = "PlaybackLog"
 	_log.squads_marked.connect(_on_log_marked)
 	notes_box.add_child(_log)
 	_squad_panel = BattlePanel.new()
