@@ -32,6 +32,7 @@ static func record(s: OverworldState, player: int, p: int, radius: int) -> void:
 				known[q] = entry(s, q)
 		if not known.is_empty():
 			s.surveyed[ally] = known
+		s.observed.touch(ally, cells)
 
 
 ## [turn, then (feature ID, template, UNKNOWN_OWNER) per landmark on plot p]:
@@ -47,6 +48,7 @@ static func entry(s: OverworldState, p: int) -> PackedInt64Array:
 
 ## Drops the records of hexes the player has now seen.
 static func forget(s: OverworldState, player: int, cells: PackedInt64Array) -> void:
+	s.observed.touch(player, cells)
 	var known: Dictionary = s.surveyed.get(player, {})
 	if known.is_empty():
 		return

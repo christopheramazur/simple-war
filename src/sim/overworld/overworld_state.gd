@@ -67,6 +67,10 @@ var memory: Dictionary = {}
 ## ID, template, -1) per landmark]} for hexes made out from afar and not yet
 ## seen. Kept by OverworldSurvey.
 var surveyed: Dictionary = {}
+## The plot records observations give each player, kept between them
+## (OverworldPlotCache; a cache of memory and surveyed, never saved or hashed).
+## Writers of memory and surveyed tell it which plots changed.
+var observed: OverworldPlotCache = OverworldPlotCache.new()
 ## Where hostile forces were last seen: player -> {key -> PackedInt64Array}
 ## (OverworldContacts, which owns it).
 var contacts: Dictionary = {}

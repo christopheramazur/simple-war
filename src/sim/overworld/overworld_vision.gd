@@ -252,6 +252,7 @@ static func glimpse(s: OverworldState, mover: int, p: int, radius: int) -> void:
 		for q in cells:
 			mem[q] = _entry(s, q)
 		s.memory[player] = mem
+		s.observed.touch(player, cells)
 		OverworldSurvey.forget(s, player, cells)
 
 
@@ -264,6 +265,7 @@ static func _record(s: OverworldState, player: int, mask: PackedByteArray) -> vo
 		cells.append(p)
 		p = mask.find(1, p + 1)
 	s.memory[player] = mem
+	s.observed.touch(player, cells)
 	OverworldSurvey.forget(s, player, cells)
 
 
@@ -413,32 +415,17 @@ static func observe(s: OverworldState, of_view: Variant, only_plot: int = -1) ->
 	var lookers := _lookers(s, view)
 	var mask := sight(s, view)
 	var mem := _memory(s, lookers)
-	var plots := {}
-	var known := PackedInt64Array([only_plot])
-	if only_plot < 0:
-		known = PackedInt64Array(mem.keys())
-		var at := mask.find(1)
-		while at >= 0:
-			if not mem.has(at):
-				known.append(at)
-			at = mask.find(1, at + 1)
-		known.sort()
-	for p in known:
-		var entry: PackedInt64Array
-		if mask[p] == 1:
-			entry = _entry(s, p)
-			entry[0] = s.turn
-		elif mem.has(p):
-			entry = mem[p]
-		else:
-			continue
-		plots[p] = {"visible": mask[p] == 1, "turn": entry[0], "features": _features_of(entry)}
-	var surveyed := {}
 	var far := {} if view.is_omniscient() else OverworldSurvey.known_to(s, lookers, mem)
-	for p: int in (far if only_plot < 0 else {only_plot: true}):
-		if far.has(p) and not plots.has(p):
-			var entry: PackedInt64Array = far[p]
-			surveyed[p] = {"turn": entry[0], "features": _features_of(entry)}
+	# The plot records: one player's are kept between observations (sw-jt3w);
+	# any other view, or one plot, is built here.
+	var pair: Array
+	if only_plot < 0 and view.is_player():
+		pair = s.observed.views(s, view.player, mask, mem, far)
+	else:
+		pair = [{}, {}]
+		fill_views(s, mask, mem, far, only_plot, pair[0], pair[1])
+	var plots: Dictionary = pair[0]
+	var surveyed: Dictionary = pair[1]
 	var c := s.commanders
 	var cmds := []
 	var own := {}
@@ -542,6 +529,59 @@ static func observe(s: OverworldState, of_view: Variant, only_plot: int = -1) ->
 		"convoy_routes": croutes, "activities": acts, "offers": offers, "production": production, "supply_lines": lines, "owner_orders": owner_orders,
 		"stock": stock, "investing": investing,
 		"presets": (s.presets.get(view.player, {}) as Dictionary).duplicate(true)}
+
+
+## The plots in sight by a sight mask, ascending.
+static func in_sight_plots(mask: PackedByteArray) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	var at := mask.find(1)
+	while at >= 0:
+		out.append(at)
+		at = mask.find(1, at + 1)
+	return out
+
+
+## Fills plots and surveyed (observe's "plots" and "surveyed") for every plot a
+## player knows of, or for only_plot when that is >= 0.
+static func fill_views(s: OverworldState, mask: PackedByteArray, mem: Dictionary, far: Dictionary,
+		only_plot: int, plots: Dictionary, surveyed: Dictionary) -> void:
+	var ids := PackedInt64Array([only_plot])
+	if only_plot < 0:
+		var all := {}
+		for p: int in mem:
+			all[p] = true
+		for p: int in far:
+			all[p] = true
+		for p: int in in_sight_plots(mask):
+			all[p] = true
+		ids = PackedInt64Array(all.keys())
+		ids.sort()
+	for p in ids:
+		put_view(s, p, mask, mem, far, plots, surveyed)
+
+
+## Sets plot p in what a player is shown: in plots while it is in sight or
+## remembered (the truth when in sight), else in surveyed while it is surveyed;
+## takes it out of whichever does not hold it now. Only this decides a plot's
+## record, so an incremental observation (OverworldPlotCache) matches a full one.
+static func put_view(s: OverworldState, p: int, mask: PackedByteArray, mem: Dictionary, far: Dictionary,
+		plots: Dictionary, surveyed: Dictionary) -> void:
+	if mask[p] == 1:
+		var entry := _entry(s, p)
+		entry[0] = s.turn
+		plots[p] = {"visible": true, "turn": entry[0], "features": _features_of(entry)}
+	elif mem.has(p):
+		var entry: PackedInt64Array = mem[p]
+		plots[p] = {"visible": false, "turn": entry[0], "features": _features_of(entry)}
+	else:
+		plots.erase(p)
+	if plots.has(p):
+		surveyed.erase(p)
+	elif far.has(p):
+		var entry: PackedInt64Array = far[p]
+		surveyed[p] = {"turn": entry[0], "features": _features_of(entry)}
+	else:
+		surveyed.erase(p)
 
 
 ## The features of a memory or survey record: [{"id", "tmpl", "owner"}].
