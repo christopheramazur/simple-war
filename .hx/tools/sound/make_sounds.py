@@ -822,8 +822,8 @@ def _(rng):
 @sound("air_menu", takes=2, rate=SR // 4, loops=True)
 def _(rng):
     """A held chord that breathes and moves. Two voicings trade places over
-    the 24 s, the same in both ears (so the chord does not swing from side to
-    side), and the wind is centred too. Every pitch, every swell and every
+    the 24 s. One channel, so it is centred and cannot swing from side to
+    side (the two-ear version did, with the wind). Every pitch, every swell and every
     breath fits the loop a whole number of times, so it has no seam. Two
     takes: a different chord each time the menu starts it."""
     length = 24.0
