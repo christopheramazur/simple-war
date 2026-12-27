@@ -1133,6 +1133,14 @@ var _mine_box: VBoxContainer
 var _theirs_box: VBoxContainer
 var _plan_box: VBoxContainer
 var _notes: Label
+## The match's log as the playback reaches each moment (sw-iqz6.12).
+var _log: MatchLog
+## The squads the log's hovered or pinned line names, ringed instead of the
+## selection while set (sw-iqz6.12).
+var log_marked: Array = []
+var _told_rec: Dictionary = {}
+var _told: Array = []
+var _log_frame: int = -2
 var _fight: Button
 var _end_title: Label
 var _end_line: Label
@@ -1479,10 +1487,17 @@ func _build_battle() -> Control:
 	_notes = UiTheme.label("", "SmallDimLabel", true)
 	_notes.name = "Notes"
 	_notes.custom_minimum_size = Vector2(220, 0)
+	var notes_box := VBoxContainer.new()
+	notes_box.name = "NotesPanel"
+	notes_box.add_child(_notes)
+	_log = MatchLog.new()
+	_log.name = "MatchLog"
+	_log.squads_marked.connect(_on_log_marked)
+	notes_box.add_child(_log)
 	_squad_panel = BattlePanel.new()
 	_squad_panel.name = "SquadPanel"
 	var panels := {"map": _view, "top_bar": top, "lineup": lineup_box, "orders": orders, "opponent": _theirs_box,
-		"notes": _notes, "squad": _squad_panel}
+		"notes": notes_box, "squad": _squad_panel}
 	_layout = UiLayout.build(UiLayout.spec("creature_arena", panels.keys()), panels, root, false)
 	_layout.set_view("battle")
 	return root
@@ -2248,8 +2263,8 @@ func fight_turn() -> bool:
 	playing = true
 	var lines := PackedStringArray(["Turn %d." % arena.turn])
 	lines.append_array(arena.notes)
-	lines.append_array(turn_log_lines(arena.turn))
 	_notes.text = "\n".join(lines)
+	refresh_log()
 	_refresh_battle()
 	return true
 
@@ -2303,6 +2318,57 @@ func tell_names(rec: Dictionary) -> Dictionary:
 	return names
 
 
+## The match log's lines by the moment shown (all of them when nothing
+## plays): PlaybackTell's lines of the whole match's record as the watched
+## view saw it, with a heading where each turn starts.
+func log_entries() -> Array:
+	if arena == null or arena.run == null or arena.turn <= 0:
+		return []
+	var rec := _rec if not _rec.is_empty() else arena.watch(view)
+	if not is_same(rec, _told_rec):
+		_told_rec = rec
+		_told = PlaybackTell.build(rec, tell_names(rec))["log"]
+	var frame := float(play_frame()) if playing else INF
+	var out: Array = []
+	var turn := -1
+	for l: Dictionary in PlaybackTell.told(_told, frame):
+		var f := int(l["frame"])
+		var t: int = arena.run.frame_turn[f] if f < arena.run.frame_turn.size() else turn
+		if t != turn:
+			turn = t
+			out.append({"text": "Turn %d" % t, "squads": [], "heading": true})
+		out.append(l)
+	return out
+
+
+## Shows the log up to the moment shown.
+func refresh_log() -> void:
+	if _log == null:
+		return
+	var f := play_frame() if playing else -1
+	if f == _log_frame and playing:
+		return
+	_log_frame = f
+	_log.show_lines(log_entries())
+
+
+func _on_log_marked(squads: Array) -> void:
+	log_marked = squads
+	if not playing:
+		_show_view()
+
+
+## The squads the view rings: those a log line marks, else the selection's.
+func _ringed() -> Array:
+	if not log_marked.is_empty():
+		return log_marked.duplicate()
+	var sids := []
+	for k: String in selection:
+		if arena.run.sids.has(k):
+			sids.append(int(arena.run.sids[k]))
+	return sids
+
+
 ## Skips the rest of the turn's playback.
 func finish_playback() -> void:
 	if not playing:
@@ -2321,17 +2387,15 @@ func _process(delta: float) -> void:
 		return
 	var last := float(arena.run.frame_turn.size() - 1)
 	play_pos = minf(play_pos + delta * _play_tps * speed, last)
-	var sids := []
-	for k: String in selection:
-		if arena.run.sids.has(k):
-			sids.append(int(arena.run.sids[k]))
-	battle.select_squads(port().eid, sids)
+	battle.select_squads(port().eid, _ringed())
 	battle.show_frame(port().eid, _rec, play_pos / maxf(last, 1.0), observed())
 	if play_frame() != _card_frame:
 		_card_frame = play_frame()
 		_refresh_card()  # the card follows the moment shown
+		refresh_log()
 	if play_pos >= last:
 		playing = false
+		refresh_log()
 		_show_view()
 		_refresh_battle()
 		turn_shown.emit(arena.turn)
@@ -2841,12 +2905,8 @@ var deploy_marks: Dictionary:
 func _show_view() -> void:
 	if arena == null or _view == null or battle == null:
 		return
-	var sids := []
-	for k: String in selection:
-		if arena.run.sids.has(k):
-			sids.append(int(arena.run.sids[k]))
 	port()
-	battle.select_squads(seat.eid, sids)
+	battle.select_squads(seat.eid, _ringed())
 	battle.show_battle(seat.eid, int(arena.run.sids[inspected]) if arena.run.sids.has(inspected) else -1)
 
 
