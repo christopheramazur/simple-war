@@ -58,7 +58,7 @@ const MARK_SQUAD_KEYS: Array[String] = ["squad", "by", "foe", "target", "a", "b"
 ## frame written as -1. Not drawn as marks, so they need no sound cue.
 const FACT_TYPES: Array[StringName] = [&"strike", &"squad_damaged", &"squad_healed", &"unit_killed",
 	&"squad_destroyed", &"effect_applied", &"effect_ended", &"effect_immune", &"ability_used",
-	&"ability_fizzled", &"ability_interrupted", &"shield"]
+	&"ability_fizzled", &"ability_interrupted", &"shield", &"move_used"]
 
 
 ## The per-frame sample keys of a playback record, each an Array of samples.

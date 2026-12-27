@@ -549,6 +549,22 @@ event.ability_used.at,{who} used {ability} on {target}.
 event.ability_fizzled,{who}'s {ability} fizzled.
 event.ability_interrupted,{who}'s {ability} was interrupted.
 event.shield,{who} raised a shield of {n}.
+event.move_used,{who} used {move} on {target}.
+tell.damage,-{n}
+tell.damage.how,-{n} {how}
+tell.heal,+{n}
+tell.shield,Shield {n}
+tell.effective,Effective
+tell.resisted,Resisted
+tell.immune,Immune
+tell.crit,Crit
+tell.missed,Missed
+tell.dodged,Dodged
+tell.blocked,Blocked
+tell.fainted,Fainted
+tell.status.on,+{status}
+tell.status.off,-{status}
+tell.now,Now: {line}
 options.keys.group.war_room,War room and battles
 options.keys.group.arena,Creature Arena
 options.keys.group.replay,Replay viewer

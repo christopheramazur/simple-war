@@ -205,7 +205,8 @@ static func battle_line(e: Dictionary, names: Dictionary = {}, facts: bool = fal
 		"a": String(names.get(int(d.get("a", -1)), "A shot")), "b": String(names.get(int(d.get("b", -1)), "another")),
 		"hit": int(d.get("hit", 0)), "m": "%.1f" % (Vector2(float(d.get("dx", 0)), float(d.get("dy", 0))).length() / Fixed.ONE),
 		"n": points(int(d.get("damage", d.get("amount", 0)))), "how": String(d.get("how", "")),
-		"status": String(names.get(String(d.get("bundle", "")), String(d.get("bundle", "")).replace("_", " ")))}
+		"status": String(names.get(String(d.get("bundle", "")), String(d.get("bundle", "")).replace("_", " "))),
+		"move": String(names.get(String(d.get("move", "")), String(d.get("move", "")).replace("_", " ").capitalize()))}
 	# What playback tells of each blow and turn of fortune (sw-iqz6.12, the
 	# facts of BattleOngoing.FACT_TYPES): who did what to whom, with the number.
 	match StringName(e.get("type", "")) if facts else &"":
@@ -227,6 +228,8 @@ static func battle_line(e: Dictionary, names: Dictionary = {}, facts: bool = fal
 			return _event("event.effect_immune").format(f)
 		&"ability_used":
 			return _event("event.ability_used.at" if int(d.get("target", -1)) >= 0 else "event.ability_used").format(f)
+		&"move_used":
+			return _event("event.move_used").format(f)
 		&"ability_fizzled":
 			return _event("event.ability_fizzled").format(f)
 		&"ability_interrupted":
