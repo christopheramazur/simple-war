@@ -52,6 +52,13 @@ const MARK_TYPES: Array[StringName] = [&"entry", &"target_lost", &"ability_hit",
 	&"melee_contact", &"pushed", &"push_held", &"trigger", &"trigger_failed"]
 ## The data keys of a mark that name squads (what fog checks).
 const MARK_SQUAD_KEYS: Array[String] = ["squad", "by", "foe", "target", "a", "b"]
+## Events playback tells as they happen (callouts at the creature and the
+## battle log, sw-iqz6.12): records carry them as "facts" [[frame, type,
+## data]], fogged like marks, with the squads the viewer did not see that
+## frame written as -1. Not drawn as marks, so they need no sound cue.
+const FACT_TYPES: Array[StringName] = [&"strike", &"squad_damaged", &"squad_healed", &"unit_killed",
+	&"squad_destroyed", &"effect_applied", &"effect_ended", &"effect_immune", &"ability_used",
+	&"ability_fizzled", &"ability_interrupted", &"shield"]
 
 
 ## The per-frame sample keys of a playback record, each an Array of samples.
@@ -134,6 +141,34 @@ static func marks_of_log(events: Array, first_tick: int, last: int) -> Array:
 		if not m.is_empty():
 			out.append(m)
 	return out
+
+
+## Facts of `events` (SimEvents), framed as marks_of_log does.
+static func facts_of_log(events: Array, first_tick: int, last: int) -> Array:
+	var out := []
+	for e: SimEvent in events:
+		var m := fact_of(clampi(e.tick - first_tick + 1, 0, last), e.type, e.data)
+		if not m.is_empty():
+			out.append(m)
+	return out
+
+
+## A fact for event type `type` at playback frame `frame`, or [] when
+## playback does not tell that kind.
+static func fact_of(frame: int, type: StringName, data: Dictionary) -> Array:
+	return [frame, type, data] if FACT_TYPES.has(type) else []
+
+
+## `fact` as `holders` (the squads seen that frame) may know it: [] when it
+## names none of them, else a copy with the unseen squads written as -1.
+static func fact_seen(fact: Array, holders: Dictionary) -> Array:
+	if not mark_seen(fact, holders):
+		return []
+	var d: Dictionary = (fact[2] as Dictionary).duplicate()
+	for k: String in MARK_SQUAD_KEYS:
+		if d.has(k) and int(d[k]) >= 0 and not holders.has(int(d[k])):
+			d[k] = -1
+	return [fact[0], fact[1], d]
 
 
 static func sample_readying(st: BattleState) -> PackedInt64Array:

@@ -591,11 +591,15 @@ func playback(view: Variant) -> Dictionary:
 	# or -1, point (metres) or null, radius (m), affects].
 	var used := []
 	var marks := []
+	var facts := []
 	for f in events.size():
 		for e: Dictionary in events[f]:
 			var m := BattleOngoing.mark_of(f, e["type"], e["data"])
 			if not m.is_empty():
 				marks.append(m)
+			var fa := BattleOngoing.fact_of(f, e["type"], e["data"])
+			if not fa.is_empty():
+				facts.append(fa)
 			if e["type"] != &"ability_used":
 				continue
 			var d: Dictionary = e["data"]
@@ -606,7 +610,7 @@ func playback(view: Variant) -> Dictionary:
 	return BattleProjection.entry({"rules": rules, "players": state.players, "owners": BattleProjection.owners(state), "frames": playback_frames, "shots": shots,
 		"volleys": volleys, "hits": hits, "flights": flights, "abilities": used,
 		"ongoing": ongoing_frames, "ground": ground_frames, "readying": readying_frames, "melee": melee_frames, "arriving": arriving_frames, "weather": weather_frames,
-		"marks": marks}, view)
+		"marks": marks, "facts": facts}, view)
 
 
 ## The full battle state frame `f` shows, re-simulated on a private copy by

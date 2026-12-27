@@ -38,10 +38,12 @@ func run(ctx: SimContext) -> void:
 	var pairs: Array[String] = []
 	# Victim unit row -> it was at full HP when this tick's hits began.
 	var full := {}
+	# "healer|target" -> HP restored (fixed); told after the damage (sw-iqz6.12).
+	var heals := {}
 	while not state.damage_queue.is_empty():
 		var q := state.damage_queue
 		state.damage_queue = PackedInt64Array()
-		_drain(state, q, tally, pairs, full)
+		_drain(state, q, tally, pairs, full, heals)
 	for key in pairs:
 		var ids := key.split("|")
 		var t: Array = tally[key]
@@ -49,9 +51,12 @@ func run(ctx: SimContext) -> void:
 			"damage": t[T_DEALT], "kills": t[T_KILLS], "raw": t[T_RAW],
 			"wasted_hits": t[T_WASTED_HITS], "wasted_damage": t[T_WASTED],
 			"overkill": t[T_OVERKILL], "mitigation": t[T_MITIGATION]}, state.tick)
+	for key: String in heals:
+		var hs := key.split("|")
+		state.events.push(&"squad_healed", {"squad": int(hs[0]), "target": int(hs[1]), "amount": heals[key]}, state.tick)
 
 
-func _drain(state: BattleState, q: PackedInt64Array, tally: Dictionary, pairs: Array[String], full: Dictionary) -> void:
+func _drain(state: BattleState, q: PackedInt64Array, tally: Dictionary, pairs: Array[String], full: Dictionary, heals: Dictionary) -> void:
 	var n := q.size() / Health.STRIDE
 	var order: Array[int] = []
 	order.resize(n)
@@ -90,6 +95,8 @@ func _drain(state: BattleState, q: PackedInt64Array, tally: Dictionary, pairs: A
 				var lost_h: PackedInt64Array = sq.take_column(&"hp_lost")
 				lost_h[trow] = maxi(lost_h[trow] - healed, 0)
 				sq.put_column(&"hp_lost", lost_h)
+				var hk := "%d|%d" % [by_squad, q[o + Health.Q_VICTIM_SQUAD]]
+				heals[hk] = int(heals.get(hk, 0)) + healed
 			if row >= 0 and not enemy and healed > 0:
 				_legend_per_10(state, row, &"healed", healed, -1)
 			continue

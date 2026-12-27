@@ -399,6 +399,16 @@ static func entry(rec: Dictionary, of_view: Variant) -> Dictionary:
 	# seen that frame. Runtime terrain and weather are public.
 	out["marks"] = (rec.get("marks", []) as Array).filter(func(x: Array) -> bool:
 		return view.is_omniscient() or BattleOngoing.mark_seen(x, squad_sight[x[0]]))
+	# Facts (sw-iqz6.12): on the squads seen that frame or the one before (a
+	# squad that falls is gone from the frame it falls in), the unseen named -1.
+	var facts := []
+	for x: Array in rec.get("facts", []):
+		var f: int = clampi(int(x[0]), 0, squad_sight.size() - 1)
+		var near: Dictionary = (squad_sight[f] as Dictionary).merged(squad_sight[maxi(f - 1, 0)])
+		var seen := x if view.is_omniscient() else BattleOngoing.fact_seen(x, near)
+		if not seen.is_empty():
+			facts.append(seen)
+	out["facts"] = facts
 	out["ongoing"] = _per_frame(rec, "ongoing", func(smp: PackedInt64Array, i: int) -> PackedInt64Array:
 		return BattleOngoing.filter_effects(smp, squad_sight[i]))
 	out["readying"] = _per_frame(rec, "readying", func(smp: PackedInt64Array, i: int) -> PackedInt64Array:

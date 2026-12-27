@@ -272,7 +272,8 @@ static func record_turn(sim: BattleSim, state: BattleState) -> Dictionary:
 	state.hit_trace = PackedInt64Array()
 	var out := {"rules": state.rules, "players": state.players.duplicate(), "owners": BattleProjection.owners(state), "frames": frames,
 		"shots": shots, "volleys": volleys, "hits": hits, "start": start,
-		"marks": BattleOngoing.marks_of_log(state.turn_log, first_tick, last)}
+		"marks": BattleOngoing.marks_of_log(state.turn_log, first_tick, last),
+		"facts": BattleOngoing.facts_of_log(state.turn_log, first_tick, last)}
 	out.merge(lasting)
 	return out
 
