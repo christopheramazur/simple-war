@@ -757,12 +757,14 @@ func set_format(id: String) -> void:
 
 
 ## Picks the match's turn length (battle ticks between orders), one of the
-## format's turn_lengths; 0 is the format's default (sw-iqz6.11).
-func set_turn_length(ticks: int) -> void:
+## format's turn_lengths; 0 is the format's default (sw-iqz6.11). Returns
+## whether it was taken.
+func set_turn_length(ticks: int) -> bool:
 	if ticks != 0 and not _turn_ticks_of(format_id).has(ticks):
-		return
+		return false
 	turn_ticks = 0 if ticks == ArenaMatch.default_ticks(format_id) else ticks
 	_fill_turn_pick()
+	return true
 
 
 func _turn_ticks_of(id: String) -> Array:
