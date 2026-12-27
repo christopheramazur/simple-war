@@ -53,7 +53,7 @@ func test_log_tells_the_same_facts() -> void:
 	var texts := lines.map(func(l: Dictionary) -> String: return l["text"])
 	assert_has(texts, "Emberpup used Flame Dash on Tidecrab.")
 	assert_has(texts, "Emberpup hit Tidecrab for 34 (effective).")
-	assert_has(texts, "Tidecrab is Burned.")
+	assert_has(texts, "Tidecrab is under Burned.")
 	assert_has(texts, "Tidecrab missed Emberpup.")
 	assert_has(texts, "Mossling sidestepped.")
 	assert_has(texts, "Tidecrab fainted.")

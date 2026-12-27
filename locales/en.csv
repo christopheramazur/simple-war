@@ -545,8 +545,8 @@ event.squad_damaged,{who} hit {target} for {n}{how}.
 event.squad_damaged.none,{target} shrugged off {who}'s blow.
 event.squad_healed,{target} recovered {n} HP.
 event.squad_destroyed,{who} fainted.
-event.effect_applied,{who} is {status}.
-event.effect_ended,{who} is no longer {status}.
+event.effect_applied,{who} is under {status}.
+event.effect_ended,{status} wore off {who}.
 event.effect_immune,{who} is immune to {status}.
 event.ability_used,{who} used {ability}.
 event.ability_used.at,{who} used {ability} on {target}.

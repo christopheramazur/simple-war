@@ -1663,7 +1663,7 @@ func refresh_intents(drawn: bool = false) -> void:
 			(_bars[key] as SimplBars).set_pools(rd.get("pools", {}))
 		if _intent_labels.has(key) and is_instance_valid(_intent_labels[key]):
 			var l: Label = _intent_labels[key]
-			l.text = intent_line(rd)
+			l.text = intent_line(rd) + now_line(key)
 			l.tooltip_text = "\n".join(rd.get("why", PackedStringArray()))
 			l.add_theme_color_override("font_color", JudgementLayer.OBEY_COLORS.get(String(rd.get("obey", "obeys")), Color.WHITE))
 	_show_command()
@@ -2329,15 +2329,24 @@ func log_entries() -> Array:
 		_told_rec = rec
 		_told = PlaybackTell.build(rec, tell_names(rec))["log"]
 	var frame := float(play_frame()) if playing else INF
+	var ft: PackedInt64Array = arena.run.frame_turn
+	# Every turn reached gets its heading, a quiet one (creatures closing in)
+	# included.
+	var reached: int = arena.turn
+	if playing and play_frame() >= 0 and play_frame() < ft.size():
+		reached = ft[play_frame()]
 	var out: Array = []
-	var turn := -1
+	var turn := 0
 	for l: Dictionary in PlaybackTell.told(_told, frame):
 		var f := int(l["frame"])
-		var t: int = arena.run.frame_turn[f] if f < arena.run.frame_turn.size() else turn
-		if t != turn:
-			turn = t
-			out.append({"text": "Turn %d" % t, "squads": [], "heading": true})
+		var t: int = ft[f] if f < ft.size() else turn
+		while turn < t:
+			turn += 1
+			out.append({"text": "Turn %d" % turn, "squads": [], "heading": true})
 		out.append(l)
+	while turn < reached:
+		turn += 1
+		out.append({"text": "Turn %d" % turn, "squads": [], "heading": true})
 	return out
 
 
@@ -2350,6 +2359,20 @@ func refresh_log() -> void:
 		return
 	_log_frame = f
 	_log.show_lines(log_entries())
+	# Each card's line follows the moment too: its intent, then what it was
+	# last seen doing.
+	for key: String in _intent_labels:
+		if intents.has(key) and is_instance_valid(_intent_labels[key]):
+			(_intent_labels[key] as Label).text = intent_line(intents[key]) + now_line(key)
+
+
+## While a turn plays: a new line, "Now: " and the latest log line that names creature
+## `key` up to the moment shown ("" when nothing plays or nothing names it).
+func now_line(key: String) -> String:
+	if not playing or arena == null or arena.run == null or not arena.run.sids.has(key) or _told.is_empty():
+		return ""
+	var said := PlaybackTell.latest(_told, float(play_frame()), int(arena.run.sids[key]))
+	return "" if said.is_empty() else "\n" + Words.say("tell.now", {"line": said})
 
 
 func _on_log_marked(squads: Array) -> void:
