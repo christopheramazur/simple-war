@@ -343,6 +343,12 @@ func _arena_tour() -> void:
 	await _wait(10)
 	await _shot("creature_arena_forecast")
 	a.set_show_judgement(false)
+	# A busy moment (sw-iqz6.12): callouts at the creatures, the log following
+	# the playback with earlier turns kept, each card's Now line.
+	if not a.arena.is_over() and a.fight_turn():
+		await _secs(1.5)
+		await _shot("creature_arena_callouts")
+		a.finish_playback()
 	# Battlefield commands (sw-l1su.87): a click opens the creature's radial;
 	# a held right press on a foe opens the radial for that foe.
 	if a.arena.creature("p1_0")["on_field"]:
