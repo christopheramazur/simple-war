@@ -31,6 +31,8 @@ func _initialize() -> void:
 	var retargets_total := 0
 	var guard_won_total := 0
 	var guard_held_total := 0
+	var hold_gates_total := {}
+	UtilityBattle.tracing = true  # sw-d682: each attacker squad's decision, per turn
 	for seed_value: int in SEEDS:
 		var s := MatchDriver.play_session(MAP, seed_value)
 		if s == null:
@@ -49,9 +51,21 @@ func _initialize() -> void:
 		var guard_held := 0
 		var guard_reasons := {}
 		var guard_logs := {}
+		var decisions := {}  # sw-d682: engagement -> the decision dictionaries of its squads
+		var hold_gates := {}  # sw-d682: attacker holds in lost turn-limit battles, by gate
 		for turn in range(TURNS):
 			var before := _dests(s)
 			HeadlessOverworld.play(s, controllers, turn + 1)
+			# The decisions made this turn come before the state lines of the same turn.
+			for item: Array in UtilityBattle.take_trace():
+				var deid := int(item[0])
+				var dec: Dictionary = item[1]
+				var dl: Array = decisions.get(deid, [])
+				dl.append(dec)
+				decisions[deid] = dl
+				var dlines: Array = guard_logs.get(deid, [])
+				dlines.append(_decision_line(dec))
+				guard_logs[deid] = dlines
 			_log_guard_turns(s, guard_battle, guard_logs, turn + 1)
 			var after := _dests(s)
 			for did: int in before:
@@ -72,10 +86,15 @@ func _initialize() -> void:
 					else:
 						guard_held += 1
 					var reason := str(e.data.get("reason", "?"))
-					if reason == "turn_limit":
+					if reason == "turn_limit" and not won:  # sw-d682: lost battles only, as the bead asks
 						# The guard held to the end: print what each side did, turn by turn.
 						for line: String in guard_logs.get(int(e.data.get("engagement", -1)), []):
 							print("stranded_soak seed=%d %s" % [seed_value, line])
+						# The attacker's holds, by the gate or score that made each (sw-d682).
+						for dec: Dictionary in decisions.get(int(e.data.get("engagement", -1)), []):
+							if int(dec["p"]) != UtilityBattle.NEUTRAL and String(dec["final"]) == "hold":
+								var gk := "%s/%s" % ["leader" if bool(dec["leader"]) else "follower", String(dec["why"])]
+								hold_gates[gk] = int(hold_gates.get(gk, 0)) + 1
 					var key := "%s/%s/k%d" % ["won" if won else "lost", reason, int(guard_battle[int(e.data.get("engagement", -1))])]
 					guard_reasons[key] = int(guard_reasons.get(key, 0)) + 1
 				if e.type == &"convoy_halted":
@@ -98,6 +117,9 @@ func _initialize() -> void:
 		print("stranded_soak seed=%d standing_halted_by_last_reason=%s" % [seed_value, str(t["halted_by_reason"])])
 		print("stranded_soak seed=%d guard_battles won=%d lost=%d" % [seed_value, guard_won, guard_held])
 		print("stranded_soak seed=%d guard_battle_reasons=%s" % [seed_value, str(guard_reasons)])
+		print("stranded_soak seed=%d attacker_holds_in_lost_turn_limit=%s" % [seed_value, str(hold_gates)])
+		for gk: String in hold_gates:
+			hold_gates_total[gk] = int(hold_gates_total.get(gk, 0)) + int(hold_gates[gk])
 		guard_won_total += guard_won
 		guard_held_total += guard_held
 		print("stranded_soak seed=%d retargets=%d retargeted_convoys=%d commander_lost_halts_of_retargeted=%d standing_commander_lost_of_retargeted=%d" % [
@@ -105,6 +127,7 @@ func _initialize() -> void:
 	print("stranded_soak convoy_halted_by_reason_total=%s" % str(reasons_total))
 	print("stranded_soak retargets_total=%d" % retargets_total)
 	print("stranded_soak total halted=%d" % halted_total)
+	print("stranded_soak attacker_holds_total=%s" % str(hold_gates_total))
 	print("stranded_soak guard_battles_total won=%d lost=%d" % [guard_won_total, guard_held_total])
 	quit(0)
 
@@ -138,6 +161,22 @@ static func _log_guard_turns(s: OverworldSession, guard_battle: Dictionary, logs
 				float(nearest) / Fixed.ONE if nearest >= 0 else -1.0, float(sq.reach[row]) / Fixed.ONE,
 				" DESTROYED" if sq.destroyed[row] != 0 else ""])
 		logs[eid] = lines
+
+
+## sw-d682: one line per own squad decision (see UtilityBattle._record): the
+## turn, squad, side, leader and safe flags, enemies in sight, the options
+## by kind (count:best score), the decision and the gate or score behind it.
+static func _decision_line(d: Dictionary) -> String:
+	return "ub t=%d sid=%d p=%d leader=%d safe=%d seen=%d mine=%d own=%.1f enemy=%.1f pressing=%d zone=%s enemy_opt=%s fall=%s decided=%s:%.3f why=%s final=%s:%.3f" % [
+		int(d["turn"]), int(d["sid"]), int(d["p"]), int(bool(d["leader"])), int(bool(d["safe"])),
+		int(d["seen"]), int(d["mine"]), float(d["own"]), float(d["enemy"]), int(bool(d["pressing"])),
+		_kind_text(d["zone"]), _kind_text(d["enemy_opt"]), _kind_text(d["fall"]),
+		String(d["decided"]), float(d["decided_score"]), String(d["why"]), String(d["final"]), float(d["final_score"])]
+
+
+## One option kind's count and best score: "0" when there are none.
+static func _kind_text(pair: Array) -> String:
+	return "0" if int(pair[0]) == 0 else "%d:%.3f" % [int(pair[0]), float(pair[1])]
 
 
 ## Destination commander of every convoy holding squads, by detachment ID.
