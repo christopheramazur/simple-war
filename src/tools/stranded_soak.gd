@@ -16,6 +16,9 @@ extends SceneTree
 ## when its destination commander changes while it still holds squads (the
 ## army_full and commander_lost retargets), and counts how many commander_lost
 ## halts were of convoys that had been retargeted.
+## sw-yqd6: for every guard battle it prints the attacker squads and Value fielded
+## after the battleforce cap, the guard Value and the cap, read when the battle
+## starts (the state the turn built), with its outcome; then totals by outcome.
 ## Run with
 ## `hx godot run res://src/tools/stranded_soak.gd`.
 
@@ -32,6 +35,7 @@ func _initialize() -> void:
 	var guard_won_total := 0
 	var guard_held_total := 0
 	var hold_gates_total := {}
+	var fielded_totals := {}  # sw-yqd6: outcome -> {n, att, guard, ge2x} over every guard battle
 	UtilityBattle.tracing = true  # sw-d682: each attacker squad's decision, per turn
 	for seed_value: int in SEEDS:
 		var s := MatchDriver.play_session(MAP, seed_value)
@@ -53,6 +57,7 @@ func _initialize() -> void:
 		var guard_logs := {}
 		var decisions := {}  # sw-d682: engagement -> the decision dictionaries of its squads
 		var hold_gates := {}  # sw-d682: attacker holds in lost turn-limit battles, by gate
+		var fielded := {}  # sw-yqd6: guard engagement -> what each side fielded when it started
 		for turn in range(TURNS):
 			var before := _dests(s)
 			HeadlessOverworld.play(s, controllers, turn + 1)
@@ -79,6 +84,8 @@ func _initialize() -> void:
 					var beid := int(e.data.get("engagement", -1))
 					var kinds := int(s.state.engagements.get_value(beid, &"kinds"))
 					guard_battle[beid] = kinds if (kinds & OverworldEngagements.GUARD) != 0 else -1
+					if int(guard_battle[beid]) >= 0:
+						fielded[beid] = _fielded(s, beid, int(e.data.get("plot", -1)), turn + 1)
 				elif e.type == &"battle_resolved" and int(guard_battle.get(int(e.data.get("engagement", -1)), -1)) >= 0:
 					var won := int(e.data.get("winner", 0)) > 0
 					if won:
@@ -97,6 +104,12 @@ func _initialize() -> void:
 								hold_gates[gk] = int(hold_gates.get(gk, 0)) + 1
 					var key := "%s/%s/k%d" % ["won" if won else "lost", reason, int(guard_battle[int(e.data.get("engagement", -1))])]
 					guard_reasons[key] = int(guard_reasons.get(key, 0)) + 1
+					var feid := int(e.data.get("engagement", -1))
+					if fielded.has(feid):
+						var fl: Dictionary = fielded[feid]
+						print("stranded_soak seed=%d fielded %s outcome=%s reason=%s" % [seed_value, _fielded_text(fl), "won" if won else "lost", reason])
+						_tally_fielded(fielded_totals, "won" if won else "lost", fl)
+						fielded.erase(feid)
 				if e.type == &"convoy_halted":
 					var r := str(e.data.get("reason", "?"))
 					var did := int(e.data.get("detachment", -1))
@@ -107,6 +120,8 @@ func _initialize() -> void:
 						lost_retargeted += 1
 				elif e.type == &"convoy_delivered":
 					delivered += 1
+		for feid: int in fielded:  # sw-yqd6: guard battles still running after the last turn
+			print("stranded_soak seed=%d fielded %s outcome=open" % [seed_value, _fielded_text(fielded[feid])])
 		var t := _tally(s, last_reason, retargeted)
 		halted_total += int(t["halted"])
 		retargets_total += retargets
@@ -129,7 +144,49 @@ func _initialize() -> void:
 	print("stranded_soak total halted=%d" % halted_total)
 	print("stranded_soak attacker_holds_total=%s" % str(hold_gates_total))
 	print("stranded_soak guard_battles_total won=%d lost=%d" % [guard_won_total, guard_held_total])
+	print("stranded_soak fielded_by_outcome=%s" % str(fielded_totals))  # sw-yqd6
 	quit(0)
+
+
+## sw-yqd6: the attacker squads and Value deployed in guard battle eid, and the
+## guard Value on its plot, read right after the turn that built the battle
+## (turn). finish_unopposed is the only place guards disperse, and it never
+## starts a battle, so guard_at(plot) still lists the build-time guards here.
+## Attacker strength is the build-time alive count, since the battle first runs
+## on the next turn. The cap is the map's battleforce cap (value 0 = none).
+static func _fielded(s: OverworldSession, eid: int, plot: int, turn: int) -> Dictionary:
+	var st := s.state
+	var r := st.rules
+	var sids := OverworldBattleforce.deployed_in(st, eid)
+	var value := 0
+	for sid: int in sids:
+		value += OverworldBattleforce.strength(st, st.squads.row_of(sid))
+	var guards := st.guard_at(plot)
+	var guard_value := 0
+	for gname: String in guards:
+		guard_value += r.sq_value[r.squad_ids.find(gname)]
+	return {"eid": eid, "turn": turn, "plot": plot, "squads": sids.size(), "value": value,
+		"guards": guards.size(), "guard_value": guard_value,
+		"cap_squads": r.bf_cap_squads, "cap_value": r.bf_cap_value}
+
+
+## One line of a guard battle's fielded snapshot, for the log.
+static func _fielded_text(fl: Dictionary) -> String:
+	return "eid=%d turn=%d plot=%d attackers=%d attacker_value=%d guards=%d guard_value=%d cap_squads=%d cap_value=%d" % [
+		int(fl["eid"]), int(fl["turn"]), int(fl["plot"]), int(fl["squads"]), int(fl["value"]),
+		int(fl["guards"]), int(fl["guard_value"]), int(fl["cap_squads"]), int(fl["cap_value"])]
+
+
+## Adds one resolved guard battle to the totals of its outcome: count, attacker
+## Value, guard Value, and how many had attacker Value at least twice the guard's.
+static func _tally_fielded(totals: Dictionary, outcome: String, fl: Dictionary) -> void:
+	var tot: Dictionary = totals.get(outcome, {"n": 0, "att": 0, "guard": 0, "ge2x": 0})
+	tot["n"] = int(tot["n"]) + 1
+	tot["att"] = int(tot["att"]) + int(fl["value"])
+	tot["guard"] = int(tot["guard"]) + int(fl["guard_value"])
+	if int(fl["value"]) >= 2 * int(fl["guard_value"]):
+		tot["ge2x"] = int(tot["ge2x"]) + 1
+	totals[outcome] = tot
 
 
 ## One line per squad of every guard battle still running after this turn
