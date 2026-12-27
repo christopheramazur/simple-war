@@ -167,6 +167,9 @@ func _build(squads: Array) -> bool:
 		return false
 	rules.score_target = 0
 	rules.turn_limit = scenario.turns + 1
+	# A match's turn length (sw-iqz6.11) over the map's own.
+	if scenario.ticks_per_turn > 0:
+		rules.ticks_per_turn = scenario.ticks_per_turn
 	for side: Dictionary in rules.sides:
 		side["squads"] = PackedInt64Array()
 		side.erase("alive")

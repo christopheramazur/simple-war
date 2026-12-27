@@ -52,6 +52,13 @@ const OBJECTS: Dictionary = {
 		"y": {"type": "int", "required": true, "min": 0},
 		"facing": {"type": "int", "min": 0, "max": 3},
 	},
+	## A turn length a match may pick (sw-iqz6.11): how many battle ticks
+	## pass between orders. The format's ticks_per_turn is the default.
+	"format_turn_length": {
+		"id": {"type": "string", "required": true},
+		"name": {"type": "string", "required": true},
+		"ticks": {"type": "int", "required": true, "min": 1},
+	},
 	"format_victory": {
 		"turn_limit": {"type": "int", "required": true, "min": 1},
 		## count_then_hp: creatures standing, then share of HP, then a draw (overview).
@@ -130,6 +137,8 @@ const KINDS: Dictionary = {
 		"handlers_see_field": {"type": "bool"},
 		"map": {"type": "ref:battle_map", "required": true},
 		"ticks_per_turn": {"type": "int", "required": true, "min": 1},
+		## The turn lengths a match of this format may pick (sw-iqz6.11).
+		"turn_lengths": {"type": "list:obj:format_turn_length"},
 		"stands": {"type": "list:obj:format_stand", "required": true},
 		## Where a side's creatures land (sw-l1su.68): a half-disc from the
 		## midpoint of its own edge, radius_m plus per_command_m for each

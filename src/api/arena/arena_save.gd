@@ -4,7 +4,7 @@ extends RefCounted
 ## as save data and back, and save files.
 ##
 ## The data is the match's setup (format, seed, lineups, handlers and their
-## profiles, loadouts, first places), every turn's commands and the
+## profiles, loadouts, first places, turn length), every turn's commands and the
 ## creatures' judgement memory, with the content's hash and the battle's, and
 ## the battle's session save ("session": BattleSession.save, its snapshot and
 ## input log). Battles are deterministic, so restoring with playback plays
@@ -30,6 +30,7 @@ static func data(m: ArenaMatch) -> Dictionary:
 	for k: String in m.loadouts:
 		lo[k] = Array(m.loadouts[k])
 	return {"version": VERSION, "data_hash": BattleCatalog.arena().loader.data_hash, "format": m.format_id,
+		"ticks_per_turn": m.ticks_per_turn,
 		"seed": m.seed_value, "teams": {ArenaMatch.HUMAN: Array(m.teams[ArenaMatch.HUMAN]), ArenaMatch.AI: Array(m.teams[ArenaMatch.AI])},
 		"handlers": m.handlers.duplicate(true), "profiles": m.profiles.duplicate(), "loadouts": lo, "deploy": d,
 		"autoplay": m.autoplay, "turn": m.turn, "commands": m.commands.duplicate(true),
@@ -55,6 +56,8 @@ static func restore(saved: Variant, with_playback: bool = true) -> ArenaMatch:
 	var teams_in: Dictionary = saved["teams"]
 	var m := ArenaMatch.create(String(saved["format"]), PackedStringArray(teams_in[ArenaMatch.HUMAN]),
 		PackedStringArray(teams_in[ArenaMatch.AI]), int(saved["seed"]))
+	# Saves from before turn lengths (sw-iqz6.11) played the format's default.
+	m.ticks_per_turn = int(saved.get("ticks_per_turn", m.ticks_per_turn))
 	m.handlers = (saved["handlers"] as Dictionary).duplicate(true)
 	m.profiles = (saved["profiles"] as Dictionary).duplicate()
 	m.autoplay = bool(saved.get("autoplay", false))

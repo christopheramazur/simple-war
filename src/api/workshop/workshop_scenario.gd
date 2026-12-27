@@ -70,6 +70,9 @@ var turns: int = 1
 ## Take a BattleProbe snapshot every N ticks (plus every tick an `at` probe
 ## names, and the end of every turn).
 var probe_stride: int = 1
+## Battle ticks per turn over the map's own (sw-iqz6.11: an arena match's
+## turn length); 0 keeps the map's.
+var ticks_per_turn: int = 0
 ## [{key, player, squad, x, y (fixed), facing (angle), dummy {armed, hp
 ## (fixed, -1 = own), stationary}, patch {stat: fixed or int}}]
 var squads: Array = []
@@ -216,7 +219,7 @@ func _read(d: Variant) -> void:
 		_err("(root)", "must be an object")
 		return
 	var known := ["id", "component", "doc", "status", "package", "map", "open", "seed", "turns",
-		"probe_stride", "squads", "script", "variants", "probes", "compare", "handlers", "autoplay"]
+		"probe_stride", "squads", "script", "variants", "probes", "compare", "handlers", "autoplay", "ticks_per_turn"]
 	for k: String in d:
 		if not k in known:
 			_err(k, "unknown field (known: %s)" % ", ".join(known))
@@ -249,6 +252,7 @@ func _read(d: Variant) -> void:
 	seed_value = _int(d, "seed", 1, 0)
 	turns = _int(d, "turns", 1, 1)
 	probe_stride = _int(d, "probe_stride", 1, 1)
+	ticks_per_turn = _int(d, "ticks_per_turn", 0, 0)
 	_read_squads(d.get("squads"))
 	var keys := {}
 	for s: Dictionary in squads:

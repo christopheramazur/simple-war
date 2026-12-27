@@ -54,6 +54,7 @@ static func of(m: ArenaMatch) -> Dictionary:
 		hs[str(p)] = (m.handlers[p] as Dictionary).duplicate()
 	return {"id": "arena_match", "component": "arena", "doc": "A played Creature Arena match.", "status": "explore",
 		"package": BattleCatalog.PACKAGE, "map": BattleCatalog.SCENARIO_OF[m.format_id], "seed": m.seed_value, "turns": maxi(m.turn_limit, 1),
+		"ticks_per_turn": m.ticks_per_turn,
 		"squads": squads, "script": sc, "probes": [], "handlers": hs}
 
 

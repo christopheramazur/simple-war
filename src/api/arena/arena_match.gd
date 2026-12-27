@@ -55,6 +55,11 @@ var keys: Dictionary = {}
 ## Field slots per side (the format's `active`).
 var active: int = 1
 var turn_limit: int = 20
+## Battle ticks between orders (sw-iqz6.11): one of the format's
+## turn_lengths, its ticks_per_turn by default. Set before start
+## (set_ticks_per_turn); it never changes during a match. Cooldowns and
+## effects counted in turns last that many of these turns.
+var ticks_per_turn: int = 30
 ## Turns played so far.
 var turn: int = 0
 ## Commands so far, as a workshop script: "<turn>" -> [orders and handler commands].
@@ -134,12 +139,44 @@ static func create(fmt: String, mine: PackedStringArray, theirs: PackedStringArr
 	if t.has(fmt):
 		m.active = int(t.values_of(fmt)["active"])
 		m.turn_limit = int((t.values_of(fmt).get("victory", {}) as Dictionary).get("turn_limit", 20))
+		m.ticks_per_turn = default_ticks(fmt)
 	for p: int in [HUMAN, AI]:
 		var ks := PackedStringArray()
 		for i in (m.teams[p] as PackedStringArray).size():
 			ks.append("p%d_%d" % [p, i])
 		m.keys[p] = ks
 	return m
+
+
+## Format `fmt`'s default turn length in ticks (its ticks_per_turn; 30
+## for an unknown format).
+static func default_ticks(fmt: String) -> int:
+	var t := BattleCatalog.arena().loader.templates
+	return int(t.values_of(fmt).get("ticks_per_turn", 30)) if t.has(fmt) else 30
+
+
+## Format `fmt`'s turn lengths (sw-iqz6.11): [{id, name, ticks}] in the
+## order shown; only its default when it lists none.
+static func turn_lengths(fmt: String) -> Array:
+	var t := BattleCatalog.arena().loader.templates
+	var out: Array = (t.values_of(fmt).get("turn_lengths", []) as Array).duplicate(true) if t.has(fmt) else []
+	if out.is_empty():
+		out.append({"id": "normal", "name": "Normal", "ticks": default_ticks(fmt)})
+	return out
+
+
+## Sets the turn length to `ticks`, one of the format's turn_lengths.
+## False (and `error`) once the match has started or for another length.
+func set_ticks_per_turn(ticks: int) -> bool:
+	if run != null:
+		error = "the turn length is set before the match starts"
+		return false
+	for o: Dictionary in turn_lengths(format_id):
+		if int(o["ticks"]) == ticks:
+			ticks_per_turn = ticks
+			return true
+	error = "format '%s' has no %d-tick turn" % [format_id, ticks]
+	return false
 
 
 ## Places both lineups (turn 0). False (and `error`) when it cannot.
