@@ -85,6 +85,12 @@ var locked: bool = false
 ## Presentation opt-in: keep every battle's last turn tick by tick
 ## (`playback`). Read-only; it never changes a result.
 var keep_playback: bool = false
+## Counts the changes made to the match through the session: every input
+## (logged), phase change and pulse. Two equal revisions of one session
+## observe the same (bar the clock's remaining time), so a client may keep
+## its last observation (GameClient.observation_stamp). Code that changes
+## `state` directly (tools, tests) calls touch().
+var revision: int = 0
 ## Whether the reaction window forecasts enemy attack telegraphs (UI only).
 ## Off for headless runs: a battle with no reaction ability then skips the
 ## forecast's scratch turn (sw-kd5).
@@ -426,14 +432,23 @@ func advance(ms: int) -> void:
 	OverworldSessionInputs.advance(self, ms)
 
 
+## Marks the match changed (revision) after code that changed `state`
+## directly, so kept observations are dropped.
+func touch() -> void:
+	revision += 1
+
+
 # --- clock -----------------------------------------------------------------
 
 func _on_pulse(point: StringName, _turn: int) -> void:
+	revision += 1
 	bus.flush(point)
 
 
 func _on_phase(phase: PulseClock.Phase, _turn: int) -> void:
+	revision += 1
 	OverworldSessionClock._on_phase(self, phase, _turn)
+	revision += 1
 
 
 ## Runs one battle turn, keeping a frame per tick (and one before the
@@ -650,7 +665,9 @@ static func rebuild(bytes: PackedByteArray, templates: TemplateTable, hash_hex: 
 
 ## Re-applies logged inputs in order.
 func replay_inputs(inputs: Array) -> void:
+	revision += 1
 	OverworldSessionPersistence.replay_inputs(self, inputs)
+	revision += 1
 
 
 static func _decode(bytes: PackedByteArray) -> Variant:

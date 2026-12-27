@@ -48,6 +48,7 @@ func test_the_ai_takes_its_turns() -> void:
 func test_a_skirmish_ends_with_a_banner() -> void:
 	var w := _skirmish()
 	w.driver.session.state.outcome = {"outcome": "lost", "winner": 2, "key": "", "text": "Player 2 wins.", "turn": 5}
+	w.driver.session.touch()
 	w._refresh()
 	assert_false(w._banner.visible, "hidden behind the results screen (sw-nlv4.15)")
 	w.results.close()

@@ -32,6 +32,7 @@ func _mine(w: WarRoom) -> Dictionary:
 func _another(w: WarRoom, p: int) -> int:
 	var id := w.driver.session.state.commanders.spawn({&"player": 1, &"plot": p, &"tmpl": int(_mine(w)["tmpl"]), &"engagement": -1})
 	w.contexts.sync(w.client.observe())
+	w.driver.session.touch()  # changed state directly: the war room observes anew
 	return id
 
 

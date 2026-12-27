@@ -68,6 +68,7 @@ func _band(w: WarRoom, p: int) -> int:
 	var did := s.state.detachments.spawn({&"player": 1, &"plot": p})
 	var sq := s.rules.squad_index("rifle_squad")
 	s.state.squads.spawn({&"holder": -1, &"detachment": did, &"tmpl": sq, &"alive": s.rules.sq_size[sq], &"size": s.rules.sq_size[sq]})
+	s.touch()  # changed state directly: the war room observes anew
 	return did
 
 
@@ -175,6 +176,7 @@ func test_what_the_routes_end_offers_is_lit_when_planned_and_off_when_pressed_ag
 	var village := _village(w)
 	var cid := int(_mine(w)["id"])
 	w.driver.session.state.commanders.set_value(cid, &"plot", village["plot"])
+	w.driver.session.touch()
 	w.contexts.select_commander(cid)
 	var offers: Dictionary = _model(w)["offers"]
 	assert_false(offers.is_empty(), "the village offers something")
@@ -196,6 +198,7 @@ func test_what_cannot_be_done_says_why_and_an_order_agrees() -> void:
 	var village := _village(w)
 	var cid := int(_mine(w)["id"])
 	w.driver.session.state.commanders.set_value(cid, &"plot", village["plot"])
+	w.driver.session.touch()
 	var offers := w.client.activity_offers(cid)
 	assert_gt(offers.size(), 1)
 	for o: Dictionary in offers:
@@ -211,6 +214,7 @@ func test_a_plan_its_route_no_longer_reaches_can_still_be_cancelled() -> void:
 	var me := _mine(w)
 	var cid := int(me["id"])
 	w.driver.session.state.commanders.set_value(cid, &"plot", village["plot"])
+	w.driver.session.touch()
 	w.contexts.select_commander(cid)
 	assert_eq(w.set_activity("recruit", "rifle_squad"), "")
 	assert_eq(w.route_to(int(village["plot"]) + 1), "")

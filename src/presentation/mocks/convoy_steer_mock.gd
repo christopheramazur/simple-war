@@ -23,6 +23,7 @@ static func build() -> Control:
 				me = c
 		var at: int = me["plot"]
 		Detachments.drop(w.driver.session.state, int(me["id"]), at)
+		w.driver.session.touch()
 		w._on_hex_clicked(at, MOUSE_BUTTON_LEFT)
 		w._on_hex_clicked(at, MOUSE_BUTTON_LEFT)
 		w._on_hex_clicked(Hex.plot(9, 4, w.driver.session.rules.width), MOUSE_BUTTON_RIGHT)

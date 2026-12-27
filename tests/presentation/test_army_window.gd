@@ -35,6 +35,7 @@ func _band(w: WarRoom, p: int, to: int = -1) -> int:
 	var sq := s.rules.squad_index("rifle_squad")
 	for i in 2:
 		s.state.squads.spawn({&"holder": -1, &"detachment": did, &"tmpl": sq, &"alive": s.rules.sq_size[sq], &"size": s.rules.sq_size[sq]})
+	s.touch()  # changed state directly: the war room observes anew
 	return did
 
 

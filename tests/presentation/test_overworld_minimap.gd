@@ -124,3 +124,43 @@ func test_the_minimap_paints_what_changed() -> void:
 	assert_ne(mm._img.get_pixel(0, 0), seen, "the site changed hands within the turn")
 	assert_eq(mm._marks.size(), 1)
 	assert_true(mm._marks[0][2], "where a force was last seen is a hollow mark")
+
+
+## Each observation of a 4x2 map: plots seen, remembered, surveyed or not
+## known, a site changing hands, a plot falling back to surveyed.
+func _turns() -> Array:
+	var site := func(owner: int) -> Array: return [{"id": 1, "tmpl": 0, "owner": owner}]
+	var a := {"width": 4, "height": 2, "player": 1, "perspective": "1",
+		"plots": {0: {"features": site.call(0), "visible": true, "turn": 1}, 1: {"features": [], "visible": true, "turn": 1},
+			5: {"features": site.call(1), "visible": false, "turn": 0}},
+		"surveyed": {2: {"features": [], "turn": 0}, 6: {"features": site.call(2), "turn": 0}}}
+	var b: Dictionary = a.duplicate(true)  # a fresh copy: nothing changed
+	var c: Dictionary = b.duplicate(true)
+	c["plots"][0]["features"] = site.call(2)  # taken
+	c["plots"][1]["visible"] = false  # out of sight
+	c["plots"].erase(5)  # only surveyed now
+	c["surveyed"][5] = {"features": site.call(1), "turn": 0}
+	c["surveyed"].erase(6)  # forgotten
+	c["plots"][7] = {"features": [], "visible": true, "turn": 2}
+	var d: Dictionary = c.duplicate(true)
+	d["plots"].erase(0)
+	return [a, b, c, d]
+
+
+func _board(obs: Dictionary) -> HexBoard:
+	var board: HexBoard = autofree(HexBoard.new())
+	board.feature_info = {"hex_plains": HexBoard.info("hex_plains", {"layer": "ground"})}
+	board.sync(obs, PackedStringArray(["hex_plains"]))
+	return board
+
+
+func test_painting_turn_by_turn_matches_a_fresh_paint() -> void:
+	# The minimap repaints only plots whose look changed (sw-iqz6.13); after
+	# every turn its image is the one a new minimap paints from scratch.
+	var kept: OverworldMinimap = autofree(OverworldMinimap.new())
+	for obs: Dictionary in _turns():
+		var board := _board(obs)
+		kept.show_overworld(obs, board, Rect2())
+		var fresh: OverworldMinimap = autofree(OverworldMinimap.new())
+		fresh.show_overworld(obs, board, Rect2())
+		assert_eq(kept._img.get_data(), fresh._img.get_data(), "same image as a fresh paint")

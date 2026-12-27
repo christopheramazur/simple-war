@@ -27,6 +27,7 @@ static func build() -> Control:
 		var did := s.state.detachments.spawn({&"player": 1, &"plot": at})
 		var sq := s.rules.squad_ids.find("rifle_squad")
 		s.state.squads.spawn({&"holder": -1, &"detachment": did, &"tmpl": sq, &"alive": s.rules.sq_size[sq], &"size": s.rules.sq_size[sq]})
+		s.touch()
 		for i in 4:
 			w.end_turn_requested.emit()
 		w.contexts.select_commander(cid))

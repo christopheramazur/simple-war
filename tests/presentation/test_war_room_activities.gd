@@ -76,6 +76,7 @@ func test_steer_a_garrison_like_a_commander() -> void:
 			me = c
 	var at: int = me["plot"]
 	var did := Detachments.drop(s.state, int(me["id"]), at)
+	s.touch()
 	assert_gt(did, -1)
 	w._on_hex_clicked(at, MOUSE_BUTTON_LEFT)
 	assert_eq(w.contexts.selected, int(me["id"]), "the commander first")

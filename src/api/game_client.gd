@@ -117,6 +117,19 @@ func observe() -> Dictionary:
 	return obs
 
 
+## What observe() depends on, bar the clock's remaining time: equal stamps
+## observe the same, so a caller may keep its last observation and refresh
+## only "remaining_ms" (remaining_ms()).
+func observation_stamp() -> Array:
+	return [_s, _s.revision, view]
+
+
+## The viewing player's own Planning time left (ms; -1 untimed), as observe()
+## gives it; 0 for a perspective that is no player.
+func remaining_ms() -> int:
+	return _s.clock.remaining_ms(view.player) if view.is_player() else 0
+
+
 ## The overworld as another perspective sees it ({} unless may_view): a replay
 ## keeps the turn's start for every view it offers.
 func observe_as(v: Perspective) -> Dictionary:

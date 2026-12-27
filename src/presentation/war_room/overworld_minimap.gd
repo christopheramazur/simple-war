@@ -213,10 +213,10 @@ func _paint(obs: Dictionary, board: HexBoard) -> void:
 			if not plots.has(p) and not surveyed.has(p):
 				_img.set_pixel(p % w, p / w, BG)
 	for p: int in surveyed:
-		if not plots.has(p) and not is_same(surveyed[p], _surveyed.get(p)):
+		if not plots.has(p) and (_plots.has(p) or not _same_look(surveyed[p], _surveyed.get(p))):
 			_img.set_pixel(p % w, p / w, _colour(board, p, surveyed[p], HexFog.SURVEYED))
 	for p: int in plots:
-		if not is_same(plots[p], _plots.get(p)):
+		if not _same_look(plots[p], _plots.get(p)):
 			_img.set_pixel(p % w, p / w, _colour(board, p, plots[p], HexFog.SEEN if plots[p]["visible"] else HexFog.REMEMBERED))
 	_plots = plots
 	_surveyed = surveyed
@@ -224,6 +224,17 @@ func _paint(obs: Dictionary, board: HexBoard) -> void:
 		_tex = ImageTexture.create_from_image(_img)
 	else:
 		_tex.update(_img)
+
+
+## Whether two observed entries of one plot paint the same pixel (_colour):
+## seen or not, and the same features. Each observation is a fresh copy, so
+## after a turn most plots differ only by identity (sw-iqz6.13).
+static func _same_look(a: Variant, b: Variant) -> bool:
+	if is_same(a, b):
+		return true
+	if not (a is Dictionary and b is Dictionary):
+		return false
+	return a.get("visible", false) == b.get("visible", false) and a.get("features", []) == b.get("features", [])
 
 
 ## A plot's pixel: its ground, a road over it, whose site stands there.

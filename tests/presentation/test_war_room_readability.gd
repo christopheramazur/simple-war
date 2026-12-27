@@ -72,6 +72,7 @@ func test_army_panel_and_garrison_pick_up() -> void:
 	var sq := s.rules.squad_ids.find("rifle_squad")
 	var size := s.rules.sq_size[sq]
 	s.state.squads.spawn({&"holder": -1, &"detachment": did, &"tmpl": sq, &"alive": size, &"size": size})
+	s.touch()
 	var before := OverworldArmies.count(s.state, cid)
 	w.contexts.select_commander(cid)
 	await get_tree().process_frame

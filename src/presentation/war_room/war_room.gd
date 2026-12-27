@@ -127,6 +127,9 @@ var _dirty: bool = false
 ## Observations shared by the panels of one refresh (state cannot change inside it).
 var _obs_cache: Dictionary = {}
 var _caching: bool = false
+## The last client.observe() and what it depended on (_obs).
+var _kept_obs: Dictionary = {}
+var _kept_stamp: Array = []
 ## The battle view's controls: planning and reactions (sw-4upn.9).
 var battle: BattleScreen
 ## Overworld orders: map clicks, routes, rally points, send to (sw-4upn.10).
@@ -745,13 +748,31 @@ func _refresh() -> void:
 	PerfRecorder.end(&"ui_refresh")
 
 
-## client.observe(), computed once per refresh (read-only for callers).
+## client.observe(), read-only for callers. Kept while nothing changed the
+## match (GameClient.observation_stamp), so a refresh after a selection or a
+## hover hands the board, fog and minimap the very same plots and they skip
+## their repaint (sw-iqz6.13); only the clock's time left is read anew.
 func _obs() -> Dictionary:
-	if not _caching:
-		return client.observe()
-	if not _obs_cache.has(-2):
-		_obs_cache[-2] = client.observe()
-	return _obs_cache[-2]
+	var stamp: Array = [client] + client.observation_stamp()
+	if _kept_obs.is_empty() or _kept_stamp.size() != stamp.size() or not _same_stamp(stamp):
+		_kept_obs = client.observe()
+		_kept_stamp = stamp
+	else:
+		_kept_obs["remaining_ms"] = client.remaining_ms()
+	return _kept_obs
+
+
+func _same_stamp(stamp: Array) -> bool:
+	for i in stamp.size():
+		if typeof(stamp[i]) != typeof(_kept_stamp[i]) or not is_same(stamp[i], _kept_stamp[i]):
+			return false
+	return true
+
+
+## Drops the kept observation: the next _obs() observes anew.
+func forget_observation() -> void:
+	_kept_obs = {}
+	_kept_stamp = []
 
 
 ## client.observe_battle(eid), computed once per refresh.
@@ -1088,6 +1109,7 @@ func wait_forecasts() -> void:
 ## A new turn: the shared observations, forecasts and reactions start over.
 func _new_turn() -> void:
 	_obs_cache = {}
+	forget_observation()
 	_turn_seen = client.turns_resolved()
 	battle.new_turn()
 

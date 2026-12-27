@@ -553,6 +553,10 @@ static func advance(s: OverworldSession, ms: int) -> void:
 	if s.locked or ms <= 0:
 		return
 	_log(s, 0, "advance", ms)
+	# Time alone in Planning changes only remaining_ms; a timeout changes the
+	# phase (_on_phase counts that).
+	if s.clock.phase != PulseClock.Phase.PLANNING:
+		s.revision += 1
 	s.clock.advance(ms)
 	OverworldSessionClock._pump(s)
 
@@ -567,6 +571,10 @@ static func _planning(s: OverworldSession, player: int) -> String:
 	return ""
 
 
+## Logs an input and counts it as a change (revision), except time, which
+## advance counts itself.
 static func _log(s: OverworldSession, player: int, kind: String, payload: Variant) -> void:
+	if kind != "advance":
+		s.revision += 1
 	s.input_log.append({"turn": s.state.turn + 1, "phase": s.clock.phase, "player": player, "kind": kind,
 		"payload": payload.duplicate(true) if payload is Dictionary else payload})
