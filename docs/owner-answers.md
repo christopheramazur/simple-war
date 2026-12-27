@@ -267,3 +267,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Vendor addons/custom_graph_editor as plain files (replace the gitlink)** (decision, P2)
 
 > if we aren't using it, just remove it. if we are using it, vendor it.
+
+## 2026-12-27 20:51 AEST · sw-gbd3 · close
+**Cut the GUT suite runtime below the merge gate budget (14.6 min vs 1800s test_timeout_s)** (decision, P3)
+
+> 1
