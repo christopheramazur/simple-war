@@ -89,9 +89,16 @@
     "land": {"db": -7, "gap": 0.1},
     "recall": {"db": -10, "gap": 0.1},
 
-    "air_menu": {"group": "ambience", "db": -17, "loop": true, "fade": 2.5},
-    "air_map": {"group": "ambience", "db": -20, "loop": true, "fade": 1.5},
-    "air_field": {"group": "ambience", "db": -18, "loop": true, "fade": 1.5}
+    "air_menu": {"group": "ambience", "db": -17, "loop": true, "fade": 2.5, "what": "the menu's chord and its breath"},
+    "air_map": {"group": "ambience", "db": -20, "loop": true, "fade": 1.5, "what": "the overworld's wind"},
+    "air_field": {"group": "ambience", "db": -18, "loop": true, "fade": 1.5, "what": "the battlefield's wind"},
+    "birds": {"group": "ambience", "db": -22, "loop": true, "fade": 2.0, "what": "the overworld's birds"},
+    "insects": {"group": "ambience", "db": -27, "loop": true, "fade": 2.5, "what": "the overworld's insects"},
+    "leaves": {"group": "ambience", "db": -26, "loop": true, "fade": 3.0, "what": "leaves on the overworld"},
+    "water_far": {"group": "ambience", "db": -22, "loop": true, "fade": 4.0, "what": "distant water on the overworld"},
+    "thunder_far": {"group": "ambience", "db": -23, "loop": true, "fade": 3.0, "what": "far thunder on the overworld"},
+    "guns_far": {"group": "ambience", "db": -20, "loop": true, "fade": 3.0, "what": "distant guns on the battlefield"},
+    "crows": {"group": "ambience", "db": -24, "loop": true, "fade": 2.0, "what": "crows on the battlefield"}
   },
   "controls": {
     "_doc": "What a control sounds like when it is used, by its theme style, else its class (UiSounds). Every ordinary control is one `press` (same tone every time, pitch 0): buttons of any style, tabs, rows, a choice from a list. Only a toggle has its own pair, `on` and `off`, the same family and quieter. A control with the meta `sound` names its own cue.",
@@ -112,9 +119,23 @@
     "window_closed": "close"
   },
   "places": {
-    "menu": "air_menu",
-    "overworld": "air_map",
-    "battle": "air_field"
+    "_doc": "The ambience of a place (SoundDeck.place; AmbienceMix). Each layer is a loop (a cue of the ambience group, above) that sounds for a while, at a level from `level` (0..1), then rests, for a random time in `sounding` and `resting` (seconds). So the wind falls away now and then and something else is heard. `max_at_once`: how many layers sound together. `quiet`: the longest seconds that nothing sounds before a resting layer starts.",
+    "menu": {"max_at_once": 1, "quiet": 3, "layers": [
+      {"cue": "air_menu", "level": [0.85, 1.0], "sounding": [30, 50], "resting": [2, 4]}
+    ]},
+    "overworld": {"max_at_once": 2, "quiet": 3, "layers": [
+      {"cue": "air_map", "level": [0.7, 1.0], "sounding": [25, 45], "resting": [8, 16]},
+      {"cue": "birds", "level": [0.6, 1.0], "sounding": [8, 16], "resting": [8, 20]},
+      {"cue": "insects", "level": [0.5, 0.9], "sounding": [10, 20], "resting": [12, 30]},
+      {"cue": "leaves", "level": [0.5, 0.9], "sounding": [6, 12], "resting": [10, 25]},
+      {"cue": "water_far", "level": [0.5, 0.9], "sounding": [15, 30], "resting": [10, 25]},
+      {"cue": "thunder_far", "level": [0.4, 0.8], "sounding": [6, 10], "resting": [30, 70]}
+    ]},
+    "battle": {"max_at_once": 2, "quiet": 3, "layers": [
+      {"cue": "air_field", "level": [0.7, 1.0], "sounding": [20, 40], "resting": [6, 14]},
+      {"cue": "guns_far", "level": [0.5, 0.9], "sounding": [8, 14], "resting": [10, 25]},
+      {"cue": "crows", "level": [0.5, 0.9], "sounding": [6, 12], "resting": [15, 40]}
+    ]}
   },
   "events": {
     "_doc": "Overworld events (MapSounds), the most important first (a turn that is not played out is heard as one of them): what is heard when it is the player's own, an enemy's or somebody else's (absent: nothing). `from_us`: taken from the player.",

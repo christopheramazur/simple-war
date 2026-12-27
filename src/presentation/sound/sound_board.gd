@@ -63,10 +63,14 @@ static func uses_of() -> Dictionary:
 		var what := String(SoundTable.cue(id).get("what", ""))
 		if not what.is_empty():
 			add.call(id, what)
-	for part: String in ["controls", "places", "map", "battle", "marks"]:
+	for part: String in ["controls", "map", "battle", "marks"]:
 		for k: String in SoundTable.part(part):
 			if k != "_doc":
 				add.call(String(SoundTable.part(part)[k]), k.capitalize().to_lower())
+	for place: String in SoundTable.part("places"):
+		if place != "_doc":
+			for layer: Dictionary in SoundTable.part("places")[place].get("layers", []):
+				add.call(String(layer.get("cue", "")), "the %s ambience" % place)
 	var events := SoundTable.part("events")
 	for e: String in events:
 		var whose := {}  # cue -> whose it is then

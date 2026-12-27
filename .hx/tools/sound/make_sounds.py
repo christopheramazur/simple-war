@@ -819,25 +819,148 @@ def _(rng):
     return np.stack([loop(c, length, over) for c in both])
 
 
-@sound("air_menu", rate=SR // 4, loops=True)
+@sound("air_menu", takes=2, rate=SR // 4, loops=True)
 def _(rng):
-    """A held chord that breathes. Every pitch and every breath fits the
-    loop a whole number of times, so it has no seam."""
+    """A held chord that breathes and moves. Two voicings trade places over
+    the 24 s, the same in both ears (so the chord does not swing from side to
+    side), and the wind is centred too. Every pitch, every swell and every
+    breath fits the loop a whole number of times, so it has no seam. Two
+    takes: a different chord each time the menu starts it."""
     length = 24.0
     t = time(length)
-
-    def side(r):
-        x = np.zeros_like(t)
-        for f, g in [(D2, 1.0), (A2, 0.8), (D3, 0.6), (F3, 0.34), (A3, 0.3), (E4, 0.12)]:
+    trade = 0.5 + 0.5 * np.cos(2 * np.pi * t / length)
+    voicings = [
+        (trade, [(D2, 1.0), (A2, 0.8), (D3, 0.6), (F3, 0.34), (A3, 0.3), (E4, 0.12)]),
+        (1.0 - trade, [(A2, 1.0), (165.0, 0.7), (A3, 0.5), (261.63, 0.36), (E4, 0.26), (G4, 0.1)]),
+    ]
+    chord = np.zeros_like(t)
+    for envelope, notes in voicings:
+        for f, g in notes:
             for k in range(1, 6):
-                for d in (-1, 1):
-                    whole = round(f * k * (1 + d * 0.0016) * length) / length
-                    slow = r.integers(1, 5) / length
-                    x += g / k ** 1.35 * (0.55 + 0.45 * np.sin(2 * np.pi * slow * t + r.uniform(0, 6.28))) * np.sin(2 * np.pi * whole * t + r.uniform(0, 6.28))
-        return x
-    both = _wide(side, rng)
-    breath = _wide(lambda r: loop(wind(length + 2, r, 300, 1.0), length, 2.0), rng)
-    return both / np.std(both) + 0.35 * breath / np.std(breath)
+                whole = round(f * k * length) / length
+                slow = rng.integers(1, 5) / length
+                chord += envelope * g / k ** 1.35 * (0.55 + 0.45 * np.sin(2 * np.pi * slow * t + rng.uniform(0, 6.28))) * np.sin(2 * np.pi * whole * t + rng.uniform(0, 6.28))
+    breath = loop(wind(length + 2, rng, 300, 1.0), length, 2.0)
+    return chord / np.std(chord) + 0.35 * breath / np.std(breath)
+
+
+# --- the layers of the places (sound.json "places"): each sounds for a while, then rests --------
+
+def _looping(make, length, rng, over=2.0):
+    """A loop of `length` seconds, made for both ears by make(seconds, rng)
+    over a little more, which runs into its beginning."""
+    both = _wide(lambda r: make(length + over, r), rng)
+    return np.stack([loop(c, length, over) for c in both])
+
+
+def _call(rng):
+    """One bird's call: a few notes sliding up or down."""
+    s = rng.uniform(0.08, 0.2)
+    f0 = rng.uniform(2200.0, 4200.0)
+    f1 = f0 * rng.uniform(0.7, 1.4)
+    pulse = 0.6 + 0.4 * np.sin(2 * np.pi * rng.uniform(18.0, 30.0) * time(s))
+    return tone(s, slide(s, f0, f1, s * 0.6)) * pulse * swell(s, (0, 0), (0.15, 1), (1, 0))
+
+
+def _birds(seconds, rng):
+    x = silence(seconds)
+    for _ in range(int(rng.integers(3, 7))):
+        at = rng.uniform(0, seconds - 1.2)
+        for k in range(int(rng.integers(1, 5))):
+            put(x, _call(rng), at + k * rng.uniform(0.16, 0.3), rng.uniform(0.4, 1.0))
+    return x
+
+
+@sound("birds", takes=2, rate=16000, loops=True)
+def _(rng):
+    return _looping(_birds, 20.0, rng)
+
+
+def _crickets(seconds, rng):
+    x = silence(seconds)
+    for _ in range(int(rng.integers(2, 4))):
+        s = rng.uniform(1.5, 3.5)
+        at = rng.uniform(0, seconds - s)
+        pulse = np.clip(np.sin(2 * np.pi * rng.uniform(35.0, 55.0) * time(s)), 0, 1) ** 3
+        pitch = rng.uniform(3800.0, 5200.0) * (1 + 0.01 * np.sin(2 * np.pi * 3.0 * time(s)))
+        put(x, tone(s, pitch) * pulse * swell(s, (0, 0), (0.1, 1), (0.9, 1), (1, 0)), at, rng.uniform(0.3, 0.6))
+    return x
+
+
+@sound("insects", rate=16000, loops=True)
+def _(rng):
+    return _looping(_crickets, 20.0, rng)
+
+
+def _rustle(seconds, rng):
+    gusts = drift(seconds, rng, 3.0)
+    x = grains(seconds, rng, int(seconds * 9), lambda r: band(noise(0.06, r), r.uniform(2000.0, 5000.0), 1.2) * decay(0.06, 0.02, 0.005), 0.0, 1.0)
+    return x * (0.25 + 0.75 * gusts)
+
+
+@sound("leaves", rate=16000, loops=True)
+def _(rng):
+    return _looping(_rustle, 20.0, rng)
+
+
+def _distant_water(seconds, rng):
+    base = low(high(noise(seconds, rng, 3.0), 260), 900, 0.8)
+    ripple = 0.5 + 0.5 * np.sin(2 * np.pi * rng.integers(1, 4) / seconds * time(seconds))
+    return base * (0.3 + 0.7 * drift(seconds, rng, 2.2)) * (0.6 + 0.4 * ripple)
+
+
+@sound("water_far", rate=SR // 4, loops=True)
+def _(rng):
+    return _looping(_distant_water, 24.0, rng)
+
+
+def _far_thunder(seconds, rng):
+    x = silence(seconds)
+    for at in rng.uniform(0.1 * seconds, 0.6 * seconds, int(rng.integers(1, 3))):
+        s = rng.uniform(5.0, 8.0)
+        roll = low(noise(s, rng, 6.0), slide(s, 140.0, 60.0, 2.0)) * swell(s, (0, 0), (0.04, 1), (0.2, 0.6), (1, 0))
+        put(x, roll, at, rng.uniform(0.7, 1.0))
+    return x
+
+
+@sound("thunder_far", rate=SR // 4, loops=True)
+def _(rng):
+    return _looping(_far_thunder, 24.0, rng)
+
+
+def _guns(seconds, rng):
+    x = silence(seconds)
+    for _ in range(int(rng.integers(3, 6))):
+        s = rng.uniform(1.2, 2.2)
+        boom = low(noise(s, rng, 4.0), slide(s, 180.0, 70.0, 0.25)) * decay(s, 0.45, 0.01)
+        put(x, boom, rng.uniform(0, seconds - 2), rng.uniform(0.5, 1.0))
+    return x
+
+
+@sound("guns_far", rate=SR // 4, loops=True)
+def _(rng):
+    return _looping(_guns, 20.0, rng)
+
+
+def _caw(rng):
+    s = rng.uniform(0.35, 0.55)
+    t = time(s)
+    f = slide(s, 620.0, 430.0, 0.15) * (1 + 0.25 * np.sin(2 * np.pi * rng.uniform(30.0, 45.0) * t))
+    return (tone(s, f) + 0.5 * band(noise(s, rng), 900.0, 2.0)) * swell(s, (0, 0), (0.1, 1), (0.6, 0.7), (1, 0))
+
+
+def _crows(seconds, rng):
+    x = silence(seconds)
+    for _ in range(int(rng.integers(2, 4))):
+        at = rng.uniform(0, seconds - 1.0)
+        for k in range(int(rng.integers(1, 4))):
+            put(x, _caw(rng), at + k * rng.uniform(0.5, 0.7), rng.uniform(0.5, 1.0))
+    return x
+
+
+@sound("crows", rate=16000, loops=True)
+def _(rng):
+    return _looping(_crows, 20.0, rng)
 
 
 # --- making them ---------------------------------------------------------------------------

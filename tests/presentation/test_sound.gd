@@ -42,11 +42,16 @@ func _heard() -> Array:
 ## Every cue the table names outside `cues`: [where, cue].
 func _named() -> Array:
 	var out := []
-	for part: String in ["controls", "places", "map", "battle", "marks"]:
+	for part: String in ["controls", "map", "battle", "marks"]:
 		var d := SoundTable.part(part)
 		for k: String in d:
 			if k != "_doc":
 				out.append(["%s.%s" % [part, k], String(d[k])])
+	var places := SoundTable.part("places")
+	for place: String in places:
+		if place != "_doc":
+			for layer: Dictionary in places[place]["layers"]:
+				out.append(["places.%s" % place, String(layer["cue"])])
 	var events := SoundTable.part("events")
 	for e: String in events:
 		if events[e] is Dictionary:

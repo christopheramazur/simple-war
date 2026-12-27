@@ -52,6 +52,10 @@ var _last_take: Dictionary = {}
 var _this_frame: Dictionary = {}
 ## Loops asked for in this frame: cue ID -> level (0..1).
 var _asked: Dictionary = {}
+## The place asked for in this frame ("" for none), and the layers of the place
+## heard now (null when nobody asks for a place).
+var _place_asked: String = ""
+var _mix: AmbienceMix = null
 ## Loops heard as a sample: cue ID -> until when (ms).
 var _sampled: Dictionary = {}
 ## Loops sounding: cue ID -> {"player", "level"}.
@@ -100,9 +104,11 @@ static func sample(group: String) -> void:
 		play(id)
 
 
-## The ambience of a place ("menu", "overworld", "battle"), through this frame.
+## The ambience of a place ("menu", "overworld", "battle"), through this frame:
+## its layers come and go (AmbienceMix, sound.json "places").
 static func place(name: String) -> void:
-	hold(String(SoundTable.part("places").get(name, "")))
+	if _on != null and not name.is_empty():
+		_on._place_asked = name
 
 
 ## Whether nobody listens.
@@ -218,6 +224,7 @@ func _free_player(placed: bool) -> Node:
 
 func _process(delta: float) -> void:
 	_flush()
+	_step_place(delta)
 	for id: String in _sampled.keys():
 		if Time.get_ticks_msec() < int(_sampled[id]):
 			_asked[id] = 1.0
@@ -236,6 +243,22 @@ func _process(delta: float) -> void:
 			_loops.erase(id)
 			p.queue_free()
 	_asked.clear()
+
+
+## The layers of the place asked for this frame move on by `delta`, and what
+## they ask for is held like any loop. A place nobody asks for any more is
+## dropped; its loops fade out with the rest.
+func _step_place(delta: float) -> void:
+	var now := _place_asked
+	_place_asked = ""
+	if now.is_empty():
+		_mix = null
+		return
+	if _mix == null or _mix.place != now:
+		_mix = AmbienceMix.new(now, SoundTable.part("places").get(now, {}), _rng)
+	_mix.step(delta)
+	for id: String in _mix.asked():
+		_asked[id] = maxf(float(_mix.asked()[id]), float(_asked.get(id, 0.0)))
 
 
 ## Loops start at any point of theirs, so a place doesn't always begin with
