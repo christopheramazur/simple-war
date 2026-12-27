@@ -43,3 +43,7 @@ Do not tune `leader_margin` or the weights yet. A tuning change would move the n
 3. **Measure the Value fielded (sw-yqd6).** For lost battles, record attacker squads and Value fielded against the guards' Value and the battleforce cap. Done when the bead has a table that confirms or rejects the 2x premise.
 
 sw-rji8 and sw-c5p9 should wait for sw-d682 and sw-ujgs.
+
+## Update (sw-d682)
+
+The probe is in `docs/research/sw-d682.md`. The leader gate is confirmed for commanders at the start of a battle, and follower holds are negative scores. The standoff example in Answer 1 (eid 30064771072) is not a gate decision: its battle gets no utility orders after battle turn 1, so it is not evidence for the no-contact rule. Treat the 12 turn-limit standoffs as unexplained until the follow-up bead settles that.
