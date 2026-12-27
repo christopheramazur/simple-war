@@ -262,3 +262,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Point PowerShell searches to Bash/hx and fix the lowercase 'bash' tool calls** (blocked, P3)
 
 > 1
+
+## 2026-12-27 20:47 AEST · sw-aefx · release
+**Vendor addons/custom_graph_editor as plain files (replace the gitlink)** (decision, P2)
+
+> if we aren't using it, just remove it. if we are using it, vendor it.
