@@ -142,6 +142,18 @@ var texts_from: Array[Callable] = []
 ## The played-back turn's effects (sw-aba), built once per playback entry.
 var _fx: BattleFx
 var _fx_src: Dictionary = {}
+## Callouts at the creatures as a battle plays (sw-iqz6.12, PlaybackTell):
+## the move's name, the damage where it lands, a status, a miss, a faint. Off
+## unless a screen turns them on (the Creature Arena); they stand in for the
+## damage floaters. `tell_names`: squad, move, ability and status ids to names.
+var callouts_on: bool = false
+var tell_names: Dictionary = {}
+## Or, when valid, the names of a record: (rec: Dictionary) -> Dictionary.
+var tell_names_of: Callable = Callable()
+## How much the callouts say (PlaybackTell.DENSITIES); "" reads the setting.
+var callout_density: String = ""
+var _tell: Dictionary = {}
+var _tell_src: Dictionary = {}
 ## Tint of a tracer whose victim was already doomed when it fired (overkill).
 const OVERKILL_TINT := Color(1.0, 0.3, 0.25)
 
@@ -536,8 +548,10 @@ func _draw_battle() -> void:
 	overlay_layer.draw_contacts(area, k, pos)
 	for texts: Callable in texts_from:
 		texts.call()
+	if playing and callouts_on:
+		_say_callouts(pos)
 	labels.draw(drawn.filter(func(d: Dictionary) -> bool: return d["kind"] == "body").map(func(d: Dictionary) -> Rect2: return d["rect"]), playing)
-	if playing and _fx != null:
+	if playing and _fx != null and not callouts_on:
 		overlay_layer.draw_floaters(area, k, font)
 	overlay_layer.draw_box()
 	overlay_layer.draw_caveat(font, area)
@@ -811,6 +825,53 @@ func _frame_f() -> float:
 	if _play_frame >= 0:
 		return float(_play_frame)
 	return _play_t * float(maxi((_play.get("frames", []) as Array).size() - 1, 0))
+
+
+## The colour of a callout of kind `kind` (PlaybackTell.build).
+const CALLOUT_COLOURS: Dictionary = {
+	"move": Color("f2d16b"), "damage": Color("ff8a6b"), "heal": Color("8fe39a"), "status": Color("b9a6ff"),
+	"miss": Color("d0d4dc"), "dodge": Color("d0d4dc"), "block": Color("9cc9ff"), "faint": Color("ff5c5c"),
+}
+const CALLOUT_PX: int = 13
+## How far a callout rises over its life (view pixels), unless motion is reduced.
+const CALLOUT_RISE: float = 10.0
+
+
+## What playback tells of the record being played (PlaybackTell.build),
+## built once per record.
+func tell() -> Dictionary:
+	if not is_same(_tell_src, _play):
+		_tell_src = _play
+		var names: Dictionary = tell_names_of.call(_play) if tell_names_of.is_valid() else tell_names
+		_tell = PlaybackTell.build(_play, names) if not _play.is_empty() else {"callouts": [], "log": []}
+	return _tell
+
+
+## Queues the callouts showing at this playback moment beside their
+## creatures (`pos`: squad id -> view point). The important ones outrank the
+## rest when the labels are placed (a faint or a move over a hit); with
+## reduced motion they stand still and do not fade.
+func _say_callouts(pos: Dictionary) -> void:
+	if compact:
+		return
+	var density := callout_density if callout_density != "" else str(GameSettings.value("arena_callouts"))
+	var still := bool(GameSettings.value("reduced_motion"))
+	var f := _frame_f()
+	for c: Dictionary in PlaybackTell.shown(tell()["callouts"], f, density):
+		var sid := int(c["squad"])
+		if not pos.has(sid):
+			continue  # not drawn now (fogged or gone)
+		var age := clampf((f - float(c["frame"])) / PlaybackTell.LIFE, 0.0, 1.0)
+		var col: Color = CALLOUT_COLOURS.get(c["kind"], Color.WHITE)
+		var gap := 6.0
+		if not still:
+			col.a = 1.0 - 0.6 * age * age
+			gap += CALLOUT_RISE * age  # drifts off its creature as it ages
+		var rank := int(c["rank"])
+		note(pos[sid], String(c["text"]), col, CALLOUT_PX + (1 if rank >= PlaybackTell.RANK_MOVE else 0), {
+			"about": sid, "gap": gap, "first": LabelLayout.ABOVE if rank >= PlaybackTell.RANK_MOVE else LabelLayout.BELOW,
+			"priority": LabelLayout.NOTE + (1 if rank >= PlaybackTell.RANK_BIG else 0),
+			"key": "callout:%d:%d:%s" % [sid, int(c["frame"]), c["kind"]]})
 
 
 ## Ability ID -> display name of `rules` (cached per rules), for the marks.

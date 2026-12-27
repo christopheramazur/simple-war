@@ -144,6 +144,8 @@ func _page(tab: String) -> VBoxContainer:
 		"gameplay":
 			add.call("turn", _pick("Turn", "turn_seconds", GameSettings.TURN_SECONDS, _seconds.bind("options.turn.instant")))
 			add.call("arena_speed", _pick("ArenaSpeed", "arena_speed", GameSettings.ARENA_SPEEDS, _arena_speed_name))
+			add.call("arena_callouts", _pick("ArenaCallouts", "arena_callouts", GameSettings.CALLOUTS,
+				func(d: String) -> String: return tr(GameSettings.CALLOUT_NAMES[d])))
 			add.call("follow_moves", _toggle("FollowMoves", "follow_moves"))
 			add.call("alerts", _pick("AlertSeconds", "alert_seconds", GameSettings.ALERT_SECONDS, _seconds.bind("options.alert.until_dismissed")))
 			add.call("forecast", _pick("ForecastDetail", "forecast_detail", GameSettings.FORECAST_DETAILS,

@@ -1450,6 +1450,9 @@ func _build_battle() -> Control:
 	_view.art = BehaviourWorkshop.art_for(BattleCatalog.PACKAGE)
 	_view.title = ""
 	battle.draw_into(_view)
+	# Callouts at the creatures as a turn plays (sw-iqz6.12): the arena's only.
+	_view.callouts_on = true
+	_view.tell_names_of = tell_names
 	_view.gui_input.connect(_on_view_input)
 	_view.mouse_exited.connect(func() -> void: _view.place_mark = {})
 	_view.battle_pressed.connect(_on_battle_pressed)
@@ -2279,6 +2282,25 @@ func turn_log_lines(t: int) -> PackedStringArray:
 		out = out.slice(0, LOG_LINES)
 		out.append("… and %d more." % more)
 	return out
+
+
+## The names a playback record `rec` tells by (PlaybackTell.build): each
+## creature's squad id to its name, and the moves, abilities and statuses it
+## names to theirs.
+func tell_names(rec: Dictionary) -> Dictionary:
+	var names := {}
+	if arena == null or arena.run == null:
+		return names
+	for k: String in arena.run.sids:
+		names[int(arena.run.sids[k])] = display_name(k)
+	for list: String in ["facts", "marks"]:
+		for m: Array in rec.get(list, []):
+			var d: Dictionary = m[2]
+			for key: String in ["ability", "move", "bundle"]:
+				var id := String(d.get(key, ""))
+				if id != "" and not names.has(id) and templates.has(id):
+					names[id] = String(templates.values_of(id).get("name", id))
+	return names
 
 
 ## Skips the rest of the turn's playback.

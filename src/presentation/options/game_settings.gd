@@ -20,7 +20,7 @@ const ALERT_SECONDS: Array[float] = [6.0, 20.0, 60.0, 120.0, 0.0]
 ## Frame rate caps (sw-gtj): 0 = uncapped. Keeps planning from burning a core.
 const MAX_FPS: Array[int] = [30, 60, 120, 144, 240, 0]
 const DEFAULTS: Dictionary = {
-	"window_mode": "windowed", "width": 1280, "height": 720, "vsync": true, "max_fps": 144, "ui_scale": 1.0, "turn_seconds": 5.0, "arena_speed": 1.0,
+	"window_mode": "windowed", "width": 1280, "height": 720, "vsync": true, "max_fps": 144, "ui_scale": 1.0, "turn_seconds": 5.0, "arena_speed": 1.0, "arena_callouts": "few",
 	"ui_theme": "default", "side_width": 300, "team_palette": "okabe_ito", "alert_seconds": 6.0,
 	"forecast_detail": "summary", "telemetry_opt_in": false, "tooltip_delay": 0.4, "display_revert_seconds": 15.0,
 	"untimed": false, "reduced_motion": false, "pan_speed": 1.0, "follow_moves": true,
@@ -46,6 +46,10 @@ const RISKY: Array[String] = ["window_mode", "width", "height", "ui_scale"]
 const MIN_VIEW := Vector2(853, 480)
 ## How much a forecast contact marker says (sw-czg).
 const FORECAST_DETAILS: Array[String] = ["summary", "numbers"]
+## How much the Creature Arena says at its creatures as a turn plays
+## (sw-iqz6.12, PlaybackTell.DENSITIES): none, the important one per creature, or every one.
+const CALLOUTS: Array[String] = ["off", "few", "all"]
+const CALLOUT_NAMES: Dictionary = {"off": "options.callouts.off", "few": "options.callouts.few", "all": "options.callouts.all"}
 const FORECAST_DETAIL_NAMES: Dictionary = {"summary": "options.forecast.summary", "numbers": "options.forecast.numbers"}
 
 ## Where the settings are kept (tests point this elsewhere).

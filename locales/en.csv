@@ -307,6 +307,10 @@ options.row.team_colours,Team colours
 options.row.ui_scale,UI scale
 options.row.turn,A turn plays out over
 options.row.arena_speed,Arena plays at
+options.row.arena_callouts,Arena callouts
+options.callouts.off,None
+options.callouts.few,The important ones
+options.callouts.all,Every one
 options.speed.value,{x}×
 options.row.alerts,Battle alerts stay new for
 options.row.follow_moves,Map follows your moves
