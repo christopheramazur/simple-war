@@ -8,6 +8,8 @@ extends SceneTree
 ##   --notch-ms N    wall time between two wheel notches in the sweep (50)
 ##   --explored      every hex known to player 1, as late in a game (the worst)
 ##   --no-sweep      settled zooms only
+##   --refresh       after the zooms, a refresh each frame at zoom 1 (a selection or
+##                   hover: WarRoom._queue_refresh), plus client.observe() timed alone
 ##   --out FILE      also write the BENCH lines there (hx godot run shows a tail)
 ## The sweep starts settled at zoom 1, turns the wheel out to ZOOM_MIN, in to
 ## ZOOM_MAX and back to 1, one notch every --notch-ms, and times every frame
@@ -34,6 +36,10 @@ var _want: int = 120
 var _notch_us: int = 50000
 var _explored: bool = false
 var _sweep: bool = true
+var _refresh_run: bool = false
+## Whether the present run queues a refresh each frame.
+var _refresh_each: bool = false
+var _observe_us: PackedInt64Array = PackedInt64Array()
 var _out: String = ""
 var _lines: PackedStringArray = PackedStringArray()
 
@@ -75,6 +81,8 @@ func _initialize() -> void:
 				_explored = true
 			"--no-sweep":
 				_sweep = false
+			"--refresh":
+				_refresh_run = true
 			"--out":
 				_out = v
 				i += 1
@@ -117,15 +125,32 @@ func _process(_delta: float) -> bool:
 		"time":
 			_record(frame, sections)
 			_room._main.queue_redraw()
+			if _refresh_each:
+				_room._queue_refresh()
+				var t0 := Time.get_ticks_usec()
+				_room.client.observe()
+				_observe_us.append(Time.get_ticks_usec() - t0)
 			if _frame_us.size() >= _want:
-				_report("zoom=%.2f" % _zooms[_zi])
-				_zi += 1
-				if _zi < _zooms.size():
-					_go_to_zoom(_zooms[_zi])
-				elif _sweep:
-					_start_sweep()
+				if _refresh_each:
+					_report("refresh (ui_refresh per frame)")
+					_say("  %-15s %s" % ["observe()", _stats(_observe_us)])
+					_refresh_each = false
+					_phase = "sweep_go" if _sweep else "done"
 				else:
-					_phase = "done"
+					_report("zoom=%.2f" % _zooms[_zi])
+					_zi += 1
+					if _zi < _zooms.size():
+						_go_to_zoom(_zooms[_zi])
+					elif _refresh_run:
+						_refresh_each = true
+						_observe_us = PackedInt64Array()
+						_go_to_zoom(1.0)
+					elif _sweep:
+						_start_sweep()
+					else:
+						_phase = "done"
+		"sweep_go":
+			_start_sweep()
 		"sweep":
 			_record(frame, sections)
 			if not _notches.is_empty() and now >= _next_notch_us:
