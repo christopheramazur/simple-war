@@ -27,6 +27,8 @@ Two facts shape the design:
 
 A battle is played on the grid of 1-metre cells (Rules Spec §2.14). Each side fields up to four creatures; a handler may bring six. A turn is three seconds, which is 30 ticks at the ruleset's ten ticks a second. The sim's default turn is 100 ticks, so the arena sets its own.
 
+**Turn length is a match option (sw-iqz6.11).** The recruit screen offers the format's `turn_lengths` (`data/packages/arena/defs/formats.json`): Short 20 ticks (2 s), Normal 30 (3 s, the default) and Long 50 (5 s). The choice belongs to the match (`ArenaMatch.ticks_per_turn`, set with `set_ticks_per_turn` before `start()`, refused after it or for a length the format does not list). It goes into the scenario and the battle rules, so the battle, the AI, the forecast (it plays the whole turn, however long), act-freely reach, replays and saves all use it; a save without it loads as 30, and Normal plays exactly the battle from before the option. What is counted in turns stays in turns and lasts turns x ticks: cooldowns and effect durations given in turns, the recall lock, the clock's `from_turn` and the turn limit. What is counted in ticks stays in ticks and lasts the same seconds at any length: a switch's deploy and landing ticks (at Short the 1v1's 6 deploy + 24 landing ticks run past one turn), and ability wind-ups. A turn always plays back in 3 s on screen, so a Long turn plays back faster. The tournament runner takes `--ticks N` (09).
+
 Each turn the handler:
 
 1. **Plans** one move for each creature, or none. Movement follows the orders the sim already runs. Switching is a later feature.
@@ -490,7 +492,7 @@ File paths are under `src/sim/` unless stated.
 | Loadouts | template ability list only | `battle/abilities.gd` `spawn_for` | Gap G-7 |
 | Move-choice AI | none; utility AI picks no abilities | `src/api/utility_battle.gd` | Gap G-13 |
 | Workshop arena package | `core` and `rules-fixture` only | `src/api/workshop/workshop_scenario.gd` | Gap G-14 |
-| Turn length | `ticks_per_turn` (default 100) | `battle/battle_rules.gd` | Exists (arena sets 30) |
+| Turn length | `ticks_per_turn` (default 100) | `battle/battle_rules.gd` | Exists (arena: the match's choice of the format's `turn_lengths`, 20/30/50, default 30; §1.1) |
 | 1 m grid | specified | Rules Spec §2.14 | Specified |
 
 ### 4.2 The gaps

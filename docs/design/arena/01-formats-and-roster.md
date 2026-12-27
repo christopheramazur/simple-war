@@ -16,7 +16,7 @@ If a later write-up needs a name that is not on this list, invent one. Do not bo
 
 ## How to read the numbers
 
-Every number is a starting point for tuning, not a decision. Numbers are integers, because the sim runs on fixed-point integers with no floats (same seed, same result). Times are in **ticks**. A battle turn in Simple War is `ticks_per_turn` ticks; the arena uses **100 ticks per turn**, the same as the duel scenarios in `data/packages/core/defs/scenarios.json`. Percentages are whole numbers: `125` means 125 percent.
+Every number is a starting point for tuning, not a decision. Numbers are integers, because the sim runs on fixed-point integers with no floats (same seed, same result). Times are in **ticks**. A battle turn in Simple War is `ticks_per_turn` ticks; this document was written for **100 ticks per turn**, the same as the duel scenarios in `data/packages/core/defs/scenarios.json`; the arena plays 30 ticks a turn by default, and the turn length is a match option (Short 20, Normal 30, Long 50: the format's `turn_lengths`; 02 §1.1). Percentages are whole numbers: `125` means 125 percent.
 
 Every choice marked **Owner decision** is one the GDD does not settle yet. Each one has a recommended default, so the build can start on the default and the owner can change it later through data.
 

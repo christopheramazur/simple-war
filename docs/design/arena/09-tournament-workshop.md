@@ -5,7 +5,7 @@ Status: **done** (sw-l1su.72). The competitive lineup (`08-lineup.md`) was playe
 ## 9.1 The runner
 
 - **The command:** `hx arena tourney` (verb `~/harness/src/hx/commands/arena.py`, report `~/harness/src/hx/arena.py`). It starts `--jobs` headless Godot processes on `src/tools/arena_tournament.gd`, each playing every `--jobs`-th match, and writes one JSON line per match plus `summary.json` to `harness/data/arena/<stamp>-<label>/` (ignored by git). `hx arena report [DIR]` prints a run again.
-  - `--format 1v1|2v2|3v3` (default 2v2), `--seeds N` (or `A-B`, `a,b,c`), `--jobs N` (default 8), `--label NAME`.
+  - `--format 1v1|2v2|3v3` (default 2v2), `--seeds N` (or `A-B`, `a,b,c`), `--jobs N` (default 8), `--label NAME`, `--ticks N` (the turn length, one of the format's `turn_lengths`; default the format's, 30; each match row records its `ticks`).
   - `--mode teams` (default): every ordered pairing of `--teams` (default `A,B,C,D,E,F`) from `data/sim/arena_teams.json` (or `--sheets PATH`), mirrors included. Each pairing is played from both sides, so west/east and play order cancel out.
   - `--mode pool`: `--matches` random lineups of six per seed, drawn from the 28 lineup creatures (`--pool all` adds the 26 roster creatures). This gives per-creature win rates free of the team they sit in.
   - `--limit N` overrides the format's turn limit.

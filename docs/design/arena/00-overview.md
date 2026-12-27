@@ -23,7 +23,7 @@ These are the defaults that beads build on; the owner can overturn any of them.
 | Win at the turn cap | 01: value of the fainted enemies; 03: share of HP | Count of creatures still standing, then share of HP, then a draw. Simple to read; each format can choose its own rule. |
 | Active and reserve | 01: per format; 03: 2 active and 4 reserve | Set per format (1v1, 2v2, 3v3 and 6v6, from a roster of 6). |
 | Switching | 01: planning phase only, in v1; 03: a voluntary switch costs an arrival turn | Planning phase only. Replacing a fainted creature is free; a voluntary switch takes the landing delay in 01. |
-| Turn length | 02: 30 ticks (3 s) | 30 ticks for arena formats; it's a format field. |
+| Turn length | 02: 30 ticks (3 s) | A match option from the format's `turn_lengths`: Short 20, Normal 30 (default), Long 50 (sw-iqz6.11; 02 §1.1). |
 | AI scoring | 02 and 03: integers only for the arena controller | Integers only. The core utility AI keeps its floats until a separate bead says otherwise. |
 | Stat stages | 02: integer stages with a cached effective value | As 02. This doesn't wait on sw-sepf, though sw-sepf still goes first because sweeps multiply stat reads. |
 | Handler traits | 03: one per handler, with a strength dial | As 03. "Toxic Stall" is called **Venom Stall**. |
