@@ -33,6 +33,9 @@ var selected: String = ""
 ## The player's lineup, creature IDs in roster order.
 var lineup: PackedStringArray = PackedStringArray()
 var format_id: String = "format_2v2"
+## Battle ticks between orders, one of the format's turn lengths (0: the
+## format's default, Normal) (sw-iqz6.11). Set before the match starts.
+var turn_ticks: int = 0
 var seed_value: int = 1
 ## The opponent's AI handler (an arena controller profile, sw-l1su.95.2) and
 ## its lineup ([]: the profile draws one the size of the player's).
@@ -56,6 +59,7 @@ var _recruit_button: Button
 var _strip: HBoxContainer
 var _strip_note: Label
 var _format_pick: OptionButton
+var _turn_pick: OptionButton
 var _start: Button
 ## Temperament (sw-l1su.61): the recruit panel's archetype and SIMPL section.
 var _temperament: VBoxContainer
@@ -265,6 +269,12 @@ func _build_recruit() -> Control:
 			_format_pick.select(_format_pick.item_count - 1)
 	_format_pick.item_selected.connect(func(i: int) -> void: set_format(String(_format_pick.get_item_metadata(i))))
 	go.add_child(_format_pick)
+	_turn_pick = OptionButton.new()
+	_turn_pick.name = "TurnLength"
+	_turn_pick.tooltip_text = "How much battle time passes between orders"
+	_turn_pick.item_selected.connect(func(i: int) -> void: set_turn_length(int(_turn_pick.get_item_metadata(i))))
+	go.add_child(_turn_pick)
+	_fill_turn_pick()
 	var random := Button.new()
 	random.name = "RandomLineup"
 	random.text = "Random lineup"
@@ -317,6 +327,7 @@ func load_match(path: String, replay: bool = false) -> bool:
 		return false
 	arena = m
 	format_id = m.format_id
+	turn_ticks = 0 if m.ticks_per_turn == ArenaMatch.default_ticks(format_id) else m.ticks_per_turn
 	if _saved_popup != null:
 		_saved_popup.hide()
 	_recruit.visible = false
@@ -739,7 +750,35 @@ func set_format(id: String) -> void:
 	format_id = id
 	while lineup.size() > _brought():
 		lineup.remove_at(lineup.size() - 1)
+	if not _turn_ticks_of(id).has(turn_ticks):
+		turn_ticks = 0
+	_fill_turn_pick()
 	_refresh_recruit()
+
+
+## Picks the match's turn length (battle ticks between orders), one of the
+## format's turn_lengths; 0 is the format's default (sw-iqz6.11).
+func set_turn_length(ticks: int) -> void:
+	if ticks != 0 and not _turn_ticks_of(format_id).has(ticks):
+		return
+	turn_ticks = 0 if ticks == ArenaMatch.default_ticks(format_id) else ticks
+	_fill_turn_pick()
+
+
+func _turn_ticks_of(id: String) -> Array:
+	return ArenaMatch.turn_lengths(id).map(func(t: Dictionary) -> int: return int(t["ticks"]))
+
+
+func _fill_turn_pick() -> void:
+	if _turn_pick == null:
+		return
+	_turn_pick.clear()
+	var want := turn_ticks if turn_ticks > 0 else ArenaMatch.default_ticks(format_id)
+	for t: Dictionary in ArenaMatch.turn_lengths(format_id):
+		_turn_pick.add_item("%s turns (%d)" % [t["name"], int(t["ticks"])])
+		_turn_pick.set_item_metadata(_turn_pick.item_count - 1, int(t["ticks"]))
+		if int(t["ticks"]) == want:
+			_turn_pick.select(_turn_pick.item_count - 1)
 
 
 func _refresh_recruit() -> void:
@@ -959,6 +998,12 @@ func _notification(what: int) -> void:
 func show_recruit() -> void:
 	close_battle()
 	_recruit.visible = true
+	# A loaded match or a skirmish may have set the format and turn length.
+	if _format_pick != null:
+		for i in _format_pick.item_count:
+			if String(_format_pick.get_item_metadata(i)) == format_id:
+				_format_pick.select(i)
+	_fill_turn_pick()
 	_refresh_recruit()
 
 
@@ -977,6 +1022,7 @@ func rematch() -> void:
 func apply_skirmish(setup: Dictionary) -> void:
 	format_id = String(setup.get("format", format_id))
 	seed_value = int(setup.get("seed", seed_value))
+	turn_ticks = int(setup.get("ticks", 0))
 	opponent_profile = String(setup.get("profile", opponent_profile))
 	their_lineup = PackedStringArray(setup.get("theirs", []))
 	lineup = PackedStringArray(setup.get("mine", [])).slice(0, _brought())
@@ -1002,6 +1048,9 @@ func start_battle() -> bool:
 	var theirs := their_lineup if their_lineup.size() >= _active() else BattleCatalog.arena().profile_lineup(opponent_profile, roster, lineup.size(), seed_value)
 	arena = ArenaMatch.create(format_id, lineup, theirs, seed_value)
 	arena.profiles[ArenaMatch.AI] = opponent_profile
+	if turn_ticks > 0 and not arena.set_ticks_per_turn(turn_ticks):
+		_strip_note.text = "Could not start: %s" % arena.error
+		return false
 	# Each creature brings its kind's chosen loadout (sw-l1su.103).
 	for i in lineup.size():
 		if loadouts.has(lineup[i]):
