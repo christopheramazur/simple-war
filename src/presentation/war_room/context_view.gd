@@ -183,6 +183,12 @@ var drop_mark: Dictionary = {}:
 	set(v):
 		drop_mark = v
 		queue_redraw()
+## The marker beside the pointer while something is placed (PlaceMark): {"at"
+## (view pixels), "text", "inside"}; {} none.
+var place_mark: Dictionary = {}:
+	set(v):
+		place_mark = v
+		queue_redraw()
 ## Facing handle knobs of the last draw: squad ID -> view point.
 var _handles: Dictionary = {}
 ## The battle terrain texture, built once per BattleRules.
@@ -526,6 +532,7 @@ func _draw_battle() -> void:
 	if not playing:
 		overlay_layer.draw_deploy(area, k, pos, radii, selected)
 		overlay_layer.draw_landings(area, k)
+	PlaceMark.draw(self, font, place_mark)
 	overlay_layer.draw_contacts(area, k, pos)
 	for texts: Callable in texts_from:
 		texts.call()

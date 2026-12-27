@@ -302,6 +302,22 @@ func _arena_tour() -> void:
 	await _wait()
 	if a.plan_switch.get("in") != "p1_2" or a.plan_switch.get("at") != a.arena.start_pos("p1_1"):
 		_missed.append("creature_arena_drag_card_drop")
+	# A switch picked starts placing at once (sw-iqz6.8): the marker by the pointer
+	# and the notes line say what goes where. Esc keeps the switch at its default point.
+	a._fill_plan()
+	var sw := a._plan_box.find_child("Switch", true, false) as OptionButton
+	if sw != null and sw.item_count > 1:
+		sw.select(1)
+		sw.item_selected.emit(1)
+		a.place_hover(a._view.to_view(Vector2(12, 22)))
+		await _wait(10)
+		await _shot("creature_arena_switch_placing")
+		if a.placing != "switch" or a._view.place_mark.is_empty():
+			_missed.append("creature_arena_switch_placing")
+		_key(KEY_ESCAPE)
+		await _wait()
+		if a.placing != "" or not a._view.place_mark.is_empty() or a.plan_switch.has("at"):
+			_missed.append("creature_arena_switch_placing_esc")
 	a.plan_switch = {}
 	a._refresh_battle()
 	# The planning panel with an order for everyone and an ability chosen (sw-l1su.56).

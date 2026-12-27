@@ -1,0 +1,8 @@
+{
+	"_doc": "The marker beside the pointer while a creature is being placed (Creature Arena: a switch-in, a fill, a lead, or a drag from a card; PlaceMark). Inside your deploy arc it is a lightning-bolt arrow with its tip at the pointer; outside it is a barred ring, so the two differ in shape, not only in colour. size is the bolt's height in pixels; text_px the name's font size.",
+	"size": 16,
+	"text_px": 12,
+	"inside": "6fb6ff",
+	"outside": "ff6b6b",
+	"edge": "0b0f14"
+}

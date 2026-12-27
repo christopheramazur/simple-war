@@ -907,6 +907,7 @@ func _field_can_drop(at: Vector2, data: Variant) -> bool:
 	if not (data is Dictionary) or not (data as Dictionary).has("creature") or arena == null:
 		return false
 	var key := String((data as Dictionary)["creature"])
+	place_hover(at)  # the marker by the pointer, as for a click (sw-iqz6.8)
 	var d := _orders().drop_at(key, _view.to_battle(at))
 	if d.is_empty():
 		return false
@@ -1105,6 +1106,9 @@ var placing: String:
 		return _orders().placing
 	set(v):
 		_orders().placing = v
+		# The marker by the pointer shows only while something is placed.
+		if v.is_empty() and _view != null:
+			_view.place_mark = {}
 ## Battlefield commands (sw-l1su.87): the own creature selected on the
 ## field ("" none), and an order or ability chosen from the radial that
 ## still waits for its target ({} none; see aim_at).
@@ -1186,7 +1190,11 @@ func _build_battle_screen() -> void:
 func _battle_unhandled_input(event: InputEvent) -> void:
 	if not in_battle() or not event.is_pressed() or event.is_echo() or not event.is_action("ui_cancel"):
 		return
-	if not _end.visible and can_command() and cancel_command():
+	# Esc stops placing first (keeping the plan's default point); a drag is not placing.
+	if placing != "" and placing != "drag":
+		cancel_placing()
+		get_viewport().set_input_as_handled()
+	elif not _end.visible and can_command() and cancel_command():
 		get_viewport().set_input_as_handled()
 	elif _end.visible:
 		show_recruit()
@@ -1392,6 +1400,7 @@ func _build_battle() -> Control:
 	_view.title = ""
 	battle.draw_into(_view)
 	_view.gui_input.connect(_on_view_input)
+	_view.mouse_exited.connect(func() -> void: _view.place_mark = {})
 	_view.battle_pressed.connect(_on_battle_pressed)
 	_view.battle_box.connect(_on_battle_box)
 	_view.deploy_dragged.connect(_on_deploy_dragged)
@@ -1593,17 +1602,86 @@ func refresh_intents(drawn: bool = false) -> void:
 
 
 ## Starts placing `what` (see `placing`): the next click inside your arc on
-## the battlefield sets its point; a right-click cancels.
+## the battlefield sets its point. A right-click or Esc stops it and keeps the
+## plan with its default landing point (cancel_placing).
 func start_placing(what: String) -> void:
 	placing = what
-	_notes.text = "Click inside your blue deploy arc to place it. Right-click to cancel."
+	_notes.text = _placing_note(what)
 	_show_view()
 
 
+## Stops placing. A switch or a fill keeps its creature, with its default
+## landing point, and the notes line says so.
 func cancel_placing() -> void:
+	var was := placing
 	placing = ""
-	_notes.text = ""
+	_notes.text = _kept_note(was)
 	_show_view()
+
+
+## Moves the placing marker (ContextView.place_mark) to view point `px`: the
+## pointer, or a card dragged over the field. Its tip says whether that point is
+## inside your deploy arc. Nothing while not placing.
+func place_hover(px: Vector2) -> void:
+	if arena == null or _view == null or placing.is_empty():
+		return
+	_show_placing(px, _view.to_battle(px))
+
+
+## The placing marker at view pixels `px`, where battlefield point `m` is.
+func _show_placing(px: Vector2, m: Vector2) -> void:
+	_view.place_mark = {"at": px, "text": _name_of_key(_placing_key()),
+		"inside": arena.in_deploy_arc(ArenaMatch.HUMAN, m)}
+
+
+## The creature key being placed: a lead's, a fill's, the switch-in's or the
+## one dragged ("" none).
+func _placing_key() -> String:
+	if placing == "drag":
+		return dragging
+	if placing.begins_with("lead:"):
+		return placing.substr(5)
+	if placing == "switch":
+		return String(plan_switch.get("in", ""))
+	if placing.begins_with("fill:"):
+		return String(plan_fills.get(int(placing.substr(5)), ""))
+	return ""
+
+
+func _name_of_key(key: String) -> String:
+	if arena == null or key.is_empty():
+		return "it"
+	return _name(String(arena.creature(key)["creature"]))
+
+
+## Who is in slot `slot` for the notes: the one on the field, or (`fallen`) the
+## one a faint emptied it for.
+func _slot_who(slot: int, fallen: bool) -> String:
+	if arena != null:
+		for c: Dictionary in arena.lineup(ArenaMatch.HUMAN):
+			if int(c["slot"]) == slot and bool(c["fainted"] if fallen else c["on_field"]):
+				return _name(String(c["creature"]))
+	return "the empty slot"
+
+
+## The notes line while placing `what`: what is placed, and for whom.
+func _placing_note(what: String) -> String:
+	var who := _name_of_key(_placing_key())
+	if what == "switch":
+		return "Placing %s for %s: click inside your blue deploy arc where it lands. Right-click or Esc keeps its default landing point." % [who, _slot_who(int(plan_switch.get("slot", -1)), false)]
+	if what.begins_with("fill:"):
+		var slot := int(what.substr(5))
+		return "Placing %s into slot %d for %s: click inside your blue deploy arc. Right-click or Esc keeps its default landing point." % [who, slot, _slot_who(slot, true)]
+	return "Placing %s: click inside your blue deploy arc where it starts. Right-click or Esc to stop." % who
+
+
+## The notes line after placing `was` is stopped without a point.
+func _kept_note(was: String) -> String:
+	if was == "switch" and not plan_switch.is_empty():
+		return "Stopped placing. %s for %s keeps its default landing point." % [_name_of_key(String(plan_switch["in"])), _slot_who(int(plan_switch["slot"]), false)]
+	if was.begins_with("fill:"):
+		return "Stopped placing. %s keeps its default landing point." % _name_of_key(String(plan_fills.get(int(was.substr(5)), "")))
+	return ""
 
 
 ## Places what is being placed at `m` (battlefield metres). False, and
@@ -1633,6 +1711,10 @@ func place_at(m: Vector2) -> bool:
 func _on_view_input(event: InputEvent) -> void:
 	if placing.is_empty():
 		_command_input(event)
+		return
+	var mm := event as InputEventMouseMotion
+	if mm != null:
+		place_hover(mm.position)
 		return
 	var mb := event as InputEventMouseButton
 	if mb == null or not mb.pressed:
@@ -1838,7 +1920,10 @@ func _fill_plan() -> void:
 		var s_slot := slot
 		fill.item_selected.connect(func(i: int) -> void:
 			plan_fills[s_slot] = keys[i]
-			_fill_plan())
+			# Picking who goes in starts placing at once; the default point is the slot's stand.
+			plan_fills.erase("at_%d" % s_slot)
+			_fill_plan()
+			start_placing("fill:%d" % s_slot))
 		fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var fill_row := HBoxContainer.new()
 		fill_row.add_child(fill)
@@ -1871,8 +1956,17 @@ func _fill_plan() -> void:
 	sw_place.disabled = plan_switch.is_empty()
 	sw_row.add_child(sw_place)
 	sw.item_selected.connect(func(i: int) -> void:
+		# A pick starts placing at once, at the default point until one is clicked.
+		# "No switch" stops a switch being placed (a fill in progress is left alone).
 		plan_switch = (sw_opts[i] as Dictionary).duplicate()
 		sw_place.disabled = plan_switch.is_empty()
+		if plan_switch.is_empty():
+			if placing == "switch":
+				placing = ""
+				_notes.text = ""
+				_show_view()
+		else:
+			start_placing("switch")
 		refresh_intents())
 	_plan_box.add_child(sw_row)
 
