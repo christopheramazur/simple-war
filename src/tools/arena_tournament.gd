@@ -20,6 +20,8 @@ extends SceneTree
 ##   --shard i/n      play only the work items with index % n == i
 ##   --out PATH       the JSON lines file (default: print)
 ##   --limit N        override the format's turn limit (0: keep)
+##   --ticks N        battle ticks per turn, one of the format's turn_lengths
+##                    (20, 30 or 50; 0: the format's default) (sw-iqz6.11)
 ##   --loadouts L     default (each creature's own abilities), ai (the AI
 ##                    handler picks against the foe sheet, ArenaAI) or random
 ##                    (drawn from its learnable list by the seed) (sw-l1su.104)
@@ -32,7 +34,7 @@ const LINEUP_PATH := "res://data/packages/arena/defs/lineup.json"
 
 var _opts := {"format": "format_2v2", "mode": "teams", "teams": "A,B,C,D,E,F", "seeds": "10",
 	"matches": "20", "pool": "lineup", "shard": "0/1", "out": "", "limit": "0", "sheets": TEAMS_PATH,
-	"loadouts": "default", "leads": "sheet"}
+	"loadouts": "default", "leads": "sheet", "ticks": "0"}
 
 
 func _initialize() -> void:
@@ -143,8 +145,10 @@ func play(w: Dictionary) -> Dictionary:
 	m.playback = false
 	if int(_opts["limit"]) > 0:
 		m.turn_limit = int(_opts["limit"])
+	if int(_opts["ticks"]) > 0 and not m.set_ticks_per_turn(int(_opts["ticks"])):
+		return {"a": w["a"], "b": w["b"], "seed": w["seed"], "error": m.error}
 	var rec := {"a": w["a"], "b": w["b"], "seed": w["seed"], "format": _opts["format"], "p1": w["p1"], "p2": w["p2"],
-		"loadouts": _opts["loadouts"], "leads": _opts["leads"]}
+		"loadouts": _opts["loadouts"], "leads": _opts["leads"], "ticks": m.ticks_per_turn}
 	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
 		var picks := String(_opts["leads"]) == "ai" or (String(_opts["leads"]) == "p1" and p == ArenaMatch.HUMAN)
 		var why := m.prepare_ai(p, String(_opts["loadouts"]), picks)
