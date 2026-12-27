@@ -39,6 +39,8 @@ const FALLBACK: Dictionary = {
 	},
 }
 
+## Where the named styles are read from (a test points it elsewhere).
+static var styles_path: String = STYLES_PATH
 static var _profiles: Dictionary = {}
 static var _loaded: bool = false
 static var _styles: Dictionary = {}
@@ -74,11 +76,11 @@ static func forget() -> void:
 ## The named styles (data/ui/styles.json).
 static func styles() -> Dictionary:
 	if _styles.is_empty():
-		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(STYLES_PATH))
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(styles_path))
 		if data is Dictionary:
 			_styles = data
 		else:
-			push_error("UiTheme: can't read %s" % STYLES_PATH)
+			push_error("UiTheme: can't read %s" % styles_path)
 	return _styles
 
 

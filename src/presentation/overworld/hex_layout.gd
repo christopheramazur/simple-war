@@ -50,6 +50,11 @@ static func table() -> Dictionary:
 	return _table
 
 
+## Reads the table again when next asked (live UI editing, UiLive).
+static func forget() -> void:
+	_table = {}
+
+
 ## Unit vector of side k on screen (y down).
 static func side_dir(k: int) -> Vector2:
 	var a := deg_to_rad(-60.0 * k)

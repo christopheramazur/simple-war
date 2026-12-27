@@ -156,6 +156,8 @@ var _dialogue_panel: DialoguePanel
 ## The left column shown in a battle: scores and the squad card.
 ## Where the panels are (data/ui/layouts/war_room.json).
 var layout: UiLayout
+## Every panel by id, as the layout places them (kept to place them again).
+var _panels: Dictionary = {}
 var _battle_box: BattlePanel
 ## The squad whose card is shown (clicked), and the one under the cursor.
 var _inspected: int = -1
@@ -444,6 +446,8 @@ func _build_ui() -> void:
 		_turn_slider = slider
 		watch.add_child(slider)
 		panels["replay_controls"] = watch
+	add_to_group(UiLive.GROUP)
+	_panels = panels
 	layout = UiLayout.build(UiLayout.spec("war_room", panels.keys()), panels, self, use_settings)
 	var stage: Control = layout.regions.get("stage", self)
 	if layout.frames != null:
@@ -616,6 +620,46 @@ func _sync_ui_context() -> void:
 					shut.append(f)
 		_blocker.uncovered = open
 		_blocker.covered = shut
+
+
+## Live UI editing (UiLive, sw-iqz6.5): the files under data/ui at `paths`
+## changed and every table was dropped. Draws the panels again from their
+## specs and, if the layout changed, builds it again around the same panels,
+## so the match, the selection and the open cards stay. Returns what could not
+## be used (the last good look stays for it).
+func ui_live_reload(paths: PackedStringArray) -> PackedStringArray:
+	var wrong := PackedStringArray()
+	if layout != null and Array(paths).any(func(p: String) -> bool: return p.get_file() == "war_room.json"):
+		var errs := {}
+		var data := UiLayout.spec("war_room", _panels.keys(), errs, false)
+		if not data.is_empty():
+			_rebuild_layout(data)
+		for path: String in errs:
+			wrong.append("%s: %s" % [path, errs[path]])
+	_forget_panels()  # the panels skip a rebuild when their data is the same
+	_refresh()
+	return wrong
+
+
+## Builds layout `data` in place of the one on screen around the same panels;
+## the cards and windows on the stage move to the new stage.
+func _rebuild_layout(data: Dictionary) -> void:
+	var extras: Array[Control] = []
+	var at := layout.take_apart(_panels, extras)
+	layout = UiLayout.build(data, _panels, self, use_settings)
+	if at >= 0:
+		for i: int in layout._own.size():
+			move_child(layout._own[i], at + i)
+	var stage: Control = layout.regions.get("stage", self)
+	for c: Control in extras:
+		if c is UiWindow:
+			ui.open(c as UiWindow, stage)
+		else:
+			stage.add_child(c)
+	if layout.frames != null:
+		layout.frames.changed.connect(_sync_ui_context)
+	input.show_keys()
+	_sync_ui_context()
 
 
 func _clear(parent: Node) -> void:

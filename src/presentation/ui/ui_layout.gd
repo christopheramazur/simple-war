@@ -32,6 +32,8 @@ extends RefCounted
 ## is kept hidden, so the screen can still fill it.
 
 const SHIPPED_DIR := "res://data/ui/layouts"
+## Where the shipped layouts are read from (a test points it elsewhere).
+static var shipped_dir: String = SHIPPED_DIR
 static var user_dir: String = "user://ui_layouts"
 
 const ANCHORS: Dictionary = {
@@ -58,6 +60,8 @@ var regions: Dictionary = {}
 var _views: Dictionary = {}
 ## Stage layers whose strip of the view the map keeps clear of.
 var _covers: Array[Control] = []
+## What build added to the host (the row, the hidden spare), for take_apart.
+var _own: Array[Control] = []
 
 
 ## Display text for a key in locales/en.csv (sw-0dz2 localisation sweep).
@@ -68,14 +72,18 @@ static func _tr(key: String) -> String:
 ## The layout `id` as this player has it: the shipped one with their changes.
 ## {} (with an error pushed) if the shipped one is not valid. "source" says
 ## which file had the last word, "moved" where frames gave way to theirs.
-static func spec(id: String, panel_ids: Array) -> Dictionary:
+## `out_errors` gets what is wrong with each file not used, by path; `loud`
+## false leaves the reporting to the caller (live UI editing shows it on screen).
+static func spec(id: String, panel_ids: Array, out_errors: Dictionary = {}, loud := true) -> Dictionary:
 	var ship := shipped(id)
-	var path := "%s/%s.json" % [SHIPPED_DIR, id]
+	var path := "%s/%s.json" % [shipped_dir, id]
 	var wrong := validate(ship, panel_ids)
 	if wrong.is_empty():
 		ship["source"] = path
 	else:
-		push_error("UiLayout: %s is not used: %s" % [path, "; ".join(wrong)])
+		if loud:
+			push_error("UiLayout: %s is not used: %s" % [path, "; ".join(wrong)])
+		out_errors[path] = "; ".join(wrong)
 		ship = {}
 	path = "%s/%s.json" % [user_dir, id]
 	if not FileAccess.file_exists(path):
@@ -94,7 +102,9 @@ static func spec(id: String, panel_ids: Array) -> Dictionary:
 	else:
 		wrong = PackedStringArray(["it lists no frames"])
 	if not wrong.is_empty():
-		push_warning("UiLayout: %s is not used: %s" % [path, "; ".join(wrong)])
+		if loud:
+			push_warning("UiLayout: %s is not used: %s" % [path, "; ".join(wrong)])
+		out_errors[path] = "; ".join(wrong)
 		return ship
 	out["source"] = path
 	return out
@@ -289,6 +299,7 @@ static func build(data: Dictionary, panels: Dictionary, host: Control, use_setti
 	row.set_anchors_preset(Control.PRESET_FULL_RECT)
 	row.theme_type_variation = &"NoGap"
 	host.add_child(row)
+	lay._own.append(row)
 	var placed := {}
 	for reg: Dictionary in data.get("row", []):
 		var region := _stage(reg, panels, placed) if reg["kind"] == "stage" else _column(reg, panels, placed, row, use_settings)
@@ -306,10 +317,53 @@ static func build(data: Dictionary, panels: Dictionary, host: Control, use_setti
 	spare.name = "Unplaced"
 	spare.hide()
 	host.add_child(spare)
+	lay._own.append(spare)
 	for pid: String in panels:
 		if panels[pid] != null and not placed.has(pid):
 			spare.add_child(panels[pid])
 	return lay
+
+
+## Removes what build made, so a new layout can be built in its place with
+## the same panels (live UI editing, UiLive): the panels are taken out alive,
+## and so is whatever else the screen put on the stage, which is returned (in
+## order) for the new stage. Returns the index the row stood at in the host.
+func take_apart(panels: Dictionary, out_extras: Array[Control]) -> int:
+	var keep := {}
+	for pid: String in panels:
+		if panels[pid] != null:
+			keep[panels[pid]] = true
+	var stage: Control = regions.get("stage")
+	if stage != null:
+		for c: Node in stage.get_children():
+			if c is Control and not keep.has(c) and c != frames:
+				out_extras.append(c)
+	for c: Control in _covers:
+		for con: Dictionary in c.resized.get_connections():
+			var cb: Callable = con["callable"]
+			if cb.get_object() == self:
+				c.resized.disconnect(cb)
+	_covers.clear()
+	for c: Control in out_extras:
+		c.get_parent().remove_child(c)
+	for c: Control in keep:
+		if c.get_parent() != null:
+			c.get_parent().remove_child(c)
+	var at := -1
+	for n: Control in _own:
+		if not is_instance_valid(n):
+			continue
+		if at < 0 and n.get_parent() != null:
+			at = n.get_index()
+		if n.get_parent() != null:
+			n.get_parent().remove_child(n)
+		n.queue_free()
+	_own.clear()
+	regions = {}
+	_views = {}
+	_strips = {}
+	frames = null
+	return at
 
 
 ## Shows each region that belongs to view `v` ("overworld", "battle"); a
@@ -393,7 +447,7 @@ func _add_collapse(reg: Dictionary, region: Control, row: HBoxContainer, host: C
 
 ## The shipped layout `id` (the Reset of arrange mode), or {}.
 static func shipped(id: String) -> Dictionary:
-	var path := "%s/%s.json" % [SHIPPED_DIR, id]
+	var path := "%s/%s.json" % [shipped_dir, id]
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 	return d if d is Dictionary else {}
 
@@ -473,9 +527,9 @@ func _keep_map_clear(map: Variant) -> void:
 	for c in _covers:
 		var r := Rect2(c.position - view.position, c.size.max(c.get_combined_minimum_size()))
 		if r.get_center().y < view.size.y * 0.5:
-			strips.append(Rect2(0.0, 0.0, view.size.x, r.end.y))
+			strips.append(Rect2(0.0, 0.0, view.size.x, maxf(r.end.y, 0.0)))
 		else:
-			strips.append(Rect2(0.0, r.position.y, view.size.x, view.size.y - r.position.y))
+			strips.append(Rect2(0.0, r.position.y, view.size.x, maxf(view.size.y - r.position.y, 0.0)))  # not laid out yet: none
 	view.set_keep_clear(out + strips, under + strips)
 
 

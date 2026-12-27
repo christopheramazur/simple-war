@@ -15,6 +15,11 @@ static var still: bool = DisplayServer.get_name() == "headless"
 static var _table: Dictionary = {}
 
 
+## Reads the table again when next asked (live UI editing, UiLive).
+static func forget() -> void:
+	_table = {}
+
+
 ## Seconds motion `id` takes; 0 = at once.
 static func seconds(id: String) -> float:
 	if still or bool(GameSettings.value("reduced_motion")):

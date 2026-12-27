@@ -41,6 +41,8 @@ extends VBoxContainer
 signal action_invoked(action: String, args: Array)
 
 const SHIPPED_DIR := "res://data/ui/panels"
+## Where the shipped specs are read from (a test points it elsewhere).
+static var shipped_dir: String = SHIPPED_DIR
 const TOP_KEYS: Array[String] = ["id", "gap", "min_width", "sections"]
 ## What each kind may say, besides "kind" and "show".
 const KEYS: Dictionary = {
@@ -97,7 +99,7 @@ static func spec(id: String) -> Dictionary:
 	if _cache.has(id):
 		return _cache[id]
 	var out := {}
-	for dir: String in [user_dir, SHIPPED_DIR]:
+	for dir: String in [user_dir, shipped_dir]:
 		var path := "%s/%s.json" % [dir, id]
 		if not out.is_empty() or not FileAccess.file_exists(path):
 			continue
@@ -106,11 +108,11 @@ static func spec(id: String) -> Dictionary:
 		if errors.is_empty():
 			out = data
 			out["id"] = id
-		elif dir == SHIPPED_DIR:
+		elif dir == shipped_dir:
 			push_error("UiPanel: %s is not used: %s" % [path, "; ".join(errors)])
 		else:
 			push_warning("UiPanel: %s is not used: %s" % [path, "; ".join(errors)])
-	if out.is_empty() and not FileAccess.file_exists("%s/%s.json" % [SHIPPED_DIR, id]):
+	if out.is_empty() and not FileAccess.file_exists("%s/%s.json" % [shipped_dir, id]):
 		push_error("UiPanel: no panel spec '%s'" % id)
 	_cache[id] = out
 	return out
@@ -120,6 +122,23 @@ static func spec(id: String) -> Dictionary:
 ## "reload": on a script class that is GDScript's own.
 static func forget() -> void:
 	_cache = {}
+
+
+## Reads spec `id` again when next asked, the others staying as they are (live
+## UI editing, UiLive: a spec that does not parse keeps its last good version).
+static func forget_one(id: String) -> void:
+	_cache.erase(id)
+
+
+## The file spec `id` is read from: the player's own when there is one.
+static func file_of(id: String) -> String:
+	var mine := "%s/%s.json" % [user_dir, id]
+	return mine if FileAccess.file_exists(mine) else "%s/%s.json" % [shipped_dir, id]
+
+
+## The id of the spec shown ("" for none).
+func spec_id() -> String:
+	return str(_spec.get("id", ""))
 
 
 ## What is wrong with a spec ([] if nothing).

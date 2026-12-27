@@ -23,6 +23,13 @@ static var _table: Dictionary = {}
 static var _fog: Dictionary = {}
 
 
+## Reads the table again when next asked (live UI editing, UiLive). What was
+## drawn with it stays until it is drawn again.
+static func forget() -> void:
+	_table = {}
+	_fog = {}
+
+
 static func table() -> Dictionary:
 	if _table.is_empty():
 		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))
