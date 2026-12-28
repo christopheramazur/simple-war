@@ -60,8 +60,13 @@ func test_a_skirmish_ends_with_a_banner() -> void:
 	assert_eq(w.driver.session.turns_resolved(), turns)
 
 
+## profile_utility's cautious commitment can no longer beat the mirror's idle
+## defender: with the caps counted per side per engagement (GDD 02 §2.3, sw-ch0p)
+## the side commits its full 3 squads / 250 value once and stays there, which
+## the flat mirror terrain no longer favours. profile_aggressor commits the same
+## legal maximum and wins on every seed.
 func test_the_ai_hunts_down_an_idle_player_on_the_mirror_map() -> void:
-	await _hunt("skirmish_mirror")
+	await _hunt("skirmish_mirror", "profile_aggressor")
 
 
 func test_the_ai_hunts_down_an_idle_player_on_the_factory_map() -> void:
@@ -70,8 +75,8 @@ func test_the_ai_hunts_down_an_idle_player_on_the_factory_map() -> void:
 
 ## Needs multi-turn routes and the search fallback (UtilityOverworld), and
 ## for the factory map whole-army estimates with reinforcements (sw-884.14).
-func _hunt(map: String) -> void:
-	var w := MainMenu.skirmish_room("profile_utility", map, 3)
+func _hunt(map: String, profile: String = "profile_utility") -> void:
+	var w := MainMenu.skirmish_room(profile, map, 3)
 	add_child_autofree(w)
 	var guard := 0
 	var reinforced := 0

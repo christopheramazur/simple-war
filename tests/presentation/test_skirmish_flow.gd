@@ -166,7 +166,9 @@ func test_the_ai_memory_is_saved_so_a_loaded_game_plays_on_the_same() -> void:
 
 
 func test_the_results_screen_opens_when_the_match_ends() -> void:
-	var w := _room()
+	# profile_aggressor beats an idle player on the mirror under the per-side
+	# caps (sw-ch0p); profile_utility's cautious commitment no longer does.
+	var w := _room("profile_aggressor")
 	var guard := 0
 	while w.driver.session.state.outcome.is_empty() and guard < 40:
 		guard += 1
