@@ -418,3 +418,79 @@ func test_two_joiners_from_one_direction_share_their_zone() -> void:
 		assert_true(_inside(_side_area(b, pl), b.state.squads.ax[row], b.state.squads.ay[row]),
 			"a squad sits inside its own side's zone")
 	assert_eq(b.arrivals, {}, "used up")
+
+
+# --- Flank reserves and forward deployment (sw-2080.3) ------------------------
+
+
+func test_a_reserve_may_use_its_flank_only_from_the_set_turn() -> void:
+	var sb := _battle()
+	var s: OverworldState = sb[0]
+	var b: OverworldBattle = sb[1]
+	b.rules.flank_reserve_turn = 2
+	var a := Commanders.at(s, P(11, 3))[0]
+	var spare: int = OverworldArmies.of(s, a)[2]
+	assert_eq(b.state.turn, 0, "planning turn 1")
+	assert_true(OverworldBattles.flank_area(b, 1).is_empty(), "closed before the set turn")
+	assert_false(OverworldBattles.arrival_area_of(s, b, 1).has("flank"))
+	# Turn 1 resolves: planning turn 2 opens the flank.
+	b.state.turn = 1
+	var fl := OverworldBattles.flank_area(b, 1)
+	assert_false(fl.is_empty(), "open from the set turn")
+	assert_eq(OverworldBattles.arrival_area_of(s, b, 1)["flank"], fl)
+	var r := _side_area(b, 1)
+	var place := {"x": fl[0] + fl[2] / 2, "y": fl[1] + fl[3] / 2, "facing": 4096}
+	assert_false(_inside(r, place["x"], place["y"]), "the flank lies outside the side's own area")
+	assert_eq(OverworldBattles.place_error(s, b, 1, spare, place), "")
+	b.state.turn = 0
+	assert_eq(OverworldBattles.place_error(s, b, 1, spare, place), "outside the arrival area", "refused on turn 1")
+	b.state.turn = 1
+	# Sent in planning of turn 2, it lands on the flank at that turn's Reveal.
+	assert_eq(OverworldOrders.reinforce(s, 1, a, spare, 2), "")
+	b.places[spare] = place
+	OverworldBattles.reinforce(s, b)
+	var row := b.state.squads.row_of(_bid_of(b, spare))
+	assert_true(_inside(fl, b.state.squads.ax[row], b.state.squads.ay[row]), "arrived on its flank")
+	assert_eq(b.state.squads.facing[row], 4096)
+
+
+func test_flank_is_off_when_the_ruleset_leaves_it_unset() -> void:
+	var sb := _battle()
+	var b: OverworldBattle = sb[1]
+	b.rules.flank_reserve_turn = 0
+	b.state.turn = 9
+	assert_true(OverworldBattles.flank_area(b, 1).is_empty())
+
+
+func test_a_forward_squad_arrives_ahead_of_the_area_and_a_normal_one_does_not() -> void:
+	var sb := _battle()
+	var s: OverworldState = sb[0]
+	var b: OverworldBattle = sb[1]
+	var a := Commanders.at(s, P(11, 3))[0]
+	var spare: int = OverworldArmies.of(s, a)[2]
+	var st := b.rules.squad_index(s.rules.squad_ids[s.squads.get_value(spare, &"tmpl")])
+	var area := OverworldBattles.arrival_area_of(s, b, 1)
+	var r: PackedInt64Array = area["deploy"]
+	var wide := BattleDeploy.forward(b.rules, r, int(area["facing"]), 20 * Fixed.ONE)
+	# A point 10 m into the forward reach, outside the side's own area.
+	var x := r[0] + r[2] / 2
+	var y := r[1] + r[3] / 2
+	if wide[0] < r[0]:
+		x = r[0] - 10 * Fixed.ONE
+	elif wide[2] > r[2]:
+		x = r[0] + r[2] + 10 * Fixed.ONE
+	elif wide[1] < r[1]:
+		y = r[1] - 10 * Fixed.ONE
+	else:
+		y = r[1] + r[3] + 10 * Fixed.ONE
+	var place := {"x": x, "y": y, "facing": 0}
+	assert_false(_inside(r, x, y))
+	assert_eq(OverworldBattles.place_error(s, b, 1, spare, place), "outside the arrival area", "a normal squad")
+	b.rules.sq_deploy_forward[st] = 20 * Fixed.ONE
+	assert_eq(OverworldBattles.place_error(s, b, 1, spare, place), "", "a forward squad")
+	assert_eq(OverworldOrders.reinforce(s, 1, a, spare, 2), "")
+	b.places[spare] = place
+	OverworldBattles.reinforce(s, b)
+	var row := b.state.squads.row_of(_bid_of(b, spare))
+	assert_false(_inside(r, b.state.squads.ax[row], b.state.squads.ay[row]), "spawned ahead of the area")
+	assert_true(_inside(wide, b.state.squads.ax[row], b.state.squads.ay[row]))

@@ -141,6 +141,7 @@ static func compile_squad(r: BattleRules, t: TemplateTable, tid: String, v: Dict
 	r.sq_abilities.append(abl)
 	r.sq_concealment.append(DataSchema.to_fixed(v.get("concealment_pct", 0)))
 	r.sq_detection.append(DataSchema.to_fixed(v.get("detection_radius", 0)))
+	r.sq_deploy_forward.append(DataSchema.to_fixed(v.get("deploy_forward_m", 0)))
 	var sfire: Dictionary = v.get("fire", {})
 	r.sq_fire_discipline.append(Fixed.from_int(int(sfire.get("discipline_pct", r.fire_discipline_pct))))
 	r.sq_fire_coordination.append(Fixed.from_int(int(sfire.get("coordination_pct", r.fire_coordination_pct))))

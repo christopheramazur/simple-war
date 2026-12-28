@@ -158,6 +158,7 @@ static func reinforce(s: OverworldState, b: OverworldBattle) -> void:
 			continue
 		var d: PackedInt64Array = side["deploy"]
 		var st := b.rules.squad_index(s.rules.squad_ids[s.squads.get_value(id, &"tmpl")])
+		var rects := arrival_rects(s, b, pl, id)
 		var alive := s.squads.get_value(id, &"alive")
 		var i := int(placed.get(pl, 0))
 		placed[pl] = i + 1
@@ -165,7 +166,10 @@ static func reinforce(s: OverworldState, b: OverworldBattle) -> void:
 		var spot := default_spot(d, i, int(joining.get(pl, 0)), facing)
 		var pc: Dictionary = b.places.get(id, {})
 		if not pc.is_empty():
-			var at := BattleDeploy.open_point_in(b.rules, st, int(pc["x"]), int(pc["y"]), d)
+			var at := PackedInt64Array()
+			var pr := _rect_holding(rects, int(pc["x"]), int(pc["y"]))
+			if not pr.is_empty():
+				at = BattleDeploy.open_point_in(b.rules, st, int(pc["x"]), int(pc["y"]), pr)
 			if not at.is_empty():
 				spot = at
 				facing = int(pc["facing"]) & Fixed.ANGLE_MASK
@@ -232,10 +236,17 @@ static func plan_arrivals(s: OverworldState, b: OverworldBattle) -> void:
 ## The area `player`'s arriving squads land in ({facing, deploy}): its
 ## side's deployment area, else its planned arrival area (computed now if
 ## none was planned), else {} when it has nothing arriving.
+##
+## A side already in the battle also gets "flank" (its flank strip, see
+## flank_area) once the ruleset's flank_reserve_turn has come.
 static func arrival_area_of(s: OverworldState, b: OverworldBattle, player: int) -> Dictionary:
 	for sd in b.rules.sides:
 		if sd["player"] == player:
-			return {"facing": sd["facing"], "deploy": (sd["deploy"] as PackedInt64Array).duplicate()}
+			var out := {"facing": sd["facing"], "deploy": (sd["deploy"] as PackedInt64Array).duplicate()}
+			var fl := flank_area(b, player)
+			if not fl.is_empty():
+				out["flank"] = fl
+			return out
 	if b.arrivals.has(player):
 		return b.arrivals[player]
 	if not joiners(s, b).has(player):
@@ -243,9 +254,77 @@ static func arrival_area_of(s: OverworldState, b: OverworldBattle, player: int) 
 	return arrival_area(b, entry_dir(s, b, player))
 
 
+## Whether flank reserves are open in b: the ruleset's flank_reserve_turn is
+## set and the turn being planned (state.turn + 1) has reached it.
+static func flank_open(b: OverworldBattle) -> bool:
+	return b.rules.flank_reserve_turn > 0 and b.state.turn + 1 >= b.rules.flank_reserve_turn
+
+
+## The flank strip of `player`'s side in b ([x, y, w, h], fixed), or empty
+## when flank reserves are not open or the player is not a side (sw-2080.3).
+## Of the two edge strips across the side's own (top and bottom for a side on
+## the west or east edge, else west and east), the one whose centre is nearer
+## the centre of the enemy squads (the first on a tie, or with no enemy).
+static func flank_area(b: OverworldBattle, player: int) -> PackedInt64Array:
+	if not flank_open(b):
+		return PackedInt64Array()
+	var own := PackedInt64Array()
+	for sd in b.rules.sides:
+		if sd["player"] == player:
+			own = sd["deploy"]
+	if own.is_empty():
+		return own
+	var fw := b.rules.width * Fixed.ONE
+	var fh := b.rules.height * Fixed.ONE
+	var options: Array = (b.areas if not b.areas.is_empty() else b.rules.sides)
+	var first: PackedInt64Array = options[0]["deploy"]
+	var edges: Array = [&"top", &"bottom"] if own[3] >= own[2] else [&"west", &"east"]
+	var bq := b.state.squads
+	var sx := 0
+	var sy := 0
+	var n := 0
+	for row in bq.count():
+		if bq.is_active(row) and bq.alive[row] > 0 and bq.destroyed[row] == 0 and bq.player[row] != player:
+			sx += bq.cx[row]
+			sy += bq.cy[row]
+			n += 1
+	var best := PackedInt64Array()
+	var best_d := -1
+	for e: StringName in edges:
+		var d: PackedInt64Array = _edge_strip(first, fw, fh, e)["deploy"]
+		var gap := 0 if n == 0 else Fixed.distance(d[0] + d[2] / 2, d[1] + d[3] / 2, sx / n, sy / n)
+		if best_d < 0 or gap < best_d:
+			best_d = gap
+			best = d
+	return best.duplicate()
+
+
+## The rects squad `id` of `player` may be placed in when it arrives in b: its
+## arrival area, reaching the squad's deploy_forward_m farther forward, then
+## its side's flank strip once open (sw-2080.3). Empty when it has no area.
+static func arrival_rects(s: OverworldState, b: OverworldBattle, player: int, id: int) -> Array:
+	var a := arrival_area_of(s, b, player)
+	if a.is_empty():
+		return []
+	var st := b.rules.squad_index(s.rules.squad_ids[s.squads.get_value(id, &"tmpl")])
+	var reach := b.rules.sq_deploy_forward[st] if st >= 0 and st < b.rules.sq_deploy_forward.size() else 0
+	var out := [BattleDeploy.forward(b.rules, a["deploy"], int(a["facing"]), reach)]
+	if a.has("flank"):
+		out.append(a["flank"])
+	return out
+
+
+## The first of `rects` holding (x, y) (fixed, edges included), or empty.
+static func _rect_holding(rects: Array, x: int, y: int) -> PackedInt64Array:
+	for r: PackedInt64Array in rects:
+		if x >= r[0] and y >= r[1] and x <= r[0] + r[2] and y <= r[1] + r[3]:
+			return r
+	return PackedInt64Array()
+
+
 ## Why `place` ({x, y, facing}: ints, fixed and binary angle) can't be where
-## squad `id` of `player` arrives in b, or "" if it can: inside the area and
-## on or near a cell the squad can enter there.
+## squad `id` of `player` arrives in b, or "" if it can: inside one of its
+## arrival_rects and on or near a cell the squad can enter there.
 static func place_error(s: OverworldState, b: OverworldBattle, player: int, id: int, place: Variant) -> String:
 	if typeof(place) != TYPE_DICTIONARY:
 		return "placement must be a dictionary"
@@ -254,13 +333,13 @@ static func place_error(s: OverworldState, b: OverworldBattle, player: int, id: 
 			return "%s must be an int" % k
 	if not s.squads.is_alive(id):
 		return "unknown squad"
-	var a := arrival_area_of(s, b, player)
-	if a.is_empty():
+	var rects := arrival_rects(s, b, player, id)
+	if rects.is_empty():
 		return "no arrival area"
-	var r: PackedInt64Array = a["deploy"]
 	var x: int = place["x"]
 	var y: int = place["y"]
-	if x < r[0] or y < r[1] or x > r[0] + r[2] or y > r[1] + r[3]:
+	var r := _rect_holding(rects, x, y)
+	if r.is_empty():
 		return "outside the arrival area"
 	var st := b.rules.squad_index(s.rules.squad_ids[s.squads.get_value(id, &"tmpl")])
 	if BattleDeploy.open_point_in(b.rules, st, x, y, r).is_empty():

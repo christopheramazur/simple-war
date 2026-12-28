@@ -6,6 +6,7 @@
 			"morale_interval_ticks": 10,
 			"morale_rate_per_s": "0.4",
 			"morale_leech_pct": 10,
+			"flank_reserve_turn": 2,
 			"separation_m": {"small": "0.4", "medium": "0.6", "large": "1.2", "huge": "2.4"},
 			"chase_leash_m": 15,
 			"fire": {"policy": "prowess", "discipline_pct": 58, "coordination_pct": 90},

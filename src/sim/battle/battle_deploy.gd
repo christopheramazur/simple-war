@@ -10,7 +10,8 @@ extends RefCounted
 ## A placement is {"squad": int, "x": int, "y": int (fixed), "facing": int
 ## (binary angle)}. Squads without one keep their automatic places, which are
 ## exactly BattleSetup.deploy_side's, so a battle with no placement input
-## runs as one with no deployment step.
+## runs as one with no deployment step. A squad whose template has
+## deploy_forward_m may stand that much farther forward (squad_area).
 ##
 ## While `state.deploying`, a player sees no squad that isn't their own or an
 ## ally's, even one that would be in sight (`hides`): the build-time vision
@@ -53,6 +54,41 @@ static func area(state: BattleState, player: int) -> PackedInt64Array:
 	return PackedInt64Array()
 
 
+## The deployment area of squad row `row` of `player`: the side's area,
+## reaching its template's deploy_forward_m farther toward the side's facing
+## (forward deployment, sw-2080.3). Arc battles keep the arc.
+static func squad_area(state: BattleState, player: int, row: int) -> PackedInt64Array:
+	var rect := area(state, player)
+	if rect.is_empty() or arc_battle(state):
+		return rect
+	var facing := 0
+	for side: Dictionary in state.rules.sides:
+		if int(side["player"]) == player:
+			facing = int(side["facing"])
+	return forward(state.rules, rect, facing, state.rules.sq_deploy_forward[state.squads.tmpl[row]])
+
+
+## `rect` ([x, y, w, h], fixed) reaching `reach` (fixed metres) farther along
+## whichever axis `facing` (binary angle) mostly points, toward it, clipped to
+## the field. A copy of `rect` when reach is 0.
+static func forward(r: BattleRules, rect: PackedInt64Array, facing: int, reach: int) -> PackedInt64Array:
+	var out := rect.duplicate()
+	if reach <= 0:
+		return out
+	var dx := Fixed.fcos(facing)
+	var dy := Fixed.fsin(facing)
+	var i := 0 if absi(dx) >= absi(dy) else 1
+	var toward := dx if i == 0 else dy
+	var size := Fixed.from_int(r.width if i == 0 else r.height)
+	if toward > 0:
+		out[i + 2] = mini(out[i] + out[i + 2] + reach, size) - out[i]
+	else:
+		var lo := maxi(out[i] - reach, 0)
+		out[i + 2] += out[i] - lo
+		out[i] = lo
+	return out
+
+
 ## Whether squad row `row` is hidden from `player` because the battle is
 ## deploying. `allies`: players allied to `player` (none in a skirmish).
 static func hides(state: BattleState, player: int, row: int, allies: PackedInt64Array = PackedInt64Array()) -> bool:
@@ -83,7 +119,7 @@ static func validate(state: BattleState, player: int, p: Variant, taken: Diction
 		return "locked: the scenario places this squad"
 	if taken.has(sid):
 		return "squad placed twice"
-	var rect := area(state, player)
+	var rect := squad_area(state, player, row)
 	if rect.is_empty():
 		return "no deployment area"
 	var x: int = d["x"]
@@ -125,9 +161,10 @@ static func check(state: BattleState, player: int, placements: Array) -> Diction
 static func apply(state: BattleState, player: int, placements: Array) -> int:
 	var kept: Array = check(state, player, placements)["kept"]
 	kept.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["squad"]) < int(b["squad"]))
-	var rect := area(state, player)
 	for d: Dictionary in kept:
-		place(state, int(d["squad"]), int(d["x"]), int(d["y"]), int(d["facing"]) & Fixed.ANGLE_MASK, rect)
+		var sid := int(d["squad"])
+		var rect := squad_area(state, player, state.squads.row_of(sid))
+		place(state, sid, int(d["x"]), int(d["y"]), int(d["facing"]) & Fixed.ANGLE_MASK, rect)
 	return kept.size()
 
 

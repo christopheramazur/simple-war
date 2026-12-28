@@ -268,3 +268,46 @@ func test_forecast_starts_from_the_drafted_places() -> void:
 	assert_gt(absi(auto[0] - want[0]) + absi(auto[1] - want[1]), _f(3.0), "the automatic place is elsewhere")
 	var job := IntentForecast.job(s.state, 1, [], s._deploys.get(1, []))
 	assert_eq(job.call(), fc, "the job form gives the same forecast")
+
+
+# --- Forward deployment (sw-2080.3) ------------------------------------------
+
+
+func test_a_forward_squad_may_stand_ahead_of_the_area() -> void:
+	var s := _make()
+	var sid: int = _ids(s, 1)[0]
+	var row := s.state.squads.row_of(sid)
+	var rect := BattleDeploy.area(s.state, 1)
+	# Player 1 faces east (+x): 10 m in front of its area's front edge.
+	var ahead := {"squad": sid, "x": rect[0] + rect[2] + _f(10), "y": rect[1] + rect[3] / 2, "facing": 0}
+	assert_eq(BattleDeploy.validate(s.state, 1, ahead), "outside the deployment area", "a normal squad")
+	s.state.rules.sq_deploy_forward[s.state.squads.tmpl[row]] = _f(20)
+	var wide := BattleDeploy.squad_area(s.state, 1, row)
+	assert_eq([wide[0], wide[1], wide[2], wide[3]], [rect[0], rect[1], rect[2] + _f(20), rect[3]], "reaches forward only")
+	assert_eq(BattleDeploy.validate(s.state, 1, ahead), "", "a forward squad")
+	var too_far := ahead.duplicate()
+	too_far["x"] = rect[0] + rect[2] + _f(25)
+	assert_eq(BattleDeploy.validate(s.state, 1, too_far), "outside the deployment area", "past its reach")
+	var behind := ahead.duplicate()
+	behind["x"] = rect[0] - _f(5)
+	assert_eq(BattleDeploy.validate(s.state, 1, behind), "outside the deployment area", "not backward")
+	assert_eq(s.submit_deployment(1, [ahead]).size(), 0)
+	_finish_turn(s)
+	assert_gt(s.state.squads.ax[row], rect[0] + rect[2], "applied ahead of the area at Reveal")
+
+
+func test_forward_reach_faces_west_and_clips_to_the_field() -> void:
+	var r := BattleRules.compile(_l().templates, "duel_crossroads", _l().data_hash)
+	var rect := PackedInt64Array([_f(10), _f(5), _f(20), _f(40)])
+	var west := BattleDeploy.forward(r, rect, Fixed.ANGLE_HALF, _f(30))
+	assert_eq([west[0], west[2]], [0, _f(30)], "clipped at x = 0")
+	var none := BattleDeploy.forward(r, rect, 0, 0)
+	assert_eq(none, rect)
+
+
+func test_core_scouts_carry_forward_reach() -> void:
+	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
+	assert_eq(int(l.templates.values_of("scout_team").get("deploy_forward_m", 0)), 30)
+	assert_eq(int(l.templates.values_of("marksman_team").get("deploy_forward_m", 0)), 30)
+	assert_eq(int(l.templates.values_of("rifle_squad").get("deploy_forward_m", 0)), 0, "a line squad has none")
+	assert_eq(int(l.templates.values_of("standard").get("flank_reserve_turn", 0)), 2)

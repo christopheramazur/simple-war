@@ -700,6 +700,10 @@ const KINDS: Dictionary = {
 		## concealed squads within its radius.
 		"concealment_pct": {"type": "int", "min": 0, "max": 100},
 		"detection_radius": {"type": "fixed", "min": 0},
+		## How far forward (metres, toward the enemy) this squad may be placed
+		## beyond its side's deployment or arrival area (forward deployment,
+		## sw-2080.3); 0 by default.
+		"deploy_forward_m": {"type": "fixed", "min": 0},
 		## Attack-side power per element (arena 04 §2.5 step 2, G3;
 		## sw-l1su.23): percent, 100 by default; weather and fields add to it.
 		## The strike op reads it.
@@ -726,6 +730,10 @@ const KINDS: Dictionary = {
 		"morale_interval_ticks": {"type": "int", "min": 1},
 		"morale_rate_per_s": {"type": "fixed"},
 		"morale_leech_pct": {"type": "int", "min": 0, "max": 100},
+		## Flank reserves (sw-2080.3): from this battle turn on, squads
+		## reinforcing a side already in the battle may also arrive in its
+		## flank strip (OverworldBattles.flank_area); 0: never.
+		"flank_reserve_turn": {"type": "int", "min": 0},
 		## A squad attacking a moving squad plans a new route when its
 		## target is this far (metres) from where the route led (default 8).
 		"route_replan_m": {"type": "fixed", "min": 0},

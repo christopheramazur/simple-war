@@ -465,6 +465,10 @@ var sq_learn_only: Dictionary = {}
 ## Bases for the concealment and detection stats (R7Q4), fixed.
 var sq_concealment: PackedInt64Array = PackedInt64Array()
 var sq_detection: PackedInt64Array = PackedInt64Array()
+## Forward deployment reach per squad template (squad deploy_forward_m,
+## sw-2080.3), fixed metres: how far its placement area reaches past its
+## side's area toward the side's facing.
+var sq_deploy_forward: PackedInt64Array = PackedInt64Array()
 ## Fire discipline per squad template (prowess policy, sw-pd2l.5): the bases
 ## of squad.fire.discipline_pct and squad.fire.coordination_pct (fixed
 ## percent), and datalink (1: coordination ignores Prowess efficacy).
@@ -482,6 +486,9 @@ var ticks_per_turn: int = 100
 ## Scenario `deployment`: true = open (a deployment step in turn-1 Planning,
 ## BattleDeploy), false = fixed (squads start at their automatic places).
 var deployment_open: bool = true
+## Ruleset flank_reserve_turn (sw-2080.3): the battle turn from which a side's
+## reinforcements may arrive in its flank strip; 0: never.
+var flank_reserve_turn: int = 0
 var zone_ids: PackedStringArray = PackedStringArray()
 var zn_names: PackedStringArray = PackedStringArray()
 var zn_x: PackedInt64Array = PackedInt64Array()
@@ -978,6 +985,7 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	morale_interval = int(rs.get("morale_interval_ticks", 10))
 	morale_gen = Fixed.round_div(DataSchema.to_fixed(rs.get("morale_rate_per_s"), 0) * morale_interval, tps)
 	morale_leech_pct = int(rs.get("morale_leech_pct", 10))
+	flank_reserve_turn = int(rs.get("flank_reserve_turn", 0))
 	route_replan = DataSchema.to_fixed(rs.get("route_replan_m"), 8 * Fixed.ONE)
 	chase_leash = DataSchema.to_fixed(rs.get("chase_leash_m"), 15 * Fixed.ONE)
 	var sep: Dictionary = rs.get("separation_m", {})
