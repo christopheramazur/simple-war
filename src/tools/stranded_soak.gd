@@ -44,6 +44,11 @@ func _initialize() -> void:
 			quit(1)
 			return
 		var controllers := MatchDriver.opponents(s, 0, PROFILE, seed_value)
+		# sw-5f5u: the think-time limit reads the wall clock, so on a busy machine it
+		# forfeited different AIs at different turns and the same seed gave different
+		# tallies. The soak runs with it off; the fault lines below stay empty.
+		for p: int in controllers:
+			(controllers[p] as ProfileController).enforce_think_limit = false
 		var reasons := {}
 		var last_reason := {}
 		var delivered := 0
@@ -122,6 +127,9 @@ func _initialize() -> void:
 					delivered += 1
 		for feid: int in fielded:  # sw-yqd6: guard battles still running after the last turn
 			print("stranded_soak seed=%d fielded %s outcome=open" % [seed_value, _fielded_text(fielded[feid])])
+		for p: int in controllers:  # sw-5f5u: a think-time forfeit (A2Q1) is wall-clock, so it shows here
+			var c: ProfileController = controllers[p]
+			print("stranded_soak seed=%d player=%d fault=%s fault_turn=%d max_think_ms=%.1f" % [seed_value, p, c.fault, c.fault_turn, c.max_think_us / 1000.0])
 		var t := _tally(s, last_reason, retargeted)
 		halted_total += int(t["halted"])
 		retargets_total += retargets

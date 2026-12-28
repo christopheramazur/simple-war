@@ -28,6 +28,9 @@ extends RefCounted
 ## doesn't return a list (a script error), sets `fault` and `fault_turn`;
 ## the profile then does nothing more. The harness scores a fault as a
 ## forfeit. Think time is wall-clock, so it only decides runaway profiles.
+## A measurement that must repeat from its seed (the stranded soak, sw-5f5u)
+## turns the limit off with `enforce_think_limit = false`: the slowest
+## decision is still recorded, but no overrun forfeits.
 
 const DEFAULT_SPEC := "res://data/sim/fitness/default.json"
 const DEFAULT_THINK_MS := 2000
@@ -35,6 +38,9 @@ const DEFAULT_THINK_MS := 2000
 var player: int
 var profile: Dictionary
 var think_ms := DEFAULT_THINK_MS
+## Whether an overrun of think_ms forfeits (A2Q1). On by default; headless
+## runs that must repeat from their seed (sw-5f5u) turn it off.
+var enforce_think_limit := true
 var fault := ""
 ## Whether this profile sends reserves into its battles (reinforcements).
 var reinforce := true
@@ -358,7 +364,7 @@ func _timed(decide: Callable, turn: int) -> Array:
 	if typeof(out) != TYPE_ARRAY:
 		_fail("crash", turn)
 		return []
-	if us > think_ms * 1000:
+	if enforce_think_limit and us > think_ms * 1000:
 		_fail("think_time", turn)
 		return []
 	return out
