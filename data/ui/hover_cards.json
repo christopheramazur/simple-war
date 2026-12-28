@@ -1,0 +1,4 @@
+{
+	"_doc": "Where hover cards stand (sw-iqz6.4, GDD 08 §8.3a). place 'beside': next to what the card describes (PinCard.place). place 'dock': fixed at a window corner (top_left, top_right, bottom_left, bottom_right), 'at' [x, y] from that corner, at most 'width' logical px wide; it moves to the mirrored corner when it would cover the hex it describes. A stopgap until the war room UX pass (sw-iqz6).",
+	"hex": {"place": "dock", "corner": "top_right", "at": [8, 56], "width": 268}
+}

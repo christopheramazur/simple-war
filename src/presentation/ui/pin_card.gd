@@ -72,6 +72,9 @@ var hold_key: String = "Alt": set = set_hold_key
 ## Whether `_process` drives `tick` with the real pointer (tests turn it off
 ## and call `tick` themselves).
 var auto_tick: bool = true
+## Where the card stands: empty, beside its target (`place`); else docked,
+## {"corner": "top_right", "at": [x, y], "width": w} (see `docked`).
+var dock: Dictionary = {}
 
 var _card: PanelContainer
 var _head: HBoxContainer
@@ -400,6 +403,48 @@ static func place(target: Rect2, card: Vector2, bounds: Rect2, keep_off: Array =
 	return {"position": at, "side": best}
 
 
+## Where a docked card of `card` size goes in `bounds` (sw-iqz6.4): at
+## `dock.corner` ("top_left", "top_right", "bottom_left", "bottom_right"),
+## `dock.at` [x, y] in from that corner, kept inside the window; at the
+## mirrored corner (left for right) when that would cover `target`. `side`
+## says where it lies from the target, for the grace corridor.
+## Returns {position: Vector2, side: Placement}.
+static func docked(target: Rect2, card: Vector2, bounds: Rect2, spec: Dictionary) -> Dictionary:
+	var corner := String(spec.get("corner", "top_right"))
+	var at: Array = spec.get("at", [EDGE, EDGE])
+	var off := Vector2(float(at[0]), float(at[1])) if at.size() >= 2 else Vector2(EDGE, EDGE)
+	var pos := _corner_at(corner, off, card, bounds)
+	if Rect2(pos, card).intersects(target):
+		var mirrored := corner.replace("left", "@").replace("right", "left").replace("@", "right")
+		pos = _corner_at(mirrored, off, card, bounds)
+	var d := pos + card * 0.5 - target.get_center()
+	var side: Placement = (Placement.RIGHT if d.x >= 0.0 else Placement.LEFT) if absf(d.x) >= absf(d.y) 		else (Placement.BELOW if d.y >= 0.0 else Placement.ABOVE)
+	return {"position": pos, "side": side}
+
+
+static func _corner_at(corner: String, off: Vector2, card: Vector2, bounds: Rect2) -> Vector2:
+	var inner := bounds.grow(-EDGE)
+	var x := bounds.end.x - off.x - card.x if corner.ends_with("right") else bounds.position.x + off.x
+	var y := bounds.end.y - off.y - card.y if corner.begins_with("bottom") else bounds.position.y + off.y
+	return Vector2(_span(x, inner.position.x, inner.end.x, card.x), _span(y, inner.position.y, inner.end.y, card.y))
+
+
+## The shipped placement of the hover card `id` (data/ui/hover_cards.json):
+## its `dock`, or {} when it stands beside its target.
+static func dock_for(id: String, path := "res://data/ui/hover_cards.json") -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var spec: Variant = data.get(id) if data is Dictionary else null
+	if not spec is Dictionary or String(spec.get("place", "beside")) != "dock":
+		return {}
+	return spec
+
+
+func _max_width() -> float:
+	return minf(MAX_WIDTH, float(dock.get("width", MAX_WIDTH)))
+
+
 ## `v` kept so [v, v + length] lies in [lo, hi]; the start wins when it can't.
 static func _span(v: float, lo: float, hi: float, length: float) -> float:
 	return maxf(lo, minf(v, hi - length))
@@ -568,7 +613,7 @@ func _set_content(c: Control) -> void:
 ## Wraps the content's long labels so the card stays within MAX_WIDTH.
 func _cap_width(n: Node) -> void:
 	if n is Label and (n as Label).autowrap_mode == TextServer.AUTOWRAP_OFF:
-		UiTooltip.wrap_label(n as Label, MAX_WIDTH - 24.0)
+		UiTooltip.wrap_label(n as Label, _max_width() - 24.0)
 	for c in n.get_children():
 		_cap_width(c)
 
@@ -577,7 +622,7 @@ func _place() -> void:
 	if not _shown or not is_inside_tree():
 		return
 	_card.size = _card.get_combined_minimum_size()
-	var at := place(_target, _card.size, get_global_rect(), avoid.call())
+	var at := place(_target, _card.size, get_global_rect(), avoid.call()) if dock.is_empty() 		else docked(_target, _card.size, get_global_rect(), dock)
 	_card.global_position = at["position"]
 	_side = at["side"]
 
