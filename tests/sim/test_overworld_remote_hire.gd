@@ -97,6 +97,51 @@ func test_a_commanderless_player_hires_one_back() -> void:
 	assert_eq(s.value_of(1), 30 + 2 * hired_turn - 13, "paid at the remote markup; the village produced")
 
 
+## sw-libn: the stall in the stranded soak (seed 2, players 2 and 4). A side with
+## no commander held 17 to 18 Value; the outrider hire costs 13 and passes
+## KEEP_SHARE only at 26 held; and the squads the AI bought from the bank every
+## turn kept it below 26 for 80 turns. While it has no commander it keeps the
+## Value for the hire: the stocked squads wait, and the hire comes once the bank
+## covers it (the Value here grows 2 a turn, as the village produces).
+func test_a_commanderless_side_saves_its_value_for_the_hire() -> void:
+	var s := _s(17)
+	var village := Bed.feature(s, "hex_village", 3, 6, 1)
+	s.stock[village] = {_rules_cache.squad_index("rifle_squad"): 3}
+	assert_true(OwnerBuys.plan(OverworldVision.observe(s, 1), _rules_cache).is_empty(),
+		"17 Value: the squads wait, the 13 hire needs 26 held")
+	var hired_turn := -1
+	for turn in range(1, 11):
+		var plan := OwnerBuys.plan(OverworldVision.observe(s, 1), _rules_cache)
+		var hires := plan.filter(func(b: Dictionary) -> bool: return _rules_cache.purchase_action(String(b["option"])) == "hire")
+		if hires.is_empty():
+			assert_true(plan.is_empty(), "turn %d: no squad is bought while the side saves for its hire" % turn)
+		for b: Dictionary in plan:
+			var option := String(b["option"])
+			assert_eq(OverworldOrders.set_owner_action(s, 1, b["feature"], _rules_cache.purchase_action(option), option), "")
+		OverworldTurn.resolve(s)
+		if s.commanders.count() > 0:
+			hired_turn = turn
+			break
+	assert_gt(hired_turn, 0, "the side hires back once the bank covers the hire")
+	assert_lt(hired_turn, 7, "by turn 6 at this village's output (17 + 2 a turn reaches 26 on turn 6)")
+
+
+## sw-libn: with the hire price held (26 Value, twice the 13 hire) the side hires
+## in the one turn: the reserve is met, and the hire is planned first.
+func test_a_commanderless_side_with_the_price_held_hires_in_one_turn() -> void:
+	var s := _s(26)
+	var village := Bed.feature(s, "hex_village", 3, 6, 1)
+	s.stock[village] = {_rules_cache.squad_index("rifle_squad"): 3}
+	var plan := OwnerBuys.plan(OverworldVision.observe(s, 1), _rules_cache)
+	var hires := plan.filter(func(b: Dictionary) -> bool: return _rules_cache.purchase_action(String(b["option"])) == "hire")
+	assert_eq(hires.size(), 1, "the outrider is planned at 26 Value")
+	for b: Dictionary in plan:
+		var option := String(b["option"])
+		assert_eq(OverworldOrders.set_owner_action(s, 1, b["feature"], _rules_cache.purchase_action(option), option), "")
+	OverworldTurn.resolve(s)
+	assert_eq(s.commanders.count(), 1, "one commander after one turn")
+
+
 ## Content that offers the action without anyone to hire is a mistake the
 ## compile step reports, like a buy with nothing to sell.
 func test_the_action_needs_hires() -> void:

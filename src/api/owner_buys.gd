@@ -50,6 +50,8 @@ static func plan(obs: Dictionary, rules: OverworldRules) -> Array:
 			busy[int(c["plot"])] = true
 	for f: Array in foes:
 		busy[int(f[0])] = true
+	# sw-libn: a side with no commander saves Value for its hire (see _hire_reserve).
+	var reserve := _hire_reserve(obs, rules, busy)
 	var cands := []
 	for p: int in plots:
 		if busy.has(p):
@@ -88,6 +90,8 @@ static func plan(obs: Dictionary, rules: OverworldRules) -> Array:
 		if float(c["score"]) <= 0.0 or spent + int(c["price"]) > value:
 			continue
 		var sq := rules.squad_index(String(c["option"]))
+		if sq >= 0 and reserve > 0 and spent + int(c["price"]) > value - reserve:
+			continue  # sw-libn: the Value kept for the hire is not spent on squads
 		if sq >= 0:
 			var st: Dictionary = left_stock.get(fid, {})
 			if int(st.get(sq, 0)) <= 0:
@@ -96,7 +100,39 @@ static func plan(obs: Dictionary, rules: OverworldRules) -> Array:
 			left_stock[fid] = st
 		spent += int(c["price"])
 		out.append({"feature": fid, "option": c["option"], "score": c["score"]})
+		if sq < 0:
+			reserve = 0  # the hire is planned; the reserve has done its job
 	return out
+
+
+## sw-libn: the Value a side with no commander keeps off its squad buys, so
+## that a hire becomes affordable. A hire passes KEEP_SHARE only with
+## price / KEEP_SHARE Value held, and the squads bought from the bank every turn
+## kept a commander-less side at 17 to 18 Value against a 13 hire (stranded
+## soak, seed 2, players 2 and 4: zero hires to turn 80). The reserve is that
+## cheapest hire at an owned, unblocked feature. Zero when the side has a
+## commander or no hire is on offer, so sides with commanders plan as before.
+static func _hire_reserve(obs: Dictionary, rules: OverworldRules, busy: Dictionary) -> int:
+	var me := int(obs["player"])
+	for c: Dictionary in obs["commanders"]:
+		if int(c["player"]) == me:
+			return 0
+	var cheapest := -1
+	for p: int in obs["plots"]:
+		if busy.has(p):
+			continue
+		for ft: Dictionary in obs["plots"][p]["features"]:
+			if int(ft["owner"]) != me:
+				continue
+			for o: Array in _offers(rules, int(ft["tmpl"])):
+				if rules.commander_index(String(o[0])) < 0:
+					continue
+				var price: int = o[1]
+				if cheapest < 0 or price < cheapest:
+					cheapest = price
+	if cheapest <= 0:
+		return 0
+	return int(ceil(float(cheapest) / KEEP_SHARE))
 
 
 ## The Value and the stock the buys already planned take: [Value spent,
