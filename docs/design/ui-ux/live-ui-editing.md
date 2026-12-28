@@ -42,7 +42,7 @@ compares the MD5 of each file to the last poll and reloads the ones that changed
 | `data/ui/panels/*.json` | that panel spec (`UiPanel`); the war room redraws its panels |
 | `data/ui/styles.json`, `data/ui/themes/*` | the theme (`UiTheme`), applied to the window again |
 | `data/ui/layouts/war_room.json` | the war room frames are rebuilt; panels, map and open windows are kept |
-| `motion.json`, `sound.json`, `terrain_look.json`, `hex_layout.json` | that table's cache is dropped and read again on next use |
+| `motion.json`, `sound.json`, `terrain_look.json`, `hex_layout.json`, `map_marks.json` | that table's cache is dropped and read again on next use |
 
 **A broken file keeps the last good look.** If a file does not parse, or a panel
 or layout fails validation, its cache is left alone. The error appears in red at

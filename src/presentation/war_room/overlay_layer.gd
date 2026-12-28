@@ -95,7 +95,7 @@ func draw_fx(area: Rect2, k: float) -> void:
 				# The unit's own size, as it stood (sw-iqz6.9): a death does not resize it.
 				var sz := ContextView._unit_px(k, float(d.get("body", 0.0)))
 				view.draw_set_transform(at, (1.0 - fade) * 1.2, Vector2.ONE)
-				view.draw_texture_rect(tex, ContextView.still_rect(Vector2.ZERO, sz, tex.get_size()), false, Color(1, 0.7, 0.6, fade))
+				view.draw_texture_rect(tex, ContextView.still_rect(Vector2.ZERO, sz, tex.get_size()), false, MapMarks.color("dying.tint", fade))
 				view.draw_set_transform(Vector2.ZERO)
 			else:
 				view.draw_circle(at, 3.0, Color(ContextView.BATTLE, fade))
@@ -120,14 +120,14 @@ func draw_fx(area: Rect2, k: float) -> void:
 		if p.get("kind", "") == "lob":
 			# A lob: its shadow on the ground, the glob up its arc.
 			var up := Vector2(0, -float(p["height"]) * k)
-			view.draw_circle(head, 2.0 if view.compact else 3.0, Color(0, 0, 0, 0.35))
+			view.draw_circle(head, 2.0 if view.compact else 3.0, MapMarks.color("lob.shadow"))
 			view.draw_line(tail + up, head + up, Color(col.lightened(0.4), 0.6), 2.0 if view.compact else 3.0)
 			view.draw_circle(head + up, 2.0 if view.compact else 4.5, Color(col.lightened(0.2), 0.9))
-			view.draw_circle(head + up, 1.0 if view.compact else 2.2, Color(1.0, 0.95, 0.75, 1.0))
+			view.draw_circle(head + up, 1.0 if view.compact else 2.2, MapMarks.color("lob.glob"))
 			continue
 		view.draw_line(tail, head, Color(col.lightened(0.5), 0.55 * a), 1.0 if view.compact else 2.0)
 		view.draw_circle(head, 1.5 if view.compact else 3.5, Color(col.lightened(0.3), 0.35 * a))
-		view.draw_circle(head, 1.0 if view.compact else 2.0, Color(1.0, 0.97, 0.8, a))
+		view.draw_circle(head, 1.0 if view.compact else 2.0, MapMarks.color("shot.head", a))
 
 
 ## The damage and "miss" texts floating up from the units hit, over all else.
@@ -146,8 +146,8 @@ func draw_floaters(area: Rect2, k: float, font: Font) -> void:
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var pos := Vector2(at.x - w * 0.5 + stack * 5.0, at.y - sz - 12.0 - rise * 14.0 - stack * 9.0)
 		var a := 1.0 if rise < 0.6 else 1.0 - (rise - 0.6) / 0.4
-		var col := Color(0.78, 0.8, 0.84, 0.8 * a) if miss else Color(1.0, 0.86, 0.35, a)
-		view.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(0, 0, 0, 0.8 * a))
+		var col := MapMarks.color("floater.miss", a) if miss else MapMarks.color("floater.hit", a)
+		view.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, MapMarks.color("floater.outline", a))
 		view._say(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 
@@ -179,14 +179,14 @@ func _draw_areas(area: Rect2, k: float, f: float) -> void:
 		var dir := (to - from).normalized() if to != from else Vector2.RIGHT
 		var side := dir.orthogonal() * 6.0
 		var a := 1.0 - float(s["age"])
-		var col := Color(1.0, 0.95, 0.8, a) if s["hit"] else Color(0.7, 0.72, 0.76, 0.6 * a)
+		var col := MapMarks.color("strike.hit", a) if s["hit"] else MapMarks.color("strike.miss", a)
 		for j in [-1, 0, 1]:
 			var o: Vector2 = side * 0.5 * float(j) + dir * 2.0 * float(j)
 			view.draw_line(to - side + o, to + side + o, col, 2.0)
 	for u: Dictionary in view._fx.ability_marks(f):
 		var from := area.position + (u["from"] as Vector2) * k
 		var a := 1.0 - float(u["age"])
-		var col := Color(0.45, 0.9, 0.55) if u["ally"] else Color(0.95, 0.4, 0.35)
+		var col := MapMarks.color("ally") if u["ally"] else MapMarks.color("enemy")
 		if u["to"] == null:
 			view.draw_arc(from, 10.0 + 8.0 * float(u["age"]), 0.0, TAU, 32, Color(col, a), 2.0)
 		else:
@@ -227,9 +227,9 @@ func _ability_names(rules: Variant) -> Dictionary:
 func _effect_color(affects: String, player: int) -> Color:
 	match affects:
 		"enemies":
-			return Color(0.98, 0.55, 0.3)
+			return MapMarks.color("burst.foe")
 		"allies":
-			return Color(0.45, 0.9, 0.55)
+			return MapMarks.color("ally")
 	return TeamPalette.color(player, ContextView.TEXT)
 
 

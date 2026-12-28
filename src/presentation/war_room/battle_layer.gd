@@ -40,12 +40,6 @@ func eye(c: Vector2, col: Color) -> void:
 ## its facing, its name and strength, and (own squads) a health bar.
 ## Selected, hovered or inspected squads also show their weapon range, and
 ## own selected ones their sight. Returns the footprint's radius in pixels.
-## Reach ring of a selected or marked squad. Neutral, not the squad's team
-## colour: own deployment areas (overlay_layer) are drawn in that colour, so a
-## team-coloured ring would read as part of the deployment area.
-const RANGE_RING: Color = Color("e8eae4", 0.6)
-## Sight ring of the one selected squad (neutral, fainter than the reach ring).
-const SIGHT_RING: Color = Color("ffffff", 0.22)
 
 
 func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: bool, marked: bool) -> float:
@@ -62,15 +56,19 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 		if reach > 0.0:
 			# Drawn on the view, which clips to its rect (ContextView sets clip_contents), so a
 			# reach or sight ring wider than the view stops at its edge.
-			view.draw_arc(c, reach, 0, TAU, 64, RANGE_RING, 1.0)
-			view.draw_circle(c, reach, Color(RANGE_RING, 0.05))
+			# Reach ring of a selected or marked squad. Neutral, not the squad's team
+			# colour: own deployment areas (overlay_layer) are drawn in that colour, so a
+			# team-coloured ring would read as part of the deployment area.
+			view.draw_arc(c, reach, 0, TAU, 64, MapMarks.color("range.ring"), 1.0)
+			view.draw_circle(c, reach, MapMarks.color("range.fill"))
 			if marked or (view._overlay.get("selected", []) as Array).size() == 1:
 				view.note(c, Words.say("battle.mark.range", {"n": int(float(d["range"]) / ContextView.ONE)}), Color(col.lightened(0.4), 0.9), 12,
 					{"of": Rect2(c, Vector2.ZERO).grow(reach), "first": LabelLayout.ABOVE, "gap": 2.0,
 						"mark": {"kind": StatusMarks.RANGE, "own": d.get("own", false)}})
 		var sight := float(d.get("sight", 0)) / ContextView.ONE * k
 		if is_selected and sight > 0.0 and (view._overlay.get("selected", []) as Array).size() == 1:
-			view.draw_arc(c, sight, 0, TAU, 96, SIGHT_RING, 1.0)
+			# Sight ring of the one selected squad: neutral, fainter than the reach ring.
+			view.draw_arc(c, sight, 0, TAU, 96, MapMarks.color("sight.ring"), 1.0)
 			view.note(c, Words.say("battle.mark.sight", {"n": int(float(d["sight"]) / ContextView.ONE)}), Color(ContextView.TEXT, 0.8), 12,
 				{"of": Rect2(c, Vector2.ZERO).grow(sight), "first": LabelLayout.BELOW, "gap": 2.0, "priority": LabelLayout.ASIDE})
 	# The footprint follows the formation: a soft disc under every unit.
@@ -190,7 +188,7 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	if is_selected:
 		view.draw_arc(c, r + 4.0, 0, TAU, 40, ContextView.SELECT, 2.5, true)
 	elif marked:
-		view.draw_arc(c, r + 3.0, 0, TAU, 28, Color(1, 1, 1, 0.7), 1.0)
+		view.draw_arc(c, r + 3.0, 0, TAU, 28, MapMarks.color("marked.ring"), 1.0)
 	var foot := Rect2(c, Vector2.ZERO)
 	for p: Vector2 in d["pts"]:
 		foot = foot.expand(area.position + p * k)
@@ -213,7 +211,7 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	var bar := {}
 	if hp_max > 0.0 and not (alone and per_unit):
 		var part := clampf(1.0 - float(d.get("hp_lost", 0)) / hp_max, 0.0, 1.0)
-		bar = {"part": part, "color": Color("7bd389") if part > 0.5 else ContextView.BATTLE, "at": Vector2(c.x, top - LabelQueue.BAR.y)}
+		bar = {"part": part, "color": MapMarks.color("bar.good") if part > 0.5 else ContextView.BATTLE, "at": Vector2(c.x, top - LabelQueue.BAR.y)}
 	# Its own side's squads have names of their own; the others say whose they are.
 	# One that fights alone needs no count, and its unit's bar is the squad's.
 	var text := String(d["name"]) if alone else "%s %d/%d" % [d["name"], int(d.get("alive", 0)), int(d.get("size", 0))]
@@ -271,12 +269,12 @@ func _draw_unit(tex: Texture2D, tmpl: String, at: Vector2, sz: float, col: Color
 	var rect := ContextView.still_rect(Vector2.ZERO, sz, tex.get_size())
 	var sil := _silhouette(tmpl, tex) if flash > 0.0 else null
 	if sil != null:
-		var ring := Color(1.0, 0.95, 0.55, flash)
+		var ring := MapMarks.color("hit.ring", flash)
 		for o: Vector2 in [Vector2(-1.5, 0), Vector2(1.5, 0), Vector2(0, -1.5), Vector2(0, 1.5)]:
 			view.draw_texture_rect(sil, Rect2(rect.position + o, rect.size), false, ring)
 	view.draw_texture_rect(tex, rect, false)
 	if sil != null:
-		view.draw_texture_rect(sil, rect, false, Color(1.0, 1.0, 0.85, 0.45 * flash))
+		view.draw_texture_rect(sil, rect, false, MapMarks.color("hit.glow", flash))
 	view.draw_set_transform(Vector2.ZERO)
 
 
@@ -295,7 +293,7 @@ func _draw_animated(spr: ArtSprite, anim: String, angle: float, at: Vector2, sz:
 	var src := spr.region(anim, angle, t)
 	var rect := spr.rect_at(Vector2.ZERO, scale)
 	if flash > 0.0:
-		var ring := Color(1.0, 0.95, 0.55, flash)
+		var ring := MapMarks.color("hit.ring", flash)
 		for o: Vector2 in [Vector2(-1.5, 0), Vector2(1.5, 0), Vector2(0, -1.5), Vector2(0, 1.5)]:
 			view.draw_texture_rect_region(tex, Rect2(rect.position + o, rect.size), src, ring)
 	view.draw_texture_rect_region(tex, rect, src)
@@ -337,15 +335,15 @@ func _draw_unit_status(info: Dictionary) -> void:
 		"reload": info["reload"], "cooldown": info["cooldown"], "ticks": 0}
 	if hp >= 0.0:
 		var bar := Rect2(Vector2(x, at.y - h * 0.5), Vector2(w, h))
-		view.draw_rect(bar.grow(0.75), Color(0, 0, 0, 0.75))
-		var hc := Color("74d18a") if hp > 0.6 else (Color("e6c450") if hp > 0.3 else ContextView.BATTLE)
+		view.draw_rect(bar.grow(0.75), MapMarks.color("bar.back"))
+		var hc := MapMarks.color("health.high") if hp > 0.6 else (MapMarks.color("health.mid") if hp > 0.3 else ContextView.BATTLE)
 		view.draw_rect(Rect2(bar.position, Vector2(w * hp, bar.size.y)), hc)
 		view._marks.append(base.merged({"kind": StatusMarks.HEALTH, "rect": bar.grow(2.5), "value": hp}))
 	var g := 5.0
 	var cx := x + w + 2.0 + g * 0.5
 	for kind: String in info["kinds"]:
 		var c := Vector2(cx, at.y)
-		view.draw_rect(Rect2(c - Vector2(g * 0.5 + 1, g * 0.5 + 1), Vector2(g + 2, g + 2)), Color(0, 0, 0, 0.65))
+		view.draw_rect(Rect2(c - Vector2(g * 0.5 + 1, g * 0.5 + 1), Vector2(g + 2, g + 2)), MapMarks.color("tray.back"))
 		_tray_glyph(kind, c, g * 0.5, ContextView.TRAY_COLORS[kind])
 		var ticks := int(info["cooldown"]) if kind == StatusMarks.COOLDOWN else int(info["reload"])
 		view._marks.append(base.merged({"kind": kind, "rect": Rect2(c - Vector2(g * 0.5 + 1, g * 0.5 + 1), Vector2(g + 2, g + 2)).grow(1.0), "ticks": ticks}, true))
@@ -431,15 +429,15 @@ func draw_height_ground(font: Font, area: Rect2, k: float, r: BattleRules) -> vo
 		var a := area.position + Vector2(f["x"], f["y"]) * k
 		var b := a + Vector2(k, 0.0)
 		var depth := BattleHeight.FACE_PX * float(f["drop"])
-		view.draw_colored_polygon(PackedVector2Array([a, b, b + Vector2(0.0, depth), a + Vector2(0.0, depth)]), BattleHeight.FACE)
+		view.draw_colored_polygon(PackedVector2Array([a, b, b + Vector2(0.0, depth), a + Vector2(0.0, depth)]), MapMarks.color("height.face"))
 	var seg: PackedVector2Array = layers["contours"]
 	for i in range(0, seg.size(), 2):
-		view.draw_line(area.position + seg[i] * k, area.position + seg[i + 1] * k, BattleHeight.CONTOUR, 1.0)
+		view.draw_line(area.position + seg[i] * k, area.position + seg[i + 1] * k, MapMarks.color("height.contour"), 1.0)
 	if view.show_heights:
 		for c: Dictionary in layers["cells"]:
 			var at := area.position + (Vector2(c["x"], c["y"]) + Vector2(0.15, 0.6)) * k
 			var label := "L%d" % int(c["level"])
-			view.draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+			view.draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, MapMarks.color("label.outline"))
 			view._say(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.TEXT)
 
 
@@ -449,9 +447,9 @@ func _draw_pennant(at: Vector2, sz: float, lvl: int, font: Font) -> void:
 	var pole := at + Vector2(sz * 0.42, 0.0)
 	var top := pole + Vector2(0.0, -sz * 0.62)
 	view.draw_line(pole, top, ContextView.TEXT, 1.0)
-	view.draw_colored_polygon(PackedVector2Array([top, top + Vector2(sz * 0.3, sz * 0.12), top + Vector2(0.0, sz * 0.24)]), Color("ffd25a"))
+	view.draw_colored_polygon(PackedVector2Array([top, top + Vector2(sz * 0.3, sz * 0.12), top + Vector2(0.0, sz * 0.24)]), MapMarks.color("pennant.flag"))
 	var label := "L%d" % lvl
-	view.draw_string_outline(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+	view.draw_string_outline(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, MapMarks.color("label.outline"))
 	view._say(font, top + Vector2(4.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ContextView.TEXT)
 
 
@@ -466,7 +464,7 @@ func draw_field(font: Font, area: Rect2, k: float) -> bool:
 	else:
 		view.draw_rect(Rect2(Vector2.ZERO, view.size), ContextView.BG)
 		view.draw_rect(area, GroundLook.color("open", ContextView.GROUND))
-		view.draw_rect(area.grow(1.0), Color(0, 0, 0, 0.6), false, 2.0)
+		view.draw_rect(area.grow(1.0), MapMarks.color("field.edge"), false, 2.0)
 	var hr := view._height_rules()
 	if hr != null:
 		draw_height_ground(font, area, k, hr)
@@ -480,7 +478,7 @@ func draw_lasting_ground(area: Rect2, k: float, lasting: Dictionary) -> void:
 	var wx: Dictionary = lasting["weather"]
 	if not wx.is_empty():
 		OngoingMarks.draw_weather(view, view.note, area.intersection(Rect2(Vector2.ZERO, view.size)), wx,
-			view.weather_colors.get(String(wx["id"]), Color("b8c4d6")))
+			view.weather_colors.get(String(wx["id"]), MapMarks.color("weather.default")))
 
 
 ## The lasting fields under the squads (they animate).

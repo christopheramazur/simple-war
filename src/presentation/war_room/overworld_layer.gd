@@ -11,7 +11,6 @@ extends RefCounted
 ## Brightness of a hex the selected mover can't reach this turn.
 const OUT_OF_REACH: float = 0.65
 ## The frame of a text on a plate.
-const PLATE_EDGE := Color(0.9, 0.92, 0.95, 0.22)
 ## Dashes of the ring round a site that will be taken.
 const TAKE_DASHES: int = 6
 
@@ -209,7 +208,7 @@ func _draw_marks() -> void:
 	if view._selected_plot >= 0:
 		view.draw_polyline(_outline(_at(view._selected_plot)), ContextView.SELECT, 3.0, true)
 	if view._hover_plot >= 0:
-		view.draw_polyline(_outline(_at(view._hover_plot)), Color(1, 1, 1, 0.75), 2.0, true)
+		view.draw_polyline(_outline(_at(view._hover_plot)), MapMarks.color("hex.hover"), 2.0, true)
 
 
 # --- hexes ------------------------------------------------------------------------
@@ -222,7 +221,7 @@ func _draw_hex(p: int) -> void:
 	if p == view._selected_plot:
 		view.draw_polyline(_outline(c), ContextView.SELECT, 3.0, true)
 	if p == view._hover_plot:
-		view.draw_polyline(_outline(c), Color(1, 1, 1, 0.75), 2.0, true)
+		view.draw_polyline(_outline(c), MapMarks.color("hex.hover"), 2.0, true)
 
 
 ## A hex's roads and sites, onto _ci.
@@ -257,7 +256,7 @@ func _draw_paths(lay: Dictionary, c: Vector2, shade: float) -> void:
 		var end_r := half_w * (0.72 if not sides.is_empty() else 1.4)
 		for verge: bool in [true, false]:
 			var w := half_w * (2.0 if verge else 1.35)
-			var pc := Color(0.08, 0.07, 0.05, 0.5 * shade) if verge else col
+			var pc := MapMarks.color("verge", shade) if verge else col
 			for side in sides:
 				_ci.draw_line(c, c + _sides[side] * (HexLayout.APOTHEM * _k), pc, w)
 			_ci.draw_circle(c, end_r * (1.35 if verge else 1.0), pc)
@@ -327,7 +326,7 @@ func _site_mark(fid: int, at: Vector2, r: float) -> void:
 	if fid == view._selected_feature:
 		_ci.draw_arc(at, r + 4.0, 0, TAU, 24, ContextView.SELECT, 2.5)
 	elif fid == view._hover_feature:
-		_ci.draw_arc(at, r + 3.5, 0, TAU, 24, Color(1, 1, 1, 0.7), 1.5)
+		_ci.draw_arc(at, r + 3.5, 0, TAU, 24, MapMarks.color("site.hover"), 1.5)
 
 
 ## A site the turn as planned will take (WarRoomDrafts.takes): a broken ring
@@ -414,7 +413,7 @@ func _say_place(p: int) -> void:
 	if pointed:
 		var sites: String = lay["names"]
 		text += (": " if not place.is_empty() and not sites.is_empty() else "") + sites
-		more.merge({"priority": LabelLayout.HOVERED, "avoid": false, "box": PLATE_EDGE}, true)
+		more.merge({"priority": LabelLayout.HOVERED, "avoid": false, "box": MapMarks.color("plate.edge")}, true)
 	view.note(c, text, Color(ContextView.TEXT, 0.95 if pointed else lerpf(0.6, 0.95, view.hex_fog.clarity(p))), px, more)
 
 
@@ -427,7 +426,7 @@ func _say_battle(p: int) -> void:
 	var c := _at(p)
 	if not sum.is_empty() and Rect2(Vector2.ZERO, view.size).grow(_s * 2.0).has_point(c):
 		view.note(c, EventText.battle_summary(sum), ContextView.TEXT, maxi(_fs - 2, 9), {"key": ["battle", p], "priority": LabelLayout.OWN,
-			"box": PLATE_EDGE, "of": _hex_box(p), "first": LabelLayout.BELOW, "gap": 2.0})
+			"box": MapMarks.color("plate.edge"), "of": _hex_box(p), "first": LabelLayout.BELOW, "gap": 2.0})
 
 
 ## The square about a hex, for a text that goes beside it.
@@ -480,7 +479,7 @@ func _draw_route_preview() -> void:
 	var to: int = view._extra.get("preview_to", -1)
 	if to < 0 or to != view._hover_plot:
 		return
-	var said := {"key": "route", "priority": LabelLayout.SELECTED, "box": PLATE_EDGE, "of": _hex_box(to).grow(-_s * 0.35), "first": LabelLayout.RIGHT}
+	var said := {"key": "route", "priority": LabelLayout.SELECTED, "box": MapMarks.color("plate.edge"), "of": _hex_box(to).grow(-_s * 0.35), "first": LabelLayout.RIGHT}
 	if preview.is_empty():
 		view.note(_at(to), Words.say("map.route.none"), ContextView.BATTLE, _fs, said)
 		return

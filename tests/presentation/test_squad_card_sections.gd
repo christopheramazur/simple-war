@@ -86,11 +86,11 @@ func test_the_pool_tooltip_holds_the_value_and_its_sources() -> void:
 
 
 func test_the_range_ring_is_neutral_and_not_a_deployment_colour() -> void:
-	var ring := Color(BattleLayer.RANGE_RING, 1.0)
+	var ring := Color(MapMarks.color("range.ring"), 1.0)
 	for p in [1, 2]:
 		var team := Color(TeamPalette.color(p, Color.WHITE), 1.0)
 		assert_false(ring.is_equal_approx(team), "the range ring is not team %d's colour" % p)
-	assert_false(ring.is_equal_approx(Color(BattleLayer.SIGHT_RING, 1.0)),
+	assert_false(ring.is_equal_approx(Color(MapMarks.color("sight.ring"), 1.0)),
 		"the range ring and the sight ring read apart")
 
 

@@ -33,9 +33,6 @@ const SHADE_PER_LEVEL: float = 0.08
 ## The base (level 0) cells sit this much darker once the map has raised ground.
 const BASE_DARKEN: float = 0.10
 const SHADOW_ALPHA: float = 0.35
-const CONTOUR: Color = Color(0.08, 0.08, 0.08, 0.75)
-const FACE: Color = Color(0.0, 0.0, 0.0, 0.42)
-const SHADOW: Color = Color(0.0, 0.0, 0.0, 1.0)
 
 
 ## Whether `r` has raised ground to draw (the switch on and a level above 0).
@@ -62,16 +59,16 @@ static func level_at_m(r: BattleRules, p: Vector2) -> int:
 ## wash on the base cells once the map has any raised ground, clear otherwise.
 static func shade_image(r: BattleRules) -> Image:
 	var img := Image.create(maxi(r.width, 1), maxi(r.height, 1), false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
+	img.fill(Color.TRANSPARENT)
 	if not active(r):
 		return img
 	for y in r.height:
 		for x in r.width:
 			var lvl := level(r, x, y)
 			if lvl > 0:
-				img.set_pixel(x, y, Color(1, 1, 1, minf(SHADE_PER_LEVEL * lvl, 1.0)))
+				img.set_pixel(x, y, MapMarks.color("height.lift", minf(SHADE_PER_LEVEL * lvl, 1.0)))
 			else:
-				img.set_pixel(x, y, Color(0, 0, 0, BASE_DARKEN))
+				img.set_pixel(x, y, MapMarks.color("height.base_dark", BASE_DARKEN))
 	return img
 
 
@@ -127,7 +124,7 @@ static func cliff_faces(r: BattleRules) -> Array:
 ## than it (so a raised cell is never darkened by its own shadow).
 static func shadow_image(r: BattleRules) -> Image:
 	var img := Image.create(maxi(r.width, 1), maxi(r.height, 1), false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
+	img.fill(Color.TRANSPARENT)
 	if not active(r):
 		return img
 	for y in r.height:
@@ -137,7 +134,7 @@ static func shadow_image(r: BattleRules) -> Image:
 				if x - t < 0 or y - t < 0:
 					break
 				if level(r, x - t, y - t) - lvl >= t:
-					img.set_pixel(x, y, Color(SHADOW, SHADOW_ALPHA))
+					img.set_pixel(x, y, MapMarks.color("height.shadow", SHADOW_ALPHA))
 					break
 	return img
 

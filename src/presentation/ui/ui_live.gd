@@ -166,6 +166,8 @@ func _forget(good: PackedStringArray) -> void:
 				GroundLook.forget()
 			"hex_layout.json":
 				HexLayout.forget()
+			"map_marks.json":
+				MapMarks.forget()
 			_:
 				if folder == "panels":
 					UiPanel.forget_one(p.get_file().get_basename())
