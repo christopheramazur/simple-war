@@ -69,6 +69,12 @@ const NEUTRAL := 30
 ## sw-v6e2: a flat utility bonus on every attack while pressing, so an even
 ## exchange outranks a fall back or hold.
 const COMMIT_PUSH := 1.0
+## sw-d682: the decision probe. Off unless a caller sets `tracing` (the
+## stranded soak does); then orders() also records, per own squad, what each
+## gate and option scored, read and cleared by take_trace(). It only reads
+## what orders() already computed, so the orders are the same either way.
+static var tracing := false
+static var _trace: Array = []
 
 
 func _init(player_id: int, mask_in: SimCriteria.Mask, params: Dictionary = {}, fuzz_in: float = 0.0, rng_in: SimRng = null) -> void:
@@ -206,6 +212,7 @@ func orders(obs: Dictionary) -> Array:
 		for s: Array in scored:
 			if s[0] > best[0]:
 				best = s
+		var decided: Array = best
 		if pressing and String(best[1]["type"]) != "attack_move" and not enemies.is_empty():
 			# sw-v6e2: nothing scored as worth attacking (or the squad would
 			# fall back), but sitting to the turn limit loses the hex anyway:
@@ -218,6 +225,8 @@ func orders(obs: Dictionary) -> Array:
 					best_d = d
 					near_e = e
 			best = [0.0, {"squad": q["id"], "type": "attack_move", "x": near_e["x"], "y": near_e["y"], "run": bool(sp["run"])}]
+		if tracing:
+			_record(obs, q, {"enemies": enemies, "own": own, "enemy": enemy, "mine": mine.size(), "leader": leader, "safe": safe, "pressing": pressing, "scored": scored, "decided": decided, "final": best})
 		out.append(best[1])
 	# Squads that pick one point walk as one order cluster (sw-txnj.19).
 	return BattleOrders.share_clusters(out)
@@ -327,6 +336,55 @@ func _add_fuzz(scored: Array) -> void:
 		top = maxf(top, absf(s[0]))
 	for s: Array in scored:
 		s[0] += fuzz * top * (float(rng.next_below(2001)) / 1000.0 - 1.0)
+
+
+## sw-d682: the decision probe's read side. Each record is [engagement, dict]
+## with the squad's turn, side, leader flag, safe flag, enemies in sight, the
+## option counts and best scores by kind (zone, enemy, fall_back: [count,
+## top score]), the decision before and after a press, and `why`: the gate
+## or score that made it. Lone-squad safe is `mine == 1` (no enemy in sight).
+static func take_trace() -> Array:
+	var out := _trace
+	_trace = []
+	return out
+
+
+func _record(obs: Dictionary, q: Dictionary, c: Dictionary) -> void:
+	var kinds := {"zone": [0, -INF], "enemy": [0, -INF], "fall_back": [0, -INF]}
+	var enemies: Array = c["enemies"]
+	var scored: Array = c["scored"]
+	for s: Array in scored:
+		var o: Dictionary = s[1]
+		var kind := "fall_back"
+		if String(o["type"]) == "attack_move":
+			kind = "zone"
+			for e: Dictionary in enemies:
+				if e["x"] == o["x"] and e["y"] == o["y"]:
+					kind = "enemy"
+					break
+		var k: Array = kinds[kind]
+		k[0] = int(k[0]) + 1
+		k[1] = maxf(float(k[1]), float(s[0]))
+	var decided: Array = c["decided"]
+	var final: Array = c["final"]
+	var dtype := String(decided[1]["type"])
+	var why := "chosen:%s" % dtype
+	if String(final[1]["type"]) == "attack_move" and dtype != "attack_move":
+		why = "press"
+	elif dtype == "hold":
+		if bool(c["leader"]) and not bool(c["safe"]) and not bool(c["pressing"]):
+			why = "gate:leader_unsafe"
+		elif scored.is_empty():
+			why = "score:none_scored"
+		else:
+			why = "score:no_positive"
+	_trace.append([int(obs.get("engagement", -1)), {
+		"turn": int(obs.get("turn", 0)), "sid": int(q["id"]), "p": int(q["player"]),
+		"leader": bool(c["leader"]), "safe": bool(c["safe"]), "seen": enemies.size(), "mine": int(c["mine"]),
+		"own": float(c["own"]), "enemy": float(c["enemy"]), "pressing": bool(c["pressing"]),
+		"zone": kinds["zone"], "enemy_opt": kinds["enemy"], "fall": kinds["fall_back"],
+		"decided": dtype, "decided_score": float(decided[0]),
+		"final": String(final[1]["type"]), "final_score": float(final[0]), "why": why}])
 
 
 ## No reactions yet (the reaction window is a later gene).
