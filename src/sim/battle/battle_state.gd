@@ -355,6 +355,7 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		"auto_off_rules": auto_off_rules.duplicate(true), "reveals": reveals.duplicate(true),
 		"fx_had_mods": fx_had_mods,
 	}
+	snap["battle"]["caches"] = _caches_data()
 	if deploying:
 		snap["battle"]["deploying"] = true
 	if previewing:
@@ -422,6 +423,54 @@ func _restore_extra(snap: Dictionary) -> void:
 	# Not hashed, but EffectSystem reads it on the next tick: a restore that
 	# lost it would skip returning maxima to base (sw-tho3.7).
 	fx_had_mods = bool(b.get("fx_had_mods", false))
+	_restore_caches(b.get("caches", {}))
+
+
+## The effect-derived caches (EffectSystem._rebuild, _add) as plain data. They
+## are not hashed, and they are not rebuilt on restore: they hold what the last
+## tick's effect pass left, which the turn's later steps may have changed (so a
+## rebuild here would give other values). A restore that lost them plays the
+## next turn differently: an ability's cooldown misses a modifier (sw-yvwn).
+func _caches_data() -> Dictionary:
+	return {"squad_mods": _mods_data(squad_mods), "unit_mods": _mods_data(unit_mods),
+		"mod_restores": mod_restores.duplicate(true), "mod_stats": mod_stats.duplicate(),
+		"fx_listening": fx_listening.duplicate(true), "locks": locks.duplicate()}
+
+
+func _restore_caches(c: Dictionary) -> void:
+	squad_mods = _mods_from(c.get("squad_mods", {}))
+	unit_mods = _mods_from(c.get("unit_mods", {}))
+	mod_restores = (c.get("mod_restores", {}) as Dictionary).duplicate(true)
+	mod_stats = (c.get("mod_stats", {}) as Dictionary).duplicate()
+	fx_listening = (c.get("fx_listening", {}) as Dictionary).duplicate(true)
+	locks = (c.get("locks", {}) as Dictionary).duplicate()
+
+
+## {key: {stat: [modifier]}} as {key: {stat: [[stat, kind, amount, source]]}}.
+static func _mods_data(store: Dictionary) -> Dictionary:
+	var out := {}
+	for key in store:
+		var by_stat := {}
+		for stat in store[key]:
+			var rows := []
+			for m: StatModifier in store[key][stat]:
+				rows.append([m.stat, int(m.kind), m.amount, m.source])
+			by_stat[stat] = rows
+		out[key] = by_stat
+	return out
+
+
+static func _mods_from(data: Dictionary) -> Dictionary:
+	var out := {}
+	for key in data:
+		var by_stat := {}
+		for stat in data[key]:
+			var list := []
+			for row: Array in data[key][stat]:
+				list.append(StatModifier.make(row[0], row[1], row[2], row[3]))
+			by_stat[stat] = list
+		out[key] = by_stat
+	return out
 
 
 ## Hash includes battle-level state beyond the tables.

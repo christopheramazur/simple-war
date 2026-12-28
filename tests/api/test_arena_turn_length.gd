@@ -62,12 +62,16 @@ func test_each_length_plays_saves_loads_and_replays() -> void:
 		var restored := ArenaSave.restore(ArenaSave.data(m), false)
 		assert_eq(restored.ticks_per_turn, t)
 		assert_eq(_hash(restored), h, "the restore of %d-tick turns matches" % t)
-		# Restore without playback drifts a turn or two later at any length
-		# (before this option too): sw-yvwn; only the replay goes on.
-		m.play_turn({})
-		replayed.play_turn({})
-		assert_eq(m.run.state.tick, 4 * t)
-		assert_eq(_hash(replayed), _hash(m), "the replay goes on the same")
+		# A restore without playback goes on the same as the match (sw-yvwn: the
+		# battle's modifier caches were not saved, so a turn or two later an
+		# ability's cooldown differed); so does the replay.
+		for i in 3:
+			m.play_turn({})
+			replayed.play_turn({})
+			restored.play_turn({})
+			assert_eq(m.run.state.tick, (4 + i) * t)
+			assert_eq(_hash(restored), _hash(m), "the restore goes on the same, turn %d" % (i + 1))
+			assert_eq(_hash(replayed), _hash(m), "the replay goes on the same, turn %d" % (i + 1))
 
 
 func test_old_save_loads_as_normal() -> void:
@@ -114,3 +118,19 @@ func test_recruit_screen_starts_the_chosen_length() -> void:
 	assert_false(a.set_turn_length(25), "not a listed length")
 	assert_true(a.start_battle(), "the battle starts")
 	assert_eq(a.arena.ticks_per_turn, 50)
+
+
+## sw-yvwn: a match restored without playback (seed 5, autoplay) goes on the
+## same as the match for three more turns, in both formats.
+func test_restore_without_playback_goes_on_the_same() -> void:
+	for fmt: String in ["format_1v1", "format_2v2"]:
+		var m := _match(fmt, 0)
+		for i in 4:
+			m.play_turn({})
+		var restored := ArenaSave.restore(ArenaSave.data(m), false)
+		assert_not_null(restored, "%s restores: %s" % [fmt, ArenaSave.last_error])
+		assert_eq(_hash(restored), _hash(m), "%s restores to the same state" % fmt)
+		for i in 3:
+			m.play_turn({})
+			restored.play_turn({})
+			assert_eq(_hash(restored), _hash(m), "%s goes on the same, turn %d" % [fmt, i + 1])
