@@ -1,9 +1,9 @@
 extends GutTest
 ## Late joiners and reinforcements deploy (sw-bafi.13, U1 C12): a joining
 ## side's arrival area is fixed at Planning start and is the one used at
-## Reveal (two joiners resolve ascending, each counting the earlier ones'
-## areas as taken); arriving squads may be placed inside their area; the
-## area is shown to that player only. test_vale: bandit camp (11,3) guarded
+## Reveal. Joiners need no order between them, so joiners from one direction
+## share a zone (sw-2080.2); arriving squads may be placed inside their area;
+## the area is shown to that player only. test_vale: bandit camp (11,3) guarded
 ## by 2 rifle squads; field_commander: own rifle squad + 2 rifle squads.
 
 const W := 16
@@ -70,19 +70,18 @@ func _inside(r: PackedInt64Array, x: int, y: int) -> bool:
 	return x >= r[0] and y >= r[1] and x <= r[0] + r[2] and y <= r[1] + r[3]
 
 
-func test_two_joiners_in_one_reveal_resolve_ascending_with_distinct_areas() -> void:
+func test_two_joiners_in_one_reveal_share_the_same_area() -> void:
 	var sb := _battle()
 	var s: OverworldState = sb[0]
 	var b: OverworldBattle = sb[1]
 	var late3 := _send_in(s, b, 3)
 	var late2 := _send_in(s, b, 2)
-	assert_eq(OverworldBattles.joiners(s, b), [2, 3], "ascending, whatever the deployment order")
+	assert_eq(OverworldBattles.joiners(s, b), [2, 3], "canonical order, whatever the deployment order")
 	OverworldBattles.plan_arrivals(s, b)
 	var a2: Dictionary = b.arrivals[2]
 	var a3: Dictionary = b.arrivals[3]
-	assert_eq(a2, OverworldBattles.arrival_area(b, []), "the first joiner sees only the squads fighting")
-	assert_eq(a3, OverworldBattles.arrival_area(b, [a2]), "the second counts the first's area as taken")
-	assert_ne(a2["deploy"], a3["deploy"], "they do not land on each other")
+	assert_eq(a2, OverworldBattles.arrival_area(b), "each joiner works out its area alone")
+	assert_eq(a3, a2, "no seat order: the second joiner gets the same area as the first")
 	assert_eq(OverworldBattles.arrival_area_of(s, b, 3), a3)
 	OverworldBattles.reinforce(s, b)
 	assert_eq(_side_area(b, 2), a2["deploy"], "Reveal uses the area planned for 2")
@@ -95,17 +94,16 @@ func test_two_joiners_in_one_reveal_resolve_ascending_with_distinct_areas() -> v
 	assert_eq(b.arrivals, {}, "used up")
 
 
-func test_unplanned_joiners_resolve_the_same_way() -> void:
+func test_unplanned_joiners_get_the_same_area() -> void:
 	var sb := _battle()
 	var s: OverworldState = sb[0]
 	var b: OverworldBattle = sb[1]
 	_send_in(s, b, 3)
 	_send_in(s, b, 2)
-	var a2 := OverworldBattles.arrival_area(b, [])
-	var a3 := OverworldBattles.arrival_area(b, [a2])
+	var a := OverworldBattles.arrival_area(b)
 	OverworldBattles.reinforce(s, b)  # no plan_arrivals (a save from before C12)
-	assert_eq(_side_area(b, 2), a2["deploy"])
-	assert_eq(_side_area(b, 3), a3["deploy"])
+	assert_eq(_side_area(b, 2), a["deploy"])
+	assert_eq(_side_area(b, 3), a["deploy"])
 
 
 func test_a_placed_reinforcement_spawns_where_placed() -> void:
@@ -297,25 +295,52 @@ func _step(p: int, d: int) -> int:
 
 
 ## A commander of `player` walks from plot `from` onto the battle tile: its
-## squads join the engagement as they do in a real move (sw-2080.1).
-func _walk_in(s: OverworldState, player: int, from: int, tile: int) -> void:
+## squads join the engagement as they do in a real move (sw-2080.1). Returns
+## the squad IDs it brought.
+func _walk_in(s: OverworldState, player: int, from: int, tile: int) -> Array:
 	var c := Commanders.spawn(s, player, "field_commander", from)
 	OverworldOrders.set_route(s, player, c, PackedInt64Array([tile]))
+	var ids := []
+	for id in OverworldArmies.of(s, c):
+		ids.append(id)
+	return ids
 
 
 ## Battle with joiners 2 (entering from the west) and 3 (from the east),
 ## walked in through the movement step, planned and revealed: [state, battle].
 func _joined_by_entry() -> Array:
+	return _joined_in_order([2, 3])
+
+
+## As _joined_by_entry, but the walk-ins happen in `order`: the Reveal still
+## takes the joiners in canonical order, so only the input order changes.
+func _joined_in_order(order: Array) -> Array:
 	var sb := _battle()
 	var s: OverworldState = sb[0]
 	var b: OverworldBattle = sb[1]
 	var tile := P(11, 3)
-	_walk_in(s, 2, _step(tile, 3), tile)  # DIRS[3] = W
-	_walk_in(s, 3, _step(tile, 0), tile)  # DIRS[0] = E
+	for pl: int in order:
+		var from := _step(tile, 3) if pl == 2 else _step(tile, 0)  # DIRS[3] = W, DIRS[0] = E
+		_walk_in(s, pl, from, tile)
 	OverworldTurn.resolve(s)
 	OverworldBattles.plan_arrivals(s, b)
 	OverworldBattles.reinforce(s, b)
 	return [s, b]
+
+
+## Each player's squads' positions, sorted, without the squad IDs (which follow
+## the creation order): the placement a walk-in order must not change.
+func _placements(b: OverworldBattle) -> Dictionary:
+	var out := {}
+	for bid: int in b.links:
+		var row := b.state.squads.row_of(bid)
+		var pl: int = b.state.squads.player[row]
+		if not out.has(pl):
+			out[pl] = []
+		out[pl].append("%d,%d" % [b.state.squads.ax[row], b.state.squads.ay[row]])
+	for pl in out.keys():
+		out[pl].sort()
+	return out
 
 
 func test_joiners_from_opposite_directions_land_on_opposite_edges() -> void:
@@ -347,7 +372,7 @@ func test_a_side_with_no_entry_keeps_the_farthest_rule() -> void:
 	_send_in(s, b, 4)  # on the battle tile, but it never stepped in
 	assert_eq(OverworldBattles.entry_dir(s, b, 4), -1)
 	OverworldBattles.plan_arrivals(s, b)
-	assert_eq(b.arrivals[4], OverworldBattles.arrival_area(b, [], -1), "no entry: the farthest-from-squads rule")
+	assert_eq(b.arrivals[4], OverworldBattles.arrival_area(b, -1), "no entry: the farthest-from-squads rule")
 
 
 func test_entry_zones_replay_to_the_same_hash() -> void:
@@ -357,3 +382,39 @@ func test_entry_zones_replay_to_the_same_hash() -> void:
 		"the overworld hashes the same on a replay")
 	assert_eq((first[1] as OverworldBattle).state.state_hash(), (second[1] as OverworldBattle).state.state_hash(),
 		"and so does the battle")
+
+
+func test_joiner_order_does_not_change_placement() -> void:
+	var ab := _joined_in_order([2, 3])
+	var ba := _joined_in_order([3, 2])
+	var b1: OverworldBattle = ab[1]
+	var b2: OverworldBattle = ba[1]
+	assert_eq(_side_area(b1, 2), _side_area(b2, 2))
+	assert_eq(_side_area(b1, 3), _side_area(b2, 3))
+	assert_eq(_placements(b1), _placements(b2), "each joiner's squads stand in the same places either way")
+
+func test_two_joiners_from_one_direction_share_their_zone() -> void:
+	var sb := _battle()
+	var s: OverworldState = sb[0]
+	var b: OverworldBattle = sb[1]
+	var tile := P(11, 3)
+	var west := _step(tile, 3)  # DIRS[3] = W
+	var ids2 := _walk_in(s, 2, west, tile)
+	var ids3 := _walk_in(s, 3, west, tile)
+	OverworldTurn.resolve(s)
+	OverworldBattles.plan_arrivals(s, b)
+	assert_eq(OverworldBattles.entry_dir(s, b, 2), 3, "2 entered from the west")
+	assert_eq(OverworldBattles.entry_dir(s, b, 3), 3, "3 entered from the west too")
+	assert_eq(b.arrivals[2], b.arrivals[3], "the same direction gives the same zone")
+	OverworldBattles.reinforce(s, b)
+	assert_eq(_side_area(b, 2), _side_area(b, 3), "both sides take the shared zone")
+	# A commander's third squad is a spare: it joins only when placed (see
+	# test_a_placed_reinforcement_spawns_where_placed), so check the first two.
+	for id: int in ids2.slice(0, 2) + ids3.slice(0, 2):
+		var bid := _bid_of(b, id)
+		assert_gt(bid, -1, "the squad was placed")
+		var row := b.state.squads.row_of(bid)
+		var pl: int = b.state.squads.player[row]
+		assert_true(_inside(_side_area(b, pl), b.state.squads.ax[row], b.state.squads.ay[row]),
+			"a squad sits inside its own side's zone")
+	assert_eq(b.arrivals, {}, "used up")

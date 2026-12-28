@@ -21,10 +21,11 @@ extends RefCounted
 ## A side with no entry (a dropped detachment, a commander already on the
 ## tile) keeps the old rule: whichever of these is farthest from every
 ## squad already fighting (first on a tie): the scenario's deployment areas,
-## then a strip along the middle of the top edge, then the bottom edge. Those
-## sides resolve ascending by player ID, each counting the areas of those
-## before it as taken. Its squads spread along the area, facing the middle
-## of the field, unless placed.
+## then a strip along the middle of the top edge, then the bottom edge. Each
+## side is worked out alone, so joiners need no order between them. Its squads
+## spread along the area, facing the middle of the field, unless placed.
+## Joiners that share an area spread separately, so their squads may stand on
+## one spot (squads may share ground, §2.14 of the Rules Spec).
 ## Placing: an arriving squad (joiner or reinforcement) may be placed at
 ## {x, y, facing} inside its area (place_error); it spawns there.
 ## Finishing: survivors carry their units alive back to their armies (those
@@ -127,9 +128,10 @@ static func _groups(s: OverworldState, eid: int) -> Dictionary:
 
 ## Spawns reinforcements: squads deployed in the engagement but not yet in
 ## the battle, at their side's deployment area (or where placed, `b.places`).
-## Players not yet a side join first (ascending), each at its arrival area:
-## the one fixed at Planning start (`b.arrivals`, plan_arrivals) if there is
-## one, else computed now the same way.
+## Players not yet a side join at their arrival area: the one fixed at Planning
+## start (`b.arrivals`, plan_arrivals) if there is one, else worked out now the
+## same way. Every area is worked out before any side joins, so no joiner's
+## area depends on another's (joiners may share one).
 static func reinforce(s: OverworldState, b: OverworldBattle) -> void:
 	var fresh := arriving(s, b)
 	var joining := {}  # player -> how many of its squads arrive
@@ -139,13 +141,12 @@ static func reinforce(s: OverworldState, b: OverworldBattle) -> void:
 			joining[pl] = int(joining.get(pl, 0)) + 1
 	var joiners: Array = joining.keys()
 	joiners.sort()
-	var taken := []
+	var areas := {}  # player -> its arrival area
 	for pl: int in joiners:
 		var a: Dictionary = b.arrivals.get(pl, {})
-		if a.is_empty():
-			a = arrival_area(b, taken, entry_dir(s, b, pl))
-		taken.append(a)
-		_join(s, b, pl, a)
+		areas[pl] = a if not a.is_empty() else arrival_area(b, entry_dir(s, b, pl))
+	for pl: int in joiners:
+		_join(s, b, pl, areas[pl])
 	var placed := {}  # player -> squads of a joining side placed so far
 	for id: int in fresh:
 		var pl := OverworldArmies.player_of(s, id)
@@ -219,16 +220,12 @@ static func joiners(s: OverworldState, b: OverworldBattle) -> Array:
 
 ## Fixes the arrival area of every player about to join b (called at the
 ## start of Planning, so the area shown in Planning is the one used at
-## Reveal). Resolution order: joiners ascending by player ID; each takes
-## arrival_area with the areas of the joiners before it counted as taken.
-## Clears placements left from an earlier Planning.
+## Reveal). Each joiner is worked out on its own, so the order of joiners does
+## not matter. Clears placements left from an earlier Planning.
 static func plan_arrivals(s: OverworldState, b: OverworldBattle) -> void:
 	b.arrivals = {}
-	var taken := []
 	for pl: int in joiners(s, b):
-		var a := arrival_area(b, taken, entry_dir(s, b, pl))
-		taken.append(a)
-		b.arrivals[pl] = a
+		b.arrivals[pl] = arrival_area(b, entry_dir(s, b, pl))
 	b.places = {}
 
 
@@ -241,13 +238,9 @@ static func arrival_area_of(s: OverworldState, b: OverworldBattle, player: int) 
 			return {"facing": sd["facing"], "deploy": (sd["deploy"] as PackedInt64Array).duplicate()}
 	if b.arrivals.has(player):
 		return b.arrivals[player]
-	var taken := []
-	for pl: int in joiners(s, b):
-		var a := arrival_area(b, taken, entry_dir(s, b, pl))
-		if pl == player:
-			return a
-		taken.append(a)
-	return {}
+	if not joiners(s, b).has(player):
+		return {}
+	return arrival_area(b, entry_dir(s, b, player))
 
 
 ## Why `place` ({x, y, facing}: ints, fixed and binary angle) can't be where
@@ -277,12 +270,12 @@ static func place_error(s: OverworldState, b: OverworldBattle, player: int, id: 
 
 ## Where a side joining b arrives ({facing, deploy}). With `entry` (the
 ## Hex.DIRS direction its commander stepped in from, see entry_dir) it lands on
-## the strip along the edge that direction points at (sw-2080.1, U1Q36);
-## `taken` does not matter then. Without one: whichever of these is farthest
-## from every squad already fighting and from the centre of every area in
-## `taken` (first on a tie): the scenario's deployment areas, then a strip of
-## the same size along the middle of the top edge, then the bottom edge.
-static func arrival_area(b: OverworldBattle, taken: Array = [], entry: int = -1) -> Dictionary:
+## the strip along the edge that direction points at (sw-2080.1, U1Q36).
+## Without one: whichever of these is farthest from every squad already
+## fighting (first on a tie): the scenario's deployment areas, then a strip of
+## the same size along the middle of the top edge, then the bottom edge. Other
+## joiners are not counted, so two joiners may get the same area.
+static func arrival_area(b: OverworldBattle, entry: int = -1) -> Dictionary:
 	var fw := b.rules.width * Fixed.ONE
 	var fh := b.rules.height * Fixed.ONE
 	var options: Array = (b.areas if not b.areas.is_empty() else b.rules.sides).duplicate()
@@ -294,9 +287,6 @@ static func arrival_area(b: OverworldBattle, taken: Array = [], entry: int = -1)
 	for row in bq.count():
 		if bq.is_active(row) and bq.alive[row] > 0 and bq.destroyed[row] == 0:
 			pts.append([bq.cx[row], bq.cy[row]])
-	for t: Dictionary in taken:
-		var td: PackedInt64Array = t["deploy"]
-		pts.append([td[0] + td[2] / 2, td[1] + td[3] / 2])
 	var best := {}
 	var best_gap := -1
 	options.append(_edge_strip(first, fw, fh, &"top"))
