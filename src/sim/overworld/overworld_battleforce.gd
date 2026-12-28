@@ -53,16 +53,37 @@ static func preset(s: OverworldState, player: int, name: String) -> Dictionary:
 	return {"prefer": s.rules.pr_prefer[i], "avoid": s.rules.pr_avoid[i]}
 
 
+## What `player` already has still fighting in engagement eid, as (squads,
+## strength). The caps are per side per battle (GDD 02 §2.3, "Sides"), so every
+## commander and detachment of that player that joins starts from this load.
+static func side_load(s: OverworldState, eid: int, player: int) -> Vector2i:
+	var q := s.squads
+	var count := 0
+	var total := 0
+	for row in q.count():
+		if q.deployed[row] != eid or q.alive[row] <= 0:
+			continue
+		if OverworldArmies.player_of(s, q.id_at(row)) != player:
+			continue
+		count += 1
+		total += strength(s, row)
+	return Vector2i(count, total)
+
+
 ## The squads that would fight if the commander were engaged now, in order.
-## `drop` keeps the commander's own squad out (a drop-off).
-static func pick(s: OverworldState, cid: int, drop: bool = false) -> PackedInt64Array:
+## `drop` keeps the commander's own squad out (a drop-off). `eid` >= 0 picks
+## for an engagement: the caps then cover the whole side already fighting
+## there, not this commander alone.
+static func pick(s: OverworldState, cid: int, drop: bool = false, eid: int = -1) -> PackedInt64Array:
 	var q := s.squads
 	var r := s.rules
 	var c := s.commanders
 	var plan := plan_of(s, cid)
 	var player := c.player[c.row_of(cid)]
 	var out := PackedInt64Array()
-	var total := 0
+	var load := side_load(s, eid, player) if eid >= 0 else Vector2i.ZERO
+	var count := load.x
+	var total := load.y
 	var free := []
 	for id in OverworldArmies.of(s, cid):
 		var row := q.row_of(id)
@@ -71,6 +92,7 @@ static func pick(s: OverworldState, cid: int, drop: bool = false) -> PackedInt64
 		if q.own[row] == 1:
 			if plan["lead"] and not drop:
 				out.append(id)
+				count += 1
 				total += strength(s, row)
 			continue
 		free.append(id)
@@ -103,12 +125,13 @@ static func pick(s: OverworldState, cid: int, drop: bool = false) -> PackedInt64
 		for k: Array in keyed:
 			chosen.append(k[2])
 	for id in chosen:
-		if not free.has(id) or out.size() >= r.bf_cap_squads:
+		if not free.has(id) or count >= r.bf_cap_squads:
 			continue
 		var st := strength(s, q.row_of(id))
 		if r.bf_cap_value > 0 and total + st > r.bf_cap_value:
 			continue
 		out.append(id)
+		count += 1
 		total += st
 	return out
 
@@ -169,7 +192,7 @@ static func save_preset(s: OverworldState, player: int, name: String, prefer: Pa
 
 ## Marks the commander's battleforce deployed in engagement eid.
 static func deploy(s: OverworldState, cid: int, eid: int) -> void:
-	var ids := pick(s, cid)
+	var ids := pick(s, cid, false, eid)
 	for id in ids:
 		s.squads.set_value(id, &"deployed", eid)
 	var c := s.commanders

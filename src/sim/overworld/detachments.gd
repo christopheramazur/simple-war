@@ -68,20 +68,20 @@ static func drop(s: OverworldState, cid: int, p: int) -> int:
 
 
 ## Pulls detachment did into engagement eid: its strongest squads not yet
-## deployed join, within the battleforce caps (counting those already in).
+## deployed join, within the battleforce caps for its whole side (what the
+## player already has in the engagement counts).
 static func deploy(s: OverworldState, did: int, eid: int) -> void:
 	s.detachments.set_value(did, &"engagement", eid)
 	var q := s.squads
 	var r := s.rules
-	var count := 0
-	var total := 0
+	var player: int = s.detachments.get_value(did, &"player")
+	var load := OverworldBattleforce.side_load(s, eid, player)
+	var count := load.x
+	var total := load.y
 	var free := []
 	for id in squads_of(s, did):
 		var row := q.row_of(id)
-		if q.deployed[row] == eid:
-			count += 1
-			total += OverworldBattleforce.strength(s, row)
-		elif q.alive[row] > 0 and q.deployed[row] < 0:
+		if q.alive[row] > 0 and q.deployed[row] < 0:
 			free.append([-OverworldBattleforce.strength(s, row), id])
 	free.sort()
 	var ids := PackedInt64Array()

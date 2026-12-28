@@ -128,3 +128,31 @@ func test_session_logs_battleforce_inputs() -> void:
 	assert_not_null(r, OverworldSession.last_error)
 	assert_eq(r.state.state_hash_hex(), s.state.state_hash_hex())
 	assert_eq(r.state.battleforces[fc]["preset"], "mine")
+
+
+## Two commanders and a detachment on one side of one battle (sw-ch0p): the
+## caps cover the side, not each commander or detachment. A keeps to its own
+## squad (preset "none"), so B's own squad fills the 250 strength; each own
+## squad always fights, so the rifles of B and of the detachment find no room.
+func test_two_commanders_and_a_detachment_share_the_caps() -> void:
+	var s := _s()
+	var a := Commanders.spawn(s, 1, "field_commander", P(12, 4))
+	var b := Commanders.spawn(s, 1, "field_commander", P(12, 4))
+	var c := Commanders.spawn(s, 1, "field_commander", P(12, 4))
+	assert_eq(OverworldBattleforce.set_plan(s, 1, a, OverworldBattleforce.NONE, PackedInt64Array(), true), "")
+	assert_eq(OverworldOrders.set_drop_off(s, 1, c, -1, P(11, 3)), "")
+	assert_eq(OverworldOrders.set_route(s, 1, a, PackedInt64Array([P(11, 3)])), "")
+	assert_eq(OverworldOrders.set_route(s, 1, b, PackedInt64Array([P(11, 3)])), "")
+	OverworldTurn.resolve(s)
+	var eid := s.engagement_at(P(11, 3))
+	assert_ne(eid, -1, "the guard engages the side")
+	var did := Detachments.at(s, P(11, 3))[0]
+	assert_eq(s.detachments.get_value(did, &"engagement"), eid, "the detachment is in the battle")
+	assert_eq(s.commanders.get_value(a, &"engagement"), eid)
+	assert_eq(s.commanders.get_value(b, &"engagement"), eid)
+	var load := OverworldBattleforce.side_load(s, eid, 1)
+	var fought := OverworldBattleforce.deployed_in(s, eid)
+	assert_eq(fought.size(), load.x, "every squad the side fields is counted")
+	assert_true(load.x <= s.rules.bf_cap_squads, "at most %d squads for the side" % s.rules.bf_cap_squads)
+	assert_true(load.y <= s.rules.bf_cap_value, "at most %d strength for the side" % s.rules.bf_cap_value)
+	assert_eq(load, Vector2i(2, 200), "A's and B's own squads only; the rifles would pass 250")
