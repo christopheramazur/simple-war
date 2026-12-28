@@ -2,6 +2,8 @@
 
 Bead: sw-qkab (research for sw-oc11, sw-blu9, sw-8xof). Result: a finding, no code changed.
 
+**Status (sw-aefx, 2026-12-27):** option 2 is done. The owner said "if we are using it, vendor it", and the addon is used (`war_data_panel.gd`, `trigger_graph.gd`). The gitlink is gone and the 104 files are tracked at `addons/custom_graph_editor/`, pinned to `17b1921`; see `addons/custom_graph_editor/VENDORED.md`.
+
 ## Question
 
 `addons/custom_graph_editor` is a gitlink (mode 160000) with no `.gitmodules`. Where does it come from, is its source recorded anywhere, which step in the WIP commits deletes the gitlink, and which of three fixes should be used: a `.gitmodules` with the URL, vendoring the addon as plain files, or copying or linking it from the main checkout?
