@@ -320,6 +320,7 @@ func _build_ui() -> void:
 	_hex_card.name = "HexCard"
 	_hex_card.contexts = PackedStringArray(["overworld", "playback"])
 	_hex_card.avoid = cards.in_the_way
+	_hex_card.dock = PinCard.dock_for("hex")
 	_hex_card.pin_requested.connect(cards.pin_card.bind(_hex_card))
 	_squad_card = PinCard.new()
 	_squad_card.name = "SquadHoverCard"
