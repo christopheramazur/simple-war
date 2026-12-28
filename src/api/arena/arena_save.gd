@@ -35,7 +35,7 @@ static func data(m: ArenaMatch) -> Dictionary:
 		"handlers": m.handlers.duplicate(true), "profiles": m.profiles.duplicate(), "loadouts": lo, "deploy": d,
 		"autoplay": m.autoplay, "turn": m.turn, "commands": m.commands.duplicate(true),
 		"insistence": m.insistence.duplicate(), "last_order": m.last_order.duplicate(),
-		"readings": m.readings.duplicate(true),
+		"readings": m.readings.duplicate(true), "notes": Array(m.notes),
 		"hash": m.run.state.state_hash_hex() if m.run != null else "",
 		"session": m.run.session.save() if m.run != null else PackedByteArray()}
 
@@ -91,6 +91,7 @@ static func restore(saved: Variant, with_playback: bool = true) -> ArenaMatch:
 	m.insistence = (saved["insistence"] as Dictionary).duplicate()
 	m.last_order = (saved["last_order"] as Dictionary).duplicate()
 	m.readings = (saved["readings"] as Dictionary).duplicate(true)
+	m.notes = PackedStringArray(saved.get("notes", []))
 	if m.run.state.state_hash_hex() != String(saved["hash"]):
 		last_error = "the saved commands no longer give the saved battle"
 		return null
