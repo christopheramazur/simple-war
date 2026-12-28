@@ -277,3 +277,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Classifier outages still counted as errors in ledger prompt_summary, experiment report and expreport** (decision, P3)
 
 > 1
+
+## 2026-12-28 20:53 AEST · sw-ujgs · release
+**sw-50ii B: owner decision - should a commander advance into an unseen hex?** (decision, P2)
+
+> yes, decisionmaking should generally prefer exploration and information gathering over being passive, even for defensive profiles.
