@@ -22,7 +22,8 @@ const TMP := "user://test_arena_package"
 ## names for styles and the great cross (sw-mv0m.5), and the deployment areas
 ## centred on their maps (sw-mv0m.8), and the Hard difficulty (sw-mv0m.7).
 ## Repinned by sw-mv0m.9: field_map is its own half-turn image, so its cells changed.
-const CORE_HASH := "4a5e39d608d20371083e1a2e3850bf6a35699eef78b2c2dd910cbed2e1e56eff"
+## Repinned by sw-2080.3: ruleset flank_reserve_turn and the scouts' deploy_forward_m.
+const CORE_HASH := "b23767ddad8ecc205ad9d610d9ccd88b09777c4590f61105058b991a7be617ff"
 
 
 func _write(path: String, data: Variant) -> void:
