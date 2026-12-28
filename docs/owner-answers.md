@@ -287,3 +287,13 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Auto-tag or split long untagged sessions** (decision, P3)
 
 > 1
+
+## 2026-12-28 20:56 AEST · sw-bexf · release
+**Think-time limit is wall clock: deterministic work budget instead of ms?** (decision, P3)
+
+> leave this for now. The methodology we are approaching computer controllers from is likely flawed and deserves a serious look-over.
+
+## 2026-12-28 20:58 AEST · sw-m8no · release
+**Find and remove the delegate route that returns 404 on every call** (decision, P3)
+
+> 2
