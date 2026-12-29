@@ -297,3 +297,8 @@ Written by `hx human`: each answer the owner gave a bead that was waiting on the
 **Find and remove the delegate route that returns 404 on every call** (decision, P3)
 
 > 2
+
+## 2026-12-29 13:19 AEST · sw-jjvj · release
+**Owner: pick how the skirmish mirror AI balance works under per-side battleforce caps** (decision, P2)
+
+> b is something we should do regardless, but we should also note that a controlled faction should always beat an idle faction in a mirror matc, or in an even battle, otherwise there's really no point in having a controller, is there? Battle cap should not be exceedable by commander's squad, and having the commander's squad be treated separately by battleforce limit rules seems like it has been mishandled in the past; should definitely be addressed.
