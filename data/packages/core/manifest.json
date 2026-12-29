@@ -72,6 +72,21 @@
 		"sprite_soldier_attack": "art/sprites/soldier_attack.png",
 		"sprite_soldier_weapon_idle": "art/sprites/soldier_weapon_idle.png",
 		"sprite_soldier_weapon_move": "art/sprites/soldier_weapon_move.png",
-		"sprite_soldier_weapon_attack": "art/sprites/soldier_weapon_attack.png"
+		"sprite_soldier_weapon_attack": "art/sprites/soldier_weapon_attack.png",
+		"sprite_placeholder_lmg_weapon_idle": "art/sprites/placeholder_lmg_weapon_idle.png",
+		"sprite_placeholder_lmg_weapon_move": "art/sprites/placeholder_lmg_weapon_move.png",
+		"sprite_placeholder_lmg_weapon_attack": "art/sprites/placeholder_lmg_weapon_attack.png",
+		"sprite_placeholder_marksman_rifle_weapon_idle": "art/sprites/placeholder_marksman_rifle_weapon_idle.png",
+		"sprite_placeholder_marksman_rifle_weapon_move": "art/sprites/placeholder_marksman_rifle_weapon_move.png",
+		"sprite_placeholder_marksman_rifle_weapon_attack": "art/sprites/placeholder_marksman_rifle_weapon_attack.png",
+		"sprite_placeholder_shotgun_weapon_idle": "art/sprites/placeholder_shotgun_weapon_idle.png",
+		"sprite_placeholder_shotgun_weapon_move": "art/sprites/placeholder_shotgun_weapon_move.png",
+		"sprite_placeholder_shotgun_weapon_attack": "art/sprites/placeholder_shotgun_weapon_attack.png",
+		"sprite_placeholder_rocket_launcher_weapon_idle": "art/sprites/placeholder_rocket_launcher_weapon_idle.png",
+		"sprite_placeholder_rocket_launcher_weapon_move": "art/sprites/placeholder_rocket_launcher_weapon_move.png",
+		"sprite_placeholder_rocket_launcher_weapon_attack": "art/sprites/placeholder_rocket_launcher_weapon_attack.png",
+		"sprite_placeholder_mortar_weapon_idle": "art/sprites/placeholder_mortar_weapon_idle.png",
+		"sprite_placeholder_mortar_weapon_move": "art/sprites/placeholder_mortar_weapon_move.png",
+		"sprite_placeholder_mortar_weapon_attack": "art/sprites/placeholder_mortar_weapon_attack.png"
 	}
 }
