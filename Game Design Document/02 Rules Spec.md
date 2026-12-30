@@ -582,7 +582,7 @@ Fields: starting value, value, step size, counted event (second, attack, hit, he
 - **Deterministic:** integer costs only; equal-cost routes are broken by cell index.
 - **Moving targets:** a squad attacking another squad re-plans when its target has moved more than a set distance (data; default 8 m) from where the route was planned to.
 - **Forecasts:** the planning forecast runs the same movement, so its ghosts show the route the squad will take.
-- **Fog:** a route is planned on the true terrain. Battle terrain is never hidden, only squads are.
+- **Fog** (in play; MF1Q11 replaces it, §2.16 Fog of war): a route is planned on the true terrain. Battle terrain is never hidden, only squads are.
 - **Routing:** `BattleRoute` plans on the 1-metre cells, one straight leg at a time.
   - **Legs:** the squad walks straight to a waypoint and plans the next leg when it gets there. A leg is the farthest point on the cheapest cell path that it can walk straight to at no more cost. On open ground that is the destination itself, so squads move as they did before.
   - **Costs:** entering a cell costs 10, or 14 diagonally, times the cell's cost for the squad. A squad pays what its slowest member pays, and can't enter what any member can't. Diagonal steps never cut a corner.
@@ -749,7 +749,8 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Not everything runs every tick.** Motion, projectiles and trigger timers do. Lane checks, routes, slot choices and coordination run on staggered cadences, dealt fairly between sides (§2.4). Measurements decide which.
 
 ### Footprints and bodies (MF1Q2, MF1Q8)
-- **Footprint:** the ground a unit occupies. A trooper's is a 2 × 2 m square. Projectiles have a footprint and a path too.
+- **Footprint:** the ground a unit occupies. A trooper's is a 2 × 2 m square. Units never overlap, friends included (MF1Q12).
+- **Projectiles** have a size of their own, any size, and sweep a path as they fly. A rifle round is 0.1 m wide (MF1Q10).
 - **One shape, separable uses:** movement and hits both read the footprint by default; data may set a separate hit shape. Drawn size (`body_m`) decides neither.
 - **Body plan:** a unit is one or more parts, each with a shape. Most units have one part. A snake is a chain of tightly linked parts, a swarm many loose ones, a gas cloud a part that doesn't block. A unit has one set of hit points however many parts it has, and one shot hits it at most once unless the weapon says otherwise.
 - **Ways of moving** are data in one system: costs per terrain and height, acceleration, turning, weight band, and which obstacles the unit steps over, climbs, flies over or flows through. Creatures and soldiers use the same system.
@@ -762,13 +763,30 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 
 ### Narrow gaps (MF1Q6, MF1R14, MF1R15)
 1. When a route is planned, a cheap check compares its narrowest clearance with the squad: how many files fit, how long the column gets, and whether that stays inside coherency.
-2. If the squad doesn't fit, it plans a way around, using what its side knows. The longest acceptable detour is a tunable number, unlimited to start.
-3. If there is no way around, it moves as close as it can and is **blocked**: an icon on the squad and an event alert say so. Planning shows it before the turn runs.
+2. If the squad doesn't fit, it plans a way around, using what its side knows. The longest acceptable detour is a tunable number, unlimited to start. With no known way, it goes looking through unknown ground (Fog of war, below).
+3. If what it knows rules out every way, it moves as close as it can and is **blocked**: an icon on the squad and an event alert say so. Planning shows it before the turn runs.
 4. It never strings out silently. Casualties, or a change in what its side knows, reopen the check.
 - **Opposite flows in one gap:** the squad nearer the exit goes first; the other queues outside.
 
-### Bodies meeting (MF1Q7)
-- **Friends slip past** each other with forgiving momentum and a consistent passing side.
+### Fog of war (MF1Q11)
+- **Three states** for each part of a battlefield, per player, named as on the overworld (§2.9):
+
+| State | The player sees |
+|---|---|
+| **Unknown** | Black. Nothing, terrain included |
+| **Explored** | Terrain and structures as last seen, dimmed. No units |
+| **In sight** | Everything Sight reveals now (§2.7) |
+
+- **Changes stay hidden:** terrain or structures that change in explored ground keep their old look until they are in sight again.
+- **Start:** a player begins with what its deployed squads see. Objectives are marked from the start, on black ground.
+- **Routes use what the side knows:** explored ground as last seen, unknown ground as open at a tunable cost. So a squad with no known route walks toward the most promising unknown ground, reveals it, and plans again. It is blocked only when what it knows rules out every way.
+- **Movement and shots use the truth.** A squad that meets a wall it didn't know about stops and plans again.
+- **Nothing leaks:** a client receives only its player's view, terrain included. Forecasts, route previews, refused orders, blocked alerts and AI controllers all work from that same view.
+- **What each side knows is battle state:** saved and hashed, because routes depend on it.
+- **Formats may switch it off.** The Creature Arena's handlers watch the whole field.
+
+### Bodies meeting (MF1Q7, MF1Q12)
+- **Friends slip past** by giving way (MF1Q12): each steers to a consistent side early enough to slide by, and standing friends step aside. Their footprints never overlap. Where there is no room to pass, one waits (MF1R12, MF1R14). This replaces separation's soft push, which lets units overlap for a moment.
 - **Enemies block.** What happens depends on momentum and **weight bands**, looked up in a table:
 
 | Moving unit meets an enemy that is | Result |

@@ -63,6 +63,7 @@ data                  (immutable template tables from packages)
     - **Omniscient** (no player): the whole state, with no fog, including what nobody saw.
   - **Any number of players:** a perspective is an explicit value, never a player number with a special meaning such as 0. Nothing assumes two sides.
   - **The whole moment:** squads, units, events, effects, orders, pools and relations all come from the moment shown, never from the end of the turn.
+  - **Battle terrain joins the projection** (specified, MF1Q11, Rules Spec §2.16 Fog of war; not built): today every client holds the whole battlefield. A player's perspective will carry only the terrain and structures that player has explored, as last seen.
   - **Recordings are unfiltered** and projected when read, so the perspective can change during playback without moving the moment shown. Where a client may not hold hidden state (networked play, §4.5), it gets only its own projection.
   - **Who may ask:** during a match a player gets only their own perspective. All players and Omniscient are for finished matches, replays, tools and the harness.
   - **Guard:** a test compares the live observation with the playback frame at every tick, field by field and for every perspective (`tests/api/test_view_parity.gd`).

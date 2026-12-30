@@ -159,4 +159,5 @@ Specified in Rules Spec §2.16. Each moves into the lists above, and into `gloss
 | Footprint | The ground a unit occupies. | MF1Q2 |
 | Weight band | A unit's class of heaviness, which decides who shoves whom. | MF1Q7 |
 | Idle | A squad with no order. It may shuffle a little to fire; a squad on Hold never moves. | MF1Q5 |
-| Blocked | A squad that can't find a way to its destination it can fit through. | MF1Q6 |
+| Blocked | A squad whose side knows of no way to its destination that it can fit through, and has no unknown ground left to try. | MF1Q6, MF1Q11 |
+| Unknown, explored, in sight | The three states of battlefield fog: never seen; seen before and shown as it was then; seen now. | MF1Q11 |

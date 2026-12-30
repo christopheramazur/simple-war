@@ -467,12 +467,20 @@ The owner's brief (2026-12-29) asked for battles closer to an autobattler, with 
 - MF1R22 Players control only their own squads, teams included. Shared control may be looked at later.
 - MF1R23 Every new tie-break and per-tick budget follows Fair sides.
 
+### Settled (Round MF1 follow-up, 2026-12-30)
+The owner's response to five of the calls below.
+- MF1Q10 Projectiles can be any size in the simulation. Rifle rounds start very small: 0.1 m.
+- MF1Q11 Battles get a fog of war like StarCraft's: blacked out at first, then "previously revealed but not currently visible", and "currently visible". The server holds the full state; a player's client receives only what that player has visible. Changes to terrain and structures in previously revealed areas don't show until they are visible again. Pathfinding respects these masks, and guides units on revealing walks when there is no currently revealed route. Replaces "battle terrain is never hidden" (02 §2.14).
+- MF1Q12 Friends slipping past each other means they yield and pathfinding offsets them to slide by. They must not overlap or intersect: the 2 × 2 m area is respected.
+- MF1Q13 Confirmed: Stop, chained orders and pace early, drawn formations and attack area last; friendly fire moves no Prowess or Legend.
+
 ### Our calls (Round MF1; the owner may change any)
 - The 2 × 2 m footprint is used for both movement and bullets at first. Data can set the two apart, because formations stand 2 to 3 m apart and rear ranks may find no lane at all. Prompt 8 measures it.
 - The proposed exemption for squad-mates within 1.5 m is dropped: MF1R2 says everything can hit friendlies.
 - Friendly fire also moves no Prowess or Legend. The Stamina a victim loses with its health stays, as part of being hurt.
-- Battle terrain stays visible to all (02 §2.14 Fog), so in MF1Q6 only unseen enemies are unknown to a route.
-- MF1Q7's solid blocking applies between enemies. Friends slip past each other, as the brief says.
+- ~~Battle terrain stays visible to all, so in MF1Q6 only unseen enemies are unknown to a route.~~ Replaced by MF1Q11.
+- Battle fog uses the overworld's names and routing rule (02 §2.9): unknown, explored, in sight; unknown ground counts as open. Objectives are marked from the start, on black ground. A format can switch the fog off, as the Creature Arena does today for its handlers.
+- MF1Q7's weight bands and shoving apply between enemies. Friends give way to each other instead (MF1Q12).
 - Stop, chained orders and the pace choice come early, because the behaviour needs them. Drawn formations and the attack-area order come last, after the autobattling feels right (MF1Q9).
 - Squads that are standing also coordinate with their neighbours, as the brief says; MF1R20's condition is read as applying to squads on the move.
 - When a squad holds fire for a friend the player can't see, the shown reason gives no position.

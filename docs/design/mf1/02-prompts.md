@@ -1,6 +1,6 @@
 # Round MF1: session prompts
 
-**Status:** prompt 1 is done (2026-12-30): the owner's answers are GDD Rules Spec §2.16 and the decision log, Round MF1. Prompts 2 to 12 are ready to run.
+**Status:** prompt 1 is done (2026-12-30): the owner's answers are GDD Rules Spec §2.16 and the decision log, Round MF1. Prompts 2 to 12 (with 5b) are ready to run.
 
 Paste the shared preamble, then one prompt, into a fresh session. Run them in order, one at a time: they touch the same files.
 
@@ -11,6 +11,7 @@ Paste the shared preamble, then one prompt, into a fresh session. Run them in or
 | 3 | The workshop | Live tuning, editing, overlays |
 | 4 | One squad moves | 1 to 50 units, gaps, Idle, Hold, Stop, chained orders |
 | 5 | Many squads move | Crowds, crossings, enemies that block and shove |
+| 5b | Fog of war in battles | Hidden terrain, routes that explore |
 | 6 | Bodies and ways of moving | Creatures and odd bodies in the same system |
 | 7 | Aim and trigger | Three aims, recoil, weapon handling |
 | 8 | Friendly fire and lane discipline | Shooters that hold, or misjudge |
@@ -114,7 +115,7 @@ Build, behind movement.model:
 2. Units with momentum: acceleration, turn rate and velocity that carries between ticks.
 3. A springy squad: pull toward the slot grows with stretch, and the front slows in proportion to how far the rear trails. Nobody is ever sped up. This replaces the current half-speed step.
 4. Local steering: a small field or short local search around obstacles and crowds, used only within a tunable distance. Long routes keep the baked gates.
-5. The gap check, made when the route is planned and cached with it: how many files fit through the narrowest clearance, and how long the column gets. If the squad can't stay coherent: plan a way around; if there is none, go as close as possible and become blocked. Baked clearance leaves out obstacles of 4 cells or fewer, so handle those deliberately.
+5. The gap check, made when the route is planned and cached with it: how many files fit through the narrowest clearance, and how long the column gets. Read terrain through one "what this side knows" interface, even though it is the truth until prompt 5b. If the squad can't stay coherent: plan a way around; if there is none, go as close as possible and become blocked. Baked clearance leaves out obstacles of 4 cells or fewer, so handle those deliberately.
 6. The blocked state: a squad icon and an event alert, shown in planning too. Strings go in locales/en.csv.
 7. Idle and Hold as separate states, a Stop order, and chained orders (none exist today). Decide with the code how a chain crosses the end of a turn and how the forecast shows it. AI controllers and workshop scripts use the same orders. Until prompt 10, an idle squad behaves as Hold does today.
 
@@ -122,7 +123,7 @@ Scenarios, for 1, 2, 5, 10, 20 and 50 units: open ground, around a block, throug
 
 Check: arrival, coherency kept, no unit stuck, travel time rising with squad size through a gap, no unit above its own speed, and refusals at the right widths. Set bounds from what looks right to the owner, not from the first run's numbers.
 
-Formations stand 2 to 3 m apart and a trooper is now 2 m wide. Report where they touch, and suggest spacing changes instead of quietly shrinking the footprint.
+Units never overlap (MF1Q12), so footprints replace separation's soft push behind the switch. Many core formations stand 2 m apart, which is shoulder to shoulder for a 2 m trooper: no room to pass and no gap to shoot through. Propose new spacings with the coherency radii they need, and show the owner before and after. Don't shrink the footprint.
 
 Done when: those pass from the general rules, mirrored starts give mirrored results, and the owner has watched the set.
 ```
@@ -133,7 +134,7 @@ Done when: those pass from the general rules, mirrored starts give mirrored resu
 Make many units and squads flow through each other. The reference is how StarCraft 2 handles clumps: units shear past, nobody locks, groups stay readable.
 
 Build:
-1. Friendly units slip past with forgiving momentum and a consistent passing side.
+1. Friendly units slip past by giving way: each steers early to a consistent side, and standing friends step aside. Footprints never overlap, so check it on every tick (MF1Q12). Where there is no room, one waits.
 2. Enemy units block (GDD 02 §2.16 Bodies meeting), by weight band and momentum, looked up in a table: similar and still is solid; similar and moving butt heads, then slide past unless exactly opposed; heavier shoves lighter and slows. The arena's melee push resistance by size class (push_resist_pct) is a starting point: merge it, don't keep two.
 3. A route cost for pushing, so a heavy squad can compare shoving through seen enemies with walking around. Baked routes are static, so add this as a local cost on top. Unseen enemies never affect a route, and a forecast must not give them away.
 4. Queueing at a contested gap, and right of way for opposite flows.
@@ -148,6 +149,29 @@ Scenarios:
 - A sweep of the distance at which local steering starts, reporting cost, path length and turning side by side.
 
 Done when: no deadlocks across the sweep, friends pass and enemies don't, and the recommended local distance is backed by the sweep table.
+```
+
+## 5b. Fog of war in battles
+
+```text
+Give battles a fog of war: unknown (black), explored (as last seen), in sight (MF1Q11).
+
+Read: GDD 02 §2.16 (Fog of war), §2.7, §2.9 "Fog of war" (the overworld already works this way: memory, and routes over what the player knows), §2.14 Routing and Navigation data; 04 "One projection, every perspective"; BattleSight, BattleProjection, BattleNav, HexSearch.
+
+Build, behind a format setting:
+1. Per player, per cell: unknown, explored with what was last seen, or in sight. It is battle state, saved and hashed. Choose the cell size and cadence from measurements at the bench's large scale.
+2. Structures and changed terrain keep their last-seen form until in sight again.
+3. The projection: a player's view carries only the terrain that player has explored. Check every way out of the sim: observe, inspect, relations, forecasts, order checks and refusals, route previews, events, map preview and minimap, playback.
+4. Routing over what the side knows, with unknown ground open at a tunable cost, and a new plan when something revealed changes the route. The baked navigation is made from the true terrain, so using it directly would give the map away through the routes squads choose. Compare options (the bake where all is explored, a local search elsewhere; per-side repair of the bake) by cost.
+5. Exploring: with no known route, walk toward the most promising unknown ground, reveal, plan again. Blocked only when knowledge rules out every way. Guard against walking back and forth between two guesses.
+6. AI controllers get the same view. Check they still find the enemy and the objectives.
+7. The look: three brightness steps with a fade, following the overworld's fog data.
+
+Scenarios: a door the squad hasn't seen; a dead end that looks like the short way; a route closed after it was explored; a wall met in the dark; two squads exploring at once; a player whose scouts die.
+
+Check: change hidden terrain and prove that nothing the player receives changes, forecasts and chosen routes included. Fair sides hold. The arena, with fog off, is unchanged.
+
+Done when: the leak test passes, squads find their way through an unknown map without dithering, cost is within budget, and the owner has played a battle with it.
 ```
 
 ## 6. Bodies and ways of moving
@@ -202,7 +226,7 @@ Let shots hit friends, and make shooters care according to their skill.
 Read: GDD 02 §2.16 (Friendly fire, Lane discipline), projectile_system.gd (_foe, _first_crossed), health_system.gd, battle_activity.gd.
 
 Build:
-1. Projectiles hit whatever they meet: friend, target or another enemy, before the target or beyond it. Bursts too. Lobbed shots pass over bodies. No exemption for squad-mates.
+1. Projectile size as data, 0.1 m wide for rifle rounds, swept along the path. Projectiles hit whatever they meet: friend, target or another enemy, before the target or beyond it. Bursts too. Lobbed shots pass over bodies. No exemption for squad-mates.
 2. The damage is the normal pipeline with a friendly_fire tag. Replace the scattered `if enemy` checks in health_system.gd with one table of what follows a hit: Hit Points, death and Stamina lost to wounds apply; score, Morale, Prowess and Legend don't. Decide the effect-language hooks ("hit", "damaged") explicitly, so an on-hit bonus isn't farmed off friends. Healing keeps working.
 3. A fire mask per unit: one flag per reason not to fire. Extend BattleActivity.Hold so the UI, probes and sim share one list. Add: friend in lane, lane about to close, waiting for a charging weapon.
 4. The lane check, cheap first: a coarse test for any friend near the line, then an exact one only when needed. Compare at least two methods (for example an angular sector mask and a sorted strip across the line of fire) and keep the one that measures best.
@@ -212,7 +236,7 @@ Build:
 
 Generated grid: pool levels x weapons x targets x friends in the way (none, one crossing, a static rank, a moving squad, a melee, an invisible squad) x distance to friend and to target.
 
-Hit size: run the grid with the 2 x 2 m footprint as the hit shape, then with smaller ones. Formations stand 2 to 3 m apart, so rear ranks may find no lane at all. Show the owner the table and let them choose.
+Hit size: the 2 x 2 m footprint is the body a 0.1 m round has to miss. Run the grid at several formation spacings, then with smaller hit shapes. Rear ranks may find no lane at tight spacings. Show the owner the table and let them choose.
 
 Check: skilled units hit few friends, poor ones measurably more, enemies behind the target get hit, and total damage doesn't collapse from over-holding.
 
