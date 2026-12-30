@@ -31,7 +31,7 @@ func refresh_battle_panel() -> void:
 				if not theirs.is_empty():
 					ctx["opponent_insp"] = theirs
 				break
-	var tps: int = r.tps if r != null else 10
+	var tps: int = r.tps if r != null else Timing.BEATS_PER_S
 	if room._changed(&"battle_panel", [eid, room.player, r, bobs, squad, insp, ctx.get("opponent_insp", {})]):
 		room._battle_box.show_battle(room.battle_name(eid), bobs, squad, insp, room.player, tps, false, ctx)
 	refresh_relation_tip()
@@ -220,7 +220,7 @@ func card_for(eid: int, id: int) -> Control:
 	var shown := shown(eid, id)
 	var r := battle_rules(eid)
 	var ctx := {"rules": r, "weapon_names": weapon_names(r), "glossary": room.glossary}
-	return SquadCard.build(shown[0], shown[1], room.player, r.tps if r != null else 10, false, ctx)
+	return SquadCard.build(shown[0], shown[1], room.player, r.tps if r != null else Timing.BEATS_PER_S, false, ctx)
 
 
 ## A squad's name for the menu's title, or a placeholder for an unseen one.

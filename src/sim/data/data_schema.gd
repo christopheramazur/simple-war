@@ -70,8 +70,8 @@ const BEHAVIOUR_COMPONENTS: Dictionary = {
 		"coherency_m": {"type": "fixed", "min": 0},
 		"extra_m": {"type": "fixed"},
 		"stand_off_m": {"type": "fixed", "min": 0},
-		"cadence_ticks": {"type": "int", "min": 1},
-		"hysteresis_s": {"type": "fixed", "min": 0},
+		"cadence_s": {"type": "fixed", "unit": "s", "min": 0},
+		"hysteresis_s": {"type": "fixed", "unit": "s", "min": 0},
 	},
 	## Keep the engaged squad between min_m and max_m metres (either optional).
 	"keep_distance": {

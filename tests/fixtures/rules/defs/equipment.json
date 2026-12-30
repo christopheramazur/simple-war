@@ -12,27 +12,27 @@
 			"resist_pct": {"kinetic": 10, "explosive": 25}, "floor": {"kinetic": 1}}},
 
 		{"id": "rifle", "kind": "weapon", "values": {
-			"name": "Service rifle", "range": 40, "damage_type": "kinetic", "magazine": 30, "reload_ticks": 20,
+			"name": "Service rifle", "range": 40, "damage_type": "kinetic", "magazine": 30, "reload_s": 2,
 			"modes": {
-				"aimed": {"shots": 1, "cooldown_ticks": 10, "accuracy": "0.6", "damage": 3, "crit_every": 8, "crit_bonus_pct": 100},
-				"burst": {"shots": 3, "cooldown_ticks": 15, "accuracy": "0.3", "damage": 3, "moving": true}}}},
+				"aimed": {"shots": 1, "cooldown_s": 1, "accuracy": "0.6", "damage": 3, "crit_every": 8, "crit_bonus_pct": 100},
+				"burst": {"shots": 3, "cooldown_s": "1.5", "accuracy": "0.3", "damage": 3, "moving": true}}}},
 		{"id": "carbine", "parent": "rifle", "values": {"name": "Carbine", "range": 30}},
 		{"id": "lmg", "kind": "weapon", "values": {
-			"name": "Light machine gun", "range": 50, "damage_type": "kinetic", "magazine": 100, "reload_ticks": 40,
+			"name": "Light machine gun", "range": 50, "damage_type": "kinetic", "magazine": 100, "reload_s": 4,
 			"modes": {
-				"sustained": {"shots": 5, "cooldown_ticks": 20, "accuracy": "0.3", "damage": 3},
-				"hip": {"shots": 3, "cooldown_ticks": 20, "accuracy": "0.15", "damage": 3, "moving": true}}}},
+				"sustained": {"shots": 5, "cooldown_s": 2, "accuracy": "0.3", "damage": 3},
+				"hip": {"shots": 3, "cooldown_s": 2, "accuracy": "0.15", "damage": 3, "moving": true}}}},
 		{"id": "marksman_rifle", "kind": "weapon", "values": {
-			"name": "Marksman rifle", "range": 70, "damage_type": "kinetic", "magazine": 5, "reload_ticks": 30,
-			"modes": {"aimed": {"shots": 1, "cooldown_ticks": 25, "accuracy": "0.8", "damage": 8, "crit_every": 4, "crit_bonus_pct": 100}}}},
+			"name": "Marksman rifle", "range": 70, "damage_type": "kinetic", "magazine": 5, "reload_s": 3,
+			"modes": {"aimed": {"shots": 1, "cooldown_s": "2.5", "accuracy": "0.8", "damage": 8, "crit_every": 4, "crit_bonus_pct": 100}}}},
 		{"id": "rocket_launcher", "kind": "weapon", "values": {
-			"name": "Rocket launcher", "range": 45, "min_range": 5, "damage_type": "explosive", "magazine": 1, "reload_ticks": 40,
-			"modes": {"direct": {"shots": 1, "cooldown_ticks": 50, "accuracy": "0.5", "damage": 12, "aoe_radius": 3}}}},
+			"name": "Rocket launcher", "range": 45, "min_range": 5, "damage_type": "explosive", "magazine": 1, "reload_s": 4,
+			"modes": {"direct": {"shots": 1, "cooldown_s": 5, "accuracy": "0.5", "damage": 12, "aoe_radius": 3}}}},
 
-	{"id": "shotgun", "kind": "weapon", "values": {"name": "Breaching shotgun", "range": 15, "damage_type": "kinetic", "magazine": 8, "reload_ticks": 30,
-		"modes": {"blast": {"shots": 3, "cooldown_ticks": 15, "accuracy": "0.55", "damage": 3, "moving": true}}}},
-	{"id": "mortar", "kind": "weapon", "values": {"name": "Light mortar", "range": 90, "min_range": 20, "damage_type": "explosive", "magazine": 1, "reload_ticks": 30,
-		"modes": {"indirect": {"shots": 1, "cooldown_ticks": 60, "accuracy": "0.35", "damage": 10, "aoe_radius": 5, "indirect": true}}}},
+	{"id": "shotgun", "kind": "weapon", "values": {"name": "Breaching shotgun", "range": 15, "damage_type": "kinetic", "magazine": 8, "reload_s": 3,
+		"modes": {"blast": {"shots": 3, "cooldown_s": "1.5", "accuracy": "0.55", "damage": 3, "moving": true}}}},
+	{"id": "mortar", "kind": "weapon", "values": {"name": "Light mortar", "range": 90, "min_range": 20, "damage_type": "explosive", "magazine": 1, "reload_s": 3,
+		"modes": {"indirect": {"shots": 1, "cooldown_s": 6, "accuracy": "0.35", "damage": 10, "aoe_radius": 5, "indirect": true}}}},
 
 		{"id": "auspex", "kind": "ability", "values": {
 			"name": "Auspex", "bundle": "auspex_scan", "activation": {"toggle": true}}},

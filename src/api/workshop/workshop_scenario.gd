@@ -70,21 +70,21 @@ var turns: int = 1
 ## Take a BattleProbe snapshot every N ticks (plus every tick an `at` probe
 ## names, and the end of every turn).
 var probe_stride: int = 1
-## Battle ticks per turn over the map's own (sw-iqz6.11: an arena match's
+## Milliseconds of battle per turn (file field turn_s, seconds) over the map's own (sw-iqz6.11: an arena match's
 ## turn length); 0 keeps the map's.
-var ticks_per_turn: int = 0
+var turn_ms: int = 0
 ## [{key, player, squad, x, y (fixed), facing (angle), dummy {armed, hp
 ## (fixed, -1 = own), stationary}, patch {stat: fixed or int}}]
 var squads: Array = []
-## turn (int) or (turn, tick) Vector2i -> [order with squad/target keys; x, y
-## fixed]. A Vector2i key is a mid-turn order: it takes effect after `tick`
-## ticks of that turn have run (file key "<turn>@<tick>").
+## turn (int) or (turn, milliseconds) Vector2i -> [order with squad/target keys; x, y
+## fixed]. A Vector2i key is a mid-turn order: it takes effect once
+## that much of the turn has run (file key "<turn>@<seconds>s").
 var orders: Dictionary = {}
 ## name -> {script: {turn: orders}, patch: {key: {stat: value}}, place:
 ## {key: [x, y] fixed}}
 var variants: Dictionary = {}
 ## [{id, kind, squad, target, pending, variants (the expectation holds in
-## these; default base), at {turn, tick} | over {t0, k0, t1, k1}, expect}]
+## these; default base), at {turn, ms} | over {t0, ms0, t1, ms1}, expect}]
 var probes: Array = []
 ## [{metric, probe, sub, lhs, rhs, rel, factor (milli)}]
 var compare: Array = []
@@ -176,7 +176,7 @@ func resolved(variant: String) -> Dictionary:
 	return {"squads": sq, "script": sc, "autoplay": ap}
 
 
-## The turn a script key belongs to: an int turn, or the turn of a (turn, tick).
+## The turn a script key belongs to: an int turn, or the turn of a (turn, ms).
 static func turn_of(k: Variant) -> int:
 	return (k as Vector2i).x if typeof(k) == TYPE_VECTOR2I else int(k)
 
@@ -219,7 +219,7 @@ func _read(d: Variant) -> void:
 		_err("(root)", "must be an object")
 		return
 	var known := ["id", "component", "doc", "status", "package", "map", "open", "seed", "turns",
-		"probe_stride", "squads", "script", "variants", "probes", "compare", "handlers", "autoplay", "ticks_per_turn"]
+		"probe_stride", "squads", "script", "variants", "probes", "compare", "handlers", "autoplay", "turn_s"]
 	for k: String in d:
 		if not k in known:
 			_err(k, "unknown field (known: %s)" % ", ".join(known))
@@ -252,7 +252,10 @@ func _read(d: Variant) -> void:
 	seed_value = _int(d, "seed", 1, 0)
 	turns = _int(d, "turns", 1, 1)
 	probe_stride = _int(d, "probe_stride", 1, 1)
-	ticks_per_turn = _int(d, "ticks_per_turn", 0, 0)
+	if d.has("turn_s"):
+		turn_ms = roundi(float(str(d["turn_s"])) * 1000.0) if str(d["turn_s"]).is_valid_float() else 0
+		if turn_ms <= 0:
+			_err("turn_s", "must be a number of seconds above 0")
 	_read_squads(d.get("squads"))
 	var keys := {}
 	for s: Dictionary in squads:
@@ -425,9 +428,9 @@ func _read_patch(v: Variant, f: String) -> Dictionary:
 	return out
 
 
-## {"<turn>": [orders], "<turn>@<tick>": [orders]} -> {turn: [orders],
-## Vector2i(turn, tick): [orders]}; squad and target stay keys. A mid-turn
-## key takes effect after `tick` ticks of that turn (1 .. ticks - 1).
+## {"<turn>": [orders], "<turn>@<seconds>s": [orders]} -> {turn: [orders],
+## Vector2i(turn, milliseconds): [orders]}; squad and target stay keys. A mid-turn
+## key takes effect once that much of the turn has run (above 0, inside it).
 func _read_script(v: Variant, f: String, keys: Dictionary) -> Dictionary:
 	var out := {}
 	if typeof(v) != TYPE_DICTIONARY:
@@ -438,12 +441,12 @@ func _read_script(v: Variant, f: String, keys: Dictionary) -> Dictionary:
 		var parts := tk.split("@")
 		var ok := parts.size() <= 2 and parts[0].is_valid_int() and int(parts[0]) >= 1
 		if parts.size() == 2:
-			ok = ok and parts[1].is_valid_int() and int(parts[1]) >= 1
+			ok = ok and _ms(parts[1]) > 0
 		if not ok:
-			_err(tf, "the key must be a turn number (1, 2, ...) or \"<turn>@<tick>\" (tick >= 1)")
+			_err(tf, "the key must be a turn number (1, 2, ...) or \"<turn>@<seconds>s\" (above 0, as \"1@2.5s\")")
 			continue
 		var t := int(parts[0])
-		var key: Variant = t if parts.size() == 1 else Vector2i(t, int(parts[1]))
+		var key: Variant = t if parts.size() == 1 else Vector2i(t, _ms(parts[1]))
 		if t > turns:
 			_err(tf, "turn %d is past the scenario's %d turns" % [t, turns])
 		if typeof(v[tk]) != TYPE_ARRAY:
@@ -673,54 +676,80 @@ func _check_autoplay() -> void:
 			_err("squads[%d].key" % i, "with autoplay seats the keys are the arena's: '%s' here" % want)
 
 
-## "end" | "t<turn>" (after it resolved) | "t<turn>:<tick>" -> {turn, tick};
-## turn -1 = the end of the run, tick -1 = after the turn resolved.
+## "end" | "t<turn>" (after it resolved) | "t<turn>:<seconds>s" (once
+## that much of it has run) -> {turn, ms}; turn -1 = the end of the run,
+## ms -1 = after the turn resolved. settle() adds "tick", the frame.
 func _parse_at(v: Variant, f: String) -> Dictionary:
 	if typeof(v) == TYPE_STRING and v == "end":
-		return {"turn": -1, "tick": -1}
-	var m := _turn_tick(v)
+		return {"turn": -1, "ms": -1, "tick": -1}
+	var m := _turn_time(v)
 	if m.is_empty():
-		_err(f, "must be \"end\", \"t<turn>\" or \"t<turn>:<tick>\"")
+		_err(f, "must be \"end\", \"t<turn>\" or \"t<turn>:<seconds>s\" (above 0)")
 	return m
 
 
-func _turn_tick(v: Variant) -> Dictionary:
+## "2.5s" -> 2500; -1 when it is not that.
+static func _ms(v: String) -> int:
+	var n := v.trim_suffix("s")
+	if n == v or not n.is_valid_float() or float(n) < 0.0:
+		return -1
+	return roundi(float(n) * 1000.0)
+
+
+func _turn_time(v: Variant) -> Dictionary:
 	if typeof(v) != TYPE_STRING or not (v as String).begins_with("t"):
 		return {}
 	var parts := (v as String).substr(1).split(":")
 	if parts.size() > 2 or not parts[0].is_valid_int() or int(parts[0]) < 1 or int(parts[0]) > turns:
 		return {}
-	if parts.size() == 2 and (not parts[1].is_valid_int() or int(parts[1]) < 0):
+	if parts.size() == 2 and _ms(parts[1]) <= 0:
 		return {}
-	return {"turn": int(parts[0]), "tick": int(parts[1]) if parts.size() == 2 else -1}
+	return {"turn": int(parts[0]), "ms": _ms(parts[1]) if parts.size() == 2 else -1, "tick": -1}
 
 
-## "all" | "t<a>" | "t<a>-t<b>" | "t<a>:<k0>-<k1>" -> {t0, k0, t1, k1}
-## (both ends inclusive; k1 -1 = the turn's last tick).
+## "all" | "t<a>" | "t<a>-t<b>" | "t<a>:<from>s-<to>s" -> {t0, ms0, t1,
+## ms1}: from `from` up to `to` seconds (ms1 -1 = the turn's end). settle()
+## adds k0 and k1, the first and last tick inside (k1 -1 = the turn's last).
 func _parse_over(v: Variant, f: String) -> Dictionary:
-	var bad := "must be \"all\", \"t<turn>\", \"t<a>-t<b>\" or \"t<turn>:<tick>-<tick>\""
+	var bad := "must be \"all\", \"t<turn>\", \"t<a>-t<b>\" or \"t<turn>:<from>s-<to>s\""
 	if typeof(v) != TYPE_STRING:
 		_err(f, bad)
 		return {}
 	var s: String = v
 	if s == "all":
-		return {"t0": 1, "k0": 0, "t1": turns, "k1": -1}
+		return {"t0": 1, "ms0": 0, "t1": turns, "ms1": -1, "k0": 0, "k1": -1}
 	if s.contains(":"):
 		var head := s.split(":")
-		var a := _turn_tick(head[0])
+		var a := _turn_time(head[0])
 		var ks := head[1].split("-") if head.size() == 2 else PackedStringArray()
-		if a.is_empty() or ks.size() != 2 or not ks[0].is_valid_int() or not ks[1].is_valid_int() \
-				or int(ks[0]) < 0 or int(ks[1]) < int(ks[0]):
+		if a.is_empty() or ks.size() != 2 or _ms(ks[0]) < 0 or _ms(ks[1]) <= _ms(ks[0]):
 			_err(f, bad)
 			return {}
-		return {"t0": a["turn"], "k0": int(ks[0]), "t1": a["turn"], "k1": int(ks[1])}
+		return {"t0": a["turn"], "ms0": _ms(ks[0]), "t1": a["turn"], "ms1": _ms(ks[1]), "k0": 0, "k1": -1}
 	var ts := s.split("-")
-	var t0 := _turn_tick(ts[0])
-	var t1 := _turn_tick(ts[1]) if ts.size() == 2 else t0
+	var t0 := _turn_time(ts[0])
+	var t1 := _turn_time(ts[1]) if ts.size() == 2 else t0
 	if ts.size() > 2 or t0.is_empty() or t1.is_empty() or t1["turn"] < t0["turn"]:
 		_err(f, bad)
 		return {}
-	return {"t0": t0["turn"], "k0": 0, "t1": t1["turn"], "k1": -1}
+	return {"t0": t0["turn"], "ms0": 0, "t1": t1["turn"], "ms1": -1, "k0": 0, "k1": -1}
+
+
+## Turns the probes' times into ticks at `tps`: at "tick" (the frame once that
+## much of the turn has run) and over "k0", "k1". "" or the time that is not a
+## whole tick at that rate.
+func settle(tps: int) -> String:
+	for p: Dictionary in probes:
+		for part: Array in [["at", "ms"], ["over", "ms0"], ["over", "ms1"]]:
+			var ms := int((p[part[0]] as Dictionary).get(part[1], -1)) if p.has(part[0]) else -1
+			if ms >= 0 and ms * tps % 1000 != 0:
+				return "probe %s: %s s is not a whole tick at %d per second" % [p["id"], String.num(ms / 1000.0), tps]
+		if p.has("at"):
+			p["at"]["tick"] = p["at"]["ms"] * tps / 1000 - 1 if p["at"]["ms"] > 0 else -1
+		if p.has("over"):
+			p["over"]["k0"] = p["over"]["ms0"] * tps / 1000
+			p["over"]["k1"] = p["over"]["ms1"] * tps / 1000 - 1 if p["over"]["ms1"] > 0 else -1
+	return ""
 
 
 func _read_probes(v: Variant, keys: Dictionary) -> void:

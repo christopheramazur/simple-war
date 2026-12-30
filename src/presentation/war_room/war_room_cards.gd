@@ -87,7 +87,7 @@ func refresh_squad_card() -> void:
 	var ctx := {"rules": r, "weapon_names": room.battle_panel.weapon_names(r), "glossary": room.glossary}
 	# The short card: who, how strong, doing what, pools and reach. The whole
 	# card (weapons, units) is a click away in the Squad panel.
-	room._squad_card.show_for(key, room._main.squad_rect(id), SquadCard.build(at["squad"], {}, room.player, r.tps if r != null else 10, false, ctx))
+	room._squad_card.show_for(key, room._main.squad_rect(id), SquadCard.build(at["squad"], {}, room.player, r.tps if r != null else Timing.BEATS_PER_S, false, ctx))
 
 
 ## A squad as the player sees it now: the end of the turn, or during

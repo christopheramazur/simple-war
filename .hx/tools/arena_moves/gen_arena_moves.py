@@ -85,7 +85,7 @@ RIDERS = {
     "ember": ([{"op": "modify", "stat": "weapon.modes.*.damage", "mod": "increased", "amount": -10}], "; while it burns its bites and shots hit 10% softer", 2),
     "tide": ([{"op": "modify", "stat": "defense.resist_pct.volt", "mod": "flat", "amount": -20}], "; while it is soaked Volt abilities hurt it 20% more", 2),
     "bloom": ([{"op": "modify", "stat": "movement.walk", "mod": "increased", "amount": -15}, {"op": "modify", "stat": "movement.run", "mod": "increased", "amount": -15}], "; creeping roots make it move 15% slower", 2),
-    "volt": ([{"op": "modify", "stat": "weapon.modes.*.cooldown_ticks", "mod": "increased", "amount": 25}], "; while jolted it takes 25% longer between shots", 2),
+    "volt": ([{"op": "modify", "stat": "weapon.modes.*.cooldown_s", "mod": "increased", "amount": 25}], "; while jolted it takes 25% longer between shots", 2),
     "stone": ([{"op": "modify", "stat": "defense.evasion_pct", "mod": "flat", "amount": -10}], "; grit in its eyes makes it 10% easier to hit", 2),
     "gale": ([{"op": "modify", "stat": "weapon.modes.*.accuracy", "mod": "increased", "amount": -15}], "; buffeting wind makes it aim 15% worse", 2),
     "frost": ([{"op": "modify", "stat": "movement.walk", "mod": "increased", "amount": -25}, {"op": "modify", "stat": "movement.run", "mod": "increased", "amount": -25}], "; while chilled it moves 25% slower", 2),
@@ -327,7 +327,7 @@ def k_mark(c):
 
 def k_stagger(c):
     return dict(t="squad", costs=S5P2, cd=6, ready="0.4", range=5,
-                fx=[strike(c.el, 20), {"op": "order", "order": "hold", "when": "apply"}, mod("weapon.modes.*.cooldown_ticks", 150)] + speed(-70),
+                fx=[strike(c.el, 20), {"op": "order", "order": "hold", "when": "apply"}, mod("weapon.modes.*.cooldown_s", 150)] + speed(-70),
                 dur={"seconds": "1.5"}, btags=["debuff"],
                 text=f"A ringing blow of {c.stuff} at one foe within 5 m: {c.N} damage (power 20), and it reels for 1.5 s: it stops where it is, moves 70% slower and shoots at 40% of its rate (two and a half times the wait).")
 
@@ -458,7 +458,7 @@ def k_gathering(c):
 
 def k_frenzy(c):
     return dict(t="self", costs=S5P2, cd=6, ready="0.3",
-                fx=[mod("weapon.modes.*.damage", 35), mod("weapon.modes.*.cooldown_ticks", -15), mod("defense.resist_pct.kinetic", -20, "flat")],
+                fx=[mod("weapon.modes.*.damage", 35), mod("weapon.modes.*.cooldown_s", -15), mod("defense.resist_pct.kinetic", -20, "flat")],
                 dur=turns(2), btags=["buff"],
                 text=f"Throws caution to the {c.stuff} for 2 turns (6 s): its bites and shots hit 35% harder and come 15% sooner, but bites and shots (kinetic) hurt it 20% more.")
 
@@ -546,7 +546,7 @@ def k_bind(c):
                     text=f"Lulls one foe within 16 m to sleep with {c.stuff} for 3 s (1 turn): it cannot move, fire or use abilities; a hit wakes it the next tick. {c.N} creatures cannot be put to sleep.")
     return dict(t="squad", costs=P6I1, cd=9, ready="0.5", range=16,
                 fx=[{"op": "order", "order": "hold", "when": "apply"}, {"op": "order", "order": "hold", "when": "every", "every_s": 1},
-                    mod("weapon.modes.*.cooldown_ticks", 150)] + speed(-60) + [mod("defense.evasion_pct", -15, "flat")],
+                    mod("weapon.modes.*.cooldown_s", 150)] + speed(-60) + [mod("defense.evasion_pct", -15, "flat")],
                 dur={"seconds": 3}, btags=["debuff"],
                 text=f"Binds one foe within 16 m in {c.stuff} for 3 s (1 turn): it stops where it is, moves 60% slower, shoots at 40% of its rate (two and a half times the wait) and is 15% easier to hit.")
 
@@ -574,7 +574,7 @@ def k_cloak(c):
 
 
 def k_tempo(c):
-    return dict(t="self", costs=P5I2, cd=9, ready="0.4", fx=[mod("ability.activation.cooldown_s", -30), mod("weapon.modes.*.cooldown_ticks", -20)], dur=turns(2), btags=["buff"],
+    return dict(t="self", costs=P5I2, cd=9, ready="0.4", fx=[mod("ability.activation.cooldown_s", -30), mod("weapon.modes.*.cooldown_s", -20)], dur=turns(2), btags=["buff"],
                 text=f"Quickens its own rhythm with {c.stuff} for 2 turns (6 s): its abilities recover 30% sooner and it takes 20% less time between shots.")
 
 
@@ -584,7 +584,7 @@ def k_season(c):
     fx = [mod(f"defense.resist_pct.{c.el}", -15, "flat", ring), mod(f"defense.resist_pct.{c.el}", -15, "flat")]
     for x in c.counters:
         fx += [mod(f"defense.resist_pct.{x}", 25, "flat", ring), mod(f"defense.resist_pct.{x}", 25, "flat")]
-    fx += speed(15, kin) + speed(15) + [mod("weapon.modes.*.cooldown_ticks", -10, target=kin), mod("weapon.modes.*.cooldown_ticks", -10)]
+    fx += speed(15, kin) + speed(15) + [mod("weapon.modes.*.cooldown_s", -10, target=kin), mod("weapon.modes.*.cooldown_s", -10)]
     names = " and ".join(ELEMENTS[x][0] for x in c.counters)
     return dict(t="self", costs=P8I5, cd=24, ready="1.0", fx=fx, dur=turns(4), btags=["field"], tags=["field"],
                 text=f"Turns the weather to {c.stuff} in a 25 m ring around itself for 4 turns (12 s); the ring moves with it. Everyone in it takes 15% more {c.N} damage and 25% less {names} damage from abilities; {c.N} creatures in it, of either side, move 15% faster and take 10% less time between shots. It ends if it faints.")

@@ -53,7 +53,7 @@ func test_bad_file_gives_path_and_field() -> void:
 	d["squads"][1]["dummy"]["hp"] = -3
 	d["script"]["1"].append({"squad": "nobody", "type": "move", "x": 1, "y": 1})
 	d["script"]["1"].append({"squad": "dummy", "type": "hold"})
-	d["probes"].append({"id": "x", "at": "t9:4", "squad": "rifles", "activity": "ENGAGED"})
+	d["probes"].append({"id": "x", "at": "t9:0.5s", "squad": "rifles", "activity": "ENGAGED"})
 	d["probes"].append({"id": "y", "over": "t1", "squad": "rifles", "fire": "shot", "target": "dummy"})
 	d["compare"] = [{"metric": "nope", "lhs": "base", "rhs": "base"}]
 	var sc := WorkshopScenario.from_dict(d, "bad.json")
@@ -144,7 +144,7 @@ func test_pending_never_fails_and_unexpected_pass_is_reported() -> void:
 func test_strided_snapshots_and_manifest() -> void:
 	var d := _base()
 	d["probe_stride"] = 25
-	d["probes"].append({"id": "act", "at": "t1:33", "squad": "rifles", "activity": null})
+	d["probes"].append({"id": "act", "at": "t1:3.4s", "squad": "rifles", "activity": null})
 	var run := WorkshopRun.execute(WorkshopScenario.from_dict(d))
 	assert_true(run.is_ok(), "; ".join(run.errors))
 	var ticks := run.rules.ticks_per_turn
@@ -163,26 +163,26 @@ func test_strided_snapshots_and_manifest() -> void:
 func test_mid_turn_keys_and_variant_place() -> void:
 	var d := _base()
 	d["turns"] = 2
-	d["script"]["1@30"] = [{"squad": "rifles", "type": "hold"}]
+	d["script"]["1@3s"] = [{"squad": "rifles", "type": "hold"}]
 	d["variants"] = {"v": {
 		"script": {"1": [{"squad": "rifles", "type": "move", "x": 20, "y": 70}]},
 		"place": {"rifles": [30, 60]}}}
 	var sc := WorkshopScenario.from_dict(d)
 	assert_true(sc.is_valid(), "\n".join(sc.errors))
-	assert_true(sc.orders.has(Vector2i(1, 30)), "a '1@30' key is a mid-turn order")
+	assert_true(sc.orders.has(Vector2i(1, 3000)), "a '1@3s' key is a mid-turn order")
 	var base := sc.resolved("base")
 	var v := sc.resolved("v")
-	assert_true(base["script"].has(Vector2i(1, 30)), "the base keeps its mid-turn order")
-	assert_false(v["script"].has(Vector2i(1, 30)), "a variant naming turn 1 replaces its mid-turn orders too")
+	assert_true(base["script"].has(Vector2i(1, 3000)), "the base keeps its mid-turn order")
+	assert_false(v["script"].has(Vector2i(1, 3000)), "a variant naming turn 1 replaces its mid-turn orders too")
 	assert_eq(v["script"][1][0]["type"], "move")
 	assert_eq(v["squads"][0]["x"], 30 * ONE, "place moves the squad (fixed point)")
 	assert_eq(v["squads"][0]["y"], 60 * ONE)
 	assert_eq(base["squads"][0]["x"], 50 * ONE, "the base placement is untouched")
 	var bad := _base()
-	bad["script"]["1@0"] = []
+	bad["script"]["1@0s"] = []
 	assert_false(WorkshopScenario.from_dict(bad).is_valid(), "tick 0 is the turn start: use '1'")
 	var late := _base()
-	late["script"]["1@100"] = [{"squad": "rifles", "type": "hold"}]
+	late["script"]["1@10s"] = [{"squad": "rifles", "type": "hold"}]
 	var late_run := WorkshopRun.execute(WorkshopScenario.from_dict(late))
 	assert_false(late_run.is_ok(), "a tick past the turn's ticks is a run error")
 

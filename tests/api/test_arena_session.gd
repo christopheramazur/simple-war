@@ -92,12 +92,11 @@ func test_a_match_loads_from_its_session_save_without_playing() -> void:
 	assert_eq(fast.turn, 2)
 	assert_eq(fast.run.state.state_hash_hex(), m.run.state.state_hash_hex(), "the session loads where it was left")
 	assert_eq(fast.run.session.input_log.size(), m.run.session.input_log.size(), "with its input log")
-	var old := data.duplicate()
-	old["version"] = 1
-	old.erase("session")
-	var replayed := ArenaSave.restore(old, false)
+	var bare := data.duplicate()
+	bare.erase("session")
+	var replayed := ArenaSave.restore(bare, false)
 	assert_not_null(replayed, ArenaSave.last_error)
-	assert_eq(replayed.run.state.state_hash_hex(), m.run.state.state_hash_hex(), "a version 1 save plays its commands")
+	assert_eq(replayed.run.state.state_hash_hex(), m.run.state.state_hash_hex(), "a save without its session plays its commands")
 	for x: ArenaMatch in [m, fast, replayed]:
 		assert_true(x.play_turn({"p1_1": {"type": ArenaMatch.AUTO}}), x.error)
 	assert_eq(fast.run.state.state_hash_hex(), m.run.state.state_hash_hex(), "and goes on as the saved one would have")

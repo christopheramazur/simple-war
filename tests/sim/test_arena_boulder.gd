@@ -21,14 +21,14 @@ func _l() -> PackageLoader:
 
 ## Core plus arena rules on a W x H open map with `cells` painted on it; the
 ## ruleset keeps arena_energy, and three test squads: a one-trooper tosser
-## with Boulder Toss, three sappers (demolish 2) and a one-trooper target.
+## with Boulder Toss, three sappers (demolish_per_s 20) and a one-trooper target.
 func _rules(cells: Array = []) -> BattleRules:
 	var defs := _l().defs.duplicate()
 	defs.append({"id": "m", "kind": "battle_map", "values": {"width": W, "height": H, "base": "open", "cells": cells}})
 	var rs: Dictionary = _l().templates.values_of("standard").duplicate(true)
 	rs["pools"] = ["arena_energy"]
 	defs.append({"id": "t_rules", "kind": "ruleset", "values": rs})
-	defs.append({"id": "t_sapper", "parent": "trooper", "values": {"demolish": 2}})
+	defs.append({"id": "t_sapper", "parent": "trooper", "values": {"demolish_per_s": 20}})
 	defs.append({"id": "t_tosser", "parent": "rifle_squad", "values": {"abilities": ["boulder_toss"], "members": [{"unit": "trooper", "count": 1}]}})
 	defs.append({"id": "t_sappers", "parent": "rifle_squad", "values": {"members": [{"unit": "t_sapper", "count": 3}]}})
 	defs.append({"id": "t_one", "parent": "rifle_squad", "values": {"members": [{"unit": "trooper", "count": 1}]}})
@@ -36,7 +36,7 @@ func _rules(cells: Array = []) -> BattleRules:
 	sc["map"] = "m"
 	sc["zones"] = []
 	sc["ruleset"] = "t_rules"
-	sc["ticks_per_turn"] = 30
+	sc["turn_s"] = 3
 	defs.append({"id": "t", "kind": "scenario", "values": sc})
 	var r := BattleRules.compile(TemplateTable.build(defs), "t")
 	assert_eq(r.errors, PackedStringArray())
@@ -118,7 +118,7 @@ func test_boulder_and_rubble_features_compile() -> void:
 	var e := _toss(r)
 	assert_eq([e["size"], e["crush_in"], e["crush_ring"], e["lifetime_turns"]], [2, 8, 3, 0])
 	assert_eq(r.ut_demolish[Array(r.unit_ids).find("trooper")], 0)
-	assert_eq(r.ut_demolish[Array(r.unit_ids).find("t_sapper")], 2)
+	assert_eq(r.ut_demolish[Array(r.unit_ids).find("t_sapper")], 20)
 
 
 # ---- Landing ------------------------------------------------------------------
@@ -215,7 +215,7 @@ func test_t6_a_walker_routes_round_the_boulder() -> void:
 
 # ---- T7: demolition, rubble, expiry ----------------------------------------------
 
-func test_t7_three_sappers_break_the_boulder_in_5_ticks() -> void:
+func test_t7_three_sappers_break_the_boulder_in_half_a_second() -> void:
 	var r := _rules()
 	var s := BattleState.new(1, r, 1)
 	var by := _squad(s, "t_tosser", 2, 2)
@@ -224,17 +224,17 @@ func test_t7_three_sappers_break_the_boulder_in_5_ticks() -> void:
 	_put(s, sappers[0], 9, 10)
 	_put(s, sappers[1], 12, 10)
 	_put(s, sappers[2], 10, 12)
-	_terrain_ticks(s, 4)
-	assert_eq(int(s.terrain_overlay[10 * W + 10][3]), 6, "6 hp per tick off the shared pool")
+	_terrain_ticks(s, 4 * s.rules.beat_ticks)
+	assert_eq(int(s.terrain_overlay[10 * W + 10][3]), 6, "60 hp a second off the shared pool")
 	assert_eq(int(s.terrain_overlay[11 * W + 11][3]), 6, "every cell of the group shows the same hp")
-	_terrain_ticks(s, 1)
+	_terrain_ticks(s, s.rules.beat_ticks)
 	var rubble := _feat(s, "rubble")
 	for c in [10 * W + 10, 10 * W + 11, 11 * W + 10, 11 * W + 11]:
-		assert_eq(s.effective_feature(c), rubble, "rubble at tick 5, cell %d" % c)
+		assert_eq(s.effective_feature(c), rubble, "rubble after half a second, cell %d" % c)
 		assert_eq(int(s.terrain_overlay[c][4]), s.tick + 2 * s.rules.ticks_per_turn, "rubble lasts 2 turns")
 	assert_true(s.rules.los(8 * ONE, 10 * ONE + HALF, 14 * ONE, 10 * ONE + HALF), "rubble does not block sight")
 	_terrain_ticks(s, 2 * s.rules.ticks_per_turn - 1)
-	assert_eq(s.effective_feature(10 * W + 10), rubble, "still rubble a tick before")
+	assert_eq(s.effective_feature(10 * W + 10), rubble, "still rubble just before")
 	_terrain_ticks(s, 1)
 	assert_true(s.terrain_overlay.is_empty(), "the rubble is gone after 2 turns")
 	assert_eq(s.effective_feature(10 * W + 10), _feat(s, "open"), "back to the base feature")
@@ -250,7 +250,7 @@ func test_a_unit_without_demolish_or_out_of_reach_does_nothing() -> void:
 	_put(s, plain, 9, 10)
 	for uid in sapper:
 		_put(s, uid, 14, 10)  # 2 m and more from the boulder's edge
-	_terrain_ticks(s, 10)
+	_terrain_ticks(s, 10 * s.rules.beat_ticks)
 	assert_eq(int(s.terrain_overlay[10 * W + 10][3]), 30)
 
 

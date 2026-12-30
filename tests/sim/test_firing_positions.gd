@@ -38,10 +38,10 @@ func _order(s: BattleState, sid: int, order: int, x: int, y: int, target: int = 
 	BattleOrders.set_order(s, s.squads.row_of(sid), order, x * ONE, y * ONE, target, 0)
 
 
-## Runs `ticks` ticks, calling hook(state) after each.
-func _run(s: BattleState, ticks: int, hook: Callable = Callable()) -> void:
+## Runs `tenths` tenths of a second, calling hook(state) after each.
+func _run(s: BattleState, tenths: int, hook: Callable = Callable()) -> void:
 	var sim := BattleSim.new()
-	for _t in ticks:
+	for _t in tenths * s.rules.beat_ticks:
 		sim.runner.step(s)
 		if hook.is_valid():
 			hook.call(s)

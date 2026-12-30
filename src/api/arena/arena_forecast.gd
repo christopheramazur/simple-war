@@ -6,7 +6,8 @@ extends RefCounted
 ## player is shown. It changes nothing of the match.
 
 ## Path samples, every this many ticks.
-const SAMPLE_TICKS := 3
+## Beats (tenths of a second) between path samples.
+const SAMPLE_BEATS := 3
 
 
 ## How match `m`'s next turn will play if fought now with these orders, switch and
@@ -14,7 +15,7 @@ const SAMPLE_TICKS := 3
 ## sides, played on a fork of the battle's session (BattleSession.fork), so
 ## it is exact. Nothing of the
 ## match changes. {"paths": key -> PackedVector2Array (metres: where it
-## stands now, then every SAMPLE_TICKS), "hp": key -> [before, after],
+## stands now, then every SAMPLE_BEATS), "hp": key -> [before, after],
 ## "fainted": [keys], "shots": [{"from" (key), "to" (metres: where the shot
 ## ended), "victim" (key or ""), "lobbed", "aoe" (m), "tick"}], "abilities":
 ## [{"key", "ability", "target" (key or ""), "point" (metres or null),
@@ -82,7 +83,7 @@ static func of(m: ArenaMatch, orders: Dictionary, switch: Dictionary = {}, fills
 	var last := [-1]
 	f.sim.tick_hook = func(s: BattleState) -> void:
 		# Once per tick (the hook runs again after the turn resolves).
-		if start[0] >= 0 and s.tick != last[0] and (s.tick - start[0]) % SAMPLE_TICKS == 0:
+		if start[0] >= 0 and s.tick != last[0] and (s.tick - start[0]) % (SAMPLE_BEATS * s.rules.beat_ticks) == 0:
 			last[0] = s.tick
 			for k: String in out["paths"]:
 				var p: PackedVector2Array = out["paths"][k]

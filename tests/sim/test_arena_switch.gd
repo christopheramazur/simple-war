@@ -83,10 +83,10 @@ func test_the_format_switch_block_is_compiled_into_the_rules() -> void:
 	assert_eq(r.format_id, "format_2v2")
 	assert_eq(r.switch_per_turn, 1)
 	assert_eq(r.switch_lock_turns, 1)
-	assert_eq(r.switch_deploy_ticks, 6)
-	assert_eq(r.switch_landing_ticks, 10)
+	assert_eq(r.switch_deploy_ticks, 6 * r.beat_ticks)
+	assert_eq(r.switch_landing_ticks, 10 * r.beat_ticks)
 	assert_eq(r.switch_landing_pct, 175, "raised from 125 by the tournament workshop (sw-l1su.72)")
-	assert_eq(r.switch_deploy_per_10m, 1)
+	assert_eq(r.switch_deploy_per_10m, r.beat_ticks)
 	assert_eq(r.switch_landing_instinct_pct, 12)
 	assert_eq(r.switch_landing_training_pct, 8)
 	assert_true(r.switch_retask)
@@ -151,8 +151,8 @@ func test_switch_recalls_the_outgoing_creature_and_deploys_the_bench_one() -> vo
 	assert_eq(sq.slot[_row(s, bench)], 1, "the incoming creature has the slot")
 	assert_eq(sq.switched_turn[_row(s, bench)], 1, "it was switched in during turn 1")
 	var fl := BattleSwitch.flight_ticks(s.state, 2, _row(s, bench))
-	assert_gt(fl, 6, "the stand is away from the arc centre: a longer flight than deploy_ticks")
-	assert_eq(sq.act_tick[_row(s, bench)], t0 + fl + 10, "it can act after its flight + landing (10: not a creature) ticks")
+	assert_gt(fl, s.state.rules.switch_deploy_ticks, "the stand is away from the arc centre: a longer flight than deploy_s")
+	assert_eq(sq.act_tick[_row(s, bench)], t0 + fl + s.state.rules.switch_landing_ticks, "it can act after its flight + landing (not a creature: no Instinct or training)")
 	assert_eq(sq.bonus_tick[_row(s, bench)], t0 + fl, "its landing damage bonus starts when it lands")
 	var sw := _events(s, &"switch")
 	assert_eq(sw.size(), 1, "one switch event")
@@ -173,7 +173,7 @@ func test_landing_window_blocks_action_and_adds_damage_in_its_last_ticks() -> vo
 	var row := _row(s, bench)
 	var lands := s.state.squads.bonus_tick[row]
 	var acts := s.state.squads.act_tick[row]
-	assert_lt(acts, t0 + 30, "it lands and can act within turn 1: a partial turn (sw-l1su.69)")
+	assert_lt(acts, t0 + s.state.rules.ticks_per_turn, "it lands and can act within turn 1: a partial turn (sw-l1su.69)")
 	assert_false(BattleSwitch.landing(s.state, row), "it can act by the end of turn 1")
 	s.state.tick = lands - 1
 	assert_eq(BattleSwitch.landed_damage(s.state, row, 1000), 1000, "no bonus in flight")

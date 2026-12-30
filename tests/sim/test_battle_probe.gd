@@ -161,20 +161,20 @@ func test_fog_hides_unseen_squad_in_every_field() -> void:
 	assert_true(_mentions(all["casualties"], "by", hidden), "and its events")
 
 
-## Shots, hits and casualties are the last RECENT_TICKS ticks of the turn log.
+## Shots, hits and casualties are the last RECENT_BEATS beats of the turn log.
 func test_recent_events_come_from_the_turn_log() -> void:
 	var s := _empty()
 	var mortar := _place(s, 1, "mortar_team", 50, 70)
 	var enemy := _target(s, 85, 70)
 	var sim := BattleSim.new()
-	# The mortar fires on tick 0 and then reloads: a window of RECENT_TICKS
+	# The mortar fires on tick 0 and then reloads: a window of RECENT_BEATS
 	# ticks after three steps still covers tick 0.
-	for _t in BattleProbe.RECENT_TICKS:
+	for _t in BattleProbe.recent_ticks(s.rules):
 		sim.runner.step(s)
 	var stale := SimEvent.new(&"squad_fired", {"squad": mortar, "target": enemy, "shots": 9, "hits": 9})
-	stale.tick = s.tick - BattleProbe.RECENT_TICKS - 1
+	stale.tick = s.tick - BattleProbe.recent_ticks(s.rules) - 1
 	s.turn_log.append(stale)
-	var since := s.tick - BattleProbe.RECENT_TICKS
+	var since := s.tick - BattleProbe.recent_ticks(s.rules)
 	var expected := 0
 	for e in s.turn_log:
 		if e.type == &"squad_fired" and e.tick >= since:

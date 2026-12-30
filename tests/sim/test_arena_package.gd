@@ -23,7 +23,7 @@ const TMP := "user://test_arena_package"
 ## centred on their maps (sw-mv0m.8), and the Hard difficulty (sw-mv0m.7).
 ## Repinned by sw-mv0m.9: field_map is its own half-turn image, so its cells changed.
 ## Repinned by sw-2080.3: ruleset flank_reserve_turn and the scouts' deploy_forward_m.
-const CORE_HASH := "b23767ddad8ecc205ad9d610d9ccd88b09777c4590f61105058b991a7be617ff"
+const CORE_HASH := "b776f321676c31ace76354a53907643c8ced5310b66180332b5c66886a07c241"
 
 
 func _write(path: String, data: Variant) -> void:
@@ -203,7 +203,7 @@ func test_formats_cover_1v1_2v2_3v3_6v6() -> void:
 		assert_eq(v["active"], want[id], "%s active" % id)
 		assert_eq(v["brought"], 6, "%s brought" % id)
 		assert_eq(v["roster"], 6, "%s roster" % id)
-		assert_eq(v["ticks_per_turn"], 30, "%s turn length" % id)
+		assert_eq(v["turn_s"], 3, "%s turn length" % id)
 		assert_eq(v["map"], "arena_vale", "%s map (sw-l1su.57: twice the grove)" % id)
 		assert_eq(v["stands"].size(), want[id], "%s has one stand per active slot" % id)
 
@@ -398,7 +398,7 @@ func _good_format(active: int, brought: int, roster: int) -> Dictionary:
 	for i in active:
 		stands.append({"slot": i + 1, "x": 2, "y": 2 + i, "facing": 1})
 	return {"name": "Probe", "brought": brought, "roster": roster, "active": active,
-		"map": "arena_field", "ticks_per_turn": 30, "stands": stands,
+		"map": "arena_field", "turn_s": 3, "stands": stands,
 		"victory": {"turn_limit": 20, "score": "count_then_hp", "tie": "draw"}}
 
 

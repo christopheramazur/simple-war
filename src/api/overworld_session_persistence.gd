@@ -23,8 +23,11 @@ static func save(s: OverworldSession) -> PackedByteArray:
 static func load_save(bytes: PackedByteArray, templates: TemplateTable, hash_hex: String) -> OverworldSession:
 	OverworldSession.last_error = ""
 	var data: Variant = _decode(bytes)
-	if typeof(data) != TYPE_DICTIONARY or data.get("version") != OverworldSession.SAVE_VERSION:
+	if typeof(data) != TYPE_DICTIONARY or typeof(data.get("version")) != TYPE_INT:
 		OverworldSession.last_error = "unreadable save"
+		return null
+	if data["version"] != OverworldSession.SAVE_VERSION:
+		OverworldSession.last_error = BattleSession.version_error(data["version"], OverworldSession.SAVE_VERSION)
 		return null
 	if data["data_hash"] != hash_hex:
 		OverworldSession.last_error = "content differs from the save's (different mods or version)"

@@ -41,9 +41,9 @@ func _order(s: BattleState, sid: int, order: int, x: int, y: int) -> void:
 	BattleOrders.set_order(s, s.squads.row_of(sid), order, x * ONE, y * ONE, -1, 0)
 
 
-func _run(s: BattleState, ticks: int) -> void:
+func _run(s: BattleState, tenths: int) -> void:
 	var sim := BattleSim.new()
-	for _t in ticks:
+	for _t in tenths * s.rules.beat_ticks:
 		sim.runner.step(s)
 
 
@@ -157,6 +157,9 @@ func test_pair_is_pushed_apart_half_each_and_marked_crowded() -> void:
 	var sep := Separation.new()
 	sep.run(s)
 	assert_eq(sep.pushes, 1)
+	# A push is capped at a walking step, which is shorter at a faster tick rate.
+	for _t in s.rules.beat_ticks - 1:
+		sep.run(s)
 	var u := s.units
 	assert_true(u.x[b] - u.x[a] >= s.rules.separation["medium"], "0.6 m apart: %d" % (u.x[b] - u.x[a]))
 	assert_eq(u.y[a], LANE * ONE, "along the line between them")
@@ -177,14 +180,15 @@ func test_same_point_pushes_along_the_lower_unit_ids_facing() -> void:
 	var hi := b if lo == a else a
 	_put(s, lo, 50 * ONE, LANE * ONE, Fixed.ANGLE_QUARTER)  # facing south
 	_put(s, hi, 50 * ONE, LANE * ONE, 0)
-	Separation.new().run(s)
+	for _t in s.rules.beat_ticks:
+		Separation.new().run(s)
 	var u := s.units
 	var info := "lo %d (%d,%d) f%d hi %d (%d,%d)" % [lo, u.x[lo], u.y[lo], u.facing[lo], hi, u.x[hi], u.y[hi]]
 	assert_eq(u.x[lo], 50 * ONE)
 	assert_eq(u.x[hi], 50 * ONE)
 	assert_true(u.y[lo] > LANE * ONE, "the lower ID steps forward (south) " + info)
 	assert_true(u.y[hi] < LANE * ONE, "the other steps back " + info)
-	assert_true(u.y[lo] - u.y[hi] >= s.rules.separation["medium"], "apart by 0.6 m " + info)
+	assert_true(u.y[lo] - u.y[hi] >= s.rules.separation["medium"] - 2, "apart by 0.6 m, to a raw unit each " + info)
 
 
 func test_push_is_capped_at_walk_speed_for_a_standing_unit() -> void:

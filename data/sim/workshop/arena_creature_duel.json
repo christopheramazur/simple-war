@@ -24,7 +24,7 @@
 	"probes": [
 		{"id": "cindermole_damage", "over": "all", "squad": "cindermole", "damage": null, "doc": "Damage Cindermole dealt over the whole duel."},
 		{"id": "shellguard_damage", "over": "all", "squad": "shellguard", "damage": null, "doc": "Damage Shellguard dealt over the whole duel."},
-		{"id": "mossbound_lands", "at": "t3:0", "squad": "mossbound", "hold": null, "doc": "Mossbound's hold reason as it lands from the bench (LANDING expected)."}
+		{"id": "mossbound_lands", "at": "t3:0.1s", "squad": "mossbound", "hold": null, "doc": "Mossbound's hold reason as it lands from the bench (LANDING expected)."}
 	],
 	"compare": []
 }

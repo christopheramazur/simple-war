@@ -61,7 +61,8 @@ const ANGLES: int = 7
 const CADENCE: int = BattleRules.BH_CADENCE
 const SEARCH_CAP: int = 2
 ## Re-evaluations (units that already lack a position or can't have one) per
-## tick per battle; first evaluations are never capped (sw-txnj.15, sw-0jm5).
+## beat (BattleRules.beat_ticks: a tenth of a second) per battle; first
+## evaluations are never capped (sw-txnj.15, sw-0jm5).
 ## Both caps are even, so two sides get equal shares (sw-mv0m.8).
 const EVAL_CAP: int = 4
 ## _evaluate's code for "lacks, and its ring search is due" (never stored).
@@ -200,6 +201,9 @@ static func update(state: BattleState) -> void:
 	var u := state.units
 	var r := state.rules
 	var tick := state.tick
+	# Cadences and budgets run on beats, the same pace a second at any rate.
+	var beat := tick / state.rules.beat_ticks
+	var on_beat := tick % state.rules.beat_ticks == 0
 	var fpos: PackedByteArray = u.take_column(&"fpos")
 	var fx: PackedInt64Array = u.take_column(&"fx")
 	var fy: PackedInt64Array = u.take_column(&"fy")
@@ -255,13 +259,13 @@ static func update(state: BattleState) -> void:
 				fpos[urow] = UNACHIEVABLE
 				continue
 			var p := fpos[urow]
-			var on_cadence := (tick + nth + uslot[urow]) % cadence == 0
+			var on_cadence := on_beat and (beat + nth + uslot[urow]) % cadence == 0
 			if p == HAS:
 				var dx := fx[urow] - ax
 				var dy := fy[urow] - ay
 				if dx * dx + dy * dy > r2:
 					p = LACKS
-				elif on_cadence and fired[urow] < tick - cadence:
+				elif on_cadence and fired[urow] < tick - cadence * r.beat_ticks:
 					# A unit that fired within the cadence has its shot: the
 					# fire pass just checked it (no trace needed).
 					var sh := _shooter(r, w, m, stand_off)
@@ -277,13 +281,13 @@ static func update(state: BattleState) -> void:
 					p = LACKS
 					_add(due, side, urow)
 			elif p != HAS and on_cadence:
-				# A re-evaluation is budgeted (EVAL_CAP per tick); a deferred
+				# A re-evaluation is budgeted (EVAL_CAP per beat); a deferred
 				# unit keeps its code.
 				_add(again, side, urow)
 			if p == LACKS:
 				lacking[row] += 1
 			fpos[urow] = p
-	for urow in _serve(again, EVAL_CAP, tick):
+	for urow in _serve(again, EVAL_CAP, beat):
 		var row := sq.row_of(u.squad[urow])
 		var trow := engage[row]
 		var w := weapon[urow]
@@ -295,7 +299,7 @@ static func update(state: BattleState) -> void:
 			_add(due, sq.player[row], urow)
 		lacking[row] += int(p == LACKS) - int(fpos[urow] == LACKS)
 		fpos[urow] = p
-	for urow in _serve(due, SEARCH_CAP, tick):
+	for urow in _serve(due, SEARCH_CAP, beat):
 		var row := sq.row_of(u.squad[urow])
 		var trow := engage[row]
 		var w := weapon[urow]

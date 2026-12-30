@@ -76,7 +76,7 @@ func test_reloading_reason_and_weapon_report() -> void:
 	assert_eq(ud["cooldown"], 59)
 	assert_gte(ud["victim"], 0, "aims at a living enemy unit")
 	assert_gt(ud["victim_dist"], 0)
-	assert_eq(Glossary.hold_text(BattleActivity.Hold.RELOADING, 29), "Reloading (29 ticks left)")
+	assert_eq(Glossary.hold_text(BattleActivity.Hold.RELOADING, 2.9), "Reloading (2.9 s left)")
 
 
 ## A rifle that fired but keeps ammo left is cooling down, not reloading.
@@ -94,7 +94,7 @@ func test_cooling_down_reason() -> void:
 	assert_eq(ud["cooldown"], 9, "aimed cooldown 10, one tick passed")
 	assert_eq(ud["reload"], 0)
 	assert_eq(ud["ammo"], 29, "magazine 30, one aimed shot")
-	assert_eq(Glossary.hold_text(BattleActivity.Hold.COOLDOWN, 9), "Cooling down (9 ticks left)")
+	assert_eq(Glossary.hold_text(BattleActivity.Hold.COOLDOWN, 0.9), "Cooling down (0.9 s left)")
 
 
 ## The engaged target sits inside the mortar's minimum range: engaged, but

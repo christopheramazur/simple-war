@@ -11,8 +11,8 @@ extends SimSystem
 ## Triggers (with their number, `n`):
 ## - foe_winds_up (n: metres, default 15): a foe within n m is readying an
 ##   ability.
-## - shot_incoming (n: ticks, default 10): a foe shot reaches its lead unit's
-##   body within n ticks.
+## - shot_incoming (n: tenths of a second, default 10): a foe shot reaches its lead unit's
+##   body within that time.
 ## - foe_lands: a foe on the field is landing from a switch.
 ## - ally_below_pct (n: percent, default 50): an ally on the field is under
 ##   n% HP.
@@ -23,7 +23,7 @@ extends SimSystem
 ## in BattleOrders, its "target" "foe" meaning that foe: re-checked when it
 ## fires, a landing creature's waits as a pending cast).
 ## Noticing: a trigger fires once its condition has held for
-## delay_by_instinct[Instinct grade] ticks in a row; it fires once and is
+## delay_by_instinct_s[Instinct grade] seconds in a row; it fires once and is
 ## spent. Each firing logs `trigger` {squad, if, then, by}; an ability that
 ## cannot be used then logs `trigger_failed` {squad, reason}.
 ## State: BattleState.order_when (squad ID -> TRIGGER_STRIDE ints per
@@ -186,7 +186,7 @@ static func holds(state: BattleState, row: int, t: PackedInt64Array) -> int:
 				if rec[ProjectileSystem.S_PLAYER] == me:
 					continue
 				var e := ProjectileSystem.eta(state, rec, state.units.x[urow], state.units.y[urow])
-				if e[0] >= 0 and e[0] <= t[T_N] and e[1] <= body + ProjectileSystem._aoe(state, rec):
+				if e[0] >= 0 and e[0] <= t[T_N] * r.beat_ticks and e[1] <= body + ProjectileSystem._aoe(state, rec):
 					return rec[ProjectileSystem.S_SQUAD]
 		"foe_lands":
 			for o in sq.count():

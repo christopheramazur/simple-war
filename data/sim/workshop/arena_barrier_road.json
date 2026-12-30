@@ -21,9 +21,9 @@
 		]
 	},
 	"probes": [
-		{"id": "blocked_before_expiry", "at": "t3:29", "squad": "watcher", "target": "dummy", "fire": "BLOCKED",
+		{"id": "blocked_before_expiry", "at": "t3:3s", "squad": "watcher", "target": "dummy", "fire": "BLOCKED",
 			"doc": "Tick 89: the barrier stands and blocks the line of fire (no shot is fired, R3.8)."},
-		{"id": "open_on_expiry", "at": "t4:0", "squad": "watcher", "target": "dummy", "fire": "SHOT",
+		{"id": "open_on_expiry", "at": "t4:0.1s", "squad": "watcher", "target": "dummy", "fire": "SHOT",
 			"doc": "Tick 90: the barrier has expired to rubble, which does not block sight."}
 	],
 	"compare": []

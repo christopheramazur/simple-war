@@ -162,7 +162,7 @@ static func unit_report(state: BattleState, urow: int) -> Dictionary:
 ## True if the unit holds a firing position it has not reached yet.
 static func moving_to_fire(state: BattleState, urow: int) -> bool:
 	var u := state.units
-	return u.fpos[urow] == FiringPositions.HAS 		and Fixed.distance(u.x[urow], u.y[urow], u.fx[urow], u.fy[urow]) > MovementSystem.ARRIVE
+	return u.fpos[urow] == FiringPositions.HAS 		and Fixed.distance(u.x[urow], u.y[urow], u.fx[urow], u.fy[urow]) > MovementSystem.unit_arrive(state.rules)
 
 
 ## True when a unit or squad fired on the last completed tick (the tick

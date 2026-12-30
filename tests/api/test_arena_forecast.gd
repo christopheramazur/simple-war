@@ -23,7 +23,7 @@ func test_the_forecast_is_the_turn_that_plays() -> void:
 		assert_true(m.play_turn(plan), m.error)
 		for k: String in fc["paths"]:
 			var path: PackedVector2Array = fc["paths"][k]
-			assert_eq(path.size(), 1 + 30 / ArenaForecast.SAMPLE_TICKS, "where it stands, then every few ticks")
+			assert_eq(path.size(), 1 + 30 / ArenaForecast.SAMPLE_BEATS, "where it stands, then every few ticks")
 			if m.creature(k)["on_field"]:
 				assert_almost_eq(path[path.size() - 1].distance_to(m.pos(k)), 0.0, 0.01, "%s ends where forecast (turn %d)" % [k, t + 1])
 			assert_eq(int(fc["hp"][k][1]), maxi(int(m.creature(k)["hp"]), 0), "%s HP as forecast" % k)

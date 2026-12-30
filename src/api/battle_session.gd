@@ -15,7 +15,8 @@ extends RefCounted
 ## Records:  every input is logged with the turn and phase it arrived in, so
 ##           initial snapshot + input log rebuilds any later state (R8Q5).
 
-const SAVE_VERSION: int = 1
+## 2: the 20 ticks per second era (sw-ln92.1); saves from before it are refused.
+const SAVE_VERSION: int = 2
 
 ## Why the last load_save / rebuild returned null (empty on success).
 static var last_error: String = ""
@@ -605,12 +606,22 @@ func save() -> PackedByteArray:
 	return var_to_bytes(data).compress(FileAccess.COMPRESSION_GZIP)
 
 
+## Why a save of format `found` cannot load in this build, whose is `wanted`.
+static func version_error(found: int, wanted: int) -> String:
+	if found < wanted:
+		return "made by an older version of the game, which this one cannot continue"
+	return "made by a newer version of the game"
+
+
 ## Loads a save. Fails (null) if the data hash differs from the save's.
 static func load_save(bytes: PackedByteArray, templates: TemplateTable, hash_hex: String) -> BattleSession:
 	last_error = ""
 	var data: Variant = _decode(bytes)
-	if typeof(data) != TYPE_DICTIONARY or data.get("version") != SAVE_VERSION:
+	if typeof(data) != TYPE_DICTIONARY or typeof(data.get("version")) != TYPE_INT:
 		last_error = "unreadable save"
+		return null
+	if data["version"] != SAVE_VERSION:
+		last_error = version_error(data["version"], SAVE_VERSION)
 		return null
 	if data["data_hash"] != hash_hex:
 		last_error = "content differs from the save's (different mods or version)"
@@ -631,8 +642,10 @@ static func load_save(bytes: PackedByteArray, templates: TemplateTable, hash_hex
 ## no longer hashes as saved); the session is unchanged then.
 func restore_save(bytes: PackedByteArray) -> String:
 	var data: Variant = _decode(bytes)
-	if typeof(data) != TYPE_DICTIONARY or data.get("version") != SAVE_VERSION:
+	if typeof(data) != TYPE_DICTIONARY or typeof(data.get("version")) != TYPE_INT:
 		return "unreadable save"
+	if data["version"] != SAVE_VERSION:
+		return version_error(data["version"], SAVE_VERSION)
 	if data["data_hash"] != data_hash:
 		return "content differs from the save's (different mods or version)"
 	if data["scenario"] != scenario_id or int(data["seed"]) != seed_value:

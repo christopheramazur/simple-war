@@ -145,8 +145,8 @@ static func _infer_unit(field: String) -> String:
 		return "m/s"
 	if field.ends_with("_per_s"):
 		return "/s"
-	if field.ends_with("_ticks"):
-		return "ticks"
+	if field.ends_with("_s"):
+		return "s"
 	if field in ["range", "min_range", "radius", "sight", "spacing", "aoe_radius"]:
 		return "m"
 	return ""

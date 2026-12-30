@@ -328,7 +328,7 @@ func test_team_sheets_name_six_real_creatures_each() -> void:
 
 
 ## The sim addition for speed control (sw-l1su.71): a shot's cooldown reads
-## weapon.modes.*.cooldown_ticks, so Slipstream's -33% lets a creature shoot
+## weapon.modes.*.cooldown_s, so Slipstream's -33% lets a creature shoot
 ## more often over the same turn; with no modifier nothing changes.
 func test_fire_rate_follows_the_cooldown_stat() -> void:
 	var m := _match(["glintwing"], ["shellguard"])

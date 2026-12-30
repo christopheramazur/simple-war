@@ -99,7 +99,7 @@ func test_hold_reasons_read_in_words_and_seconds() -> void:
 	st.units.set_value(uid, &"reload", 9)
 	assert_eq(BattleActivity.hold(st, urow), BattleActivity.Hold.RELOADING)
 	var text := "\n".join(_texts(_card(_squad(), _session.inspect(1, _sid))))
-	assert_string_contains(text, Glossary.hold_text(BattleActivity.Hold.RELOADING, 9), "the reason in words")
+	assert_string_contains(text, Glossary.hold_text(BattleActivity.Hold.RELOADING, 0.9), "the reason in words")
 	assert_string_contains(text, "fires in 0.9 s", "ticks converted with the card's tps")
 	var vtext := "\n".join(_texts(_card(_squad(), _session.inspect(1, _sid), true)))
 	assert_string_contains(vtext, "(9 ticks)", "the exact ticks only at higher verbosity")
@@ -107,7 +107,7 @@ func test_hold_reasons_read_in_words_and_seconds() -> void:
 	st.units.set_value(uid, &"cooldown", 8)
 	assert_eq(BattleActivity.hold(st, urow), BattleActivity.Hold.COOLDOWN)
 	text = "\n".join(_texts(_card(_squad(), _session.inspect(1, _sid))))
-	assert_string_contains(text, Glossary.hold_text(BattleActivity.Hold.COOLDOWN, 8), "cooldown in words")
+	assert_string_contains(text, Glossary.hold_text(BattleActivity.Hold.COOLDOWN, 0.8), "cooldown in words")
 	assert_string_contains(text, "fires in 0.8 s", "the mortar-style 'fires in' line")
 
 
@@ -243,9 +243,9 @@ func test_fires_in_is_the_longer_timer_not_the_sum() -> void:
 	var lines := _model_lines(m)
 	assert_eq(_count_containing(lines, "fires in 6.0 s"), 1, "the wait is the longer timer")
 	assert_eq(_count_containing(lines, "fires in 9.0 s"), 0, "never the sum (9.0 s)")
-	assert_eq(_count_containing(lines, Glossary.hold_text(BattleActivity.Hold.COOLDOWN, 60)), 1,
+	assert_eq(_count_containing(lines, Glossary.hold_text(BattleActivity.Hold.COOLDOWN, 6.0)), 1,
 		"the longer cooldown's reason, not Reloading")
-	assert_eq(_count_containing(lines, Glossary.hold_text(BattleActivity.Hold.RELOADING, 30)), 0,
+	assert_eq(_count_containing(lines, Glossary.hold_text(BattleActivity.Hold.RELOADING, 3.0)), 0,
 		"the sim's RELOADING priority does not hide the longer cooldown")
 	# The mini-bar tracks the same longer timer: 60 of the cooldown's total.
 	var frac := -1.0

@@ -19,9 +19,9 @@ const RANK_HIT: int = 2
 const RANK_STATUS: int = 2
 const RANK_MINOR: int = 1
 
-## How long a callout stays, in playback frames (ticks; 30 to a turn).
+## How long a callout stays, in beats (tenths of a second of battle).
 const LIFE: float = 24.0
-## A strike's damage arrives a few ticks after it (Health.queue).
+## A strike's damage arrives a few beats after it (Health.queue).
 const STRIKE_WINDOW: int = 2
 ## Callouts at the "few" density: at most this many at once, one per creature.
 const FEW_MAX: int = 4
@@ -47,6 +47,7 @@ static func build(rec: Dictionary, names: Dictionary) -> Dictionary:
 		return items[i][0] < items[j][0] or (items[i][0] == items[j][0] and i < j))
 	var callouts: Array = []
 	var lines: Array = []
+	var pace := BattleFx.pace_of(rec)
 	var strikes := {}  # "attacker:target" -> [frame, strike data], hits awaiting their damage
 	for i: int in order:
 		var frame: int = items[i][0]
@@ -63,7 +64,7 @@ static func build(rec: Dictionary, names: Dictionary) -> Dictionary:
 				var key := "%d:%d" % [int(d.get("squad", -1)), int(d.get("target", -1))]
 				var s: Array = strikes.get(key, [])
 				var hit: Dictionary = {}
-				if not s.is_empty() and frame - int(s[0]) <= STRIKE_WINDOW:
+				if not s.is_empty() and frame - int(s[0]) <= STRIKE_WINDOW * pace:
 					hit = s[1]
 					strikes.erase(key)
 				var n := EventText.points(int(d.get("damage", 0)))

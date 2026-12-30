@@ -18,7 +18,7 @@
 		"1": [{"squad": "rifles", "type": "attack_move", "x": 85, "y": 80}]
 	},
 	"probes": [
-		{"id": "seen_out_of_range", "at": "t1:0", "squad": "rifles", "target": "dummy", "fire": "out_of_range", "doc": "At the start the enemy is out of reach."},
+		{"id": "seen_out_of_range", "at": "t1:0.1s", "squad": "rifles", "target": "dummy", "fire": "out_of_range", "doc": "At the start the enemy is out of reach."},
 		{"id": "every_unit_fires", "over": "t1", "squad": "rifles", "target": "dummy", "shooters": {"min": 8}, "doc": "Every armed unit fires by the turn's end (U1Q29)."},
 		{"id": "fires_by_end", "at": "end", "squad": "rifles", "target": "dummy", "fire": "shot"}
 	],

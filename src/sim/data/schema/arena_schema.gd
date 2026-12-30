@@ -27,13 +27,13 @@ const OBJECTS: Dictionary = {
 	"format_switch": {
 		"per_turn": {"type": "int", "min": 0},
 		"recall_lock_turns": {"type": "int", "min": 0},
-		"recall_ticks": {"type": "int", "min": 0},
-		"deploy_ticks": {"type": "int", "min": 0},
-		"landing_ticks": {"type": "int", "min": 0},
+		"recall_s": {"type": "fixed", "unit": "s", "min": 0},
+		"deploy_s": {"type": "fixed", "unit": "s", "min": 0},
+		"landing_s": {"type": "fixed", "unit": "s", "min": 0},
 		"landing_damage_pct": {"type": "int", "min": 0},
 		## sw-l1su.69: flight time by landing distance, recovery by Instinct
 		## and training (BattleSwitch.flight_ticks, recovery_ticks).
-		"deploy_ticks_per_10m": {"type": "int", "min": 0},
+		"deploy_s_per_10m": {"type": "fixed", "unit": "s", "min": 0},
 		"landing_instinct_pct": {"type": "int", "min": 0},
 		"landing_training_pct": {"type": "int", "min": 0},
 		"reaction": {"type": "bool"},
@@ -52,12 +52,12 @@ const OBJECTS: Dictionary = {
 		"y": {"type": "int", "required": true, "min": 0},
 		"facing": {"type": "int", "min": 0, "max": 3},
 	},
-	## A turn length a match may pick (sw-iqz6.11): how many battle ticks
-	## pass between orders. The format's ticks_per_turn is the default.
+	## A turn length a match may pick (sw-iqz6.11): how many seconds
+	## of battle pass between orders. The format's turn_s is the default.
 	"format_turn_length": {
 		"id": {"type": "string", "required": true},
 		"name": {"type": "string", "required": true},
-		"ticks": {"type": "int", "required": true, "min": 1},
+		"turn_s": {"type": "fixed", "unit": "s", "required": true, "min": 0},
 	},
 	"format_victory": {
 		"turn_limit": {"type": "int", "required": true, "min": 1},
@@ -136,7 +136,7 @@ const KINDS: Dictionary = {
 		## (BattleIntents) aim at any foe on it, seen or not.
 		"handlers_see_field": {"type": "bool"},
 		"map": {"type": "ref:battle_map", "required": true},
-		"ticks_per_turn": {"type": "int", "required": true, "min": 1},
+		"turn_s": {"type": "fixed", "unit": "s", "required": true, "min": 0},
 		## The turn lengths a match of this format may pick (sw-iqz6.11).
 		"turn_lengths": {"type": "list:obj:format_turn_length"},
 		"stands": {"type": "list:obj:format_stand", "required": true},
@@ -185,8 +185,8 @@ const KINDS: Dictionary = {
 		## are sw-l1su.16). Its hp is the creature's. A creature without one
 		## cannot enter a battle.
 		"unit": {"type": "ref:unit"},
-		## Overrides its unit's demolish (arena 05 R3.6, sw-l1su.25).
-		"demolish": {"type": "int", "min": 0},
+		## Overrides its unit's demolish_per_s (arena 05 R3.6, sw-l1su.25).
+		"demolish_per_s": {"type": "int", "min": 0},
 		## Abilities the creature's squad knows (sw-l1su.25: terrain moves such
 		## as Boulder Toss run as point abilities until moves run in the sim).
 		"abilities": {"type": "list:ref:ability"},

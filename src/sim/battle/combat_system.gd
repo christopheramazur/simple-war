@@ -31,7 +31,7 @@ extends SimSystem
 ##   rate of fire (speed fields, sleep). With no modifier it is the base, so
 ##   battles without such effects are unchanged.
 
-const COOLDOWN_STAT: StringName = &"weapon.modes.*.cooldown_ticks"
+const COOLDOWN_STAT: StringName = &"weapon.modes.*.cooldown_s"
 
 
 func system_name() -> StringName:
@@ -437,12 +437,23 @@ func _roll_hit(u: BattleUnits, urow: int, acc: int) -> bool:
 	return hit
 
 
+## Mode cooldown `base` (ticks) with the unit's modifiers, in ticks. Percent
+## modifiers scale the ticks themselves; only a flat or an override, which is
+## written in seconds, needs the seconds.
+static func _cooldown(state: BattleState, urow: int, base: int) -> int:
+	var tps := state.rules.tps
+	for mod: StatModifier in Stats.unit_mods(state, urow, COOLDOWN_STAT):
+		if mod.kind == StatModifier.Kind.FLAT or mod.kind == StatModifier.Kind.OVERRIDE:
+			return maxi(Fixed.to_int_round(Stats.unit(state, urow, COOLDOWN_STAT, Fixed.from_ratio(base, tps)) * tps), 1)
+	return maxi(Fixed.to_int_round(Stats.unit(state, urow, COOLDOWN_STAT, Fixed.from_int(base))), 1)
+
+
 func _after_fire(state: BattleState, u: BattleUnits, urow: int, row: int, m: int, w: int) -> void:
 	var r := state.rules
 	var cd: PackedInt64Array = u.take_column(&"cooldown")
 	cd[urow] = r.md_cooldown[m]
 	if Stats.unit_has_mods(state, urow, COOLDOWN_STAT):
-		cd[urow] = maxi(Fixed.to_int_round(Stats.unit(state, urow, COOLDOWN_STAT, Fixed.from_int(r.md_cooldown[m]))), 1)
+		cd[urow] = _cooldown(state, urow, r.md_cooldown[m])
 	u.put_column(&"cooldown", cd)
 	if r.wp_magazine[w] > 0:
 		var ammo: PackedInt64Array = u.take_column(&"ammo")

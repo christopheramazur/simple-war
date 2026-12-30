@@ -857,11 +857,12 @@ func _say_callouts(pos: Dictionary) -> void:
 	var density := callout_density if callout_density != "" else str(GameSettings.value("arena_callouts"))
 	var still := bool(GameSettings.value("reduced_motion"))
 	var f := _frame_f()
-	for c: Dictionary in PlaybackTell.shown(tell()["callouts"], f, density):
+	var life := PlaybackTell.LIFE * BattleFx.pace_of(_play)
+	for c: Dictionary in PlaybackTell.shown(tell()["callouts"], f, density, life):
 		var sid := int(c["squad"])
 		if not pos.has(sid):
 			continue  # not drawn now (fogged or gone)
-		var age := clampf((f - float(c["frame"])) / PlaybackTell.LIFE, 0.0, 1.0)
+		var age := clampf((f - float(c["frame"])) / life, 0.0, 1.0)
 		var col: Color = CALLOUT_COLOURS.get(c["kind"], Color.WHITE)
 		var gap := 6.0
 		if not still:

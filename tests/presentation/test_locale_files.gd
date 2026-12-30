@@ -13,7 +13,7 @@ const FORMER := {
 	"glossary.see": "See also: {terms}",
 	"glossary.value.bad_hit": "({hp} HP)",
 	"activity.engaged": "Firing at {target}",
-	"hold.reloading": "Reloading ({n} ticks left)",
+	"hold.reloading": "Reloading ({n} s left)",
 	"hold.moving_to_fire": "Moving to its firing position",
 	"fx.damage": "Deals {amount} {damage_type} damage",
 	"fx.event_one.casualty": "casualty",

@@ -34,7 +34,7 @@
 		{"id": "north_spread", "over": "all", "squad": "north", "target": "prey", "victims": {"distinct": {"min": 2}}},
 		{"id": "overkill", "over": "all", "squad": "north", "target": "prey", "victims": null},
 		{"id": "wide_spread", "over": "t1", "squad": "north", "target": "prey", "victims": {"distinct": {"min": 6}}, "pending": true},
-		{"id": "prey_activity", "at": "t1:0", "squad": "prey", "activity": null},
+		{"id": "prey_activity", "at": "t1:0.1s", "squad": "prey", "activity": null},
 		{"id": "north_spacing", "over": "t1", "squad": "north", "spacing": {"min": 0.5}}
 	],
 	"compare": [

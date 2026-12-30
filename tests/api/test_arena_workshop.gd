@@ -83,5 +83,5 @@ func test_script_cannot_order_an_autoplay_seat() -> void:
 
 func test_timed_entries_do_not_run_with_autoplay() -> void:
 	var d := _gate_dict()
-	d["script"] = {"1@5": d["script"]["1"]}
+	d["script"] = {"1@0.5s": d["script"]["1"]}
 	assert_string_contains(_errors_of(d), "timed entries")

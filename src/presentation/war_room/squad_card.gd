@@ -40,7 +40,7 @@ const POOL_ICONS: Dictionary = {
 ## context the caller resolves — "rules" (BattleRules: range bands, damage
 ## types, timer totals), "weapon_names" (weapon ID -> display name) and
 ## "target_name" (the engaged squad's name, for the activity line).
-static func build(squad: Dictionary, insp: Dictionary, viewer: int, tps: int = 10, verbose: bool = false, ctx: Dictionary = {}) -> VBoxContainer:
+static func build(squad: Dictionary, insp: Dictionary, viewer: int, tps: int, verbose: bool = false, ctx: Dictionary = {}) -> VBoxContainer:
 	return UiPanel.build("squad_card", model(squad, insp, viewer, tps, verbose, ctx))
 
 
@@ -49,7 +49,7 @@ static func build(squad: Dictionary, insp: Dictionary, viewer: int, tps: int = 1
 ## sections (sw-nlv4.18), so they carry has_weapons / has_units and a unit_note.
 ## Each item carries one of: head, text / wrapped (+ style, tip), bar, meter,
 ## kv, progress. The panel only draws it; every number is the simulation's.
-static func model(squad: Dictionary, insp: Dictionary, viewer: int, tps: int = 10, verbose: bool = false, ctx: Dictionary = {}) -> Dictionary:
+static func model(squad: Dictionary, insp: Dictionary, viewer: int, tps: int, verbose: bool = false, ctx: Dictionary = {}) -> Dictionary:
 	var items: Array = []
 	# Shown as its own side knows it: the viewer's own, or any side's when no
 	# one player is looking (Perspective.full).
@@ -301,7 +301,7 @@ static func _weapon_body(u: Dictionary, w: int, rules: BattleRules, tps: int, ve
 	if hold == BattleActivity.Hold.RELOADING and cd > rl:
 		shown = BattleActivity.Hold.COOLDOWN
 		ticks = cd
-	var txt := Glossary.hold_text(shown, ticks)
+	var txt := Glossary.hold_text(shown, float(ticks) / maxi(tps, 1))
 	var wait := maxi(rl, cd)
 	if wait > 0:
 		txt += " · fires in %.1f s" % (float(wait) / maxi(tps, 1))

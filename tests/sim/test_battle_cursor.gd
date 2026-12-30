@@ -100,8 +100,8 @@ func test_forward_seeks_are_incremental() -> void:
 	var c := BattleCursor.new(out[0], made[1])
 	var st := c.seek(1)
 	assert_eq(c.at(), 1)
-	assert_same(c.seek(BattleCursor.KEY_EVERY - 1), st, "a forward seek steps on the same copy")
-	assert_eq(c.at(), BattleCursor.KEY_EVERY - 1)
+	assert_same(c.seek(BattleCursor.KEY_EVERY_BEATS - 1), st, "a forward seek steps on the same copy")
+	assert_eq(c.at(), BattleCursor.KEY_EVERY_BEATS - 1)
 	var far := c.ticks - 2
 	c.seek(far)
 	assert_eq(c.at(), far, "a long jump starts from the nearest keyframe")
@@ -159,8 +159,8 @@ func test_mismatches_are_detected() -> void:
 	((bad_key["keys"] as Array)[0] as Dictionary)["hash"] = "00"
 	var bk := BattleCursor.new(bad_key, r)
 	assert_true(bk.available())
-	assert_not_null(bk.seek(BattleCursor.KEY_EVERY - 1))
-	assert_null(bk.seek(BattleCursor.KEY_EVERY + 1), "stepping past a keyframe that hashes differently")
+	assert_not_null(bk.seek(BattleCursor.KEY_EVERY_BEATS - 1))
+	assert_null(bk.seek(BattleCursor.KEY_EVERY_BEATS + 1), "stepping past a keyframe that hashes differently")
 	assert_string_contains(bk.reason, "diverged")
 	assert_false(BattleCursor.new(bad_key, r).verify())
 	var good := BattleCursor.new(rec, r)

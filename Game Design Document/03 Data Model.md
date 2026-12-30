@@ -45,7 +45,7 @@ Gameplay lives in data, never in scenes (AGENTS.md §5). Official content ships 
 | Unit | Body plan: parts with shapes and links; an optional separate hit shape (MF1Q2, MF1Q8). Weight band (MF1Q7). Handling stats: recoil control, bracing, Stamina drain (MF1Q1, MF1R7) |
 | Movement profile | Way of moving: what it steps over, climbs, flies over or flows through, beside costs, acceleration and turning (MF1Q8) |
 | Weapon and fire mode | Recoil, settle time, caps on aim error, firing arc and how fast it swings, mounted, braced, stabilised, charge-up time, projectile size (rifle rounds 0.1 m; MF1Q10, MF1R4, MF1R7) |
-| Ruleset | 20 ticks per second, with timings in seconds (MF1Q4); a switch per new system while it is being built; the weight-band table; the table of what follows a friendly hit (MF1Q3); coordination, idle and yield numbers; the route cost of unknown ground |
+| Ruleset | 20 ticks per second, with every timing in seconds (MF1Q4, built: `cooldown_s`, `reload_s`, `turn_s`, `deploy_s`, `landing_s`, `react_s`, `cadence_s`, `demolish_per_s` and so on); a switch per new system while it is being built; the weight-band table; the table of what follows a friendly hit (MF1Q3); coordination, idle and yield numbers; the route cost of unknown ground |
 | Battle format | Whether battles have fog of war (MF1Q11) |
 
 ## 3.4 Effects, bundles and abilities (§2.13)

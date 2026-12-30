@@ -73,6 +73,8 @@ func test_grades_compile_into_pools_discipline_and_abilities() -> void:
 func test_the_preview_is_the_reading_the_turn_makes_and_replays_hash_alike() -> void:
 	var m := _match(["sparkhound", "glintwing", "pyrestag"], ["squallbeak", "hoarmite", "mossbound"], "format_3v3", 11)
 	for i in 6:
+		if m.is_over():
+			break
 		var preview := {}
 		for k: String in ["p1_0", "p1_1", "p1_2"]:
 			if m.creature(k)["on_field"]:
@@ -80,6 +82,7 @@ func test_the_preview_is_the_reading_the_turn_makes_and_replays_hash_alike() -> 
 		assert_true(m.play_turn({}), m.error)
 		for k: String in preview:
 			assert_eq(m.readings[k]["entry"], preview[k]["entry"], "turn %d %s: the preview is the order" % [m.turn, k])
+	assert_gt(m.turn, 2, "a few turns were compared")
 	var sc := ArenaScenario.of(m)
 	sc["turns"] = m.turn
 	var again := WorkshopRun.execute(WorkshopScenario.from_dict(sc), WorkshopScenario.BASE, true)

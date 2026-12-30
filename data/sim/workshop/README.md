@@ -31,7 +31,7 @@ All positions are metres; `at` is `[x, y]` with x east and y south. Unknown fiel
 | `turns` | whole ≥ 1 | 1 | Turns to run. |
 | `probe_stride` | whole ≥ 1 | 1 | A snapshot every N ticks (bounds the cost of long runs). Window probes do not need snapshots; they read frames and events. |
 | `squads` | list | required | See Squads. |
-| `script` | `{"<turn>": [order], "<turn>@<tick>": [order]}` | `{}` | Orders given at the start of that turn (`"1"`), or after `<tick>` ticks of it (`"1@50"`, 1 to ticks-1: a mid-turn order, as the Retarget reaction gives one). A turn with no entry gives no new orders (squads keep theirs). |
+| `script` | `{"<turn>": [order], "<turn>@<time>s": [order]}` | `{}` | Orders given at the start of that turn (`"1"`), or that many seconds into it (`"1@5s"`, a whole number of ticks inside the turn: a mid-turn order, as the Retarget reaction gives one). A turn with no entry gives no new orders (squads keep theirs). |
 | `variants` | `{name: {script, patch, place, doc}}` | `{}` | See Variants. `base` is reserved: the file's own script, patches and placement. |
 | `probes` | list | `[]` | See Probes. |
 | `compare` | list | `[]` | See Compare. |
@@ -73,8 +73,8 @@ An `abilities` entry that aims at a point gives `x` and `y` in metres too (`{"id
 `{"id", "at" | "over", "squad", "target", "<kind>": expectation, "pending", "variants", "doc"}`
 
 - `id`: unique, no dots. Exactly one kind key; its value is the expectation (`null` = report the value only).
-- `at`: `"end"` (the last frame), `"t<turn>"` (after the turn resolved), `"t<turn>:<tick>"` (after that tick of the turn, from 0).
-- `over`: `"all"`, `"t<turn>"`, `"t<a>-t<b>"`, `"t<turn>:<k0>-<k1>"`. Both ends inclusive.
+- `at`: `"end"` (the last frame), `"t<turn>"` (after the turn resolved), `"t<turn>:<time>s"` (once that much of the turn has run, as in `"t1:0.5s"`).
+- `over`: `"all"`, `"t<turn>"`, `"t<a>-t<b>"`, `"t<turn>:<from>s-<to>s"` (`"t1:5s-10s"`: from 5 s up to, not including, 10 s). Turns are inclusive at both ends.
 - `squad`: the squad measured (required). `target`: a squad key (required for `fire`, `distance`, `within`, `first_kill`, `mean_kill`, `wipe`, `waste`; a filter for `damage`, `dps`, `shots`, `kills`, `victims`).
 - `pending`: true makes this probe non-gating in a gate scenario.
 - `variants`: the variants the expectation holds in: a list, or `"all"`. Default `["base"]`. The value is measured and reported in every variant either way (comparisons use it).
@@ -97,7 +97,7 @@ An `abilities` entry that aims at a point gives `x` and `y` in metres too (`{"id
 | `dps_engaged` | over | `dps` counted from the squad's first shot at the target (ticks before it are not in the denominator): the approach does not dilute it | number |
 | `first_shot` | over | seconds from the window's first tick to the squad's first shot at the target (`null` when it never fires) | number |
 | `shooters` | over | distinct living units that fired in the window (at the target when given) | number |
-| `first_shot_ticks` | over | distinct ticks on which a unit fired its first shot in the window (1 is a lockstep volley) | number |
+| `first_shot_ticks` | over | distinct tenths of a second in which a unit fired its first shot in the window (1 is a lockstep volley) | number |
 | `first_kill` | over | battle tick of the squad's first kill of `target` in the window; `null` when none (ticks, 0 = the first tick) | number |
 | `mean_kill` | over | mean battle tick of the squad's kills of `target`, whole ticks, half up; `null` when none | number |
 | `wipe` | over | battle tick of the squad's last kill of `target`, when no unit of `target` is alive at the window's last tick; else `null` | number |

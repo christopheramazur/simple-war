@@ -49,8 +49,8 @@ static func activity_text(code: int, target_name: String = "") -> String:
 
 ## The display text of a hold-fire reason (BattleActivity.Hold); `ticks_left`
 ## fills {n} for RELOADING and COOLDOWN.
-static func hold_text(code: int, ticks_left: int = 0) -> String:
-	return _f("hold." + String(BattleActivity.Hold.keys()[code]).to_lower(), {"n": ticks_left})
+static func hold_text(code: int, seconds_left: float = 0.0) -> String:
+	return _f("hold." + String(BattleActivity.Hold.keys()[code]).to_lower(), {"n": "%.1f" % seconds_left})
 
 var errors: PackedStringArray = PackedStringArray()
 ## Term ID -> {"name", "text", "category", "aliases", "see", "context", "lower"}.

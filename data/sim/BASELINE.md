@@ -88,3 +88,11 @@ Compare fitness only within era 17.
 Outcomes do not change on purpose: none of the three batch scenarios uses `field_map`. `duel_crossroads` uses `crossroads_map`, `hangar_drill` inherits that map, and `angelfall_spaceport` has its own terrain list and no map key. The change is to `field_map` alone (scenario `ow_field`, and `ow_field_hills` through it), which this batch does not run.
 Batches `b20261226-100427` (duel_crossroads), `b20261226-100443` (hangar_drill) and `b20261226-100459` (angelfall_spaceport): baseline and cautious x seeds 1-3 (18 runs, 0 failed). Baseline p1 win 0.67 / 0.67 / 0.67, turns 8.7 / 8.7 / 5.7; cautious p1 win 0.67 / 0.67 / 0.67, turns 9 / 9 / 5.7. These match era 17. Value lost (p1 / p2): baseline 310 / 387, 310 / 387, 66 / 147; cautious 318 / 397, 318 / 397, 65 / 147 (era 17 did not record value lost).
 Compare fitness only within era 18.
+
+## Era 19 (20 ticks per second, sw-ln92.1) - the commit that adds this section
+
+Core and the arena run at 20 ticks per second instead of 10; every timing in the content is in seconds. Battles differ from era 18 from the first shot on, but not on average: 48 duels and 192 arena matches per rate show no difference beyond chance in first contact, first kill, length, shots, kills, damage or damage by archetype (`docs/design/mf1/03-cost-baseline.md`). Units count as arrived within a distance that shrinks with the tick. The metric `fire.first_kill_ticks` is now `fire.first_kill_s`, in seconds; other metrics named `_tick` or `_ticks` count twice as many ticks for the same time.
+
+Batches `b20261230-130340` (duel_crossroads), `b20261230-130433` (hangar_drill) and `b20261230-130526` (angelfall_spaceport): baseline and cautious x seeds 1-3 (18 runs, 0 failed). Baseline p1 win 1.00 / 1.00 / 0.67, turns 9.3 / 8.7 / 5.7; cautious p1 win 1.00 / 1.00 / 0.67, turns 9.3 / 9.3 / 5.7. Three seeds are too few to read a side advantage from: the 48 pooled duels split 24 to 24.
+
+Compare fitness only within era 19.

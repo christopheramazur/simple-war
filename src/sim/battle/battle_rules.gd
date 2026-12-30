@@ -261,6 +261,9 @@ var sep_cell: int = 2 * Fixed.ONE
 ## Ticks. How recent a volley must be for the "under fire" relation (U1 Q6;
 ## default one second). Read models only: no system reads it.
 var recent_fire_ticks: int = 10
+## Ticks in a beat of a tenth of a second (Timing.BEATS_PER_S): work spread
+## over time keeps the same pace a second at every tick rate.
+var beat_ticks: int = 1
 ## Plans and caches routes for this battlefield. Not state: see BattleRoute.
 ## The only mutable part of the rules: concurrent forecasts must not share
 ## its writes, so they plan into a private copy (forecast_copy).
@@ -397,7 +400,7 @@ var weapon_index: Dictionary = {}
 var defense_index: Dictionary = {}
 var ut_proficiency: PackedInt64Array = PackedInt64Array()
 var ut_leader: PackedByteArray = PackedByteArray()
-## Damage per tick to one breakable terrain cell within 1 m (arena 05 R3.6).
+## Damage a second to one breakable terrain cell within 1 m (arena 05 R3.6).
 var ut_demolish: PackedInt64Array = PackedInt64Array()
 ## Separation radius per unit template, fixed metres (its size_class).
 var ut_sep: PackedInt64Array = PackedInt64Array()
@@ -436,7 +439,7 @@ var sq_archetype: PackedInt64Array = PackedInt64Array()
 ## order (sw-txnj.10); bh_separate is read by Separation (§2.14, sw-txnj.17).
 const BH_ORDERS: int = 6
 const BH_STAND_OFF: int = 5 * Fixed.ONE
-const BH_CADENCE: int = 5
+const BH_CADENCE: int = 5  ## beats: half a second
 const BH_HYSTERESIS_S: int = 1
 ## Behaviour template ID per entry, "" = the default.
 var bh_ids: PackedStringArray = PackedStringArray()
@@ -897,10 +900,10 @@ func _compile_format(t: TemplateTable, sc: Dictionary) -> void:
 	# A format with no switch block allows no switching.
 	switch_per_turn = int(sw.get("per_turn", 0))
 	switch_lock_turns = int(sw.get("recall_lock_turns", 0))
-	switch_deploy_ticks = int(sw.get("deploy_ticks", 0))
-	switch_landing_ticks = int(sw.get("landing_ticks", 0))
+	switch_deploy_ticks = Timing.ticks(sw.get("deploy_s", 0), tps, fid + " switch.deploy_s", errors)
+	switch_landing_ticks = Timing.ticks(sw.get("landing_s", 0), tps, fid + " switch.landing_s", errors)
 	switch_landing_pct = int(sw.get("landing_damage_pct", 100))
-	switch_deploy_per_10m = int(sw.get("deploy_ticks_per_10m", 0))
+	switch_deploy_per_10m = Timing.ticks(sw.get("deploy_s_per_10m", 0), tps, fid + " switch.deploy_s_per_10m", errors)
 	switch_landing_instinct_pct = int(sw.get("landing_instinct_pct", 0))
 	switch_landing_training_pct = int(sw.get("landing_training_pct", 0))
 	switch_retask = bool(t.values_of(fid).get("retask", false))
@@ -987,12 +990,17 @@ func bh_at(st: int, order: int) -> int:
 
 
 func _compile_ruleset(rs: Dictionary) -> void:
-	tps = int(rs.get("ticks_per_second", 10))
+	tps = maxi(int(rs.get("ticks_per_second", 10)), 1)
+	if tps % Timing.BEATS_PER_S != 0:
+		errors.append("ruleset ticks_per_second %d is not a multiple of %d" % [tps, Timing.BEATS_PER_S])
+	beat_ticks = maxi(tps / Timing.BEATS_PER_S, 1)
+	switch_deploy_ticks = 3 * tps
+	switch_landing_ticks = 2 * tps
 	var floors: Dictionary = rs.get("band_floor_pct", {})
 	for b in BANDS.size():
 		if floors.has(BANDS[b]):
 			band_floor_pct[b] = int(floors[BANDS[b]])
-	morale_interval = int(rs.get("morale_interval_ticks", 10))
+	morale_interval = Timing.at_least_one(rs.get("morale_interval_s", 1), tps, "ruleset morale_interval_s", errors)
 	morale_gen = Fixed.round_div(DataSchema.to_fixed(rs.get("morale_rate_per_s"), 0) * morale_interval, tps)
 	morale_leech_pct = int(rs.get("morale_leech_pct", 10))
 	flank_reserve_turn = int(rs.get("flank_reserve_turn", 0))
@@ -1006,7 +1014,7 @@ func _compile_ruleset(rs: Dictionary) -> void:
 		body[k] = DataSchema.to_fixed(bod.get(k, BODY_DEFAULT[k]))
 		separation[k] = DataSchema.to_fixed(sep[k]) if sep.has(k) else body[k] / 4
 	same_squad_separation = bool(rs.get("same_squad_separation", true))
-	recent_fire_ticks = int(rs.get("relation_recent_fire_ticks", tps))
+	recent_fire_ticks = Timing.at_least_one(rs.get("relation_recent_fire_s", 1), tps, "ruleset relation_recent_fire_s", errors)
 	sinks = rs.get("sinks", {})
 	floats = rs.get("floats", {})
 	var fire: Dictionary = rs.get("fire", {})
@@ -1017,11 +1025,11 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	shots_meet = bool(fire.get("shots_meet", false))
 	lead_error_pct = PackedInt64Array(fire.get("lead_error_pct", []))
 	var ss: Dictionary = fire.get("sidestep", {})
-	step_react_ticks = int(ss.get("react_ticks", -1)) if not ss.is_empty() else -1
+	step_react_ticks = Timing.ticks(ss["react_s"], tps, "ruleset fire.sidestep.react_s", errors) if ss.has("react_s") else -1
 	step_instinct_pct = int(ss.get("instinct_pct", 0))
 	step_training_pct = int(ss.get("training_pct", 0))
 	step_stamina = DataSchema.to_fixed(ss.get("stamina", 0))
-	step_cooldown_ticks = int(ss.get("cooldown_ticks", 0))
+	step_cooldown_ticks = Timing.ticks(ss.get("cooldown_s", 0), tps, "ruleset fire.sidestep.cooldown_s", errors)
 	step_margin = DataSchema.to_fixed(ss.get("margin_m", "0.5"))
 	step_max_speed = DataSchema.to_fixed(ss.get("max_speed_mps", 0))
 	var al: Dictionary = rs.get("altitude", {})
@@ -1030,11 +1038,13 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	alt_stamina = DataSchema.to_fixed(al.get("stamina_per_s", 0))
 	var tg: Dictionary = rs.get("triggers", {})
 	trigger_slots = PackedInt64Array(tg.get("slots_by_training", []))
-	trigger_delay = PackedInt64Array(tg.get("delay_by_instinct", []))
+	trigger_delay = PackedInt64Array()
+	for s: Variant in tg.get("delay_by_instinct_s", []):
+		trigger_delay.append(Timing.ticks(s, tps, "ruleset triggers.delay_by_instinct_s", errors))
 	var ml: Dictionary = rs.get("melee", {})
 	melee_reach = DataSchema.to_fixed(ml.get("reach_m", "2.5")) if not ml.is_empty() else -1
 	lock_speed_pct = int(ml.get("lock_speed_pct", 50)) if not ml.is_empty() else 100
-	lock_release_ticks = int(ml.get("lock_release_ticks", 10))
+	lock_release_ticks = Timing.ticks(ml.get("lock_release_s", 1), tps, "ruleset melee.lock_release_s", errors)
 	push_resist = PackedInt64Array()
 	var pr: Dictionary = ml.get("push_resist_pct", {})
 	for k: String in DataSchema.SIZE_CLASSES:

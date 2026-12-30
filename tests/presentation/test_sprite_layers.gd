@@ -94,7 +94,7 @@ func test_detail_follows_the_zoom() -> void:
 
 func _errors(layer: Dictionary) -> Array:
 	var t := TemplateTable.build([{"id": "w", "kind": "weapon", "values": {"range": 40, "damage_type": "kinetic",
-		"modes": {"aimed": {"shots": 1, "cooldown_ticks": 10, "accuracy": "0.6", "damage": 3}}, "sprite_layer": layer}}])
+		"modes": {"aimed": {"shots": 1, "cooldown_s": 1, "accuracy": "0.6", "damage": 3}}, "sprite_layer": layer}}])
 	return Array(DataSchema.validate(t)).filter(func(e: String) -> bool: return e.contains("sprite_layer"))
 
 

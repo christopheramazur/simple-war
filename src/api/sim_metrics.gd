@@ -28,7 +28,7 @@ extends RefCounted
 ##   defence), wasted_hits / wasted_damage (queued on a unit already dead),
 ##   kills (enemy units killed), wipes (enemy kills that took half or more
 ##   of a squad's start members in one tick: the volley wipe, U1 D6).
-##   Per battle: fire.first_kill_ticks (battles only, not summed: ticks from
+##   Per battle: fire.first_kill_s (battles only, not summed: seconds from
 ##   the player's first engagement to its first kill of an enemy, -1 = none;
 ##   player 0 = the whole battle).
 ##   arena.* (arena 03 §7.2, G10, G17; any battle, zero where nothing
@@ -129,11 +129,11 @@ func battle(state: BattleState, sim: BattleSim, prefix: String = "", input_log: 
 	out.append(_row(prefix + "first_contact_tick", 0, w.first_contact))
 	out.append(_row(prefix + "first_casualty_tick", 0, w.first_casualty))
 	out.append(_row(prefix + "first_capture_turn", 0, w.first_capture))
-	out.append(_row(prefix + "fire.first_kill_ticks", 0, w.kill_gap(0)))
+	out.append(_row(prefix + "fire.first_kill_s", 0, _seconds(state, w.kill_gap(0))))
 	for p in state.players:
 		out.append(_row(prefix + "first_contact_tick", p, w.contact.get(p, -1)))
 		out.append(_row(prefix + "first_capture_turn", p, w.capture.get(p, -1)))
-		out.append(_row(prefix + "fire.first_kill_ticks", p, w.kill_gap(p)))
+		out.append(_row(prefix + "fire.first_kill_s", p, _seconds(state, w.kill_gap(p))))
 	var winner := int(state.result.get("winner", 0)) if state.is_over() else 0
 	out.append_array(_results(state.players, winner, state.turn))
 	out.append_array(_idle(input_log, state.players, state.turn))
@@ -439,6 +439,11 @@ static func _enemy_force_seen(s: OverworldState, p: int) -> int:
 		if o > 0 and s.hostile(p, o) and at >= 0 and sight[at] != 0:
 			v += _squad_value(s, row)
 	return v
+
+
+## `ticks` as seconds at the battle's rate; -1 (never) stays -1.
+static func _seconds(state: BattleState, ticks: int) -> float:
+	return -1.0 if ticks < 0 else ticks / float(state.rules.tps)
 
 
 static func _row(metric: String, player: int, value: Variant) -> Dictionary:

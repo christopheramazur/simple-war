@@ -75,7 +75,7 @@ func _compile_bundle(tid: String, v: Dictionary, registry: StatRegistry, tps: in
 			errors.append("%s: unknown tag '%s'" % [tid, tag])
 	var dur: Dictionary = v.get("duration", {})
 	if dur.has("seconds"):
-		b["seconds_ticks"] = maxi(Fixed.to_int_round(DataSchema.to_fixed(dur["seconds"]) * tps), 1)
+		b["seconds_ticks"] = Timing.at_least_one(dur["seconds"], tps, tid + " duration.seconds", errors)
 	if dur.has("turns"):
 		b["turns"] = int(dur["turns"])
 	# Ends when its holder leaves the field (recalled; arena 01 §2.10 rule 5, G9).
@@ -104,7 +104,7 @@ func _compile_bundle(tid: String, v: Dictionary, registry: StatRegistry, tps: in
 			"event": str(a["event"]), "threshold": DataSchema.to_fixed(a["threshold"]),
 			"step": DataSchema.to_fixed(a.get("step", 1)), "start": DataSchema.to_fixed(a.get("start", 0)),
 			"reset_on": str(a.get("reset_on", "")),
-			"reset_after": Fixed.to_int_round(DataSchema.to_fixed(a.get("reset_after_s", 0)) * tps),
+			"reset_after": Timing.ticks(a.get("reset_after_s", 0), tps, tid + " accumulator.reset_after_s", errors),
 		}
 		if b["acc"]["event"] in DataSchema.HOOK_EVENTS:
 			b["listens"].append(b["acc"]["event"])
@@ -243,7 +243,7 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 		"altitude":
 			# sw-l1su.85: Altitude.apply on each target squad.
 			e["level"] = int(v.get("level", 0))
-			e["ticks"] = int(v.get("ticks", 0))
+			e["ticks"] = Timing.ticks(v.get("for_s", 0), tps, src + " for_s", errors)
 		"push":
 			# sw-l1su.20: MeleeContact.push, from the source away.
 			e["distance"] = DataSchema.to_fixed(v.get("distance_m", 0))
@@ -269,12 +269,12 @@ func _compile_effect(src: String, v: Dictionary, b: Dictionary, registry: StatRe
 	if op not in ["modify", "lock"] and e["when"] == "while":
 		errors.append("%s: only modify effects act 'while'" % src)
 	if e["when"] == "every":
-		e["every"] = Fixed.to_int_round(DataSchema.to_fixed(v.get("every_s", 0)) * tps)
+		e["every"] = Timing.ticks(v.get("every_s", 0), tps, src + " every_s", errors)
 		if e["every"] <= 0:
 			errors.append("%s: 'every' needs every_s > 0" % src)
 	if e["when"] == "accumulator" and (b["acc"] as Dictionary).is_empty():
 		errors.append("%s: 'accumulator' effects need the bundle to have an accumulator" % src)
-	e["cooldown"] = Fixed.to_int_round(DataSchema.to_fixed(v.get("cooldown_s", 0)) * tps)
+	e["cooldown"] = Timing.ticks(v.get("cooldown_s", 0), tps, src + " cooldown_s", errors)
 	if v.has("per"):
 		var p: Dictionary = v["per"]
 		e["per"] = {"source": str(p["source"]), "selector": _selector(p.get("selector", {})),

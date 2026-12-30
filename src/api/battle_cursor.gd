@@ -12,8 +12,8 @@ extends RefCounted
 ## own BattleSim with no tick hook, on the caller's thread. Seeks are lazy: a forward seek steps on from where the copy
 ## is; a backward one (or a long jump) restarts from the nearest keyframe at
 ## or before the tick. Keyframes are snapshots the recorder takes every
-## KEY_EVERY ticks of the real turn, plus one before the end, so a seek
-## steps at most KEY_EVERY - 1 ticks (the end: 1). A real turn on a large
+## key_every ticks (half a second) of the real turn, plus one before the end, so a seek
+## steps at most key_every - 1 ticks (the end: 1). A real turn on a large
 ## battle costs over a second, far past the seek budget (100 ms on the
 ## 200 x 100 fixture).
 ##
@@ -26,15 +26,15 @@ extends RefCounted
 ## an unavailable cursor, never an error.
 
 ## Snapshot record format (`capture`).
-const VERSION: int = 1
+const VERSION: int = 2
 ## Ticks between keyframes. Sets the seek cost: a seek re-simulates at most
-## KEY_EVERY - 1 ticks past its keyframe. The turn's end (the full-turn seek
+## key_every - 1 ticks past its keyframe. The turn's end (the full-turn seek
 ## budget case) also gets a keyframe one tick before it, so it re-runs 1
 ## tick. At 5 without that keyframe the end seek re-ran 5 ticks (~150 ms on
 ## the 200 x 100 fixture, over its 100 ms budget, sw-8dzf). Spacing 3 would
 ## also pass but grows the record by ~70% (33 vs 19 snapshots: 3.7 MB vs
 ## 2.2 MB for that turn), so the extra end keyframe is the cheaper choice.
-const KEY_EVERY: int = 5
+const KEY_EVERY_BEATS: int = 5
 
 ## Why the cursor is unavailable ("" while it is available).
 var reason: String = ""
@@ -104,13 +104,18 @@ static func grant_sight(state: BattleState, target: int, player: int) -> void:
 	sq.put_column(&"seen_by", col)
 
 
+## Ticks between keyframes at the rules' tick rate.
+static func key_every(r: BattleRules) -> int:
+	return KEY_EVERY_BEATS * r.beat_ticks
+
+
 ## Called by the recorder after tick `t` (1-based) of the turn; keeps a
-## keyframe every KEY_EVERY ticks and one at the turn's last tick before the
+## keyframe every key_every ticks and one at the turn's last tick before the
 ## end (not the end itself: it is resolved from the keyframe before it).
 ## Read-only on the state.
 static func keyframe(record: Dictionary, state: BattleState, t: int) -> void:
 	var last: int = int(record.get("ticks", 0)) if not record.is_empty() else 0
-	if record.is_empty() or t <= 0 or t >= last or (t % KEY_EVERY != 0 and t != last - 1):
+	if record.is_empty() or t <= 0 or t >= last or (t % key_every(state.rules) != 0 and t != last - 1):
 		return
 	(record["keys"] as Array).append({"tick": t, "state": state.snapshot(),
 		"hash": state.state_hash_hex(), "log": state.turn_log.size()})
@@ -134,7 +139,10 @@ func _init(snapshot: Variant, rules: BattleRules) -> void:
 		reason = "no snapshot recorded for this turn"
 		return
 	_rec = snapshot
-	if int(_rec.get("version", 0)) != VERSION or not _rec.has("state"):
+	if int(_rec.get("version", VERSION)) != VERSION:
+		reason = BattleSession.version_error(int(_rec["version"]), VERSION)
+		return
+	if not _rec.has("version") or not _rec.has("state"):
 		reason = "unknown snapshot format"
 		return
 	if rules == null:
@@ -193,7 +201,7 @@ func _seek(tick: int, resolve: bool) -> BattleState:
 	# Restore when behind (or past the end, or back before the resolution);
 	# jump to the keyframe when more than a span behind; from the span just
 	# before it, step through so the keyframe's hash checks the re-simulation.
-	if t < _at or (_resolved and (t < ticks or not resolve)) or _at < base - KEY_EVERY:
+	if t < _at or (_resolved and (t < ticks or not resolve)) or _at < base - key_every(_rules):
 		_restore(base)
 	while available() and _at < t:
 		# A mid-turn batch lands after its tick, before the next one runs

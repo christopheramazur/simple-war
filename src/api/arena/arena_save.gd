@@ -13,9 +13,9 @@ extends RefCounted
 
 ## The data's version, and the bytes every save file starts with, so other
 ## files are never decoded. Version 2 carries the battle's own Game API save
-## (BattleSession.save, sw-4upn.6); version 1 saves still load by playing
-## their commands again.
-const VERSION := 2
+## (BattleSession.save, sw-4upn.6). Version 3 is the 20 ticks per second era
+## (sw-ln92.1): turns are kept in seconds, and older saves are refused.
+const VERSION := 3
 const MAGIC := "SIMPLEWAR-ARENA\n"
 ## Why the last restore / write / read failed ("" on success).
 static var last_error: String = ""
@@ -30,7 +30,7 @@ static func data(m: ArenaMatch) -> Dictionary:
 	for k: String in m.loadouts:
 		lo[k] = Array(m.loadouts[k])
 	return {"version": VERSION, "data_hash": BattleCatalog.arena().loader.data_hash, "format": m.format_id,
-		"ticks_per_turn": m.ticks_per_turn,
+		"turn_s": m.turn_s,
 		"seed": m.seed_value, "teams": {ArenaMatch.HUMAN: Array(m.teams[ArenaMatch.HUMAN]), ArenaMatch.AI: Array(m.teams[ArenaMatch.AI])},
 		"handlers": m.handlers.duplicate(true), "profiles": m.profiles.duplicate(), "loadouts": lo, "deploy": d,
 		"autoplay": m.autoplay, "turn": m.turn, "commands": m.commands.duplicate(true),
@@ -47,8 +47,11 @@ static func data(m: ArenaMatch) -> Dictionary:
 ## own save (BattleSession.restore_save) and nothing is played.
 static func restore(saved: Variant, with_playback: bool = true) -> ArenaMatch:
 	last_error = ""
-	if typeof(saved) != TYPE_DICTIONARY or not saved.get("version") in [1, VERSION]:
+	if typeof(saved) != TYPE_DICTIONARY or typeof(saved.get("version")) != TYPE_INT:
 		last_error = "not an arena save"
+		return null
+	if saved["version"] != VERSION:
+		last_error = BattleSession.version_error(saved["version"], VERSION)
 		return null
 	if String(saved["data_hash"]) != BattleCatalog.arena().loader.data_hash:
 		last_error = "content differs from the save's (different mods or version)"
@@ -56,8 +59,7 @@ static func restore(saved: Variant, with_playback: bool = true) -> ArenaMatch:
 	var teams_in: Dictionary = saved["teams"]
 	var m := ArenaMatch.create(String(saved["format"]), PackedStringArray(teams_in[ArenaMatch.HUMAN]),
 		PackedStringArray(teams_in[ArenaMatch.AI]), int(saved["seed"]))
-	# Saves from before turn lengths (sw-iqz6.11) played the format's default.
-	m.ticks_per_turn = int(saved.get("ticks_per_turn", m.ticks_per_turn))
+	m.turn_s = float(saved["turn_s"])
 	m.handlers = (saved["handlers"] as Dictionary).duplicate(true)
 	m.profiles = (saved["profiles"] as Dictionary).duplicate()
 	m.autoplay = bool(saved.get("autoplay", false))

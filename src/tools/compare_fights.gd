@@ -4,18 +4,20 @@ extends SceneTree
 ## second, accumulator against projectile). Run it once per variant, side by
 ## side; every time is in seconds, so variants at different rates compare.
 ##
-##   hx godot run res://src/tools/compare_fights.gd -- [--set '{"ticks_per_second": 20}'] [--label A] [--seeds 6] [--only core,arena]
+##   hx godot run res://src/tools/compare_fights.gd -- [--set '{"ticks_per_second": 20}'] [--label A] [--seeds 6] [--from 1] [--rows 1] [--only core,arena]
 ##
 ## Core: the crossroads duel, zone profile on both seats, with deployment
 ## jitter so that seeds differ. Arena: 2v2 between the four team sheets, both
 ## sides on autoplay. Printed per group: the first engagement and first kill,
 ## battle length, hit rate, damage per side, and the share of all damage each
-## archetype dealt.
+## archetype dealt. Fights vary a lot by seed: for a difference to trust, run
+## blocks of seeds side by side (--from) with --rows 1, which prints one JSON
+## line per battle to pool.
 
 const TEAMS := ["team_starter", "team_skirmishers", "team_wall", "team_duel"]
 const JITTER := 6
 
-var _o := {"set": "{}", "label": "rules", "seeds": "6", "only": "core,arena"}
+var _o := {"set": "{}", "label": "rules", "seeds": "6", "from": "1", "rows": "0", "only": "core,arena"}
 
 
 func _initialize() -> void:
@@ -51,7 +53,7 @@ func _core(patch: Dictionary) -> void:
 	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
 	var t := patched(l, patch)
 	var runs := []
-	for sd in range(1, int(_o["seeds"]) + 1):
+	for sd in range(int(_o["from"]), int(_o["from"]) + int(_o["seeds"])):
 		var s := BattleSession.create(t, l.data_hash, "duel_crossroads", sd, null, JITTER)
 		var w := Watch.new()
 		var ctl := {}
@@ -67,7 +69,7 @@ func _arena(patch: Dictionary) -> void:
 	var l := BattleCatalog.arena().loader
 	l.templates = patched(l, patch)
 	var runs := []
-	for sd in range(1, int(_o["seeds"]) + 1):
+	for sd in range(int(_o["from"]), int(_o["from"]) + int(_o["seeds"])):
 		var i := (sd - 1) % TEAMS.size()
 		var j := (i + 1 + (sd - 1) / TEAMS.size()) % TEAMS.size()
 		var m := ArenaMatch.create("format_2v2", PackedStringArray(l.templates.values_of(TEAMS[i])["team"]),
@@ -95,9 +97,17 @@ func _report(group: String, runs: Array) -> void:
 	var by := {}
 	var total := 0.0
 	var wins := {}
+	var fought := 0
+	var killed := 0
 	for w: Watch in runs:
-		sum["contact"] += w.contact
-		sum["kill"] += w.kill
+		if int(_o["rows"]) > 0:
+			print("ROW ", JSON.stringify({"label": _o["label"], "group": group, "contact": w.contact, "kill": w.kill, "length": w.seconds,
+				"shots": w.shots, "hits": w.hits, "kills": w.kills, "winner": w.winner, "damage": w.damage}))
+		# -1 is never: it counts in neither mean.
+		fought += int(w.contact >= 0.0)
+		killed += int(w.kill >= 0.0)
+		sum["contact"] += maxf(w.contact, 0.0)
+		sum["kill"] += maxf(w.kill, 0.0)
 		sum["length"] += w.seconds
 		sum["turns"] += w.turns
 		sum["shots"] += w.shots
@@ -108,7 +118,7 @@ func _report(group: String, runs: Array) -> void:
 			by[k] = float(by.get(k, 0.0)) + w.damage[k]
 			total += w.damage[k]
 	print("FIGHTS %s %s: %d battles, first contact %.2f s, first kill %.2f s, length %.0f s (%.1f turns), kills %.1f" % [
-		_o["label"], group, runs.size(), sum["contact"] / n, sum["kill"] / n, sum["length"] / n, sum["turns"] / n, sum["kills"] / n])
+		_o["label"], group, runs.size(), sum["contact"] / maxi(fought, 1), sum["kill"] / maxi(killed, 1), sum["length"] / n, sum["turns"] / n, sum["kills"] / n])
 	print("FIGHTS %s %s: shots %.0f, hit rate %.1f%%, damage %.0f a battle, wins %s" % [
 		_o["label"], group, sum["shots"] / n, 100.0 * sum["hits"] / maxf(sum["shots"], 1.0), total / n, wins])
 	var keys := by.keys()

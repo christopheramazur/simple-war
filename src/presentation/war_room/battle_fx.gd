@@ -15,27 +15,30 @@ extends RefCounted
 const SPEED: float = 3.0
 const MIN_FLIGHT: float = 4.0
 const MAX_FLIGHT: float = 12.0
-## A burst's later rounds leave this many ticks after the first.
+## A burst's later rounds leave this many beats after the first.
 const BURST_GAP: float = 0.6
 ## A miss flies on this much of its range past the target, this far aside (m).
 const MISS_PAST: float = 0.7
 const MISS_ASIDE: float = 1.4
-const RECOIL_TICKS: float = 4.0
+const RECOIL_BEATS: float = 4.0
 const RECOIL_ANGLE: float = 0.3
-const FLASH_TICKS: float = 4.0
-const DEATH_TICKS: float = 8.0
-const FLOAT_TICKS: float = 16.0
-const MISS_FLOAT_TICKS: float = 10.0
+const FLASH_BEATS: float = 4.0
+const DEATH_BEATS: float = 8.0
+const FLOAT_BEATS: float = 16.0
+const MISS_FLOAT_BEATS: float = 10.0
 ## Simulated projectiles (sw-l1su.67): an area burst rings out this long, a
 ## strike (an instant hit: a bite, a maul) shows this long, an ability use
 ## this long; a lob rises this share of its distance (m, clamped).
-const BURST_TICKS: float = 8.0
-const STRIKE_TICKS: float = 5.0
-const USE_TICKS: float = 10.0
+const BURST_BEATS: float = 8.0
+const STRIKE_BEATS: float = 5.0
+const USE_BEATS: float = 10.0
 const LOB_RISE: float = 0.3
 const LOB_RISE_MIN: float = 2.0
 const LOB_RISE_MAX: float = 10.0
 
+## Playback frames in a beat (a tenth of a second of battle): the constants
+## above are in beats, so effects last as long at every tick rate.
+var pace: float = 1.0
 ## Per frame: unit ID -> [point (metres), template ID, player].
 var _units: Array = []
 ## [{"launch", "land", "end" (frames), "from", "to", "past" (metres),
@@ -60,13 +63,20 @@ var arrivals: Array = []
 ## Event marks (sw-l1su.108, .113, .114, .116; BattleOngoing.MARK_TYPES):
 ## [{"at" (frame), "type", "data"}].
 var marks: Array = []
-const MARK_TICKS: float = 14.0
+const MARK_BEATS: float = 14.0
 var departures: Array = []
-const COMING_TICKS: float = 12.0
+const COMING_BEATS: float = 12.0
+
+
+## Ticks in a beat of playback record `rec` (its rules' rate; 1 without rules).
+static func pace_of(rec: Dictionary) -> float:
+	var r: Variant = rec.get("rules")
+	return float((r as BattleRules).beat_ticks) if r is BattleRules else 1.0
 
 
 static func from_playback(rec: Dictionary) -> BattleFx:
 	var fx := BattleFx.new()
+	fx.pace = pace_of(rec)
 	for frame: Dictionary in rec.get("frames", []):
 		var m := {}
 		for sid: int in frame:
@@ -135,8 +145,8 @@ func comings(f: float) -> Array:
 	for list: Array in [arrivals, departures]:
 		for c: Dictionary in list:
 			var age := f - float(c["at"])
-			if age >= 0.0 and age < COMING_TICKS:
-				out.append({"pos": c["pos"], "player": c["player"], "age": age / COMING_TICKS,
+			if age >= 0.0 and age < COMING_BEATS:
+				out.append({"pos": c["pos"], "player": c["player"], "age": age / (COMING_BEATS * pace),
 					"kind": "lands" if list == arrivals else "recalled"})
 	return out
 
@@ -192,7 +202,7 @@ func _build(volleys: Array, hit_list: Array) -> void:
 		var k: int = burst.get(key, 0)
 		burst[key] = k + 1
 		var dist := (from as Vector2).distance_to(to)
-		var flight := maxf(clampf(dist / SPEED, MIN_FLIGHT, MAX_FLIGHT) - k * BURST_GAP, 1.0)
+		var flight := maxf((clampf(dist / SPEED, MIN_FLIGHT, MAX_FLIGHT) - k * BURST_GAP) * pace, 1.0)
 		var s := {"launch": maxf(land - flight, 0.0), "land": land, "end": land, "from": from, "to": to,
 			"past": to, "shooter": v[1], "victim": v[2], "hit": bool(v[3]),
 			"covered": v.size() > 4 and bool(v[4]), "player": _player_of(v[1], before)}
@@ -324,14 +334,14 @@ func bursts(f: float) -> Array:
 		if float(s.get("aoe", 0.0)) <= 0.0:
 			continue
 		var age := f - float(s["land"])
-		if age >= 0.0 and age < BURST_TICKS:
-			out.append({"at": s["to"], "radius": s["aoe"], "age": age / BURST_TICKS, "player": s["player"], "affects": "enemies"})
+		if age >= 0.0 and age < BURST_BEATS:
+			out.append({"at": s["to"], "radius": s["aoe"], "age": age / (BURST_BEATS * pace), "player": s["player"], "affects": "enemies"})
 	for u: Dictionary in uses:
 		var age := f - float(u["at"])
 		# A flying ability bursts where its shot lands (its flight), not when used.
-		if u["point"] == null or float(u["radius"]) <= 0.0 or age < 0.0 or age >= BURST_TICKS or u["flying"]:
+		if u["point"] == null or float(u["radius"]) <= 0.0 or age < 0.0 or age >= (BURST_BEATS * pace) or u["flying"]:
 			continue
-		out.append({"at": u["point"], "radius": u["radius"], "age": age / BURST_TICKS,
+		out.append({"at": u["point"], "radius": u["radius"], "age": age / (BURST_BEATS * pace),
 			"player": _squad_player(u["squad"], u["at"]), "affects": u["affects"]})
 	return out
 
@@ -344,8 +354,8 @@ func strikes(f: float) -> Array:
 		if s.get("kind", "") != "strike":
 			continue
 		var age := f - float(s["land"])
-		if age >= 0.0 and age < STRIKE_TICKS:
-			out.append({"from": s["from"], "to": s["to"], "age": age / STRIKE_TICKS, "hit": s["hit"], "player": s["player"]})
+		if age >= 0.0 and age < STRIKE_BEATS:
+			out.append({"from": s["from"], "to": s["to"], "age": age / (STRIKE_BEATS * pace), "hit": s["hit"], "player": s["player"]})
 	return out
 
 
@@ -356,7 +366,7 @@ func ability_marks(f: float) -> Array:
 	var out := []
 	for u: Dictionary in uses:
 		var age := f - float(u["at"])
-		if u["point"] != null or age < 0.0 or age >= USE_TICKS or u["flying"]:
+		if u["point"] != null or age < 0.0 or age >= (USE_BEATS * pace) or u["flying"]:
 			continue
 		var from: Variant = squad_point(u["squad"], f)
 		if from == null:
@@ -364,12 +374,12 @@ func ability_marks(f: float) -> Array:
 		var tgt: int = u["target"]
 		var to: Variant = squad_point(tgt, f) if tgt >= 0 and tgt != int(u["squad"]) else null
 		var pl := _squad_player(u["squad"], u["at"])
-		out.append({"from": from, "to": to, "age": age / USE_TICKS, "ability": u["ability"], "player": pl,
+		out.append({"from": from, "to": to, "age": age / (USE_BEATS * pace), "ability": u["ability"], "player": pl,
 			"ally": to == null or _squad_player(tgt, u["at"]) == pl})
 	# A flying ability that reached its target marks it as it lands (sw-l1su.113).
 	for m: Dictionary in marks:
 		var age := f - float(m["at"])
-		if m["type"] != &"ability_hit" or age < 0.0 or age >= USE_TICKS:
+		if m["type"] != &"ability_hit" or age < 0.0 or age >= USE_BEATS:
 			continue
 		var d: Dictionary = m["data"]
 		var from: Variant = squad_point(int(d["squad"]), f)
@@ -377,7 +387,7 @@ func ability_marks(f: float) -> Array:
 		if from == null or to == null:
 			continue
 		var pl := _squad_player(int(d["squad"]), m["at"])
-		out.append({"from": from, "to": to, "age": age / USE_TICKS, "ability": d["ability"], "player": pl,
+		out.append({"from": from, "to": to, "age": age / (USE_BEATS * pace), "ability": d["ability"], "player": pl,
 			"ally": _squad_player(int(d["target"]), m["at"]) == pl})
 	return out
 
@@ -388,11 +398,11 @@ func marks_at(f: float) -> Array:
 	var out := []
 	for m: Dictionary in marks:
 		var age := f - float(m["at"])
-		if age < 0.0 or age >= MARK_TICKS:
+		if age < 0.0 or age >= MARK_BEATS:
 			continue
 		var d: Dictionary = m["data"]
 		var sid := int(d.get("squad", d.get("a", -1)))
-		out.append({"type": m["type"], "data": d, "age": age / MARK_TICKS, "pos": squad_point(sid, f),
+		out.append({"type": m["type"], "data": d, "age": age / (MARK_BEATS * pace), "pos": squad_point(sid, f),
 			"player": _squad_player(sid, m["at"])})
 	return out
 
@@ -403,10 +413,10 @@ func recoil(f: float) -> Dictionary:
 	var out := {}
 	for s: Dictionary in shots:
 		var age := f - float(s["launch"])
-		if age < 0.0 or age >= RECOIL_TICKS:
+		if age < 0.0 or age >= RECOIL_BEATS:
 			continue
 		var dx: float = (s["to"] as Vector2).x - (s["from"] as Vector2).x
-		var mag := RECOIL_ANGLE * pow(1.0 - age / RECOIL_TICKS, 2.0)
+		var mag := RECOIL_ANGLE * pow(1.0 - age / (RECOIL_BEATS * pace), 2.0)
 		var a := -mag if dx >= 0.0 else mag
 		if absf(a) > absf(float(out.get(s["shooter"], 0.0))):
 			out[s["shooter"]] = a
@@ -418,8 +428,8 @@ func flashes(f: float) -> Dictionary:
 	var out := {}
 	for h: Dictionary in hits:
 		var age := f - float(h["at"])
-		if age >= 0.0 and age < FLASH_TICKS:
-			out[h["unit"]] = maxf(float(out.get(h["unit"], 0.0)), 1.0 - age / FLASH_TICKS)
+		if age >= 0.0 and age < FLASH_BEATS:
+			out[h["unit"]] = maxf(float(out.get(h["unit"], 0.0)), 1.0 - age / (FLASH_BEATS * pace))
 	return out
 
 
@@ -429,8 +439,8 @@ func dying(f: float) -> Array:
 	var out := []
 	for d: Dictionary in deaths:
 		var age := f - float(d["at"])
-		if age >= 0.0 and age < DEATH_TICKS:
-			out.append({"pos": d["pos"], "tmpl": d["tmpl"], "player": d["player"], "fade": 1.0 - age / DEATH_TICKS})
+		if age >= 0.0 and age < DEATH_BEATS:
+			out.append({"pos": d["pos"], "tmpl": d["tmpl"], "player": d["player"], "fade": 1.0 - age / (DEATH_BEATS * pace)})
 	return out
 
 
@@ -441,20 +451,20 @@ func floaters(f: float) -> Array:
 	var out := []
 	for h: Dictionary in hits:
 		var age := f - float(h["at"])
-		if age < 0.0 or age >= FLOAT_TICKS:
+		if age < 0.0 or age >= FLOAT_BEATS:
 			continue
 		var at: Variant = point(h["unit"], h["at"])
 		if at == null:
 			at = point(h["unit"], h["at"] - 1.0)
 		if at != null:
-			out.append({"at": at, "text": damage_text(h["damage"]), "miss": false, "rise": age / FLOAT_TICKS, "stack": h["stack"]})
+			out.append({"at": at, "text": damage_text(h["damage"]), "miss": false, "rise": age / (FLOAT_BEATS * pace), "stack": h["stack"]})
 	for m: Dictionary in misses:
 		var age := f - float(m["at"])
-		if age < 0.0 or age >= MISS_FLOAT_TICKS:
+		if age < 0.0 or age >= MISS_FLOAT_BEATS:
 			continue
 		var at: Variant = point(m["unit"], f)
 		if at != null:
-			out.append({"at": at, "text": "miss", "miss": true, "rise": age / MISS_FLOAT_TICKS, "stack": m["stack"]})
+			out.append({"at": at, "text": "miss", "miss": true, "rise": age / (MISS_FLOAT_BEATS * pace), "stack": m["stack"]})
 	return out
 
 

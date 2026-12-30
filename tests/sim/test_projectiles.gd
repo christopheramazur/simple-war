@@ -122,7 +122,7 @@ func test_lobbed_shots_land_late_and_burst() -> void:
 		lobbed += 1
 		var d := Fixed.distance(f[3], f[4], f[5], f[6]) / float(Fixed.ONE)
 		var ticks := f[1] - f[0]
-		assert_almost_eq(float(ticks), ceilf(d / 1.6), 1.0, "16 m/s at 10 ticks a second (%.1f m)" % d)
+		assert_almost_eq(float(ticks), ceilf(d / 16.0 * m.run.rules.tps), 1.0, "16 m/s (%.1f m)" % d)
 		assert_eq(f[9], 2 * Fixed.ONE, "its burst radius is traced")
 	assert_gt(lobbed, 0, "it lobbed")
 

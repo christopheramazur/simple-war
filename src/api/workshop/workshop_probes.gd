@@ -352,7 +352,7 @@ static func _living(frame: PackedInt64Array, sid: int) -> int:
 ## first_shot = seconds from the window's first tick to the squad's first
 ## shot at the target (null: no shot); dps_engaged = dps counted from that
 ## first shot, so approach time does not dilute it; shooters = distinct
-## units that fired; first_shot_ticks = distinct ticks on which a unit fired
+## units that fired; first_shot_ticks = distinct tenths of a second in which a unit fired
 ## its first shot in the window (staggered opening: 1 is lockstep).
 static func _shot_value(run: WorkshopRun, frames: PackedInt64Array, kind: String, key: String, sid: int, tid: int) -> Variant:
 	var lo := run.frame_abs[frames[0]]
@@ -374,7 +374,8 @@ static func _shot_value(run: WorkshopRun, frames: PackedInt64Array, kind: String
 				first[s[1]] = mini(int(first.get(s[1], s[0])), s[0])
 			var ticks := {}
 			for t: int in first.values():
-				ticks[t] = true
+				# Counted in tenths of a second, the same at every tick rate.
+				ticks[t / run.rules.beat_ticks] = true
 			return ticks.size() * 1000
 		"first_shot":
 			return null if first_tick < 0 else (first_tick - lo) * 1000 / run.rules.tps
@@ -489,8 +490,9 @@ static func _centroid(frame: PackedInt64Array, sid: int) -> PackedInt64Array:
 static func _at_text(at: Dictionary) -> String:
 	if at["turn"] < 0:
 		return "end"
-	return "t%d" % at["turn"] if at["tick"] < 0 else "t%d:%d" % [at["turn"], at["tick"]]
+	return "t%d" % at["turn"] if at["ms"] < 0 else "t%d:%ss" % [at["turn"], String.num(at["ms"] / 1000.0)]
 
 
 static func _over_text(w: Dictionary) -> String:
-	return "t%d:%d-t%d:%s" % [w["t0"], w["k0"], w["t1"], "end" if w["k1"] < 0 else str(w["k1"])]
+	return "t%d:%ss-t%d:%s" % [w["t0"], String.num(w["ms0"] / 1000.0), w["t1"],
+		"end" if w["ms1"] < 0 else String.num(w["ms1"] / 1000.0) + "s"]

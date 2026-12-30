@@ -2,8 +2,9 @@ extends SceneTree
 ## Plays a fixed set of battles and prints their state hashes, to prove that a
 ## change to the sim or its data changes no result (Round MF1, sw-ln92.1).
 ##
-##   hx godot run res://src/tools/state_hashes.gd -- [--out FILE] [--against FILE] [--only core,fixture,arena1,arena2,arena3,overworld]
+##   hx godot run res://src/tools/state_hashes.gd -- [--out FILE] [--against FILE] [--only core,fixture,arena1,arena2,arena3,overworld] [--tps 10]
 ##
+## --tps runs every battle at that tick rate in place of its ruleset's.
 ## The groups are independent: run one process per group, side by side.
 ##
 ## --out writes {battle: [hash per turn]} as JSON; --against compares with such
@@ -17,13 +18,16 @@ const CORE := "res://data/packages/core"
 const FIXTURE := "res://tests/fixtures/rules"
 
 var _out := {}
+## The --tps option; 0 keeps the ruleset's rate.
+var _tps := 0
 
 
 func _initialize() -> void:
-	var opts := {"out": "", "against": "", "only": "core,fixture,arena1,arena2,arena3,overworld"}
+	var opts := {"out": "", "against": "", "only": "core,fixture,arena1,arena2,arena3,overworld", "tps": "0"}
 	var args := OS.get_cmdline_user_args()
 	for i in range(0, args.size() - 1, 2):
 		opts[args[i].trim_prefix("--")] = args[i + 1]
+	_tps = int(opts["tps"])
 	var only := String(opts["only"]).split(",")
 	if only.has("core"):
 		_duels("core", CORE)
@@ -49,6 +53,17 @@ func _initialize() -> void:
 	quit(1 if bad > 0 else 0)
 
 
+## `l`'s templates at the --tps rate; every ruleset inherits "standard".
+func _at_rate(l: PackageLoader) -> TemplateTable:
+	if _tps == 0:
+		return l.templates
+	var defs := l.defs.duplicate(true)
+	for d: Dictionary in defs:
+		if d["id"] == "standard":
+			d["values"]["ticks_per_second"] = _tps
+	return TemplateTable.build(defs)
+
+
 func _compare(k: String, was: Array, now: Array) -> int:
 	for i in maxi(was.size(), now.size()):
 		if i >= was.size() or i >= now.size() or was[i] != now[i]:
@@ -61,7 +76,7 @@ func _duels(label: String, dir: String) -> void:
 	var l := PackageLoader.load_dirs(PackedStringArray([dir]))
 	for scenario: String in ["duel_crossroads", "angelfall_spaceport"]:
 		for sd: int in [1, 2]:
-			var s := BattleSession.create(l.templates, l.data_hash, scenario, sd)
+			var s := BattleSession.create(_at_rate(l), l.data_hash, scenario, sd)
 			if s == null:
 				print("SKIP %s/%s" % [label, scenario])
 				continue
@@ -80,7 +95,9 @@ func _duels(label: String, dir: String) -> void:
 
 
 func _arena(fmt: String) -> void:
-	var t := BattleCatalog.arena().loader.templates
+	var l := BattleCatalog.arena().loader
+	l.templates = _at_rate(l)
+	var t := l.templates
 	for i in TEAMS.size():
 		var a := _team(t, TEAMS[i])
 		var b := _team(t, TEAMS[(i + 1) % TEAMS.size()])
@@ -113,7 +130,7 @@ static func _team(t: TemplateTable, id: String) -> PackedStringArray:
 func _overworld() -> void:
 	var l := PackageLoader.load_dirs(PackedStringArray([FIXTURE]))
 	for sd: int in [7, 8]:
-		var s := OverworldSession.create(l.templates, l.data_hash, "test_vale", sd)
+		var s := OverworldSession.create(_at_rate(l), l.data_hash, "test_vale", sd)
 		s.parallel_battles = false
 		HeadlessOverworld.play(s, {1: ExpandController.new(1), 2: ExpandController.new(2)}, 8)
 		_out["overworld/test_vale/%d" % sd] = Array(s.turn_hashes)

@@ -24,7 +24,7 @@
 		{"id": "order_void", "over": "t2", "events": 1, "event": "orders_void", "match": {"squad": "lead", "reason": "switching"}, "doc": "A6: the outgoing creature's order is logged void: switching."},
 		{"id": "no_other_void", "over": "all", "events": 1, "event": "orders_void", "doc": "Only that one order was voided."},
 		{"id": "outgoing_silent", "over": "t2", "squad": "lead", "shots": 0, "doc": "The recalled creature fires nothing."},
-		{"id": "incoming_silent", "over": "t2:0-16", "squad": "bench", "shots": 0, "doc": "The incoming creature fires nothing inside its landing window (ticks 0 to 16 of turn 2)."},
+		{"id": "incoming_silent", "over": "t2:0s-1.7s", "squad": "bench", "shots": 0, "doc": "The incoming creature fires nothing inside its landing window (ticks 0 to 16 of turn 2)."},
 		{"id": "no_refusals", "over": "all", "refusals": 0, "doc": "The switch itself is legal."}
 	],
 	"compare": []

@@ -74,7 +74,7 @@ func test_the_squad_card_shows_strength_weapons_and_range() -> void:
 	var insp := w.driver.session.inspect_battle(1, eid, sq["id"])
 	assert_eq(insp["units"].size(), 8)
 	assert_eq(w.driver.session.inspect_battle(2, eid, sq["id"]), {}, "not for a player who is not in the battle")
-	var card := SquadCard.build(sq, insp, 1)
+	var card := SquadCard.build(sq, insp, 1, 10)
 	autofree(card)
 	var text := "\n".join(_texts(card))
 	assert_string_contains(text, String(sq["name"]))
@@ -118,7 +118,7 @@ func test_the_squad_card_marks_changed_stats_in_text_under_every_theme() -> void
 		UiTheme.apply(get_window(), id)
 		for dir: int in [1, -1]:
 			var shifted := _shifted_insp(insp, dir)
-			var card := SquadCard.build(sq, shifted, 1)
+			var card := SquadCard.build(sq, shifted, 1, 10)
 			autofree(card)
 			var text := "\n".join(_texts(card))
 			var mark := "+" if dir > 0 else "-"
@@ -137,7 +137,7 @@ func test_the_squad_card_marks_changed_stats_in_text_under_every_theme() -> void
 	# A hurt squad's Health bar reads the remaining / max numbers.
 	var hurt := sq.duplicate(true)
 	hurt["hp_lost"] = int(sq["hp_max"]) / 4
-	var card := SquadCard.build(hurt, insp, 1)
+	var card := SquadCard.build(hurt, insp, 1, 10)
 	autofree(card)
 	assert_string_contains("\n".join(_texts(card)), "%s / %s" % [
 		Fixed.to_display(int(sq["hp_max"]) - int(hurt["hp_lost"])), Fixed.to_display(int(sq["hp_max"]))],

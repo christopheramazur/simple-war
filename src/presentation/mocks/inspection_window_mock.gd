@@ -258,7 +258,7 @@ static func _card(v: Dictionary, units: Array, i: int) -> Control:
 	if u.has("hold"):
 		var hold := int(u["hold"])
 		var ticks := int(u["reload"]) if hold == BattleActivity.Hold.RELOADING else int(u["cooldown"])
-		b.add_child(_lbl("%s  ·  ammo %d / %d" % [Glossary.hold_text(hold, ticks), int(u["ammo"]), int(u["magazine"])], 11, DIM))
+		b.add_child(_lbl("%s  ·  ammo %d / %d" % [Glossary.hold_text(hold, float(ticks) / maxi(_tps, 1)), int(u["ammo"]), int(u["magazine"])], 11, DIM))
 	var badges := HFlowContainer.new()
 	badges.add_theme_constant_override("h_separation", 4)
 	for e: Dictionary in v["effects"]:

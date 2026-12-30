@@ -57,7 +57,7 @@ func test_rifle_squad_against_passive_no_armour_squad() -> void:
 	# 60 ticks under today's picker (sw-pd2l.1 acceptance). Before main's
 	# firing-position change (sw-txnj.5, MOVING_TO_FIRE) the first kill came at
 	# 55 ticks: the squad now walks to a firing position before its first shot.
-	assert_eq(v["fire.first_kill_ticks|1"], 60.0)
+	assert_eq(v["fire.first_kill_s|1"], 6.0)
 	assert_eq(v["fire.dealt|1"] + v["fire.overkill|1"] + v["fire.wasted_damage|1"] + v["fire.mitigation|1"],
 		v["fire.raw|1"], "every queued point is dealt, overkill, wasted or mitigated")
 

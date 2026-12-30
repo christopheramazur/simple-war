@@ -75,7 +75,7 @@ func test_the_mark_under_the_point_wins_first() -> void:
 func test_every_mark_kind_has_a_named_tooltip() -> void:
 	for kind: String in ALL_KINDS:
 		var tip := StatusMarks.mark_tip({"kind": kind, "own": true, "hold": BattleActivity.Hold.OUT_OF_RANGE,
-			"ticks": 2, "value": 0.5})
+			"seconds": 0.2, "value": 0.5})
 		assert_false(String(tip.get("title", "")).is_empty(), "%s is named" % kind)
 		assert_false(String(tip.get("text", "")).is_empty(), "%s says why" % kind)
 
@@ -85,9 +85,9 @@ func test_tooltips_reuse_the_glossary_wording() -> void:
 		"hold": BattleActivity.Hold.OUT_OF_RANGE})
 	assert_eq(holding["text"], Glossary.hold_text(BattleActivity.Hold.OUT_OF_RANGE, 0))
 	var cooling := StatusMarks.mark_tip({"kind": StatusMarks.COOLDOWN, "own": true,
-		"hold": BattleActivity.Hold.COOLDOWN, "ticks": 3})
-	assert_eq(cooling["text"], Glossary.hold_text(BattleActivity.Hold.COOLDOWN, 3))
-	assert_true(String(cooling["text"]).contains("3"), "with the ticks left")
+		"hold": BattleActivity.Hold.COOLDOWN, "seconds": 0.3})
+	assert_eq(cooling["text"], Glossary.hold_text(BattleActivity.Hold.COOLDOWN, 0.3))
+	assert_true(String(cooling["text"]).contains("0.3"), "with the seconds left")
 	var firing := StatusMarks.mark_tip({"kind": StatusMarks.ENGAGED, "own": true, "target": "Rifle squad"})
 	assert_eq(firing["text"], Glossary.activity_text(BattleActivity.Squad.ENGAGED, "Rifle squad"))
 	var unknown := StatusMarks.mark_tip({"kind": StatusMarks.ENGAGED, "own": false})
@@ -99,9 +99,9 @@ func test_tooltips_reuse_the_glossary_wording() -> void:
 func test_an_enemy_tooltip_never_names_a_hold_reason() -> void:
 	# Fog: an enemy's reloading is named, but never with an own unit's reason.
 	var enemy := StatusMarks.mark_tip({"kind": StatusMarks.RELOADING, "own": false,
-		"hold": BattleActivity.Hold.OUT_OF_RANGE, "ticks": 2})
+		"hold": BattleActivity.Hold.OUT_OF_RANGE, "seconds": 0.2})
 	assert_ne(enemy["text"], Glossary.hold_text(BattleActivity.Hold.OUT_OF_RANGE, 0))
-	assert_ne(enemy["text"], Glossary.hold_text(BattleActivity.Hold.RELOADING, 2))
+	assert_ne(enemy["text"], Glossary.hold_text(BattleActivity.Hold.RELOADING, 0.2))
 	assert_true(StatusMarks.mark_tip({"kind": StatusMarks.HOLDING, "own": false, "hold": -1})["text"] == "",
 		"no hold reason to name")
 
@@ -153,7 +153,7 @@ func test_the_battle_view_marks_only_the_unit_that_fired() -> void:
 	# The lookup finds it from a point on the mark, and the tooltip names it.
 	var found := StatusMarks.mark_at(marks, (cooling["rect"] as Rect2).get_center())
 	assert_eq(found.get("kind", ""), StatusMarks.COOLDOWN)
-	assert_eq(StatusMarks.mark_tip(found)["text"], Glossary.hold_text(BattleActivity.Hold.COOLDOWN, int(found["ticks"])))
+	assert_eq(StatusMarks.mark_tip(found)["text"], Glossary.hold_text(BattleActivity.Hold.COOLDOWN, float(found["seconds"])))
 	v._show_mark_tip(found)
 	assert_true(v._mark_tip != null and v._mark_tip.visible, "a hover shows the glossary tooltip")
 	v._show_mark_tip({})

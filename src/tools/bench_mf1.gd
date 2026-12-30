@@ -56,7 +56,7 @@ func _initialize() -> void:
 	print("MF1 threaded %.2f ms/tick = %.0f%% of real time, %s of %d cores" % [
 		threaded["ms"], 100.0 * threaded["ms"] / real_ms, "all" if int(_o["threads"]) < 0 else _o["threads"], OS.get_processor_count()])
 	print("MF1 worst tick %.2f ms serial" % serial["worst"])
-	print("MF1 live projectiles %.1f mean, %d peak; launches %.1f per tick" % [prof["live"], prof["peak"], prof["launched"]])
+	print("MF1 live projectiles %.1f mean, %d peak; shots fired %.1f per tick" % [prof["live"], prof["peak"], prof["launched"]])
 	print("MF1 forecast %.0f ms for one battle's coming turn (one player), %.2f ms/tick" % [fc, fc / _base.ticks_per_turn])
 	var by: Dictionary = prof["by"]
 	var keys := by.keys()
@@ -173,9 +173,9 @@ func _pass(n: int, ticks: int, profiling: bool, threads: bool) -> Dictionary:
 				for s in states:
 					var k := ProjectileSystem.SHOTS_STRIDE
 					live += s.shots.size() / k
-					for o in range(0, s.shots.size(), k):
-						if s.shots[o + ProjectileSystem.S_LAUNCH] >= s.tick - 1:
-							out["launched"] += 1.0 / ticks
+					# By who fired, not by what is in the air: a round that lands
+					# in the tick it was fired is never seen there.
+					out["launched"] += float(s.units.fired_tick.count(s.tick - 1)) / ticks
 				out["live"] += float(live) / ticks
 				out["peak"] = maxi(out["peak"], live)
 	out["ms"] = total / 1000.0 / ticks

@@ -109,7 +109,7 @@ static func _check(sc: WorkshopScenario, setup: Dictionary) -> String:
 			return "autoplay.%d: '%s' is not a controller_profile" % [p, id]
 	for k: Variant in setup["script"]:
 		if typeof(k) == TYPE_VECTOR2I:
-			return "script %d@%d: timed entries do not run with autoplay seats" % [k.x, k.y]
+			return "script %d@%ss: timed entries do not run with autoplay seats" % [k.x, String.num(k.y / 1000.0)]
 		for e: Dictionary in setup["script"][k]:
 			var who := -1
 			if e.has("handler"):

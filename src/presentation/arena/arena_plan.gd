@@ -153,7 +153,7 @@ static func trigger_words(id: String, n: int) -> String:
 		"foe_winds_up":
 			return "a foe winds up within %d m" % n
 		"shot_incoming":
-			return "a shot will hit within %d ticks" % n
+			return "a shot will hit within %s s" % String.num(n / 10.0)
 		"foe_lands":
 			return "a foe lands"
 		"ally_below_pct":

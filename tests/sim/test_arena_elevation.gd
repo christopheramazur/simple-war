@@ -47,7 +47,7 @@ func _rules(cells: Array, elevation: bool = true, extra: Array = []) -> BattleRu
 	sc["map"] = "m"
 	sc["zones"] = []
 	sc["ruleset"] = "t_rules"
-	sc["ticks_per_turn"] = 30
+	sc["turn_s"] = 3
 	defs.append({"id": "t", "kind": "scenario", "values": sc})
 	var r := BattleRules.compile(TemplateTable.build(defs), "t")
 	assert_eq(r.errors, PackedStringArray())

@@ -54,7 +54,7 @@ static func compile_weapons(r: BattleRules, t: TemplateTable, ids: PackedStringA
 		r.wp_min_range.append(DataSchema.to_fixed(v.get("min_range", 0)))
 		r.wp_type.append(r.damage_types.find(v["damage_type"]))
 		r.wp_magazine.append(int(v.get("magazine", 0)))
-		r.wp_reload.append(int(v.get("reload_ticks", 0)))
+		r.wp_reload.append(Timing.ticks(v.get("reload_s", 0), r.tps, "%s reload_s" % tid, r.errors))
 		var modes: Dictionary = v["modes"]
 		var names: Array = modes.keys()
 		names.sort()
@@ -64,7 +64,7 @@ static func compile_weapons(r: BattleRules, t: TemplateTable, ids: PackedStringA
 			var m: Dictionary = modes[n]
 			r.md_name.append(n)
 			r.md_shots.append(int(m["shots"]))
-			r.md_cooldown.append(int(m["cooldown_ticks"]))
+			r.md_cooldown.append(Timing.at_least_one(m["cooldown_s"], r.tps, "%s modes.%s.cooldown_s" % [tid, n], r.errors))
 			r.md_accuracy.append(DataSchema.to_fixed(m["accuracy"]))
 			r.md_damage.append(DataSchema.to_fixed(m["damage"]))
 			r.md_moving.append(1 if m.get("moving", false) else 0)
@@ -119,7 +119,7 @@ static func compile_unit(r: BattleRules, tid: String, v: Dictionary, mv: Diction
 	r.ut_weapon.append(wp[v["weapon"]] if v.has("weapon") else -1)
 	r.ut_proficiency.append(int(v.get("proficiency_pct", 100)))
 	r.ut_leader.append(1 if (v.get("tags", []) as Array).has("leader") else 0)
-	r.ut_demolish.append(int(v.get("demolish", 0)))
+	r.ut_demolish.append(int(v.get("demolish_per_s", 0)))
 	var size := str(v.get("size_class", "medium"))
 	var sep_r: int = r.separation.get(size, 0)
 	r.ut_sep.append(sep_r)

@@ -332,7 +332,7 @@ func _draw_unit_status(info: Dictionary) -> void:
 	var h := 3.0 if info["alone"] else 2.0
 	var x := at.x - w * 0.5
 	var base := {"squad": info["squad"], "own": info["own"], "hold": info["hold"], "target": info["target"],
-		"reload": info["reload"], "cooldown": info["cooldown"], "ticks": 0}
+		"reload": info["reload"], "cooldown": info["cooldown"], "seconds": 0.0}
 	if hp >= 0.0:
 		var bar := Rect2(Vector2(x, at.y - h * 0.5), Vector2(w, h))
 		view.draw_rect(bar.grow(0.75), MapMarks.color("bar.back"))
@@ -346,7 +346,7 @@ func _draw_unit_status(info: Dictionary) -> void:
 		view.draw_rect(Rect2(c - Vector2(g * 0.5 + 1, g * 0.5 + 1), Vector2(g + 2, g + 2)), MapMarks.color("tray.back"))
 		_tray_glyph(kind, c, g * 0.5, ContextView.TRAY_COLORS[kind])
 		var ticks := int(info["cooldown"]) if kind == StatusMarks.COOLDOWN else int(info["reload"])
-		view._marks.append(base.merged({"kind": kind, "rect": Rect2(c - Vector2(g * 0.5 + 1, g * 0.5 + 1), Vector2(g + 2, g + 2)).grow(1.0), "ticks": ticks}, true))
+		view._marks.append(base.merged({"kind": kind, "rect": Rect2(c - Vector2(g * 0.5 + 1, g * 0.5 + 1), Vector2(g + 2, g + 2)).grow(1.0), "seconds": ticks * _tick_s()}, true))
 		cx += g + 3.0
 
 
@@ -523,3 +523,9 @@ func draw_lasting_over(font: Font, area: Rect2, k: float, lasting: Dictionary, p
 		for sq: Dictionary in view._obs.get("squads", []):
 			names[int(sq["id"])] = String(sq.get("name", ""))
 		OngoingMarks.draw_arriving(view, view.note, area.position, k, lasting["arriving"], names, pulse)
+
+
+## Seconds a tick of the battle shown lasts.
+func _tick_s() -> float:
+	var r: Variant = view._overlay.get("terrain", view._play.get("rules"))
+	return 1.0 / (r as BattleRules).tps if r is BattleRules else 1.0 / Timing.BEATS_PER_S

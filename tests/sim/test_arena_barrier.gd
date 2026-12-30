@@ -29,7 +29,7 @@ func _rules(cells: Array = []) -> BattleRules:
 	var rs: Dictionary = _l().templates.values_of("standard").duplicate(true)
 	rs["pools"] = ["arena_energy"]
 	defs.append({"id": "t_rules", "kind": "ruleset", "values": rs})
-	defs.append({"id": "t_sapper", "parent": "trooper", "values": {"demolish": 2}})
+	defs.append({"id": "t_sapper", "parent": "trooper", "values": {"demolish_per_s": 20}})
 	defs.append({"id": "t_layer", "parent": "rifle_squad", "values": {"abilities": ["stone_barrier"], "members": [{"unit": "trooper", "count": 1}]}})
 	defs.append({"id": "t_one", "parent": "rifle_squad", "values": {"members": [{"unit": "trooper", "count": 1}]}})
 	defs.append({"id": "t_sap", "parent": "rifle_squad", "values": {"members": [{"unit": "t_sapper", "count": 1}]}})
@@ -37,7 +37,7 @@ func _rules(cells: Array = []) -> BattleRules:
 	sc["map"] = "m"
 	sc["zones"] = []
 	sc["ruleset"] = "t_rules"
-	sc["ticks_per_turn"] = 30
+	sc["turn_s"] = 3
 	defs.append({"id": "t", "kind": "scenario", "values": sc})
 	var r := BattleRules.compile(TemplateTable.build(defs), "t")
 	assert_eq(r.errors, PackedStringArray())
@@ -239,17 +239,17 @@ func test_t8_a_six_cell_barrier_expires_to_rubble_on_the_tick() -> void:
 
 # ---- Demolition ---------------------------------------------------------------------
 
-func test_a_sapper_breaks_one_cell_in_10_ticks_and_leaves_the_rest() -> void:
+func test_a_sapper_breaks_one_cell_in_a_second_and_leaves_the_rest() -> void:
 	var r := _rules()
 	var s := BattleState.new(1, r, 1)
 	var by := _squad(s, "t_layer", 5, 15)
 	_lay(s, by, 15, 15)
 	var sapper := _units(s, _squad(s, "t_sap", 30, 25))[0]
 	_put(s, sapper, 14, 15)
-	_terrain_ticks(s, 9)
-	assert_eq(int(s.terrain_overlay[15 * W + 15][3]), 2, "2 per tick off its own 20 hp")
-	_terrain_ticks(s, 1)
-	assert_eq(s.effective_feature(15 * W + 15), _feat(s, "rubble"), "the struck cell is rubble after 10 ticks")
+	_terrain_ticks(s, 9 * s.rules.beat_ticks)
+	assert_eq(int(s.terrain_overlay[15 * W + 15][3]), 2, "20 a second off its own 20 hp")
+	_terrain_ticks(s, s.rules.beat_ticks)
+	assert_eq(s.effective_feature(15 * W + 15), _feat(s, "rubble"), "the struck cell is rubble after a second")
 	assert_eq(s.effective_feature(16 * W + 15), _feat(s, "barrier"), "its neighbours along the line still stand")
 	assert_eq(s.effective_feature(16 * W + 15), _feat(s, "barrier"))
 

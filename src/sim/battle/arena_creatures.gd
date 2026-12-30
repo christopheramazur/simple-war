@@ -44,8 +44,8 @@ static func compile(r: BattleRules, t: TemplateTable, ids: PackedStringArray, mv
 		uv["name"] = v.get("name", tid)
 		uv["hp"] = v["hp"]
 		uv["tags"] = []  # one unit: never a leader
-		if v.has("demolish"):
-			uv["demolish"] = v["demolish"]
+		if v.has("demolish_per_s"):
+			uv["demolish_per_s"] = v["demolish_per_s"]
 		if v.has("size_class"):
 			uv["size_class"] = v["size_class"]
 		var ui := BattleUnitProfiles.compile_unit(r, tid, uv, mv, df, wp)

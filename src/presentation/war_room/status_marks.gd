@@ -71,13 +71,13 @@ static func mark_at(marks: Array, at: Vector2) -> Dictionary:
 ## The tooltip of one mark, in GlossaryTooltip's show_tip format ({title,
 ## text, value, change, see}). Activity and hold wording comes from the
 ## Glossary helpers verbatim. A mark's keys: "kind", "own" (bool), "hold"
-## (BattleActivity.Hold or -1), "ticks" (turns left of the hold reason),
+## (BattleActivity.Hold or -1), "seconds" (left of the hold reason),
 ## "target" (the squad it fires at, "" if unknown), "value" (health 0..1).
 static func mark_tip(mark: Dictionary) -> Dictionary:
 	var kind := String(mark.get("kind", ""))
 	var own := bool(mark.get("own", false))
 	var hold := int(mark.get("hold", -1))
-	var ticks := int(mark.get("ticks", 0))
+	var seconds := float(mark.get("seconds", 0.0))
 	var text := ""
 	var value := ""
 	match kind:
@@ -87,13 +87,13 @@ static func mark_tip(mark: Dictionary) -> Dictionary:
 			var target := String(mark.get("target", ""))
 			text = Glossary.activity_text(BattleActivity.Squad.ENGAGED, target if not target.is_empty() else "the enemy")
 		RELOADING:
-			text = Glossary.hold_text(BattleActivity.Hold.RELOADING, ticks) if own \
+			text = Glossary.hold_text(BattleActivity.Hold.RELOADING, seconds) if own \
 				else Glossary._w("mark.reloading_enemy")
 		HOLDING:
 			if holding_fire(hold):
-				text = Glossary.hold_text(hold, ticks)
+				text = Glossary.hold_text(hold, seconds)
 		COOLDOWN:
-			text = Glossary.hold_text(BattleActivity.Hold.COOLDOWN, ticks)
+			text = Glossary.hold_text(BattleActivity.Hold.COOLDOWN, seconds)
 		HEALTH:
 			text = Glossary._w("mark.health_text")
 			value = "%d%% HP" % roundi(float(mark.get("value", 0.0)) * 100.0)

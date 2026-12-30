@@ -33,7 +33,8 @@ func test_battles_report_losses_and_the_feed_shows_them() -> void:
 	var types := seen.map(func(e: Dictionary) -> StringName: return e["type"])
 	assert_has(types, &"squads_lost")
 	var fell: Array = seen.filter(func(e: Dictionary) -> bool: return e["type"] == &"commander_defeated")
-	assert_eq(fell.size(), 1)
+	# Two when both sides lose their last commander in one battle (a draw).
+	assert_between(fell.size(), 1, 2)
 	assert_true((fell[0]["data"] as Dictionary).has("scattered"))
 	await get_tree().process_frame
 	assert_true(Array(w.feed.texts()).any(func(m: String) -> bool: return m.contains("defeated")), str(w.feed.texts()))

@@ -40,11 +40,11 @@
 		}
 	},
 	"probes": [
-		{"id": "blocked_by_boulder", "at": "t1:3", "squad": "watcher", "target": "dummy", "fire": "BLOCKED", "variants": ["base", "no_sappers"],
+		{"id": "blocked_by_boulder", "at": "t1:0.4s", "squad": "watcher", "target": "dummy", "fire": "BLOCKED", "variants": ["base", "no_sappers"],
 			"doc": "Tick 3: the boulder (6 hp left with sappers) blocks the line of fire through the doorway."},
-		{"id": "open_doorway", "at": "t1:3", "squad": "watcher", "target": "dummy", "fire": "SHOT", "variants": ["no_toss"],
+		{"id": "open_doorway", "at": "t1:0.4s", "squad": "watcher", "target": "dummy", "fire": "SHOT", "variants": ["no_toss"],
 			"doc": "Without the toss the doorway gives a shot."},
-		{"id": "rubble_after_5_ticks", "at": "t1:4", "squad": "watcher", "target": "dummy", "fire": "SHOT", "variants": ["base"],
+		{"id": "rubble_after_5_ticks", "at": "t1:0.5s", "squad": "watcher", "target": "dummy", "fire": "SHOT", "variants": ["base"],
 			"doc": "Tick 4 is the fifth demolition pass: the boulder is rubble and sight runs through it."},
 		{"id": "boulder_stands", "at": "end", "squad": "watcher", "target": "dummy", "fire": "BLOCKED", "variants": ["no_sappers"],
 			"doc": "With no sapper in reach the boulder stands all turn."}

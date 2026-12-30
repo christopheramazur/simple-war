@@ -19,8 +19,8 @@ activity.withdrawing,Withdrawing (holds fire)
 hold.none,Ready to fire
 hold.unarmed,No weapon
 hold.falling_back,Holds fire while falling back
-hold.reloading,Reloading ({n} ticks left)
-hold.cooldown,Cooling down ({n} ticks left)
+hold.reloading,Reloading ({n} s left)
+hold.cooldown,Cooling down ({n} s left)
 hold.no_moving_fire,Cannot fire while moving
 hold.min_range,Target inside minimum range
 hold.out_of_range,Target beyond range

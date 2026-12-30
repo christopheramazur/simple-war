@@ -11,7 +11,7 @@ fixed = false
 | Spend and usage report | `hx report` (`--since all`, `--html --open`); the ledger updates after every turn |
 | Open the editor | `./Godot_v4.7.2-stable_win64.exe` |
 | Import + script check | `hx godot check` (errors only; `--no-import` to parse scripts only); parse plus a ClassDB lint for calls to methods a natively typed variable lacks, e.g. `to_global` on a `Control`; untyped receivers are still only caught by the test gate). `harness/` and `GD-Agentic-Skills/` carry a `.gdignore` |
-| Game tests | `hx godot test` (GUT summary and failures); a subset: `--dir tests/sim`, `--file <script>`, `--select <script name>`, `--test <test name>`; writing tests: see `testing-patterns` |
+| Game tests | `hx godot test` (GUT summary and failures); a subset: `--dir tests/sim`, `--file <script>`, `--select <script name>`, `--test <test name>`; a test that must break for now goes in `tests/quarantine.json` with why and the bead that restores it (still runs and is reported; a listed test that passes again is flagged); writing tests: see `testing-patterns` |
 | Code knowledge graph | `hx graph update` (after `hx graph install` once per machine), then `hx graph def NAME`, `callers NAME [--depth 3]`, `callees`, `explain`, `path A B`, `affected`, `tests`, `outline FILE`, `query "question"` (graphify + GDScript; skill: `.agents/skills/graphify/SKILL.md`) |
 | Search with context | `hx find <regex> [path ...] [-C N] [--max N] [--glob '*.gd']` (bounded `file:line: text` plus context; use instead of chaining `grep` and `sed -n`) |
 | List and find by name | `hx scan <dir> [--depth N] [--name GLOB]...` (entries plus case-insensitive name matches in one call; replaces `ls && find`) |

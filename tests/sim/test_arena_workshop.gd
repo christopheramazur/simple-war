@@ -70,9 +70,9 @@ func test_new_probe_kinds_validate_their_fields() -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/sim/workshop/arena_switch_no_bench.json"))
 	d["probes"] = [{"id": "e", "over": "t1", "events": 0}]
 	assert_false(WorkshopScenario.from_dict(d).is_valid(), "events needs the event type")
-	d["probes"] = [{"id": "p", "at": "t1:0", "pool": 6, "pool_id": "arena_energy"}]
+	d["probes"] = [{"id": "p", "at": "t1:0.1s", "pool": 6, "pool_id": "arena_energy"}]
 	assert_false(WorkshopScenario.from_dict(d).is_valid(), "pool needs a player or a squad")
-	d["probes"] = [{"id": "p", "at": "t1:0", "pool": 6, "player": 1}]
+	d["probes"] = [{"id": "p", "at": "t1:0.1s", "pool": 6, "player": 1}]
 	assert_false(WorkshopScenario.from_dict(d).is_valid(), "pool needs the pool's ID")
 
 

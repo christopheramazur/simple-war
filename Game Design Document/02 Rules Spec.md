@@ -710,7 +710,7 @@ An order runs a **behaviour**: an ordered list of **components** from a closed, 
 
 | Component | Phase | Parameters [default] | What it does |
 |---|---|---|---|
-| `firing_position` | unit | `coherency_m` or `extra_m` [the formation's radius], `stand_off_m` [5], `cadence_ticks` [5], `hysteresis_s` [1] | Each armed unit seeks a firing position within coherency of the anchor, at least `stand_off_m` beyond a minimum range, re-evaluated every `cadence_ticks`; the anchor moves while a unit lacks one, and once stopped only after `hysteresis_s` (Closing to fire, above). `coherency_m` replaces the formation's radius, `extra_m` adds to it. |
+| `firing_position` | unit | `coherency_m` or `extra_m` [the formation's radius], `stand_off_m` [5], `cadence_s` [0.5], `hysteresis_s` [1] | Each armed unit seeks a firing position within coherency of the anchor, at least `stand_off_m` beyond a minimum range, re-evaluated every `cadence_s`; the anchor moves while a unit lacks one, and once stopped only after `hysteresis_s` (Closing to fire, above). `coherency_m` replaces the formation's radius, `extra_m` adds to it. |
 | `keep_distance` | move | `min_m`, `max_m` [none] | Stands off, or backs away, to keep the engaged squad in a band (mortars, snipers). |
 | `leash` | move | `chase_m` [Attack-move: the ruleset's `chase_leash_m`; other orders none] | Limits how far past the order point the squad pursues. |
 | `fire_on_move` | fire | `allow` [true] | Whether moving modes may fire under this order. |
@@ -744,8 +744,9 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 **Direction:** battles move toward an autobattler. The player sets intent; squads move, aim and make room for each other by themselves. Player settings for this come after the behaviour feels right (MF1Q9).
 
 ### Ticks (MF1Q4)
-- **20 ticks per second** (10 today). A battle turn stays 10 seconds, so it becomes 200 ticks; the arena's 3 seconds become 60.
-- **Timings are data in seconds,** compiled to ticks. Changing the tick rate must not change how fast a weapon reloads.
+- **20 ticks per second** (built, sw-ln92.1; the ruleset's `ticks_per_second`, a multiple of 10). A battle turn is 10 seconds, so 200 ticks; the arena's 3 seconds are 60. The frozen test fixture stays at 10, which keeps the code honest about both rates.
+- **Timings are data in seconds,** compiled to ticks (`Timing`, built). Changing the tick rate does not change how fast a weapon reloads. A duration that is not a whole number of ticks is a content error, never rounded.
+- **Beats** (built): budgets and cadences in code (firing position checks, route replans, forecast samples) count tenths of a second, so they keep their pace at any rate.
 - **Not everything runs every tick.** Motion, projectiles and trigger timers do. Lane checks, routes, slot choices and coordination run on staggered cadences, dealt fairly between sides (§2.4). Measurements decide which.
 
 ### Footprints and bodies (MF1Q2, MF1Q8)

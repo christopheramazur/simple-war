@@ -22,7 +22,7 @@ extends RefCounted
 ##   their expire tick end (sorted by expire tick, then cell); a breakable one
 ##   becomes its feature's breaks_to (rubble) for that feature's lifetime, as
 ##   does any record whose feature has a breaks_to (a tunnel collapses to a
-##   sinkhole, sw-l1su.28); any other record clears. Then every unit with demolish > 0 (unit ID order)
+##   sinkhole, sw-l1su.28); any other record clears. Then every unit with demolish_per_s > 0 (unit ID order)
 ##   deals that much to the nearest breakable overlay cell within 1 m, then
 ##   lowest index (R3.6). A shared-hp group loses hp on every cell at once.
 ##
@@ -241,7 +241,10 @@ static func _demolish(state: BattleState) -> void:
 		var row: int = pair[1]
 		var cell := _demolish_target(state, u.x[row], u.y[row])
 		if cell >= 0:
-			damage_cell(state, cell, r.ut_demolish[u.tmpl[row]])
+			# A rate a second: a tick may owe nothing.
+			var dmg := Timing.share(r.ut_demolish[u.tmpl[row]], state.tick, r.tps)
+			if dmg > 0:
+				damage_cell(state, cell, dmg)
 
 
 ## The nearest breakable overlay cell within DEMOLISH_REACH of (x, y), then

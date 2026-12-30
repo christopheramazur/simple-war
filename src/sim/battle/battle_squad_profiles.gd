@@ -40,10 +40,14 @@ static func compile_abilities(r: BattleRules, t: TemplateTable, ids: PackedStrin
 		r.ab_toggle.append(1 if toggle else 0)
 		r.ab_reaction.append(1 if reaction else 0)
 		r.ab_default_on.append(1 if toggle and not sinks_any else 0)
+		# Cooldown and wind-up stay in seconds (they are stats); checked here
+		# so that their base is a whole number of ticks.
 		r.ab_cooldown_s.append(DataSchema.to_fixed(act.get("cooldown_s", 0)))
+		Timing.of_fixed(r.ab_cooldown_s[-1], r.tps, "%s cooldown_s" % tid, r.errors)
 		r.ab_charges.append(int(act.get("charges", -1)))
 		var ready := DataSchema.to_fixed(act.get("ready_s", 0))
 		r.ab_ready_s.append(ready)
+		Timing.of_fixed(ready, r.tps, "%s ready_s" % tid, r.errors)
 		r.ab_ready_prowess.append(DataSchema.to_fixed(act.get("readying_prowess_per_s", r.sink("prowess_readying_per_s"))))
 		var ready_pool := r.pool_index(str(act.get("readying_pool", "prowess")))
 		if ready_pool < 0:
@@ -180,8 +184,8 @@ static func compile_behaviours(r: BattleRules, t: TemplateTable, tid: String, by
 		else:
 			r.bh_coherency.append(maxi(coherency + DataSchema.to_fixed(fp.get("extra_m"), 0), 0))
 		r.bh_stand_off.append(DataSchema.to_fixed(fp.get("stand_off_m"), BattleRules.BH_STAND_OFF))
-		r.bh_cadence.append(int(fp.get("cadence_ticks", BattleRules.BH_CADENCE)))
-		r.bh_hysteresis.append(Fixed.to_int_floor(DataSchema.to_fixed(fp.get("hysteresis_s"), Fixed.from_int(BattleRules.BH_HYSTERESIS_S)) * r.tps))
+		r.bh_cadence.append(Timing.at_least_one(fp["cadence_s"], Timing.BEATS_PER_S, "%s firing_position.cadence_s" % bid, r.errors) if fp.has("cadence_s") else BattleRules.BH_CADENCE)
+		r.bh_hysteresis.append(Timing.ticks(fp.get("hysteresis_s", BattleRules.BH_HYSTERESIS_S), r.tps, "%s firing_position.hysteresis_s" % bid, r.errors))
 		var kd: Dictionary = comps.get("keep_distance", {})
 		r.bh_keep_min.append(DataSchema.to_fixed(kd.get("min_m"), -1))
 		r.bh_keep_max.append(DataSchema.to_fixed(kd.get("max_m"), -1))

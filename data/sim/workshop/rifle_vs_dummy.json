@@ -23,10 +23,10 @@
 			"patch": {"dummy": {"hp": 2000}}}
 	},
 	"probes": [
-		{"id": "engaged", "at": "t1:10", "squad": "rifles", "activity": ["ENGAGED", "READY"]},
-		{"id": "line", "at": "t1:10", "squad": "rifles", "target": "dummy", "fire": "shot"},
-		{"id": "in_reach", "at": "t1:0", "squad": "rifles", "target": "dummy", "within": true},
-		{"id": "gap", "at": "t1:0", "squad": "rifles", "target": "dummy", "distance": {"min": 15, "max": 25}},
+		{"id": "engaged", "at": "t1:1.1s", "squad": "rifles", "activity": ["ENGAGED", "READY"]},
+		{"id": "line", "at": "t1:1.1s", "squad": "rifles", "target": "dummy", "fire": "shot"},
+		{"id": "in_reach", "at": "t1:0.1s", "squad": "rifles", "target": "dummy", "within": true},
+		{"id": "gap", "at": "t1:0.1s", "squad": "rifles", "target": "dummy", "distance": {"min": 15, "max": 25}},
 		{"id": "duty", "over": "t1", "squad": "rifles", "duty": {"min": 0.09}},
 		{"id": "damage", "over": "all", "squad": "rifles", "target": "dummy", "damage": {"min": 1}},
 		{"id": "dps", "over": "t1", "squad": "rifles", "dps": null},

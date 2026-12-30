@@ -35,7 +35,7 @@ extends RefCounted
 ## Values are raw fixed where a field says fixed.
 
 ## How many recent ticks the shot, hit and casualty lists cover.
-const RECENT_TICKS: int = 3
+const RECENT_BEATS: int = 3
 
 
 static func snapshot(state: BattleState, of_view: Variant = null) -> Dictionary:
@@ -101,7 +101,7 @@ static func snapshot(state: BattleState, of_view: Variant = null) -> Dictionary:
 		units.append(ud)
 
 	var out := {
-		"viewer": view.key(), "tick": state.tick, "turn": state.turn, "recent_ticks": RECENT_TICKS,
+		"viewer": view.key(), "tick": state.tick, "turn": state.turn, "recent_ticks": recent_ticks(state.rules),
 		"squads": squads, "units": units, "fire": _fire(state, live, full),
 	}
 	out.merge(_recent(state, visible, view.is_omniscient()))
@@ -152,13 +152,13 @@ static func _fire(state: BattleState, live: Array[int], full: Dictionary) -> Arr
 	return out
 
 
-## Shots, hits and casualties of the last RECENT_TICKS ticks from the turn
+## Shots, hits and casualties of the last RECENT_BEATS beats (0.3 s) from the turn
 ## log. An event is left out when any squad it names is unseen.
 static func _recent(state: BattleState, visible: Dictionary, all_seeing: bool) -> Dictionary:
 	var shots: Array = []
 	var hits: Array = []
 	var casualties: Array = []
-	var since := state.tick - RECENT_TICKS
+	var since := state.tick - recent_ticks(state.rules)
 	for e in state.turn_log:
 		if e.tick < since:
 			continue
@@ -200,3 +200,8 @@ static func _ranges(state: BattleState) -> Dictionary:
 		if r > int(out.get(sid, 0)):
 			out[sid] = r
 	return out
+
+
+## RECENT_BEATS in ticks of `r`.
+static func recent_ticks(r: BattleRules) -> int:
+	return RECENT_BEATS * r.beat_ticks

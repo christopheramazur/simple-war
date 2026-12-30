@@ -10,7 +10,7 @@ extends SimSystem
 ## and turn rate. Running uses the run speed, but its bonus over walking
 ## scales with Stamina relative to Neutral (R4Q5) and running sinks Stamina.
 
-## Units within this distance of their slot count as arrived.
+## A squad within this distance of its point has arrived; units: unit_arrive.
 const ARRIVE: int = Fixed.ONE / 8
 ## A chasing squad at the end of its route plans again once its target has
 ## moved this far.
@@ -28,6 +28,13 @@ var _separation := Separation.new()
 
 func system_name() -> StringName:
 	return &"movement"
+
+
+## How near its goal a unit counts as there. It must stay under the step a
+## slowly walking squad takes in a tick, or its units stop and start (and fire
+## as standing) while it walks, so it shrinks as the tick rate grows (sw-ln92.1).
+static func unit_arrive(r: BattleRules) -> int:
+	return ARRIVE / r.beat_ticks
 
 
 func run(ctx: SimContext) -> void:
@@ -69,7 +76,7 @@ func _plan_routes(state: BattleState, leads: Dictionary = {}) -> void:
 	var planned := {}
 	# Terrain changed since the last full leg check (sw-l1su.5): see below.
 	var stale := state.terrain_epoch != state.legs_epoch
-	var budget := BattleRoute.REPLAN_BUDGET
+	var budget := BattleRoute.REPLAN_BUDGET if state.tick % state.rules.beat_ticks == 0 else 0
 	var deferred := false
 	for row in sq.count():
 		if not sq.is_active(row) or sq.alive[row] == 0:
@@ -114,7 +121,7 @@ func _plan_routes(state: BattleState, leads: Dictionary = {}) -> void:
 				plan = route[row] == 1 or drift > (CHASE_STEP if chasing else ARRIVE)
 		# Terrain changed since the legs were last checked (sw-l1su.5, arena 05
 		# R9.3): a leg the new terrain cuts is planned again, within the
-		# per-tick replan budget. A row past the budget keeps its leg for now
+		# per-beat replan budget. A row past the budget keeps its leg for now
 		# and the pass is not finished, so the next tick checks it again.
 		if not plan and stale and not r.routes.straight_clear(r, r.sq_route_class[sq.tmpl[row]], sq.ax[row], sq.ay[row], wx[row], wy[row], flip):
 			if budget > 0:
@@ -573,6 +580,7 @@ func _move_units(state: BattleState) -> void:
 	var sq_ay := sq.ay
 	var sq_facing := sq.facing
 	var sq_moving := sq.moving
+	var arrive := unit_arrive(r)
 	var sq_tmpl := sq.tmpl
 	var sq_player := sq.player
 	var terrain := r.terrain
@@ -645,7 +653,7 @@ func _move_units(state: BattleState) -> void:
 		# fire on the move) every other tick. A walking squad's units keep
 		# walking.
 		var nudged := crowded[row] == 1 and sq_moving[srow] == 0 and dist <= Separation.radius(state, row, srow)
-		if dist <= ARRIVE or nudged:
+		if dist <= arrive or nudged:
 			if at_fpos and not nudged:
 				# sw-txnj.16: a firing position is validated at the point, so the
 				# unit stands on it. Stopping up to ARRIVE short left a shotgun
@@ -710,7 +718,7 @@ func _move_units(state: BattleState) -> void:
 		# tick stands on it, so it fires in standing mode on the arrival
 		# tick. Its moving flag stays 0: a moving volley would start a
 		# cooldown the unit does not need.
-		if at_fpos and Fixed.distance(nx, ny, gx, gy) <= ARRIVE:
+		if at_fpos and Fixed.distance(nx, ny, gx, gy) <= arrive:
 			x[row] = gx
 			y[row] = gy
 			speed[row] = 0

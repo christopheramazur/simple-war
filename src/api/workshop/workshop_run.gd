@@ -168,8 +168,15 @@ func _build(squads: Array) -> bool:
 	rules.score_target = 0
 	rules.turn_limit = scenario.turns + 1
 	# A match's turn length (sw-iqz6.11) over the map's own.
-	if scenario.ticks_per_turn > 0:
-		rules.ticks_per_turn = scenario.ticks_per_turn
+	if scenario.turn_ms > 0:
+		if scenario.turn_ms * rules.tps % 1000 != 0:
+			_err("turn_s: %s s is not whole ticks at %d per second" % [String.num(scenario.turn_ms / 1000.0), rules.tps])
+			return false
+		rules.ticks_per_turn = scenario.turn_ms * rules.tps / 1000
+	var off := scenario.settle(rules.tps)
+	if not off.is_empty():
+		_err(off)
+		return false
 	for side: Dictionary in rules.sides:
 		side["squads"] = PackedInt64Array()
 		side.erase("alive")
@@ -269,10 +276,12 @@ func _play(script: Dictionary) -> void:
 	for k: Variant in script:
 		if typeof(k) != TYPE_VECTOR2I:
 			continue
-		if (k as Vector2i).y >= rules.ticks_per_turn:
-			_err("script %d@%d: turn %d has %d ticks" % [k.x, k.y, k.x, rules.ticks_per_turn])
+		var at: Vector2i = k
+		if at.y * rules.tps % 1000 != 0 or at.y * rules.tps / 1000 >= rules.ticks_per_turn:
+			_err("script %d@%ss: not a whole tick inside a turn of %s s" % [at.x, String.num(at.y / 1000.0),
+				String.num(float(rules.ticks_per_turn) / rules.tps)])
 			return
-		_timed[k] = script[k]
+		_timed[Vector2i(at.x, at.y * rules.tps / 1000)] = script[k]
 	_begin()
 	for t in range(1, scenario.turns + 1):
 		if state.is_over():

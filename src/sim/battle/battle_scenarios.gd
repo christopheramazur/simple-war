@@ -7,7 +7,7 @@ extends RefCounted
 
 
 static func compile(r: BattleRules, t: TemplateTable, sc: Dictionary) -> void:
-	r.ticks_per_turn = int(sc["ticks_per_turn"])
+	r.ticks_per_turn = Timing.at_least_one(sc["turn_s"], r.tps, "scenario turn_s", r.errors)
 	r.deployment_open = sc.get("deployment", "open") != "fixed"
 	if not BattleTerrains.compile_terrain(r, t, sc):
 		return

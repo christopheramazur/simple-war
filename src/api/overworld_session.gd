@@ -33,7 +33,7 @@ extends RefCounted
 ##           hash after every resolved turn is kept, so a replay (initial
 ##           state + inputs) is checked turn by turn (R8Q5, R6Q20).
 
-const SAVE_VERSION: int = 1
+const SAVE_VERSION: int = 2
 
 ## Why the last load_save / rebuild returned null (empty on success).
 static var last_error: String = ""

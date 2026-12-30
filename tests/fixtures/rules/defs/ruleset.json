@@ -3,7 +3,7 @@
 		{"id": "standard", "kind": "ruleset", "values": {
 			"ticks_per_second": 10,
 			"band_floor_pct": {"broken": 0, "fraying": 15, "neutral": 40, "primed": 65, "surging": 90},
-			"morale_interval_ticks": 10,
+			"morale_interval_s": 1,
 			"morale_rate_per_s": "0.4",
 			"morale_leech_pct": 10,
 			"separation_m": {"small": "0.4", "medium": "0.6", "large": "1.2", "huge": "2.4"},

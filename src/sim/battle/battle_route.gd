@@ -155,7 +155,7 @@ func bare_copy() -> BattleRoute:
 	return c
 
 
-## Route replans a battle may spend per tick on squads whose legs a terrain
+## Route replans a battle may spend per beat (BattleRules.beat_ticks) on squads whose legs a terrain
 ## change has cut (sw-l1su.5, arena 05 R9.5). The same budget as the firing
 ## position search.
 const REPLAN_BUDGET: int = 2

@@ -33,9 +33,9 @@ var selected: String = ""
 ## The player's lineup, creature IDs in roster order.
 var lineup: PackedStringArray = PackedStringArray()
 var format_id: String = "format_2v2"
-## Battle ticks between orders, one of the format's turn lengths (0: the
+## Seconds of battle between orders, one of the format's turn lengths (0: the
 ## format's default, Normal) (sw-iqz6.11). Set before the match starts.
-var turn_ticks: int = 0
+var turn_s: float = 0.0
 var seed_value: int = 1
 ## The opponent's AI handler (an arena controller profile, sw-l1su.95.2) and
 ## its lineup ([]: the profile draws one the size of the player's).
@@ -272,7 +272,7 @@ func _build_recruit() -> Control:
 	_turn_pick = OptionButton.new()
 	_turn_pick.name = "TurnLength"
 	_turn_pick.tooltip_text = "How much battle time passes between orders"
-	_turn_pick.item_selected.connect(func(i: int) -> void: set_turn_length(int(_turn_pick.get_item_metadata(i))))
+	_turn_pick.item_selected.connect(func(i: int) -> void: set_turn_length(float(_turn_pick.get_item_metadata(i))))
 	go.add_child(_turn_pick)
 	_fill_turn_pick()
 	var random := Button.new()
@@ -327,7 +327,7 @@ func load_match(path: String, replay: bool = false) -> bool:
 		return false
 	arena = m
 	format_id = m.format_id
-	turn_ticks = 0 if m.ticks_per_turn == ArenaMatch.default_ticks(format_id) else m.ticks_per_turn
+	turn_s = 0.0 if is_equal_approx(m.turn_s, ArenaMatch.default_turn_s(format_id)) else m.turn_s
 	if _saved_popup != null:
 		_saved_popup.hide()
 	_recruit.visible = false
@@ -570,7 +570,7 @@ func _fill_loadout(id: String) -> void:
 ## Creature `id`'s basic attack in words (sw-l1su.86), from the weapon its
 ## body carries: each fire mode's shots, damage, rate, accuracy, range and
 ## how the shot flies (instant, direct bolt or lob; spread; splash).
-static func basic_attack(t: TemplateTable, id: String, tps: int = 10) -> String:
+static func basic_attack(t: TemplateTable, id: String) -> String:
 	var body := String(t.values_of(id).get("unit", ""))
 	var wid := String(t.values_of(body).get("weapon", "")) if t.has(body) else ""
 	if wid.is_empty() or not t.has(wid):
@@ -582,7 +582,7 @@ static func basic_attack(t: TemplateTable, id: String, tps: int = 10) -> String:
 	for mode: String in modes:
 		var md: Dictionary = modes[mode]
 		var shots := int(md.get("shots", 1))
-		var every := float(md.get("cooldown_ticks", tps)) / float(tps)
+		var every := float(str(md.get("cooldown_s", 1)))
 		var bits := PackedStringArray()
 		if shots > 1:
 			bits.append("%d shots, %d %s damage each" % [shots, int(md.get("damage", 0)), dtype])
@@ -750,36 +750,36 @@ func set_format(id: String) -> void:
 	format_id = id
 	while lineup.size() > _brought():
 		lineup.remove_at(lineup.size() - 1)
-	if not _turn_ticks_of(id).has(turn_ticks):
-		turn_ticks = 0
+	if not _has_turn(id, turn_s):
+		turn_s = 0.0
 	_fill_turn_pick()
 	_refresh_recruit()
 
 
-## Picks the match's turn length (battle ticks between orders), one of the
+## Picks the match's turn length (seconds of battle between orders), one of the
 ## format's turn_lengths; 0 is the format's default (sw-iqz6.11). Returns
 ## whether it was taken.
-func set_turn_length(ticks: int) -> bool:
-	if ticks != 0 and not _turn_ticks_of(format_id).has(ticks):
+func set_turn_length(seconds: float) -> bool:
+	if seconds != 0.0 and not _has_turn(format_id, seconds):
 		return false
-	turn_ticks = 0 if ticks == ArenaMatch.default_ticks(format_id) else ticks
+	turn_s = 0.0 if is_equal_approx(seconds, ArenaMatch.default_turn_s(format_id)) else seconds
 	_fill_turn_pick()
 	return true
 
 
-func _turn_ticks_of(id: String) -> Array:
-	return ArenaMatch.turn_lengths(id).map(func(t: Dictionary) -> int: return int(t["ticks"]))
+func _has_turn(id: String, seconds: float) -> bool:
+	return ArenaMatch.turn_lengths(id).any(func(t: Dictionary) -> bool: return is_equal_approx(t["turn_s"], seconds))
 
 
 func _fill_turn_pick() -> void:
 	if _turn_pick == null:
 		return
 	_turn_pick.clear()
-	var want := turn_ticks if turn_ticks > 0 else ArenaMatch.default_ticks(format_id)
+	var want := turn_s if turn_s > 0.0 else ArenaMatch.default_turn_s(format_id)
 	for t: Dictionary in ArenaMatch.turn_lengths(format_id):
-		_turn_pick.add_item("%s turns (%d)" % [t["name"], int(t["ticks"])])
-		_turn_pick.set_item_metadata(_turn_pick.item_count - 1, int(t["ticks"]))
-		if int(t["ticks"]) == want:
+		_turn_pick.add_item("%s turns (%s s)" % [t["name"], String.num(t["turn_s"])])
+		_turn_pick.set_item_metadata(_turn_pick.item_count - 1, t["turn_s"])
+		if is_equal_approx(t["turn_s"], want):
 			_turn_pick.select(_turn_pick.item_count - 1)
 
 
@@ -1024,7 +1024,7 @@ func rematch() -> void:
 func apply_skirmish(setup: Dictionary) -> void:
 	format_id = String(setup.get("format", format_id))
 	seed_value = int(setup.get("seed", seed_value))
-	turn_ticks = int(setup.get("ticks", 0))
+	turn_s = float(setup.get("turn_s", 0.0))
 	opponent_profile = String(setup.get("profile", opponent_profile))
 	their_lineup = PackedStringArray(setup.get("theirs", []))
 	lineup = PackedStringArray(setup.get("mine", [])).slice(0, _brought())
@@ -1050,7 +1050,7 @@ func start_battle() -> bool:
 	var theirs := their_lineup if their_lineup.size() >= _active() else BattleCatalog.arena().profile_lineup(opponent_profile, roster, lineup.size(), seed_value)
 	arena = ArenaMatch.create(format_id, lineup, theirs, seed_value)
 	arena.profiles[ArenaMatch.AI] = opponent_profile
-	if turn_ticks > 0 and not arena.set_ticks_per_turn(turn_ticks):
+	if turn_s > 0.0 and not arena.set_turn_s(turn_s):
 		_strip_note.text = "Could not start: %s" % arena.error
 		return false
 	# Each creature brings its kind's chosen loadout (sw-l1su.103).

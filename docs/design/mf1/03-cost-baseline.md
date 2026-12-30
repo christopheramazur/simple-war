@@ -1,0 +1,128 @@
+# Round MF1: cost baseline, 10 against 20 ticks per second, and the per-tick budget
+
+Bead sw-ln92.1, 2026-12-30. The budget in section 5 is a proposal: the owner approves it before a later prompt spends any of it.
+
+## 1. How it was measured
+
+`hx godot run res://src/tools/bench_mf1.gd -- --battles 50 --squads 10 --resolution projectile --threads 4 --tps 20`, alone on the owner's 20-thread PC. Units are 8 to a squad, fire 12 shots per 10 s, never die and never reload, so the load stays steady for one measured turn. Every row gave the same state hash with the profiler, without it and on threads. The same case varies by up to about 15% between runs.
+
+- **Real time** is 100 ms per tick at 10 ticks per second and 50 ms at 20.
+- All battles of a case are copies of one fight, so the bench measures cost and says nothing about balance.
+- "Shots a second" counts units that fired.
+
+## 2. Bench table
+
+Projectile rules, after the spatial grid:
+
+| Case | Rate | Serial ms/tick | 4 threads ms/tick | 4 threads, share of real time | Worst tick (serial) | Shots a second | Live projectiles, mean / peak | Forecast of one battle's turn |
+|---|---|---|---|---|---|---|---|---|
+| 10 battles x 6 squads | 10 | 25.2 | 11.6 | 12% | 80 | 604 | 41 / 210 | 196 ms |
+| 10 battles x 6 squads | 20 | 24.1 | 10.2 | 20% | 80 | 588 | 46 / 240 | 326 ms |
+| 50 battles x 10 squads | 10 | 196.0 | 90.2 | 90% | 586 | 4,850 | 360 / 2,000 | 347 ms |
+| 50 battles x 10 squads | 20 | 160.5 | 72.0 | **144%** | 529 | 4,250 | 401 / 2,850 | 565 ms |
+
+Accumulator rules (what `core` plays today):
+
+| Case | Rate | Serial ms/tick | 4 threads ms/tick | 4 threads, share of real time | Forecast of one battle's turn |
+|---|---|---|---|---|---|
+| 10 x 6 | 10 | 21.2 | 9.7 | 10% | 169 ms |
+| 10 x 6 | 20 | 21.5 | 10.0 | 20% | 280 ms |
+| 50 x 10 | 10 | 154.5 | 75.8 | 76% | 280 ms |
+| 50 x 10 | 20 | 138.7 | 58.2 | **116%** | 480 ms |
+
+By system, serial ms per tick, projectile rules at 20 ticks per second:
+
+| System | 10 x 6 | 50 x 10 |
+|---|---|---|
+| Combat (targets, line of fire, firing) | 9.7 | 69.2 |
+| Movement (routes, firing positions, separation) | 7.2 | 41.8 |
+| Centroids | 1.6 | 12.2 |
+| Projectiles | 1.6 | 11.5 |
+| Pools | 1.5 | 11.0 |
+| Health | 1.1 | 8.1 |
+| Vision | 0.7 | 5.3 |
+| Everything else | 0.2 | about 1 |
+
+What it says:
+
+- **A tick costs nearly as much at 20 as at 10**, because most of the work is per unit per tick. A second of battle therefore costs 1.6 to 2 times as much, and a forecast takes about 1.7 times as long.
+- **The large case does not keep up with real time at 20.** A 10 s turn of 50 battles takes about 14 s on 4 threads with projectiles, 12 s without.
+- **The 12% fewer shots in the large case at 20 is one fight copied 50 times.** Two of its ten squads end their walk in a slightly different place, without a line of fire. Over 160 other starting spots, squads halt after 3.36 s at 10 and 3.29 s at 20 and fire 78.5 and 78.3 shots: no trend. It does make the large case at 20 look a little cheaper than it is.
+- **The worst tick**, 8 to 12 ms per battle, is far above the mean. It includes the turn's orders and route planning.
+
+### Projectile grid
+
+50 x 10 at 10 ticks per second, same hash before and after:
+
+| | Before | After |
+|---|---|---|
+| Projectile system | 190.8 ms | 15.6 ms |
+| Whole tick, serial | 370.4 ms | 189.2 ms |
+| Whole tick, 4 threads | 175.5 ms | 78.7 ms |
+
+### Threads
+
+More than 4 workers makes it slower. 10 x 6 with the accumulator at 10 ticks per second: 12.8 ms with 2 threads, 10.8 with 3, **9.6 with 4**, 13.4 with 6, 21.4 with 8 and 26 to 28 with all 20 (serial: 21). The overworld uses all of them today; capping it is sw-uocc.
+
+## 3. Fights at 10 and at 20
+
+Pooled over many seeds, because a different tick rate makes a different fight from the first shot on, so single seeds can't be compared. z is the difference in standard errors; below 2 is noise.
+
+| | Core at 10 | Core at 20 | z | Arena at 10 | Arena at 20 | z |
+|---|---|---|---|---|---|---|
+| Battles | 48 | 48 | | 192 | 192 | |
+| First contact | 47.14 s | 47.15 s | 0.0 | 8.32 s | 8.05 s | -0.6 |
+| First kill | 52.07 s | 52.12 s | 0.0 | 14.50 s | 14.78 s | 0.3 |
+| Battle length | 87.3 s | 87.9 s | 0.3 | 68.1 s | 68.6 s | 0.2 |
+| Shots | 364 | 357 | -0.4 | 103 | 100 | -0.4 |
+| Kills | 32.0 | 32.2 | 0.2 | 6.9 | 6.8 | -0.3 |
+| Damage | 337 | 336 | -0.1 | 671 | 661 | -0.6 |
+| Damage by damage dealers | 51.7% | 50.8% | -0.3 | 73.1% | 75.0% | 1.0 |
+| Damage by scouts (core), supports (arena) | 29.1% | 31.5% | 0.9 | 15.5% | 13.8% | -1.3 |
+| Damage by tanks | 19.2% | 17.7% | -1.1 | 11.4% | 11.1% | -0.2 |
+
+**No measure differs by more than chance.** These samples would show a change of 5 to 10% in length or damage, and about 15% in the arena's first kill; anything smaller could be hidden.
+
+One difference was not rounding, and it is fixed. A unit counted as arrived within 12.5 cm of its place. At 20 ticks per second a slow squad moves less than that in a tick, so its units stopped and started as it walked and fired as if standing, even under "hold fire while moving". The distance now shrinks with the tick (`MovementSystem.unit_arrive`).
+
+What still depends on the tick:
+
+- Separation resolves half an overlap per tick, so crowds part sooner. The push is still capped at walking speed.
+- Melee and field hits land on the next tick: 0.05 s later instead of 0.1 s.
+- Percentage changes to a cooldown round to 0.05 s instead of 0.1 s.
+- Vision refreshes every tick, so a squad is seen up to 0.05 s sooner.
+
+## 4. Core with projectiles (`fire.resolution: "projectile"`)
+
+It runs, and three things break (6 duels, 10 ticks per second):
+
+- **Evasion and cover are ignored.** A shot is about twice as deadly: the same 34.3 kills from 168 shots instead of 384. The first kill comes at 48.0 s instead of 50.9 s and battles last 83 s instead of 93 s.
+- **No core weapon has a `speed_mps`**, so rounds land the instant they are fired.
+- **`squad_fired.hits` is always 0**, so hit rates read 0% in reports.
+
+## 5. Proposed per-tick budget (for the owner to approve)
+
+At 20 ticks per second, projectile rules, on this PC. The working case is 10 battles of 6 squads.
+
+| System, serial ms per tick | Now | Budget | Why |
+|---|---|---|---|
+| Movement, with the momentum model and solid bodies | 7.2 | 10.0 | The round's main new work |
+| Combat, with aim, friendly fire and lane checks | 9.7 | 9.0 | New rules must be paid for by cheaper target scans |
+| Projectiles | 1.6 | 3.0 | Slower rounds stay in the air longer |
+| Coordination | 0 | 2.0 | New |
+| Centroids and pools | 3.1 | 3.0 | No new work |
+| Health | 1.1 | 1.5 | |
+| Vision | 0.7 | 1.0 | |
+| Everything else | 0.2 | 0.5 | |
+| **Total, serial** | **24** | **30** | 60% of real time |
+| **Total, 4 threads** | **10** | **15** | 30% of real time |
+
+Limits on the whole:
+
+| | Now | Limit |
+|---|---|---|
+| 50 battles x 10 squads, 4 threads | 72 ms (144% of real time) | 90 ms during the round; **50 ms at the switch-over in prompt 11** |
+| Forecast of one battle's turn, 6 squads | 326 ms | 400 ms |
+| Forecast of one battle's turn, 10 squads | 565 ms | 700 ms |
+
+The large case is the real decision. Reaching 50 ms takes about a third off today's cost while the round adds rules, most of it from Combat and Movement. The alternative is to accept that a war with 50 battles at once resolves slower than real time: 90 ms is an 18 s wait for a 10 s turn.

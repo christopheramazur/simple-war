@@ -3,7 +3,7 @@
 		{"id": "duel_crossroads", "kind": "scenario", "values": {
 			"name": "Duel: Crossroads",
 			"ruleset": "standard",
-			"map": "crossroads_map", "ticks_per_turn": 100,
+			"map": "crossroads_map", "turn_s": 10,
 			"zones": [
 				{"id": "west", "x": 55, "y": 70, "radius": 10, "decay": 10, "threshold": 10, "buffer": 10, "vp": 1},
 				{"id": "centre", "x": 100, "y": 50, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 2},
@@ -20,7 +20,7 @@
 		{"id": "ow_field", "kind": "scenario", "values": {
 			"name": "Overworld field",
 			"ruleset": "standard",
-			"map": "field_map", "ticks_per_turn": 100,
+			"map": "field_map", "turn_s": 10,
 			"zones": [
 				{"id": "centre", "x": 60, "y": 40, "radius": 12, "decay": 10, "threshold": 10, "buffer": 10, "vp": 1}
 			],

@@ -71,9 +71,9 @@ func _order(s: BattleState, sid: int, order: int, x: int, y: int, target: int = 
 	BattleOrders.set_order(s, s.squads.row_of(sid), order, x * ONE, y * ONE, target, 0)
 
 
-func _run(s: BattleState, ticks: int, hook: Callable = Callable()) -> void:
+func _run(s: BattleState, tenths: int, hook: Callable = Callable()) -> void:
 	var sim := BattleSim.new()
-	for _t in ticks:
+	for _t in tenths * s.rules.beat_ticks:
 		sim.runner.step(s)
 		if hook.is_valid():
 			hook.call(s)
@@ -163,7 +163,7 @@ func test_stand_off_from_the_behaviour() -> void:
 
 
 func test_cadence_and_hysteresis_from_the_behaviour() -> void:
-	var r := _rules_with("rifle_squad", "attack_move", [{"c": "firing_position", "cadence_ticks": 7, "hysteresis_s": 3}])
+	var r := _rules_with("rifle_squad", "attack_move", [{"c": "firing_position", "cadence_s": "0.7", "hysteresis_s": 3}])
 	var s := BattleState.new(1, r, 1)
 	var me := _place(s, 1, "rifle_squad", 20, LANE, 0)
 	var foe := _dummy(s, 55, LANE)

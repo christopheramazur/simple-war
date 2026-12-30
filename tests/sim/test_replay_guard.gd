@@ -30,7 +30,8 @@ const ARENA_TURNS := 8
 ## Repinned by sw-mv0m.8: routes of the side facing 180° read a point between
 ## two cells from its own end.
 ## Repinned by sw-mg7p: creatures fire their moves through the strike op.
-const ARENA_PIN := "f3a33feba416bda6d6b9fb7760a517afca7bbee60fdc53ddfafd79ed744b80e2"
+## Repinned by sw-ln92.1: 20 ticks per second.
+const ARENA_PIN := "3f9818612c748c70e067dec163a954bdc8bda9ff59f7bf81ffb0c99e710f2682"
 
 static var _loader: PackageLoader
 

@@ -80,7 +80,7 @@ static func _set_states(obs: Dictionary, squad: int) -> void:
 static func _samples() -> Array:
 	return [
 		{"kind": StatusMarks.ENGAGED, "own": true, "target": "Rifle squad"},
-		{"kind": StatusMarks.COOLDOWN, "own": true, "hold": BattleActivity.Hold.COOLDOWN, "ticks": 3},
+		{"kind": StatusMarks.COOLDOWN, "own": true, "hold": BattleActivity.Hold.COOLDOWN, "seconds": 0.3},
 		{"kind": StatusMarks.HOLDING, "own": true, "hold": BattleActivity.Hold.OUT_OF_RANGE},
 		{"kind": StatusMarks.RELOADING, "own": false},
 		{"kind": StatusMarks.HEALTH, "own": true, "value": 0.62},

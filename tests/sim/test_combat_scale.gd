@@ -19,7 +19,9 @@ const MIX := ["rifle_squad", "rifle_squad", "heavy_weapons_team", "marksman_team
 ## Repinned by sw-mv0m.8, fair sides: each side deals from its own left, the
 ## per-tick budgets are shared out by side, units keep their order when one
 ## dies, and routes read a point between two cells from the side's own end (was
-## 9e93234c9cba, db1e34be8cf1, 749c47b258ce).
+## 9e93234c9cba, db1e34be8cf1, 749c47b258ce). Kept at 10 ticks per second by
+## sw-ln92.1: timings moved to seconds and the rate to 20 without repinning, so
+## these still prove that the move changed nothing but the rate.
 const GOLDEN := {40: "04c747cc026e", 80: "967dfa681014", 160: "3d0cf91cbdaf"}
 
 static var _core: PackageLoader
@@ -40,7 +42,11 @@ func _tiles(n: int) -> Vector2i:
 
 
 func _rules(n: int) -> BattleRules:
-	var base := BattleRules.compile(_loader().templates, "duel_crossroads", _loader().data_hash)
+	var defs := _loader().defs.duplicate(true)
+	for d: Dictionary in defs:
+		if d["id"] == "standard":
+			d["values"]["ticks_per_second"] = 10
+	var base := BattleRules.compile(TemplateTable.build(defs), "duel_crossroads", _loader().data_hash)
 	var r: BattleRules = base
 	var t := _tiles(n)
 	if t != Vector2i(1, 1):

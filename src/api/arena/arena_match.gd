@@ -55,11 +55,11 @@ var keys: Dictionary = {}
 ## Field slots per side (the format's `active`).
 var active: int = 1
 var turn_limit: int = 20
-## Battle ticks between orders (sw-iqz6.11): one of the format's
-## turn_lengths, its ticks_per_turn by default. Set before start
-## (set_ticks_per_turn); it never changes during a match. Cooldowns and
+## Seconds of battle between orders (sw-iqz6.11): one of the format's
+## turn_lengths, its turn_s by default. Set before start
+## (set_turn_s); it never changes during a match. Cooldowns and
 ## effects counted in turns last that many of these turns.
-var ticks_per_turn: int = 30
+var turn_s: float = 3.0
 ## Turns played so far.
 var turn: int = 0
 ## Commands so far, as a workshop script: "<turn>" -> [orders and handler commands].
@@ -139,7 +139,7 @@ static func create(fmt: String, mine: PackedStringArray, theirs: PackedStringArr
 	if t.has(fmt):
 		m.active = int(t.values_of(fmt)["active"])
 		m.turn_limit = int((t.values_of(fmt).get("victory", {}) as Dictionary).get("turn_limit", 20))
-		m.ticks_per_turn = default_ticks(fmt)
+		m.turn_s = default_turn_s(fmt)
 	for p: int in [HUMAN, AI]:
 		var ks := PackedStringArray()
 		for i in (m.teams[p] as PackedStringArray).size():
@@ -148,34 +148,36 @@ static func create(fmt: String, mine: PackedStringArray, theirs: PackedStringArr
 	return m
 
 
-## Format `fmt`'s default turn length in ticks (its ticks_per_turn; 30
+## Format `fmt`'s default turn length in seconds (its turn_s; 3
 ## for an unknown format).
-static func default_ticks(fmt: String) -> int:
+static func default_turn_s(fmt: String) -> float:
 	var t := BattleCatalog.arena().loader.templates
-	return int(t.values_of(fmt).get("ticks_per_turn", 30)) if t.has(fmt) else 30
+	return float(str(t.values_of(fmt).get("turn_s", 3))) if t.has(fmt) else 3.0
 
 
-## Format `fmt`'s turn lengths (sw-iqz6.11): [{id, name, ticks}] in the
+## Format `fmt`'s turn lengths (sw-iqz6.11): [{id, name, turn_s}] in the
 ## order shown; only its default when it lists none.
 static func turn_lengths(fmt: String) -> Array:
 	var t := BattleCatalog.arena().loader.templates
 	var out: Array = (t.values_of(fmt).get("turn_lengths", []) as Array).duplicate(true) if t.has(fmt) else []
 	if out.is_empty():
-		out.append({"id": "normal", "name": "Normal", "ticks": default_ticks(fmt)})
+		out.append({"id": "normal", "name": "Normal", "turn_s": default_turn_s(fmt)})
+	for o: Dictionary in out:
+		o["turn_s"] = float(str(o["turn_s"]))
 	return out
 
 
-## Sets the turn length to `ticks`, one of the format's turn_lengths.
+## Sets the turn length to `seconds`, one of the format's turn_lengths.
 ## False (and `error`) once the match has started or for another length.
-func set_ticks_per_turn(ticks: int) -> bool:
+func set_turn_s(seconds: float) -> bool:
 	if run != null:
 		error = "the turn length is set before the match starts"
 		return false
 	for o: Dictionary in turn_lengths(format_id):
-		if int(o["ticks"]) == ticks:
-			ticks_per_turn = ticks
+		if is_equal_approx(o["turn_s"], seconds):
+			turn_s = o["turn_s"]
 			return true
-	error = "format '%s' has no %d-tick turn" % [format_id, ticks]
+	error = "format '%s' has no %s s turn" % [format_id, String.num(seconds)]
 	return false
 
 

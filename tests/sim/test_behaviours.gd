@@ -58,7 +58,7 @@ func test_core_and_fixture_validate() -> void:
 
 func test_a_full_behaviour_validates() -> void:
 	assert_eq(_errors_for([
-		{"c": "firing_position", "extra_m": 3, "stand_off_m": "2.5", "cadence_ticks": 4, "hysteresis_s": 2},
+		{"c": "firing_position", "extra_m": 3, "stand_off_m": "2.5", "cadence_s": "0.4", "hysteresis_s": 2},
 		{"c": "keep_distance", "min_m": 10, "max_m": 40},
 		{"c": "leash", "chase_m": 25},
 		{"c": "fire_on_move", "allow": false},
@@ -80,7 +80,7 @@ func test_unknown_parameter_fails() -> void:
 func test_wrong_type_fails() -> void:
 	_assert_one_error(_errors_for([{"c": "fire_on_move", "allow": "no"}]), "'components/0/allow' must be true or false")
 	_assert_one_error(_errors_for([{"c": "leash", "chase_m": "far"}]), "'components/0/chase_m' must be an integer or decimal string")
-	_assert_one_error(_errors_for([{"c": "firing_position", "cadence_ticks": 0}]), "'components/0/cadence_ticks' below minimum 1")
+	_assert_one_error(_errors_for([{"c": "firing_position", "cadence_s": -1}]), "'components/0/cadence_s' below minimum 0")
 	_assert_one_error(_errors_for(["leash"]), "'components/0' must be an object")
 
 
@@ -150,7 +150,7 @@ func test_every_core_squad_compiles_a_behaviour_per_order() -> void:
 
 func test_explicit_components_override_the_default() -> void:
 	var defs := _defs_with([
-		{"c": "firing_position", "extra_m": 3, "stand_off_m": "2.5", "cadence_ticks": 4, "hysteresis_s": "1.5"},
+		{"c": "firing_position", "extra_m": 3, "stand_off_m": "2.5", "cadence_s": "0.4", "hysteresis_s": "1.5"},
 		{"c": "keep_distance", "max_m": 40},
 		{"c": "leash", "chase_m": 25},
 		{"c": "fire_on_move", "allow": false},

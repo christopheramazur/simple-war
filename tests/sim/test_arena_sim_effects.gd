@@ -269,7 +269,7 @@ func test_caltrops_hurt_on_stepping_in_and_while_standing() -> void:
 	EffectSystem.new().run(s)
 	HealthSystem.new().run(s)
 	assert_eq(_hp(s, t["du"]), 117 * ONE, "3 on stepping in")
-	for i in 10:
+	for i in s.rules.tps:
 		s.end_tick()
 		EffectSystem.new().run(s)
 		HealthSystem.new().run(s)

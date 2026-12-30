@@ -179,9 +179,9 @@ const OBJECTS: Dictionary = {
 		## strike (sw-l1su.20): a contact blow (has_tag "contact" hooks).
 		"contact": {"type": "bool"},
 		## altitude (sw-l1su.85): the band (0 ground, 1 low, 2 high air)
-		## and for how many ticks (0: until changed; a hop when > 0).
+		## and for how many seconds (0: until changed; a hop when > 0).
 		"level": {"type": "int", "min": 0, "max": 2},
-		"ticks": {"type": "int", "min": 0},
+		"for_s": {"type": "fixed", "unit": "s", "min": 0},
 		"pool": {"type": "string", "enum": DataSchema.DYN_POOLS},
 		"bundle": {"type": "ref:bundle"},
 		"order": {"type": "string", "enum": DataSchema.ORDERS},
@@ -250,7 +250,7 @@ const OBJECTS: Dictionary = {
 	},
 	"fire_mode": {
 		"shots": {"type": "int", "required": true, "min": 1},
-		"cooldown_ticks": {"type": "int", "required": true, "min": 1},
+		"cooldown_s": {"type": "fixed", "unit": "s", "required": true, "min": 0},
 		"accuracy": {"type": "fixed", "required": true},
 		"damage": {"type": "fixed", "required": true, "min": 0},
 		"moving": {"type": "bool"},
@@ -322,7 +322,7 @@ const OBJECTS: Dictionary = {
 	"melee": {
 		"reach_m": {"type": "fixed", "min": 0},
 		"lock_speed_pct": {"type": "int", "min": 0, "max": 100},
-		"lock_release_ticks": {"type": "int", "min": 0},
+		"lock_release_s": {"type": "fixed", "unit": "s", "min": 0},
 		"push_resist_pct": {"type": "map:int", "keys": DataSchema.SIZE_CLASSES},
 	},
 	## Stack source: magnitude is multiplied by this count (E4Q2).
@@ -397,14 +397,14 @@ const OBJECTS: Dictionary = {
 	## A squad allowed to dodge (order "dodge": true) steps across the line of
 	## a foe's shot it has watched for its reaction time: react_ticks, longer
 	## for low Instinct and training (instinct_pct, training_pct per grade
-	## under 3), paid in Stamina, at most once every cooldown_ticks. The step
+	## under 3), paid in Stamina, at most once every cooldown_s. The step
 	## is its body size plus margin_m (sw-l1su.81, arena 11 1d).
 	"sidestep": {
-		"react_ticks": {"type": "int", "min": 0},
+		"react_s": {"type": "fixed", "unit": "s", "min": 0},
 		"instinct_pct": {"type": "int", "min": 0},
 		"training_pct": {"type": "int", "min": 0},
 		"stamina": {"type": "fixed", "min": 0},
-		"cooldown_ticks": {"type": "int", "min": 0},
+		"cooldown_s": {"type": "fixed", "unit": "s", "min": 0},
 		"margin_m": {"type": "fixed", "min": 0},
 		## Weapon shots it reads: those no faster than this (m/s); 0 (the
 		## default) reads only delivered abilities.
@@ -470,7 +470,7 @@ const OBJECTS: Dictionary = {
 	},
 	"triggers": {
 		"slots_by_training": {"type": "list:int", "required": true},
-		"delay_by_instinct": {"type": "list:int", "required": true},
+		"delay_by_instinct_s": {"type": "list:fixed", "required": true},
 	},
 	"victory": {
 		"turn_limit": {"type": "int", "min": 1},
@@ -635,7 +635,7 @@ const KINDS: Dictionary = {
 		"damage_type": {"type": "string", "required": true, "enum": DataSchema.DYN_DAMAGE_TYPES},
 		"modes": {"type": "map:obj:fire_mode", "required": true},
 		"magazine": {"type": "int", "min": 0},
-		"reload_ticks": {"type": "int", "min": 0},
+		"reload_s": {"type": "fixed", "unit": "s", "min": 0},
 		## Drawing only: the weapon as a layer over its carrier's body (sw-iqil).
 		"sprite_layer": {"type": "obj:sprite_layer", "look": true},
 		## How it sounds, when its stats should not say (GDD 08 §8.9).
@@ -692,9 +692,9 @@ const KINDS: Dictionary = {
 		"traits": {"type": "list:string"},
 		"tags": {"type": "list:string"},
 		"bundles": {"type": "list:ref:bundle"},
-		## Damage per tick to one breakable terrain cell within 1 m (arena 05
+		## Damage a second to one breakable terrain cell within 1 m (arena 05
 		## R3.6, sw-l1su.25). 0 = cannot break terrain.
-		"demolish": {"type": "int", "min": 0},
+		"demolish_per_s": {"type": "int", "min": 0},
 	},
 	"squad": {
 		## Drawing only (sw-kys.3): a package asset ID ("pkg:id", or a bare id).
@@ -742,9 +742,11 @@ const KINDS: Dictionary = {
 		"components": {"type": "list:dict", "required": true},
 	},
 	"ruleset": {
-		"ticks_per_second": {"type": "int", "min": 1},
+		## The simulation rate, a multiple of ten (Timing.BEATS_PER_S). Every
+		## duration in the content is in seconds and must be whole ticks at it.
+		"ticks_per_second": {"type": "int", "min": 10},
 		"band_floor_pct": {"type": "map:int"},
-		"morale_interval_ticks": {"type": "int", "min": 1},
+		"morale_interval_s": {"type": "fixed", "unit": "s", "min": 0},
 		"morale_rate_per_s": {"type": "fixed"},
 		"morale_leech_pct": {"type": "int", "min": 0, "max": 100},
 		## Flank reserves (sw-2080.3): from this battle turn on, squads
@@ -768,9 +770,9 @@ const KINDS: Dictionary = {
 		"body_m": {"type": "map:fixed", "keys": DataSchema.SIZE_CLASSES, "min": 0},
 		## Whether units of one squad are pushed apart too (default true).
 		"same_squad_separation": {"type": "bool"},
-		## How recent a volley must be, in ticks, for the "under fire" pair
-		## relation (SquadRelation; default one second of ticks).
-		"relation_recent_fire_ticks": {"type": "int", "min": 1},
+		## How recent a volley must be, in seconds, for the "under fire" pair
+		## relation (SquadRelation; default one second).
+		"relation_recent_fire_s": {"type": "fixed", "unit": "s", "min": 0},
 		"pool_defaults": {"type": "map:obj:pool"},
 		## Registry pools (kind "pool") this ruleset's battles keep (sw-l1su.3).
 		## Unlisted ones have no storage: they read 0 and take no flow, so a
@@ -867,7 +869,7 @@ const KINDS: Dictionary = {
 		"map": {"type": "ref:battle_map"},
 		"width": {"type": "int", "min": 1},
 		"height": {"type": "int", "min": 1},
-		"ticks_per_turn": {"type": "int", "required": true, "min": 1},
+		"turn_s": {"type": "fixed", "unit": "s", "required": true, "min": 0},
 		## Creature Arena (sw-l1su.10): the battle_format whose switch block
 		## the battle uses (BattleRules._compile_format). Optional.
 		"format": {"type": "ref:battle_format"},
