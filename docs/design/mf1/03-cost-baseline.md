@@ -1,6 +1,6 @@
 # Round MF1: cost baseline, 10 against 20 ticks per second, and the per-tick budget
 
-Bead sw-ln92.1, 2026-12-30. The budget in section 5 is a proposal: the owner approves it before a later prompt spends any of it.
+Bead sw-ln92.1, 2026-12-30. The owner accepted the budget in section 5 for now (2026-12-30), to be improved later.
 
 ## 1. How it was measured
 
@@ -100,7 +100,9 @@ It runs, and three things break (6 duels, 10 ticks per second):
 - **No core weapon has a `speed_mps`**, so rounds land the instant they are fired.
 - **`squad_fired.hits` is always 0**, so hit rates read 0% in reports.
 
-## 5. Proposed per-tick budget (for the owner to approve)
+## 5. Per-tick budget (provisional)
+
+Owner, 2026-12-30: "we'll keep it for now and improve it later." Prompts 3 to 11 work to these numbers; revisit them, the large case above all, before the switch-over in prompt 11.
 
 At 20 ticks per second, projectile rules, on this PC. The working case is 10 battles of 6 squads.
 
