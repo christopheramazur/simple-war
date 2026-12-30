@@ -20,6 +20,15 @@ extends RefCounted
 ##   to a whole tick, half up), null when none;
 ##   waste is the share of the squad's queued damage that did not reduce HP
 ##   (raw − dealt) ÷ raw, mitigation included.
+## Movement (sw-ln92.2, WorkshopMotion): arrival (s until the squad first
+##   stands after moving), incoherent (s with a unit outside the coherency
+##   radius), stretch (the farthest a unit was from the anchor, m),
+##   path_ratio (ground a unit covered over the planner's route, 1 = ideal),
+##   stuck (unit-seconds spent going nowhere on the way), turning (degrees a
+##   metre), held {hold reason: unit-seconds without a shot}.
+## Fire: friendly_hits (hits on the squad's own side), aim_error (degrees
+##   between each simulated shot and its intended victim, mean; null without
+##   simulated projectiles).
 
 
 ## {"value": Variant, "error": String}. value null = not measurable.
@@ -71,6 +80,11 @@ static func check(kind: String, expect: Variant, value: Variant) -> bool:
 				if not in_range(expect[k], int(value[k])):
 					return false
 			return true
+		"held":
+			for k: String in expect:
+				if not in_range(expect[k], int(value.get(k, 0))):
+					return false
+			return true
 	return in_range(expect, int(value))
 
 
@@ -84,7 +98,7 @@ static func in_range(r: Variant, v: int) -> bool:
 static func to_json(kind: String, value: Variant) -> Variant:
 	if value == null or kind in ["activity", "fire", "within", "hold"]:
 		return value
-	if kind == "victims":
+	if kind in ["victims", "held"]:
 		var out := {}
 		for k: String in value:
 			out[k] = decimal(value[k])
@@ -186,7 +200,13 @@ static func _cross_gap(xs: PackedInt64Array, ys: PackedInt64Array, txs: PackedIn
 # --- over -----------------------------------------------------------------------
 
 static func _over(run: WorkshopRun, frames: PackedInt64Array, kind: String, key: String, sid: int, tid: int) -> Variant:
+	if kind in WorkshopMotion.KINDS:
+		return run.motion.value(run, frames, kind, key)
 	match kind:
+		"friendly_hits":
+			return _friendly_hits(run, frames, key)
+		"aim_error":
+			return _aim_error(run, frames, key, _key_of(run, tid))
 		"damage", "dps", "shots", "kills":
 			var total := 0
 			for f in frames:
@@ -403,6 +423,53 @@ static func _shots_in(run: WorkshopRun, lo: int, hi: int, key: String, tkey: Str
 			continue
 		out.append([tick, t[i + 1], t[i + 2]])
 	return out
+
+
+## Hits by the squad's units on units of their own side, in milli.
+static func _friendly_hits(run: WorkshopRun, frames: PackedInt64Array, key: String) -> int:
+	var side := {}
+	for s: Dictionary in run.scenario.squads:
+		side[s["key"]] = s["player"]
+	var n := 0
+	var t := run.state.hit_trace
+	for i in range(0, t.size(), BattleState.HIT_STRIDE):
+		if t[i] < run.frame_abs[frames[0]] or t[i] > run.frame_abs[frames[frames.size() - 1]]:
+			continue
+		if run.unit_key.get(t[i + 3]) == key and side.get(run.unit_key.get(t[i + 1])) == side[key]:
+			n += 1
+	return n * 1000
+
+
+## Mean angle, in milli-degrees, between each flight of the squad's launched in
+## the window and the line to the victim it was fired at, where that victim
+## stood when it was fired.
+static func _aim_error(run: WorkshopRun, frames: PackedInt64Array, key: String, tkey: String) -> Variant:
+	var meant := {}
+	for s: Array in _shots_in(run, run.frame_abs[frames[0]], run.frame_abs[frames[frames.size() - 1]], key, tkey):
+		meant[Vector2i(s[0], s[1])] = s[2]
+	var frame_of := {}
+	for f in frames:
+		frame_of[run.frame_abs[f]] = f
+	var sum := 0
+	var n := 0
+	var t := run.state.flight_trace
+	for i in range(0, t.size(), BattleState.FLIGHT_STRIDE):
+		var victim: int = meant.get(Vector2i(t[i], t[i + 2]), -1)
+		var at := _unit_at(run.recorder.frames[frame_of[t[i]]], victim) if victim >= 0 else PackedInt64Array()
+		if at.is_empty():
+			continue
+		var off := (Fixed.atan2(t[i + 6] - t[i + 4], t[i + 5] - t[i + 3])
+			- Fixed.atan2(at[1] - t[i + 4], at[0] - t[i + 3])) & Fixed.ANGLE_MASK
+		sum += mini(off, Fixed.ANGLE_FULL - off)
+		n += 1
+	return Fixed.round_div(sum * 360000, Fixed.ANGLE_FULL * n) if n > 0 else null
+
+
+static func _unit_at(frame: PackedInt64Array, uid: int) -> PackedInt64Array:
+	for o in range(0, frame.size(), ReplayRecorder.STRIDE):
+		if frame[o + ReplayRecorder.F_ID] == uid:
+			return PackedInt64Array([frame[o + ReplayRecorder.F_X], frame[o + ReplayRecorder.F_Y]])
+	return PackedInt64Array()
 
 
 static func _key_of(run: WorkshopRun, sid: int) -> String:

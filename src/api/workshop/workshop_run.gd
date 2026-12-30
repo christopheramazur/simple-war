@@ -21,6 +21,8 @@ var scenario: WorkshopScenario
 var variant: String = WorkshopScenario.BASE
 var errors: PackedStringArray = PackedStringArray()
 var data_hash: String = ""
+## The content the run plays: the package's, with the scenario's `tune` in it.
+var templates: TemplateTable
 var rules: BattleRules
 var state: BattleState
 ## Playback frames (frames, events per frame) for viewers.
@@ -62,6 +64,8 @@ var debug_view: Perspective = Perspective.omniscient()
 ## Whether playback frames are recorded (debug runs, played matches).
 var record_playback: bool = false
 var debug_frames: Dictionary = {}
+## How the squads moved, when a probe measures it (else null).
+var motion: WorkshopMotion
 ## The debug capture's own route planner (the battle's cache is untouched).
 var _debug_routes: BattleRoute
 ## With `record_playback`, what is played back and inspected
@@ -107,6 +111,13 @@ static func loader_for(package: String) -> PackageLoader:
 			dirs.append(WorkshopScenario.PACKAGES[need])
 		_loaders[package] = PackageLoader.load_dirs(dirs)
 	return _loaders[package]
+
+
+## Forgets the loaded packages: content was written to disk (the workshop's
+## promotion, the map painter), so the next run reads it again.
+static func forget() -> void:
+	_loaders.clear()
+	WorkshopTuning.forget()
 
 
 ## Builds the battle and, when `play`, runs it (false: placed, not run).
@@ -157,11 +168,16 @@ func _build(squads: Array) -> bool:
 	if not loader.is_valid():
 		_err("package '%s': %s" % [scenario.package, "; ".join(loader.errors)])
 		return false
-	data_hash = loader.data_hash
-	if not loader.templates.has(scenario.map) or loader.templates.kind_of(scenario.map) != "scenario":
+	var content := WorkshopTuning.content(scenario.package, scenario.tune_of(variant))
+	if not content.errors.is_empty():
+		_err("tune: " + "; ".join(content.errors))
+		return false
+	data_hash = content.data_hash
+	templates = content.templates
+	if not templates.has(scenario.map) or templates.kind_of(scenario.map) != "scenario":
 		_err("map: '%s' is not a battle scenario in package '%s'" % [scenario.map, scenario.package])
 		return false
-	rules = BattleRules.compile(loader.templates, scenario.map, data_hash)
+	rules = BattleRules.compile(templates, scenario.map, data_hash)
 	if not rules.is_valid():
 		_err("map '%s': %s" % [scenario.map, "; ".join(rules.errors)])
 		return false
@@ -296,6 +312,8 @@ func _begin() -> void:
 	recorder = ReplayRecorder.new()
 	recorder.rules = rules
 	recorder.players = state.players.duplicate()
+	if WorkshopMotion.wanted(scenario):
+		motion = WorkshopMotion.new()
 	_frame(state, 0, -1, -1)
 	_snapshot(0, state)
 	if _sim == null:
@@ -520,7 +538,9 @@ func _frame(st: BattleState, turn: int, tick: int, abs_tick: int) -> int:
 	if debug:
 		if _debug_routes == null:
 			_debug_routes = BattleRoute.new()
-		debug_frames[f] = WorkshopDebug.capture(st, _debug_routes, debug_view)
+		debug_frames[f] = WorkshopDebug.capture(st, _debug_routes, debug_view, debug_frames.get(f - 1, {}))
+	if motion != null:
+		motion.sample(st, sids)
 	if record_playback:
 		playback_frames.append(BattleProjection.frame(st))
 		ongoing_frames.append(BattleOngoing.sample_effects(st))
@@ -663,6 +683,19 @@ func cursor_of(f: int) -> BattleCursor:
 	if not _cursors.has(t):
 		_cursors[t] = BattleCursor.new(cursor_records.get(t, {}), rules)
 	return _cursors[t]
+
+
+## The ground as squad `sid` meets it, for the clearance overlay: {w, h,
+## clearance (tenths of a metre per cell, 0 where it cannot walk), needs
+## (tenths: what its whole formation takes, FormationFit)}. The router's own
+## baked data.
+func ground_of(sid: int) -> Dictionary:
+	var row := state.squads.row_of(sid)
+	if row < 0:
+		return {}
+	var tmpl := state.squads.tmpl[row]
+	var nav := (_debug_routes if _debug_routes != null else BattleRoute.new()).nav(rules, rules.sq_route_class[tmpl])
+	return {"w": nav.w, "h": nav.h, "clearance": nav.clearance, "needs": FormationFit.room_needed(rules, tmpl) * 10 / Fixed.ONE}
 
 
 ## Why frame `f` has no cursor state ("" when it has one).

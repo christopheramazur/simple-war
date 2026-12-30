@@ -1,0 +1,156 @@
+class_name WorkshopMotion
+extends RefCounted
+## How each squad of a workshop run moved, tick by tick, for the movement
+## probes (sw-ln92.2). It reads the state after every tick and never changes
+## it; radii, slots and hold reasons come from the functions the simulation
+## itself runs. A run keeps one only when a probe asks (WorkshopRun).
+
+## The probe kinds read from these samples.
+const KINDS: Array[String] = ["arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held"]
+## One sample per squad and frame: the anchor moves (0/1), the farthest
+## unit's distance from it, the coherency radius, the mean ground covered and
+## turning per living unit in this tick, units stuck, and the anchor.
+enum { MOVING, STRETCH, RADIUS, PATH, TURN, STUCK, AX, AY, STRIDE }
+## A unit with somewhere to go is stuck below this pace (0.1 m/s).
+const STUCK_PACE: int = Fixed.ONE / 10
+
+## Squad key -> its samples, STRIDE per frame.
+var samples: Dictionary = {}
+## Squad key -> per frame {BattleActivity.Hold name: units}.
+var holds: Dictionary = {}
+var _last: Dictionary = {}
+
+
+## Whether any probe of `sc` needs the samples.
+static func wanted(sc: WorkshopScenario) -> bool:
+	return sc.probes.any(func(p: Dictionary) -> bool: return p["kind"] in KINDS)
+
+
+func sample(st: BattleState, sids: Dictionary) -> void:
+	for key: String in sids:
+		var s: PackedInt64Array = samples.get(key, PackedInt64Array())
+		var why := {}
+		s.append_array(_squad(st, st.squads.row_of(sids[key]), why))
+		samples[key] = s
+		if not holds.has(key):
+			holds[key] = []
+		(holds[key] as Array).append(why)
+
+
+func _squad(st: BattleState, row: int, why: Dictionary) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	out.resize(STRIDE)
+	var sq := st.squads
+	if row < 0 or not sq.is_active(row) or sq.alive[row] == 0:
+		return out
+	var u := st.units
+	var ax := sq.ax[row]
+	var ay := sq.ay[row]
+	out[MOVING] = sq.moving[row]
+	out[RADIUS] = MovementSystem.coherency_m(st, row)
+	out[AX] = ax
+	out[AY] = ay
+	var living := 0
+	for urow in Centroids.units_of(st, row):
+		if u.hp[urow] <= 0:
+			continue
+		living += 1
+		var x := u.x[urow]
+		var y := u.y[urow]
+		out[STRETCH] = maxi(out[STRETCH], Fixed.length(x - ax, y - ay))
+		var h := BattleActivity.hold(st, urow)
+		if h != BattleActivity.Hold.NONE:
+			var name: String = BattleActivity.Hold.keys()[h]
+			why[name] = int(why.get(name, 0)) + 1
+		var uid := u.id_at(urow)
+		if _last.has(uid):
+			var was: PackedInt64Array = _last[uid]
+			var went := Fixed.distance(was[0], was[1], x, y)
+			out[PATH] += went
+			var turn := (u.facing[urow] - was[2]) & Fixed.ANGLE_MASK
+			out[TURN] += mini(turn, Fixed.ANGLE_FULL - turn)
+			if sq.moving[row] == 1 and went * st.rules.tps < STUCK_PACE:
+				var to := goal(st, urow, row)
+				if Fixed.distance(x, y, to[0], to[1]) > MovementSystem.unit_arrive(st.rules):
+					out[STUCK] += 1
+		_last[uid] = PackedInt64Array([x, y, u.facing[urow]])
+	if living > 0:
+		out[PATH] = Fixed.round_div(out[PATH], living)
+		out[TURN] = Fixed.round_div(out[TURN], living)
+	return out
+
+
+## Where a unit is heading: its firing position, else its slot.
+static func goal(st: BattleState, urow: int, row: int) -> PackedInt64Array:
+	var u := st.units
+	if u.fpos[urow] == FiringPositions.HAS:
+		return PackedInt64Array([u.fx[urow], u.fy[urow]])
+	return MovementSystem.slot_point(st, urow, row)
+
+
+## The value of a movement probe over `frames` (thousandths), null when the
+## window has nothing to measure.
+func value(run: WorkshopRun, frames: PackedInt64Array, kind: String, key: String) -> Variant:
+	var s: PackedInt64Array = samples[key]
+	var tps := run.rules.tps
+	if kind == "held":
+		var per := {}
+		for f in frames:
+			for name: String in holds[key][f]:
+				per[name] = int(per.get(name, 0)) + int(holds[key][f][name])
+		for name: String in per:
+			per[name] = Fixed.round_div(int(per[name]) * 1000, tps)
+		return per
+	var moved := false
+	var path := 0
+	var turn := 0
+	var count := 0
+	var most := 0
+	for i in frames.size():
+		var o := frames[i] * STRIDE
+		path += s[o + PATH]
+		turn += s[o + TURN]
+		match kind:
+			"arrival":
+				if s[o + MOVING] == 1:
+					moved = true
+				elif moved:
+					return (i + 1) * 1000 / tps
+			"incoherent":
+				count += 1 if s[o + STRETCH] > s[o + RADIUS] else 0
+			"stretch":
+				most = maxi(most, s[o + STRETCH])
+			"stuck":
+				count += s[o + STUCK]
+	match kind:
+		"incoherent", "stuck":
+			return Fixed.round_div(count * 1000, tps)
+		"stretch":
+			return WorkshopProbes.milli_of_fixed(most)
+		"turning":
+			# Degrees per metre.
+			return Fixed.round_div(turn * 360 * 1000, path) if path >= Fixed.ONE else null
+		"path_ratio":
+			var ideal := _route_length(run, key, (frames[0] - 1) * STRIDE, frames[frames.size() - 1] * STRIDE)
+			return Fixed.round_div(path * 1000, ideal) if ideal >= Fixed.ONE else null
+	return null
+
+
+## The planner's route from the anchor at sample offset `a` to the anchor at
+## `b`: what the walk had to be.
+func _route_length(run: WorkshopRun, key: String, a: int, b: int) -> int:
+	var s: PackedInt64Array = samples[key]
+	var row := run.state.squads.row_of(run.sids[key])
+	var routes := BattleRoute.new()
+	var cls := run.rules.sq_route_class[run.state.squads.tmpl[row]]
+	var x := s[a + AX]
+	var y := s[a + AY]
+	var length := 0
+	for leg_n in WorkshopDebug.MAX_LEGS * 4:
+		var leg := routes.next_waypoint(run.rules, cls, x, y, s[b + AX], s[b + AY], 0)
+		length += Fixed.distance(x, y, leg[0], leg[1])
+		if leg[2] == 1 or (leg[0] == x and leg[1] == y):
+			break
+		x = leg[0]
+		y = leg[1]
+	return length

@@ -32,7 +32,8 @@ All positions are metres; `at` is `[x, y]` with x east and y south. Unknown fiel
 | `probe_stride` | whole ≥ 1 | 1 | A snapshot every N ticks (bounds the cost of long runs). Window probes do not need snapshots; they read frames and events. |
 | `squads` | list | required | See Squads. |
 | `script` | `{"<turn>": [order], "<turn>@<time>s": [order]}` | `{}` | Orders given at the start of that turn (`"1"`), or that many seconds into it (`"1@5s"`, a whole number of ticks inside the turn: a mid-turn order, as the Retarget reaction gives one). A turn with no entry gives no new orders (squads keep theirs). |
-| `variants` | `{name: {script, patch, place, doc}}` | `{}` | See Variants. `base` is reserved: the file's own script, patches and placement. |
+| `variants` | `{name: {script, patch, place, tune, doc}}` | `{}` | See Variants. `base` is reserved: the file's own script, patches and placement. |
+| `tune` | `{template ID: {field: value}}` | `{}` | See Tuning. |
 | `probes` | list | `[]` | See Probes. |
 | `compare` | list | `[]` | See Compare. |
 
@@ -68,6 +69,11 @@ An `abilities` entry that aims at a point gives `x` and `y` in metres too (`{"id
 - `place`: `{squad key: [x, y]}` moves a squad at the start (the table B scenarios use it: one squad, four starts).
 - A turn a variant names replaces that turn's base orders, mid-turn ones included.
 
+### Tuning
+`tune` (top level, and per variant, sw-ln92.2) changes package content for this scenario only: values merge over the template's own, as inheritance merges them (objects field by field, lists whole, `null` = back to the default), and the run plays the resulting content, so its data hash changes too. The top-level `tune` stages the scenario (its ground, say) for every variant; a variant's merges over it. `place` also takes `[x, y, facing in degrees]`.
+
+The workshop's Tune tab writes these. It lists every number, switch and named choice of the ruleset, squads, behaviours, units, movement, weapons and defenses in play, straight from `DataSchema`. **Save variant** writes the edits into this file. **Promote to package** shows the difference first, then writes the variant's own numbers (never the top-level `tune` or painted ground) into the package.
+
 ### Probes
 
 `{"id", "at" | "over", "squad", "target", "<kind>": expectation, "pending", "variants", "doc"}`
@@ -100,6 +106,15 @@ An `abilities` entry that aims at a point gives `x` and `y` in metres too (`{"id
 | `first_shot_ticks` | over | distinct tenths of a second in which a unit fired its first shot in the window (1 is a lockstep volley) | number |
 | `first_kill` | over | battle tick of the squad's first kill of `target` in the window; `null` when none (ticks, 0 = the first tick) | number |
 | `mean_kill` | over | mean battle tick of the squad's kills of `target`, whole ticks, half up; `null` when none | number |
+| `arrival` | over | seconds until the squad first stands after moving; `null` when it never does | number |
+| `incoherent` | over | seconds with a living unit outside the coherency radius | number |
+| `stretch` | over | the farthest a unit was from the anchor, m | number |
+| `path_ratio` | over | ground covered per unit ÷ the planner's route between the anchor's two ends (1 = ideal); `null` under 1 m | number |
+| `stuck` | over | unit-seconds under 0.1 m/s with somewhere to go while the squad moves | number |
+| `turning` | over | degrees turned per metre walked; `null` under 1 m | number |
+| `held` | over | unit-seconds without a shot by `BattleActivity.Hold` reason | `{REASON: number}` |
+| `friendly_hits` | over | hits on units of the squad's own side | number |
+| `aim_error` | over | mean degrees between a simulated shot and its intended victim; `null` without simulated projectiles | number |
 | `wipe` | over | battle tick of the squad's last kill of `target`, when no unit of `target` is alive at the window's last tick; else `null` | number |
 | `waste` | over | share of the squad's raw queued damage on `target` that did not reduce HP: (raw − dealt) ÷ raw, mitigation included (0..1) | number |
 
@@ -122,6 +137,21 @@ A number expectation is either a number (equal after quantizing) or `{"min": a, 
 - `metric`: a numeric probe's id; for a `victims` probe, `<id>.distinct`, `<id>.max_per_victim` or `<id>.overkill`.
 - `lhs`, `rhs`: variant names (`base` included). `rel`: `>=` (default), `<=`, `>`, `<`, `==`. `factor`: number, default 1.
 - Graded like a probe: gating in a gate scenario unless `pending`.
+
+## Grids
+A file in `grids/` (sw-ln92.2) describes many runs at once; each combination of its `axes` is an ordinary scenario, `<grid>#<cell>` (`mf1_rifle_lanes#units=1,prowess=90,distance=30,blockers=1`), which the workshop's Grid tab, `--scenario` and `--grid` all take.
+
+| Field | Meaning |
+|---|---|
+| `shooter`, `target`, `blocker` | squads as above, without `key`, `player` and `facing`; only the shooter has `at` |
+| `axes` | `{axis: [values]}`: `distance` (m), `angle` (degrees), `blockers` (friendly squads spread between them), `units` (how many of `unit` the shooter has), `weapon` (`unit`'s), a pool (`prowess`, ...), or `<template>/<field>` for any tuned value |
+| `unit` | the unit template `units` and `weapon` change |
+| `distance`, `angle` | used when they are not axes (30, 0) |
+| `order` | the shooter's order in turn 1: `attack` (default), `attack_move`, `move`, `hold`, `none` |
+| `measure` | probes on `shooter`, `target`, `blocker_1`...; an expectation marks the cells that miss it |
+| `package`, `map`, `open`, `seed`, `turns`, `turn_s`, `tune` | as in a scenario |
+
+At most 400 cells. `units` retunes the shooter's squad template, so the others must use another.
 
 ## Status
 
@@ -190,6 +220,7 @@ Printed as one line between `WORKSHOP_JSON_BEGIN` and `WORKSHOP_JSON_END`. Any c
 
 ## Examples
 
+- `mf1_gap_walk` (gate, sw-ln92.2): a 14 m wide rifle squad through an 8 m gap in a wall made by its own `tune`; variants `tight` and `wide` change the coherency radius. `mf1_arena_walk`: a creature and a rifle squad in the arena, the same probes. `grids/mf1_rifle_lanes`: shooters, Prowess, distance and a friend in the way.
 - `rifle_vs_dummy` (gate): a rifle squad against an unarmed, unkillable dummy; variants `run_away` and `tough_dummy`; every probe kind that reads one squad.
 - `rifles_kill_unarmed` (gate): two rifle squads kill an unarmed squad; kills, victims and overkill; a `pending` probe that wants wider fire spread.
 - `dps_orders` (gate, sw-tho3.4): 01 table A's start (44 m) for the rifles under attack, attack-move, move-then-attack, run and move-then-hold; `dps_engaged`, `damage`, `duty` each within 0.9 of `attack`.

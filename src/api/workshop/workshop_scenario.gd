@@ -31,7 +31,8 @@ const BASE := "base"
 const AT_KINDS: Array[String] = ["activity", "hold", "fire", "distance", "within", "spacing", "pool"]
 const OVER_KINDS: Array[String] = ["damage", "dps", "dps_engaged", "first_shot", "shooters", "first_shot_ticks",
 		"shots", "duty", "victims", "kills", "spacing", "moved", "first_kill", "mean_kill", "wipe", "waste",
-		"events", "refusals"]
+		"events", "refusals", "arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held",
+		"friendly_hits", "aim_error"]
 ## Run-wide counts (sw-l1su.45): they name no squad. `events` counts the
 ## events of type `event` in the window whose data equals every `match` entry
 ## (a string naming a squad key reads as that squad's ID); `refusals` counts
@@ -46,7 +47,7 @@ const RELS: Array[String] = [">=", "<=", ">", "<", "=="]
 ## Patch stats: per unit (hp fixed, ammo whole) or a squad pool (fixed).
 const PATCH_STATS: Array[String] = ["hp", "ammo", "stamina", "instinct", "morale", "prowess", "legend", "fire_policy", "pin", "bundle"]
 const ORDER_KEYS: Array[String] = ["squad", "type", "x", "y", "target", "run", "keep", "abilities", "unchecked", "dodge", "when"]
-const VARIANT_KEYS: Array[String] = ["script", "patch", "place", "doc", "autoplay"]
+const VARIANT_KEYS: Array[String] = ["script", "patch", "place", "doc", "autoplay", "tune"]
 
 ## Handlers (sw-l1su.68): player -> {"command": 1-5}.
 var handlers: Dictionary = {}
@@ -81,17 +82,27 @@ var squads: Array = []
 ## that much of the turn has run (file key "<turn>@<seconds>s").
 var orders: Dictionary = {}
 ## name -> {script: {turn: orders}, patch: {key: {stat: value}}, place:
-## {key: [x, y] fixed}}
+## {key: [x, y] or [x, y, facing] fixed}, tune: as `tune`}
 var variants: Dictionary = {}
 ## [{id, kind, squad, target, pending, variants (the expectation holds in
 ## these; default base), at {turn, ms} | over {t0, ms0, t1, ms1}, expect}]
 var probes: Array = []
 ## [{metric, probe, sub, lhs, rhs, rel, factor (milli)}]
 var compare: Array = []
+## Content changes this scenario runs with (sw-ln92.2): template ID -> values
+## merged over that template's own, null going back to the default. The run
+## builds its own template table from them (WorkshopTuning), so the numbers
+## reach the battle the way package data does.
+var tune: Dictionary = {}
+## The file as parsed, for saving edits back (WorkshopDraft). Read-only.
+var raw: Dictionary = {}
 var errors: PackedStringArray = PackedStringArray()
 
 
+## Loads a scenario file, or one cell of a grid ("<grid file>#<cell>").
 static func load_file(file: String) -> WorkshopScenario:
+	if file.contains("#"):
+		return WorkshopGrid.load_file(file.get_slice("#", 0)).scenario(file.get_slice("#", 1))
 	var s := WorkshopScenario.new()
 	s.path = file
 	if not FileAccess.file_exists(file):
@@ -112,11 +123,18 @@ static func from_dict(d: Variant, label: String = "<dict>") -> WorkshopScenario:
 	return s
 
 
-## A scenario by ID from DIR, or a path.
+## A scenario by ID from DIR, a path, or a grid's cell ("<grid ID>#<cell>").
 static func find(id_or_path: String) -> WorkshopScenario:
-	if id_or_path.ends_with(".json"):
-		return load_file(id_or_path)
-	return load_file(DIR.path_join(id_or_path + ".json"))
+	return load_file(path_of(id_or_path))
+
+
+## The path `find` reads for an ID ("<id>", "<grid>#<cell>"); a path is itself.
+static func path_of(id_or_path: String) -> String:
+	if id_or_path.get_slice("#", 0).ends_with(".json"):
+		return id_or_path
+	if id_or_path.contains("#"):
+		return "%s/%s.json#%s" % [WorkshopGrid.DIR, id_or_path.get_slice("#", 0), id_or_path.get_slice("#", 1)]
+	return DIR.path_join(id_or_path + ".json")
 
 
 ## Every scenario file in `dir`, sorted.
@@ -145,7 +163,8 @@ func variant_names() -> PackedStringArray:
 ## The squads and script a variant runs: its `script` turns replace the base
 ## script's turn (its start orders and its mid-turn orders alike; other turns
 ## stay), its `patch` merges shallowly over each squad's base patch (stat by
-## stat), and its `place` moves squads. {} if unknown.
+## stat), its `place` moves squads, and its `tune` merges over the base's
+## (tune_of). {} if unknown.
 func resolved(variant: String) -> Dictionary:
 	if variant != BASE and not variants.has(variant):
 		return {}
@@ -167,6 +186,8 @@ func resolved(variant: String) -> Dictionary:
 			if v["place"].has(d["key"]):
 				d["x"] = v["place"][d["key"]][0]
 				d["y"] = v["place"][d["key"]][1]
+				if (v["place"][d["key"]] as Array).size() > 2:
+					d["facing"] = v["place"][d["key"]][2]
 	var ap: Dictionary = autoplay.duplicate()
 	if variant != BASE:
 		ap.merge(variants[variant].get("autoplay", {}), true)
@@ -174,6 +195,15 @@ func resolved(variant: String) -> Dictionary:
 		if String(ap[p]).is_empty():
 			ap.erase(p)
 	return {"squads": sq, "script": sc, "autoplay": ap}
+
+
+## The content changes `variant` runs with: the base `tune` with the
+## variant's merged over it, value by value.
+func tune_of(variant: String) -> Dictionary:
+	var out := tune.duplicate(true)
+	if variants.has(variant):
+		SimVariant._merge(out, (variants[variant]["tune"] as Dictionary).duplicate(true))
+	return out
 
 
 ## The turn a script key belongs to: an int turn, or the turn of a (turn, ms).
@@ -219,7 +249,8 @@ func _read(d: Variant) -> void:
 		_err("(root)", "must be an object")
 		return
 	var known := ["id", "component", "doc", "status", "package", "map", "open", "seed", "turns",
-		"probe_stride", "squads", "script", "variants", "probes", "compare", "handlers", "autoplay", "turn_s"]
+		"probe_stride", "squads", "script", "variants", "probes", "compare", "handlers", "autoplay", "turn_s", "tune"]
+	raw = d
 	for k: String in d:
 		if not k in known:
 			_err(k, "unknown field (known: %s)" % ", ".join(known))
@@ -262,6 +293,7 @@ func _read(d: Variant) -> void:
 		keys[s["key"]] = s
 	orders = _read_script(d.get("script", {}), "script", keys)
 	autoplay = _read_autoplay(d.get("autoplay", {}), "autoplay", false)
+	tune = _read_tune(d.get("tune", {}), "tune")
 	_read_variants(d.get("variants", {}), keys)
 	_check_autoplay()
 	_read_probes(d.get("probes", []), keys)
@@ -613,16 +645,18 @@ func _read_variants(v: Variant, keys: Dictionary) -> void:
 		var place := {}
 		var lv: Variant = d.get("place", {})
 		if typeof(lv) != TYPE_DICTIONARY:
-			_err(f + ".place", "must be an object {squad key: [x, y]}")
+			_err(f + ".place", "must be an object {squad key: [x, y] or [x, y, facing]}")
 		else:
 			for key: String in lv:
 				var at: Variant = lv[key]
 				if not keys.has(key):
 					_err("%s.place.%s" % [f, key], "not a squad key")
-				elif typeof(at) != TYPE_ARRAY or (at as Array).size() != 2 or not _is_num(at[0]) or not _is_num(at[1]):
-					_err("%s.place.%s" % [f, key], "must be [x, y] in metres")
+				elif typeof(at) != TYPE_ARRAY or not (at as Array).size() in [2, 3] or not (at as Array).all(_is_num):
+					_err("%s.place.%s" % [f, key], "must be [x, y] in metres, or [x, y, facing] with degrees")
 				else:
 					place[key] = [to_fixed(at[0]), to_fixed(at[1])]
+					if (at as Array).size() > 2:
+						(place[key] as Array).append(to_angle(at[2]))
 		var patch := {}
 		var pv: Variant = d.get("patch", {})
 		if typeof(pv) != TYPE_DICTIONARY:
@@ -634,7 +668,23 @@ func _read_variants(v: Variant, keys: Dictionary) -> void:
 				else:
 					patch[key] = _read_patch(pv[key], "%s.patch.%s" % [f, key])
 		variants[name] = {"script": _read_script(d.get("script", {}), f + ".script", keys), "patch": patch, "place": place,
-			"autoplay": _read_autoplay(d.get("autoplay", {}), f + ".autoplay", true)}
+			"autoplay": _read_autoplay(d.get("autoplay", {}), f + ".autoplay", true),
+			"tune": _read_tune(d.get("tune", {}), f + ".tune")}
+
+
+## Content changes: {template ID: {field: value}}. Which templates and fields
+## exist is the package's to say, so WorkshopTuning checks them at the run.
+func _read_tune(v: Variant, f: String) -> Dictionary:
+	var out := {}
+	if typeof(v) != TYPE_DICTIONARY:
+		_err(f, "must be an object {template ID: {field: value}}")
+		return out
+	for id: String in v:
+		if typeof(v[id]) != TYPE_DICTIONARY:
+			_err("%s.%s" % [f, id], "must be an object {field: value}")
+		else:
+			out[id] = WorkshopTuning.plain(v[id])
+	return out
 
 
 ## Autoplay seats: {"<player>": "<controller_profile id>"}; in a variant ""
@@ -883,6 +933,16 @@ func _read_expect(kind: String, v: Variant, f: String) -> Variant:
 				else:
 					out[k] = _range(v[k], "%s.%s" % [f, k])
 			return out
+		"held":
+			var out := {}
+			for k: String in (v if typeof(v) == TYPE_DICTIONARY else {}):
+				if not k in BattleActivity.Hold.keys():
+					_err("%s.%s" % [f, k], "not a hold reason (%s)" % ", ".join(BattleActivity.Hold.keys()))
+				else:
+					out[k] = _range(v[k], "%s.%s" % [f, k])
+			if out.is_empty():
+				_err(f, "must be an object {hold reason: number or {min, max}} (or null)")
+			return out
 	return _range(v, f)
 
 
@@ -934,7 +994,7 @@ func _read_compare(v: Variant) -> void:
 			_err(f + ".metric", "must be a probe id (or <victims probe>.<%s>)" % "|".join(VICTIM_KEYS))
 			continue
 		var kind: String = probe_ids[parts[0]]["kind"]
-		if kind in ["activity", "hold", "fire", "within"]:
+		if kind in ["activity", "hold", "fire", "within", "held"]:
 			_err(f + ".metric", "'%s' is a %s probe; compare needs a number" % [parts[0], kind])
 			continue
 		if (kind == "victims") != (parts.size() == 2) or (parts.size() == 2 and not parts[1] in VICTIM_KEYS):

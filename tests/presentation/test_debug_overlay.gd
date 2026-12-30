@@ -155,7 +155,7 @@ func test_overlay_holds_no_sim_object_and_drawing_changes_nothing() -> void:
 		if p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE == 0:
 			continue
 		for obj: Object in _objects(o.get(p["name"])):
-			assert_true(obj == view, "%s holds %s" % [p["name"], obj])
+			assert_true(obj == view or (obj is Control and (obj as Control).get_parent() == o), "%s holds %s" % [p["name"], obj])
 
 
 func test_overlay_frame_is_a_copy() -> void:

@@ -1,0 +1,34 @@
+{
+	"id": "mf1_gap_walk",
+	"component": "movement",
+	"doc": "MF1 movement (sw-ln92.2): a rifle squad, 14 m wide, walks through an 8 m gap in a wall and on (the wall is this scenario's own ground, in tune). Watch the coherency ring, the slots and the formation folding at the gap; the clearance layer tints where it has to. The base is the content as shipped; wide and tight change the squad's coherency radius, so compare them side by side. This is what the momentum model (sw-ln92.3) is measured against.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 5,
+	"tune": {"crossroads_map": {"cells": [
+		{"feature": "road", "x": 0, "y": 72, "w": 300, "h": 6, "facing": "e"},
+		{"feature": "wall", "x": 142, "y": 40, "w": 2, "h": 31},
+		{"feature": "wall", "x": 142, "y": 79, "w": 2, "h": 31}
+	]}},
+	"squads": [
+		{"key": "walkers", "player": 1, "squad": "rifle_squad", "at": [118, 66], "facing": 0},
+		{"key": "far", "player": 2, "squad": "rifle_squad", "at": [290, 10], "facing": 180, "dummy": {"armed": false, "stationary": true}}
+	],
+	"script": {
+		"1": [{"squad": "walkers", "type": "move", "x": 180, "y": 75}]
+	},
+	"variants": {
+		"tight": {"tune": {"rifle_squad": {"formation": {"coherency": 5}}}},
+		"wide": {"tune": {"rifle_squad": {"formation": {"coherency": 20}}}}
+	},
+	"probes": [
+		{"id": "arrival", "over": "all", "squad": "walkers", "arrival": {"max": 50}, "variants": "all"},
+		{"id": "incoherent", "over": "all", "squad": "walkers", "incoherent": null},
+		{"id": "stretch", "over": "all", "squad": "walkers", "stretch": null},
+		{"id": "path", "over": "all", "squad": "walkers", "path_ratio": {"min": 0.8, "max": 1.5}, "variants": "all"},
+		{"id": "stuck", "over": "all", "squad": "walkers", "stuck": null},
+		{"id": "turning", "over": "all", "squad": "walkers", "turning": null}
+	]
+}

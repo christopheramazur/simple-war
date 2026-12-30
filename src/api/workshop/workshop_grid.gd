@@ -1,0 +1,235 @@
+class_name WorkshopGrid
+extends RefCounted
+## A scenario generator (sw-ln92.2, GDD 05 §5.7): a short description of a
+## shooter, a target, what stands between them and what varies, which expands
+## into one scenario per combination. Every cell is an ordinary
+## WorkshopScenario ("<grid>#<cell>"), so it opens, runs and saves as one.
+## The file format is in data/sim/workshop/README.md.
+
+const DIR := "res://data/sim/workshop/grids"
+const FIELDS: Array[String] = ["id", "component", "doc", "package", "map", "open", "seed", "turns", "turn_s",
+	"shooter", "target", "blocker", "unit", "distance", "angle", "order", "axes", "tune", "measure"]
+## Axes with a meaning of their own; the SIMPL pools and "<template>/<field>"
+## (any tuned value) are axes too.
+const AXES: Array[String] = ["units", "weapon", "distance", "angle", "blockers"]
+const MAX_CELLS: int = 400
+
+var path: String = ""
+var id: String = ""
+var doc: String = ""
+var errors: PackedStringArray = PackedStringArray()
+## Cell name -> {axis: value}, the last axis turning fastest.
+var cells: Dictionary = {}
+var axes: Dictionary = {}
+var _d: Dictionary = {}
+
+
+static func load_file(file: String) -> WorkshopGrid:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(file)) if FileAccess.file_exists(file) else null
+	var g := from_dict(parsed, file)
+	if parsed is Dictionary and g.id != file.get_file().get_basename():
+		g._err("id", "'%s' must match the file name" % g.id)
+	return g
+
+
+static func from_dict(d: Variant, label: String = "<grid>") -> WorkshopGrid:
+	var g := WorkshopGrid.new()
+	g.path = label
+	if d is Dictionary:
+		g._read(d)
+	else:
+		g._err("(root)", "no such grid, or not a JSON object")
+	return g
+
+
+static func list(dir: String = DIR) -> PackedStringArray:
+	return WorkshopScenario.list(dir) if DirAccess.dir_exists_absolute(dir) else PackedStringArray()
+
+
+func is_valid() -> bool:
+	return errors.is_empty()
+
+
+func _err(field: String, msg: String) -> void:
+	errors.append("%s: %s: %s" % [path, field, msg])
+
+
+func _read(d: Dictionary) -> void:
+	_d = d
+	id = str(d.get("id", ""))
+	doc = str(d.get("doc", ""))
+	for k: String in d:
+		if not k in FIELDS:
+			_err(k, "unknown field (known: %s)" % ", ".join(FIELDS))
+	for k: String in ["shooter", "target"]:
+		if not d.get(k) is Dictionary or not (d[k] as Dictionary).get("squad") is String:
+			_err(k, "must be an object with a squad template ID in 'squad'")
+	if d.get("shooter") is Dictionary:
+		var at: Variant = d["shooter"].get("at")
+		if not at is Array or (at as Array).size() != 2:
+			_err("shooter.at", "must be [x, y] in metres")
+	if not d.get("axes") is Dictionary or (d["axes"] as Dictionary).is_empty():
+		_err("axes", "must be an object {axis: [values]}")
+		return
+	axes = d["axes"]
+	var count := 1
+	for a: String in axes:
+		if not a in AXES and not a in DataSchema.SIMPL and not a.contains("/"):
+			_err("axes." + a, "must be %s, a pool (%s) or <template>/<field>" % [", ".join(AXES), ", ".join(DataSchema.SIMPL)])
+		if not axes[a] is Array or (axes[a] as Array).is_empty():
+			_err("axes." + a, "must be a list of values")
+			return
+		count *= (axes[a] as Array).size()
+	if count > MAX_CELLS:
+		_err("axes", "%d combinations; at most %d" % [count, MAX_CELLS])
+	if axes.has("blockers") and not d.get("blocker") is Dictionary:
+		_err("blocker", "the 'blockers' axis needs a blocker squad")
+	if axes.has("weapon") and not d.get("unit") is String:
+		_err("unit", "the 'weapon' axis needs the unit template that carries it")
+	if axes.has("units"):
+		if not d.get("unit") is String:
+			_err("unit", "the 'units' axis needs the unit template the shooter is made of")
+		for k: String in ["target", "blocker"]:
+			if d.get(k) is Dictionary and d.get("shooter") is Dictionary and d[k].get("squad") == d["shooter"].get("squad"):
+				_err(k + ".squad", "the 'units' axis changes the shooter's squad template: use another one here")
+	if is_valid():
+		_expand(axes.keys(), 0, {})
+
+
+func _expand(names: Array, i: int, picked: Dictionary) -> void:
+	if i == names.size():
+		var parts := PackedStringArray()
+		for a: String in picked:
+			parts.append("%s=%s" % [a, JsonText.of(picked[a]).trim_prefix("\"").trim_suffix("\"")])
+		cells[",".join(parts)] = picked.duplicate()
+		return
+	for v: Variant in axes[names[i]]:
+		picked[names[i]] = v
+		_expand(names, i + 1, picked)
+
+
+## Cell `name` as a scenario; one with errors when the grid or cell is bad.
+func scenario(name: String) -> WorkshopScenario:
+	var label := "%s#%s" % [path, name]
+	if not is_valid() or not cells.has(name):
+		var bad := WorkshopScenario.new()
+		bad.path = label
+		bad.errors = errors if not is_valid() else PackedStringArray(["%s: no such cell (%d: %s, ...)" % [label, cells.size(), cells.keys()[0]]])
+		return bad
+	return WorkshopScenario.from_dict(_cell(name, cells[name]), label)
+
+
+func _cell(name: String, v: Dictionary) -> Dictionary:
+	var shooter: Dictionary = (_d["shooter"] as Dictionary).duplicate(true)
+	var target: Dictionary = (_d["target"] as Dictionary).duplicate(true)
+	var degrees := float(v.get("angle", _d.get("angle", 0)))
+	var metres := float(v.get("distance", _d.get("distance", 30)))
+	shooter.merge({"key": "shooter", "player": 1, "facing": degrees}, true)
+	target.merge({"key": "target", "player": 2, "facing": fposmod(degrees + 180.0, 360.0), "at": _along(degrees, metres)}, true)
+	var tune: Dictionary = (_d.get("tune", {}) as Dictionary).duplicate(true)
+	var patch: Dictionary = shooter.get("patch", {})
+	for a: String in v:
+		if a == "units":
+			_tune(tune, "%s/members" % shooter["squad"], [{"unit": _d["unit"], "count": v[a]}])
+		elif a == "weapon":
+			_tune(tune, "%s/weapon" % _d["unit"], v[a])
+		elif a in DataSchema.SIMPL:
+			patch[a] = v[a]
+		elif a.contains("/"):
+			_tune(tune, a, v[a])
+	shooter["patch"] = patch
+	var squads := [shooter, target]
+	var n := int(v.get("blockers", 0))
+	for i in n:
+		var b: Dictionary = (_d["blocker"] as Dictionary).duplicate(true)
+		b.merge({"key": "blocker_%d" % (i + 1), "player": b.get("player", 1), "facing": degrees,
+			"at": _along(degrees, metres * (i + 1) / (n + 1))}, true)
+		squads.append(b)
+	var out := {"id": "%s#%s" % [id, name], "component": _d.get("component", "grid"), "status": "gate", "squads": squads,
+		"probes": _d.get("measure", []), "tune": tune}
+	for k: String in ["package", "map", "open", "seed", "turns", "turn_s"]:
+		if _d.has(k):
+			out[k] = _d[k]
+	var order := str(_d.get("order", "attack"))
+	if order != "none":
+		var o := {"squad": "shooter", "type": order}
+		if order == "attack":
+			o["target"] = "target"
+			o["unchecked"] = true  # beyond sight is a cell too
+		elif order != "hold":
+			o.merge({"x": target["at"][0], "y": target["at"][1]})
+		out["script"] = {"1": [o]}
+	return out
+
+
+## The point `metres` from the shooter towards `degrees`, to the millimetre
+## (through the sim's own trigonometry, so every machine agrees).
+func _along(degrees: float, metres: float) -> Array:
+	var a := WorkshopScenario.to_angle(degrees)
+	var r := WorkshopScenario.to_fixed(metres)
+	var at: Array = _d["shooter"]["at"]
+	return [float(at[0]) + WorkshopProbes.milli_of_fixed(Fixed.mul(r, Fixed.fcos(a))) / 1000.0,
+		float(at[1]) + WorkshopProbes.milli_of_fixed(Fixed.mul(r, Fixed.fsin(a))) / 1000.0]
+
+
+static func _tune(tune: Dictionary, at: String, value: Variant) -> void:
+	var keys := at.split("/")
+	var into := tune
+	for i in keys.size() - 1:
+		if not into.get(keys[i]) is Dictionary:
+			into[keys[i]] = {}
+		into = into[keys[i]]
+	into[keys[keys.size() - 1]] = value
+
+
+## Runs one cell: {cell, axes, values (measure id -> JSON value), passed
+## (every expectation met), hash, error}.
+func run_cell(name: String) -> Dictionary:
+	var sc := scenario(name)
+	var run := WorkshopRun.execute(sc)
+	var row := {"cell": name, "axes": cells.get(name, {}), "values": {}, "passed": true, "hash": run.final_hash,
+		"error": "; ".join(run.errors)}
+	if not run.is_ok():
+		row["passed"] = false
+		return row
+	for s: Dictionary in sc.squads:
+		if s["x"] < 0 or s["y"] < 0 or s["x"] >= Fixed.from_int(run.rules.width) or s["y"] >= Fixed.from_int(run.rules.height):
+			row["error"] = "'%s' stands off the map" % s["key"]
+			row["passed"] = false
+	for p: Dictionary in sc.probes:
+		var m := WorkshopProbes.measure(run, p)
+		row["values"][p["id"]] = WorkshopProbes.to_json(p["kind"], m["value"])
+		row["passed"] = row["passed"] and m["error"] == "" and WorkshopProbes.check(p["kind"], p["expect"], m["value"])
+	return row
+
+
+## The measures' IDs, the result table's columns after the axes.
+func measures() -> PackedStringArray:
+	var out := PackedStringArray()
+	for p: Variant in _d.get("measure", []):
+		out.append(str((p as Dictionary).get("id", "")))
+	return out
+
+
+## Rows as an aligned text table.
+func table(rows: Array) -> PackedStringArray:
+	var head: Array = axes.keys() + Array(measures()) + ["hash"]
+	var grid := [head]
+	for r: Dictionary in rows:
+		var line := []
+		for a: String in axes:
+			line.append(JsonText.of(r["axes"][a]))
+		for m in measures():
+			line.append("-" if r["values"].get(m) == null else JSON.stringify(r["values"][m]))
+		line.append(String(r["hash"]).left(12) + ("" if r["passed"] else "  FAIL " + String(r["error"])))
+		grid.append(line)
+	var out := PackedStringArray()
+	for line: Array in grid:
+		var text := ""
+		for c in line.size():
+			var w := 0
+			for other: Array in grid:
+				w = maxi(w, str(other[c]).length())
+			text += str(line[c]).rpad(w + 2)
+		out.append(text.strip_edges(false, true))
+	return out

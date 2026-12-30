@@ -179,6 +179,6 @@ func test_probe_rows_end_in_an_ellipsis_with_the_whole_text_in_the_tooltip() -> 
 
 func test_layer_toggles_are_not_drawn_like_focus() -> void:
 	var w := _workshop()
-	var cb := w._layer_box.get_child(0) as CheckBox
+	var cb := w._layer_box.find_child("Layer_ranges", true, false) as CheckBox
 	assert_eq(cb.get_theme_stylebox("pressed"), cb.get_theme_stylebox("normal"), "on shows by the check mark, not an outline")
 	assert_ne(cb.get_theme_stylebox("pressed"), cb.get_theme_stylebox("focus"))

@@ -131,7 +131,7 @@ static func _expect_json(kind: String, e: Variant) -> Variant:
 		return e
 	if e is PackedStringArray:
 		return Array(e)
-	if kind == "victims":
+	if kind in ["victims", "held"]:
 		var out := {}
 		for k: String in e:
 			out[k] = _range_json(e[k])

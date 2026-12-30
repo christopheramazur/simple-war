@@ -22,8 +22,16 @@ extends RefCounted
 ##   squads:  [{id, player, label, x, y, range, sight (m), facing (radians,
 ##             +x = 0, clockwise on screen), activity (BattleActivity.Squad
 ##             name), target (squad ID or -1)}]
+##             For the viewer's own squads also: anchor (Vector2), coherency
+##             and stretch (m: the radius, and its farthest unit's distance),
+##             fits (the formation has all the room it needs here)
 ##   units:   [{id, squad, player, x, y, hp, hp_max, victim (unit ID or -1),
 ##             hold (BattleActivity.Hold name; "" = NONE)}]
+##             For the viewer's own living units also: facing (radians),
+##             velocity (Vector2, m/s, since the last frame), goal (Vector2:
+##             its firing position, else its slot), slot, slot_was (its slot a
+##             frame ago), body and apart (m: how big it is, how far it
+##             keeps from others)
 ##   fire:    [{from, to, los}]: the LoF matrix, one pair per squad against
 ##             each enemy it engages or can reach; los is a LOS name
 ##   routes:  [{squad, final (the last point is where it stops), points
@@ -51,7 +59,8 @@ const ONE: float = 65536.0
 ## a player's ID; left out: omniscient).
 ## `routes` is a planner of the caller's own (not state.rules.routes, so the
 ## battle's route cache is never touched); it may be reused across frames.
-static func capture(state: BattleState, routes: BattleRoute, of_view: Variant = null) -> Dictionary:
+## `before` is the previous frame ({}: none), for what changed since.
+static func capture(state: BattleState, routes: BattleRoute, of_view: Variant = null, before: Dictionary = {}) -> Dictionary:
 	var view := Perspective.omniscient() if of_view == null else Perspective.of(of_view)
 	var snap := BattleProbe.snapshot(state, view)
 	var r := state.rules
@@ -92,10 +101,50 @@ static func capture(state: BattleState, routes: BattleRoute, of_view: Variant = 
 		if BattleActivity.squad(state, row) in ROUTED and sq.route[row] != 0:
 			route_list.append(_legs(state, routes, row))
 		spacing.append_array(_spacing(state, row, sid))
+		for d: Dictionary in squads:
+			if d["id"] == sid:
+				d.merge(_formation(state, row))
+	_motion(state, units, view, before)
 	return {
 		"turn": state.turn, "tick": state.tick, "width": r.width, "height": r.height,
 		"squads": squads, "units": units, "fire": fire, "routes": route_list, "spacing": spacing,
 	}
+
+
+## What holds a squad together: its anchor, coherency radius, farthest unit and
+## whether its formation has room (FormationFit gives no fitted slots then).
+static func _formation(state: BattleState, row: int) -> Dictionary:
+	var sq := state.squads
+	var u := state.units
+	var far := 0
+	for urow in Centroids.units_of(state, row):
+		if u.hp[urow] > 0:
+			far = maxi(far, Fixed.length(u.x[urow] - sq.ax[row], u.y[urow] - sq.ay[row]))
+	var fit := FormationFit.points(state, row, MovementSystem._slot_members(state, row), Fixed.fcos(sq.facing[row]), Fixed.fsin(sq.facing[row]))
+	return {"anchor": Vector2(sq.ax[row], sq.ay[row]) / ONE, "coherency": MovementSystem.coherency_m(state, row) / ONE,
+		"stretch": far / ONE, "fits": fit.is_empty()}
+
+
+static func _motion(state: BattleState, units: Array, view: Perspective, before: Dictionary) -> void:
+	var was := {}
+	for d: Dictionary in before.get("units", []):
+		was[d["id"]] = d
+	var u := state.units
+	var ticks := state.tick - int(before.get("tick", state.tick))
+	for d: Dictionary in units:
+		var row := state.squads.row_of(d["squad"])
+		if d["hp"] <= 0 or row < 0 or not state.squads.is_active(row) or not view.full(d["player"]):
+			continue
+		var urow := u.row_of(d["id"])
+		var old: Dictionary = was.get(d["id"], d)
+		var to := WorkshopMotion.goal(state, urow, row)
+		d["facing"] = u.facing[urow] / ONE * TAU
+		d["velocity"] = Vector2(d["x"] - old["x"], d["y"] - old["y"]) * state.rules.tps / ticks if ticks > 0 else Vector2.ZERO
+		d["goal"] = Vector2(to[0], to[1]) / ONE
+		d["slot"] = u.slot[urow]
+		d["slot_was"] = old.get("slot", u.slot[urow])
+		d["body"] = state.rules.ut_body[u.tmpl[urow]] / ONE
+		d["apart"] = Separation.radius(state, urow, row) / ONE
 
 
 ## The route a squad is on: its anchor, its current waypoint, then the

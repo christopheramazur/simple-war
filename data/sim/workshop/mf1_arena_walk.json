@@ -1,0 +1,27 @@
+{
+	"id": "mf1_arena_walk",
+	"component": "arena",
+	"doc": "MF1 movement in the arena (sw-ln92.2): a creature and a rifle squad, one system for both, walk past each other on the barrier lab's lane. The creature's numbers sit in the same tuning panel as the squad's.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_barrier_lab",
+	"seed": 1,
+	"turns": 4,
+	"squads": [
+		{"key": "creature", "player": 1, "squad": "pebblewarden", "at": [4, 6], "facing": 0},
+		{"key": "rifles", "player": 1, "squad": "rifle_squad", "at": [24, 10], "facing": 180},
+		{"key": "dummy", "player": 2, "squad": "rifle_squad", "at": [28, 2], "facing": 180, "dummy": {"armed": false, "hp": 1000, "stationary": true}}
+	],
+	"script": {
+		"1": [
+			{"squad": "creature", "type": "move", "x": 20, "y": 6},
+			{"squad": "rifles", "type": "move", "x": 8, "y": 10}
+		]
+	},
+	"probes": [
+		{"id": "creature_moved", "over": "all", "squad": "creature", "moved": {"min": 5}},
+		{"id": "creature_turning", "over": "all", "squad": "creature", "turning": null},
+		{"id": "rifles_stretch", "over": "all", "squad": "rifles", "stretch": null},
+		{"id": "rifles_stuck", "over": "all", "squad": "rifles", "stuck": null}
+	]
+}

@@ -1,0 +1,27 @@
+{
+	"id": "mf1_rifle_lanes",
+	"component": "fire",
+	"doc": "MF1 fire (sw-ln92.2): troopers fire at an unkillable dummy at three distances, fresh and spent, with and without a friendly squad standing in the way. The starting grid for persistent aim (sw-ln92.6) and lanes (sw-ln92.7).",
+	"package": "core",
+	"map": "duel_crossroads",
+	"open": true,
+	"turns": 1,
+	"unit": "trooper",
+	"shooter": {"squad": "rifle_squad", "at": [100, 70]},
+	"target": {"squad": "scout_team", "dummy": {"armed": false, "stationary": true}},
+	"blocker": {"squad": "marksman_team", "dummy": {"armed": false, "stationary": true}},
+	"tune": {"standard": {"fire": {"resolution": "projectile"}}, "scout": {"hp": 10000}, "marksman": {"hp": 10000}},
+	"axes": {
+		"units": [1, 8],
+		"prowess": [10, 90],
+		"distance": [15, 30, 45],
+		"blockers": [0, 1]
+	},
+	"measure": [
+		{"id": "shots", "over": "all", "squad": "shooter", "shots": null},
+		{"id": "damage", "over": "all", "squad": "shooter", "target": "target", "damage": null},
+		{"id": "aim_error", "over": "all", "squad": "shooter", "aim_error": null},
+		{"id": "friendly_hits", "over": "all", "squad": "shooter", "friendly_hits": 0},
+		{"id": "held", "over": "all", "squad": "shooter", "held": null}
+	]
+}

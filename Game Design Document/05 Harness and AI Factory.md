@@ -273,7 +273,7 @@ A harness mode for tuning SIMPL parameters (drift, distribution, bands, sensitiv
 - **Not built:** everything in this section.
 
 ### Movement and firing workshop (Round MF1)
-**Specified, not built.** The behaviour workshop grows into the place where Rules Spec §2.16 is tuned. It runs the game's own simulation through the Game API; no behaviour lives in the workshop or in a test.
+**Built (sw-ln92.2)**, except the overlays and probes of systems that do not exist yet (local steering, the three aims, lanes, coordination groups: listed in the Layers tab with the bead that brings each). Format: `data/sim/workshop/README.md`. The behaviour workshop is the place where Rules Spec §2.16 is tuned. It runs the game's own simulation through the Game API; no behaviour lives in the workshop or in a test.
 - **Tuning:** every number and method choice behind §2.16, generated from the data schema and editable in place. A change re-runs the scenario and returns to the same tick.
 - **Editing:** squads, orders and the map, saved and hot reloaded. Promoting a value from a scenario to the game's data is a separate step that shows the difference first.
 - **Overlays,** each with its own on/off, opacity and scale: coherency and stretch, velocity and facing, footprints, slots, local steering, clearance and gap verdicts, the three aims, lanes and who blocks them, coordination groups, and each unit's fire mask by name.

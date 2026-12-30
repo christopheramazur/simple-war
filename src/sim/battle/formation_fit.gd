@@ -42,8 +42,7 @@ static func points(state: BattleState, row: int, members: int, c: int, s: int) -
 	var ay := sq.ay[row]
 	var routes := r.routes
 	var nav := routes.nav(r, r.sq_route_class[st])
-	# Clearance runs centre to centre and up to 8% long: 1.5 m covers both ends.
-	if members < 2 or _clear(nav, ax, ay) >= half * 108 / 100 + Fixed.ONE * 3 / 2:
+	if members < 2 or _clear(nav, ax, ay) >= room_needed(r, st):
 		return PackedInt64Array()
 	# How far the leg goes on, as far as it matters: a standing squad has none.
 	var ahead := mini(half, Fixed.distance(ax, ay, sq.wx[row], sq.wy[row])) if sq.moving[row] == 1 else -1
@@ -101,6 +100,13 @@ static func points(state: BattleState, row: int, members: int, c: int, s: int) -
 		out[2 * i + 1] = y
 	routes.fits[sq.id_at(row)] = [asked, out]
 	return out
+
+
+## The clearance at which a squad template's whole formation has room, fixed
+## metres. Clearance runs centre to centre and up to 8% long: 1.5 m covers
+## both ends.
+static func room_needed(r: BattleRules, tmpl: int) -> int:
+	return r.sq_footprint[tmpl] / 2 * 108 / 100 + Fixed.ONE * 3 / 2
 
 
 ## A slot on impassable ground (a pillar or a boulder, which the clearance

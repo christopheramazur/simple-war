@@ -849,6 +849,66 @@ workshop.scrub_tip,Drag to scrub through the run
 workshop.title.screen,Behaviour workshop
 workshop.title.arena,Creature Arena
 workshop.title.component,Workshop: {component}
+workshop.tab.watch,Watch
+workshop.tab.layers,Layers
+workshop.tab.tune,Tune
+workshop.tab.edit,Edit
+workshop.tab.grid,Grid
+workshop.compare,Compare
+workshop.compare.tip,Play another variant beside this one on the same clock
+workshop.compare.none,Nothing
+workshop.compare.saved,{variant} (as saved)
+workshop.hud.hash,hash {hash}
+workshop.layer.columns,Layer · opacity · scale
+workshop.layer.opacity,Opacity of {layer}
+workshop.layer.scale,Scale of {layer}
+workshop.layer.waiting,Not built yet: {bead}
+workshop.tune.filter,Find a number or a method
+workshop.tune.changed,Changed only
+workshop.tune.default,default
+workshop.tune.from,"{path} · set by {from}"
+workshop.tune.unset,not set
+workshop.tune.unit,"in {unit}"
+workshop.tune.min,at least {n}
+workshop.tune.max,at most {n}
+workshop.tune.unbuilt,Not built yet: {bead}
+workshop.tune.reset,Back to the value this variant started from
+workshop.tune.undo,Undo
+workshop.tune.name,Variant name
+workshop.tune.save,Save variant
+workshop.tune.save.tip,Write the edits into the scenario's file under this name
+workshop.tune.promote,Promote to package…
+workshop.tune.promote.tip,"Compare the tuned numbers with the package's data, then write them there"
+workshop.tune.refused,Not changed: {error}
+workshop.tune.group,"{name} · {kind} ({changed}/{count})"
+workshop.saved,"Saved as '{variant}', hash {hash}. The same battle: hx godot run res://src/api/workshop/workshop_cli.gd -- --scenario {id} --variant {variant}"
+workshop.saved.scenario,Saved as a new scenario '{id}'
+workshop.promote.title,Promote to the package
+workshop.promote.ask,This changes the game's data for every battle. The changes:
+workshop.promote.none,The package already holds these numbers
+workshop.promote.ok,Write to the package
+workshop.promote.done,The package now holds these numbers
+workshop.edit.toggle,Edit on the map
+workshop.edit.hint,"Shows the start of the battle. Drag a squad to move it, drag its handle to turn it, right-click to give the chosen squad an order. Every edit runs the battle again. Undo and Save variant are on the Tune tab."
+workshop.edit.order,Order
+workshop.edit.turn,In turn
+workshop.edit.pick,Choose a squad first
+workshop.edit.target,Right-click an enemy squad to attack it
+workshop.edit.paint,Paint terrain…
+workshop.edit.paint.tip,Open the scenario's map in the map painter
+workshop.edit.paint.open,This scenario runs on bare open ground
+workshop.edit.new_id,New scenario id
+workshop.edit.save_new,Save as new scenario
+workshop.paint.use,Use in this variant
+workshop.paint.use.tip,"Run this variant on the painted ground; the package's map stays as it is"
+workshop.paint.close,Close
+workshop.grid.pick,The grid of runs
+workshop.grid.none,No grids in data/sim/workshop/grids
+workshop.grid.run,Run all {n}
+workshop.grid.stop,Stop
+workshop.grid.progress,{done} of {n} runs
+workshop.grid.hint,Click a row to open that run as a scenario
+workshop.grid.hash,hash
 dialogue.continue,Continue ({key.end_turn})
 help.title,Controls
 help.orders,Battle orders (hover for details)

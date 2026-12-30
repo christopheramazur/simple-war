@@ -217,3 +217,148 @@ func test_no_orphans_after_freeing() -> void:
 	w.free()
 	await get_tree().process_frame
 	assert_no_new_orphans()
+
+
+# --- tuning (sw-ln92.2) ----------------------------------------------------------
+
+const WALK := "res://data/sim/workshop/mf1_gap_walk.json"
+const RADIUS := {"id": "rifle_squad", "path": "formation/coherency"}
+
+
+## The scene on a copy of the walk, so saving leaves the project alone.
+func _walk() -> BehaviourWorkshop:
+	DirAccess.copy_absolute(WALK, "user://mf1_gap_walk.json")
+	autofree_file("user://mf1_gap_walk.json")
+	return _scene(WorkshopScenario.BASE, "user://mf1_gap_walk.json")
+
+
+var _files: PackedStringArray = PackedStringArray()
+
+
+func autofree_file(path: String) -> void:
+	_files.append(path)
+
+
+func after_each() -> void:
+	for f in _files:
+		DirAccess.remove_absolute(f)
+	_files.clear()
+
+
+func test_a_radius_changes_at_the_same_tick_and_saves_the_same_hash() -> void:
+	var w := _walk()
+	w.seek_frame(150)
+	var before := w.run.final_hash
+	w._tune.filter("rifle_squad formation/coherency")
+	var box := w._tune.control_of("rifle_squad", "formation/coherency") as LineEdit
+	assert_not_null(box, "the panel has the radius")
+	box.text = "4"
+	box.text_submitted.emit("4")
+	assert_eq(w.error, "", w.error)
+	assert_eq(w.current_frame(), 150, "the same tick")
+	assert_ne(w.run.final_hash, before, "another battle")
+	var shown := w.run.final_hash
+	var squad: Dictionary = w.overlay.frame()["squads"][0]
+	assert_eq(squad["coherency"], 4.0, "the overlay reads the new radius")
+	w.save_variant("close")
+	assert_eq(w.variant, "close")
+	assert_eq(w.current_frame(), 150)
+	var rep := WorkshopReport.run_all(PackedStringArray(["user://mf1_gap_walk.json"]), "close")
+	assert_eq(rep["scenarios"][0]["variants"][0]["hash"], shown, "the command line plays the same battle")
+
+
+func test_a_refused_value_keeps_the_battle_and_says_why() -> void:
+	var w := _walk()
+	var before := w.run
+	w.set_value({"id": "standard", "path": "movement/model"}, "momentum")
+	assert_eq(w.run, before)
+	assert_string_contains(w._tune.status(), "sw-ln92.3")
+	w._tune.filter("standard movement/model")
+	var pick := w._tune.control_of("standard", "movement/model") as OptionButton
+	assert_true(pick.is_item_disabled(ToolUi.index_of(pick, "momentum")), "an unbuilt method can't be picked")
+	assert_false(pick.is_item_disabled(ToolUi.index_of(pick, "anchor")))
+
+
+func test_two_variants_share_a_clock() -> void:
+	var w := _walk()
+	w.compare_with("wide")
+	assert_true(w.other_view.visible)
+	w.seek_frame(90)
+	assert_eq(w.other_overlay.frame()["tick"], w.overlay.frame()["tick"])
+	assert_eq(w.other_overlay.frame()["squads"][0]["coherency"], 20.0)
+	assert_ne(w.overlay.frame()["squads"][0]["coherency"], 20.0)
+	w.set_value(RADIUS, 20)
+	assert_eq(w.run.final_hash, w.other.final_hash, "the edit has caught up with the variant")
+	w.compare_with("")
+	assert_false(w.other_view.visible)
+
+
+func test_the_clock_holds_across_tick_rates() -> void:
+	var w := _walk()
+	w.seek_frame(w.run.frame_at(2, 40))
+	w.set_value({"id": "standard", "path": "ticks_per_second"}, 10)
+	assert_eq(w.error, "", w.error)
+	assert_eq([w.run.rules.tps, w.current_turn(), w.run.frame_tick[w.current_frame()]], [10, 2, 20])
+
+
+func test_dragging_facing_and_ordering_make_new_runs() -> void:
+	var w := _walk()
+	w.seek_frame(60)
+	w.set_editing(true)
+	var sid: int = w.run.sids["walkers"]
+	var before := w.run.final_hash
+	w._on_dragged([sid], sid, Vector2(-8, 0))
+	assert_eq(w._spot(sid).slice(0, 2), [110.0, 66.0])
+	w._on_faced([sid], Vector2(110, 90))
+	assert_almost_eq(float(w._spot(sid)[2]), 90.0, 0.01)
+	w.inspect(sid)
+	w._edit.set_order("attack_move", 1)
+	w.draw_order(Vector2(130, 66))
+	assert_eq(w._drafted()[sid]["type"], "attack_move")
+	assert_ne(w.run.final_hash, before)
+	assert_true(w.editing, "still editing")
+	w.set_editing(false)
+	assert_eq(w.current_frame(), 60, "back at the tick watched before")
+	w.undo()
+	w.undo()
+	w.undo()
+	assert_eq(w.run.final_hash, before)
+
+
+func test_the_painter_paints_this_variant_only() -> void:
+	var w := _walk()
+	var before := w.run.final_hash
+	w.open_painter()
+	var painter := w.find_children("*", "MapPainter", true, false)[0] as MapPainter
+	assert_eq(painter.canvas.id, "crossroads_map")
+	painter.canvas.begin()
+	painter.canvas.rect(125, 55, 135, 85, painter.canvas.features.find("forest"), 0)
+	(w.find_child("Use", true, false) as Button).pressed.emit()
+	assert_eq(w.error, "", w.error)
+	assert_ne(w.run.final_hash, before)
+	assert_true(w.draft.changes["tune"].has("crossroads_map"))
+
+
+func test_a_grid_row_opens_its_run() -> void:
+	var w := _walk()
+	w._grid.show_grid(WorkshopGrid.DIR.path_join("mf1_rifle_lanes.json"))
+	w._grid.run_next()
+	assert_eq(w._grid.rows.size(), 1)
+	w._grid.open_row(0)
+	assert_eq(w.error, "", w.error)
+	assert_eq(w.run.final_hash, w._grid.rows[0]["hash"])
+
+
+func test_layer_styles_and_movement_layers() -> void:
+	var w := _walk()
+	w.seek_frame(150)
+	w.inspect(int(w.run.sids["walkers"]))
+	for layer in DebugOverlay.LAYERS:
+		(w.find_child("Layer_" + layer, true, false) as CheckBox).button_pressed = true
+	w.overlay.set_style("slots", 0.4, 2.0)
+	await wait_frames(3)
+	assert_almost_eq((w.overlay._canvas["slots"] as Control).modulate.a, 0.4, 0.001)
+	assert_false(w.overlay._ground.is_empty(), "the inspected squad's clearance")
+	var unit: Dictionary = w.overlay.frame()["units"][0]
+	for k in ["velocity", "goal", "slot", "body", "apart"]:
+		assert_true(unit.has(k), k)
