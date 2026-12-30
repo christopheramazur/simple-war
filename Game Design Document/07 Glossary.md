@@ -143,3 +143,20 @@ Not yet terms: each moves into the lists above, and into `glossary.json`, with t
 | Caravan | A band made to travel, with its own sight and movement; the name for today's convoy, with "convoy" as an alias. | U1Q27 | E2 |
 | Owner action | Something a feature's owner does with it without a commander: buy, set its rally point, choose its output. | U1Q24 | E8 |
 | Line of sight | Clear between two points unless more than two sight-blocking cells (forest, ruins, walls) lie strictly between their cells; always clear within 8 m. Sight and direct fire need it; indirect fire doesn't. | R3Q8, R8Q1 | sw-arse (review) |
+
+## Proposed terms (Round MF1)
+Specified in Rules Spec §2.16. Each moves into the lists above, and into `glossary.json`, when it is built.
+
+| Term | Definition | Decisions |
+|---|---|---|
+| Omniscient aim | The directions in which a shot would hit its target. None is left when friends block them all. | MF1R10 |
+| Speculative aim | Where a unit thinks its shot will go. | MF1R10 |
+| Effective aim | Where a shot really goes. | MF1R10 |
+| Trigger control | When a unit starts firing, how long it holds the trigger, and how fast it stops on a kill. | MF1R2 |
+| Firing lane | The space a shot crosses on its way to the target and beyond. | MF1R6 |
+| Lane discipline | How well a unit holds fire, or moves, when friends are in its lane. Not fire discipline, which is about choosing targets. | MF1R9 |
+| Coordination group | Nearby squads of one player that share firing lanes. | MF1R19, MF1R20 |
+| Footprint | The ground a unit occupies. | MF1Q2 |
+| Weight band | A unit's class of heaviness, which decides who shoves whom. | MF1Q7 |
+| Idle | A squad with no order. It may shuffle a little to fire; a squad on Hold never moves. | MF1Q5 |
+| Blocked | A squad that can't find a way to its destination it can fit through. | MF1Q6 |

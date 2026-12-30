@@ -271,3 +271,10 @@ A harness mode for tuning SIMPL parameters (drift, distribution, bands, sensitiv
   The scene only reads a run's recorded frames. It never changes the battle; a tweak makes a new run.
 - **Determinism:** same file, same variant, same result. The run's state hash is reported, so a visual check and an API check are provably of the same battle.
 - **Not built:** everything in this section.
+
+### Movement and firing workshop (Round MF1)
+**Specified, not built.** The behaviour workshop grows into the place where Rules Spec §2.16 is tuned. It runs the game's own simulation through the Game API; no behaviour lives in the workshop or in a test.
+- **Tuning:** every number and method choice behind §2.16, generated from the data schema and editable in place. A change re-runs the scenario and returns to the same tick.
+- **Editing:** squads, orders and the map, saved and hot reloaded. Promoting a value from a scenario to the game's data is a separate step that shows the difference first.
+- **Overlays,** each with its own on/off, opacity and scale: coherency and stretch, velocity and facing, footprints, slots, local steering, clearance and gap verdicts, the three aims, lanes and who blocks them, coordination groups, and each unit's fire mask by name.
+- **Generated grids:** pools × weapons × targets × friends in the way × distances, from a compact description. Each cell opens as a normal scenario.

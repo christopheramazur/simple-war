@@ -431,3 +431,48 @@ The owner answered OQ-1 to OQ-6. Owner's words and readings: `docs/design/u1/ans
   - Exact equality is the test, not a win rate: equal armies with equal orders on a point-symmetric map must fight the same battle from both ends, tick by tick.
   - Battle results changed on purpose. Saved games and replays from before do not load; the changed core package had already made that so on this branch.
 - **Not decided:** whether the open battlefield gets a point-symmetric layout (`sw-mv0m.9`).
+
+## Round MF1: movement, aim-and-fire, pathfinding (2026-12-30)
+The owner's brief (2026-12-29) asked for battles closer to an autobattler, with squads that move as springy groups, units that aim and fire real projectiles, and friendly fire. The questions and proposed rulings are in `docs/design/mf1/01-interview.md`, the session prompts in `docs/design/mf1/02-prompts.md`. The rules are 02 §2.16. Nothing in this round is built yet.
+
+### Settled (Round MF1 questions)
+- MF1Q1 Shooting skill comes from the squad's Prowess, Instinct and Stamina. "Precision" in the brief meant Prowess, so there is no sixth stat.
+- MF1Q2 A trooper occupies a 2 × 2 m square for now. Build a proper model for unit and projectile footprints and paths.
+- MF1Q3 Friendly fire costs only damage for now. It goes through the normal damage systems with a tag that bypasses the downstream effects on morale and scoring from unit or squad destruction. Keep the branching clean and ready for more complex configuration.
+- MF1Q4 The simulation moves to 20 ticks per second. Not everything needs updating every tick; benchmarks and performance data say when and where to optimise.
+- MF1Q5 A squad with no movement orders, which its own intelligence hasn't moved, is **idle**. It notices enemy squads moving toward it and prepares to fire, by its Instinct and Prowess against its vision and range. It may shuffle fairly freely to form a firing line while coherency is respected, its centroid within 3 m of its idling position to start. A squad on Hold simply holds. A new **Stop** command, given directly or queued in chained orders, sets a squad to idle.
+- MF1Q6 If a cheap lookahead shows a squad won't fit, it looks for a way around using known, visible terrain. If it can't find a full route, it moves as close as possible, and icons and an event alert tell the player it is blocked. The feel is settled in the workshop.
+- MF1Q7 Collisions use momentum and enumerated weight bands. Moving units treat idle or held units of similar weight as solid. Units moving toward or through each other butt heads, then slide past unless their headings are perfectly opposed. Heavier moving units shove lighter ones aside, at a cost routing can compare with going around ("a tank can push a rifleman out of the way at 0.6 of its normal speed"). Replaces U1Q10's "no body blocking" for enemies.
+- MF1Q8 One unified system, the Creature Arena included. Different ways of moving (human-capable bipeds, agile quadrupeds, superhumanly strong bipeds, flyers, insectile climbers) are different costs and methods in it. So are odd bodies: a swarm of mice, a colony of marbles, a gas cloud, or a long snake that pathfinds as tightly linked parts while being one unit. The examples are not definitive categories.
+- MF1Q9 No player settings for fire or lanes for now. First make the autobattling smart enough to feel good and represent squads properly, then introduce further player control.
+
+### Settled (Round MF1 rulings on cases the brief missed)
+- MF1R1 Changing target **resets** aim by default; carrying it over stays available for tuning. Changing the firing arc counts as repositioning.
+- MF1R2 Trigger discipline is a matter of Instinct and Prowess. A burst is one attack. Whether a unit keeps attacking a dead target depends on how quickly it recognises the kill; in full auto it eases off the trigger, then acquires and aims again. Everything can hit friendlies.
+- MF1R3 Shots hit what they hit. Fast or erratic units can juke fire in some cases.
+- MF1R4 A charging weapon commits. Depending on weapon and unit, a blocked shooter may find an unblocked target or fire through without waiting.
+- MF1R5 Lobbed fire ignores bodies in between and checks around its landing point.
+- MF1R6 A projectile that misses or pierces its target hits whatever it meets next, friend or enemy.
+- MF1R7 Mounted, braced, stabilised and firing arc are composable properties. Their effect on arc and Stamina drain comes from the stats of the weapon and of the unit using it.
+- MF1R8 Units in melee count as blockers. Melee trigger discipline and pathfinding get their own workshop once charge and melee rules are better handled.
+- MF1R9 How long a shooter takes to recognise it is blocked, how long it takes to act, and what it does are up to its weapon, state, Instinct and Prowess. Aim for about 1 second for infantry.
+- MF1R10 Three aims: **omniscient** (would hit; friends blocking can leave none), **speculative** (where the unit thinks the shot will go; Prowess and Instinct fuzz the target's position and heading) and **effective** (where it actually goes).
+- MF1R11 Friends a shooter can't see can still be hit, but squads with high Instinct and Prowess remember or sense them to some extent, and hold fire or seek new positions. The player doesn't see the invisible squad.
+- MF1R12–R15 Accepted as proposed: yield priority, wait timeouts, right of way in a gap, casualties reopening the choke check.
+- MF1R16 Fast units don't orbit, and slow units are never sped up. The squad stretches to its coherency limit, then the slowest or most held-back units drag the rest to their speed.
+- MF1R17–R18 Accepted to start; tuned in the workshop.
+- MF1R19 Coordination groups form and break at different distances.
+- MF1R20 Groups chain without a size cap, only while the squads move in roughly the same direction or to a similar place. If they ever need subdividing, split by topic (what the squads are doing), not by count.
+- MF1R21 Squads selected together can be told to move at the same speed or their own. Same speed limits the faster ones and never boosts the slower ones.
+- MF1R22 Players control only their own squads, teams included. Shared control may be looked at later.
+- MF1R23 Every new tie-break and per-tick budget follows Fair sides.
+
+### Our calls (Round MF1; the owner may change any)
+- The 2 × 2 m footprint is used for both movement and bullets at first. Data can set the two apart, because formations stand 2 to 3 m apart and rear ranks may find no lane at all. Prompt 8 measures it.
+- The proposed exemption for squad-mates within 1.5 m is dropped: MF1R2 says everything can hit friendlies.
+- Friendly fire also moves no Prowess or Legend. The Stamina a victim loses with its health stays, as part of being hurt.
+- Battle terrain stays visible to all (02 §2.14 Fog), so in MF1Q6 only unseen enemies are unknown to a route.
+- MF1Q7's solid blocking applies between enemies. Friends slip past each other, as the brief says.
+- Stop, chained orders and the pace choice come early, because the behaviour needs them. Drawn formations and the attack-area order come last, after the autobattling feels right (MF1Q9).
+- Squads that are standing also coordinate with their neighbours, as the brief says; MF1R20's condition is read as applying to squads on the move.
+- When a squad holds fire for a friend the player can't see, the shown reason gives no position.

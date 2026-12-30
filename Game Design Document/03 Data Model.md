@@ -38,6 +38,15 @@ Gameplay lives in data, never in scenes (AGENTS.md §5). Official content ships 
 
 **Retired:** the old Statline, `weapon_skill` and Baseline Competence (R3Q7, R5Q8).
 
+**Specified for Round MF1, not built** (Rules Spec §2.16; field names are settled when built):
+
+| Where | Field |
+|---|---|
+| Unit | Body plan: parts with shapes and links; an optional separate hit shape (MF1Q2, MF1Q8). Weight band (MF1Q7). Handling stats: recoil control, bracing, Stamina drain (MF1Q1, MF1R7) |
+| Movement profile | Way of moving: what it steps over, climbs, flies over or flows through, beside costs, acceleration and turning (MF1Q8) |
+| Weapon and fire mode | Recoil, settle time, caps on aim error, firing arc and how fast it swings, mounted, braced, stabilised, charge-up time, projectile shape (MF1R4, MF1R7) |
+| Ruleset | 20 ticks per second, with timings in seconds (MF1Q4); a switch per new system while it is being built; the weight-band table; the table of what follows a friendly hit (MF1Q3); coordination, idle and yield numbers |
+
 ## 3.4 Effects, bundles and abilities (§2.13)
 - **Stat registry:** derived from the schemas. Each stat has a glossary name, unit, rounding, min/max and scope (unit or squad). Every stat the rules use has a data field with a default; for example, a reaction's cost is the ability's `activation.costs.instinct` (stat `ability.activation.costs.instinct`).
 - **Effect:** `op`, `target` (selector), `magnitude` (constant, or per stack plus a stack source), `condition`, `duration` (time, distance in hexes, or a campaign bank), `stacking` (refresh, stack, independent or strongest; per source or per target), `tags`, `source`. Optional flags such as `restores`.

@@ -168,7 +168,7 @@ Decay, threshold and buffer are zone data.
 
 ## 2.6 Combat
 ### Accuracy (R3Q7, R4Q9)
-Accuracy is the product of four factors: unit, weapon, activity and enemy state or abilities. Examples:
+**Changing (MF1):** aim that moves between shots, and friendly fire, are specified in §2.16; this section stays in play until they are built. Accuracy is the product of four factors: unit, weapon, activity and enemy state or abilities. Examples:
 - Moving full-auto fire lands more hits, at worse accuracy, than stationary aimed bursts.
 - A point-blank ambush on an unaware target is best.
 - Robotic vector calculators ignore their own movement.
@@ -301,7 +301,7 @@ Five squad-level pressure systems (R5Q2, R5Q8):
 Reaction and precision.
 - **Affects:** detection range, damage point, the moving-accuracy penalty, turn radius and speed.
 - **Sinks:** shooting on the move, being selected for a reaction, and running Detection or Concealment.
-- **Split later?** It stays one stat for now; a Precision split happens only if needed.
+- **Split later?** It stays one stat; a Precision split happens only if needed. Aiming draws on Instinct, Prowess and Stamina (MF1Q1, §2.16).
 
 ### Prowess (R6Q1, R7Q2, R7Q3, U1Q15)
 Battlefield presence: a squad's effect on the shape and flow of battle beyond raw numbers, including how well it distributes its fire (U1Q15).
@@ -608,12 +608,12 @@ A route is planned for the anchor; the formation around it is fitted to the grou
 - **Without:** each side draws in to the room on its side. When that would put slots closer than 55% of their spacing, the side folds back like a hinge, so in a narrow place both sides trail the anchor as files.
 - **Ahead of time:** the room a few metres along the leg counts too, less the nearer it is (a 45° funnel). A squad narrows on its way to a doorway and opens up after it.
 - **Slots are always on ground the squad can enter.** One that lands on an obstacle moves towards the anchor.
-- **Continuous and in order:** slots glide and never swap, so units don't cross each other, and separation keeps them unstacked.
+- **Continuous and in order** (amended by §2.16 A squad in motion): slots glide and never swap, so units don't cross each other, and separation keeps them unstacked.
 - **Not state:** a function of the anchor, facing and leg. Nothing is saved or hashed.
 - **Measured** (rifle squads on a 60 x 40 m field, before → after): four squads sent to one point past a block never settled (units circled it, turning 267° per metre walked) → settled in 1.9 turns at 11° per metre; through a 5 m corridor, units 3.6 m from their slots on average → 2.3 m.
 
 ### What v1 leaves out
-- **Body blocking:** units and squads don't block each other's movement or routes. Units are kept apart by separation (Separation and coherency, below), squad-mates too, so two squads sent to one place interleave instead of stacking; nothing stops a squad walking through another.
+- **Body blocking** (specified in §2.16, MF1Q7): units and squads don't block each other's movement or routes. Units are kept apart by separation (Separation and coherency, below), squad-mates too, so two squads sent to one place interleave instead of stacking; nothing stops a squad walking through another.
 - **Elevation:** there is no height. The map format reserves an elevation layer (Data Model §3.5) so it can be added without a format change. Adding it is a rules decision, not a presentation one.
 - **Formation width:** a route is planned for the anchor point, so the route itself doesn't widen for a wide formation. The formation fits the ground instead (above).
 
@@ -625,7 +625,7 @@ A route is planned for the anchor; the formation around it is fitted to the grou
 
 ### Separation and coherency (U1Q10)
 **Status:** the coherency radius (sw-txnj.4), separation (sw-txnj.12) and squad footprints (sw-txnj.13) and clusters (sw-txnj.14) are built. "What v1 leaves out → Body blocking" (O1Q8) and "Unit movement → Coherency" above still hold.
-- **No body blocking.** Units and squads never block movement or routes. Routes stay static and cached (§2.14 Routing).
+- **No body blocking** (in play; MF1Q7 replaces it for enemies, §2.16 Bodies meeting). Units and squads never block movement or routes. Routes stay static and cached (§2.14 Routing).
 - **Separation** (built, sw-txnj.12): after units steer to their slots, a unit closer than its separation radius to another unit is pushed apart along the line between them, half the overlap each. Squad-mates are pushed too (sw-txnj.20, ruleset `same_squad_separation`, default on: owner 2026-11-28, sw-lonr), so units converging on slots or firing positions never stand on top of each other. Measured before the flip (sw-txnj.20): fp_dps damage within a few percent either way; separation cost at 208 units 0.38 ms off, 0.46 ms on.
   - **Radius by size class** (ruleset `separation_m`, a unit's `size_class`, default medium): small 0.4 m, medium 0.6 m, large 1.2 m, huge 2.4 m. A class `separation_m` leaves out separates at a quarter of its body size. A squad's behaviour for its current order can set its own radius instead (`separate`, §2.15; sw-txnj.17). A pair keeps the larger of its two radii apart.
   - **Body size** (ruleset `body_m` by size class, sw-txnj.20; small 2.0 m, medium 2.6 m, large 3.4 m, huge 4.8 m): how big a unit is drawn. It is separate from the separation radius (owner 2026-11-28). The battle observation carries it per unit (`body`), and the battle view draws every unit at its body size times the zoom, clamped only by zoom (10 to 160 px), never by its neighbours, back to front by y (sw-txnj.21). A creature may set its own `size_class`.
@@ -638,7 +638,7 @@ A route is planned for the anchor; the formation around it is fitted to the grou
 - **Squad footprints** (built, sw-txnj.13): two friendly squads ordered to the same point are given points one footprint apart: the nearest free ring position, then the one nearest the squad (its approach side, so a follower doesn't walk round the point; sw-txnj.13 attempt 3, which also brought the utility AI back to beating an idle player), then the lowest cell index. A footprint is the formation's width (twice its half-width, at least one spacing). Only move and attack-move points count; the first squad in the order batch keeps its point, and a squad whose point is unchanged keeps it. The points are set at execute, so the forecast ghosts show them.
   - **Claim order (sw-763l):** the first squad in the batch keeps its point, so the order batch decides who takes the point. The engine keeps that rule. The zone controller (the baseline profile) sends its attack-moves nearest squad first, ties by the side's frame position, never by squad list, so the claim is mirror-neutral. Before this, the first-listed squad of each side always took the zone centre, and the duel was decided by seat (seat 2 won all 108 Pressure Lab runs of `fire_distribution`).
 - **Coherency radius** (U1Q10, U1Q29; data per formation; default (U1Q37): the formation's half-width + 4 m): how far a unit may be from its squad's anchor. Under attack orders, units seek their firing positions inside it (§2.15 Closing to fire).
-- **Coherency:** a unit more than its squad's coherency radius from the anchor heads straight for the anchor (this exists, §2.14 Unit movement). The anchor also slows to half speed while any unit is out of coherency, so squads don't string out around corners.
+- **Coherency:** a unit more than its squad's coherency radius from the anchor heads straight for the anchor (this exists, §2.14 Unit movement). The anchor also slows to half speed while any unit is out of coherency, so squads don't string out around corners (a graded pull replaces this, §2.16).
 - **Clusters** (built, sw-txnj.14): squads given one shared order (a multi-select move) share one route plan and keep their offsets from the cluster's lead squad, which is the lowest row. A cluster's leg is the lead squad's leg.
   - **Shared order:** move and attack-move orders in one order list with the same `cluster` key (an integer; the planner gives each multi-select move its own key). A cluster of one is no cluster; any new order takes a squad out of its cluster. The squads hold the lead's squad ID (`cluster`, state).
   - **Offsets** are the differences of the order points (after footprints). While the lead walks a waypoint leg, a member walking its order point takes the leg to its place by the lead's leg end (lead's leg end plus offset); if it can't stand there or walk there straight, the nearest point toward the lead's leg end that it can (so the members close up to file through a doorway), else it plans its own way. On the lead's last leg each member walks its own route to its own point.
@@ -660,7 +660,7 @@ Every order is a promise about movement. Damage output follows from it; no order
 
 | Order | Moves | Fires | Trade-off (intended) |
 |---|---|---|---|
-| **Hold** | Never. Units may turn. | At anything in reach, standing modes. | Best accuracy and first volley; does nothing out of range. |
+| **Hold** (idle becomes separate, MF1Q5, §2.16) | Never. Units may turn. | At anything in reach, standing modes. | Best accuracy and first volley; does nothing out of range. |
 | **Move** | To the point, ignoring enemies. | On the move at anything in reach, with moving modes only. Weapons without one stay silent. | Fastest arrival; accuracy × Instinct efficacy, and it sinks Instinct. |
 | **Attack-move** | Toward the point; its units take firing positions to fight (Closing to fire, below). | Each unit with standing modes once at its firing position. No moving volley on arrival. | Gives up ground for damage. Stops chasing past its leash. |
 | **Attack** | Follows the target squad; its units take firing positions against it (Closing to fire). | The target first. Other enemies only while the target is out of reach. | Focus over efficiency. |
@@ -737,3 +737,96 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Order of evaluation:** components run in vocabulary order in their phase, squads in row order, units in row order. Arithmetic is integer and fixed-point.
 - **Forecasts:** they run the same behaviours, so the ghosts show them.
 - **Target choice:** which enemy unit each shooter picks is not a behaviour component; it is §2.6 Fire distribution.
+
+## 2.16 Movement, aim and firing lanes (Round MF1)
+**Status:** specified 2026-12-30, **not built**. Until a part is built, the section it replaces stays in play and points here. Numbers are starting values held in data, to be tuned in the workshop (Harness §5.7). Build order: `docs/design/mf1/02-prompts.md`.
+
+**Direction:** battles move toward an autobattler. The player sets intent; squads move, aim and make room for each other by themselves. Player settings for this come after the behaviour feels right (MF1Q9).
+
+### Ticks (MF1Q4)
+- **20 ticks per second** (10 today). A battle turn stays 10 seconds, so it becomes 200 ticks; the arena's 3 seconds become 60.
+- **Timings are data in seconds,** compiled to ticks. Changing the tick rate must not change how fast a weapon reloads.
+- **Not everything runs every tick.** Motion, projectiles and trigger timers do. Lane checks, routes, slot choices and coordination run on staggered cadences, dealt fairly between sides (§2.4). Measurements decide which.
+
+### Footprints and bodies (MF1Q2, MF1Q8)
+- **Footprint:** the ground a unit occupies. A trooper's is a 2 × 2 m square. Projectiles have a footprint and a path too.
+- **One shape, separable uses:** movement and hits both read the footprint by default; data may set a separate hit shape. Drawn size (`body_m`) decides neither.
+- **Body plan:** a unit is one or more parts, each with a shape. Most units have one part. A snake is a chain of tightly linked parts, a swarm many loose ones, a gas cloud a part that doesn't block. A unit has one set of hit points however many parts it has, and one shot hits it at most once unless the weapon says otherwise.
+- **Ways of moving** are data in one system: costs per terrain and height, acceleration, turning, weight band, and which obstacles the unit steps over, climbs, flies over or flows through. Creatures and soldiers use the same system.
+
+### A squad in motion (brief, MF1R16, MF1R17)
+- **Momentum:** units have velocity that carries over, limited by acceleration and turn rate.
+- **Springy coherency:** a unit is pulled toward its slot harder the farther it is from it. The front slows in proportion to how far the rear trails, until the slowest or most held-back units set the pace. Nobody is ever sped up beyond their own speed, and fast units don't circle while waiting. This replaces the half-speed step in §2.14 Coherency.
+- **Local steering:** near obstacles and crowds, units steer by a small local field or search. Beyond that distance the baked routes decide (§2.14 Navigation data).
+- **Slots may be traded** inside a squad when that clears firing lanes. Trading stops within 2 m of arrival, so units don't dance. This amends §2.14 "slots never swap".
+
+### Narrow gaps (MF1Q6, MF1R14, MF1R15)
+1. When a route is planned, a cheap check compares its narrowest clearance with the squad: how many files fit, how long the column gets, and whether that stays inside coherency.
+2. If the squad doesn't fit, it plans a way around, using what its side knows. The longest acceptable detour is a tunable number, unlimited to start.
+3. If there is no way around, it moves as close as it can and is **blocked**: an icon on the squad and an event alert say so. Planning shows it before the turn runs.
+4. It never strings out silently. Casualties, or a change in what its side knows, reopen the check.
+- **Opposite flows in one gap:** the squad nearer the exit goes first; the other queues outside.
+
+### Bodies meeting (MF1Q7)
+- **Friends slip past** each other with forgiving momentum and a consistent passing side.
+- **Enemies block.** What happens depends on momentum and **weight bands**, looked up in a table:
+
+| Moving unit meets an enemy that is | Result |
+|---|---|
+| Similar weight, idle or holding | Solid: go around |
+| Similar weight, moving | They butt heads, then slide past unless their headings are exactly opposed |
+| Lighter | Shoved aside; the mover slows (a tank pushes a rifleman at 0.6 of its speed) |
+| Heavier | Solid, and the mover may be shoved |
+
+- **Pushing has a route cost,** so a heavy squad can weigh pushing through four riflemen against walking around them.
+- **Only seen enemies count in a route.** Unseen ones are met by surprise.
+- **Cut off:** a unit separated by enemies fights where it stands and rejoins when a route opens (MF1R18).
+
+### Idle, Hold and Stop (MF1Q5)
+- **Idle:** a squad with no order, or whose orders are finished. It notices enemies coming toward it and prepares to fire. How early depends on Instinct and Prowess, within its vision and weapon range. It may shuffle to form a firing line, inside coherency, with its centroid within 3 m of where it went idle.
+- **Hold:** never moves. Units may turn, change target or change fire mode.
+- **Stop:** a new order that makes a squad idle where it stands. It can be given directly or queued.
+- **Chained orders:** a squad takes a queue of orders and works through it.
+- **Pace** (MF1R21): squads ordered together move at the same speed, set by the slowest (default), or at their own speeds.
+
+### The three aims (MF1R10)
+- **Omniscient aim:** the directions in which this shot would hit, given where the target is, its movement and the projectile's speed. Friends in the way take directions out. If none is left, the shot can't succeed.
+- **Speculative aim:** where the unit thinks its shot will go: omniscient aim blurred by the squad's Instinct and Prowess misreading the target's position and heading.
+- **Effective aim:** where the shot really goes, after recoil, movement, fatigue and corrections.
+
+Judgement uses speculative aim. Hits use effective aim. Friendly fire comes from the gap between them, never from a separate roll.
+
+### Aiming (MF1Q1, MF1R1, MF1R7)
+- **Aim persists** between shots. Recoil, the unit's own movement and the target changing course push it away from true; corrections bring it back.
+- **Corrections have two separate qualities:** how often one heads toward true, and how close to true it lands. Both are deterministic, by accumulator (R2Q6). Together they should give a machine gunner who never settles in full auto, a snap-shooter who hits true on a rhythm, and a brute who rarely does but keeps a tight spread.
+- **Pools:** Instinct drives noticing, tracking and how often corrections come. Prowess drives how good they are, and judgement. Stamina drives recoil fatigue. This split is a starting point.
+- **Unit and weapon stats** scale those effects, so individuals in a squad can differ: recoil control, bracing, a component that cuts Stamina drain.
+- **Weapon support is composable:** firing arc, mounted, braced and stabilised are separate properties. A tripod may cut Stamina drain and leave an arc that is slow to swing.
+- **New target:** aim resets and is acquired again (default). Swinging a firing arc counts as repositioning.
+- **Caps** on every growth and correction term keep extremes sensible. A carbine fired slowly by a good shot is hardly affected.
+
+### Trigger control (MF1R2, MF1R4)
+- A unit fires while its speculative aim is good enough, holds the trigger until it isn't, then lets the weapon settle.
+- A burst is one attack and always finishes.
+- In full auto, the unit eases off when it recognises a kill, then acquires the next target. Recognition time comes from Instinct and Prowess.
+- A charge-up weapon commits when it starts. Friends who see it charging avoid crossing.
+
+### Friendly fire (MF1Q3, MF1R3, MF1R5, MF1R6)
+- **Projectiles hit whatever they meet:** friend, target or another enemy, before the target or beyond it. There is no exemption for squad-mates. Lobbed shots pass over bodies and hurt everyone around the landing point.
+- **Same damage:** a friendly hit goes through the normal damage order (§2.6), tagged `friendly_fire`.
+- **What follows is a table,** not scattered checks. For friendly fire now: Hit Points, death and Stamina lost to wounds apply; score, Morale, Prowess and Legend don't.
+
+### Lane discipline (MF1R4, MF1R8, MF1R9, MF1R11)
+- **Fire mask:** each unit carries one flag per reason not to fire. The per-tick check reads flags; geometry runs only when one may have changed. The player sees the same reasons.
+- **A friend in the lane** normally holds fire. A unit with poor Instinct and Prowess may judge the lane safe when it isn't. Friends fighting an enemy hand to hand count as in the way.
+- **Blocked shot:** the unit takes time to notice and to act (about 1 second for infantry). It may then pick another target, change fire mode, step aside or fire through. Weapon, state, Instinct and Prowess decide. On Hold it doesn't step aside.
+- **Unseen friends** can be hit like any other. A poor squad doesn't know they are there. Squads with high Instinct and Prowess remember or sense them: they keep a last known position and heading, trusted less with time.
+
+### Firing lanes and coordination (brief, MF1R12, MF1R13, MF1R19, MF1R20)
+- **Inside a squad:** units arrange to block each other as little as possible, on the way and on arrival, within coherency, terrain and the facing they will end in. Squads that gain nothing skip it: no enemy in any firing arc, or weapons that can't fire on the move.
+- **Coordination range:** friendly squads of one player whose coherency areas overlap act as one squad for lanes. They separate again at 1.25 times that distance. Groups chain without a size cap.
+- **Moving together** means roughly the same direction (within 45°) or a similar destination. The pull toward lanes fades to nothing by 90°. Squads crossing or going separate ways put movement first.
+- **Yielding:** squads that aren't shooting make room for those that are. Priority: retreating, charging a weapon, firing, moving, idle. Waits end after 2 seconds, and movement wins.
+- **Weapon awareness:** full auto may drop to single shots to fire through gaps; units pause before crossing a charging weapon.
+- **Idle squads** make small moves so that all of them can fire.
+- **Out of coordination range** there are no shared lanes. Only the shooter's skill protects friends.
