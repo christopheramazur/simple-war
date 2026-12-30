@@ -1,0 +1,26 @@
+{
+	"doc": "Tests known to break while Round MF1 rebuilds movement and firing. `hx godot test` runs and reports them, but they do not fail the suite. Each entry: {script, test, why, bead}: why it broke, and the bead that restores or replaces it. A test that passes again is reported: delete its entry. `never` (globs of script or script:test) may not be quarantined; tests/tools/test_quarantine.gd pins that list.",
+	"never": [
+		"tests/tools/test_quarantine.gd",
+		"tests/sim/test_sim_layers.gd",
+		"tests/*/test_*determinism.gd",
+		"tests/*/test_*replay*.gd",
+		"tests/sim/test_battle_cursor.gd",
+		"tests/sim/test_battle_threads.gd",
+		"tests/sim/test_column_writers.gd",
+		"tests/sim/test_lockstep_*.gd",
+		"tests/sim/test_fair_sides.gd",
+		"tests/sim/test_mirror_duel.gd",
+		"tests/sim/test_centroid_symmetry.gd",
+		"tests/sim/test_fixed.gd",
+		"tests/sim/test_packages.gd",
+		"*:*determinis*",
+		"*:*save*",
+		"*:*replay*",
+		"*:*snapshot*",
+		"*:*schema*",
+		"*:*mirror*",
+		"*:*fair*"
+	],
+	"tests": []
+}

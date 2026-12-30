@@ -158,6 +158,16 @@ var lock_speed_pct: int = 100
 var lock_release_ticks: int = 0
 var push_resist: PackedInt64Array = PackedInt64Array()
 
+## Round MF1 switches (GDD 02 §2.16; Mf1Switches): indices in its
+## MOVEMENT_MODELS and AIM_MODELS, and flags. The defaults are the rules
+## from before the round.
+var movement_model: int = 0
+var aim_model: int = 0
+var bodies_block: bool = false
+var friendly_fire: bool = false
+var lane_discipline: bool = false
+var coordination: bool = false
+
 # --- features / terrain ---
 var feature_ids: PackedStringArray = PackedStringArray()
 ## Per feature: how much one cell of it adds to a sight line's blocking count
@@ -1033,6 +1043,7 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	_pool_defaults = rs.get("pool_defaults", {})
 	_ruleset_pools = PackedStringArray(rs.get("pools", []))
 	Elevation.compile_ruleset(self, rs)
+	Mf1Switches.compile(self, rs)
 
 
 ## Body size by size class when the ruleset's body_m does not set it (metres).

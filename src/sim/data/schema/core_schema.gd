@@ -230,6 +230,23 @@ const OBJECTS: Dictionary = {
 		## Defaults of the squad fire stats below (58 and 90).
 		"discipline_pct": {"type": "int", "min": 0, "max": 100},
 		"coordination_pct": {"type": "int", "min": 0, "max": 100},
+		## Round MF1 switches (GDD 02 §2.16, Mf1Switches; defaults: the
+		## fixed spread pattern, foes only, no holding for friends).
+		"aim_model": {"type": "string", "enum": ["pattern", "persistent"]},
+		"friendly_fire": {"type": "bool"},
+		"lane_discipline": {"type": "bool"},
+	},
+	## Round MF1 switches outside `fire` (GDD 02 §2.16, Mf1Switches).
+	"movement_rules": {
+		## "anchor" (the default: slots around a moving anchor) or
+		## "momentum".
+		"model": {"type": "string", "enum": ["anchor", "momentum"]},
+	},
+	"bodies": {
+		"blocking": {"type": "bool"},
+	},
+	"coordination": {
+		"enabled": {"type": "bool"},
 	},
 	"fire_mode": {
 		"shots": {"type": "int", "required": true, "min": 1},
@@ -760,6 +777,9 @@ const KINDS: Dictionary = {
 		## battle without them hashes as before.
 		"pools": {"type": "list:ref:pool"},
 		"fire": {"type": "obj:fire"},
+		"movement": {"type": "obj:movement_rules"},
+		"bodies": {"type": "obj:bodies"},
+		"coordination": {"type": "obj:coordination"},
 		## Melee space (sw-l1su.20, arena 05 §2.8): contact, lock and push.
 		## Absent: none of it (core).
 		"melee": {"type": "obj:melee"},

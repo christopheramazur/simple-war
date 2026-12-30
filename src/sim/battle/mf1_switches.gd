@@ -1,0 +1,52 @@
+class_name Mf1Switches
+extends RefCounted
+## The ruleset switches of Round MF1 (GDD 02 §2.16; sw-ln92.1). Each keeps
+## today's behaviour until its prompt is built and prompt 11 (sw-ln92.10)
+## changes the defaults. Systems read the compiled BattleRules field, never
+## the ruleset.
+##
+## A value nobody has built yet is refused when the rules compile: a switch
+## that silently did nothing would make every comparison with it a lie. The
+## session that builds a value moves it out of UNBUILT.
+
+const MOVEMENT_MODELS: Array[String] = ["anchor", "momentum"]
+const AIM_MODELS: Array[String] = ["pattern", "persistent"]
+
+## "field=value" -> the bead that builds it.
+const UNBUILT: Dictionary = {
+	"movement.model=momentum": "sw-ln92.3",
+	"bodies.blocking=true": "sw-ln92.4",
+	"fire.aim_model=persistent": "sw-ln92.6",
+	"fire.friendly_fire=true": "sw-ln92.7",
+	"fire.lane_discipline=true": "sw-ln92.7",
+	"coordination.enabled=true": "sw-ln92.9",
+}
+
+
+## Reads the switches of ruleset values `rs` into `r`.
+static func compile(r: BattleRules, rs: Dictionary) -> void:
+	var fire: Dictionary = rs.get("fire", {})
+	r.movement_model = MOVEMENT_MODELS.find(_text(r, "movement.model", rs.get("movement", {}), "model", MOVEMENT_MODELS[0]))
+	r.aim_model = AIM_MODELS.find(_text(r, "fire.aim_model", fire, "aim_model", AIM_MODELS[0]))
+	r.bodies_block = _flag(r, "bodies.blocking", rs.get("bodies", {}), "blocking")
+	r.friendly_fire = _flag(r, "fire.friendly_fire", fire, "friendly_fire")
+	r.lane_discipline = _flag(r, "fire.lane_discipline", fire, "lane_discipline")
+	r.coordination = _flag(r, "coordination.enabled", rs.get("coordination", {}), "enabled")
+
+
+static func _text(r: BattleRules, field: String, d: Dictionary, key: String, fallback: String) -> String:
+	var v := str(d.get(key, fallback))
+	_check(r, field, v)
+	return v
+
+
+static func _flag(r: BattleRules, field: String, d: Dictionary, key: String) -> bool:
+	var v := bool(d.get(key, false))
+	_check(r, field, str(v))
+	return v
+
+
+static func _check(r: BattleRules, field: String, value: String) -> void:
+	var bead: String = UNBUILT.get("%s=%s" % [field, value], "")
+	if not bead.is_empty():
+		r.errors.append("ruleset %s: '%s' is not built yet (%s)" % [field, value, bead])

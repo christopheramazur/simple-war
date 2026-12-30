@@ -84,6 +84,9 @@ static func set_level(state: BattleState, sid: int, lvl: int, until: int, reason
 static func shot_reaches(state: BattleState, by: int, row: int, lobbed: bool) -> bool:
 	if not state.rules.alt_on or level(state, row) == 0 or lobbed:
 		return true
-	if by >= 0 and (level(state, by) > 0 or state.rules.sq_keywords[state.squads.tmpl[by]].has("reach_air")):
-		return true
-	return false
+	return reaches_air(state, by)
+
+
+## Whether squad row `by`'s direct shots can hit a squad that is aloft.
+static func reaches_air(state: BattleState, by: int) -> bool:
+	return by >= 0 and (level(state, by) > 0 or state.rules.sq_keywords[state.squads.tmpl[by]].has("reach_air"))

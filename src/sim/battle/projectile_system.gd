@@ -88,6 +88,13 @@ const PATTERN: Array[int] = [694, 326, -89, -108, 428, 1646, 222, -1190, -468, 6
 	-774, -256, 202, 191, -649, -1651, -81, 1257, 409, -743, -278, 202, 1796, -345]
 
 
+## Where the units stand while this tick's shots fly (a derived cache). Built
+## for the first shot that needs it, and again after a delivered ability,
+## whose bundle may move or remove units.
+var _grid := UnitGrid.new()
+var _grid_old: bool = true
+
+
 func system_name() -> StringName:
 	return &"projectiles"
 
@@ -104,6 +111,7 @@ func run(ctx: SimContext) -> void:
 	var wards := _wards(state)
 	var kept := PackedInt64Array()
 	var s := state.shots
+	_grid_old = true
 	for i in n:
 		if dead[i] == 1:
 			continue
@@ -320,7 +328,7 @@ static func eta(state: BattleState, rec: PackedInt64Array, x: int, y: int) -> Pa
 
 ## One tick of flight for record `rec` (run's copy, kept when this returns
 ## false); true when it is done.
-static func _fly(state: BattleState, rec: PackedInt64Array, wards: Array) -> bool:
+func _fly(state: BattleState, rec: PackedInt64Array, wards: Array) -> bool:
 	var r := state.rules
 	if rec[S_LAND] >= 0:
 		if state.tick < rec[S_LAND]:
@@ -368,9 +376,10 @@ static func _fly(state: BattleState, rec: PackedInt64Array, wards: Array) -> boo
 
 ## The record ends at (x, y), on unit `vrow` (-1 none): its hit, burst or
 ## delivered ability, and its trace.
-static func _land(state: BattleState, rec: PackedInt64Array, vrow: int, x: int, y: int) -> void:
+func _land(state: BattleState, rec: PackedInt64Array, vrow: int, x: int, y: int) -> void:
 	if is_ability(rec):
 		_ability_lands(state, rec, vrow, x, y)
+		_grid_old = true
 	else:
 		if vrow >= 0:
 			_hit(state, rec, vrow, true)
@@ -401,59 +410,32 @@ static func _ability_lands(state: BattleState, rec: PackedInt64Array, vrow: int,
 	state.events.push(&"ability_hit", {"squad": user, "ability": r.ab_ids[ab], "target": vs}, state.tick)
 
 
+## The grid of where units stand now.
+func _units(state: BattleState) -> UnitGrid:
+	if _grid_old:
+		_grid.build(state)
+		_grid_old = false
+	return _grid
+
+
+## Whether the record's shot can hit a squad that is aloft (sw-l1su.85): a
+## direct shot from the ground passes under it. Ask after _units.
+func _reaches_air(state: BattleState, rec: PackedInt64Array) -> bool:
+	return not _grid.any_air or rec[S_LAND] >= 0 or Altitude.reaches_air(state, state.squads.row_of(rec[S_SQUAD]))
+
+
 ## The living foe unit (of another player than the shooter's) whose body the
-## segment from (x0, y0) along the record's direction, `len` long, reaches
+## segment from (x0, y0) along the record's direction, `length` long, reaches
 ## first: [unit row, distance along (fixed)], or [-1, 0].
-static func _first_crossed(state: BattleState, rec: PackedInt64Array, x0: int, y0: int, length: int) -> Array:
-	var u := state.units
-	var dx := rec[S_DX]
-	var dy := rec[S_DY]
-	var best := -1
-	var best_t := 0
-	for urow in u.count():
-		if not _foe(state, rec, urow):
-			continue
-		var rad := state.rules.ut_body[u.tmpl[urow]] / 2
-		var cx := u.x[urow] - x0
-		var cy := u.y[urow] - y0
-		var t := Fixed.mul(cx, dx) + Fixed.mul(cy, dy)
-		if t < -rad or t > length + rad:
-			continue
-		var tc := clampi(t, 0, length)
-		var qx := Fixed.mul(dx, tc) - cx
-		var qy := Fixed.mul(dy, tc) - cy
-		if Fixed.length(qx, qy) > rad:
-			continue
-		if best < 0 or tc < best_t:
-			best = urow
-			best_t = tc
-	return [best, best_t]
+func _first_crossed(state: BattleState, rec: PackedInt64Array, x0: int, y0: int, length: int) -> Array:
+	var g := _units(state)
+	return g.first_crossed(x0, y0, rec[S_DX], rec[S_DY], length, rec[S_PLAYER], _reaches_air(state, rec))
 
 
 ## The living foe whose body covers (x, y), the nearest centre first; -1.
-static func _body_at(state: BattleState, rec: PackedInt64Array, x: int, y: int) -> int:
-	var u := state.units
-	var best := -1
-	var best_d := 0
-	for urow in u.count():
-		if not _foe(state, rec, urow):
-			continue
-		var d := Fixed.distance(x, y, u.x[urow], u.y[urow])
-		if d <= state.rules.ut_body[u.tmpl[urow]] / 2 and (best < 0 or d < best_d):
-			best = urow
-			best_d = d
-	return best
-
-
-static func _foe(state: BattleState, rec: PackedInt64Array, urow: int) -> bool:
-	var u := state.units
-	if u.hp[urow] <= 0:
-		return false
-	var srow := state.squads.row_of(u.squad[urow])
-	if srow < 0 or not state.squads.is_active(srow) or state.squads.player[srow] == rec[S_PLAYER]:
-		return false
-	# Aloft (sw-l1su.85): a direct shot from the ground passes under it.
-	return Altitude.shot_reaches(state, state.squads.row_of(rec[S_SQUAD]), srow, rec[S_LAND] >= 0)
+func _body_at(state: BattleState, rec: PackedInt64Array, x: int, y: int) -> int:
+	var g := _units(state)
+	return g.body_at(state, x, y, rec[S_PLAYER], _reaches_air(state, rec))
 
 
 ## Lands the record's damage on unit `vrow`; `direct` counts it for crits.
@@ -480,15 +462,13 @@ static func _hit(state: BattleState, rec: PackedInt64Array, vrow: int, direct: b
 
 
 ## An area mode's burst at (x, y): every other foe within its radius.
-static func _burst(state: BattleState, rec: PackedInt64Array, x: int, y: int, skip: int) -> void:
+func _burst(state: BattleState, rec: PackedInt64Array, x: int, y: int, skip: int) -> void:
 	var aoe := state.rules.md_aoe[rec[S_MODE]]
 	if aoe <= 0:
 		return
-	var u := state.units
-	for urow in u.count():
-		if urow == skip or not _foe(state, rec, urow):
-			continue
-		if Fixed.distance(x, y, u.x[urow], u.y[urow]) <= aoe:
+	var g := _units(state)
+	for urow in g.within(x, y, aoe, rec[S_PLAYER], _reaches_air(state, rec)):
+		if urow != skip:
 			_hit(state, rec, urow, false)
 
 
