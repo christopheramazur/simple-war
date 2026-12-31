@@ -99,6 +99,7 @@ func _plan_one(state: BattleState, row: int, dest: PackedInt64Array, lane: Route
 		var aside := _round.leg(state, row, way[0], way[1], lane)
 		if not aside.is_empty():
 			way = PackedInt64Array([aside[0], aside[1], 0, way[3]])
+	way = _on_line(lane, sq.ax[row], sq.ay[row], way)
 	_take(state, row, way[0], way[1], 2 if way[2] == 1 else 1, dest, lane.wide)
 	if way[3] >= 0 and way[3] != sq.blocked[row]:
 		_put(sq, &"blocked", row, way[3])
@@ -106,6 +107,27 @@ func _plan_one(state: BattleState, row: int, dest: PackedInt64Array, lane: Route
 			var gap := GapCheck.report(state, row)
 			state.events.push(&"squad_blocked", {"squad": sq.id_at(row), "player": sq.player[row],
 				"x": dest[0], "y": dest[1], "need_m": gap["need_m"], "files": gap["files"]}, state.tick)
+
+
+## A leg is checked from the middle of the squad's cell. From elsewhere in it
+## the straight way can cut a corner, and the units that follow the front would
+## be led into the wall. Then it goes to the farthest point on the checked line
+## that it can walk straight to, and on from there.
+static func _on_line(lane: RouteLane, x: int, y: int, way: PackedInt64Array) -> PackedInt64Array:
+	if lane.room_at(x, y) == 0 or lane.sees(x, y, way[0], way[1]):
+		return way
+	var from := lane.point(lane.cell(x, y))
+	var long := Fixed.distance(from[0], from[1], way[0], way[1])
+	var best := from
+	for k in range(1, long / Fixed.ONE + 1):
+		var px := from[0] + Fixed.mul_ratio(way[0] - from[0], k * Fixed.ONE, long)
+		var py := from[1] + Fixed.mul_ratio(way[1] - from[1], k * Fixed.ONE, long)
+		if not lane.sees(x, y, px, py):
+			break
+		best = PackedInt64Array([px, py])
+	if Fixed.distance(x, y, best[0], best[1]) <= MovementSystem.ARRIVE:
+		return way
+	return PackedInt64Array([best[0], best[1], 0, way[3]])
 
 
 ## The next leg of squad `row` from a point to `dest`: [x, y, final, blocked].

@@ -45,6 +45,10 @@ const POOL_CAP_STATS: Array[StringName] = EffectSystem.POOL_CAP_STATS
 ## `view` is the inspecting perspective (or a player's ID): a squad it shows
 ## in full is read as its owner does. Left out: omniscient (tests, tools).
 static func squad(state: BattleState, squad_id: int, of_view: Variant = null) -> Dictionary:
+	return KnownGround.as_seen(state, Perspective.omniscient() if of_view == null else Perspective.of(of_view), _squad_known.bind(state, squad_id, of_view))
+
+
+static func _squad_known(state: BattleState, squad_id: int, of_view: Variant) -> Dictionary:
 	var view := Perspective.omniscient() if of_view == null else Perspective.of(of_view)
 	var r := state.rules
 	var sq := state.squads

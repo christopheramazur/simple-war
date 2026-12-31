@@ -66,6 +66,10 @@ const ONE: float = 65536.0
 ## `before` is the previous frame ({}: none), for what changed since.
 static func capture(state: BattleState, routes: BattleRoute, of_view: Variant = null, before: Dictionary = {}) -> Dictionary:
 	var view := Perspective.omniscient() if of_view == null else Perspective.of(of_view)
+	return KnownGround.as_seen(state, view, _capture.bind(state, routes, view, before))
+
+
+static func _capture(state: BattleState, routes: BattleRoute, view: Perspective, before: Dictionary) -> Dictionary:
 	var snap := BattleProbe.snapshot(state, view)
 	var r := state.rules
 	var sq := state.squads

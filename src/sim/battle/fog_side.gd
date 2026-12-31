@@ -229,3 +229,43 @@ func _price(r: BattleRules) -> void:
 	price.resize(across * down)
 	for s in price.size():
 		price[s] = 100 + (r.fog.unknown_pct - 100) * (all[s] - known[s]) / all[s]
+
+
+# --- shown to a player ----------------------------------------------------------
+
+enum { UNKNOWN, EXPLORED, IN_SIGHT }
+
+
+## The fog for drawing and filtering, in map metres: {"cell" (m), "w", "h"
+## (fog cells), "x", "y" (where the first one starts), "words", "turned",
+## "explored", "sight"}. Read it with `state_at` and `mask`.
+func shown(r: BattleRules) -> Dictionary:
+	return {"cell": r.fog.cell, "w": w, "h": h, "words": words, "turned": turned,
+		"x": r.width - w * r.fog.cell if turned else 0, "y": r.height - h * r.fog.cell if turned else 0,
+		"explored": explored.duplicate(), "sight": sight.duplicate()}
+
+
+## What `fog` (shown) says of map cell (x, y); all is in sight without fog.
+static func state_at(fog: Dictionary, x: int, y: int) -> int:
+	if fog.is_empty():
+		return IN_SIGHT
+	return _state(fog, (x - int(fog["x"])) / int(fog["cell"]), (y - int(fog["y"])) / int(fog["cell"]))
+
+
+static func _state(fog: Dictionary, bx: int, by: int) -> int:
+	if fog["turned"]:
+		bx = int(fog["w"]) - 1 - bx
+		by = int(fog["h"]) - 1 - by
+	var i := by * int(fog["words"]) + bx / WORD
+	if (fog["sight"] as PackedInt64Array)[i] >> (bx % WORD) & 1 == 1:
+		return IN_SIGHT
+	return EXPLORED if (fog["explored"] as PackedInt64Array)[i] >> (bx % WORD) & 1 == 1 else UNKNOWN
+
+
+## `fog` (shown) as one state per fog cell, row by row on the map.
+static func mask(fog: Dictionary) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(int(fog["w"]) * int(fog["h"]))
+	for i in out.size():
+		out[i] = _state(fog, i % int(fog["w"]), i / int(fog["w"]))
+	return out

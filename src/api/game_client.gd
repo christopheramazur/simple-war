@@ -314,11 +314,11 @@ func battle_ids() -> PackedInt64Array:
 	return out
 
 
-## A battle's public rules (its battlefield and terrain), or null.
+## A battle's rules with the ground as the player knows it, or null.
 func battle_rules(eid: int) -> BattleRules:
 	if not has_battle(eid):
 		return null
-	return (_s.battles[eid] as OverworldBattle).state.rules
+	return KnownGround.rules((_s.battles[eid] as OverworldBattle).state, player)
 
 
 # --- commands (the player filled in; each returns why not, or "") -----------------

@@ -57,28 +57,29 @@ static func job(state: BattleState, player: int, orders: Array, deploys: Array =
 
 ## A scratch copy with the player's deployment draft applied (sw-bafi.17).
 static func _prepared(state: BattleState, player: int, deploys: Array) -> BattleState:
-	var scratch := _copy(state, player)
+	var made := scratch(state, player)
 	if not deploys.is_empty():
-		BattleDeploy.apply(scratch, player, deploys)
-	return scratch
+		BattleDeploy.apply(made, player, deploys)
+	return made
 
 
-static func _copy(state: BattleState, player: int) -> BattleState:
+## A copy of the battle on the ground as `player` knows it.
+static func scratch(state: BattleState, player: int) -> BattleState:
 	# Private route cache: the real battle's rules (and any other forecast
 	# running at once) must never see this run's cache writes (sw-ll4.26.2).
 	# In the fog the copy holds the ground as the player knows it, not the
 	# true ground, so nothing the turn does there can give that away.
-	var scratch := BattleState.new(state.id, KnownGround.rules(state, player).forecast_copy())
+	var made := BattleState.new(state.id, KnownGround.rules(state, player).forecast_copy())
 	var snap := state.snapshot()
 	if state.fog != null:
 		snap["battle"].erase("fog")
 		var terrain: Dictionary = snap["battle"].get("terrain", {})
 		if not terrain.is_empty():
 			terrain["overlay"] = state.fog.in_sight(state, player, terrain["overlay"])
-	scratch.restore(snap)
+	made.restore(snap)
 	if state.fog != null:
-		scratch.fog = state.fog.as_known_to(state.rules, player)
-	return scratch
+		made.fog = state.fog.as_known_to(state.rules, player)
+	return made
 
 
 static func _forecast(scratch: BattleState, sim: BattleSim, player: int, orders: Array) -> Dictionary:

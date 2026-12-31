@@ -227,6 +227,19 @@ static func mark_seen(mark: Array, holders: Dictionary) -> bool:
 	return false
 
 
+## `sample` (sample_ground) cut to the cells in sight in `fog` (FogSide.shown;
+## {}: all) on a map `width` metres wide.
+static func filter_ground(sample: PackedInt64Array, fog: Dictionary, width: int) -> PackedInt64Array:
+	if fog.is_empty() or sample.is_empty():
+		return sample
+	var out := PackedInt64Array([sample[0]])
+	for o in range(1, sample.size(), GROUND_STRIDE):
+		var c := int(sample[o])
+		if FogSide.state_at(fog, c % width, c / width) == FogSide.IN_SIGHT:
+			out.append_array(sample.slice(o, o + GROUND_STRIDE))
+	return out
+
+
 static func sample_ground(st: BattleState) -> PackedInt64Array:
 	var out := PackedInt64Array([st.tick])
 	var cells := st.terrain_overlay.keys()

@@ -158,7 +158,22 @@ static func forecast_run(state: BattleState, sim: BattleSim, turn: Callable = Ca
 		sim.execute_turn(scratch)
 	sim.tick_hook = was
 	sim.start_hook = was_start
-	return {"forecast": scan.result(), "state": scratch, "record": rec}
+	return {"forecast": scan.result() if state.fog == null else _as_known(state), "state": scratch, "record": rec}
+
+
+## In the fog the true turn would give hidden ground away, so what a player is
+## told comes from the turn run on the ground that player knows.
+static func _as_known(state: BattleState) -> Dictionary:
+	var out := {"opportunities": [], "telegraphs": []}
+	for p in state.players:
+		var sim := BattleSim.new()
+		var scan := Scan.new(state)
+		sim.tick_hook = scan.tick
+		sim.execute_turn(IntentForecast.scratch(state, p))
+		var known := scan.result()
+		for k: String in out:
+			(out[k] as Array).append_array((known[k] as Array).filter(func(o: Dictionary) -> bool: return o["player"] == p))
+	return out
 
 
 ## Collects opportunities and telegraphs tick by tick from a turn's log

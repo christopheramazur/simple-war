@@ -56,13 +56,17 @@ const FALL_BACK_DISTANCE: int = 20 * Fixed.ONE
 ## _spread_points), so the points stored in the orders are the ones the
 ## squads walk to and the forecast ghosts show.
 static func apply(state: BattleState, player: int, orders: Array) -> PackedStringArray:
+	return KnownGround.as_seen(state, Perspective.of(player), _apply.bind(state, player, orders))
+
+
+static func _apply(state: BattleState, player: int, orders: Array) -> PackedStringArray:
 	var errors := PackedStringArray()
 	var moved := PackedInt64Array()
 	var clusters := {}
 	for i in orders.size():
 		# An intent order (BattleIntents) becomes its basic order here.
 		var o: Variant = BattleIntents.resolve(state, player, orders[i])
-		var err := validate(state, player, o)
+		var err := _validate(state, player, o)
 		if not err.is_empty():
 			errors.append("order %d: %s" % [i, err])
 			continue
@@ -217,6 +221,10 @@ static func _key_less(a: PackedInt64Array, b: PackedInt64Array) -> bool:
 
 
 static func validate(state: BattleState, player: int, o: Variant) -> String:
+	return KnownGround.as_seen(state, Perspective.of(player), _validate.bind(state, player, o))
+
+
+static func _validate(state: BattleState, player: int, o: Variant) -> String:
 	if typeof(o) != TYPE_DICTIONARY:
 		return "not an object"
 	var sid: Variant = o.get("squad")
@@ -294,13 +302,17 @@ static func validate(state: BattleState, player: int, o: Variant) -> String:
 ## that cannot resolve holds. A refused fall-back holds instead (nothing to
 ## fall back from); the hold's refusal is the one reported.
 static func checked(state: BattleState, player: int, o: Variant) -> Dictionary:
+	return KnownGround.as_seen(state, Perspective.of(player), _checked.bind(state, player, o))
+
+
+static func _checked(state: BattleState, player: int, o: Variant) -> Dictionary:
 	var basic: Variant = BattleIntents.resolve(state, player, o)
 	if BattleIntents.is_intent(basic):
 		basic = {"squad": (o as Dictionary).get("squad"), "type": "hold"}
-	var why := validate(state, player, basic)
+	var why := _validate(state, player, basic)
 	if not why.is_empty() and typeof(basic) == TYPE_DICTIONARY and (basic as Dictionary).get("type") == "fall_back":
 		basic = {"squad": (basic as Dictionary).get("squad"), "type": "hold"}
-		why = validate(state, player, basic)
+		why = _validate(state, player, basic)
 	return {"order": basic if why.is_empty() else {}, "why": why}
 
 

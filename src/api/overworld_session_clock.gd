@@ -92,7 +92,7 @@ static func _reveal_battles(s: OverworldSession) -> void:
 		OverworldBattles.reinforce(s.state, b)
 		var n := OverworldBattles.NEUTRAL
 		if b.state.players.has(n):
-			b.orders[n] = GuardController.orders(BattleSession.observe_state(b.state, n), b.rules, n)
+			b.orders[n] = GuardController.orders(BattleSession.observe_state(b.state, n), KnownGround.rules(b.state, n), n)
 		for p in b.state.players:
 			BattleOrders.apply(b.state, p, b.orders.get(p, []))
 		b.orders = {}

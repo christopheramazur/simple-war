@@ -25,12 +25,22 @@ const ENDS: PackedStringArray = ["hit", "miss", "wall", "ward", "met", "aloft"]
 ## Per frame: BattleProjection.frame, and BattleOngoing's samples.
 var frames: Array[PackedInt64Array] = []
 var lasting: Dictionary = {}
+## Per frame, player -> FogSide.shown; empty without fog.
+var fog: Array[Dictionary] = []
 
 
 ## Takes the state as it stands as the next frame.
 func sample(st: BattleState) -> void:
 	frames.append(BattleProjection.frame(st))
 	BattleOngoing.sample_frame(st, lasting)
+	if st.fog != null:
+		var of := {}
+		for p: int in st.fog.sides:
+			of[p] = st.fog.side(p).shown(st.rules)
+			# Most frames show nothing new: they share the frame before's.
+			if not fog.is_empty() and fog[-1][p] == of[p]:
+				of[p] = fog[-1][p]
+		fog.append(of)
 
 
 ## Starts `state`'s traces afresh.
@@ -93,6 +103,12 @@ func build(state: BattleState, frame_of: Callable, events: Array) -> Dictionary:
 		if e[1] == &"ability_used":
 			out["abilities"].append(_ability(state.rules, e[0], e[2]))
 	out.merge(lasting)
+	if state.fog != null:
+		out["fog"] = fog
+		var known := {}
+		for p: int in state.fog.sides:
+			known[p] = KnownGround.rules(state, p)
+		out["known"] = known  # player -> the rules its view is drawn from
 	return out
 
 

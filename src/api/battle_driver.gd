@@ -23,7 +23,6 @@ static func start(scenario: String, seed_value: int, human_seat: int) -> BattleD
 	for p: int in s.players():
 		if p != human_seat:
 			var c := ProfileController.new(p, {}, seed_value)
-			c.set_battle_rules(s.rules)
 			d._ai[p] = c
 	return d
 
@@ -46,6 +45,7 @@ func end_turn() -> void:
 			PulseClock.Phase.PLANNING:
 				for p: int in _ai:
 					var c: ProfileController = _ai[p]
+					c.set_battle_rules(_s.known_rules(p))
 					if _s.state.deploying and c.has_method("deploy"):
 						var placements: Array = c.call("deploy", _s.observe(p))
 						if not placements.is_empty():

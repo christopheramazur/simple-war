@@ -41,8 +41,15 @@ const FRAME_STRIDE: int = 17
 ## enemies are spotted by allies), when `lines` asks for them: they cost a
 ## line of fire per pair, and playback does not draw them.
 ## "player" is the one player looking, or Perspective.NO_PLAYER.
+## "fog" is what the one player looking knows of the ground (FogSide.shown;
+## {} without fog), and all of the above is worked out on that ground.
 static func observe(state: BattleState, of_view: Variant, allies: PackedInt64Array = PackedInt64Array(), lines: bool = true) -> Dictionary:
 	var view := Perspective.of(of_view)
+	return KnownGround.as_seen(state, view, _observe.bind(state, view, allies, lines))
+
+
+static func _observe(state: BattleState, view: Perspective, allies: PackedInt64Array, lines: bool) -> Dictionary:
+	var fog := fog_of(state, view)
 	var rules := state.rules
 	var sq := state.squads
 	var looking := view.mask(state.players)
@@ -81,7 +88,7 @@ static func observe(state: BattleState, of_view: Variant, allies: PackedInt64Arr
 			handlers[p] = _handler_pools(state, p)
 	var events := []
 	for e in state.turn_log:
-		if event_visible(e, view, state.players, sight):
+		if event_visible(e, view, state.players, sight) and _ground_known(e.type, e.data, view, state, fog):
 			events.append(e.to_dict())
 	return {
 		"player": view.player, "perspective": view.key(), "turn": state.turn + 1,
@@ -99,7 +106,8 @@ static func observe(state: BattleState, of_view: Variant, allies: PackedInt64Arr
 		# What lasts (sw-l1su.94; BattleOngoing samples): effects on the squads
 		# the view sees, and the runtime terrain (public).
 		"ongoing": BattleOngoing.filter_effects(BattleOngoing.sample_effects(state), sight),
-		"ground": BattleOngoing.sample_ground(state),
+		"ground": BattleOngoing.filter_ground(BattleOngoing.sample_ground(state), fog, rules.width),
+		"fog": fog,
 		# Wind-ups (a public tell, sw-l1su.116) and melee holds (sw-l1su.114)
 		# of the squads the view sees.
 		"readying": BattleOngoing.filter_rows(BattleOngoing.sample_readying(state), BattleOngoing.READY_STRIDE, sight),
@@ -283,6 +291,27 @@ static func event_visible(e: SimEvent, view: Perspective, players: Variant, sigh
 	return false
 
 
+## The fog as `view` has it (FogSide.shown): {} without fog, and for a view of
+## more than one player.
+static func fog_of(state: BattleState, view: Perspective) -> Dictionary:
+	var s := KnownGround.side(state, view.player) if view.is_player() else null
+	return s.shown(state.rules) if s != null else {}
+
+
+## Whether terrain event `type` is `view`'s to know: what its own squads did,
+## and what happened to ground in sight.
+static func _ground_known(type: StringName, d: Dictionary, view: Perspective, state: BattleState, fog: Dictionary) -> bool:
+	if fog.is_empty() or not String(type).begins_with("terrain_"):
+		return true
+	var row := state.squads.row_of(int(d.get("squad", -1)))
+	if row >= 0 and view.full(state.squads.player[row]):
+		return true
+	var w := state.rules.width
+	if d.has("cell"):
+		return FogSide.state_at(fog, int(d["cell"]) % w, int(d["cell"]) / w) == FogSide.IN_SIGHT
+	return d.has("x") and FogSide.state_at(fog, int(d["x"]), int(d["y"])) == FogSide.IN_SIGHT
+
+
 # --- recorded turns ---------------------------------------------------------------
 
 ## One tick of `st` for a record (FRAME_STRIDE ints per unit of every squad
@@ -326,11 +355,14 @@ static func owners(st: BattleState) -> Dictionary:
 ## victim unit, damage (fixed), by unit]] every hit on a unit it saw,
 ## "flights" whose shooter it saw, or its own (BattleRecord),
 ## "abilities" used by or on a squad it saw,
-## "marks" naming one, and the samples of BattleOngoing.FRAME_KEYS}.
+## "marks" naming one, and the samples of BattleOngoing.FRAME_KEYS}. In the
+## fog "rules" hold the ground as the player knew it at the end, and "fog" has
+## what it had seen by each frame (FogSide.shown).
 static func entry(rec: Dictionary, of_view: Variant) -> Dictionary:
 	var view := Perspective.of(of_view)
 	var looking := view.mask(rec["players"])
-	var r: BattleRules = rec["rules"]
+	var known: Dictionary = rec.get("known", {}) if view.is_player() else {}
+	var r: BattleRules = known.get(view.player, rec["rules"])
 	var frames := []
 	var unit_sight := []  # per frame: unit ID -> the lookers who see it
 	var squad_sight := []  # per frame: squad ID -> the same; own squads always
@@ -380,7 +412,7 @@ static func entry(rec: Dictionary, of_view: Variant) -> Dictionary:
 		unit_sight.append(units)
 		squad_sight.append(seen)
 	var out := {"rules": r, "width": r.width, "height": r.height, "player": view.player, "perspective": view.key(),
-		"all_seeing": view.is_omniscient(), "frames": frames, "ground": rec.get("ground", []), "weather": rec.get("weather", [])}
+		"all_seeing": view.is_omniscient(), "frames": frames, "weather": rec.get("weather", [])}
 	# A shot is shown when both units were seen the tick before it (a victim
 	# it killed is gone from the frame it lands in).
 	out["volleys"] = (rec.get("volleys", []) as Array).filter(func(x: Array) -> bool:
@@ -411,6 +443,11 @@ static func entry(rec: Dictionary, of_view: Variant) -> Dictionary:
 	out["facts"] = facts
 	out["ongoing"] = _per_frame(rec, "ongoing", func(smp: PackedInt64Array, i: int) -> PackedInt64Array:
 		return BattleOngoing.filter_effects(smp, squad_sight[i]))
+	# The fog of each frame, and the runtime terrain in sight in it.
+	var fogs: Array = (rec.get("fog", []) as Array).map(func(of: Dictionary) -> Dictionary: return of.get(view.player, {})) if view.is_player() else []
+	out["fog"] = fogs
+	out["ground"] = _per_frame(rec, "ground", func(smp: PackedInt64Array, i: int) -> PackedInt64Array:
+		return BattleOngoing.filter_ground(smp, fogs[i] if i < fogs.size() else {}, r.width))
 	out["readying"] = _per_frame(rec, "readying", func(smp: PackedInt64Array, i: int) -> PackedInt64Array:
 		return BattleOngoing.filter_rows(smp, BattleOngoing.READY_STRIDE, squad_sight[i]))
 	out["melee"] = _per_frame(rec, "melee", func(smp: PackedInt64Array, i: int) -> PackedInt64Array:

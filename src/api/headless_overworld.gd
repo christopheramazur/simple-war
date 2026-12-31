@@ -62,7 +62,7 @@ static func plan_for(session: OverworldSession, p: int, controller: Object) -> v
 			var dobs := session.observe_battle(p, eid)
 			if dobs.get("deploying", false):
 				if controller.has_method("set_battle_rules"):
-					controller.set_battle_rules((session.battles[eid] as OverworldBattle).state.rules)
+					controller.set_battle_rules(KnownGround.rules((session.battles[eid] as OverworldBattle).state, p))
 				var placements: Array = controller.deploy(dobs)
 				if not placements.is_empty():  # none: the automatic places (no log entry)
 					session.submit_battle_deployment(p, eid, placements)
@@ -71,7 +71,7 @@ static func plan_for(session: OverworldSession, p: int, controller: Object) -> v
 			var bo := session.observe_battle(p, eid)
 			if not bo.is_empty():
 				if controller.has_method("set_battle_rules"):
-					controller.set_battle_rules((session.battles[eid] as OverworldBattle).state.rules)
+					controller.set_battle_rules(KnownGround.rules((session.battles[eid] as OverworldBattle).state, p))
 				session.submit_battle_orders(p, eid, controller.battle_orders(bo))
 	if controller.has_method("reinforcements") and not session.battles.is_empty():
 		for re: Dictionary in controller.reinforcements(session.observe(p), session.rules):

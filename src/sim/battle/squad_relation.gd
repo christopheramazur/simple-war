@@ -46,6 +46,10 @@ const HEADING_COS: int = Fixed.ONE / 2
 
 
 static func facts(state: BattleState, of_view: Variant, a: int, b: int) -> Array:
+	return KnownGround.as_seen(state, Perspective.of(of_view), _facts_known.bind(state, of_view, a, b))
+
+
+static func _facts_known(state: BattleState, of_view: Variant, a: int, b: int) -> Array:
 	var view := Perspective.of(of_view)
 	var sq := state.squads
 	if a == b:

@@ -39,6 +39,10 @@ const RECENT_BEATS: int = 3
 
 
 static func snapshot(state: BattleState, of_view: Variant = null) -> Dictionary:
+	return KnownGround.as_seen(state, Perspective.omniscient() if of_view == null else Perspective.of(of_view), _snapshot_known.bind(state, of_view))
+
+
+static func _snapshot_known(state: BattleState, of_view: Variant) -> Dictionary:
 	var view := Perspective.omniscient() if of_view == null else Perspective.of(of_view)
 	var sq := state.squads
 	var u := state.units

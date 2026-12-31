@@ -44,7 +44,7 @@ func observe(id: int) -> Dictionary:
 
 
 func rules_of(id: int) -> BattleRules:
-	return _s.rules if id == eid else null
+	return _s.known_rules(player) if id == eid else null
 
 
 func telegraphs(id: int) -> Array:

@@ -580,6 +580,12 @@ const ACT_ATTACKING: int = BattleProjection.ACT_ATTACKING
 const ACT_RELOADING: int = BattleProjection.ACT_RELOADING
 
 
+## The battle's rules with the ground as `player` knows it (KnownGround.rules):
+## what a view is drawn from and a controller plans with. Ask again each turn.
+func known_rules(player: int) -> BattleRules:
+	return KnownGround.rules(state, player)
+
+
 ## The inspection window's data for one squad (Inspection), in any phase.
 ## Visible means inspectable (E2Q12): own squads always, enemy squads only
 ## while `view` sees them (BattleSight); {} otherwise. Enemy pools and

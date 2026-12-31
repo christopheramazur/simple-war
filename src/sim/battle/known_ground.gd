@@ -94,6 +94,8 @@ static func rules(state: BattleState, player: int) -> BattleRules:
 	var s := side(state, player)
 	if s == null or state.fog.frozen:
 		return state.rules
+	if s.rules != null and s.rules == state.rules:
+		return s.rules  # inside as_seen
 	if s.rules == null or s.rules_version != s.version:
 		s.rules = state.rules.terrain_copy()
 		s.rules.terrain = s.picture.duplicate()
@@ -105,3 +107,18 @@ static func rules(state: BattleState, player: int) -> BattleRules:
 			s.rules.elev = elev
 		s.rules_version = s.version
 	return s.rules
+
+
+## Runs `work` with the battle standing on the ground as the one player of
+## `view` knows it, and returns what it returns. Everything worked out for a
+## player goes through here: observations, inspection, relations, order checks.
+## Views of more than one player keep to the truth: they are for tools and for
+## battles that are over (BattleSession.may_view). `work` must not run ticks.
+static func as_seen(state: BattleState, view: Perspective, work: Callable) -> Variant:
+	if state.fog == null or state.fog.frozen or not view.is_player() or side(state, view.player) == null:
+		return work.call()
+	var truth := state.rules
+	state.rules = rules(state, view.player)
+	var out: Variant = work.call()
+	state.rules = truth
+	return out
