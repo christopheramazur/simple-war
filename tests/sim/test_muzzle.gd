@@ -11,6 +11,7 @@ const PATH := "res://data/sim/workshop/mf1_firing_arcs.json"
 func _run(tune: Dictionary = {}, play: bool = false) -> WorkshopRun:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PATH))
 	d["variants"] = {}
+	d["probes"] = []
 	if not tune.is_empty():
 		d["tune"] = tune
 	var run := WorkshopRun.execute(WorkshopScenario.from_dict(d), WorkshopScenario.BASE, play, false, null, true)

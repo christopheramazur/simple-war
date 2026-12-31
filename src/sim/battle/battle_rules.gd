@@ -132,6 +132,8 @@ var fire_coordination_pct: int = 90
 ## Shots meet (sw-l1su.80) and the sidestep (sw-l1su.81; react ticks < 0: no
 ## sidestep in this battle).
 var shots_meet: bool = false
+## Which body a shot hits first: the old order, by centre (fire.hit_order).
+var hit_by_centre: bool = false
 var step_react_ticks: int = -1
 var step_instinct_pct: int = 0
 var step_training_pct: int = 0
@@ -1038,6 +1040,7 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	fire_coordination_pct = int(fire.get("coordination_pct", 90))
 	fire_projectiles = str(fire.get("resolution", "accumulator")) == "projectile"
 	shots_meet = bool(fire.get("shots_meet", false))
+	hit_by_centre = str(fire.get("hit_order", "entry")) == "centre"
 	lead_error_pct = PackedInt64Array(fire.get("lead_error_pct", []))
 	var ss: Dictionary = fire.get("sidestep", {})
 	step_react_ticks = Timing.ticks(ss["react_s"], tps, "ruleset fire.sidestep.react_s", errors) if ss.has("react_s") else -1

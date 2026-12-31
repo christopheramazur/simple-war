@@ -58,6 +58,7 @@ func _scan_crossed(s: BattleState, x0: int, y0: int, dx: int, dy: int, length: i
 		var tc := clampi(t, 0, length)
 		if Fixed.length(Fixed.mul(dx, tc) - cx, Fixed.mul(dy, tc) - cy) > rad:
 			continue
+		tc = clampi(t - UnitGrid.half_chord(rad, cx, cy, dx, dy), 0, length)
 		if best < 0 or tc < best_t:
 			best = urow
 			best_t = tc
@@ -101,6 +102,29 @@ func test_it_answers_like_a_scan_of_every_unit() -> void:
 				wrong.append("seed %d circle %d" % [sd, i])
 	assert_eq(wrong, PackedStringArray())
 	assert_gt(hits, 300, "enough shots hit something to compare")
+
+
+## A slanted shot into a tight line enters the near man's side before it
+## passes his neighbour's centre (sw-ln92.14).
+func test_the_first_body_entered_is_hit() -> void:
+	var s := _state(1)
+	var u := s.units
+	var pair := PackedInt64Array()
+	for urow in u.count():
+		if _foe(s, 1, urow) and pair.size() < 2:
+			pair.append(urow)
+	var rad: int = s.rules.ut_body[u.tmpl[pair[0]]] / 2
+	# The shot runs level through y = 80 m. The first stands farther on but
+	# square in its path; the second is nearer, and only grazed.
+	for i in 2:
+		u.set_value(u.id_at(pair[i]), &"x", 100 * ONE - (rad / 2 if i == 1 else 0))
+		u.set_value(u.id_at(pair[i]), &"y", 80 * ONE + (rad * 99 / 100 if i == 1 else 0))
+	var g := UnitGrid.new()
+	g.build(s)
+	var hit := g.first_crossed(90 * ONE, 80 * ONE, ONE, 0, 20 * ONE, 1, false)
+	assert_eq(hit[0], pair[0], "it enters this body first")
+	assert_almost_eq(hit[1], 10 * ONE - rad, 2, "and stops at its edge")
+	assert_eq(g.first_crossed(90 * ONE, 80 * ONE, ONE, 0, 20 * ONE, 1, false, true)[0], pair[1], "the old order took the nearer centre")
 
 
 func test_a_tie_goes_to_the_lowest_row() -> void:

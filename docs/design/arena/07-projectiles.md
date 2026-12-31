@@ -91,7 +91,7 @@ The ruleset gains a switch, `fire.resolution: "accumulator" | "projectile"`:
 
 ### Option B: swept projectiles
 
-- **How it works:** every projectile moves each tick and its path segment is tested against hit circles and blocking terrain. The first contact takes the hit. A fast projectile crosses its whole path in its first tick, so bullets need no special case.
+- **How it works:** every projectile moves each tick and its path segment is tested against hit circles and blocking terrain. The first contact takes the hit: the first body the path enters, not the first whose centre it passes (fixed in sw-ln92.14; `fire.hit_order: "centre"` plays the old order, to compare). A fast projectile crosses its whole path in its first tick, so bullets need no special case.
 - **Pros:**
   - The most faithful model: bodies block shots, a unit in the line takes the hit (friendly fire possible), and walls stop shots.
   - Natural hooks for later interception, reflection and shields.

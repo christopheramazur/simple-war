@@ -115,6 +115,7 @@ const STACKING: Array[String] = ["refresh", "stack", "independent", "strongest"]
 ## TargetPolicy dispatches on the index.
 const FIRE_POLICIES: Array[String] = ["nearest", "focus", "prowess"]
 const FIRE_RESOLUTIONS: Array[String] = ["accumulator", "projectile"]
+const HIT_ORDERS: Array[String] = ["entry", "centre"]
 ## What loses a readying or readied ability state (E3Q6).
 ## "recalled" (arena 01 §2.10 rule 4, G9): the holder was switched out.
 const LOSE_EVENTS: Array[String] = ["move", "attack", "damaged", "casualty", "recalled"]

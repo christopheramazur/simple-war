@@ -21,6 +21,9 @@
 			{"squad": "watcher", "type": "hold"}
 		]
 	},
+	"variants": {
+		"old_hit_order": {"tune": {"arena_rules": {"fire": {"hit_order": "centre"}}}}
+	},
 	"probes": [
 		{"id": "blocked_before_expiry", "at": "t3:3s", "squad": "watcher", "target": "dummy", "fire": "BLOCKED",
 			"doc": "The end of turn 3: the wall still stands and blocks the shot (R3.8)."},

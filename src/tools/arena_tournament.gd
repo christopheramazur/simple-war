@@ -148,8 +148,7 @@ func play(w: Dictionary) -> Dictionary:
 	if float(_opts["turn-s"]) > 0.0 and not m.set_turn_s(float(_opts["turn-s"])):
 		return {"a": w["a"], "b": w["b"], "seed": w["seed"], "error": m.error}
 	var rec := {"a": w["a"], "b": w["b"], "seed": w["seed"], "format": _opts["format"], "p1": w["p1"], "p2": w["p2"],
-		"loadouts": _opts["loadouts"], "leads": _opts["leads"], "turn_s": m.turn_s,
-		"ticks": m.run.rules.ticks_per_turn}
+		"loadouts": _opts["loadouts"], "leads": _opts["leads"], "turn_s": m.turn_s}
 	for p: int in [ArenaMatch.HUMAN, ArenaMatch.AI]:
 		var picks := String(_opts["leads"]) == "ai" or (String(_opts["leads"]) == "p1" and p == ArenaMatch.HUMAN)
 		var why := m.prepare_ai(p, String(_opts["loadouts"]), picks)
@@ -159,6 +158,7 @@ func play(w: Dictionary) -> Dictionary:
 	if not m.start():
 		rec["error"] = m.error
 		return rec
+	rec["ticks"] = m.run.rules.ticks_per_turn
 	# The arena counters (SimMetrics arena.*, arena 03 §7.2), read-only.
 	var sm := SimMetrics.new()
 	m.run.watch = sm.observe(m.run.state)

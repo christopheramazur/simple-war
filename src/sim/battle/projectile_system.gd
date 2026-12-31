@@ -479,7 +479,7 @@ func _reaches_air(state: BattleState, rec: PackedInt64Array) -> bool:
 ## first: [unit row, distance along (fixed)], or [-1, 0].
 func _first_crossed(state: BattleState, rec: PackedInt64Array, x0: int, y0: int, length: int) -> Array:
 	var g := _units(state)
-	return g.first_crossed(x0, y0, rec[S_DX], rec[S_DY], length, rec[S_PLAYER], _reaches_air(state, rec))
+	return g.first_crossed(x0, y0, rec[S_DX], rec[S_DY], length, rec[S_PLAYER], _reaches_air(state, rec), state.rules.hit_by_centre)
 
 
 ## The living foe whose body covers (x, y), the nearest centre first; -1.

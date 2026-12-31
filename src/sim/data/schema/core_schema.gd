@@ -219,6 +219,10 @@ const OBJECTS: Dictionary = {
 		## lighter is destroyed, the heavier loses its weight; lobbed shots
 		## never meet direct ones. Off by default (core).
 		"shots_meet": {"type": "bool"},
+		## Which of the bodies on its path a shot hits: the first it enters
+		## ("entry", the default), or the first whose centre it passes
+		## ("centre", the order before sw-ln92.14, only to compare with).
+		"hit_order": {"type": "string", "enum": DataSchema.HIT_ORDERS},
 		## Reading an incoming shot and stepping out of its line (sw-l1su.81).
 		"sidestep": {"type": "obj:sidestep"},
 		## Projectiles: accuracy is the chance to hit a standing body this

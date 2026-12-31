@@ -81,10 +81,12 @@ func build(state: BattleState) -> void:
 
 
 ## The first unit, not of `skip_player`, whose body the segment from (x0, y0)
-## along (dx, dy) (a unit vector, fixed), `length` long, reaches: [unit row,
-## distance along (fixed)], or [-1, 0]. Aloft units count only with
-## `reaches_air`.
-func first_crossed(x0: int, y0: int, dx: int, dy: int, length: int, skip_player: int, reaches_air: bool) -> Array:
+## along (dx, dy) (a unit vector, fixed), `length` long, enters: [unit row,
+## distance along to where it enters (fixed)], or [-1, 0]. Aloft units count
+## only with `reaches_air`. `by_centre` is the order before sw-ln92.14, kept to
+## compare with (ruleset fire.hit_order): the body whose centre the segment
+## passes first, at that point.
+func first_crossed(x0: int, y0: int, dx: int, dy: int, length: int, skip_player: int, reaches_air: bool, by_centre: bool = false) -> Array:
 	var best := -1
 	var best_t := 0
 	var pad := _max_rad + SLACK
@@ -124,13 +126,22 @@ func first_crossed(x0: int, y0: int, dx: int, dy: int, length: int, skip_player:
 			if t < -rad or t > length + rad:
 				continue
 			var tc := clampi(t, 0, length)
-			if best >= 0 and (tc > best_t or (tc == best_t and _row[i] > best)):
-				continue
 			if Fixed.length(Fixed.mul(dx, tc) - cx, Fixed.mul(dy, tc) - cy) > rad:
+				continue
+			if not by_centre:
+				tc = clampi(t - half_chord(rad, cx, cy, dx, dy), 0, length)
+			if best >= 0 and (tc > best_t or (tc == best_t and _row[i] > best)):
 				continue
 			best = _row[i]
 			best_t = tc
 	return [best, best_t]
+
+
+## Half the length of the line along (dx, dy) that lies inside a circle of
+## radius `rad` round (cx, cy) from the line's start; 0 when it only grazes it.
+static func half_chord(rad: int, cx: int, cy: int, dx: int, dy: int) -> int:
+	var miss := Fixed.mul(cx, dy) - Fixed.mul(cy, dx)
+	return Fixed.isqrt(maxi(rad * rad - miss * miss, 0))
 
 
 ## The rows of the units, not of `skip_player`, whose centre is within
