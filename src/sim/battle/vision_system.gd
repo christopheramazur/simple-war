@@ -23,7 +23,10 @@ func system_name() -> StringName:
 
 
 func run(ctx: SimContext) -> void:
-	_compute(ctx as BattleState)
+	var state := ctx as BattleState
+	_compute(state)
+	if state.fog != null:
+		state.fog.look(state)
 
 
 func concealment_pct(state: BattleState, row: int) -> int:

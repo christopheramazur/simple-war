@@ -183,7 +183,7 @@ static func nearest_foe(state: BattleState, row: int) -> int:
 ## row `row` (the first in row-major order on a tie), or [] when the field is
 ## flat or the squad already stands on that level.
 static func high_ground(state: BattleState, row: int) -> PackedInt64Array:
-	var r := state.rules
+	var r := KnownGround.rules(state, state.squads.player[row])
 	if r.elev.is_empty():
 		return PackedInt64Array()
 	var top := 0

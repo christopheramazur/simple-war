@@ -116,6 +116,10 @@ func straight_clear(r: BattleRules, route_class: int, from_x: int, from_y: int, 
 ## on the battlefield (sw-txnj.13: spread points must be enterable). `flip`
 ## as for straight_clear.
 func passable(r: BattleRules, route_class: int, x: int, y: int, flip: bool = false) -> bool:
+	if r.fog != null:
+		# Terrain a fork of a battle holds may be a picture nobody has baked.
+		var c := _cell(r, x, y, flip)
+		return r.rt_cost[route_class][r.terrain[r.terrain.size() - 1 - c if flip else c]] > 0
 	return _costs_of(r, route_class, flip)[_cell(r, x, y, flip)] > 0
 
 
@@ -192,12 +196,13 @@ func lane_leg(r: BattleRules, route_class: int, ln: RouteLane, body: RouteLane, 
 	if ln.costs[start] == 0:
 		return _step_out(ln, body, from_x, from_y, start, 2 * ln.wide + 2)
 	var goal := ln.cell(to_x, to_y)
-	var exact := ln.costs[goal] > 0 and ln.regions[goal] == ln.regions[start]
+	var region := ln.region_of(start)
+	var exact := ln.costs[goal] > 0 and ln.region_of(goal) == region
 	if not exact:
-		var ask := Vector4i(key.x, ln.wide * 2 + key.z, ln.regions[start], goal)
+		var ask := Vector4i(key.x, ln.wide * 2 + key.z, region, goal)
 		var near: int = _lane_near.get(ask, -1)
 		if near < 0:
-			near = _nearest(r, ln.costs, ln.regions, goal, ln.regions[start])
+			near = _nearest(r, ln.costs, ln.all_regions(), goal, region)
 			_lane_near[ask] = near
 		goal = near
 	var stop := PackedInt64Array([to_x, to_y]) if exact else ln.point(goal)
@@ -221,6 +226,7 @@ func lane_leg(r: BattleRules, route_class: int, ln: RouteLane, body: RouteLane, 
 
 
 func _plan_lane(ln: RouteLane, key: Vector3i, start: int, goal: int) -> int:
+	ln.ready()
 	var goals: Dictionary = _lane_goals.get_or_add(key, {})
 	var search: Array = goals.get(goal, [])
 	if search.is_empty():

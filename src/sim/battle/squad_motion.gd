@@ -188,7 +188,7 @@ func run(state: BattleState, went: PackedInt64Array, movement: MovementSystem) -
 			_will(row, sq.moving[srow] == 1)
 		turns[srow] = _queue(state, srow, rows, lane, trail)
 		_at_home(turns[srow], went[srow] == 0, home)
-		lanes[srow] = lane
+		lanes[srow] = KnownGround.true_lane(state, srow)
 	walkers.append_array(standers)
 	_watch(state, walkers, turns, went)
 	for band in _bands(walkers, turns):
@@ -732,7 +732,7 @@ func _queue(state: BattleState, srow: int, rows: PackedInt64Array, lane: RouteLa
 			back += Fixed.ONE
 		if _via_x[row] < 0:
 			# Off the way altogether: the route planner brings it back.
-			var leg := r.routes.lane_leg(r, r.sq_route_class[sq.tmpl[srow]], lane, lane, _x[row], _y[row], way[0], way[1])
+			var leg := KnownGround.routes(state, sq.player[srow]).lane_leg(r, r.sq_route_class[sq.tmpl[srow]], lane, lane, _x[row], _y[row], way[0], way[1])
 			_via_x[row] = leg[0] if not leg.is_empty() else way[0]
 			_via_y[row] = leg[1] if not leg.is_empty() else way[1]
 			order.append(((length + Fixed.distance(_x[row], _y[row], way[0], way[1])) << PLACE_BITS) | i)

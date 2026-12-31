@@ -122,6 +122,9 @@ var terrain_epoch: int = 0
 ## against the terrain (movement pass). Legs are stale while it differs from
 ## terrain_epoch. Hashed and saved with the epoch.
 var legs_epoch: int = 0
+## What each player knows of the field (GDD 02 §2.16 Fog of war), null in a
+## battle without fog. Saved and hashed.
+var fog: BattleFog = null
 ## Empty while running; set once the battle ends.
 var result: Dictionary = {}
 ## Hits queued this tick for HealthSystem (Health.STRIDE ints each). Filled by
@@ -194,6 +197,8 @@ func _init(context_id: int, battle_rules: BattleRules, seed_value: int = 0) -> v
 		value_score[side["player"]] = 0
 	players.sort()
 	Pools.init_handlers(self)
+	if rules.fog != null:
+		fog = BattleFog.open(self)
 
 
 func is_over() -> bool:
@@ -253,6 +258,7 @@ func copy_from(src: BattleState) -> void:
 	locks = src.locks.duplicate()
 	fx_had_mods = src.fx_had_mods
 	squad_units = src.squad_units.duplicate(true)
+	fog = src.fog.fork() if src.fog != null else null
 	trace_shots = src.trace_shots
 	shot_trace = src.shot_trace.duplicate()
 	hit_trace = src.hit_trace.duplicate()
@@ -331,8 +337,15 @@ func _write_terrain(cells: PackedInt64Array, features: PackedInt64Array) -> void
 	if rules.terrain_shared:
 		rules = rules.terrain_copy()
 	rules.terrain_changed = true
+	var lines := false
 	for i in changed:
+		lines = lines or rules.f_blocks_los[rules.terrain[cells[i]]] != rules.f_blocks_los[features[i]]
 		rules.terrain[cells[i]] = features[i]
+	if fog != null:
+		var at := PackedInt64Array()
+		for i in changed:
+			at.append(cells[i])
+		fog.changed(rules, at, lines)
 	rules.routes.invalidate(classes)
 	rules.los_dist = PackedByteArray()
 	rules.los_cache = PackedInt64Array()
@@ -396,6 +409,8 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		snap["battle"]["projectiles"] = {"shots": shots.duplicate(), "aim_n": aim_n.duplicate(), "prev": prev_pos.duplicate(true)}
 	if terrain_epoch > 0:
 		snap["battle"]["terrain"] = {"epoch": terrain_epoch, "legs": legs_epoch, "overlay": terrain_overlay.duplicate(true)}
+	if fog != null:
+		snap["battle"]["fog"] = fog.save()
 
 
 func _restore_extra(snap: Dictionary) -> void:
@@ -436,6 +451,7 @@ func _restore_extra(snap: Dictionary) -> void:
 	legs_epoch = int(terr.get("legs", 0))
 	terrain_overlay = (terr.get("overlay", {}) as Dictionary).duplicate(true)
 	_restore_terrain(old_overlay, terrain_overlay)
+	fog = BattleFog.restore(rules, b["fog"]) if b.has("fog") else null
 	# Not hashed, but EffectSystem reads it on the next tick: a restore that
 	# lost it would skip returning maxima to base (sw-tho3.7).
 	fx_had_mods = bool(b.get("fx_had_mods", false))
@@ -589,5 +605,8 @@ func state_hash() -> PackedByteArray:
 		for c: int in cells:
 			var rec: Array = terrain_overlay[c]
 			text += "T%d:%d:%d:%d:%d:%d;" % [c, rec[0], rec[1], rec[2], rec[3], rec[4]]
-	h.update(text.to_utf8_buffer())
+	if not text.is_empty():
+		h.update(text.to_utf8_buffer())
+	if fog != null:
+		fog.update_hash(h)
 	return h.finish()

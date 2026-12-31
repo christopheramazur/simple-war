@@ -46,11 +46,12 @@ static func of(state: BattleState, row: int) -> Array:
 		if hp[urow] > 0:
 			members.append(urow)
 			asked.append((urow << 32) | slot[urow])
-	var kept: Array = r.routes.fits.get(sid, [])
+	var fits := KnownGround.routes(state, sq.player[row]).fits
+	var kept: Array = fits.get(sid, [])
 	if kept.size() == 2 and kept[0] == asked:
 		return kept[1]
 	var out := _lay(state, row, members, trail)
-	r.routes.fits[sid] = [asked, out]
+	fits[sid] = [asked, out]
 	return out
 
 

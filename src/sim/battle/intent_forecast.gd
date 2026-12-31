@@ -3,7 +3,8 @@ extends RefCounted
 ## The planning forecast behind intent ghosts (GDD 02 §2.2, R4Q3, R6Q2):
 ## the coming turn run on a scratch copy with one player's drafted orders,
 ## as that player knows the battle. Enemy squads the player can't see now
-## are taken out of the copy, so the forecast never reveals them; other
+## are taken out of the copy, and the ground is the player's own picture of
+## it (KnownGround.rules), so the forecast never reveals either; other
 ## players' drafts are secret, so their squads keep their current orders.
 ## Read-only: the real state is never touched.
 ##
@@ -56,17 +57,27 @@ static func job(state: BattleState, player: int, orders: Array, deploys: Array =
 
 ## A scratch copy with the player's deployment draft applied (sw-bafi.17).
 static func _prepared(state: BattleState, player: int, deploys: Array) -> BattleState:
-	var scratch := _copy(state)
+	var scratch := _copy(state, player)
 	if not deploys.is_empty():
 		BattleDeploy.apply(scratch, player, deploys)
 	return scratch
 
 
-static func _copy(state: BattleState) -> BattleState:
+static func _copy(state: BattleState, player: int) -> BattleState:
 	# Private route cache: the real battle's rules (and any other forecast
 	# running at once) must never see this run's cache writes (sw-ll4.26.2).
-	var scratch := BattleState.new(state.id, state.rules.forecast_copy())
-	scratch.restore(state.snapshot())
+	# In the fog the copy holds the ground as the player knows it, not the
+	# true ground, so nothing the turn does there can give that away.
+	var scratch := BattleState.new(state.id, KnownGround.rules(state, player).forecast_copy())
+	var snap := state.snapshot()
+	if state.fog != null:
+		snap["battle"].erase("fog")
+		var terrain: Dictionary = snap["battle"].get("terrain", {})
+		if not terrain.is_empty():
+			terrain["overlay"] = state.fog.in_sight(state, player, terrain["overlay"])
+	scratch.restore(snap)
+	if state.fog != null:
+		scratch.fog = state.fog.as_known_to(state.rules, player)
 	return scratch
 
 

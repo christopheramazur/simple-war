@@ -156,6 +156,20 @@ func point(c: int) -> PackedInt64Array:
 	return PackedInt64Array([x, y])
 
 
+## Brings gates and regions up to date (SideLane; any other lane always is).
+func ready() -> void:
+	pass
+
+
+## The connected region cell `c` is in, -1 where it is closed.
+func region_of(c: int) -> int:
+	return regions[c]
+
+
+func all_regions() -> PackedInt32Array:
+	return regions
+
+
 ## Cells to the nearest closed one from the point (0 = it is closed itself).
 func room_at(x: int, y: int) -> int:
 	return room[cell(x, y)]

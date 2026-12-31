@@ -42,6 +42,10 @@ var sector_nodes: Array = []
 ## Per node: the other nodes of its sector, and the in-sector cost to each.
 var intra_to: Array = []
 var intra_cost: Array = []
+## True where nodes are filled in as plans reach them (SideGates).
+var lazy: bool = false
+## Per sector: what crossing it costs, percent (empty: 100 everywhere).
+var price: PackedInt32Array = PackedInt32Array()
 
 
 static func build(costs: PackedInt32Array, width: int, height: int) -> RouteGates:
@@ -296,6 +300,7 @@ func plan(costs: PackedInt32Array, start: int, goal: int, goal_search: Array = [
 	for v: int in sector_nodes[s_start]:
 		var d := ds[local_of(node_cell[v])]
 		if d >= 0:
+			d = _priced(d, s_start)
 			best[v] = d
 			BattleRoute._push(heap, d * nn + v)
 	var found := -1
@@ -309,15 +314,17 @@ func plan(costs: PackedInt32Array, start: int, goal: int, goal_search: Array = [
 		if found_total >= 0 and d >= found_total:
 			break
 		if node_sector[v] == s_goal and dg[local_of(node_cell[v])] >= 0:
-			var total := d + dg[local_of(node_cell[v])]
+			var total := d + _priced(dg[local_of(node_cell[v])], s_goal)
 			if found_total < 0 or total < found_total or (total == found_total and node_cell[v] < node_cell[found]):
 				found_total = total
 				found = v
+		if lazy and intra_to[v] == null:
+			_reach(costs, v)
 		var to: PackedInt32Array = intra_to[v]
 		var cost: PackedInt32Array = intra_cost[v]
 		for i in to.size():
-			_relax(heap, best, prev, to[i], d + cost[i], v, nn)
-		_relax(heap, best, prev, node_partner[v], d + node_cross_cost[v], v, nn)
+			_relax(heap, best, prev, to[i], d + _priced(cost[i], node_sector[v]), v, nn)
+		_relax(heap, best, prev, node_partner[v], d + _priced(node_cross_cost[v], node_sector[node_partner[v]]), v, nn)
 	if found < 0:
 		return PackedInt32Array()
 	# The gate nodes in order, from the start sector to the goal's.
@@ -343,6 +350,15 @@ func plan(costs: PackedInt32Array, start: int, goal: int, goal_search: Array = [
 		l = tree_goal[l]
 		path.append(cell_of(s_goal, l))
 	return path
+
+
+func _priced(cost: int, s: int) -> int:
+	return cost if price.is_empty() else cost * price[s] / 100
+
+
+## Fills in node `v` where `lazy` (SideGates).
+func _reach(_costs: PackedInt32Array, _v: int) -> void:
+	pass
 
 
 ## Cells on the tree path from `local` back towards its root, root excluded,

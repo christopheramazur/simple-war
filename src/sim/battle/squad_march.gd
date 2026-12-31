@@ -33,7 +33,7 @@ var _round := FoeDetour.new()
 func plan(state: BattleState, leads: Dictionary, movement: MovementSystem) -> void:
 	var r := state.rules
 	var sq := state.squads
-	var stale := state.terrain_epoch != state.legs_epoch
+	var changed := KnownGround.changed(state)
 	var on_point := {}
 	var planned := {}
 	_dest.clear()
@@ -64,8 +64,10 @@ func plan(state: BattleState, leads: Dictionary, movement: MovementSystem) -> vo
 			again = moved > (r.route_replan if chasing else 0)
 			if here and not again:
 				again = sq.route[row] == 1 or moved > (MovementSystem.CHASE_STEP if chasing else MovementSystem.ARRIVE)
-			if stale and not again:
-				again = sq.blocked[row] == 1 or not lane.clear(sq.ax[row], sq.ay[row], sq.wx[row], sq.wy[row])
+			var news: int = changed.get(sq.player[row], KnownGround.SAME)
+			if news != KnownGround.SAME and not again:
+				# In the fog there is always news: a blocked squad waits its turn.
+				again = news == KnownGround.PLAN or (sq.blocked[row] == 1 and state.fog == null) or not lane.clear(sq.ax[row], sq.ay[row], sq.wx[row], sq.wy[row])
 			if look_round and not again:
 				again = FoeDetour.near(state, row)
 		# A cluster member walks beside its lead's leg while it can.
@@ -80,8 +82,7 @@ func plan(state: BattleState, leads: Dictionary, movement: MovementSystem) -> vo
 		if again or (lead >= 0 and planned.has(lead)):
 			_plan_one(state, row, dest, lane)
 			planned[row] = true
-	if stale:
-		state.legs_epoch = state.terrain_epoch
+	KnownGround.planned(state, changed)
 
 
 func _plan_one(state: BattleState, row: int, dest: PackedInt64Array, lane: RouteLane) -> void:
@@ -112,12 +113,13 @@ func _plan_one(state: BattleState, row: int, dest: PackedInt64Array, lane: Route
 ## only stepping out of ground too narrow for it).
 static func way_to(state: BattleState, row: int, x: int, y: int, dest: PackedInt64Array, lane: RouteLane) -> PackedInt64Array:
 	var r := state.rules
+	var routes := KnownGround.routes(state, state.squads.player[row])
 	var route_class := r.sq_route_class[state.squads.tmpl[row]]
 	var body := KnownGround.body_lane(state, row)
-	var leg := r.routes.lane_leg(r, route_class, lane, body, x, y, dest[0], dest[1])
+	var leg := routes.lane_leg(r, route_class, lane, body, x, y, dest[0], dest[1])
 	if leg.is_empty():
 		# Deep in ground too narrow for it: one at a time, out of there.
-		leg = r.routes.lane_leg(r, route_class, body, body, x, y, dest[0], dest[1])
+		leg = routes.lane_leg(r, route_class, body, body, x, y, dest[0], dest[1])
 		if leg.is_empty():
 			return PackedInt64Array([x, y, 1, 1])
 		return PackedInt64Array([leg[0], leg[1], leg[2], -1 if leg[2] == 0 else (1 if leg[3] > 0 else 0)])
@@ -126,11 +128,11 @@ static func way_to(state: BattleState, row: int, x: int, y: int, dest: PackedInt
 	if leg[3] > 0:
 		return PackedInt64Array([leg[0], leg[1], leg[2], 0 if _near_enough(lane, body, leg, dest) else 1])
 	if r.motion.detour_max > 0:
-		var round_way := r.routes.lane_length(r, route_class, lane, body, x, y, dest[0], dest[1])
-		var through := r.routes.lane_length(r, route_class, body, body, x, y, dest[0], dest[1])
+		var round_way := routes.lane_length(r, route_class, lane, body, x, y, dest[0], dest[1])
+		var through := routes.lane_length(r, route_class, body, body, x, y, dest[0], dest[1])
 		if round_way > through + r.motion.detour_max:
-			var stop := _before_gap(state, route_class, lane, body, x, y, dest)
-			var to := r.routes.lane_leg(r, route_class, lane, body, x, y, stop[0], stop[1])
+			var stop := _before_gap(state, row, route_class, lane, body, x, y, dest)
+			var to := routes.lane_leg(r, route_class, lane, body, x, y, stop[0], stop[1])
 			if to.size() == 6:
 				return PackedInt64Array([to[0], to[1], to[2], 1])
 	return PackedInt64Array([leg[0], leg[1], leg[2], 0])
@@ -155,11 +157,12 @@ static func _standing(body: RouteLane, x: int, y: int) -> PackedInt64Array:
 
 ## The last place on a unit's own way that is wide enough for the squad: where
 ## it waits when the way round is too long.
-static func _before_gap(state: BattleState, route_class: int, lane: RouteLane, body: RouteLane, x: int, y: int, dest: PackedInt64Array) -> PackedInt64Array:
+static func _before_gap(state: BattleState, row: int, route_class: int, lane: RouteLane, body: RouteLane, x: int, y: int, dest: PackedInt64Array) -> PackedInt64Array:
 	var r := state.rules
+	var routes := KnownGround.routes(state, state.squads.player[row])
 	var last := PackedInt64Array([x, y])
 	for _leg in 256:
-		var leg := r.routes.lane_leg(r, route_class, body, body, x, y, dest[0], dest[1])
+		var leg := routes.lane_leg(r, route_class, body, body, x, y, dest[0], dest[1])
 		if leg.is_empty():
 			return last
 		var far := Fixed.distance(x, y, leg[0], leg[1])

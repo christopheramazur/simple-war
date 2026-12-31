@@ -198,7 +198,7 @@ static func _free_ring_point(state: BattleState, row: int, x: int, y: int, fp: i
 				var key := PackedInt64Array([dx * dx + dy * dy, Fixed.distance(qx, qy, sq.ax[row], sq.ay[row]), -cell if flip else cell])
 				if not best_key.is_empty() and not _key_less(key, best_key):
 					continue
-				if not r.routes.passable(r, cls, qx, qy, flip):
+				if not KnownGround.passable(state, sq.player[row], cls, qx, qy, flip):
 					continue
 				if _point_taken(state, row, qx, qy, fp, pending):
 					continue

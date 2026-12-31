@@ -170,6 +170,9 @@ var aim_model: int = 0
 ## melee push. The rest is only set while bodies_block is.
 var bodies: BodyRules = null
 var bodies_block: bool = false
+## The fog of war's numbers (FogRules), null where every player sees the whole
+## field.
+var fog: FogRules = null
 var friendly_fire: bool = false
 var lane_discipline: bool = false
 var coordination: bool = false
@@ -896,6 +899,7 @@ func _compile(t: TemplateTable, scenario: String) -> void:
 	stats = _registries[reg_key]
 	compile_pools(t)
 	BattleTerrains.compile_features(self, t, by_kind.get("feature", PackedStringArray()))
+	fog = FogRules.compile(self, t.values_of(sc["ruleset"]), t.values_of(format_id) if not format_id.is_empty() else {})
 	fx = EffectRules.compile(t, stats, tps, feature_ids)
 	errors.append_array(fx.errors)
 	if damage_types.is_empty():

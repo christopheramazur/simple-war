@@ -333,6 +333,21 @@ const OBJECTS: Dictionary = {
 		"detour_look_m": {"type": "fixed", "min": 1},
 		"detour_every_s": {"type": "fixed", "unit": "s", "min": 0},
 	},
+	## Fog of war in battles (FogRules, GDD 02 §2.16): what a player knows of
+	## the field. All of it must be set while it is on.
+	"fog": {
+		## A battle format's own `fog` outranks it.
+		"enabled": {"type": "bool"},
+		## Metres to a fog cell, what one look uncovers: a divisor of 16.
+		"cell_m": {"type": "int", "min": 1, "max": 16},
+		## What a route pays for ground nobody has seen, percent of open ground.
+		"unknown_cost_pct": {"type": "int", "min": 100},
+		## The least time between two plans a squad makes because of what its
+		## side has learnt. A way that is cut is planned again at once.
+		"replan_every_s": {"type": "fixed", "unit": "s", "min": 0},
+		## The feature a side takes unknown ground for.
+		"unknown_ground": {"type": "ref:feature"},
+	},
 	"body_meeting": {
 		"lighter": {"type": "string", "enum": ["solid", "slide", "shove"]},
 		"similar_still": {"type": "string", "enum": ["solid", "slide"]},
@@ -903,6 +918,7 @@ const KINDS: Dictionary = {
 		"fire": {"type": "obj:fire"},
 		"movement": {"type": "obj:movement_rules"},
 		"bodies": {"type": "obj:bodies"},
+		"fog": {"type": "obj:fog"},
 		"coordination": {"type": "obj:coordination"},
 		## Melee space (sw-l1su.20, arena 05 §2.8): contact, lock and push.
 		## Absent: none of it (core).

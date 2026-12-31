@@ -135,6 +135,9 @@ const KINDS: Dictionary = {
 		## Handlers watch the whole field (sw-l1su.95.1): intent orders
 		## (BattleIntents) aim at any foe on it, seen or not.
 		"handlers_see_field": {"type": "bool"},
+		## Whether battles of this format have fog of war (GDD 02 §2.16); the
+		## ruleset's `fog.enabled` where it says nothing.
+		"fog": {"type": "bool"},
 		"map": {"type": "ref:battle_map", "required": true},
 		"turn_s": {"type": "fixed", "unit": "s", "required": true, "min": 0},
 		## The turn lengths a match of this format may pick (sw-iqz6.11).

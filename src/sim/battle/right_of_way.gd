@@ -251,7 +251,7 @@ static func stretch(state: BattleState, row: int, dest: PackedInt64Array, wide: 
 			break
 		x = tx
 		y = ty
-		var next := r.routes.lane_leg(r, cls, lane, body, x, y, dest[0], dest[1])
+		var next := KnownGround.routes(state, sq.player[row]).lane_leg(r, cls, lane, body, x, y, dest[0], dest[1])
 		if next.size() != 6 or (next[0] == x and next[1] == y):
 			break
 		tx = next[0]
