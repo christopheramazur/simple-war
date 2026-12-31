@@ -68,6 +68,11 @@ var other_view: ContextView
 var other_overlay: DebugOverlay
 var _other_rec: Dictionary = {}
 var _compare_pick: OptionButton
+## Whose eyes the battle is watched with (all-seeing, or a player's: what the
+## game would show that player). A run with fog opens on player 1's.
+var seen_by: Perspective = Perspective.omniscient()
+var _seen_pick: OptionButton
+var _seen_scenario: String = ""
 var _tune: WorkshopTunePanel
 var _edit: WorkshopEditPanel
 var _grid: WorkshopGridPanel
@@ -193,7 +198,11 @@ func _play_draft() -> void:
 			run = null
 		_tune.show_groups(WorkshopTuning.groups(sc, name), name, draft.is_dirty(), not draft.promotable().is_empty())
 	if run != null:
-		_rec = run.playback(Perspective.omniscient())
+		if _seen_scenario != run.scenario.id:
+			_seen_scenario = run.scenario.id
+			seen_by = Perspective.of_player(1) if run.state.fog != null else Perspective.omniscient()
+			ToolUi.select_id(_seen_pick, "1" if seen_by.is_player() else "")
+		_rec = run.playback(seen_by)
 		_dress(view, run)
 		_slider.max_value = maxi(run.frame_turn.size() - 1, 0)
 		if was != null:
@@ -478,6 +487,17 @@ func _fill_compare(sc: WorkshopScenario) -> void:
 	compare_with(ToolUi.selected_id(_compare_pick))
 
 
+## Watches the battle as `player` ("": all-seeing).
+func watch_as(player: String) -> void:
+	seen_by = Perspective.of_player(int(player)) if not player.is_empty() else Perspective.omniscient()
+	ToolUi.select_id(_seen_pick, player)
+	if run != null:
+		_rec = run.playback(seen_by)
+	if other != null:
+		_other_rec = other.playback(seen_by)
+	_show()
+
+
 ## Plays the saved `variant_name` beside this one, on one clock ("" stops).
 func compare_with(variant_name: String) -> void:
 	other = null
@@ -486,7 +506,7 @@ func compare_with(variant_name: String) -> void:
 		var r := WorkshopRun.execute(WorkshopScenario.load_file(scenario_path), variant_name, true, true)
 		if not r.frame_turn.is_empty():
 			other = r
-			_other_rec = r.playback(Perspective.omniscient())
+			_other_rec = r.playback(seen_by)
 			_dress(other_view, r)
 	ToolUi.select_id(_compare_pick, variant_name if other != null else "")
 	other_view.visible = other != null
@@ -500,7 +520,7 @@ func _show_other(f: int) -> void:
 	var g := same_moment(run, f, other)
 	var last := float(maxi(other.frame_turn.size() - 1, 1))
 	other_view.show_playback(_other_rec, minf((g + position_frames - floorf(position_frames)) / last, 1.0),
-		other.moment(Perspective.omniscient(), g), int(other.sids.get(_key_of(inspected), -1)))
+		other.moment(seen_by, g), int(other.sids.get(_key_of(inspected), -1)))
 	other_overlay.show_frame(other.debug_frames.get(g, {}))
 	other_overlay.show_ground(_ground_for(other, int(other.sids.get(_key_of(inspected), -1))))
 
@@ -612,7 +632,7 @@ func _show() -> void:
 		view.show_battle(run.moment(Perspective.omniscient(), 0), {"terrain": run.rules, "deploy": {"own": run.sids.values(), "land": _landing_units},
 			"selected": [inspected] if inspected >= 0 else [], "drafts": _drafted()})
 	else:
-		view.show_playback(_rec, position_frames / float(maxi(n - 1, 1)), run.moment(Perspective.omniscient(), f), inspected)
+		view.show_playback(_rec, position_frames / float(maxi(n - 1, 1)), run.moment(seen_by, f), inspected)
 	overlay.show_ground(_ground_for(run, inspected))
 	_show_other(f)
 	overlay.show_frame(run.debug_frames.get(f, {}))
@@ -804,6 +824,12 @@ func _build_ui() -> void:
 	_compare_pick = ToolUi.picker(_tr("workshop.compare.tip"))
 	_compare_pick.item_selected.connect(func(i: int) -> void: compare_with(ToolUi.id_at(_compare_pick, i)))
 	side.add_child(ToolUi.field(_tr("workshop.compare"), _compare_pick))
+	_seen_pick = ToolUi.picker(_tr("workshop.seen_by.tip"))
+	ToolUi.add_item(_seen_pick, _tr("workshop.seen_by.all"), "")
+	for p in ["1", "2"]:
+		ToolUi.add_item(_seen_pick, _tr("workshop.seen_by.player").format({"player": p}), p)
+	_seen_pick.item_selected.connect(func(i: int) -> void: watch_as(ToolUi.id_at(_seen_pick, i)))
+	side.add_child(ToolUi.field(_tr("workshop.seen_by"), _seen_pick))
 	var tabs := TabContainer.new()
 	tabs.name = "Tabs"
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL

@@ -60,6 +60,8 @@ A script entry with a `handler` key is a handler command, not an order: `{"handl
 
 With the momentum movement model (`"tune": {"<ruleset>": {"movement": {"model": "momentum"}}}`) there is also `"type": "stop"`, `"facing"` (the way to look on arrival, 65536 to a full turn), `"then": [order, ...]` (what follows, without `squad`; positions in metres) and `"queue": true` (join the end of the chain the squad has). Example: `mf1_walk_chain.json`. Squads given the same `"cluster": number` are ordered together; `"pace": "own"` lets each walk at its own speed (`mf1_pace.json`).
 
+An entry `{"terrain": feature ID, "x", "y", "w", "h"}` (whole metres) changes the ground before that turn's orders, as an ability that builds a wall does (`mf1_fog_closed.json`). Whole turns only, not `turn@tick`.
+
 `unchecked: true` is for cross-checks only. It grants the target's sighting for that one check. 01's table B was measured by setting orders without the sight check; the table B scenarios use it for their attack-from-44 m column, where the assault squad does not see the dummy. No other order uses it.
 
 An `abilities` entry that aims at a point gives `x` and `y` in metres too (`{"id": "boulder_toss", "x": 14, "y": 7}`, sw-l1su.25); they are fixed point in the order. Example: `arena_boulder_doorway.json`.
@@ -242,6 +244,7 @@ Printed as one line between `WORKSHOP_JSON_BEGIN` and `WORKSHOP_JSON_END`. Any c
 
 ## Examples
 
+- `mf1_fog_*` (gate, sw-ln92.12): squads finding their way with fog of war on; variant `lit` is the same without it. The screen opens on player 1's view; "Seen by" changes it. Probes: `explored` (share of the field the squad's side has explored, at the end) and `backs` (how often its way over 5 s turned back by more than 120 degrees). `mf1_arena_fog_off`: an arena format keeps fog off whatever the ruleset says.
 - `mf1_gap_walk` (gate, sw-ln92.2): a 14 m wide rifle squad through an 8 m gap in a wall made by its own `tune`; variants `tight` and `wide` change the coherency radius. `mf1_arena_walk`: a creature and a rifle squad in the arena, the same probes. `grids/mf1_rifle_lanes`: shooters, Prowess, distance and a friend in the way.
 - `rifle_vs_dummy` (gate): a rifle squad against an unarmed, unkillable dummy; variants `run_away` and `tough_dummy`; every probe kind that reads one squad.
 - `rifles_kill_unarmed` (gate): two rifle squads kill an unarmed squad; kills, victims and overkill; a `pending` probe that wants wider fire spread.

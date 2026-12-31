@@ -1,0 +1,164 @@
+{
+	"id": "mf1_fog_door",
+	"component": "movement",
+	"doc": "The only door in a wall lies 50 m off the straight way, and nobody has seen it (sw-ln92.12). The squad walks up to the wall, follows it to the door and goes through, without going back and forth. Watch it as player 1. lit: the same without fog.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 9,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			},
+			"fog": {
+				"enabled": true
+			}
+		},
+		"crossroads_map": {
+			"cells": [
+				{
+					"feature": "wall",
+					"x": 100,
+					"y": 0,
+					"w": 4,
+					"h": 100
+				},
+				{
+					"feature": "wall",
+					"x": 100,
+					"y": 104,
+					"w": 4,
+					"h": 46
+				}
+			]
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 8
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			},
+			"sight": 30
+		}
+	},
+	"squads": [
+		{
+			"key": "squad",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				60,
+				50
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "squad",
+				"type": "move",
+				"x": 140,
+				"y": 50
+			}
+		]
+	},
+	"variants": {
+		"lit": {
+			"tune": {
+				"standard": {
+					"movement": {
+						"model": "momentum"
+					},
+					"bodies": {
+						"blocking": true
+					},
+					"fog": {
+						"enabled": false
+					}
+				}
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "squad_arrival",
+			"over": "all",
+			"squad": "squad",
+			"arrival": {
+				"max": 85
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "squad_backs",
+			"over": "all",
+			"squad": "squad",
+			"backs": {
+				"max": 1
+			}
+		},
+		{
+			"id": "squad_overlap",
+			"over": "all",
+			"squad": "squad",
+			"overlap": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "squad_overspeed",
+			"over": "all",
+			"squad": "squad",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "squad_deadlock",
+			"over": "all",
+			"squad": "squad",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		}
+	]
+}

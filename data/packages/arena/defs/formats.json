@@ -1,6 +1,7 @@
 {
 "templates": [
 	{"id": "format_1v1", "kind": "battle_format", "values": {
+		"fog": false,
 		"name": "Single", "brought": 6, "roster": 6, "active": 1,
 		"preview": {"timer_s": 60, "show_opponent": "roster", "moves_reveal": "on_use", "pick": false},
 		"switch": {"per_turn": 1, "recall_lock_turns": 1, "recall_s": 0, "deploy_s": "0.6", "deploy_s_per_10m": "0.1",
@@ -15,6 +16,7 @@
 		"orders_allowed": ["hold", "move", "attack_move", "attack", "fall_back", "engage", "advance", "high_ground", "guard"],
 		"handler_commands": ["switch", "forfeit"], "retask": true, "handlers_see_field": true}},
 	{"id": "format_2v2", "kind": "battle_format", "values": {
+		"fog": false,
 		"name": "Double", "brought": 6, "roster": 6, "active": 2,
 		"preview": {"timer_s": 60, "show_opponent": "roster", "moves_reveal": "on_use", "pick": false},
 		"switch": {"per_turn": 1, "recall_lock_turns": 1, "recall_s": 0, "deploy_s": "0.6", "deploy_s_per_10m": "0.1",
@@ -29,6 +31,7 @@
 		"orders_allowed": ["hold", "move", "attack_move", "attack", "fall_back", "engage", "advance", "high_ground", "guard"],
 		"handler_commands": ["switch", "forfeit"], "retask": true, "handlers_see_field": true}},
 	{"id": "format_3v3", "kind": "battle_format", "values": {
+		"fog": false,
 		"name": "Triple", "brought": 6, "roster": 6, "active": 3,
 		"preview": {"timer_s": 60, "show_opponent": "roster", "moves_reveal": "on_use", "pick": false},
 		"switch": {"per_turn": 1, "recall_lock_turns": 1, "recall_s": 0, "deploy_s": "0.6", "deploy_s_per_10m": "0.1",
@@ -43,6 +46,7 @@
 		"orders_allowed": ["hold", "move", "attack_move", "attack", "fall_back", "engage", "advance", "high_ground", "guard"],
 		"handler_commands": ["switch", "forfeit"], "retask": true, "handlers_see_field": true}},
 	{"id": "format_6v6", "kind": "battle_format", "values": {
+		"fog": false,
 		"name": "Full team", "brought": 6, "roster": 6, "active": 6,
 		"preview": {"timer_s": 60, "show_opponent": "roster", "moves_reveal": "on_use", "pick": false},
 		"switch": {"per_turn": 1, "recall_lock_turns": 1, "recall_s": 0, "deploy_s": "0.6", "deploy_s_per_10m": "0.1",

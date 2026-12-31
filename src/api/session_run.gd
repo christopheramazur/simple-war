@@ -117,12 +117,14 @@ func submit_to(s: BattleSession, list: Array, label: String, refused: Array) -> 
 	var st := s.state
 	var orders := {}
 	var commands := {}
+	if not _terrain(st, label, list):
+		return false
 	for p in st.players:
 		orders[p] = []
 		commands[p] = []
 	for e: Dictionary in list:
-		if e.has("deploy"):
-			continue  # placements: submitted below (sw-4upn.18)
+		if e.has("deploy") or e.has("terrain"):
+			continue  # placements: submitted below (sw-4upn.18); ground: made above
 		if e.has("handler"):
 			var c := {"type": e["type"], "slot": e["slot"], "in": sids[e["in"]]}
 			if e.has("x"):

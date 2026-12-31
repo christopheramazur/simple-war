@@ -44,7 +44,6 @@
 				"legend_sapper_per_10_dealt": 2
 			}}},
 		{"id": "standard_fog", "kind": "ruleset", "parent": "standard", "values": {
-			"name": "Standard, Round MF1 trial: new movement and fog of war",
 			"movement": {"model": "momentum"},
 			"bodies": {"blocking": true},
 			"fog": {"enabled": true}}},

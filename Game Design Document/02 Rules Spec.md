@@ -592,7 +592,7 @@ Fields: starting value, value, step size, counted event (second, attack, hit, he
 - **Deterministic:** integer costs only; equal-cost routes are broken by cell index.
 - **Moving targets:** a squad attacking another squad re-plans when its target has moved more than a set distance (data; default 8 m) from where the route was planned to.
 - **Forecasts:** the planning forecast runs the same movement, so its ghosts show the route the squad will take.
-- **Fog** (in play; MF1Q11 replaces it, §2.16 Fog of war): a route is planned on the true terrain. Battle terrain is never hidden, only squads are.
+- **Fog:** a route is planned on what the side knows (§2.16 Fog of war). Where a battle has no fog of war, which is every format until MF1 is switched on, that is the true terrain: only squads are hidden.
 - **Routing:** `BattleRoute` plans on the 1-metre cells, one straight leg at a time.
   - **Legs:** the squad walks straight to a waypoint and plans the next leg when it gets there. A leg is the farthest point on the cheapest cell path that it can walk straight to at no more cost. On open ground that is the destination itself, so squads move as they did before.
   - **Costs:** entering a cell costs 10, or 14 diagonally, times the cell's cost for the squad. A squad pays what its slowest member pays, and can't enter what any member can't. Diagonal steps never cut a corner.
@@ -800,6 +800,7 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Nothing leaks:** a client receives only its player's view, terrain included. Forecasts, route previews, refused orders, blocked alerts and AI controllers all work from that same view.
 - **What each side knows is battle state:** saved and hashed, because routes depend on it.
 - **Formats may switch it off.** The Creature Arena's handlers watch the whole field.
+- *Built (sw-ln92.12):* all of it, behind the ruleset's `fog.enabled` (off in `standard`), which a battle format's `fog` outranks. What a side has seen is kept in 4 m squares; unknown ground costs 1.5 times open ground; a squad plans again at most every 2 s when something new changes its way, and at once when its way is cut. Try it: main menu, Skirmish, the map "Seeded skirmish: fog of war (trial)". Measurements: `docs/design/mf1/06-fog-of-war.md`.
 
 ### Bodies meeting (MF1Q7, MF1Q12)
 - **Friends slip past** by giving way (MF1Q12): each steers to a consistent side early enough to slide by, and standing friends step aside. Their footprints never overlap. Where there is no room to pass, one waits (MF1R12, MF1R14). This replaces separation's soft push, which lets units overlap for a moment.

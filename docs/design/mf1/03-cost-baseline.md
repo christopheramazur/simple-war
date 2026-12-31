@@ -163,3 +163,7 @@ The totals now fit; Movement and Combat are slightly over their own rows. It is 
 ## 7. After "many squads move" (sw-ln92.4, 2027-01-01)
 
 Movement 10.8 ms (was 11.3), serial total 25.4 (27.2), 4 threads 11.0 (11.8), forecast 394 ms (359, limit 400), with solid enemies on. One battle of 48 units in contact costs Movement 1 to 2 ms per tick. The table is in `05-many-squads.md` §6.
+
+## 8. With fog of war (sw-ln92.12, 2027-01-01)
+
+10 battles of 6 squads: Movement 12.0 ms (11.0 without fog), Vision 1.5 (0.6; budget 1.0), serial total 27.5 (25.6; budget 30), forecast 428 ms (423; limit 400). The tables are in `06-fog-of-war.md` §4.

@@ -60,6 +60,7 @@ Every datum on a screen belongs to one tier. Mixing tiers is what overfills scre
 
 ### The overworld view (quality pass, 2026-12)
 - **Fog in four steps**, one brightness for a hex's ground, sites and minimap cell: in sight (full), explored (dimmed, as last seen), surveyed (dimmer and hatched, with landmarks as ghost glyphs and no owner), unknown (dark). A change fades over `fog_fade`. The looks are data (`fog` in `data/ui/terrain_look.json`).
+- **Battlefields** with fog of war (Rules Spec §2.16) use three of those steps: in sight, explored (dimmed, no units) and unknown (black, with objectives marked on it). They fade the same way (`FieldFog`; `field_*` in the same file).
 - **Last sightings** of hostile forces are a broken "?" ring in the side's colour that pales with age, with how many turns ago ("-2"). They never look like a token.
 - **A turn plays as it happened:** fog, sites, forces and the minimap show what the player knew at that moment. A turn in which nothing was seen ends at once.
 - **The camera follows** the player's own forces while a turn plays (setting "Map follows your moves", on by default), until the player pans or zooms.

@@ -6,18 +6,24 @@ extends RefCounted
 ## itself runs. A run keeps one only when a probe asks (WorkshopRun).
 
 ## The probe kinds read from these samples.
-const KINDS: Array[String] = ["arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked", "jam", "deadlock", "locked"]
+const KINDS: Array[String] = ["arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked", "jam", "deadlock", "locked", "explored", "backs"]
 ## One sample per squad and frame: the anchor moves (0/1), the farthest
 ## unit's distance from it, the coherency radius, the mean ground covered and
 ## turning per living unit in this tick, units stuck, the anchor, pairs of
 ## footprints that overlap (any squad's; each pair once per squad in it),
 ## units that went faster than their own top speed, and whether the squad is
 ## blocked; units in a stuck group, and in one that is meant to stay locked
-## (StuckGroups). The last five are 0 without the momentum model.
+## (StuckGroups); how much of the field its side has explored, in thousandths
+## (1000 without fog). OVERLAP to LOCKED are 0 without the momentum model.
 ## Probes: `jam` is the time units spent in stuck groups of either sort, in
 ## unit-seconds; `deadlock` and `locked` are the units still in one when the
 ## window ends. A jam that comes apart is slow, a deadlock is a fault.
-enum { MOVING, STRETCH, RADIUS, PATH, TURN, STUCK, AX, AY, OVERLAP, OVERSPEED, BLOCKED, DEADLOCK, LOCKED, STRIDE }
+enum { MOVING, STRETCH, RADIUS, PATH, TURN, STUCK, AX, AY, OVERLAP, OVERSPEED, BLOCKED, DEADLOCK, LOCKED, EXPLORED, STRIDE }
+## `backs`: how often the anchor's way over BACK_S seconds turned back on the
+## one before (by over 120 degrees, each at least BACK_M long): a squad that
+## goes to and fro between two guesses.
+const BACK_S: int = 5
+const BACK_M: int = 3 * Fixed.ONE
 ## A unit with somewhere to go is stuck below this pace (0.1 m/s).
 const STUCK_PACE: int = Fixed.ONE / 10
 
@@ -48,6 +54,8 @@ func sample(st: BattleState, sids: Dictionary) -> void:
 			for uid: int in g["units"]:
 				if st.units.squad[st.units.row_of(uid)] == sids[key]:
 					now[LOCKED if g["locked"] else DEADLOCK] += 1
+		var fog := KnownGround.side(st, st.squads.player[st.squads.row_of(sids[key])]) if st.squads.row_of(sids[key]) >= 0 else null
+		now[EXPLORED] = fog.share() if fog != null else 1000
 		s.append_array(now)
 		samples[key] = s
 		if not holds.has(key):
@@ -154,6 +162,10 @@ func value(run: WorkshopRun, frames: PackedInt64Array, kind: String, key: String
 		for name: String in per:
 			per[name] = Fixed.round_div(int(per[name]) * 1000, tps)
 		return per
+	if kind == "explored":
+		return s[frames[frames.size() - 1] * STRIDE + EXPLORED]
+	if kind == "backs":
+		return _backs(s, frames, BACK_S * tps) * 1000
 	var moved := false
 	var path := 0
 	var turn := 0
@@ -201,6 +213,25 @@ func value(run: WorkshopRun, frames: PackedInt64Array, kind: String, key: String
 			var ideal := _route_length(run, key, (frames[0] - 1) * STRIDE, frames[frames.size() - 1] * STRIDE)
 			return Fixed.round_div(path * 1000, ideal) if ideal >= Fixed.ONE else null
 	return null
+
+
+static func _backs(s: PackedInt64Array, frames: PackedInt64Array, every: int) -> int:
+	var n := 0
+	var was := Vector2i.ZERO
+	for i in range(every, frames.size(), every):
+		var a := frames[i - every] * STRIDE
+		var b := frames[i] * STRIDE
+		if s[b + RADIUS] == 0:
+			break  # gone
+		# In centimetres: the dot products stay small.
+		var way := Vector2i((s[b + AX] - s[a + AX]) * 100 / Fixed.ONE, (s[b + AY] - s[a + AY]) * 100 / Fixed.ONE)
+		if way.length_squared() * Fixed.ONE / 10000 < BACK_M * (BACK_M / Fixed.ONE):
+			continue
+		var dot := way.x * was.x + way.y * was.y
+		if dot < 0 and 4 * dot * dot > way.length_squared() * was.length_squared():
+			n += 1
+		was = way
+	return n
 
 
 ## The planner's route from the anchor at sample offset `a` to the anchor at

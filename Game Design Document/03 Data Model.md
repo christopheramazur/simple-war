@@ -47,7 +47,7 @@ Gameplay lives in data, never in scenes (AGENTS.md §5). Official content ships 
 | Movement profile | Way of moving: what it steps over, climbs, flies over or flows through, beside costs, acceleration and turning (MF1Q8) |
 | Weapon and fire mode | Recoil, settle time, caps on aim error, firing arc and how fast it swings, mounted, braced, stabilised, charge-up time, projectile size (rifle rounds 0.1 m; MF1Q10, MF1R4, MF1R7) |
 | Ruleset | 20 ticks per second, with every timing in seconds (MF1Q4, built: `cooldown_s`, `reload_s`, `turn_s`, `deploy_s`, `landing_s`, `react_s`, `cadence_s`, `demolish_per_s` and so on); a switch per new system while it is being built; the weight-band table; the table of what follows a friendly hit (MF1Q3); coordination, idle and yield numbers; the route cost of unknown ground |
-| Battle format | Whether battles have fog of war (MF1Q11) |
+| Battle format | Whether battles have fog of war (`fog`, MF1Q11); without it the ruleset's `fog.enabled` decides |
 
 ## 3.4 Effects, bundles and abilities (§2.13)
 - **Stat registry:** derived from the schemas. Each stat has a glossary name, unit, rounding, min/max and scope (unit or squad). Every stat the rules use has a data field with a default; for example, a reaction's cost is the ability's `activation.costs.instinct` (stat `ability.activation.costs.instinct`).

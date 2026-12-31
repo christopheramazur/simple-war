@@ -862,6 +862,10 @@ workshop.tab.grid,Grid
 workshop.compare,Compare
 workshop.compare.tip,Play another variant beside this one on the same clock
 workshop.compare.none,Nothing
+workshop.seen_by,Seen by
+workshop.seen_by.tip,"Watch as a player: only what that player knows, fog of war included"
+workshop.seen_by.all,Everything
+workshop.seen_by.player,Player {player}
 workshop.compare.saved,{variant} (as saved)
 workshop.hud.hash,hash {hash}
 workshop.layer.columns,Layer · what it draws · opacity · scale

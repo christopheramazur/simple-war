@@ -513,3 +513,28 @@ func test_barrier_road_is_silent_until_the_wall_falls() -> void:
 	assert_false(shots.is_empty())
 	var first: int = shots.map(func(v: Array) -> int: return v[0]).min()
 	assert_eq(first, run.frame_at(4, 0), "the first shot is on the first tick of turn 4")
+
+
+## sw-ln92.12: a run with fog opens as player 1 sees it, and the picker changes
+## whose eyes it is watched with.
+func test_a_battle_in_the_fog_is_watched_as_a_player() -> void:
+	var w: BehaviourWorkshop = (load(SCENE) as PackedScene).instantiate()
+	add_child_autofree(w)
+	w.load_scenario("res://data/sim/workshop/mf1_fog_wall.json")
+	assert_true(w.seen_by.is_player(), "player 1's view")
+	assert_false((w.run.moment(w.seen_by, 0)["fog"] as Dictionary).is_empty(), "with its fog")
+	w.watch_as("")
+	assert_false(w.seen_by.is_player(), "everything")
+	w.watch_as("2")
+	assert_eq(w.seen_by.key(), Perspective.of_player(2).key())
+
+
+func test_a_script_changes_the_ground() -> void:
+	var sc := WorkshopScenario.load_file("res://data/sim/workshop/mf1_fog_closed.json")
+	assert_true(sc.is_valid(), "\n".join(sc.errors))
+	var run := WorkshopRun.execute(sc)
+	assert_true(run.is_ok(), "\n".join(run.errors))
+	var c := 39 * run.rules.width + 101
+	assert_eq(run.state.rules.feature_ids[run.state.rules.terrain[c]], "wall", "the door is walled up")
+	var f := run.state.fog.side(1)
+	assert_gt(f.share(), 0)

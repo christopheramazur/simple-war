@@ -127,7 +127,7 @@ func order(turn: int, o: Dictionary) -> PackedStringArray:
 				script[k] = (base[k] as Array).duplicate(true)
 	var list: Array = script.get(str(turn), [])
 	# Handler commands and placements of the squad are not its order.
-	list = list.filter(func(e: Dictionary) -> bool: return e.has("handler") or e.has("deploy") or e.get("squad") != o["squad"])
+	list = list.filter(func(e: Dictionary) -> bool: return e.has("handler") or e.has("deploy") or e.has("terrain") or e.get("squad") != o["squad"])
 	list.append(o)
 	script[str(turn)] = list
 	next["script"] = script

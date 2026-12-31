@@ -1,0 +1,188 @@
+{
+	"id": "mf1_fog_closed",
+	"component": "movement",
+	"doc": "A door the squad has seen is walled up behind its back (sw-ln92.12). It still counts on the door, walks to it, sees the wall and takes the other door.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 14,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			},
+			"fog": {
+				"enabled": true
+			}
+		},
+		"crossroads_map": {
+			"cells": [
+				{
+					"feature": "wall",
+					"x": 100,
+					"y": 0,
+					"w": 4,
+					"h": 38
+				},
+				{
+					"feature": "wall",
+					"x": 100,
+					"y": 42,
+					"w": 4,
+					"h": 78
+				},
+				{
+					"feature": "wall",
+					"x": 100,
+					"y": 124,
+					"w": 4,
+					"h": 26
+				}
+			]
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 8
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			},
+			"sight": 30
+		}
+	},
+	"squads": [
+		{
+			"key": "squad",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				80,
+				40
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "squad",
+				"type": "move",
+				"x": 40,
+				"y": 75
+			}
+		],
+		"3": [
+			{
+				"terrain": "wall",
+				"x": 100,
+				"y": 38,
+				"w": 4,
+				"h": 4
+			},
+			{
+				"squad": "squad",
+				"type": "move",
+				"x": 140,
+				"y": 40
+			}
+		]
+	},
+	"variants": {
+		"open": {
+			"script": {
+				"1": [
+					{
+						"squad": "squad",
+						"type": "move",
+						"x": 40,
+						"y": 75
+					}
+				],
+				"3": [
+					{
+						"squad": "squad",
+						"type": "move",
+						"x": 140,
+						"y": 40
+					}
+				]
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "squad_there",
+			"over": "all",
+			"squad": "squad",
+			"arrival": null
+		},
+		{
+			"id": "squad_across",
+			"over": "all",
+			"squad": "squad",
+			"moved": {
+				"min": 55
+			}
+		},
+		{
+			"id": "squad_backs",
+			"over": "all",
+			"squad": "squad",
+			"backs": {
+				"max": 3
+			}
+		},
+		{
+			"id": "squad_overlap",
+			"over": "all",
+			"squad": "squad",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "squad_overspeed",
+			"over": "all",
+			"squad": "squad",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "squad_deadlock",
+			"over": "all",
+			"squad": "squad",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		}
+	]
+}

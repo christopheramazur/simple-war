@@ -1,0 +1,236 @@
+{
+	"id": "mf1_fog_two",
+	"component": "movement",
+	"doc": "Two squads explore at once from both ends of a wall (sw-ln92.12). What one sees both know: when the first finds the door, the other heads for it too.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 11,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			},
+			"fog": {
+				"enabled": true
+			}
+		},
+		"crossroads_map": {
+			"cells": [
+				{
+					"feature": "wall",
+					"x": 100,
+					"y": 0,
+					"w": 4,
+					"h": 50
+				},
+				{
+					"feature": "wall",
+					"x": 100,
+					"y": 54,
+					"w": 4,
+					"h": 96
+				}
+			]
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 8
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			},
+			"sight": 30
+		}
+	},
+	"squads": [
+		{
+			"key": "north",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				70,
+				25
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "south",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				70,
+				125
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "north",
+				"type": "move",
+				"x": 150,
+				"y": 40
+			},
+			{
+				"squad": "south",
+				"type": "move",
+				"x": 150,
+				"y": 110
+			}
+		]
+	},
+	"variants": {
+		"lit": {
+			"tune": {
+				"standard": {
+					"movement": {
+						"model": "momentum"
+					},
+					"bodies": {
+						"blocking": true
+					},
+					"fog": {
+						"enabled": false
+					}
+				}
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "north_arrival",
+			"over": "all",
+			"squad": "north",
+			"arrival": {
+				"max": 100
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "north_backs",
+			"over": "all",
+			"squad": "north",
+			"backs": {
+				"max": 1
+			}
+		},
+		{
+			"id": "north_overlap",
+			"over": "all",
+			"squad": "north",
+			"overlap": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "north_overspeed",
+			"over": "all",
+			"squad": "north",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "north_deadlock",
+			"over": "all",
+			"squad": "north",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "south_arrival",
+			"over": "all",
+			"squad": "south",
+			"arrival": {
+				"max": 100
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "south_backs",
+			"over": "all",
+			"squad": "south",
+			"backs": {
+				"max": 2
+			}
+		},
+		{
+			"id": "south_overlap",
+			"over": "all",
+			"squad": "south",
+			"overlap": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "south_overspeed",
+			"over": "all",
+			"squad": "south",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "south_deadlock",
+			"over": "all",
+			"squad": "south",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		}
+	]
+}

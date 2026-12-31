@@ -30,6 +30,11 @@ var planned: int = 0
 ## metres; then the fog cells it saw, as `sight`].
 var eyes: Dictionary = {}
 
+## The fog cells of the enemies seen when `sight` was last put together, and
+## whether that still says all but `eyes` (BattleFog._look): not state, a side
+## without them looks again and finds the same.
+var foes: PackedInt64Array
+var foes_known: bool = false
 ## Map cells whose feature in the picture changed, in order.
 var learnt: PackedInt64Array
 ## Goes up with any change a route could notice.
@@ -139,6 +144,16 @@ func add(bits: PackedInt64Array, b: int) -> void:
 
 func knows(r: BattleRules, x: int, y: int) -> bool:
 	return has(explored, block(r, x, y))
+
+
+## How much of the field is explored, in thousandths.
+func share() -> int:
+	var n := 0
+	for bits in explored:
+		while bits != 0:
+			bits &= bits - 1
+			n += 1
+	return n * 1000 / (w * h)
 
 
 ## The map cells of a fog cell, as [x0, y0, x1, y1] (ends excluded).

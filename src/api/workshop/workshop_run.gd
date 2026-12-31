@@ -317,9 +317,11 @@ func apply_orders(list: Array) -> bool:
 func _orders(label: String, list: Array, batch: Dictionary = {}) -> bool:
 	var by_player := {}
 	var grants := []
+	if not _terrain(state, label, list):
+		return false
 	for i in list.size():
-		if (list[i] as Dictionary).has("handler") or (list[i] as Dictionary).has("deploy"):
-			continue  # handler commands: _handler_commands; placements: _deploy
+		if (list[i] as Dictionary).has("handler") or (list[i] as Dictionary).has("deploy") or (list[i] as Dictionary).has("terrain"):
+			continue  # handler commands: _handler_commands; placements: _deploy; ground: _terrain
 		var o: Dictionary = (list[i] as Dictionary).duplicate(true)
 		o["squad"] = sids[o["squad"]]
 		if o.has("target"):
@@ -355,6 +357,25 @@ func _orders(label: String, list: Array, batch: Dictionary = {}) -> bool:
 			BattleOrders.apply(state, p, by_player[p])
 	batch.merge(BattleCursor.order_batch(grants, by_player), true)
 	_handler_commands(list)
+	return true
+
+
+## A batch's changes of the ground (WorkshopScenario._read_terrain). Each entry
+## is one group, as one use of an ability is.
+func _terrain(st: BattleState, label: String, list: Array) -> bool:
+	for i in list.size():
+		var e: Dictionary = list[i]
+		if not e.has("terrain"):
+			continue
+		var f := rules.feature_ids.find(String(e["terrain"]))
+		if f < 0 or int(e["x"]) + int(e["w"]) > rules.width or int(e["y"]) + int(e["h"]) > rules.height:
+			_err("%s, terrain %d: no feature '%s', or off the battlefield" % [label, i, e["terrain"]])
+			return false
+		for y in range(e["y"], int(e["y"]) + int(e["h"])):
+			for x in range(e["x"], int(e["x"]) + int(e["w"])):
+				var c: int = y * rules.width + x
+				var under: int = st.terrain_overlay[c][2] if st.terrain_overlay.has(c) else st.rules.terrain[c]
+				st.set_terrain(c, 1000 * (st.turn + 1) + i, f, under)
 	return true
 
 

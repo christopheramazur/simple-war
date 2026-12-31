@@ -185,3 +185,31 @@ func test_runtime_terrain_out_of_sight_is_not_told() -> void:
 	assert_eq(FogSide.state_at(obs["fog"], 200, 20), FogSide.UNKNOWN)
 	var mask := FogSide.mask(obs["fog"])
 	assert_eq(mask[(78 / 4) * int(obs["fog"]["w"]) + 104 / 4], FogSide.IN_SIGHT)
+
+
+## A controller gets the same view as a player, and still finds the enemy and
+## the objectives (main content, the trial scenario).
+func test_controllers_in_the_fog_take_ground_and_fight() -> void:
+	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
+	var s := BattleSession.create(l.templates, l.data_hash, "duel_crossroads_fog", 3)
+	assert_not_null(s.state.fog)
+	var hit := [false]
+	var held := false
+	var c := {1: ProfileController.new(1, {}, 3), 2: ProfileController.new(2, {}, 3)}
+	for turn in range(1, 6):
+		HeadlessDuel.play(s, c, 1, turn + 1)
+		hit[0] = hit[0] or s.state.turn_log.any(func(e: SimEvent) -> bool: return e.type == &"squad_damaged")
+		held = held or (s.observe(1)["zones"] as Array).any(func(z: Dictionary) -> bool: return int(z["owner"]) != 0)
+	assert_true(hit[0], "they met")
+	assert_true(held, "and took a post")
+	for p in [1, 2]:
+		var mask := FogSide.mask(s.state.fog.side(p).shown(s.state.rules))
+		assert_gt(mask.count(FogSide.UNKNOWN), 0, "without having seen everything")
+
+
+func test_the_trial_skirmish_fights_its_battles_in_the_fog() -> void:
+	var l := PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
+	assert_eq(l.templates.values_of("skirmish_fog").get("battle_scenario"), "ow_field_fog")
+	assert_true(l.templates.values_of("skirmish_fog").get("mirror", false), "listed in the menu")
+	assert_not_null(BattleRules.compile(l.templates, "ow_field_fog").fog)
+	assert_null(BattleRules.compile(l.templates, "ow_field").fog, "and nobody else's yet")

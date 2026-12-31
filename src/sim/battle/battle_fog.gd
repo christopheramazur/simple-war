@@ -66,17 +66,17 @@ func look(state: BattleState) -> void:
 func _look(state: BattleState, s: FogSide) -> void:
 	var r := state.rules
 	var sq := state.squads
-	var now := PackedInt64Array()
-	now.resize(s.explored.size())
 	var me := BattleSquads.bit(s.player)
 	var edge := int(s.turned)
 	var kept := {}
+	var foes := PackedInt64Array()
+	var fresh := false
 	for row in sq.count():
 		if not sq.is_active(row):
 			continue
 		if sq.player[row] != s.player:
 			if sq.seen_by[row] & me != 0:
-				s.add(now, s.block(r, _cell(sq.cx[row] - edge, r.width), _cell(sq.cy[row] - edge, r.height)))
+				foes.append(s.block(r, _cell(sq.cx[row] - edge, r.width), _cell(sq.cy[row] - edge, r.height)))
 			continue
 		if sq.alive[row] == 0:
 			continue
@@ -88,10 +88,21 @@ func _look(state: BattleState, s: FogSide) -> void:
 		if eye.is_empty() or eye[0] < 0 or eye[1] != reach or s.block(r, eye[0] % r.width, eye[0] / r.width) != s.block(r, x, y):
 			eye = PackedInt64Array([y * r.width + x, reach])
 			eye.append_array(_seen_from(r, s, x, y, reach))
+			fresh = true
 		kept[id] = eye
+	# On most ticks nobody has come to another fog cell: the same is in sight.
+	if not fresh and s.foes_known and kept.size() == s.eyes.size() and foes == s.foes and state.reveals.is_empty() and not state.deploying:
+		return
+	s.eyes = kept
+	s.foes = foes
+	s.foes_known = state.reveals.is_empty() and not state.deploying
+	var now := PackedInt64Array()
+	now.resize(s.explored.size())
+	for b in foes:
+		s.add(now, b)
+	for eye: PackedInt64Array in kept.values():
 		for i in now.size():
 			now[i] |= eye[2 + i]
-	s.eyes = kept
 	for rv: Array in state.reveals:
 		if int(rv[0]) == s.player and (int(rv[4]) < 0 or state.turn < int(rv[4])):
 			_circle(r, s, now, int(rv[1]) - edge, int(rv[2]) - edge, int(rv[3]) >> Fixed.FRAC_BITS)

@@ -1,0 +1,157 @@
+{
+	"id": "mf1_fog_scouts",
+	"component": "movement",
+	"doc": "A player whose scouts die (sw-ln92.12). They see far ahead and are shot; the ground they saw stays as last seen, dimmed, and the squad behind still finds its way over it.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 5,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			},
+			"fog": {
+				"enabled": true
+			}
+		},
+		"crossroads_map": {
+			"cells": [
+				{
+					"feature": "wall",
+					"x": 70,
+					"y": 40,
+					"w": 4,
+					"h": 33
+				},
+				{
+					"feature": "wall",
+					"x": 70,
+					"y": 77,
+					"w": 4,
+					"h": 33
+				}
+			]
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 8
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			},
+			"sight": 30
+		},
+		"scout_team": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 2
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			},
+			"sight": 80
+		}
+	},
+	"squads": [
+		{
+			"key": "scouts",
+			"player": 1,
+			"squad": "scout_team",
+			"at": [
+				90,
+				75
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false
+			}
+		},
+		{
+			"key": "squad",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				30,
+				75
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "guns",
+			"player": 2,
+			"squad": "heavy_weapons_team",
+			"at": [
+				170,
+				75
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": true,
+				"hp": 1000,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "scouts",
+				"type": "move",
+				"x": 125,
+				"y": 75
+			}
+		],
+		"3": [
+			{
+				"squad": "squad",
+				"type": "move",
+				"x": 85,
+				"y": 75
+			}
+		]
+	},
+	"variants": {
+		"lit": {
+			"tune": {
+				"standard": {
+					"movement": {
+						"model": "momentum"
+					},
+					"bodies": {
+						"blocking": true
+					},
+					"fog": {
+						"enabled": false
+					}
+				}
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "known",
+			"over": "all",
+			"squad": "squad",
+			"explored": {
+				"min": 0.3
+			},
+			"variants": [
+				"base"
+			]
+		}
+	]
+}

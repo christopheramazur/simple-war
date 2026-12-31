@@ -31,7 +31,7 @@ const BASE := "base"
 const AT_KINDS: Array[String] = ["activity", "hold", "fire", "distance", "within", "spacing", "pool"]
 const OVER_KINDS: Array[String] = ["damage", "dps", "dps_engaged", "first_shot", "shooters", "first_shot_ticks",
 		"shots", "duty", "victims", "kills", "spacing", "moved", "first_kill", "mean_kill", "wipe", "waste",
-		"events", "refusals", "arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked", "jam", "deadlock", "locked",
+		"events", "refusals", "arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked", "jam", "deadlock", "locked", "explored", "backs",
 		"friendly_hits", "aim_error"]
 ## Run-wide counts (sw-l1su.45): they name no squad. `events` counts the
 ## events of type `event` in the window whose data equals every `match` entry
@@ -501,6 +501,8 @@ func _read_order(o: Variant, f: String, keys: Dictionary) -> Variant:
 		return _read_handler(o, f, keys)
 	if (o as Dictionary).has("deploy"):
 		return _read_deploy(o, f, keys)
+	if (o as Dictionary).has("terrain"):
+		return _read_terrain(o, f)
 	var out := {}
 	for k: String in o:
 		if not k in ORDER_KEYS:
@@ -630,6 +632,30 @@ func _read_handler(o: Dictionary, f: String, keys: Dictionary) -> Variant:
 			return null
 		out["x"] = to_fixed(o["x"])
 		out["y"] = to_fixed(o["y"])
+	return out
+
+
+## A change of the ground (sw-ln92.12): {"terrain": feature ID, "x", "y", "w",
+## "h": whole metres}. The battle's runtime terrain, as an ability that builds
+## a wall writes it, made before the turn's orders. Only at a turn's start: a
+## BattleCursor replays mid-turn orders, not this.
+func _read_terrain(o: Dictionary, f: String) -> Variant:
+	for k: String in o:
+		if not k in ["terrain", "x", "y", "w", "h"]:
+			_err("%s.%s" % [f, k], "unknown field (terrain: terrain, x, y, w, h)")
+			return null
+	if "@" in f:
+		_err(f, "terrain changes at a turn's start only")
+		return null
+	if typeof(o["terrain"]) != TYPE_STRING:
+		_err(f + ".terrain", "must be a terrain feature ID")
+		return null
+	var out := {"terrain": o["terrain"]}
+	for k: String in ["x", "y", "w", "h"]:
+		if not _is_whole(o.get(k)) or int(o[k]) < (1 if k in ["w", "h"] else 0):
+			_err("%s.%s" % [f, k], "must be whole metres")
+			return null
+		out[k] = int(o[k])
 	return out
 
 

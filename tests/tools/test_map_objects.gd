@@ -98,7 +98,7 @@ func test_the_objects_tool_moves_resizes_and_saves() -> void:
 	assert_true(mp.open_map("field_map"))
 	assert_not_null(mp.scenario, "a map opens with a scenario played on it")
 	assert_eq(mp.scenario.id, "ow_field")
-	assert_eq(mp.scenarios_of("crossroads_map"), PackedStringArray(["duel_crossroads", "hangar_drill"]))
+	assert_eq(mp.scenarios_of("crossroads_map"), PackedStringArray(["duel_crossroads", "duel_crossroads_fog", "hangar_drill"]))
 	mp.set_tool(MapPainter.Tool.OBJECT)
 	# Drag the centre zone 10 cells right and 5 up.
 	mp.view.press(Vector2i(90, 60), false)

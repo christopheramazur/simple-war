@@ -114,7 +114,7 @@ static func _check(sc: WorkshopScenario, setup: Dictionary) -> String:
 			var who := -1
 			if e.has("handler"):
 				who = int(e["handler"])
-			elif not e.has("deploy"):
+			elif not e.has("deploy") and not e.has("terrain"):
 				who = int(String(e["squad"]).substr(1, 1))
 			if setup["autoplay"].has(who):
 				return "script turn %s: player %d is on autoplay; its handler gives its orders" % [str(k), who]

@@ -1,0 +1,119 @@
+{
+	"id": "mf1_arena_fog_off",
+	"component": "arena",
+	"doc": "The arena with fog of war switched on in the ruleset (sw-ln92.12): its format has none, so handlers still see the whole field and nothing else changes.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_format_2v2",
+	"seed": 1,
+	"turns": 4,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			},
+			"fog": {
+				"enabled": true
+			}
+		}
+	},
+	"squads": [
+		{
+			"key": "big",
+			"player": 1,
+			"squad": "pebblewarden",
+			"at": [
+				4,
+				6
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "small",
+			"player": 2,
+			"squad": "cindermole",
+			"at": [
+				12,
+				6
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "friend",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				22,
+				10
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "other",
+			"player": 1,
+			"squad": "cindermole",
+			"at": [
+				4,
+				11
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "big",
+				"type": "move",
+				"x": 20,
+				"y": 6
+			},
+			{
+				"squad": "friend",
+				"type": "move",
+				"x": 8,
+				"y": 10
+			},
+			{
+				"squad": "other",
+				"type": "move",
+				"x": 20,
+				"y": 11
+			}
+		]
+	},
+	"probes": [
+		{
+			"id": "big_explored",
+			"over": "all",
+			"squad": "big",
+			"explored": {
+				"min": 1
+			}
+		},
+		{
+			"id": "big_moved",
+			"over": "all",
+			"squad": "big",
+			"moved": null
+		}
+	]
+}
