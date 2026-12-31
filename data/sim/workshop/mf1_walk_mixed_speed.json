@@ -1,0 +1,355 @@
+{
+	"id": "mf1_walk_mixed_speed",
+	"component": "movement",
+	"doc": "One in five carries a machine gun and walks at 2.5 m/s, the rest at 3. The squad goes at the gunners' pace and nobody runs ahead.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 8,
+	"probe_stride": 100,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			}
+		},
+		"crossroads_map": {
+			"cells": [
+				{
+					"feature": "wall",
+					"x": 80,
+					"y": 65,
+					"w": 16,
+					"h": 20
+				}
+			]
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 8
+				},
+				{
+					"unit": "gunner",
+					"count": 2
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		}
+	},
+	"squads": [
+		{
+			"key": "walkers",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				60,
+				75
+			],
+			"facing": 0
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "rifle_squad",
+			"at": [
+				290,
+				10
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "walkers",
+				"type": "move",
+				"x": 120,
+				"y": 75
+			}
+		]
+	},
+	"variants": {
+		"n1": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "gunner",
+							"count": 1
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				}
+			}
+		},
+		"n2": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 1
+						},
+						{
+							"unit": "gunner",
+							"count": 1
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				}
+			}
+		},
+		"n5": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 4
+						},
+						{
+							"unit": "gunner",
+							"count": 1
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				}
+			}
+		},
+		"n20": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 16
+						},
+						{
+							"unit": "gunner",
+							"count": 4
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				}
+			}
+		},
+		"n50": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 40
+						},
+						{
+							"unit": "gunner",
+							"count": 10
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				}
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "arrival",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": null,
+			"variants": "all"
+		},
+		{
+			"id": "arrival_base",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 36
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "arrival_n1",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 36
+			},
+			"variants": [
+				"n1"
+			]
+		},
+		{
+			"id": "arrival_n2",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 36
+			},
+			"variants": [
+				"n2"
+			]
+		},
+		{
+			"id": "arrival_n5",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 36
+			},
+			"variants": [
+				"n5"
+			]
+		},
+		{
+			"id": "arrival_n20",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 49
+			},
+			"variants": [
+				"n20"
+			]
+		},
+		{
+			"id": "arrival_n50",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 68
+			},
+			"variants": [
+				"n50"
+			]
+		},
+		{
+			"id": "incoherent",
+			"over": "all",
+			"squad": "walkers",
+			"incoherent": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "overlap",
+			"over": "all",
+			"squad": "walkers",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "overspeed",
+			"over": "all",
+			"squad": "walkers",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "stuck_base",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 30
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "stuck_n1",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 3
+			},
+			"variants": [
+				"n1"
+			]
+		},
+		{
+			"id": "stuck_n2",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 6
+			},
+			"variants": [
+				"n2"
+			]
+		},
+		{
+			"id": "stuck_n5",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 15
+			},
+			"variants": [
+				"n5"
+			]
+		},
+		{
+			"id": "stuck_n20",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 60
+			},
+			"variants": [
+				"n20"
+			]
+		},
+		{
+			"id": "stuck_n50",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 150
+			},
+			"variants": [
+				"n50"
+			]
+		},
+		{
+			"id": "path_ratio",
+			"over": "all",
+			"squad": "walkers",
+			"path_ratio": null,
+			"variants": "all"
+		},
+		{
+			"id": "stretch",
+			"over": "all",
+			"squad": "walkers",
+			"stretch": null,
+			"variants": "all"
+		}
+	]
+}

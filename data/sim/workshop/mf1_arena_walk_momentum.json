@@ -1,0 +1,152 @@
+{
+	"id": "mf1_arena_walk_momentum",
+	"component": "arena",
+	"doc": "The same two walks in the arena with the new movement (sw-ln92.3): a creature with a big footprint and a rifle squad pass each other. One system moves both.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_barrier_lab",
+	"seed": 1,
+	"turns": 4,
+	"squads": [
+		{
+			"key": "creature",
+			"player": 1,
+			"squad": "pebblewarden",
+			"at": [
+				4,
+				6
+			],
+			"facing": 0
+		},
+		{
+			"key": "rifles",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				22,
+				10
+			],
+			"facing": 180
+		},
+		{
+			"key": "dummy",
+			"player": 2,
+			"squad": "pebblewarden",
+			"at": [
+				28,
+				2
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 1000,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "creature",
+				"type": "move",
+				"x": 20,
+				"y": 6
+			},
+			{
+				"squad": "rifles",
+				"type": "move",
+				"x": 8,
+				"y": 10
+			}
+		]
+	},
+	"probes": [
+		{
+			"id": "creature_moved",
+			"over": "all",
+			"squad": "creature",
+			"moved": {
+				"min": 14
+			}
+		},
+		{
+			"id": "rifles_moved",
+			"over": "all",
+			"squad": "rifles",
+			"moved": {
+				"min": 12
+			}
+		},
+		{
+			"id": "creature_incoherent",
+			"over": "all",
+			"squad": "creature",
+			"incoherent": {
+				"max": 0
+			}
+		},
+		{
+			"id": "creature_overlap",
+			"over": "all",
+			"squad": "creature",
+			"overlap": {
+				"max": 0
+			}
+		},
+		{
+			"id": "creature_overspeed",
+			"over": "all",
+			"squad": "creature",
+			"overspeed": {
+				"max": 0
+			}
+		},
+		{
+			"id": "creature_blocked",
+			"over": "all",
+			"squad": "creature",
+			"blocked": {
+				"max": 0
+			}
+		},
+		{
+			"id": "rifles_incoherent",
+			"over": "all",
+			"squad": "rifles",
+			"incoherent": {
+				"max": 0
+			}
+		},
+		{
+			"id": "rifles_overlap",
+			"over": "all",
+			"squad": "rifles",
+			"overlap": {
+				"max": 0
+			}
+		},
+		{
+			"id": "rifles_overspeed",
+			"over": "all",
+			"squad": "rifles",
+			"overspeed": {
+				"max": 0
+			}
+		},
+		{
+			"id": "rifles_blocked",
+			"over": "all",
+			"squad": "rifles",
+			"blocked": {
+				"max": 0
+			}
+		}
+	],
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			}
+		}
+	}
+}

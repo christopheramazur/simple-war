@@ -1,0 +1,194 @@
+{
+	"id": "mf1_walk_losses",
+	"component": "movement",
+	"doc": "The squad walks through a 9 m door under fire and loses units in it. The rest close up, keep going and are not held up by the places of the fallen.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 6,
+	"probe_stride": 100,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			}
+		},
+		"crossroads_map": {
+			"cells": [
+				{
+					"feature": "wall",
+					"x": 90,
+					"y": 0,
+					"w": 2,
+					"h": 71
+				},
+				{
+					"feature": "wall",
+					"x": 90,
+					"y": 80,
+					"w": 2,
+					"h": 70
+				}
+			]
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 10
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		}
+	},
+	"squads": [
+		{
+			"key": "walkers",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				60,
+				75
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false
+			}
+		},
+		{
+			"key": "guns",
+			"player": 2,
+			"squad": "rifle_squad",
+			"at": [
+				150,
+				75
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": true,
+				"stationary": true
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "rifle_squad",
+			"at": [
+				290,
+				10
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "walkers",
+				"type": "move",
+				"x": 118,
+				"y": 75
+			}
+		]
+	},
+	"variants": {
+		"n20": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 20
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				}
+			},
+			"place": {}
+		},
+		"n50": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 50
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				}
+			},
+			"place": {}
+		}
+	},
+	"probes": [
+		{
+			"id": "losses",
+			"over": "all",
+			"squad": "guns",
+			"target": "walkers",
+			"kills": {
+				"min": 1
+			},
+			"variants": "all"
+		},
+		{
+			"id": "incoherent",
+			"over": "all",
+			"squad": "walkers",
+			"incoherent": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "overlap",
+			"over": "all",
+			"squad": "walkers",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "overspeed",
+			"over": "all",
+			"squad": "walkers",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "arrival",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": null,
+			"variants": "all"
+		},
+		{
+			"id": "stuck",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": null,
+			"variants": "all"
+		},
+		{
+			"id": "stretch",
+			"over": "all",
+			"squad": "walkers",
+			"stretch": null,
+			"variants": "all"
+		}
+	]
+}

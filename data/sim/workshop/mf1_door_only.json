@@ -1,12 +1,13 @@
 {
 	"id": "mf1_door_only",
 	"component": "movement",
-	"doc": "door",
+	"doc": "One door in a wall right across the map; dN is its width in metres. A squad goes through when enough files fit for it to stay together. Otherwise it walks up to the wall and is blocked: icon over the squad, alert in the log.",
 	"status": "gate",
 	"package": "core",
 	"map": "duel_crossroads",
 	"seed": 1,
 	"turns": 5,
+	"probe_stride": 100,
 	"tune": {
 		"standard": {
 			"movement": {
@@ -482,15 +483,72 @@
 			"id": "arrival",
 			"over": "all",
 			"squad": "walkers",
+			"arrival": null,
+			"variants": "all"
+		},
+		{
+			"id": "arrival_n1_d2",
+			"over": "all",
+			"squad": "walkers",
 			"arrival": {
-				"max": 45
+				"max": 29
 			},
 			"variants": [
-				"n1_d2",
-				"n2_d2",
-				"n5_d2",
-				"n10_d4",
-				"n20_d7",
+				"n1_d2"
+			]
+		},
+		{
+			"id": "arrival_n2_d2",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 29
+			},
+			"variants": [
+				"n2_d2"
+			]
+		},
+		{
+			"id": "arrival_n5_d2",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 29
+			},
+			"variants": [
+				"n5_d2"
+			]
+		},
+		{
+			"id": "arrival_n10_d4",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 29
+			},
+			"variants": [
+				"n10_d4"
+			]
+		},
+		{
+			"id": "arrival_n20_d7",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 40
+			},
+			"variants": [
+				"n20_d7"
+			]
+		},
+		{
+			"id": "arrival_n50_d9",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 55
+			},
+			"variants": [
 				"n50_d9"
 			]
 		},
@@ -570,13 +628,70 @@
 			"variants": "all"
 		},
 		{
-			"id": "stuck",
+			"id": "stuck_n1_d2",
 			"over": "all",
 			"squad": "walkers",
 			"stuck": {
-				"max": 10
+				"max": 3
 			},
-			"variants": "all"
+			"variants": [
+				"n1_d2"
+			]
+		},
+		{
+			"id": "stuck_n2_d2",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 6
+			},
+			"variants": [
+				"n2_d2"
+			]
+		},
+		{
+			"id": "stuck_n5_d2",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 15
+			},
+			"variants": [
+				"n5_d2"
+			]
+		},
+		{
+			"id": "stuck_n10_d4",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 30
+			},
+			"variants": [
+				"n10_d4"
+			]
+		},
+		{
+			"id": "stuck_n20_d7",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 60
+			},
+			"variants": [
+				"n20_d7"
+			]
+		},
+		{
+			"id": "stuck_n50_d9",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 150
+			},
+			"variants": [
+				"n50_d9"
+			]
 		},
 		{
 			"id": "path_ratio",

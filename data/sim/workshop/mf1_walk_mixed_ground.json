@@ -1,12 +1,13 @@
 {
 	"id": "mf1_walk_mixed_ground",
 	"component": "movement",
-	"doc": "forest",
+	"doc": "Forest and ruins on one side of the way slow whoever is in them. The front waits; nobody is sped up to catch up.",
 	"status": "gate",
 	"package": "core",
 	"map": "duel_crossroads",
 	"seed": 1,
-	"turns": 5,
+	"turns": 7,
+	"probe_stride": 100,
 	"tune": {
 		"standard": {
 			"movement": {
@@ -161,10 +162,74 @@
 			"id": "arrival",
 			"over": "all",
 			"squad": "walkers",
-			"arrival": {
-				"max": 45
-			},
+			"arrival": null,
 			"variants": "all"
+		},
+		{
+			"id": "arrival_base",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 35
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "arrival_n1",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 35
+			},
+			"variants": [
+				"n1"
+			]
+		},
+		{
+			"id": "arrival_n2",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 35
+			},
+			"variants": [
+				"n2"
+			]
+		},
+		{
+			"id": "arrival_n5",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 35
+			},
+			"variants": [
+				"n5"
+			]
+		},
+		{
+			"id": "arrival_n20",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 48
+			},
+			"variants": [
+				"n20"
+			]
+		},
+		{
+			"id": "arrival_n50",
+			"over": "all",
+			"squad": "walkers",
+			"arrival": {
+				"max": 65
+			},
+			"variants": [
+				"n50"
+			]
 		},
 		{
 			"id": "incoherent",
@@ -172,15 +237,6 @@
 			"squad": "walkers",
 			"incoherent": {
 				"max": 0
-			},
-			"variants": "all"
-		},
-		{
-			"id": "stuck",
-			"over": "all",
-			"squad": "walkers",
-			"stuck": {
-				"max": 2
 			},
 			"variants": "all"
 		},
@@ -201,6 +257,72 @@
 				"max": 0
 			},
 			"variants": "all"
+		},
+		{
+			"id": "stuck_base",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 30
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "stuck_n1",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 3
+			},
+			"variants": [
+				"n1"
+			]
+		},
+		{
+			"id": "stuck_n2",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 6
+			},
+			"variants": [
+				"n2"
+			]
+		},
+		{
+			"id": "stuck_n5",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 15
+			},
+			"variants": [
+				"n5"
+			]
+		},
+		{
+			"id": "stuck_n20",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 60
+			},
+			"variants": [
+				"n20"
+			]
+		},
+		{
+			"id": "stuck_n50",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": {
+				"max": 150
+			},
+			"variants": [
+				"n50"
+			]
 		},
 		{
 			"id": "path_ratio",

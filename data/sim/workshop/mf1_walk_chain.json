@@ -1,0 +1,403 @@
+{
+	"id": "mf1_walk_chain",
+	"component": "movement",
+	"doc": "One order: move, move, stop, move. The squad flows through the first point, closes up at the stop, then goes on, across the ends of turns. hold_last ends holding, replaced and stopped drop the rest of the chain, queued gives the same chain one order at a time.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 8,
+	"probe_stride": 100,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			}
+		},
+		"crossroads_map": {
+			"cells": []
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 10
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		}
+	},
+	"squads": [
+		{
+			"key": "walkers",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				60,
+				75
+			],
+			"facing": 0
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "rifle_squad",
+			"at": [
+				290,
+				10
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "walkers",
+				"type": "move",
+				"x": 85,
+				"y": 75,
+				"then": [
+					{
+						"type": "move",
+						"x": 105,
+						"y": 95
+					},
+					{
+						"type": "stop"
+					},
+					{
+						"type": "move",
+						"x": 125,
+						"y": 75
+					}
+				]
+			}
+		]
+	},
+	"variants": {
+		"n1": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 1
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				}
+			}
+		},
+		"n2": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 2
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				}
+			}
+		},
+		"n5": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 5
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				}
+			}
+		},
+		"n20": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 20
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				}
+			}
+		},
+		"n50": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 50
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				}
+			}
+		},
+		"hold_last": {
+			"script": {
+				"1": [
+					{
+						"squad": "walkers",
+						"type": "move",
+						"x": 85,
+						"y": 75,
+						"then": [
+							{
+								"type": "move",
+								"x": 105,
+								"y": 95
+							},
+							{
+								"type": "hold"
+							}
+						]
+					}
+				]
+			}
+		},
+		"queued": {
+			"script": {
+				"1": [
+					{
+						"squad": "walkers",
+						"type": "move",
+						"x": 85,
+						"y": 75
+					}
+				],
+				"1@2s": [
+					{
+						"squad": "walkers",
+						"type": "move",
+						"x": 105,
+						"y": 95,
+						"queue": true
+					},
+					{
+						"squad": "walkers",
+						"type": "stop",
+						"queue": true
+					},
+					{
+						"squad": "walkers",
+						"type": "move",
+						"x": 125,
+						"y": 75,
+						"queue": true
+					}
+				]
+			}
+		},
+		"replaced": {
+			"script": {
+				"1": [
+					{
+						"squad": "walkers",
+						"type": "move",
+						"x": 85,
+						"y": 75,
+						"then": [
+							{
+								"type": "move",
+								"x": 105,
+								"y": 95
+							},
+							{
+								"type": "stop"
+							},
+							{
+								"type": "move",
+								"x": 125,
+								"y": 75
+							}
+						]
+					}
+				],
+				"2": [
+					{
+						"squad": "walkers",
+						"type": "move",
+						"x": 60,
+						"y": 75
+					}
+				]
+			}
+		},
+		"stopped": {
+			"script": {
+				"1": [
+					{
+						"squad": "walkers",
+						"type": "move",
+						"x": 85,
+						"y": 75,
+						"then": [
+							{
+								"type": "move",
+								"x": 105,
+								"y": 95
+							},
+							{
+								"type": "stop"
+							},
+							{
+								"type": "move",
+								"x": 125,
+								"y": 75
+							}
+						]
+					}
+				],
+				"1@4s": [
+					{
+						"squad": "walkers",
+						"type": "stop"
+					}
+				]
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "gets_there",
+			"over": "all",
+			"squad": "walkers",
+			"moved": {
+				"min": 62,
+				"max": 68
+			},
+			"variants": [
+				"base",
+				"n1",
+				"n2",
+				"n5",
+				"n20",
+				"n50",
+				"queued"
+			]
+		},
+		{
+			"id": "comes_back",
+			"over": "all",
+			"squad": "walkers",
+			"moved": {
+				"max": 10
+			},
+			"variants": [
+				"replaced"
+			]
+		},
+		{
+			"id": "stops_short",
+			"over": "all",
+			"squad": "walkers",
+			"moved": {
+				"max": 14
+			},
+			"variants": [
+				"stopped"
+			]
+		},
+		{
+			"id": "idle_after",
+			"squad": "walkers",
+			"activity": [
+				"IDLE"
+			],
+			"variants": [
+				"base",
+				"n1",
+				"n2",
+				"n5",
+				"n20",
+				"n50",
+				"queued",
+				"replaced",
+				"stopped"
+			],
+			"at": "end"
+		},
+		{
+			"id": "holds_after",
+			"squad": "walkers",
+			"activity": [
+				"HOLDING"
+			],
+			"variants": [
+				"hold_last"
+			],
+			"at": "end"
+		},
+		{
+			"id": "incoherent",
+			"over": "all",
+			"squad": "walkers",
+			"incoherent": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "overlap",
+			"over": "all",
+			"squad": "walkers",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "overspeed",
+			"over": "all",
+			"squad": "walkers",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "stuck",
+			"over": "all",
+			"squad": "walkers",
+			"stuck": null,
+			"variants": "all"
+		},
+		{
+			"id": "path_ratio",
+			"over": "all",
+			"squad": "walkers",
+			"path_ratio": null,
+			"variants": "all"
+		},
+		{
+			"id": "stretch",
+			"over": "all",
+			"squad": "walkers",
+			"stretch": null,
+			"variants": "all"
+		}
+	]
+}
