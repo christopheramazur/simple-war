@@ -40,11 +40,12 @@ static func of(state: BattleState, row: int) -> Array:
 		sq.wx[row], sq.wy[row], sq.form_size[row], MovementSystem.coherency_m(state, row), trail.size()])
 	asked.append_array(trail)
 	var members := PackedInt64Array()
+	var hp := u.hp
+	var slot := u.slot
 	for urow in Centroids.units_of(state, row):
-		if u.hp[urow] > 0:
+		if hp[urow] > 0:
 			members.append(urow)
-			asked.append(urow)
-			asked.append(u.slot[urow])
+			asked.append((urow << 32) | slot[urow])
 	var kept: Array = r.routes.fits.get(sid, [])
 	if kept.size() == 2 and kept[0] == asked:
 		return kept[1]
@@ -75,8 +76,9 @@ static func _lay(state: BattleState, row: int, members: PackedInt64Array, trail:
 	var keys := PackedInt64Array()
 	var drawn := PackedInt64Array()
 	var widest := 0
+	var slot_of := state.units.slot
 	for urow in members:
-		var slot := state.units.slot[urow]
+		var slot := slot_of[urow]
 		var back := -Formation.local_x(shape, slot, slots, spacing)
 		var side := Formation.local_y(shape, slot, slots, spacing)
 		if about:

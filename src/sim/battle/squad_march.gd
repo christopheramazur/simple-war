@@ -221,9 +221,11 @@ func walk(state: BattleState, leads: Dictionary, movement: MovementSystem) -> Pa
 		if dest.is_empty():
 			continue
 		walks[row] = 1
+		if Fixed.distance(sq.ax[row], sq.ay[row], sq.wx[row], sq.wy[row]) <= MovementSystem.ARRIVE:
+			continue
 		speeds[row] = Fixed.mul(movement._squad_speed(state, row, sq.ax[row], sq.ay[row]), slack(state, row))
 		var c := MovementSystem._cluster_of(state, leads, row)
-		if c < 0 or Fixed.distance(sq.ax[row], sq.ay[row], sq.wx[row], sq.wy[row]) <= MovementSystem.ARRIVE:
+		if c < 0:
 			continue
 		pace[c] = mini(pace.get(c, speeds[row]), speeds[row])
 		var lead: int = leads[c]
@@ -289,11 +291,18 @@ static func slack(state: BattleState, row: int) -> int:
 	var lane := KnownGround.body_lane(state, row)
 	var share := Fixed.ONE
 	var hidden := 0
+	var fpos := u.fpos
+	var xs := u.x
+	var ys := u.y
+	# d <= near without the square root (Fixed.distance rounds to nearest).
+	var near := r.motion.lag_slack * r.motion.lag_slack + r.motion.lag_slack
 	for i in rows.size():
 		var urow := rows[i]
-		if u.fpos[urow] == FiringPositions.HAS:
+		if fpos[urow] == FiringPositions.HAS:
 			continue
-		if Fixed.distance(pts[2 * i], pts[2 * i + 1], u.x[urow], u.y[urow]) <= r.motion.lag_slack:
+		var dx := pts[2 * i] - xs[urow]
+		var dy := pts[2 * i + 1] - ys[urow]
+		if dx * dx + dy * dy <= near:
 			continue
 		var place := Fixed.distance(pts[2 * i], pts[2 * i + 1], ax, ay)
 		var most := mini(maxi(radius - 2 * Fixed.ONE, place + r.motion.lag_full), radius - Fixed.ONE)

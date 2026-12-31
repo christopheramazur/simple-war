@@ -285,13 +285,16 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 		# Any target in reach, under either policy: a focus pick is -1 exactly
 		# when nearest is, and nearest is the cheap test.
 		var near := -1
-		if is_moving:
+		var ready := u.reload[urow] <= 0 and u.cooldown[urow] <= 0
+		# One that can't fire yet only tells whether the squad has a target in
+		# reach on the move, so once one unit has, the rest need not look.
+		if is_moving and (ready or not fired_moving):
 			near = TargetPolicy.nearest(state, urow, targets, w, m, pending)
 			if near >= 0:
 				fired_moving = true
 		# Readiness gate: the timer pass already ticked this tick; a timer
 		# that reached 0 means the unit may fire now. Never tick here too.
-		if u.reload[urow] > 0 or u.cooldown[urow] > 0:
+		if not ready:
 			continue
 		if creatures:
 			# A creature fires its first usable move instead (sw-mg7p).

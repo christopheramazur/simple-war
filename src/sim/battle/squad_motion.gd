@@ -79,6 +79,8 @@ var _nudge_y := PackedInt64Array()
 # Neighbours of the unit stepping now.
 var _near := PackedInt64Array()
 var _blocker: int = -1
+# Whether one of them may overlap it already.
+var _touches: bool = false
 
 
 ## `went`: how far each anchor went along its heading this tick (SquadMarch).
@@ -264,7 +266,7 @@ func _step(state: BattleState, srow: int, row: int, gx: int, gy: int, sx: int, s
 	var accel := r.mv_accel[profile]
 	var dist := Fixed.length(dx, dy)
 	_gather(row, top)
-	var apart := _apart(row)
+	var apart := _apart(row) if _touches else PackedInt64Array()
 	# What it wants: (wx, wy), and the heading of it.
 	var wx := 0
 	var wy := 0
@@ -341,29 +343,31 @@ func _step(state: BattleState, srow: int, row: int, gx: int, gy: int, sx: int, s
 		vy[row] = 0
 		_settle(state, srow, row, profile)
 		return
-	var go := _way(state, lane, row, x, y, nx, ny, wx, wy, want, accel, gx, gy, not walking and direct and dist <= r.motion.steer and not nudged)
-	vx[row] = go[0]
-	vy[row] = go[1]
-	if go[0] == 0 and go[1] == 0:
+	if (nx == 0 and ny == 0) or not _free(r, lane, row, x + nx, y + ny):
+		var go := _way(state, lane, row, x, y, nx, ny, wx, wy, want, accel, gx, gy, not walking and direct and dist <= r.motion.steer and not nudged)
+		nx = go[0]
+		ny = go[1]
+	vx[row] = nx
+	vy[row] = ny
+	if nx == 0 and ny == 0:
 		if want == 0 or not walking:
 			_settle(state, srow, row, profile)
 		else:
 			_facing[row] = MovementSystem._turn(_facing[row], Fixed.atan2(wy, wx), r.mv_turn[profile])
 		return
-	_move_to(row, x + go[0], y + go[1])
+	_move_to(row, x + nx, y + ny)
 	moving[row] = 1
 	if shuffle:
 		_settle(state, srow, row, profile)
 	else:
-		_facing[row] = MovementSystem._turn(_facing[row], Fixed.atan2(go[1], go[0]), r.mv_turn[profile])
+		_facing[row] = MovementSystem._turn(_facing[row], Fixed.atan2(ny, nx), r.mv_turn[profile])
 
 
-## The velocity the unit takes: what it has come to, else along what blocks
-## it, else round it; [0, 0] when nothing is free.
+## The velocity a unit takes that can't take the one it has come to (nx, ny):
+## along what blocks it, else round it; [0, 0] when nothing is free. Read right
+## after the _free that refused it: `_blocker` is who stands there.
 func _way(state: BattleState, lane: RouteLane, row: int, x: int, y: int, nx: int, ny: int, wx: int, wy: int, want: int, accel: int, gx: int, gy: int, waits: bool) -> PackedInt64Array:
 	var r := state.rules
-	if (nx != 0 or ny != 0) and _free(r, lane, row, x + nx, y + ny):
-		return PackedInt64Array([nx, ny])
 	if want <= 0:
 		return PackedInt64Array([0, 0])
 	var first := _blocker
@@ -611,6 +615,8 @@ func _settle(state: BattleState, srow: int, row: int, profile: int) -> void:
 ## The units a step of `top` could meet.
 func _gather(row: int, top: int) -> void:
 	_near.resize(0)
+	_touches = not _all_square
+	var half := _half[row]
 	var x := _x[row]
 	var y := _y[row]
 	var cx := clampi(x / _cell, 0, _cols - 1)
@@ -624,8 +630,12 @@ func _gather(row: int, top: int) -> void:
 					var lim := mine + _half[k] + _top[k]
 					if _shape[k] != Footprint.SQUARE:
 						lim += _half[k]
-					if absi(_x[k] - x) < lim and absi(_y[k] - y) < lim:
+					var dx := absi(_x[k] - x)
+					var dy := absi(_y[k] - y)
+					if dx < lim and dy < lim:
 						_near.append(k)
+						if dx < half + _half[k] and dy < half + _half[k]:
+							_touches = true
 				k = _next[k]
 
 

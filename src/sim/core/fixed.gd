@@ -35,8 +35,8 @@ const _ATAN_Q24: Array[int] = [
 	5215, 2608, 1304, 652, 326, 163, 81, 41, 20, 10, 5, 3, 1,
 ]
 
-## sin over one quarter turn, one entry per binary-angle unit (0..ANGLE_QUARTER).
-static var _sin_quarter: PackedInt64Array = PackedInt64Array()
+## sin of every binary angle.
+static var _sin: PackedInt64Array = PackedInt64Array()
 
 
 # --- conversion ------------------------------------------------------------
@@ -134,8 +134,12 @@ static func round_div(n: int, d: int) -> int:
 	return -q if neg else q
 
 
+## mul, div, mul_ratio, length and the sine run many times per unit per tick, so
+## each is written out in one body: a nested call costs more than the sum it
+## does. They round exactly as round_div and isqrt_round do (test_fixed).
 static func mul(a: int, b: int) -> int:
-	return round_div(a * b, ONE)
+	var p := a * b
+	return (p + HALF) >> FRAC_BITS if p >= 0 else -((HALF - p) >> FRAC_BITS)
 
 
 static func div(a: int, b: int) -> int:
@@ -144,7 +148,15 @@ static func div(a: int, b: int) -> int:
 
 ## Multiply by a ratio in one rounding step: a * num / den.
 static func mul_ratio(a: int, num: int, den: int) -> int:
-	return round_div(a * num, den)
+	assert(den != 0, "Fixed.mul_ratio: division by zero")
+	var n := a * num
+	var an := absi(n)
+	var ad := absi(den)
+	var q := an / ad
+	var r := an % ad
+	if r >= ad - r:
+		q += 1
+	return -q if (n < 0) != (den < 0) else q
 
 
 static func clamp_fixed(a: int, lo: int, hi: int) -> int:
@@ -184,7 +196,16 @@ static func fsqrt(a: int) -> int:
 
 ## Length of the vector (x, y), both fixed values; result is fixed.
 static func length(x: int, y: int) -> int:
-	return isqrt_round(x * x + y * y)
+	var n := x * x + y * y
+	if n >= 1 << 60 or n < 4:
+		return isqrt_round(n)
+	# The float root is a guess; whole numbers settle it.
+	var r := int(sqrt(float(n)))
+	while r * r > n:
+		r -= 1
+	while (r + 1) * (r + 1) <= n:
+		r += 1
+	return r + 1 if n - r * r > r else r
 
 
 static func distance(ax: int, ay: int, bx: int, by: int) -> int:
@@ -194,23 +215,15 @@ static func distance(ax: int, ay: int, bx: int, by: int) -> int:
 # --- trigonometry (binary angles) ----------------------------------------
 
 static func fsin(angle: int) -> int:
-	_ensure_sin_table()
-	var a := angle & ANGLE_MASK
-	var quadrant := a >> (ANGLE_BITS - 2)
-	var offset := a & (ANGLE_QUARTER - 1)
-	match quadrant:
-		0:
-			return _sin_quarter[offset]
-		1:
-			return _sin_quarter[ANGLE_QUARTER - offset]
-		2:
-			return -_sin_quarter[offset]
-		_:
-			return -_sin_quarter[ANGLE_QUARTER - offset]
+	if _sin.is_empty():
+		_ensure_sin_table()
+	return _sin[angle & ANGLE_MASK]
 
 
 static func fcos(angle: int) -> int:
-	return fsin(angle + ANGLE_QUARTER)
+	if _sin.is_empty():
+		_ensure_sin_table()
+	return _sin[(angle + ANGLE_QUARTER) & ANGLE_MASK]
 
 
 ## Binary angle of the vector (x, y), measured from +x toward +y.
@@ -227,6 +240,10 @@ static func atan2(y: int, x: int) -> int:
 		angle = ANGLE_HALF << 8
 	# Normalise magnitude to ~2^30 so CORDIC shifts keep precision.
 	var big := maxi(absi(cx), absi(cy))
+	while big < (1 << 21):
+		cx <<= 8
+		cy <<= 8
+		big <<= 8
 	while big < (1 << 29):
 		cx <<= 1
 		cy <<= 1
@@ -257,7 +274,7 @@ static func warm() -> void:
 ## Builds the quarter-wave sine table with integer-only Taylor series (Q30),
 ## so every machine produces the identical table.
 static func _ensure_sin_table() -> void:
-	if _sin_quarter.size() == ANGLE_QUARTER + 1:
+	if not _sin.is_empty():
 		return
 	var table := PackedInt64Array()
 	table.resize(ANGLE_QUARTER + 1)
@@ -272,4 +289,11 @@ static func _ensure_sin_table() -> void:
 			term = -round_div(term, (2 * k) * (2 * k + 1))
 			total += term
 		table[a] = round_div(total, 1 << (30 - FRAC_BITS))
-	_sin_quarter = table
+	var whole := PackedInt64Array()
+	whole.resize(ANGLE_FULL)
+	for a in ANGLE_QUARTER + 1:
+		whole[a] = table[a]
+		whole[ANGLE_HALF - a] = table[a]
+		whole[(ANGLE_HALF + a) & ANGLE_MASK] = -table[a]
+		whole[(ANGLE_FULL - a) & ANGLE_MASK] = -table[a]
+	_sin = whole
