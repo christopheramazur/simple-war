@@ -275,6 +275,9 @@ A harness mode for tuning SIMPL parameters (drift, distribution, bands, sensitiv
 ### Movement and firing workshop (Round MF1)
 **Built (sw-ln92.2)**, except the overlays and probes of systems that do not exist yet (local steering, the three aims, lanes, coordination groups: listed in the Layers tab with the bead that brings each). Format: `data/sim/workshop/README.md`. The behaviour workshop is the place where Rules Spec §2.16 is tuned. It runs the game's own simulation through the Game API; no behaviour lives in the workshop or in a test.
 - **Tuning:** every number and method choice behind §2.16, generated from the data schema and editable in place. A change re-runs the scenario and returns to the same tick.
-- **Editing:** squads, orders and the map, saved and hot reloaded. Promoting a value from a scenario to the game's data is a separate step that shows the difference first.
+- **Layers** follow the units and squads as they are drawn, also while a squad is dragged. The shape and colour of every mark is data (`data/ui/debug_layers.json`); the overlay and the legend in the Layers tab are painted from the same entries.
+- **Shots** are shown as the battle resolved them: a tracer on the tick the shot is fired, and one number beside each unit hit, the sum of that tick's hits ("9 (×3)").
+- **Editing:** a dragged squad lands at the nearest place where its whole formation has room.
+- **Saving:** squads, orders and the map, saved and hot reloaded. Promoting a value from a scenario to the game's data is a separate step that shows the difference first.
 - **Overlays,** each with its own on/off, opacity and scale: coherency and stretch, velocity and facing, footprints, slots, local steering, clearance and gap verdicts, the three aims, lanes and who blocks them, coordination groups, and each unit's fire mask by name.
 - **Generated grids:** pools × weapons × targets × friends in the way × distances, from a compact description. Each cell opens as a normal scenario.

@@ -112,10 +112,15 @@ func draw_fx(area: Rect2, k: float) -> void:
 		# overkill shows as it happens (sw-pd2l.11).
 		if p["covered"]:
 			col = col.lerp(ContextView.OVERKILL_TINT, 0.85)
-		var head := area.position + (p["at"] as Vector2) * k
-		var tail := area.position + (p["tail"] as Vector2) * k
-		if not area.has_point(head):  # a miss leaving the field
-			continue
+		# A sprite stands on its point, so a shot along the ground would cross the
+		# unit in front: it is drawn from chest to chest.
+		var up_a := view.chest(int(p["shooter"]))
+		var up_b := view.chest(int(p["victim"])) if int(p["victim"]) >= 0 else up_a
+		var head := area.position + (p["at"] as Vector2) * k + up_a.lerp(up_b, p["part"])
+		var tail := area.position + (p["tail"] as Vector2) * k + up_a.lerp(up_b, p["back"])
+		if not area.has_point(area.position + (p["at"] as Vector2) * k):  # a miss leaving the field
+			if p.get("kind", "") != "tracer":
+				continue
 		var a: float = p["alpha"]
 		if p.get("kind", "") == "lob":
 			# A lob: its shadow on the ground, the glob up its arc.
@@ -145,6 +150,8 @@ func draw_floaters(area: Rect2, k: float, font: Font) -> void:
 		var text: String = t["text"]
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var pos := Vector2(at.x - w * 0.5 + stack * 5.0, at.y - sz - 12.0 - rise * 14.0 - stack * 9.0)
+		if view._fx.exact_shots and not miss:
+			pos = Vector2(at.x + sz * 0.5 + 6.0, at.y - sz * 0.5 + 4.0 - rise * 4.0)
 		var a := 1.0 if rise < 0.6 else 1.0 - (rise - 0.6) / 0.4
 		var col := MapMarks.color("floater.miss", a) if miss else MapMarks.color("floater.hit", a)
 		view.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, MapMarks.color("floater.outline", a))
@@ -174,8 +181,9 @@ func _draw_areas(area: Rect2, k: float, f: float) -> void:
 		view.draw_circle(at, rad * (0.4 + 0.6 * age), Color(col, 0.35 * (1.0 - age)))
 		view.draw_arc(at, rad, 0.0, TAU, 40, Color(col.lightened(0.3), 0.9 * (1.0 - age)), 2.0)
 	for s: Dictionary in view._fx.strikes(f):
-		var to := area.position + (s["to"] as Vector2) * k
-		var from := area.position + (s["from"] as Vector2) * k
+		var up := view.chest(int(s["victim"]) if int(s["victim"]) >= 0 else int(s["shooter"]))
+		var to := area.position + (s["to"] as Vector2) * k + up
+		var from := area.position + (s["from"] as Vector2) * k + up
 		var dir := (to - from).normalized() if to != from else Vector2.RIGHT
 		var side := dir.orthogonal() * 6.0
 		var a := 1.0 - float(s["age"])

@@ -176,6 +176,12 @@ var _press_at: Vector2 = Vector2.ZERO
 ## Battle camera (ViewContexts owns it; set_camera): magnification over the
 ## fitted field and the field point at the view's centre (metres).
 var _cam_zoom: float = 1.0
+## How far out the battle camera goes: 1 shows the whole field, less leaves
+## room round it (the workshop's overlays reach past the edges).
+var zoom_min: float = 1.0
+## Squad names and their health always over the squad, never beside or under it
+## to make room (the workshop); one that finds no room there is a disc.
+var plates_above: bool = false
 var _cam_centre: Vector2 = ViewContexts.NO_CENTRE
 ## How far what a battle's camera shows still is from them.
 var field_lag := CameraLag.new()
@@ -928,7 +934,7 @@ func legend_at(p: Vector2) -> Dictionary:
 ## it shows glides there (field_lag), or is there at once.
 func set_camera(z: float, centre: Vector2, glides: bool = true) -> void:
 	var was := _field_goal()
-	_cam_zoom = maxf(z, 1.0)
+	_cam_zoom = maxf(z, zoom_min)
 	_cam_centre = centre
 	var now := _field_goal()
 	if glides:
@@ -1051,11 +1057,11 @@ func zoom_camera(factor: float, at: Vector2) -> void:
 	var h := float(_obs.get("height", 0))
 	if mode != "battle" or compact or w <= 0 or h <= 0:
 		return
-	var z := clampf(_cam_zoom * factor, 1.0, ViewContexts.BATTLE_ZOOM_MAX)
+	var z := clampf(_cam_zoom * factor, zoom_min, ViewContexts.BATTLE_ZOOM_MAX)
 	var m := to_battle(at)
 	var k := _fit_k(w, h) * z
 	# Zoomed all the way out, the whole field shows centred again.
-	var c := _clamp_centre(m - (at - view_centre()) / k, k) if z > 1.0 else ViewContexts.NO_CENTRE
+	var c := _clamp_centre(m - (at - view_centre()) / k, k) if z > zoom_min else ViewContexts.NO_CENTRE
 	set_camera(z, c)
 	battle_camera.emit(z, c)
 
@@ -1092,6 +1098,33 @@ func to_battle(p: Vector2) -> Vector2:
 func to_view(m: Vector2) -> Vector2:
 	var area := battle_area()
 	return area.position + m * area.size.x / float(_obs.get("width", 1))
+
+
+## Unit ID -> the point (metres) the last battle draw showed it at.
+func unit_points() -> Dictionary:
+	var out := {}
+	if mode == "battle":
+		for d: Dictionary in _shown:
+			var ids: Array = d.get("uids", [])
+			for j in ids.size():
+				out[ids[j]] = d["pts"][j]
+	return out
+
+
+## The squads being dragged now (IDs; [] for none).
+func carried() -> Array:
+	return _drag_ids if _drag_kind == "squad" and _drag_at != Vector2.ZERO else []
+
+
+## From a unit's point to the middle of its art, in pixels: where a shot leaves
+## and strikes it. Zero where units are dots.
+func chest(uid: int) -> Vector2:
+	var area := battle_area()
+	var k := area.size.x / maxf(float(_obs.get("width", 1)), 1.0)
+	if compact or art == null or lod_for(k) == LOD_FAR:
+		return Vector2.ZERO
+	var body := _fx.body_of(uid, _frame_f()) if _fx != null and not _play.is_empty() else 0.0
+	return Vector2(0, -_unit_px(k, body) * 0.5)
 
 
 ## The squads drawn in the last battle draw (playback: the moment shown), by ID.
@@ -1279,12 +1312,26 @@ func carry(ids: Array, anchor: int = -1, at: Vector2 = Vector2.ZERO) -> void:
 func _carry_dragged() -> void:
 	if _drag_kind != "squad" or _drag_at == Vector2.ZERO:
 		return
-	var snap: Callable = (_overlay.get("deploy", {}) as Dictionary).get("snap", Callable())
+	var dep: Dictionary = _overlay.get("deploy", {})
+	var snap: Callable = dep.get("snap", Callable())
+	# "land" says where each unit would stand (unit ID -> metres), for a squad
+	# whose formation makes room (WorkshopPlacing).
+	var lands: Callable = dep.get("land", Callable())
 	var delta := to_battle(_drag_at) - to_battle(_press_at)
 	for d: Dictionary in _shown:
 		if not _drag_ids.has(d["id"]):
 			continue
 		var from: Vector2 = d["c"]
+		if lands.is_valid():
+			var spots: Dictionary = lands.call(d["id"], delta)
+			var c := Vector2.ZERO
+			for j in (d["pts"] as Array).size():
+				d["pts"][j] = spots.get(d["uids"][j], d["pts"][j])
+				c += d["pts"][j]
+			d["from"] = from
+			d["want"] = from + delta
+			d["c"] = c / maxf((d["pts"] as Array).size(), 1.0)
+			continue
 		var land: Vector2 = snap.call(d["id"], from + delta) if snap.is_valid() else from + delta
 		d["from"] = from
 		d["want"] = from + delta

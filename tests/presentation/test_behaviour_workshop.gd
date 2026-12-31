@@ -137,8 +137,7 @@ func test_probe_click_seeks_and_inspects_its_squad() -> void:
 	assert_eq(w.current_frame(), want, "seeks to the probe's first tick")
 	assert_eq(w.inspected, int(w.run.sids[sc.probes[row]["squad"]]), "inspects the probe's squad")
 	w.seek_frame(40)
-	var card := w._card_box.get_child(0)
-	assert_true(card is VBoxContainer, "a SquadCard shows (not a notice)")
+	assert_true(w._card.visible and not w._card_note.visible, "a SquadCard shows (not a notice)")
 
 
 func test_card_reads_the_cursor_state_at_the_frame() -> void:
@@ -173,7 +172,7 @@ func test_mid_turn_orders_replay_in_the_cursor() -> void:
 	w.inspect(int(w.run.sids["rifles"]))
 	w.seek_frame(10)
 	assert_not_null(w.run.state_at(10))
-	assert_true(w._card_box.get_child(0) is VBoxContainer, "a SquadCard shows, not a notice")
+	assert_true(w._card.visible and not w._card_note.visible, "a SquadCard shows, not a notice")
 
 
 func test_f5_reloads_at_the_same_frame() -> void:
@@ -362,3 +361,145 @@ func test_layer_styles_and_movement_layers() -> void:
 	var unit: Dictionary = w.overlay.frame()["units"][0]
 	for k in ["velocity", "goal", "slot", "body", "apart"]:
 		assert_true(unit.has(k), k)
+
+
+# --- the playtest of 2026-12 (sw-ln92.13) ------------------------------------------
+
+const ARENA_WALK := "res://data/sim/workshop/mf1_arena_walk.json"
+
+
+func _edit_arena() -> BehaviourWorkshop:
+	var w := _scene(WorkshopScenario.BASE, ARENA_WALK)
+	w.set_editing(true)
+	return w
+
+
+static func _closest(points: Array) -> float:
+	var least := INF
+	for i in points.size():
+		for j in i:
+			least = minf(least, (points[i] as Vector2).distance_to(points[j]))
+	return least
+
+
+func test_a_squad_dragged_off_the_field_keeps_its_formation() -> void:
+	var w := _edit_arena()
+	var sid: int = w.run.sids["rifles"]
+	var was := _closest(w._landing_units(sid, Vector2.ZERO).values())
+	assert_gt(was, 0.5)
+	for delta: Vector2 in [Vector2(200, 0), Vector2(0, 200), Vector2(-200, -200)]:
+		var at := w._landing_units(sid, delta)
+		assert_almost_eq(_closest(at.values()), was, 0.01, "no pile at the edge: %s" % delta)
+		for p: Vector2 in at.values():
+			assert_true(Rect2(0, 0, w.run.rules.width, w.run.rules.height).has_point(p), "%s is on the field" % p)
+
+
+func test_a_drop_stands_where_the_drag_showed_it() -> void:
+	var w := _edit_arena()
+	var sid: int = w.run.sids["rifles"]
+	var shown := w._landing_units(sid, Vector2(200, 200))
+	w._on_dragged([sid], sid, Vector2(200, 200))
+	assert_eq(w.error, "", w.error)
+	var st := w.run.state_at(0)
+	var seen := 0
+	for row in st.units.count():
+		var uid := st.units.id_at(row)
+		if shown.has(uid):
+			seen += 1
+			var at := Vector2(st.units.x[row], st.units.y[row]) / float(Fixed.ONE)
+			assert_almost_eq(at.distance_to(shown[uid]), 0.0, 0.3, "unit %d spawned where it was shown" % uid)
+	assert_eq(seen, shown.size())
+
+
+func test_layers_move_with_a_dragged_squad() -> void:
+	var w := _edit_arena()
+	await wait_frames(2)
+	var sid: int = w.run.sids["rifles"]
+	var v := w.view
+	var k := v.battle_area().size.x / float(w.run.rules.width)
+	v._drag_kind = "squad"
+	v._drag_ids = [sid]
+	v._press_at = v.battle_area().get_center()
+	v._drag_at = v._press_at + Vector2(-4, 0) * k
+	v.queue_redraw()
+	await wait_frames(2)
+	assert_true(v.carried().has(sid), "it is being dragged")
+	var at := v.unit_points()
+	var frame := w.overlay.live()
+	for u: Dictionary in frame["units"]:
+		assert_almost_eq(Vector2(u["x"], u["y"]).distance_to(at[u["id"]]), 0.0, 0.01, "each unit's layers are on the unit")
+	for i in frame["squads"].size():
+		var s: Dictionary = frame["squads"][i]
+		var was: Dictionary = w.overlay.frame()["squads"][i]
+		var moved: float = (s["anchor"] as Vector2).distance_to(was["anchor"])
+		if s["id"] == sid:
+			assert_almost_eq(moved, 4.0, 0.6, "its squad marks go along")
+		else:
+			assert_lt(moved, 0.5, "the others stay")
+
+
+func test_the_battlefield_keeps_its_width_as_numbers_change() -> void:
+	var w := _scene(WorkshopScenario.BASE, ARENA_WALK)
+	w.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	w.size = Vector2(1600, 900)
+	w.inspect(int(w.run.sids["creature"]))
+	await wait_frames(3)
+	var width := w.view.size.x
+	var first := []
+	for f in range(0, w.frame_count(), 12):
+		w.seek_frame(f)
+		await wait_frames(2)
+		assert_eq(w.view.size.x, width, "frame %d" % f)
+		var lengths := []
+		for p: Node in w._card.find_children("*", "Panel", true, false):
+			if p.has_meta(&"band") and int(p.get_meta(&"band")) == 0:
+				lengths.append((p.get_parent() as Control).size.x)
+		assert_false(lengths.is_empty())
+		if first.is_empty():
+			first = lengths
+		assert_eq(lengths, first, "frame %d: the bars keep their length" % f)
+
+
+func test_it_zooms_out_past_the_field() -> void:
+	var w := _scene()
+	for i in 20:
+		w.view.zoom_camera(0.8, w.view.size * 0.5)
+	assert_almost_eq(w.view._cam_zoom, BehaviourWorkshop.ZOOM_OUT, 0.001)
+
+
+func test_clicks_leave_no_picker_focused() -> void:
+	var kids := _scene().get_children(true).filter(func(n: Node) -> bool: return n is ClickFocus)
+	assert_eq(kids.size(), 1, "the war room's and the arena's ClickFocus, here too (test_click_focus.gd)")
+
+
+func test_shots_show_on_the_tick_they_are_fired() -> void:
+	var w := _scene(WorkshopScenario.BASE, "res://data/sim/workshop/archetype_rifle_line.json")
+	var fx := BattleFx.from_playback(w._rec)
+	var by_frame := {}
+	for v: Array in w._rec["volleys"]:
+		by_frame.get_or_add(int(v[0]), []).append([v[1], v[2]])
+	assert_false(by_frame.is_empty())
+	var f: int = by_frame.keys().min()
+	assert_eq(fx.projectiles(f - 0.5).size(), 0, "nothing flies before the first shot is fired")
+	var drawn := []
+	for p: Dictionary in fx.projectiles(float(f)):
+		drawn.append([p["shooter"], p["victim"]])
+	drawn.sort()
+	(by_frame[f] as Array).sort()
+	assert_eq(drawn, by_frame[f], "one tracer per shot, between the units the battle names")
+	var sums := {}
+	for h: Array in w._rec["hits"]:
+		if int(h[0]) == f:
+			sums[h[1]] = int(sums.get(h[1], 0)) + int(h[2])
+	var hits := fx.floaters(float(f)).filter(func(t: Dictionary) -> bool: return not t["miss"])
+	assert_eq(hits.size(), sums.size(), "one number per unit hit")
+
+
+func test_barrier_road_is_silent_until_the_wall_falls() -> void:
+	var sc := WorkshopScenario.load_file("res://data/sim/workshop/arena_barrier_road.json")
+	var run := WorkshopRun.execute(sc, WorkshopScenario.BASE, true, true)
+	assert_true(run.is_ok(), "\n".join(run.errors))
+	var shots: Array = run.playback(Perspective.omniscient())["volleys"]
+	assert_false(shots.is_empty())
+	var first: int = shots.map(func(v: Array) -> int: return v[0]).min()
+	assert_eq(first, run.frame_at(4, 0), "the first shot is on the first tick of turn 4")

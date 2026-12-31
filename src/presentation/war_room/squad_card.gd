@@ -478,6 +478,18 @@ static func _meter_model(pool: String, pd: Dictionary, floors: Array, verbose: b
 		if drop >= 0 and bi > 0:
 			text += "  · %s to %s" % [Fixed.to_display(drop), _band_word(DataSchema.BANDS[bi - 1])]
 	d["text"] = text
+	# Room for the longest it can say, so the bar keeps its length.
+	var widest := PackedStringArray()
+	var whole := Fixed.to_display(int(pd["capacity"]))
+	for i in DataSchema.BANDS.size():
+		var b: String = DataSchema.BANDS[i]
+		var say := "%s %s" % [_band_icon(b), _band_word(b)]
+		if verbose:
+			say += "  %s / %s  (100%%)" % ["88.8", whole]
+			if i > 0:
+				say += "  · 88.8 to %s" % _band_word(DataSchema.BANDS[i - 1])
+		widest.append(say)
+	d["reserve"] = widest
 	d["tip"] = _pool_tip(pool, pd)
 	return d
 

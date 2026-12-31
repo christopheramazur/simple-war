@@ -27,6 +27,8 @@ extends Control
 ## A frame was shown (after a seek or while playing): its index.
 signal frame_shown(frame: int)
 
+## How far out the battlefield zooms (1 fits the field to the view).
+const ZOOM_OUT: float = 0.2
 const SPEEDS: Array[float] = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
 ## Probe result marks.
 const MARK: Dictionary = {"pass": "✓", "fail": "✗", "report": "·", "error": "!"}
@@ -76,6 +78,9 @@ static var _arts: Dictionary = {}
 var _scenario_pick: OptionButton
 var _variant_pick: OptionButton
 var _probes: ItemList
+## What the scenario is for, and what the picked probe measures.
+var _about: Label
+var _probe_note: Label
 ## Per probe row: the frame it seeks to and the squad key it measures.
 var _probe_frames: PackedInt64Array = PackedInt64Array()
 var _probe_squads: PackedStringArray = PackedStringArray()
@@ -83,6 +88,10 @@ var _slider: HSlider
 var _play: Button
 var _hud: Label
 var _card_box: VBoxContainer
+## The inspected squad's card, filled again as the moment changes (it keeps
+## its folds), or why there is none.
+var _card: UiPanel
+var _card_note: Label
 var _layer_box: VBoxContainer
 var _shown_frame: int = -1
 
@@ -91,6 +100,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	UiTheme.ensure(get_window())
 	_build_ui()
+	# A click leaves no button focused: Space plays, it does not reopen a list.
+	add_child(ClickFocus.new(), false, INTERNAL_MODE_FRONT)
 	var path := scenario_path
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--scenario="):
@@ -156,6 +167,7 @@ func load_scenario(path: String, variant_name: String = WorkshopScenario.BASE, k
 		ToolUi.select_id(_variant_pick, variant)
 		draft = WorkshopDraft.of(sc, variant)
 		_edit.show_scenario(sc.turns, sc.open)
+	_about.text = sc.doc if sc != null else ""
 	_fill_compare(sc)
 	_play_draft()
 	playing = false
@@ -179,7 +191,7 @@ func _play_draft() -> void:
 			run = null
 		_tune.show_groups(WorkshopTuning.groups(sc, name), name, draft.is_dirty(), not draft.promotable().is_empty())
 	if run != null:
-		_rec = run.playback(Perspective.omniscient())
+		_rec = _record(run)
 		_dress(view, run)
 		_slider.max_value = maxi(run.frame_turn.size() - 1, 0)
 		if was != null:
@@ -189,6 +201,14 @@ func _play_draft() -> void:
 		inspected = -1
 	_shown_frame = -1
 	_show()
+
+
+## The run's playback with its shots as the battle resolved them: on the tick
+## they were fired, not flying there ahead of it.
+static func _record(r: WorkshopRun) -> Dictionary:
+	var rec := r.playback(Perspective.omniscient())
+	rec["exact_shots"] = true
+	return rec
 
 
 func _dress(v: ContextView, r: WorkshopRun) -> void:
@@ -336,16 +356,31 @@ func _spot(sid: int) -> Array:
 func _on_dragged(ids: Array, _anchor: int, delta: Vector2) -> void:
 	var spots := {}
 	for sid: int in ids:
-		var at := _spot(sid)
-		spots[_key_of(sid)] = [at[0] + delta.x, at[1] + delta.y, at[2]]
+		var to := _landing(sid, delta)
+		spots[_key_of(sid)] = [to.x, to.y, _spot(sid)[2]]
 	_edited(draft.place_all(spots))
+
+
+## Where squad `sid` comes down when dragged by `delta`: the nearest place its
+## whole formation has room.
+func _landing(sid: int, delta: Vector2) -> Vector2:
+	var at := _spot(sid)
+	return WorkshopPlacing.fit(run.state_at(0), sid, Vector2(at[0], at[1]) + delta, at[2])
+
+
+## Its units' points there, which the view and its layers show while it is
+## dragged.
+func _landing_units(sid: int, delta: Vector2) -> Dictionary:
+	return WorkshopPlacing.units_at(run.state_at(0), sid, _landing(sid, delta), _spot(sid)[2])
 
 
 func _on_faced(ids: Array, toward: Vector2) -> void:
 	var spots := {}
 	for sid: int in ids:
 		var at := _spot(sid)
-		spots[_key_of(sid)] = [at[0], at[1], rad_to_deg((toward - Vector2(at[0], at[1])).angle())]
+		var turned := rad_to_deg((toward - Vector2(at[0], at[1])).angle())
+		var to := WorkshopPlacing.fit(run.state_at(0), sid, Vector2(at[0], at[1]), turned)
+		spots[_key_of(sid)] = [to.x, to.y, turned]
 	_edited(draft.place_all(spots))
 
 
@@ -457,7 +492,7 @@ func compare_with(variant_name: String) -> void:
 		var r := WorkshopRun.execute(WorkshopScenario.load_file(scenario_path), variant_name, true, true)
 		if not r.frame_turn.is_empty():
 			other = r
-			_other_rec = r.playback(Perspective.omniscient())
+			_other_rec = _record(r)
 			_dress(other_view, r)
 	ToolUi.select_id(_compare_pick, variant_name if other != null else "")
 	other_view.visible = other != null
@@ -580,7 +615,7 @@ func _show() -> void:
 	var f := 0 if editing else current_frame()
 	var n := frame_count()
 	if editing:
-		view.show_battle(run.moment(Perspective.omniscient(), 0), {"terrain": run.rules, "deploy": {"own": run.sids.values()},
+		view.show_battle(run.moment(Perspective.omniscient(), 0), {"terrain": run.rules, "deploy": {"own": run.sids.values(), "land": _landing_units},
 			"selected": [inspected] if inspected >= 0 else [], "drafts": _drafted()})
 	else:
 		view.show_playback(_rec, position_frames / float(maxi(n - 1, 1)), run.moment(Perspective.omniscient(), f), inspected)
@@ -628,30 +663,38 @@ func inspect(squad: int) -> void:
 func _fill_card() -> void:
 	if _card_box == null:
 		return
-	for c in _card_box.get_children():
-		_card_box.remove_child(c)
-		c.queue_free()
 	if run == null or inspected < 0:
-		_card_box.add_child(UiTheme.label(_tr("workshop.card.pick"), "SmallLabel", true))
+		_say_card(_tr("workshop.card.pick"))
 		return
 	var f := 0 if editing else current_frame()
 	var st := run.state_at(f)
 	if st == null:
-		_card_box.add_child(UiTheme.label(_tr("workshop.card.no_state").format({"reason": run.cursor_reason(f)}), "SmallBadLabel", true))
+		_say_card(_tr("workshop.card.no_state").format({"reason": run.cursor_reason(f)}), "SmallBadLabel")
 		return
 	var entry := {}
 	for s: Dictionary in run.moment(Perspective.omniscient(), f)["squads"]:
 		if int(s["id"]) == inspected and s["on_field"]:
 			entry = s
 	if entry.is_empty():
-		_card_box.add_child(UiTheme.label(_tr("workshop.card.out"), "SmallLabel", true))
+		_say_card(_tr("workshop.card.out"))
 		return
 	var insp := Inspection.squad(st, inspected)
-	_card_box.add_child(SquadCard.build(entry, insp, int(entry["player"]), st.rules.tps, true, {"rules": st.rules}))
+	_card.show_model(UiPanel.spec("squad_card"), SquadCard.model(entry, insp, int(entry["player"]), st.rules.tps, true, {"rules": st.rules}))
+	_card.visible = true
+	_card_note.visible = false
+
+
+## Shows a line in the card's place.
+func _say_card(text: String, style: String = "SmallLabel") -> void:
+	_card.visible = false
+	_card_note.visible = true
+	_card_note.text = text
+	_card_note.theme_type_variation = style
 
 
 func _fill_probes() -> void:
 	_probes.clear()
+	_probe_note.text = ""
 	_probe_frames = PackedInt64Array()
 	_probe_squads = PackedStringArray()
 	if run == null:
@@ -687,6 +730,7 @@ func pick_probe(row: int) -> void:
 	if run == null or row < 0 or row >= _probe_frames.size():
 		return
 	playing = false
+	_probe_note.text = String(run.scenario.probes[row].get("doc", ""))
 	inspected = int(run.sids.get(_probe_squads[row], -1))
 	_shown_frame = -1
 	if _probe_frames[row] >= 0:
@@ -731,7 +775,7 @@ func _build_ui() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 	var split := HSplitContainer.new()
-	split.split_offset = 380
+	split.split_offset = 410  # the squad card's widest line fits
 	# An outer margin keeps every control off the window edge (GDD 08 §8.2).
 	var framed := ToolUi.margin(split)
 	framed.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -762,9 +806,16 @@ func _build_ui() -> void:
 	tabs.name = "Tabs"
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(tabs)
+	# As the game's own panels scroll (UiFrame): what is inside never widens
+	# the column, so numbers that change do not shake the screen.
+	var scroll := ScrollContainer.new()
+	scroll.name = "Watch"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	tabs.add_child(scroll)
 	var watch := VBoxContainer.new()
-	watch.name = "Watch"
-	tabs.add_child(watch)
+	watch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(watch)
 	var layer_scroll := ScrollContainer.new()
 	layer_scroll.name = "Layers"
 	layer_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -790,19 +841,26 @@ func _build_ui() -> void:
 	tabs.add_child(_grid)
 	for i in tabs.get_tab_count():
 		tabs.set_tab_title(i, _tr("workshop.tab." + String(tabs.get_tab_control(i).name).to_lower()))
+	var about := UiFold.make(_tr("workshop.about"))
+	watch.add_child(about)
+	_about = UiTheme.label("", "SmallDimLabel", true)
+	about.body.add_child(_about)
 	watch.add_child(UiTheme.label(_tr("workshop.probes"), "SmallLabel"))
+	watch.add_child(UiTheme.label(_tr("workshop.probes.hint"), "SmallDimLabel", true))
 	_probes = ItemList.new()
-	_probes.custom_minimum_size = Vector2(0, 160)
+	_probes.custom_minimum_size = Vector2(0, 120)
 	_probes.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_probes.item_clicked.connect(func(i: int, _at: Vector2, _b: int) -> void: pick_probe(i))
 	watch.add_child(_probes)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	watch.add_child(scroll)
+	_probe_note = UiTheme.label("", "SmallDimLabel", true)
+	watch.add_child(_probe_note)
 	_card_box = VBoxContainer.new()
 	_card_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_card_box)
+	watch.add_child(_card_box)
+	_card_note = UiTheme.label("", "SmallLabel", true)
+	_card_box.add_child(_card_note)
+	_card = UiPanel.new()
+	_card_box.add_child(_card)
 	var main := VBoxContainer.new()
 	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.add_child(main)
@@ -834,6 +892,7 @@ func _build_ui() -> void:
 			_show())
 		row.add_child(cb)
 		_plain_toggle(cb)
+		row.add_child(LayerLegend.make(layer))
 		var strength := _layer_slider(row, 0.0, 1.0, _tr("workshop.layer.opacity").format({"layer": layer}))
 		var factor := _layer_slider(row, 0.5, 3.0, _tr("workshop.layer.scale").format({"layer": layer}))
 		for s: HSlider in [strength, factor]:
@@ -871,6 +930,8 @@ func _build_ui() -> void:
 func _battlefield(parent: Control) -> ContextView:
 	var v := ContextView.new()
 	v.art = ArtSet.core()
+	v.zoom_min = ZOOM_OUT
+	v.plates_above = true
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.battle_camera.connect(func(z: float, c: Vector2) -> void:
@@ -890,7 +951,7 @@ func _layer_slider(row: Control, low: float, high: float, tip: String) -> HSlide
 	s.max_value = high
 	s.step = 0.1
 	s.value = 1.0
-	s.custom_minimum_size = Vector2(80, 0)
+	s.custom_minimum_size = Vector2(64, 0)
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.focus_mode = Control.FOCUS_NONE
 	s.tooltip_text = tip

@@ -86,7 +86,7 @@ func run_next() -> void:
 		item.set_text(i, texts[i])
 		item.set_tooltip_text(i, r["cell"] if r["error"] == "" else r["error"])
 		if not r["passed"]:
-			item.set_custom_color(i, DebugOverlay.SPACING)
+			item.set_custom_color(i, DebugMarks.color(DebugMarks.of("spacing")["pair"]))
 	if rows.size() == grid.cells.size():
 		running = false
 	_say()

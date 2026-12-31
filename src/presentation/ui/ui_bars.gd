@@ -46,7 +46,9 @@ static func progress(d: Dictionary, height: float = 5.0) -> Control:
 
 ## {pool, label, label_style, tone, pct, floors, text, tip, label_tip}: a meter
 ## with a segment per band, its edges and ticks at the band floors (percent),
-## the words beside it, and tips on hover and focus.
+## the words beside it, and tips on hover and focus. "reserve" (texts it may
+## say) keeps room for the longest, so the bar does not change length as the
+## words do.
 static func meter(d: Dictionary) -> Control:
 	var floors: Array = d.get("floors", [])
 	var pct := float(d.get("pct", 0.0))
@@ -96,7 +98,15 @@ static func meter(d: Dictionary) -> Control:
 		tick.offset_bottom = 2.0
 		c.add_child(tick)
 	row.add_child(c)
-	row.add_child(UiTheme.label(str(d.get("text", "")), "CaptionDimLabel"))
+	var words := UiTheme.label(str(d.get("text", "")), "CaptionDimLabel")
+	row.add_child(words)
+	var texts: PackedStringArray = d.get("reserve", PackedStringArray())
+	if not texts.is_empty():
+		words.ready.connect(func() -> void:
+			var most := 0.0
+			for t in texts:
+				most = maxf(most, words.get_theme_font(&"font").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, words.get_theme_font_size(&"font_size")).x)
+			words.custom_minimum_size.x = ceilf(most))
 	row.tooltip_text = str(d.get("tip", ""))
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.focus_mode = Control.FOCUS_ALL  # reachable by keyboard (sw-1jy.6)

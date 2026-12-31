@@ -1,0 +1,62 @@
+{
+	"_doc": "What the behaviour workshop's debug layers draw (DebugMarks): layer -> mark -> its shape and look. The overlay and the legend beside each layer's checkbox are both painted from these entries, so they always agree. shape: line, dashed, arrow, radius (a true distance round a point), ring (a marker round a point), disc, box, area (cells of ground) or text. color: a hex colour, or \"team\" for the side's own. alpha (1), width (px), fill (a radius's inside, alpha), dash and head (px), size (text, px). What a mark means, in words, is workshop.mark.<layer>.<mark> in locales/en.csv.",
+	"teams": {"1": "5aa0ff", "2": "ff7a5a", "3": "b98cff", "4": "e6d75a"},
+	"layers": {
+		"ranges": {
+			"reach": {"shape": "radius", "color": "team", "alpha": 0.55, "fill": 0.06, "width": 1.5}
+		},
+		"fire": {
+			"shot": {"shape": "arrow", "color": "4cd964", "width": 3, "head": 10},
+			"blocked": {"shape": "arrow", "color": "ffb020", "width": 2.5, "dash": 8, "head": 9},
+			"none": {"shape": "dashed", "color": "9ea3ad", "alpha": 0.55, "width": 1.2, "dash": 4}
+		},
+		"victims": {
+			"aim": {"shape": "line", "color": "ff59bf", "alpha": 0.8, "width": 1},
+			"victim": {"shape": "ring", "color": "ff59bf", "alpha": 0.8, "width": 1}
+		},
+		"routes": {
+			"leg": {"shape": "line", "color": "4fd2ff", "alpha": 0.85, "width": 2},
+			"point": {"shape": "disc", "color": "4fd2ff"},
+			"stop": {"shape": "box", "color": "4fd2ff", "width": 2}
+		},
+		"spacing": {
+			"pair": {"shape": "line", "color": "ff4d4d", "width": 2},
+			"unit": {"shape": "ring", "color": "ff4d4d", "width": 2},
+			"gap": {"shape": "text", "color": "ff4d4d", "size": 11}
+		},
+		"holds": {
+			"glyph": {"shape": "text", "color": "ffb020", "size": 12}
+		},
+		"labels": {
+			"activity": {"shape": "text", "color": "team", "size": 15},
+			"holds": {"shape": "text", "color": "ffb020", "size": 13}
+		},
+		"coherency": {
+			"inside": {"shape": "radius", "color": "team", "width": 1.5},
+			"outside": {"shape": "radius", "color": "ffb020", "width": 1.5},
+			"farthest": {"shape": "radius", "color": "team", "alpha": 0.35, "width": 1},
+			"anchor": {"shape": "disc", "color": "team"}
+		},
+		"motion": {
+			"facing": {"shape": "line", "color": "f2f4f8", "width": 1.5},
+			"velocity": {"shape": "arrow", "color": "4fd2ff", "width": 2, "head": 6}
+		},
+		"slots": {
+			"place": {"shape": "box", "color": "9be7c4", "width": 1},
+			"way": {"shape": "line", "color": "9be7c4", "alpha": 0.5, "width": 1},
+			"changed": {"shape": "ring", "color": "ff4d4d", "width": 2}
+		},
+		"footprints": {
+			"body": {"shape": "disc", "color": "team", "alpha": 0.35},
+			"apart": {"shape": "radius", "color": "team", "alpha": 0.8, "width": 1}
+		},
+		"clearance": {
+			"no_walk": {"shape": "area", "color": "ff3333", "alpha": 0.3},
+			"fold": {"shape": "area", "color": "ffb020", "alpha": 0.25},
+			"folded": {"shape": "text", "color": "ffb020", "size": 11}
+		},
+		"masks": {
+			"reason": {"shape": "text", "color": "f2f4f8", "size": 11}
+		}
+	}
+}

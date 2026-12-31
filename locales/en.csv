@@ -859,7 +859,48 @@ workshop.compare.tip,Play another variant beside this one on the same clock
 workshop.compare.none,Nothing
 workshop.compare.saved,{variant} (as saved)
 workshop.hud.hash,hash {hash}
-workshop.layer.columns,Layer · opacity · scale
+workshop.layer.columns,Layer · what it draws · opacity · scale
+workshop.about,About this scenario
+workshop.probes.hint,"What this scenario measures: ✓ as expected, ✗ not, · only reported. Click one to go to its moment and its squad."
+workshop.shape.line,Line
+workshop.shape.dashed,Dashed line
+workshop.shape.arrow,Arrow
+workshop.shape.radius,Radius (true distance)
+workshop.shape.ring,Ring
+workshop.shape.disc,Disc
+workshop.shape.box,Box
+workshop.shape.area,Ground
+workshop.shape.text,Text
+workshop.mark.ranges.reach,the squad's longest weapon range
+workshop.mark.fire.shot,a clear shot at that squad
+workshop.mark.fire.blocked,"in range, but something blocks the shot"
+workshop.mark.fire.none,"out of range, too close or no target"
+workshop.mark.victims.aim,from a unit to the one it aims at
+workshop.mark.victims.victim,a unit that is aimed at
+workshop.mark.routes.leg,the way the squad is walking
+workshop.mark.routes.point,a turn on the way
+workshop.mark.routes.stop,where it stops
+workshop.mark.spacing.pair,two units standing too close
+workshop.mark.spacing.unit,a unit that is too close to another
+workshop.mark.spacing.gap,their distance and the least allowed (with labels on)
+workshop.mark.holds.glyph,"why a unit holds its fire, as a letter"
+workshop.mark.labels.activity,whose squad it is and what it does
+workshop.mark.labels.holds,"how many units hold fire, and why"
+workshop.mark.coherency.inside,"how far units may stray, all inside"
+workshop.mark.coherency.outside,"how far units may stray, one is outside"
+workshop.mark.coherency.farthest,how far the farthest unit is
+workshop.mark.coherency.anchor,the squad's anchor
+workshop.mark.motion.facing,where a unit faces
+workshop.mark.motion.velocity,where it will be in a second
+workshop.mark.slots.place,a unit's place in the formation
+workshop.mark.slots.way,from the unit to its place
+workshop.mark.slots.changed,a unit that has just changed places
+workshop.mark.footprints.body,how big a unit is
+workshop.mark.footprints.apart,how far it keeps from others
+workshop.mark.clearance.no_walk,where the inspected squad cannot walk
+workshop.mark.clearance.fold,where its formation has to fold
+workshop.mark.clearance.folded,a squad that is folded now
+workshop.mark.masks.reason,"why a unit holds its fire, in words"
 workshop.layer.opacity,Opacity of {layer}
 workshop.layer.scale,Scale of {layer}
 workshop.layer.waiting,Not built yet: {bead}

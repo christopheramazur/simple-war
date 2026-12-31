@@ -27,7 +27,12 @@ extends Control
 ##   masks      each unit's hold reason, by name
 ## Each layer is a canvas of its own, with an opacity and a scale (of its
 ## lines, marks and text; distances stay true) set by set_style. Layers for
-## systems that are not built yet are listed in WAITING with their bead.
+## systems that are not built yet are listed in WAITING with their bead. What
+## shape and colour each mark has is data (DebugMarks, data/ui/debug_layers.json),
+## which the legend in the Layers tab is painted from too.
+##
+## Over a view, units and squads are where the view draws them (_follow), so
+## the marks stay on them between two ticks and while a squad is dragged.
 ##
 ## Put it over the view (as its child, anchored full rect, or anywhere with
 ## the same screen rect); it never takes input. Without a view it fits the
@@ -40,27 +45,12 @@ const LAYERS: PackedStringArray = ["ranges", "fire", "victims", "routes", "spaci
 ## Layers that wait for the system they show -> its bead.
 const WAITING: Dictionary = {"steering": "sw-ln92.3", "aims": "sw-ln92.6", "aim_error": "sw-ln92.6",
 	"lanes": "sw-ln92.7", "coordination": "sw-ln92.9"}
-const SHOT: Color = Color("4cd964")
-const BLOCKED: Color = Color("ffb020")
-const NO_SHOT: Color = Color(0.62, 0.64, 0.68, 0.55)
-const VICTIM: Color = Color(1.0, 0.35, 0.75, 0.8)
-const ROUTE: Color = Color("4fd2ff")
-const SPACING: Color = Color("ff4d4d")
-const SLOT: Color = Color("9be7c4")
-const NO_WALK: Color = Color(1.0, 0.2, 0.2, 0.3)
-const FOLD: Color = Color(1.0, 0.69, 0.13, 0.25)
-const TEXT: Color = Color("f2f4f8")
-const SHADOW: Color = Color(0, 0, 0, 0.75)
-const TEAM: Dictionary = {1: Color("5aa0ff"), 2: Color("ff7a5a"), 3: Color("b98cff"), 4: Color("e6d75a")}
 ## Short hold glyphs (BattleActivity.Hold names); large labels spell them out.
 const HOLD_GLYPH: Dictionary = {
 	"UNARMED": "U", "FALLING_BACK": "F", "RELOADING": "R", "COOLDOWN": "C",
 	"NO_MOVING_FIRE": "M", "MIN_RANGE": "m", "OUT_OF_RANGE": "O", "NO_LOS": "L",
 	"NOT_SPOTTED": "S", "NO_TARGET": "T", "TARGET_LOST": "X",
 }
-const FONT_SMALL: int = 11
-const FONT_MID: int = 14
-const FONT_LARGE: int = 18
 
 ## The view whose camera this overlay follows (may be null).
 var view: ContextView
@@ -77,10 +67,14 @@ var scales: Dictionary = {}
 var draws: int = 0
 
 var _frame: Dictionary = {}
+## `_frame` with its units and squads where the view shows them now ({}: to be
+## worked out on the next draw).
+var _live: Dictionary = {}
 var _ground: Dictionary = {}
 var _ground_image: ImageTexture
 var _canvas: Dictionary = {}
-## The canvas and scale of the layer being drawn.
+## The layer being drawn, its canvas and scale.
+var _layer: String = ""
 var _on: Control
 var _s: float = 1.0
 
@@ -112,6 +106,7 @@ func attach(v: ContextView) -> void:
 
 ## Draws everything again.
 func refresh() -> void:
+	_live = {}
 	queue_redraw()
 	for c: Control in _canvas.values():
 		c.queue_redraw()
@@ -132,10 +127,12 @@ func show_ground(ground: Dictionary) -> void:
 	if not ground.is_empty():
 		var img := Image.create_empty(ground["w"], ground["h"], false, Image.FORMAT_RGBA8)
 		var clear: Variant = ground["clearance"]
+		var no_walk := DebugMarks.color(DebugMarks.of("clearance")["no_walk"])
+		var fold := DebugMarks.color(DebugMarks.of("clearance")["fold"])
 		for i: int in ground["w"] * ground["h"]:
 			if clear[i] < ground["needs"]:
 				@warning_ignore("integer_division")
-				img.set_pixel(i % int(ground["w"]), i / int(ground["w"]), NO_WALK if clear[i] == 0 else FOLD)
+				img.set_pixel(i % int(ground["w"]), i / int(ground["w"]), no_walk if clear[i] == 0 else fold)
 		_ground_image = ImageTexture.create_from_image(img)
 	refresh()
 
@@ -198,10 +195,12 @@ func _draw() -> void:
 func _draw_layer(layer: String) -> void:
 	if _frame.is_empty() or float(_frame.get("width", 0)) <= 0.0:
 		return
+	if _live.is_empty():
+		_live = _follow()
 	_on = _canvas[layer]
+	_layer = layer
 	_s = scales[layer]
 	var k := _k()
-	var font := get_theme_default_font()
 	var big := is_layer_on("labels")
 	match layer:
 		"ranges":
@@ -213,13 +212,13 @@ func _draw_layer(layer: String) -> void:
 		"victims":
 			_draw_victims(_by_id("units"), k)
 		"spacing":
-			_draw_spacing(_by_id("units"), k, font, big)
+			_draw_spacing(_by_id("units"), k, big)
 		"holds":
-			_draw_holds(k, font, big)
+			_draw_holds(k)
 		"labels":
-			_draw_labels(font)
+			_draw_labels()
 		"coherency":
-			_draw_coherency(k, font)
+			_draw_coherency(k)
 		"motion":
 			_draw_motion(k)
 		"slots":
@@ -227,20 +226,72 @@ func _draw_layer(layer: String) -> void:
 		"footprints":
 			_draw_footprints(k)
 		"clearance":
-			_draw_clearance(font)
+			_draw_clearance()
 		"masks":
-			_draw_masks(k, font)
+			_draw_masks(k)
+
+
+## The frame with every unit where the view draws it, and each squad's points
+## moved along with its units. A squad being dragged has not fought from its
+## new place yet, so what depends on the place (fire, victims, routes,
+## spacing, room) is left out for it until the drop runs the battle again.
+func _follow() -> Dictionary:
+	var at := view.unit_points() if view != null else {}
+	if at.is_empty():
+		return _frame
+	var carried := view.carried()
+	var out := _frame.duplicate()
+	var moved := {}  # squad -> [sum of its units' shifts, how many]
+	var units := []
+	for u: Dictionary in _frame["units"]:
+		var d := u.duplicate()
+		if at.has(u["id"]):
+			var by: Vector2 = at[u["id"]] - Vector2(u["x"], u["y"])
+			d["x"] += by.x
+			d["y"] += by.y
+			var m: Array = moved.get(u["squad"], [Vector2.ZERO, 0])
+			moved[u["squad"]] = [m[0] + by, m[1] + 1]
+			if carried.has(u["squad"]):
+				d["victim"] = -1
+				if d.has("goal"):
+					d["goal"] += by
+		units.append(d)
+	out["units"] = units
+	var squads := []
+	for s: Dictionary in _frame["squads"]:
+		var d := s.duplicate()
+		if moved.has(s["id"]):
+			var by: Vector2 = moved[s["id"]][0] / float(moved[s["id"]][1])
+			d["x"] += by.x
+			d["y"] += by.y
+			if d.has("anchor"):
+				d["anchor"] += by
+		if carried.has(s["id"]):
+			d.erase("fits")
+		squads.append(d)
+	out["squads"] = squads
+	if not carried.is_empty():
+		out["fire"] = (_frame["fire"] as Array).filter(func(f: Dictionary) -> bool: return not (carried.has(f["from"]) or carried.has(f["to"])))
+		for what: String in ["routes", "spacing"]:
+			out[what] = (_frame[what] as Array).filter(func(e: Dictionary) -> bool: return not carried.has(e["squad"]))
+	return out
+
+
+## The frame as it is drawn now (tests).
+func live() -> Dictionary:
+	return _follow()
+
+
+## Draws mark `mark` of the layer being drawn (DebugMarks.paint).
+func _put(mark: String, a: Vector2, b: Variant, player: int = 0) -> void:
+	DebugMarks.paint(_on, DebugMarks.of(_layer)[mark], a, b, player, _s)
 
 
 func _by_id(what: String) -> Dictionary:
 	var out := {}
-	for d: Dictionary in _frame[what]:
+	for d: Dictionary in _live[what]:
 		out[d["id"]] = d
 	return out
-
-
-func _team(player: int) -> Color:
-	return TEAM.get(player, Color.WHITE)
 
 
 func _p(d: Dictionary) -> Vector2:
@@ -248,192 +299,171 @@ func _p(d: Dictionary) -> Vector2:
 
 
 func _draw_ranges(k: float) -> void:
-	for s: Dictionary in _frame["squads"]:
+	for s: Dictionary in _live["squads"]:
 		var r := float(s["range"]) * k
-		if r <= 0.0:
-			continue
-		var col := _team(s["player"])
-		var c := _p(s)
-		_on.draw_circle(c, r, Color(col, 0.06))
-		_on.draw_arc(c, r, 0.0, TAU, maxi(24, int(r / 4.0)), Color(col, 0.55), 1.5 * _s, true)
+		if r > 0.0:
+			_put("reach", _p(s), r, s["player"])
 
 
 func _draw_routes() -> void:
-	for rt: Dictionary in _frame["routes"]:
+	for rt: Dictionary in _live["routes"]:
 		var pts := PackedVector2Array()
 		for m: Vector2 in rt["points"]:
 			pts.append(to_px(m))
-		if pts.size() < 2:
-			continue
-		_on.draw_polyline(pts, Color(ROUTE, 0.85), 2.0 * _s, true)
 		for i in range(1, pts.size()):
-			_on.draw_circle(pts[i], 3.0 * _s, ROUTE)
-		if rt["final"]:
-			var e := pts[pts.size() - 1]
-			_on.draw_rect(Rect2(e - Vector2(5, 5), Vector2(10, 10)), ROUTE, false, 2.0 * _s)
+			_put("leg", pts[i - 1], pts[i])
+			_put("point", pts[i], 3.0 * _s)
+		if rt["final"] and pts.size() > 1:
+			_put("stop", pts[pts.size() - 1], 5.0 * _s)
 
 
 func _draw_fire(squads: Dictionary) -> void:
-	for f: Dictionary in _frame["fire"]:
-		if not squads.has(f["from"]) or not squads.has(f["to"]):
-			continue
-		var a := _p(squads[f["from"]])
-		var b := _p(squads[f["to"]])
-		match f["los"]:
-			"shot":
-				_on.draw_line(a, b, SHOT, 3.0 * _s, true)
-				_arrow(a, b, SHOT, 10.0 * _s)
-			"blocked":
-				_on.draw_dashed_line(a, b, BLOCKED, 2.5 * _s, 8.0)
-				_arrow(a, b, BLOCKED, 9.0 * _s)
-			_:
-				_on.draw_dashed_line(a, b, NO_SHOT, 1.2 * _s, 4.0)
-
-
-func _arrow(a: Vector2, b: Vector2, col: Color, length: float) -> void:
-	var d := (b - a)
-	if d.length() < 1.0:
-		return
-	d = d.normalized()
-	var tip := b - d * 6.0
-	var side := Vector2(-d.y, d.x) * length * 0.45
-	_on.draw_colored_polygon(PackedVector2Array([tip, tip - d * length + side, tip - d * length - side]), col)
+	for f: Dictionary in _live["fire"]:
+		if squads.has(f["from"]) and squads.has(f["to"]):
+			_put(f["los"] if f["los"] in ["shot", "blocked"] else "none", _p(squads[f["from"]]), _p(squads[f["to"]]))
 
 
 func _draw_victims(units: Dictionary, k: float) -> void:
-	for u: Dictionary in _frame["units"]:
+	for u: Dictionary in _live["units"]:
 		var v: int = u["victim"]
 		if v < 0 or not units.has(v) or u["hp"] <= 0:
 			continue
-		var a := _p(u)
-		var b := _p(units[v])
-		_on.draw_line(a, b, VICTIM, _s, true)
-		_on.draw_arc(b, maxf(k * 0.6, 3.0), 0.0, TAU, 12, VICTIM, _s, true)
+		# At chest height, as the shots are drawn.
+		var b := _p(units[v]) + _chest(v)
+		_put("aim", _p(u) + _chest(u["id"]), b)
+		_put("victim", b, maxf(k * 0.6, 3.0))
 
 
-func _draw_spacing(units: Dictionary, k: float, font: Font, big: bool) -> void:
+func _chest(uid: int) -> Vector2:
+	return view.chest(uid) if view != null else Vector2.ZERO
+
+
+func _draw_spacing(units: Dictionary, k: float, big: bool) -> void:
 	var rad := maxf(k * 0.7, 4.0)
-	for v: Dictionary in _frame["spacing"]:
+	for v: Dictionary in _live["spacing"]:
 		if not units.has(v["a"]) or not units.has(v["b"]):
 			continue
 		var a := _p(units[v["a"]])
 		var b := _p(units[v["b"]])
-		_on.draw_line(a, b, SPACING, 2.0 * _s, true)
-		_on.draw_arc(a, rad, 0.0, TAU, 16, SPACING, 2.0 * _s, true)
-		_on.draw_arc(b, rad, 0.0, TAU, 16, SPACING, 2.0 * _s, true)
+		_put("pair", a, b)
+		_put("unit", a, rad)
+		_put("unit", b, rad)
 		if big:
-			_text(font, (a + b) / 2.0 + Vector2(0, -rad - 2), "%.1f<%.1f m" % [v["gap"], v["min"]], FONT_SMALL, SPACING)
+			_put("gap", (a + b) / 2.0 + Vector2(0, -rad - 2), "%.1f<%.1f m" % [v["gap"], v["min"]])
 
 
-func _draw_holds(k: float, font: Font, big: bool) -> void:
+func _draw_holds(k: float) -> void:
 	var off := Vector2(maxf(k * 0.6, 4.0), -maxf(k * 0.6, 4.0))
-	for u: Dictionary in _frame["units"]:
+	for u: Dictionary in _live["units"]:
 		var h: String = u["hold"]
-		if h.is_empty() or u["hp"] <= 0:
-			continue
-		_text(font, _p(u) + off, HOLD_GLYPH.get(h, "?"), FONT_MID if big else FONT_SMALL, BLOCKED)
+		if not h.is_empty() and u["hp"] > 0:
+			_put("glyph", _p(u) + off, HOLD_GLYPH.get(h, "?"))
 
 
-## One block per squad: name and player, activity, then its units' hold
-## reasons counted (spelt out).
-func _draw_labels(font: Font) -> void:
+## One block per squad, centred under its lowest unit: whose it is and what it
+## does, then its units' hold reasons counted. Its name is on the plate above
+## it (ContextView) unless there is no view. A block that would lie over
+## another goes under that one.
+func _draw_labels() -> void:
+	var font := get_theme_default_font()
 	var holds := {}
-	for u: Dictionary in _frame["units"]:
+	var foot := {}
+	for u: Dictionary in _live["units"]:
+		if u["hp"] <= 0:
+			continue
+		foot[u["squad"]] = maxf(foot.get(u["squad"], -INF), _p(u).y)
 		var h: String = u["hold"]
-		if h.is_empty() or u["hp"] <= 0:
+		if h.is_empty():
 			continue
 		var per: Dictionary = holds.get(u["squad"], {})
 		per[h] = int(per.get(h, 0)) + 1
 		holds[u["squad"]] = per
-	for s: Dictionary in _frame["squads"]:
-		var lines: Array = [
-			["%s · P%d" % [s["label"], s["player"]], FONT_LARGE, _team(s["player"]).lightened(0.3)],
-			[_words(s["activity"]), FONT_LARGE, TEXT],
-		]
+	var taken: Array[Rect2] = []
+	for s: Dictionary in _live["squads"]:
+		var head := "P%d · %s" % [s["player"], _words(s["activity"])]
+		var lines: Array = [["activity", head if view != null else "%s · %s" % [s["label"], head]]]
 		var per: Dictionary = holds.get(s["id"], {})
 		if not per.is_empty():
 			var parts := PackedStringArray()
 			for h: String in per:
 				parts.append("%s %d" % [_words(h), per[h]])
-			lines.append([", ".join(parts), FONT_MID, BLOCKED])
-		# Odd players' blocks sit left of the squad, even players' right, so
-		# two squads in contact keep their labels apart.
-		var left := int(s["player"]) % 2 == 1
-		var y := _p(s).y - 30.0
+			lines.append(["holds", ", ".join(parts)])
+		var box := Vector2.ZERO
 		for line: Array in lines:
-			var w := font.get_string_size(line[0], HORIZONTAL_ALIGNMENT_LEFT, -1, int(line[1] * _s)).x
-			var x := _p(s).x - 18.0 - w if left else _p(s).x + 18.0
-			_text(font, Vector2(x, y), line[0], line[1], line[2])
-			y += float(line[1]) * _s + 2.0
+			var fs := DebugMarks.font_size(DebugMarks.of("labels")[line[0]], _s)
+			var sz := font.get_string_size(line[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			line.append_array([fs, sz.x])
+			box = Vector2(maxf(box.x, sz.x), box.y + fs + 3.0)
+		var c := _p(s).x
+		var r := Rect2(Vector2(c - box.x * 0.5, maxf(foot.get(s["id"], _p(s).y), _p(s).y) + 12.0), box)
+		for t in taken:
+			if t.intersects(r):
+				r.position.y = t.end.y + 2.0
+		taken.append(r)
+		var y := r.position.y
+		for line: Array in lines:
+			y += line[2]
+			_put(line[0], Vector2(c - line[3] * 0.5, y), line[1], s["player"])
+			y += 3.0
 
 
-func _draw_coherency(k: float, font: Font) -> void:
-	for s: Dictionary in _frame["squads"]:
+func _draw_coherency(k: float) -> void:
+	for s: Dictionary in _live["squads"]:
 		if not s.has("anchor"):
 			continue
 		var c := to_px(s["anchor"])
-		var out: bool = s["stretch"] > s["coherency"]
-		var col := BLOCKED if out else _team(s["player"])
-		_on.draw_arc(c, float(s["coherency"]) * k, 0.0, TAU, 48, col, 1.5 * _s, true)
-		_on.draw_arc(c, float(s["stretch"]) * k, 0.0, TAU, 48, Color(col, 0.35), _s, true)
-		_on.draw_circle(c, 3.0 * _s, col)
-		_text(font, c + Vector2(6, -6), "%.1f / %.1f m" % [s["stretch"], s["coherency"]], FONT_SMALL, col)
+		var ring := "outside" if s["stretch"] > s["coherency"] else "inside"
+		_put(ring, c, float(s["coherency"]) * k, s["player"])
+		_put("farthest", c, float(s["stretch"]) * k, s["player"])
+		_put("anchor", c, 3.0 * _s, s["player"])
+		var words: Dictionary = (DebugMarks.of("coherency")[ring] as Dictionary).merged({"shape": "text", "size": 11}, true)
+		DebugMarks.paint(_on, words, c + Vector2(6, -6), "%.1f / %.1f m" % [s["stretch"], s["coherency"]], s["player"], _s)
 
 
 func _draw_motion(k: float) -> void:
-	for u: Dictionary in _frame["units"]:
+	for u: Dictionary in _live["units"]:
 		if not u.has("velocity"):
 			continue
 		var c := _p(u)
-		_on.draw_line(c, c + Vector2.from_angle(u["facing"]) * maxf(k, 6.0) * _s, TEXT, 1.5 * _s, true)
+		_put("facing", c, c + Vector2.from_angle(u["facing"]) * maxf(k, 6.0) * _s)
 		var v: Vector2 = u["velocity"]
 		if v.length() > 0.05:
-			_on.draw_line(c, c + v * k, ROUTE, 2.0 * _s, true)
-			_arrow(c, c + v * k, ROUTE, 6.0 * _s)
+			_put("velocity", c, c + v * k)
 
 
 func _draw_slots(k: float) -> void:
-	for u: Dictionary in _frame["units"]:
+	for u: Dictionary in _live["units"]:
 		if not u.has("goal"):
 			continue
 		var g := to_px(u["goal"])
-		var r := maxf(k * 0.3, 2.5) * _s
-		_on.draw_line(_p(u), g, Color(SLOT, 0.5), _s, true)
-		_on.draw_rect(Rect2(g - Vector2(r, r), Vector2(r, r) * 2.0), SLOT, false, _s)
+		_put("way", _p(u), g)
+		_put("place", g, maxf(k * 0.3, 2.5) * _s)
 		if u["slot"] != u["slot_was"]:
-			_on.draw_arc(_p(u), maxf(k, 6.0) * _s, 0.0, TAU, 16, SPACING, 2.0 * _s, true)
+			_put("changed", _p(u), maxf(k, 6.0) * _s)
 
 
 func _draw_footprints(k: float) -> void:
-	for u: Dictionary in _frame["units"]:
-		if not u.has("body"):
-			continue
-		var col := _team(u["player"])
-		_on.draw_circle(_p(u), float(u["body"]) * k, Color(col, 0.35))
-		_on.draw_arc(_p(u), float(u["apart"]) * k, 0.0, TAU, 20, Color(col, 0.8), _s, true)
+	for u: Dictionary in _live["units"]:
+		if u.has("body"):
+			_put("body", _p(u), float(u["body"]) * k, u["player"])
+			_put("apart", _p(u), float(u["apart"]) * k, u["player"])
 
 
-func _draw_clearance(font: Font) -> void:
+func _draw_clearance() -> void:
 	if _ground_image != null:
 		var a := to_px(Vector2.ZERO)
 		_on.draw_texture_rect(_ground_image, Rect2(a, to_px(Vector2(_ground["w"], _ground["h"])) - a), false)
-	for s: Dictionary in _frame["squads"]:
+	for s: Dictionary in _live["squads"]:
 		if s.has("fits") and not s["fits"]:
-			_text(font, to_px(s["anchor"]) + Vector2(6, 14), "folded", FONT_SMALL, BLOCKED)
+			_put("folded", to_px(s["anchor"]) + Vector2(6, 14), "folded")
 
 
-func _draw_masks(k: float, font: Font) -> void:
+func _draw_masks(k: float) -> void:
 	var off := Vector2(maxf(k * 0.6, 4.0), maxf(k * 0.6, 4.0))
-	for u: Dictionary in _frame["units"]:
+	for u: Dictionary in _live["units"]:
 		if u["hp"] > 0 and not String(u["hold"]).is_empty():
-			_text(font, _p(u) + off, _words(u["hold"]), FONT_SMALL, TEXT)
+			_put("reason", _p(u) + off, _words(u["hold"]))
 
 
 static func _words(name: String) -> String:
 	return name.to_lower().replace("_", " ")
-
-
-func _text(font: Font, at: Vector2, text: String, fs: int, col: Color) -> void:
-	fs = maxi(int(fs * _s), 1)
-	_on.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, SHADOW)
-	_on.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)

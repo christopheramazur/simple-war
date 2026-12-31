@@ -10,6 +10,10 @@ extends RefCounted
 ## launched earlier so it lands exactly at frame i, when the flash, the
 ## number and the HP drop all show. A miss passes the target at frame i and
 ## flies on behind it, fading; "miss" floats over the shooter then.
+##
+## That flight is drawn, not simulated: where shots are hit rolls, the battle
+## fires and hits in one tick. A record with "exact_shots" (the workshop's)
+## shows just that instead: a tracer from shooter to victim on the tick itself.
 
 ## Projectile speed, metres per tick, and its flight-time bounds (ticks).
 const SPEED: float = 3.0
@@ -32,6 +36,14 @@ const MISS_FLOAT_BEATS: float = 10.0
 const BURST_BEATS: float = 8.0
 const STRIKE_BEATS: float = 5.0
 const USE_BEATS: float = 10.0
+## A tracer (a shot that crossed its whole path in one tick) fades this long.
+## An instant hit from nearer than this (m) is a blow, and leaves none.
+const TRACER_BEATS: float = 3.0
+const TRACER_MIN: float = 4.5
+
+## Shots and hits are drawn as the battle resolved them (see above): damage
+## then stands beside the unit hit, where no neighbour can be taken for it.
+var exact_shots: bool = false
 const LOB_RISE: float = 0.3
 const LOB_RISE_MIN: float = 2.0
 const LOB_RISE_MAX: float = 10.0
@@ -99,7 +111,7 @@ static func from_playback(rec: Dictionary) -> BattleFx:
 		fx._squads.append(sm)
 	var flights: Array = rec.get("flights", [])
 	# Simulated projectiles replace the drawn-backwards volleys (sw-l1su.67).
-	fx._build([] if not flights.is_empty() else rec.get("volleys", []), rec.get("hits", []))
+	fx._build([] if not flights.is_empty() else rec.get("volleys", []), rec.get("hits", []), rec.get("exact_shots", false))
 	fx._build_flights(flights)
 	for u: Array in rec.get("abilities", []):
 		fx.uses.append({"at": float(u[0]), "squad": u[1], "ability": u[2], "target": u[3], "point": u[4],
@@ -145,7 +157,7 @@ func comings(f: float) -> Array:
 	for list: Array in [arrivals, departures]:
 		for c: Dictionary in list:
 			var age := f - float(c["at"])
-			if age >= 0.0 and age < COMING_BEATS:
+			if age >= 0.0 and age < COMING_BEATS * pace:
 				out.append({"pos": c["pos"], "player": c["player"], "age": age / (COMING_BEATS * pace),
 					"kind": "lands" if list == arrivals else "recalled"})
 	return out
@@ -187,7 +199,8 @@ func _squad_player(sid: int, f: float) -> int:
 	return int(e[1]) if e != null else 0
 
 
-func _build(volleys: Array, hit_list: Array) -> void:
+func _build(volleys: Array, hit_list: Array, exact: bool = false) -> void:
+	exact_shots = exact
 	var burst := {}
 	var miss_n := {}
 	var n := 0
@@ -196,6 +209,9 @@ func _build(volleys: Array, hit_list: Array) -> void:
 		var before := maxi(int(v[0]) - 1, 0)
 		var from: Variant = point(v[1], before)
 		var to: Variant = point(v[2], before)
+		if exact:  # where both stand on the frame that shows the shot
+			from = _on_frame(v[1], int(v[0]), from)
+			to = _on_frame(v[2], int(v[0]), to)
 		if from == null or to == null:
 			continue
 		var key := "%d|%d" % [v[0], v[1]]
@@ -206,11 +222,16 @@ func _build(volleys: Array, hit_list: Array) -> void:
 		var s := {"launch": maxf(land - flight, 0.0), "land": land, "end": land, "from": from, "to": to,
 			"past": to, "shooter": v[1], "victim": v[2], "hit": bool(v[3]),
 			"covered": v.size() > 4 and bool(v[4]), "player": _player_of(v[1], before)}
+		if exact:
+			s["launch"] = land
+			s["kind"] = "tracer"
 		if not s["hit"]:
 			# Past the target and a little aside, alternating sides.
 			var dir := ((to as Vector2) - (from as Vector2)).normalized()
 			var side := 1.0 if n % 2 == 0 else -1.0
 			s["past"] = (to as Vector2) + dir * dist * MISS_PAST + dir.orthogonal() * MISS_ASIDE * side
+			if exact:
+				s["to"] = s["past"]
 			s["end"] = land + (land - float(s["launch"])) * MISS_PAST
 			var mk := "%d|%d" % [v[0], v[1]]
 			misses.append({"at": land, "unit": v[1], "stack": miss_n.get(mk, 0)})
@@ -218,10 +239,14 @@ func _build(volleys: Array, hit_list: Array) -> void:
 		shots.append(s)
 		n += 1
 	var stack := {}
+	var sums := {}  # the first of a unit's hits on a frame carries them all
 	for h: Array in hit_list:
 		var hk := "%d|%d" % [h[0], h[1]]
 		hits.append({"at": float(h[0]), "unit": h[1], "damage": h[2], "stack": stack.get(hk, 0)})
 		stack[hk] = int(stack.get(hk, 0)) + 1
+		var first: Dictionary = sums.get_or_add(hk, hits[hits.size() - 1])
+		first["sum"] = int(first.get("sum", 0)) + int(h[2])
+		first["n"] = stack[hk]
 		var f := int(h[0])
 		var before := maxi(f - 1, 0)
 		if stack[hk] == 1 and f < _units.size() and not (_units[f] as Dictionary).has(h[1]) \
@@ -236,6 +261,21 @@ func _player_of(uid: int, i: int) -> int:
 		if u != null:
 			return int(u[2])
 	return 0
+
+
+## Where unit `uid` stands on frame `i` exactly, else `or_else` (it died there).
+func _on_frame(uid: int, i: int, or_else: Variant) -> Variant:
+	var u: Variant = (_units[clampi(i, 0, _units.size() - 1)] as Dictionary).get(uid)
+	return u[0] if u != null else or_else
+
+
+## A unit's body size (m) around frame `f` (0 if unknown).
+func body_of(uid: int, f: float) -> float:
+	var i := int(floor(f))
+	for j: int in [i, i - 1, i + 1]:
+		if j >= 0 and j < _units.size() and (_units[j] as Dictionary).has(uid):
+			return float(_units[j][uid][3])
+	return 0.0
 
 
 ## A unit's template at a frame ("" if not seen around then).
@@ -272,10 +312,18 @@ func point(uid: int, f: float) -> Variant:
 ## Projectiles in flight at frame `f`: [{"at", "tail" (metres), "alpha",
 ## "player", "hit", "covered"}]. The tail trails the head toward where it
 ## came from; "covered" marks a shot into an already-doomed unit (overkill).
+## Also "shooter", "victim" (unit IDs) and how far from one to the other its
+## head ("part") and its tail ("back") are, 0 to 1. "kind" "tracer": the whole
+## path at once, from "tail" to "at".
 func projectiles(f: float) -> Array:
 	var out := []
 	for s: Dictionary in shots:
-		if s.get("kind", "") == "strike":
+		if s.get("kind", "") in ["strike", "tracer"]:
+			var age := f - float(s["land"])
+			if age < 0.0 or age >= TRACER_BEATS * pace or (s["kind"] == "strike" and (s["from"] as Vector2).distance_to(s["to"]) < TRACER_MIN):
+				continue
+			out.append({"at": s["to"], "tail": s["from"], "alpha": 1.0 - age / (TRACER_BEATS * pace), "player": s["player"],
+				"hit": s["hit"], "covered": s["covered"], "kind": "tracer", "shooter": s["shooter"], "victim": s["victim"], "part": 1.0, "back": 0.0})
 			continue
 		if s.get("true_path", false):
 			if f < s["launch"] or f >= s["land"]:
@@ -286,13 +334,15 @@ func projectiles(f: float) -> Array:
 			var lob: bool = s["kind"] == "lob"
 			var rise := clampf(d * LOB_RISE, LOB_RISE_MIN, LOB_RISE_MAX) * 4.0 * q * (1.0 - q) if lob else 0.0
 			out.append({"at": head, "tail": head + ((s["from"] as Vector2) - head).limit_length(0.6 if lob else 1.6),
-				"alpha": 1.0, "player": s["player"], "hit": s["hit"], "covered": s["covered"], "kind": s["kind"], "height": rise})
+				"alpha": 1.0, "player": s["player"], "hit": s["hit"], "covered": s["covered"], "kind": s["kind"], "height": rise,
+				"shooter": s["shooter"], "victim": s["victim"], "part": q, "back": q})
 			continue
 		if f < s["launch"] or f >= s["end"] or (s["hit"] and f >= s["land"]):
 			continue
 		var at: Vector2
 		var back: Vector2
 		var alpha := 1.0
+		var part := 1.0
 		if f < s["land"]:
 			var p := (f - float(s["launch"])) / maxf(float(s["land"]) - float(s["launch"]), 0.001)
 			# Aim at where the victim is now, so it lands on the unit.
@@ -302,6 +352,7 @@ func projectiles(f: float) -> Array:
 				if now != null:
 					to = now
 			at = (s["from"] as Vector2).lerp(to, p)
+			part = p
 			back = s["from"]
 		else:
 			var q := (f - float(s["land"])) / maxf(float(s["end"]) - float(s["land"]), 0.001)
@@ -309,7 +360,8 @@ func projectiles(f: float) -> Array:
 			back = s["to"]
 			alpha = 1.0 - q
 		var tail := at + (back - at).limit_length(1.6)
-		out.append({"at": at, "tail": tail, "alpha": alpha, "player": s["player"], "hit": s["hit"], "covered": s["covered"]})
+		out.append({"at": at, "tail": tail, "alpha": alpha, "player": s["player"], "hit": s["hit"], "covered": s["covered"],
+			"shooter": s["shooter"], "victim": s["victim"], "part": part, "back": part})
 	return out
 
 
@@ -334,7 +386,7 @@ func bursts(f: float) -> Array:
 		if float(s.get("aoe", 0.0)) <= 0.0:
 			continue
 		var age := f - float(s["land"])
-		if age >= 0.0 and age < BURST_BEATS:
+		if age >= 0.0 and age < BURST_BEATS * pace:
 			out.append({"at": s["to"], "radius": s["aoe"], "age": age / (BURST_BEATS * pace), "player": s["player"], "affects": "enemies"})
 	for u: Dictionary in uses:
 		var age := f - float(u["at"])
@@ -354,8 +406,9 @@ func strikes(f: float) -> Array:
 		if s.get("kind", "") != "strike":
 			continue
 		var age := f - float(s["land"])
-		if age >= 0.0 and age < STRIKE_BEATS:
-			out.append({"from": s["from"], "to": s["to"], "age": age / (STRIKE_BEATS * pace), "hit": s["hit"], "player": s["player"]})
+		if age >= 0.0 and age < STRIKE_BEATS * pace:
+			out.append({"from": s["from"], "to": s["to"], "age": age / (STRIKE_BEATS * pace), "hit": s["hit"], "player": s["player"],
+				"shooter": s["shooter"], "victim": s["victim"]})
 	return out
 
 
@@ -379,7 +432,7 @@ func ability_marks(f: float) -> Array:
 	# A flying ability that reached its target marks it as it lands (sw-l1su.113).
 	for m: Dictionary in marks:
 		var age := f - float(m["at"])
-		if m["type"] != &"ability_hit" or age < 0.0 or age >= USE_BEATS:
+		if m["type"] != &"ability_hit" or age < 0.0 or age >= USE_BEATS * pace:
 			continue
 		var d: Dictionary = m["data"]
 		var from: Variant = squad_point(int(d["squad"]), f)
@@ -398,7 +451,7 @@ func marks_at(f: float) -> Array:
 	var out := []
 	for m: Dictionary in marks:
 		var age := f - float(m["at"])
-		if age < 0.0 or age >= MARK_BEATS:
+		if age < 0.0 or age >= MARK_BEATS * pace:
 			continue
 		var d: Dictionary = m["data"]
 		var sid := int(d.get("squad", d.get("a", -1)))
@@ -413,7 +466,7 @@ func recoil(f: float) -> Dictionary:
 	var out := {}
 	for s: Dictionary in shots:
 		var age := f - float(s["launch"])
-		if age < 0.0 or age >= RECOIL_BEATS:
+		if age < 0.0 or age >= RECOIL_BEATS * pace:
 			continue
 		var dx: float = (s["to"] as Vector2).x - (s["from"] as Vector2).x
 		var mag := RECOIL_ANGLE * pow(1.0 - age / (RECOIL_BEATS * pace), 2.0)
@@ -428,7 +481,7 @@ func flashes(f: float) -> Dictionary:
 	var out := {}
 	for h: Dictionary in hits:
 		var age := f - float(h["at"])
-		if age >= 0.0 and age < FLASH_BEATS:
+		if age >= 0.0 and age < FLASH_BEATS * pace:
 			out[h["unit"]] = maxf(float(out.get(h["unit"], 0.0)), 1.0 - age / (FLASH_BEATS * pace))
 	return out
 
@@ -439,28 +492,30 @@ func dying(f: float) -> Array:
 	var out := []
 	for d: Dictionary in deaths:
 		var age := f - float(d["at"])
-		if age >= 0.0 and age < DEATH_BEATS:
+		if age >= 0.0 and age < DEATH_BEATS * pace:
 			out.append({"pos": d["pos"], "tmpl": d["tmpl"], "player": d["player"], "fade": 1.0 - age / (DEATH_BEATS * pace)})
 	return out
 
 
 ## Floating text at frame `f`: [{"at" (metres), "text", "miss", "rise"
 ## (0..1, how far through its float), "stack"}]. Damage floats over the
-## unit hit, "miss" over the shooter.
+## unit hit, "miss" over the shooter. Hits on one unit in one frame are one
+## number, their sum, with how many they were: "9 (×3)".
 func floaters(f: float) -> Array:
 	var out := []
 	for h: Dictionary in hits:
 		var age := f - float(h["at"])
-		if age < 0.0 or age >= FLOAT_BEATS:
+		if age < 0.0 or age >= FLOAT_BEATS * pace or int(h["stack"]) > 0:
 			continue
 		var at: Variant = point(h["unit"], h["at"])
 		if at == null:
 			at = point(h["unit"], h["at"] - 1.0)
 		if at != null:
-			out.append({"at": at, "text": damage_text(h["damage"]), "miss": false, "rise": age / (FLOAT_BEATS * pace), "stack": h["stack"]})
+			var text := damage_text(h["sum"]) + ("" if int(h["n"]) == 1 else " (×%d)" % int(h["n"]))
+			out.append({"at": at, "text": text, "miss": false, "rise": age / (FLOAT_BEATS * pace), "stack": h["stack"]})
 	for m: Dictionary in misses:
 		var age := f - float(m["at"])
-		if age < 0.0 or age >= MISS_FLOAT_BEATS:
+		if age < 0.0 or age >= MISS_FLOAT_BEATS * pace:
 			continue
 		var at: Variant = point(m["unit"], f)
 		if at != null:

@@ -235,7 +235,7 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	var prio := LabelLayout.SELECTED if is_selected else (LabelLayout.HOVERED if marked else (LabelLayout.OWN if own else LabelLayout.ENEMY))
 	var right := Rect2(Vector2(body.end.x + 4.0, c.y - lsz.y * 0.5), lsz)
 	var left := Rect2(Vector2(body.position.x - 4.0 - lsz.x, c.y - lsz.y * 0.5), lsz)
-	var plate := {"text": text, "rects": [above, below, right, left], "priority": prio, "fs": 12, "fg": fg, "pad": pad, "badge": badge,
+	var plate := {"text": text, "rects": [above] if view.plates_above else [above, below, right, left], "priority": prio, "fs": 12, "fg": fg, "pad": pad, "badge": badge,
 		"clear": true, "own": body, "key": "plate:%d" % d["id"], "glyph": Rect2(Vector2(c.x - 7.0, top - bar_h - 15.0), Vector2(14, 14)),
 		"squad": d["id"], "player": d["player"]}
 	if not bar.is_empty():

@@ -180,3 +180,20 @@ func test_layers_switch() -> void:
 	assert_signal_emit_count(o, "layers_changed", 1, "no change, no signal")
 	assert_false(o.is_layer_on("nonsense"))
 	assert_eq(o.mouse_filter, Control.MOUSE_FILTER_IGNORE)
+
+
+## Every layer has marks in the table, each with a known shape, and words for
+## the legend (sw-ln92.13).
+func test_every_layer_has_its_marks_and_words() -> void:
+	for layer: String in DebugOverlay.LAYERS:
+		var marks := DebugMarks.of(layer)
+		assert_between(marks.size(), 1, LayerLegend.MOST, layer)
+		for mark: String in marks:
+			assert_true(marks[mark]["shape"] in Array(DebugMarks.SHAPES), "%s.%s" % [layer, mark])
+			assert_false(LayerLegend.words(layer, mark).contains("workshop."), "%s.%s has words" % [layer, mark])
+
+
+func test_the_overlay_has_no_colour_or_shape_of_its_own() -> void:
+	var src := (load("res://src/presentation/workshop/debug_overlay.gd") as GDScript).source_code
+	for own: String in ["Color(\"", "draw_line", "draw_arc", "draw_circle", "draw_string"]:
+		assert_false(src.contains(own), "%s belongs in DebugMarks" % own)

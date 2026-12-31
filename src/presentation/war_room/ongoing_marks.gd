@@ -58,7 +58,8 @@ static func layout(rules: BattleRules, samples: Dictionary, squads: Array,
 		for cell: int in g["cells"]:
 			rects.append(Rect2(Vector2(cell % rules.width, cell / rules.width), Vector2.ONE))
 		(out["ground"] as Array).append({"rects": rects, "feature": fid, "left_s": g["left_s"], "hp": g["hp"],
-			"name": String(names.get(fid, fid.capitalize())), "color": feature_colors.call(fid)})
+			"name": String(names.get(fid, fid.capitalize())), "color": feature_colors.call(fid),
+			"stands": _stands(rules, fid)})
 	for r: Dictionary in BattleOngoing.readying(rules, samples.get("readying", PackedInt64Array())):
 		if at.has(r["squad"]):
 			var it := r.duplicate()
@@ -141,16 +142,25 @@ static func field_color(affects: String, element: String, holder: Variant) -> Co
 	return CreaturePortrait.element_color(element) if not element.is_empty() else Color("b8c4d6")
 
 
-## Runtime terrain: each cell filled and outlined in its feature's colour,
-## the group named with its time left.
+## Whether feature `fid` stands in the way of shots or feet (a wall, a boulder).
+static func _stands(rules: BattleRules, fid: String) -> bool:
+	var i := rules.feature_ids.find(fid)
+	return i >= 0 and (rules.f_blocks_los[i] == 1 or rules.f_impassable[i] == 1)
+
+
+## Runtime terrain: each cell filled in its feature's colour, the group named
+## with its time left. What stands in the way is solid and outlined; what lies
+## on the ground (rubble, rime) is a thin tint, so a wall that has come down
+## no longer looks like one.
 static func draw_ground(ci: CanvasItem, say: Callable, origin: Vector2, k: float, ground: Array) -> void:
 	for g: Dictionary in ground:
 		var col: Color = g["color"]
 		var first := Vector2.INF
 		for r: Rect2 in g["rects"]:
 			var box := Rect2(origin + r.position * k, r.size * k)
-			ci.draw_rect(box, Color(col, 0.42))
-			ci.draw_rect(box, Color(col.lightened(0.35), 0.9), false, 1.0)
+			ci.draw_rect(box, Color(col, 0.75 if g.get("stands", false) else 0.3))
+			if g.get("stands", false):
+				ci.draw_rect(box, Color(col.lightened(0.35), 0.9), false, 1.0)
 			if box.position.y < first.y or (is_equal_approx(box.position.y, first.y) and box.position.x < first.x):
 				first = box.position
 		if first != Vector2.INF and k >= COMPACT_PX_PER_M:
