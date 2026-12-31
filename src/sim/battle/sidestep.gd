@@ -63,7 +63,7 @@ static func _watch(state: BattleState, row: int, urow: int) -> void:
 	var me := sq.player[row]
 	var x := u.x[urow]
 	var y := u.y[urow]
-	var body := r.ut_body[u.tmpl[urow]]
+	var body := r.ut_hit[u.tmpl[urow]]
 	var react := reaction_ticks(state, row)
 	var s := state.shots
 	for o in range(0, s.size(), ProjectileSystem.SHOTS_STRIDE):

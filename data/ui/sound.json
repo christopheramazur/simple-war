@@ -181,7 +181,8 @@
     "melee_contact": "clash",
     "pushed": "shove",
     "push_held": "ward",
-    "ability_missed": "puff"
+    "ability_missed": "puff",
+    "squad_blocked": "refuse"
   },
   "weapons": [
     {"when": {"indirect": true}, "fire": "mortar", "land": "blast"},

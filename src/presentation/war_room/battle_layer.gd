@@ -490,10 +490,12 @@ func draw_fields(area: Rect2, k: float, lasting: Dictionary, pulse: float) -> vo
 
 
 ## Every shown squad (`pos`: squad ID -> its centre in view pixels), with
-## the reaction mark of a reactable one. Returns squad ID -> drawn radius.
+## the reaction mark of a reactable one and the sign on a blocked one (now, or
+## by the forecast of the orders drafted). Returns squad ID -> drawn radius.
 func draw_squads(font: Font, area: Rect2, k: float, pos: Dictionary, selected: Array, playing: bool) -> Dictionary:
 	var reactable: Dictionary = view._overlay.get("reactable", {})
 	var inspected: int = view._overlay.get("inspected", -1)
+	var will_block: PackedInt64Array = view._overlay.get("blocked", PackedInt64Array())
 	var radii := {}
 	for d: Dictionary in view._shown:
 		var id: int = d["id"]
@@ -501,6 +503,8 @@ func draw_squads(font: Font, area: Rect2, k: float, pos: Dictionary, selected: A
 		var hovered := id == view._hover_squad and not playing
 		var r := draw_squad(d, area, k, font, selected.has(id), hovered or id == inspected)
 		radii[id] = r
+		if int(d.get("activity", -1)) == BattleActivity.Squad.BLOCKED or (not playing and will_block.has(id)):
+			_blocked_sign(c + Vector2(0, -r - 14.0))
 		if reactable.has(id) and not view.compact:
 			var q: String = reactable[id]
 			var mark := "!" if q.is_empty() else ReactionRadial.glyph(q)
@@ -508,6 +512,15 @@ func draw_squads(font: Font, area: Rect2, k: float, pos: Dictionary, selected: A
 			view._say(font, c + Vector2(r + 6, -r - 4), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ContextView.SELECT)
 			view._marks.append({"kind": StatusMarks.REACTION, "rect": Rect2(c + Vector2(r + 5, -r - 18), Vector2(16, 20)), "own": true})
 	return radii
+
+
+## The blocked sign: a red disc with a white bar, no way through.
+func _blocked_sign(at: Vector2) -> void:
+	var s := 5.0 if view.compact else 8.0
+	view.draw_circle(at, s + 1.5, MapMarks.color("bar.back"))
+	view.draw_circle(at, s, MapMarks.color("blocked.sign"))
+	view.draw_rect(Rect2(at - Vector2(s * 0.65, s * 0.2), Vector2(s * 1.3, s * 0.4)), MapMarks.color("blocked.bar"))
+	view._marks.append({"kind": StatusMarks.BLOCKED, "rect": Rect2(at - Vector2(s, s), Vector2(s, s) * 2.0).grow(2.0), "own": true})
 
 
 ## What lasts over the squads: effect rings, melee, readying and arriving.

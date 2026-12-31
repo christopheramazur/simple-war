@@ -359,7 +359,7 @@ func test_layer_styles_and_movement_layers() -> void:
 	assert_almost_eq((w.overlay._canvas["slots"] as Control).modulate.a, 0.4, 0.001)
 	assert_false(w.overlay._ground.is_empty(), "the inspected squad's clearance")
 	var unit: Dictionary = w.overlay.frame()["units"][0]
-	for k in ["velocity", "goal", "slot", "body", "apart"]:
+	for k in ["velocity", "goal", "slot", "foot", "hit", "apart"]:
 		assert_true(unit.has(k), k)
 
 

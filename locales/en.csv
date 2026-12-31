@@ -16,6 +16,7 @@ activity.ready,"In position, weapons cycling"
 activity.holding,Holding position
 activity.falling_back,Falling back (holds fire)
 activity.withdrawing,Withdrawing (holds fire)
+activity.blocked,"Blocked: no way through for the whole squad, and none round"
 hold.none,Ready to fire
 hold.unarmed,No weapon
 hold.falling_back,Holds fire while falling back
@@ -163,11 +164,13 @@ mark.spotted,Spotted
 mark.in_range,In range
 mark.no_los,Blocked
 mark.range,Weapon range
+mark.blocked,Blocked
 mark.reloading_enemy,Its weapon is reloading
 mark.health_text,Share of its hit points left
 mark.reaction_text,"It can react once orders are revealed. The glyph is its queued reaction; ! means none is queued yet."
 mark.spotted_text,"Seen through an ally's spotting, not by this squad's own sight."
 mark.in_range_text,One of our units has a shot at it: in range with a line of fire.
+mark.blocked_text,"The squad can't get to where it is sent without breaking up: every gap on the way is too narrow for it. It goes as near as it can and waits there. Send it elsewhere, or a smaller squad this way."
 mark.range_text,The reach of this squad's longest weapon.
 menu.title,Simple War
 menu.tagline,Command the front. Hold the line.
@@ -525,6 +528,7 @@ event.ow.battleforce_deployed,{commander} committed {n} squad{s} to the battle.
 event.ow.battleforce_deployed.unseen,{who} committed a battleforce to the battle.
 event.one_volley_kill,{by} dropped a unit of {of} in one volley.
 event.entry,{who} entered the field.
+event.squad_blocked,{who} is blocked: the way is too narrow for the whole squad.
 event.target_lost,{who} lost its target: {target} was recalled.
 event.ability_hit,{who}'s {ability} reached {target}.
 event.ability_missed,{who}'s {ability} missed.
@@ -870,6 +874,7 @@ workshop.shape.radius,Radius (true distance)
 workshop.shape.ring,Ring
 workshop.shape.disc,Disc
 workshop.shape.box,Box
+workshop.shape.body,Shape (true size)
 workshop.shape.area,Ground
 workshop.shape.arc,Slice of a circle
 workshop.shape.text,Text
@@ -897,7 +902,8 @@ workshop.mark.motion.velocity,where it will be in a second
 workshop.mark.slots.place,a unit's place in the formation
 workshop.mark.slots.way,from the unit to its place
 workshop.mark.slots.changed,a unit that has just changed places
-workshop.mark.footprints.body,how big a unit is
+workshop.mark.footprints.foot,the ground it stands on: nobody else can
+workshop.mark.footprints.hit,what a shot must enter to hit it
 workshop.mark.footprints.apart,how far it keeps from others
 workshop.mark.clearance.no_walk,where the inspected squad cannot walk
 workshop.mark.clearance.fold,where its formation has to fold
@@ -1124,6 +1130,7 @@ battle.event.contact,contact
 battle.event.trigger_failed,trigger failed: {why}
 battle.event.enters,enters
 battle.event.target_lost,target lost
+battle.event.squad_blocked,blocked
 battles.go.tip,Go to this battle
 battles.go.tip.who,Go to this battle. Yours there: {names}
 battles.pin,Pin

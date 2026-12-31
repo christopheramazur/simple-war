@@ -7,7 +7,8 @@ extends RefCounted
 ## anything moves, kills or withdraws a unit.
 ##
 ## Answers are exactly those of a scan over every unit in row order: the first
-## unit along a segment, and on a tie the lowest row. Integer math.
+## unit along a segment, and on a tie the lowest row. Integer math. What a shot
+## strikes is the unit's hit shape (BattleRules.ut_hit, Footprint).
 ##
 ## Separation keeps its own hash: it is built before the pushes, the sidestep
 ## and forced moves, so its positions are old by the time shots fly.
@@ -24,7 +25,10 @@ var _keys := PackedInt64Array()
 var _row := PackedInt64Array()
 var _x := PackedInt64Array()
 var _y := PackedInt64Array()
-var _rad := PackedInt64Array()
+var _rad := PackedInt64Array()  ## of the circle round its hit shape
+var _half := PackedInt64Array()
+var _shape := PackedByteArray()
+var _facing := PackedInt64Array()
 var _player := PackedInt64Array()
 var _air := PackedByteArray()
 var _strips: int = 1
@@ -47,6 +51,7 @@ func build(state: BattleState) -> void:
 	var uhp := u.hp
 	var usq := u.squad
 	var utm := u.tmpl
+	var facing := u.facing
 	# Squad ID -> player, for squads on the field.
 	var side := {}
 	var aloft := {}
@@ -66,11 +71,19 @@ func build(state: BattleState) -> void:
 	_x.resize(n)
 	_y.resize(n)
 	_rad.resize(n)
+	_half.resize(n)
+	_shape.resize(n)
+	_facing.resize(n)
 	_player.resize(n)
 	_air.resize(n)
 	for k in n:
 		var row := _keys[k] & ROW_MASK
-		var rad := r.ut_body[utm[row]] / 2
+		var shape := r.ut_hit_shape[utm[row]]
+		var half := r.ut_hit[utm[row]] / 2
+		var rad := Footprint.reach(shape, half)
+		_shape[k] = shape
+		_half[k] = half
+		_facing[k] = facing[row]
 		_row[k] = row
 		_x[k] = ux[row]
 		_y[k] = uy[row]
@@ -126,9 +139,15 @@ func first_crossed(x0: int, y0: int, dx: int, dy: int, length: int, skip_player:
 			if t < -rad or t > length + rad:
 				continue
 			var tc := clampi(t, 0, length)
-			if Fixed.length(Fixed.mul(dx, tc) - cx, Fixed.mul(dy, tc) - cy) > rad:
+			if _shape[i] != Footprint.CIRCLE:
+				var enters := Footprint.entry_square(_shape[i], _half[i], _facing[i], cx, cy, dx, dy, length)
+				if enters < 0:
+					continue
+				if not by_centre:
+					tc = enters
+			elif Fixed.length(Fixed.mul(dx, tc) - cx, Fixed.mul(dy, tc) - cy) > rad:
 				continue
-			if not by_centre:
+			elif not by_centre:
 				tc = clampi(t - half_chord(rad, cx, cy, dx, dy), 0, length)
 			if best >= 0 and (tc > best_t or (tc == best_t and _row[i] > best)):
 				continue
@@ -171,7 +190,8 @@ func body_at(state: BattleState, x: int, y: int, skip_player: int, reaches_air: 
 	var best_d := 0
 	for urow in within(x, y, _max_rad, skip_player, reaches_air):
 		var d := Fixed.distance(x, y, u.x[urow], u.y[urow])
-		if d <= state.rules.ut_body[u.tmpl[urow]] / 2 and (best < 0 or d < best_d):
+		var t := u.tmpl[urow]
+		if (best < 0 or d < best_d) and Footprint.covers(state.rules.ut_hit_shape[t], state.rules.ut_hit[t] / 2, u.facing[urow], x - u.x[urow], y - u.y[urow]):
 			best = urow
 			best_d = d
 	return best

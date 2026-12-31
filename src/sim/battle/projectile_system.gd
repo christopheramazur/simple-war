@@ -167,7 +167,7 @@ static func launch(state: BattleState, urow: int, row: int, trow: int, victim: i
 		_lob(state, rec, lx, ly, dl, step)
 	else:
 		_aim_direct(rec, sx, sy, lx, ly, dl,
-			dl if r.md_aoe[m] > 0 else maxi(dl + r.ut_body[u.tmpl[victim]], r.wp_range[w] * OVERFLY_PCT / 100))
+			dl if r.md_aoe[m] > 0 else maxi(dl + r.ut_hit[u.tmpl[victim]], r.wp_range[w] * OVERFLY_PCT / 100))
 	state.shots.append_array(rec)
 
 
@@ -192,7 +192,7 @@ static func launch_ability(state: BattleState, ab: int, srow: int, trow: int, px
 			var aim := lead(state, sx, sy, vu, step, lead_error(state, srow, u.id_at(urow) if urow >= 0 else -1))
 			ax = aim[0]
 			ay = aim[1]
-			body = r.ut_body[u.tmpl[vu]]
+			body = r.ut_hit[u.tmpl[vu]]
 	if urow >= 0:
 		var from := Muzzle.point(state, urow, u.weapon[urow], ax, ay)
 		sx = from[0]

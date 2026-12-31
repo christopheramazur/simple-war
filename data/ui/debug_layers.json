@@ -1,5 +1,5 @@
 {
-	"_doc": "What the layers over a battlefield draw (DebugMarks): layer -> mark -> its shape and look. The overlay and the legend beside each layer's checkbox are both painted from these entries, so they always agree. shape: line, dashed, arrow, radius (a true distance round a point), ring (a marker round a point), disc, box, area (cells of ground), arc (a slice of a circle) or text. color: a hex colour, or \"team\" for the side's own. alpha (1), width (px), fill (a radius's inside, alpha), dash and head (px), size (text, px). What a mark means, in words, is workshop.mark.<layer>.<mark> in locales/en.csv.",
+	"_doc": "What the layers over a battlefield draw (DebugMarks): layer -> mark -> its shape and look. The overlay and the legend beside each layer's checkbox are both painted from these entries, so they always agree. shape: line, dashed, arrow, radius (a true distance round a point), ring (a marker round a point), disc, box, body (a true shape: corners, or a circle), area (cells of ground), arc (a slice of a circle) or text. color: a hex colour, or \"team\" for the side's own. alpha (1), width (px), fill (a radius's inside, alpha), dash and head (px), size (text, px). What a mark means, in words, is workshop.mark.<layer>.<mark> in locales/en.csv.",
 	"teams": {"1": "5aa0ff", "2": "ff7a5a", "3": "b98cff", "4": "e6d75a"},
 	"layers": {
 		"ranges": {
@@ -47,7 +47,8 @@
 			"changed": {"shape": "ring", "color": "ff4d4d", "width": 2}
 		},
 		"footprints": {
-			"body": {"shape": "disc", "color": "team", "alpha": 0.35},
+			"foot": {"shape": "body", "color": "team", "alpha": 0.9, "fill": 0.18, "width": 1},
+			"hit": {"shape": "body", "color": "ffd84d", "alpha": 0.9, "width": 1.5},
 			"apart": {"shape": "radius", "color": "team", "alpha": 0.8, "width": 1}
 		},
 		"clearance": {

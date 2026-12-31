@@ -85,6 +85,10 @@ var move_state: Dictionary = {}
 ## with the order, ArenaTriggers spends them; hashed and saved only when
 ## non-empty.
 var order_when: Dictionary = {}
+## Orders waiting behind the current one (OrderChain): squad ID -> orders
+## ({type, x, y, ...} raw fixed), next first. BattleOrders and OrderChain own
+## every write; hashed and saved only when non-empty.
+var order_queue: Dictionary = {}
 ## The corners a squad's anchor walked, nearest first (momentum model): squad ID
 ## -> PackedInt64Array [x, y, ...] fixed, as far back as the squad can stretch.
 ## SquadLayout owns every write; hashed and saved only when non-empty.
@@ -380,6 +384,8 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		snap["battle"]["move_state"] = move_state.duplicate(true)
 	if not order_when.is_empty():
 		snap["battle"]["order_when"] = order_when.duplicate(true)
+	if not order_queue.is_empty():
+		snap["battle"]["order_queue"] = order_queue.duplicate(true)
 	if not trails.is_empty():
 		snap["battle"]["trails"] = trails.duplicate(true)
 	if not deploy_arc.is_empty():
@@ -416,6 +422,7 @@ func _restore_extra(snap: Dictionary) -> void:
 	ward_hp = (b.get("ward_hp", {}) as Dictionary).duplicate()
 	move_state = (b.get("move_state", {}) as Dictionary).duplicate(true)
 	order_when = (b.get("order_when", {}) as Dictionary).duplicate(true)
+	order_queue = (b.get("order_queue", {}) as Dictionary).duplicate(true)
 	trails = (b.get("trails", {}) as Dictionary).duplicate(true)
 	deploy_arc = (b.get("deploy_arc", {}) as Dictionary).duplicate()
 	field = (b.get("field", {}) as Dictionary).duplicate(true)
@@ -550,6 +557,8 @@ func state_hash() -> PackedByteArray:
 		tkeys.sort()
 		for k: int in tkeys:
 			text += "OW%d=%s;" % [k, ",".join(Array(order_when[k]).map(func(x: int) -> String: return str(x)))]
+	if not order_queue.is_empty():
+		text += "OQ" + JSON.stringify(order_queue, "", true)
 	if not trails.is_empty():
 		var lkeys: Array = trails.keys()
 		lkeys.sort()

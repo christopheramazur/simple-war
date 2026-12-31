@@ -149,6 +149,7 @@ static func spawn_squad(state: BattleState, player: int, st: int, ax: int, ay: i
 	for b in r.sq_bundles[st]:
 		Effects.apply(state, b, sid)
 	Abilities.spawn_for(state, sid, st, loadout)
+	SquadLayout.stand(state, sid)
 	return sid
 
 

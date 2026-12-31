@@ -12,7 +12,7 @@ extends RefCounted
 ## - pushed: an arrow with the metres; push_held: "holds" and why;
 ## - melee_contact: a red flash between the two;
 ## - trigger / trigger_failed: "!" and what the squad did, or why not;
-## - entry: "enters"; target_lost: "target lost".
+## - entry: "enters"; target_lost: "target lost"; squad_blocked: "blocked".
 ## Every mark carries a word, so colour is never the only cue.
 
 const WARD := Color("8fd6ff")
@@ -124,6 +124,12 @@ static func draw(ci: CanvasItem, say: Callable, origin: Vector2, k: float, marks
 				here = origin + (at as Vector2) * k
 				text = Words.say("battle.event.enters")
 				col = Color("74d18a")
+			&"squad_blocked":
+				if not at is Vector2:
+					continue
+				here = origin + (at as Vector2) * k
+				text = Words.say("battle.event.squad_blocked")
+				col = MapMarks.color("blocked.sign").lightened(0.3)
 			&"target_lost":
 				if not at is Vector2:
 					continue

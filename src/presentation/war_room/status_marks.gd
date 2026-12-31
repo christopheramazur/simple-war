@@ -24,6 +24,9 @@ const SPOTTED := "spotted"
 const IN_RANGE := "in_range"
 const NO_LOS := "no_los"
 const RANGE := "range"
+## A squad that can't get to where it is sent (BattleActivity BLOCKED, or the
+## forecast says it will be).
+const BLOCKED := "blocked"
 
 ## The unit-tray kinds, in the order they sit in the tray.
 const TRAY: Array = [MOVING, ENGAGED, RELOADING, HOLDING, COOLDOWN]
@@ -107,6 +110,8 @@ static func mark_tip(mark: Dictionary) -> Dictionary:
 			text = Glossary.hold_text(BattleActivity.Hold.NO_LOS)
 		RANGE:
 			text = Glossary._w("mark.range_text")
+		BLOCKED:
+			text = Glossary._w("mark.blocked_text")
 		_:
 			return {}
 	return {"title": Glossary._t("mark." + kind, kind.capitalize()), "text": text, "value": value,

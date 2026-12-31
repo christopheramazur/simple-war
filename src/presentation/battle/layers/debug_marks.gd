@@ -5,7 +5,7 @@ extends RefCounted
 ## checkbox (LayerLegend) both come from `paint`, so shape and colour agree.
 
 const PATH := "res://data/ui/debug_layers.json"
-const SHAPES: PackedStringArray = ["line", "dashed", "arrow", "radius", "ring", "disc", "box", "area", "arc", "text"]
+const SHAPES: PackedStringArray = ["line", "dashed", "arrow", "radius", "ring", "disc", "box", "body", "area", "arc", "text"]
 const SHADOW: Color = Color(0, 0, 0, 0.75)
 
 static var _table: Dictionary = {}
@@ -35,7 +35,7 @@ static func color(m: Dictionary, player: int = 0) -> Color:
 
 ## Draws mark `m` at `a` on `ci`. `b` is what its shape needs: the other end
 ## (line, dashed, arrow), a radius in pixels (radius, ring, disc), half its
-## side (box), a size (area), [radius, from, to (radians)] (arc) or the words (text). `s` scales widths and text.
+## side (box), its corners or its radius (body), a size (area), [radius, from, to (radians)] (arc) or the words (text). `s` scales widths and text.
 static func paint(ci: CanvasItem, m: Dictionary, a: Vector2, b: Variant, player: int = 0, s: float = 1.0) -> void:
 	var col := color(m, player)
 	var w := float(m.get("width", 1.0)) * s
@@ -60,6 +60,17 @@ static func paint(ci: CanvasItem, m: Dictionary, a: Vector2, b: Variant, player:
 		"box":
 			var half := Vector2.ONE * float(b)
 			ci.draw_rect(Rect2(a - half, half * 2.0), col, false, w)
+		"body":
+			var ring := PackedVector2Array()
+			if b is PackedVector2Array:
+				ring = b
+			else:
+				for i in 24:
+					ring.append(a + Vector2.from_angle(i * TAU / 24.0) * float(b))
+			if m.has("fill"):
+				ci.draw_colored_polygon(ring, Color(col, float(m["fill"])))
+			ring.append(ring[0])
+			ci.draw_polyline(ring, col, w, true)
 		"area":
 			ci.draw_rect(Rect2(a, b), col)
 		"arc":

@@ -124,9 +124,13 @@ static func _formation(state: BattleState, row: int) -> Dictionary:
 	for urow in Centroids.units_of(state, row):
 		if u.hp[urow] > 0:
 			far = maxi(far, Fixed.length(u.x[urow] - sq.ax[row], u.y[urow] - sq.ay[row]))
-	var fit := FormationFit.points(state, row, MovementSystem._slot_members(state, row), Fixed.fcos(sq.facing[row]), Fixed.fsin(sq.facing[row]))
+	var whole := false
+	if state.rules.motion != null:
+		whole = SquadLayout.of(state, row)[SquadLayout.OPEN]
+	else:
+		whole = FormationFit.points(state, row, MovementSystem._slot_members(state, row), Fixed.fcos(sq.facing[row]), Fixed.fsin(sq.facing[row])).is_empty()
 	return {"anchor": Vector2(sq.ax[row], sq.ay[row]) / ONE, "coherency": MovementSystem.coherency_m(state, row) / ONE,
-		"stretch": far / ONE, "fits": fit.is_empty()}
+		"stretch": far / ONE, "fits": whole}
 
 
 static func _motion(state: BattleState, units: Array, view: Perspective, before: Dictionary) -> void:
@@ -147,8 +151,15 @@ static func _motion(state: BattleState, units: Array, view: Perspective, before:
 		d["goal"] = Vector2(to[0], to[1]) / ONE
 		d["slot"] = u.slot[urow]
 		d["slot_was"] = old.get("slot", u.slot[urow])
-		d["body"] = state.rules.ut_body[u.tmpl[urow]] / ONE
-		d["apart"] = Separation.radius(state, urow, row) / ONE
+		# The ground it occupies (momentum model) and what a shot must enter to
+		# hit it (BattleRules.ut_foot, ut_hit): size and corners, none if round.
+		var t := u.tmpl[urow]
+		var r := state.rules
+		d["foot"] = r.ut_foot[t] / ONE
+		d["foot_corners"] = _corners(r.ut_foot_shape[t], d["foot"], d)
+		d["hit"] = r.ut_hit[t] / ONE
+		d["hit_corners"] = _corners(r.ut_hit_shape[t], d["hit"], d)
+		d["apart"] = Separation.radius(state, urow, row) / ONE if r.motion == null else 0.0
 		var w := u.weapon[urow]
 		if w < 0:
 			continue
@@ -164,6 +175,16 @@ static func _motion(state: BattleState, units: Array, view: Perspective, before:
 		d["aim"] = rest / ONE * TAU
 		d["arc"] = Muzzle.arc(state.rules, u.tmpl[urow], w) / ONE * TAU
 		d["reach"] = state.rules.wp_range[w] / ONE
+
+
+static func _corners(shape: int, size: float, d: Dictionary) -> PackedVector2Array:
+	if shape == Footprint.CIRCLE or size <= 0.0:
+		return PackedVector2Array()
+	var turn: float = d["facing"] if shape == Footprint.TURNING_SQUARE else 0.0
+	var out := PackedVector2Array()
+	for c: Vector2 in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]:
+		out.append(Vector2(d["x"], d["y"]) + (c * size).rotated(turn))
+	return out
 
 
 ## Where a unit is heading: its firing position, else its slot.
@@ -189,7 +210,15 @@ static func _legs(state: BattleState, routes: BattleRoute, row: int) -> Dictiona
 	var final := sq.route[row] == 2
 	pts.append(Vector2(x, y) / ONE)
 	var cls := r.sq_route_class[sq.tmpl[row]]
-	while not final and pts.size() <= MAX_LEGS:
+	while r.motion != null and not final and pts.size() <= MAX_LEGS:
+		var way := SquadMarch.way_to(state, row, x, y, PackedInt64Array([sq.rx[row], sq.ry[row]]), KnownGround.squad_lane(state, row))
+		if way[0] == x and way[1] == y:
+			break
+		x = way[0]
+		y = way[1]
+		final = way[2] == 1
+		pts.append(Vector2(x, y) / ONE)
+	while r.motion == null and not final and pts.size() <= MAX_LEGS:
 		var leg := routes.next_waypoint(r, cls, x, y, sq.rx[row], sq.ry[row], frame)
 		if leg[0] == x and leg[1] == y:
 			break

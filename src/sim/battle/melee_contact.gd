@@ -77,7 +77,11 @@ static func contact_of(state: BattleState, row: int) -> int:
 
 static func _body(state: BattleState, row: int) -> int:
 	var urow := ProjectileSystem.lead_unit(state, row)
-	return state.rules.ut_body[state.units.tmpl[urow]] if urow >= 0 else 0
+	if urow < 0:
+		return 0
+	# Bodies that occupy ground come no nearer than their footprints.
+	var t := state.units.tmpl[urow]
+	return maxi(state.rules.ut_body[t], state.rules.ut_foot[t])
 
 
 ## Whether squad row `row` is locked this tick (a contact within

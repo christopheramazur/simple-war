@@ -46,7 +46,7 @@ const FIRE_CODES: Array[String] = ["out_of_range", "shot", "blocked", "min_range
 const RELS: Array[String] = [">=", "<=", ">", "<", "=="]
 ## Patch stats: per unit (hp fixed, ammo whole) or a squad pool (fixed).
 const PATCH_STATS: Array[String] = ["hp", "ammo", "stamina", "instinct", "morale", "prowess", "legend", "fire_policy", "pin", "bundle"]
-const ORDER_KEYS: Array[String] = ["squad", "type", "x", "y", "target", "run", "keep", "abilities", "unchecked", "dodge", "when"]
+const ORDER_KEYS: Array[String] = ["squad", "type", "x", "y", "target", "run", "keep", "abilities", "unchecked", "dodge", "when", "facing", "queue", "then"]
 const VARIANT_KEYS: Array[String] = ["script", "patch", "place", "doc", "autoplay", "tune"]
 
 ## Handlers (sw-l1su.68): player -> {"command": 1-5}.
@@ -532,6 +532,30 @@ func _read_order(o: Variant, f: String, keys: Dictionary) -> Variant:
 		out["target"] = o["target"]
 	if o.has("run"):
 		out["run"] = o["run"]
+	# The facing it ends on, a binary angle (BattleOrders).
+	if o.has("facing"):
+		if not _is_whole(o["facing"]):
+			_err(f + ".facing", "must be a binary angle")
+			return null
+		out["facing"] = int(o["facing"])
+	# A chain (OrderChain): orders of the same squad, without its key.
+	if o.has("queue"):
+		out["queue"] = o["queue"]
+	if o.has("then"):
+		if typeof(o["then"]) != TYPE_ARRAY:
+			_err(f + ".then", "must be a list of orders")
+			return null
+		var links := []
+		for i in (o["then"] as Array).size():
+			if typeof(o["then"][i]) != TYPE_DICTIONARY:
+				_err("%s.then[%d]" % [f, i], "must be an order object")
+				return null
+			var link: Variant = _read_order((o["then"][i] as Dictionary).merged({"squad": key}), "%s.then[%d]" % [f, i], keys)
+			if link == null:
+				return null
+			(link as Dictionary).erase("squad")
+			links.append(link)
+		out["then"] = links
 	# Leave to sidestep shots it reads (sw-l1su.81).
 	if o.has("dodge"):
 		if typeof(o["dodge"]) != TYPE_BOOL:

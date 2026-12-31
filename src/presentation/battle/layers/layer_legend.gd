@@ -61,6 +61,9 @@ func _swatch(m: Dictionary, c: Vector2, player: int) -> void:
 			draw_line(c, c + Vector2(6.5, 0), DebugMarks.color(m, player), 1.0, true)
 		"ring", "disc", "box":
 			DebugMarks.paint(self, m, c, 4.0, player)
+		"body":
+			var half := Vector2(4.5, 4.5)
+			DebugMarks.paint(self, m, c, PackedVector2Array([c - half, c + Vector2(4.5, -4.5), c + half, c + Vector2(-4.5, 4.5)]), player)
 		"area":
 			DebugMarks.paint(self, m, c - Vector2(7, 5), Vector2(14, 10), player)
 		"arc":

@@ -415,7 +415,7 @@ static func _evaluate(state: BattleState, urow: int, row: int, trow: int, tgt: P
 ## What MovementSystem.slot_point needs of squad `row`, read once: [shape,
 ## members, spacing, cos and sin of its facing, anchor x, y, map max x, y],
 ## then the slot points when the formation is fitted to the ground
-## (FormationFit).
+## (FormationFit), or under the momentum model wherever they are (SquadLayout).
 static func _slot_frame(state: BattleState, row: int) -> PackedInt64Array:
 	var r := state.rules
 	var sq := state.squads
@@ -428,7 +428,10 @@ static func _slot_frame(state: BattleState, row: int) -> PackedInt64Array:
 	var s := Fixed.fsin(facing)
 	var frame := PackedInt64Array([r.sq_shape[st], members, r.sq_spacing[st], c, s,
 		sq.ax[row], sq.ay[row], Fixed.from_int(r.width) - 1, Fixed.from_int(r.height) - 1])
-	frame.append_array(FormationFit.points(state, row, members, c, s))
+	if r.motion != null:
+		frame.append_array(SquadLayout.by_slot(state, row, members))
+	else:
+		frame.append_array(FormationFit.points(state, row, members, c, s))
 	return frame
 
 

@@ -69,7 +69,7 @@ static func snapshot(state: BattleState, of_view: Variant = null) -> Dictionary:
 		if is_full:
 			d["activity"] = BattleActivity.squad(state, row)
 			d["target"] = sq.engaged[row]
-			d["order"] = BattleOrders.TYPES.find_key(sq.order[row])
+			d["order"] = BattleOrders.order_name(state, row)
 			d["hp_lost"] = sq.hp_lost[row]
 			d["hp_max"] = sq.hp_max[row]
 			var pools := {}

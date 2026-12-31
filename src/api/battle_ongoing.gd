@@ -49,7 +49,7 @@ const MELEE_STRIDE: int = 2
 ## data]], fogged like squads.
 const MARK_TYPES: Array[StringName] = [&"entry", &"target_lost", &"ability_hit", &"ability_missed", &"ability_landed",
 	&"sidestep", &"shots_met", &"shot_warded", &"shot_reflected", &"ward_broken", &"shot_pierced",
-	&"melee_contact", &"pushed", &"push_held", &"trigger", &"trigger_failed"]
+	&"melee_contact", &"pushed", &"push_held", &"trigger", &"trigger_failed", &"squad_blocked"]
 ## The data keys of a mark that name squads (what fog checks).
 const MARK_SQUAD_KEYS: Array[String] = ["squad", "by", "foe", "target", "a", "b"]
 ## Events playback tells as they happen (callouts at the creature and the

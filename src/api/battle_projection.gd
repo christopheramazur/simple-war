@@ -134,7 +134,7 @@ static func _add_full(state: BattleState, row: int, d: Dictionary) -> void:
 	d["full"] = true
 	d["activity"] = BattleActivity.squad(state, row)
 	d["target"] = sq.engaged[row]
-	d["order"] = BattleOrders.TYPES.find_key(sq.order[row])
+	d["order"] = BattleOrders.order_name(state, row)
 	d["engaged"] = sq.engaged[row]
 	d["locked"] = state.pinned.has(sid)  # the scenario places it (BattleDeploy)
 	d["abilities"] = Abilities.view(state, sid)
@@ -273,6 +273,8 @@ static func event_visible(e: SimEvent, view: Perspective, players: Variant, sigh
 		return d["to"] == 0 or view.viewers(players).has(int(d["to"]))
 	if d.has("player") and not d.has("squad"):
 		return true
+	if e.type == &"squad_blocked":  # an order's fate: its owner's alone
+		return view.viewers(players).has(int(d["player"]))
 	if e.type in [&"squad_revealed", &"squad_hidden"]:
 		return view.viewers(players).has(int(d["player"])) and (sight.has(d["squad"]) or e.type == &"squad_hidden")
 	for key in ["squad", "target", "by", "trigger"]:
@@ -394,6 +396,8 @@ static func entry(rec: Dictionary, of_view: Variant) -> Dictionary:
 	# Marks and what lasts (sw-l1su.94, .108, .113, .114, .116), on the squads
 	# seen that frame. Runtime terrain and weather are public.
 	out["marks"] = (rec.get("marks", []) as Array).filter(func(x: Array) -> bool:
+		if x[1] == &"squad_blocked" and not view.full(int(x[2]["player"])):
+			return false  # an order's fate: its owner's alone
 		return view.is_omniscient() or BattleOngoing.mark_seen(x, squad_sight[x[0]]))
 	# Facts (sw-iqz6.12): on the squads seen that frame or the one before (a
 	# squad that falls is gone from the frame it falls in), the unseen named -1.

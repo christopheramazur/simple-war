@@ -21,7 +21,8 @@ extends Control
 ##   motion     each unit's velocity (a second of it) and facing
 ##   slots      each unit's place (slot or firing position) and a mark on a
 ##              unit that has just changed slot
-##   footprints body (filled) and the distance it keeps (ring)
+##   footprints the ground it occupies (filled; momentum model), the shape a
+##              shot must enter (outline) and the distance it keeps (ring)
 ##   clearance  show_ground's squad: red where it cannot walk, amber where
 ##              its formation has to fold; "folded" on squads that are
 ##   masks      each unit's hold reason, by name
@@ -45,7 +46,7 @@ signal layers_changed
 const LAYERS: PackedStringArray = ["ranges", "fire", "victims", "routes", "spacing", "holds", "labels",
 	"coherency", "motion", "slots", "footprints", "clearance", "masks", "weapons"]
 ## Layers that wait for the system they show -> its bead.
-const WAITING: Dictionary = {"steering": "sw-ln92.3", "aims": "sw-ln92.6", "aim_error": "sw-ln92.6",
+const WAITING: Dictionary = {"aims": "sw-ln92.6", "aim_error": "sw-ln92.6",
 	"lanes": "sw-ln92.7", "coordination": "sw-ln92.9"}
 ## Short hold glyphs (BattleActivity.Hold names); large labels spell them out.
 const HOLD_GLYPH: Dictionary = {
@@ -445,8 +446,16 @@ func _draw_slots(k: float) -> void:
 
 func _draw_footprints(k: float) -> void:
 	for u: Dictionary in _live["units"]:
-		if u.has("body"):
-			_put("body", _p(u), float(u["body"]) * k, u["player"])
+		if not u.has("hit"):
+			continue
+		for part: String in ["foot", "hit"]:
+			if float(u[part]) <= 0.0:
+				continue
+			var corners := PackedVector2Array()
+			for c: Vector2 in u[part + "_corners"]:
+				corners.append(to_px(c))
+			_put(part, _p(u), corners if not corners.is_empty() else float(u[part]) * 0.5 * k, u["player"])
+		if float(u["apart"]) > 0.0:
 			_put("apart", _p(u), float(u["apart"]) * k, u["player"])
 
 

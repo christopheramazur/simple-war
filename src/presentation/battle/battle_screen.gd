@@ -229,7 +229,7 @@ func show_battle(eid: int, inspected: int = -1) -> void:
 	if not deploy.is_empty() and not overlay.has("deploy"):
 		obs = pl.deploy_view(obs)
 	var marks := {"deploy": deploy, "selected": pl.selection, "drafts": pl.drafts, "ghosts": fc.get("ghosts", {}),
-		"contacts": fc.get("contacts", []), "reactable": reactions.reactable(eid), "inspected": inspected,
+		"contacts": fc.get("contacts", []), "blocked": fc.get("blocked", PackedInt64Array()), "reactable": reactions.reactable(eid), "inspected": inspected,
 		"triggers": reactions.triggers(eid), "telegraphs": seat.telegraphs(eid), "terrain": seat.rules_of(eid),
 		"pending": planning.pending.has(eid)}
 	for k: String in ["forecast", "telegraphs", "terrain"]:

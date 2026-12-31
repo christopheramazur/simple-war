@@ -19,7 +19,7 @@ extends RefCounted
 
 const ORDER_NAMES: Dictionary = {
 	"hold": "Holding", "move": "Moving", "attack_move": "Attack-moving", "attack": "Attacking",
-	"fall_back": "Falling back", "withdraw": "Withdrawing",
+	"fall_back": "Falling back", "withdraw": "Withdrawing", "idle": "None",
 }
 
 ## Band glyphs, a ladder from empty/low to filled/high so the state reads

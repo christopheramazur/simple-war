@@ -247,6 +247,41 @@ static func _within(dx: int, dy: int, nx: int, ny: int, hold: int) -> int:
 	return Fixed.isqrt(maxi(along * along + hold * hold - dx * dx - dy * dy, 0)) - along
 
 
+## The places of squad `row` by formation slot, `members` of them; the anchor
+## where nobody has the slot.
+static func by_slot(state: BattleState, row: int, members: int) -> PackedInt64Array:
+	var all := of(state, row)
+	var rows: PackedInt64Array = all[ROWS]
+	var pts: PackedInt64Array = all[POINTS]
+	var out := PackedInt64Array()
+	for _i in members:
+		out.append(state.squads.ax[row])
+		out.append(state.squads.ay[row])
+	for i in rows.size():
+		var slot := state.units.slot[rows[i]]
+		if slot >= 0 and slot < members:
+			out[2 * slot] = pts[2 * i]
+			out[2 * slot + 1] = pts[2 * i + 1]
+	return out
+
+
+## Stands the units of squad `sid` in their places (a squad just put on the
+## field): on ground each has room on, none on top of another.
+static func stand(state: BattleState, sid: int) -> void:
+	if state.rules.motion == null:
+		return
+	forget(state, sid)
+	Centroids.update(state)
+	var all := of(state, state.squads.row_of(sid))
+	var rows: PackedInt64Array = all[ROWS]
+	var pts: PackedInt64Array = all[POINTS]
+	var u := state.units
+	for i in rows.size():
+		var uid := u.id_at(rows[i])
+		u.set_value(uid, &"x", pts[2 * i])
+		u.set_value(uid, &"y", pts[2 * i + 1])
+
+
 ## One rank spread evenly over the room there, no wider than drawn.
 static func _rank(who: PackedInt64Array, sides: PackedInt64Array, lim_l: int, lim_r: int, spacing: int, rows: PackedInt64Array, px: PackedInt64Array, py: PackedInt64Array, ux: PackedInt64Array, uy: PackedInt64Array, p: int, past: int, out_rows: PackedInt64Array, pts: PackedInt64Array, ways: PackedInt64Array) -> void:
 	var m := who.size()

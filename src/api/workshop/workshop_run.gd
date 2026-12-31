@@ -324,6 +324,9 @@ func _orders(label: String, list: Array, batch: Dictionary = {}) -> bool:
 		o["squad"] = sids[o["squad"]]
 		if o.has("target"):
 			o["target"] = sids[o["target"]]
+		for link: Dictionary in o.get("then", []):
+			if link.has("target"):
+				link["target"] = sids[link["target"]]
 		# A squad-targeted ability names its target by squad key too (sw-l1su.55).
 		for a: Variant in o.get("abilities", []):
 			if typeof(a) == TYPE_DICTIONARY and typeof((a as Dictionary).get("target")) == TYPE_STRING:

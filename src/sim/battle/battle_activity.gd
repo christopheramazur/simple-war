@@ -14,8 +14,9 @@ extends RefCounted
 ## Squad activity. ENGAGED means it fired on the last completed tick; READY
 ## means it holds an engagement but did not fire (the units' hold reasons
 ## say why). HOLDING is the hold-position order (which still fires);
-## FALLING_BACK / WITHDRAWING hold fire.
-enum Squad { IDLE, MOVING, CLOSING_IN, ENGAGED, READY, HOLDING, FALLING_BACK, WITHDRAWING }
+## FALLING_BACK / WITHDRAWING hold fire. BLOCKED: it stands because it can't get
+## through to where it was sent, nor round (SquadMarch).
+enum Squad { IDLE, MOVING, CLOSING_IN, ENGAGED, READY, HOLDING, FALLING_BACK, WITHDRAWING, BLOCKED }
 
 ## Why an armed unit did not fire on the last completed tick. NONE = it
 ## fired, or nothing stops it (e.g. its squad has not engaged yet).
@@ -31,6 +32,8 @@ static func squad(state: BattleState, row: int) -> int:
 	var sq := state.squads
 	if not sq.is_active(row) or sq.alive[row] == 0:
 		return Squad.IDLE
+	if sq.blocked[row] == 1 and sq.moving[row] == 0 and not fired_last_tick(sq.fired_tick[row], state.tick):
+		return Squad.BLOCKED
 	match sq.order[row]:
 		BattleSquads.Order.FALL_BACK:
 			return Squad.FALLING_BACK
@@ -42,7 +45,7 @@ static func squad(state: BattleState, row: int) -> int:
 		return Squad.MOVING if sq.order[row] == BattleSquads.Order.MOVE else Squad.CLOSING_IN
 	if sq.engaged[row] >= 0:
 		return Squad.READY
-	return Squad.HOLDING if sq.order[row] == BattleSquads.Order.HOLD else Squad.IDLE
+	return Squad.HOLDING if BattleOrders.order_name(state, row) == "hold" else Squad.IDLE
 
 
 ## What any viewer may infer from an enemy's behaviour alone: no orders or

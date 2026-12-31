@@ -4,13 +4,16 @@ extends RefCounted
 ## The Game API is the only caller; nothing here trusts the client (R3Q11).
 ##
 ## Order dict (all positions are raw fixed ints):
-##   {"squad": id, "type": "hold"|"move"|"attack_move"|"attack"|"fall_back"|"withdraw",
+##   {"squad": id, "type": "hold"|"stop"|"move"|"attack_move"|"attack"|"fall_back"|"withdraw",
 ##    "x": fx, "y": fy, "target": squad_id, "run": bool, "cluster": int,
 ##    "keep": [min, max] (fixed m; attack and attack-move: the squad's judged
 ##    engagement band for this order, overriding its behaviour's keep_distance;
 ##    it stands anywhere inside it, sw-l1su.59),
 ##    "facing": binary angle,
 ##    "abilities": [{"id": ability, "on": bool} | {"id": ability, "target": squad_id}]}
+## "then" (a list of orders to carry out after this one) and "queue" (true: add
+## it to what the squad is doing): see OrderChain, momentum model only, as is
+## "stop" (be idle here).
 ## An ability use may carry "approach": true: out of range now, it waits as
 ## the squad's pending cast and goes off the first tick it is in range
 ## (BattleState.pending_casts, sw-l1su.100).
@@ -38,6 +41,7 @@ const TYPES: Dictionary = {
 	"attack": BattleSquads.Order.ATTACK,
 	"fall_back": BattleSquads.Order.FALL_BACK,
 	"withdraw": BattleSquads.Order.WITHDRAW,
+	"stop": BattleSquads.Order.HOLD,
 }
 ## Fall back retreats this far from the nearest visible enemy.
 const FALL_BACK_DISTANCE: int = 20 * Fixed.ONE
@@ -58,7 +62,11 @@ static func apply(state: BattleState, player: int, orders: Array) -> PackedStrin
 		if not err.is_empty():
 			errors.append("order %d: %s" % [i, err])
 			continue
+		if o.get("queue", false):
+			OrderChain.add(state, o["squad"], [o] + (o.get("then", []) as Array))
+			continue
 		_apply_one(state, o)
+		OrderChain.add(state, o["squad"], o.get("then", []))
 		if o.get("type", "hold") in ["move", "attack_move"]:
 			var row := state.squads.row_of(o["squad"])
 			moved.append(row)
@@ -137,7 +145,7 @@ static func _spread_points(state: BattleState, moved: PackedInt64Array) -> void:
 			continue
 		var q := _free_ring_point(state, row, x, y, fp, pending)
 		if not q.is_empty():
-			set_order(state, row, sq.order[row], q[0], q[1], sq.target[row], sq.run[row])
+			_write_order(state, row, sq.order[row], q[0], q[1], sq.target[row], sq.run[row])
 
 
 ## True if another friendly squad that is walking to a point (move or
@@ -260,6 +268,9 @@ static func validate(state: BattleState, player: int, o: Variant) -> String:
 			return "facing must be an angle (0 to %d)" % (Fixed.ANGLE_FULL - 1)
 		if not t in ["hold", "move", "attack_move"]:
 			return "only hold, move and attack-move take a facing"
+	var chain := OrderChain.validate(state, player, o)
+	if not chain.is_empty():
+		return chain
 	var abl: Variant = o.get("abilities", [])
 	if typeof(abl) != TYPE_ARRAY:
 		return "abilities must be a list"
@@ -341,6 +352,8 @@ static func _apply_one(state: BattleState, o: Dictionary) -> void:
 			tx = 0 if _own_edge_is_west(state, sq.player[row]) else Fixed.from_int(state.rules.width)
 			ty = sq.cy[row]
 	set_order(state, row, t, tx, ty, target, run)
+	if state.rules.motion != null and o.get("type", "hold") == "hold":
+		sq.set_value(o["squad"], &"held", 1)
 	# A judged band rides on this order only (sw-l1su.59).
 	var sid: int = o["squad"]
 	# So does leave to sidestep shots (sw-l1su.81).
@@ -375,7 +388,36 @@ static func _apply_one(state: BattleState, o: Dictionary) -> void:
 				Abilities.apply_use(state, row, a)
 
 
+## Gives a squad the next order of its chain (OrderChain), already validated.
+static func start(state: BattleState, o: Dictionary) -> void:
+	_apply_one(state, o)
+	if o["type"] in ["move", "attack_move"]:
+		_spread_points(state, PackedInt64Array([state.squads.row_of(o["squad"])]))
+
+
+## The type of the order squad `row` carries out; "idle" for none (momentum
+## model; in the anchor model a squad without orders holds).
+static func order_name(state: BattleState, row: int) -> String:
+	var sq := state.squads
+	if state.rules.motion != null and sq.order[row] == BattleSquads.Order.HOLD and sq.held[row] == 0:
+		return "idle"
+	return TYPES.find_key(sq.order[row])
+
+
+## A new order: what was left of the old one goes with it.
 static func set_order(state: BattleState, row: int, t: int, tx: int, ty: int, target: int, run: int) -> void:
+	var sq := state.squads
+	var sid := sq.id_at(row)
+	state.order_queue.erase(sid)
+	if sq.held[row] != 0:
+		sq.set_value(sid, &"held", 0)
+	if sq.blocked[row] != 0:
+		sq.set_value(sid, &"blocked", 0)
+		sq.set_value(sid, &"need", 0)  # so SquadMarch checks the way again
+	_write_order(state, row, t, tx, ty, target, run)
+
+
+static func _write_order(state: BattleState, row: int, t: int, tx: int, ty: int, target: int, run: int) -> void:
 	var sq := state.squads
 	for pair: Array in [[&"order", t], [&"tx", tx], [&"ty", ty], [&"target", target]]:
 		var col: PackedInt64Array = sq.take_column(pair[0])

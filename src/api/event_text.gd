@@ -239,6 +239,8 @@ static func battle_line(e: Dictionary, names: Dictionary = {}, facts: bool = fal
 	match StringName(e.get("type", "")):
 		&"entry":
 			return _event("event.entry").format(f)
+		&"squad_blocked":
+			return _event("event.squad_blocked").format(f)
 		&"target_lost":
 			return _event("event.target_lost").format(f)
 		&"ability_hit":

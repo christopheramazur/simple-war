@@ -26,7 +26,9 @@ const CAVEAT := "Forecast assumes the enemy keeps its current orders."
 ## "reactions" (names the own squad could react with), "dealt" / "taken"
 ## (fixed damage the own squad deals to / takes from that target over the
 ## turn), "kills_dealt" / "kills_taken"}] in canonical order (tick, squad,
-## target), "errors": the drafted orders' errors}. The damage numbers are the
+## target), "blocked": own squad IDs that end the turn unable to get where they
+## are sent, "queues": own squad ID -> the orders of its chain still waiting then
+## (OrderChain), "errors": the drafted orders' errors}. The damage numbers are the
 ## `squad_damaged` totals the real HealthSystem emits on the scratch run, so
 ## they equal what the turn executes when orders and enemy orders hold
 ## (sw-abk, R1Q3). They assume the enemy keeps its current orders.
@@ -127,7 +129,16 @@ static func _forecast(scratch: BattleState, sim: BattleSim, player: int, orders:
 		if x["squad"] != y["squad"]:
 			return x["squad"] < y["squad"]
 		return x["target"] < y["target"])
-	return {"ghosts": ghosts, "contacts": contacts, "errors": errors}
+	var blocked := PackedInt64Array()
+	var queues := {}
+	for row in sq.count():
+		if sq.player[row] == player and sq.is_active(row) and sq.alive[row] > 0:
+			var id := sq.id_at(row)
+			if sq.blocked[row] == 1:
+				blocked.append(id)
+			if scratch.order_queue.has(id):
+				queues[id] = scratch.order_queue[id]
+	return {"ghosts": ghosts, "contacts": contacts, "blocked": blocked, "queues": queues, "errors": errors}
 
 
 ## Adds one squad_damaged event to the per-contact totals, from the view of

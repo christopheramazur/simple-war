@@ -179,7 +179,7 @@ static func holds(state: BattleState, row: int, t: PackedInt64Array) -> int:
 			var urow := ProjectileSystem.lead_unit(state, row)
 			if urow < 0:
 				return -1
-			var body := r.ut_body[state.units.tmpl[urow]] / 2
+			var body := r.ut_hit[state.units.tmpl[urow]] / 2
 			var s := state.shots
 			for o in range(0, s.size(), ProjectileSystem.SHOTS_STRIDE):
 				var rec := s.slice(o, o + ProjectileSystem.SHOTS_STRIDE)
