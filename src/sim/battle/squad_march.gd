@@ -296,9 +296,12 @@ static func slack(state: BattleState, row: int) -> int:
 		if Fixed.distance(pts[2 * i], pts[2 * i + 1], u.x[urow], u.y[urow]) <= r.motion.lag_slack:
 			continue
 		var place := Fixed.distance(pts[2 * i], pts[2 * i + 1], ax, ay)
-		var most := maxi(radius - Fixed.ONE, place + r.motion.lag_full)
+		var most := mini(maxi(radius - 2 * Fixed.ONE, place + r.motion.lag_full), radius - Fixed.ONE)
 		var now := Fixed.distance(u.x[urow], u.y[urow], ax, ay)
-		share = mini(share, clampi(Fixed.div(most - now, most - place), 0, Fixed.ONE))
+		if now >= most:
+			return 0
+		if now > place:
+			share = mini(share, Fixed.div(most - now, most - place))
 		if not lane.sees(u.x[urow], u.y[urow], pts[2 * i], pts[2 * i + 1]):
 			hidden += 1
 	return mini(share, maxi(Fixed.ONE - 2 * Fixed.ONE * hidden / maxi(rows.size(), 1), r.motion.unseen))

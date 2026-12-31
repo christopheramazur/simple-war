@@ -35,6 +35,9 @@ const SHUFFLE: int = 3 * Fixed.HALF
 const CREEP: int = Fixed.HALF
 ## Two units trade places when their ways get this much shorter together.
 const TRADE: int = Fixed.HALF
+## A sort key holds a distance above a place in the layout.
+const PLACE_BITS: int = 16
+const PLACE_MASK: int = (1 << PLACE_BITS) - 1
 ## Too little to step aside for, metres.
 const ASIDE: int = Fixed.ONE / 256
 
@@ -50,6 +53,7 @@ var _half := PackedInt64Array()
 var _shape := PackedInt64Array()
 var _facing: PackedInt64Array
 var _top := PackedInt64Array()
+var _squad := PackedInt64Array()  # squad row
 var _side := PackedInt64Array()   # player, -1 = not on the field
 var _air := PackedInt64Array()
 var _slack := PackedInt64Array()
@@ -151,6 +155,7 @@ func _prepare(state: BattleState, movement: MovementSystem, n: int) -> void:
 	_shape.resize(n)
 	_top.resize(n)
 	_side.resize(n)
+	_squad.resize(n)
 	_air.resize(n)
 	_slack.resize(n)
 	_nudge_x.resize(n)
@@ -184,6 +189,7 @@ func _prepare(state: BattleState, movement: MovementSystem, n: int) -> void:
 			_shape[row] = r.ut_foot_shape[t]
 			_all_square = _all_square and _shape[row] == Footprint.SQUARE
 			_side[row] = player
+			_squad[row] = srow
 			_air[row] = air
 			var profile := r.ut_movement[t]
 			_top[row] = movement._unit_max_speed(state, srow, row, profile, r.feature_at(_x[row], _y[row]))
@@ -413,7 +419,9 @@ func _way(state: BattleState, lane: RouteLane, row: int, x: int, y: int, nx: int
 
 
 ## Asks friend `b` to get out of `a`'s way: aside when it stands beside the way
-## (wx, wy; `want` long), on when it is ahead. Heeded if its turn is yet to come.
+## (wx, wy; `want` long), on when it is ahead; one of the squad that is
+## going that way already does better on its own way, round a corner say. Heeded
+## if its turn is yet to come: only who has less way left may ask.
 func _push(a: int, b: int, wx: int, wy: int, want: int) -> void:
 	var ox := _x[b] - _x[a]
 	var oy := _y[b] - _y[a]
@@ -421,6 +429,11 @@ func _push(a: int, b: int, wx: int, wy: int, want: int) -> void:
 	var px := ox - Fixed.mul_ratio(wx, along, want)
 	var py := oy - Fixed.mul_ratio(wy, along, want)
 	var beside := Fixed.length(px, py) > absi(along)
+	if not beside and _squad[a] == _squad[b]:
+		var tx := (_via_x[b] if _via_x[b] >= 0 else _gx[b]) - _x[b]
+		var ty := (_via_y[b] if _via_x[b] >= 0 else _gy[b]) - _y[b]
+		if Fixed.length(tx, ty) > SHUFFLE and Fixed.mul(tx, wx) + Fixed.mul(ty, wy) > 0:
+			return
 	_nudge_x[b] = px if beside else wx
 	_nudge_y[b] = py if beside else wy
 
@@ -485,21 +498,23 @@ func _trade(state: BattleState, a: int, b: int) -> void:
 ## go as a queue, in as many files as the squad needs in a gap: the one with
 ## the least way left first, the next to a point behind it, or they would all
 ## press for one spot and lock in an arch before a door. Returns the units in
-## the order they step: those in sight of their place, then the queue.
+## the order they step: the least way from the anchor first, so whoever is in a
+## gap goes on and those behind make room for it.
 func _queue(state: BattleState, srow: int, rows: PackedInt64Array, lane: RouteLane, trail: PackedInt64Array) -> PackedInt64Array:
 	var r := state.rules
 	var sq := state.squads
-	var out := PackedInt64Array()
-	var hidden: Array[PackedInt64Array] = []
+	# Way left to the anchor, then place in the layout, as one number.
+	var order := PackedInt64Array()
+	var hidden := PackedInt64Array()
 	for i in rows.size():
 		var row := rows[i]
 		_via_x[row] = -1
 		if lane.sees(_x[row], _y[row], _gx[row], _gy[row]):
-			out.append(row)
+			order.append((Fixed.distance(_x[row], _y[row], sq.ax[srow], sq.ay[srow]) << PLACE_BITS) | i)
 		else:
-			hidden.append(PackedInt64Array([0, i, row, 0]))
+			hidden.append(i)
 	if hidden.is_empty():
-		return out
+		return _in_order(order, rows)
 	var way := PackedInt64Array([sq.ax[srow], sq.ay[srow]])
 	if trail.is_empty():
 		# No corner yet: it came the way it faces (SquadLayout).
@@ -511,17 +526,18 @@ func _queue(state: BattleState, srow: int, rows: PackedInt64Array, lane: RouteLa
 	var length := 0
 	for k in range(2, way.size(), 2):
 		length += Fixed.distance(way[k - 2], way[k - 1], way[k], way[k + 1])
-	var queue: Array[PackedInt64Array] = []
-	for h in hidden:
-		var row := h[2]
+	var queue := PackedInt64Array()
+	var sees_at := {}
+	for i in hidden:
+		var row := rows[i]
 		var back := 0
 		while back <= length:
 			var p := _along(way, back)
 			if lane.sees(_x[row], _y[row], p[0], p[1]):
 				_via_x[row] = p[0]
 				_via_y[row] = p[1]
-				h[0] = back + Fixed.distance(_x[row], _y[row], p[0], p[1])
-				h[3] = back
+				queue.append(((back + Fixed.distance(_x[row], _y[row], p[0], p[1])) << PLACE_BITS) | i)
+				sees_at[i] = back
 				break
 			back += Fixed.ONE
 		if _via_x[row] < 0:
@@ -529,23 +545,30 @@ func _queue(state: BattleState, srow: int, rows: PackedInt64Array, lane: RouteLa
 			var leg := r.routes.lane_leg(r, r.sq_route_class[sq.tmpl[srow]], lane, lane, _x[row], _y[row], way[0], way[1])
 			_via_x[row] = leg[0] if not leg.is_empty() else way[0]
 			_via_y[row] = leg[1] if not leg.is_empty() else way[1]
-			out.append(row)
-		else:
-			queue.append(h)
+			order.append(((length + Fixed.distance(_x[row], _y[row], way[0], way[1])) << PLACE_BITS) | i)
 	queue.sort()
 	var foot := r.sq_foot[sq.tmpl[srow]]
 	var files := GapCheck.files(r, foot, sq.alive[srow], MovementSystem.coherency_m(state, srow))
 	for k in queue.size():
-		var row := queue[k][2]
-		out.append(row)
+		var i := queue[k] & PLACE_MASK
+		var row := rows[i]
+		order.append(queue[k])
 		if k < files:
 			continue
-		var behind := queue[k - files][0] + foot + r.motion.rank_gap
-		if behind > queue[k][3]:
+		var behind := (queue[k - files] >> PLACE_BITS) + foot + r.motion.rank_gap
+		if behind > sees_at[i]:
 			var p := _along(way, behind)
 			if lane.sees(_x[row], _y[row], p[0], p[1]):
 				_via_x[row] = p[0]
 				_via_y[row] = p[1]
+	return _in_order(order, rows)
+
+
+static func _in_order(order: PackedInt64Array, rows: PackedInt64Array) -> PackedInt64Array:
+	order.sort()
+	var out := PackedInt64Array()
+	for o in order:
+		out.append(rows[o & PLACE_MASK])
 	return out
 
 
