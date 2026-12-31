@@ -131,8 +131,10 @@ func test_each_ability_can_be_used() -> void:
 			# 30 turns (was 14): since sw-l1su.72 Blusterhorn (a Warden, band
 			# 13.5-18 m) holds outside Crosswind Nip's 10 m reach for about 15
 			# turns before Shellguard closes, after Rout Gale has had its turns.
-			while not used and not m.is_over() and guard < 30:
+			while not used and guard < 30:
 				guard += 1
+				if m.is_over():  # the abilities before it took the whole match
+					m = _match([id, id, id], ["shellguard", "shellguard", "shellguard"], "format_1v1", 7)
 				var me := _on_field(m, ArenaMatch.HUMAN)
 				var foe := _on_field(m, ArenaMatch.AI)
 				if me.is_empty() or foe.is_empty():

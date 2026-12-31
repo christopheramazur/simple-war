@@ -5,25 +5,16 @@ extends RefCounted
 ## functions of the playback frame (a float: ContextView's _play_t times the
 ## frame count). Built once per OverworldSession.playback entry.
 ##
-## Timing keeps the picture honest: frame i shows the state after the i-th
-## tick, so a hit recorded at frame i lowers HP there. Its projectile is
-## launched earlier so it lands exactly at frame i, when the flash, the
-## number and the HP drop all show. A miss passes the target at frame i and
-## flies on behind it, fading; "miss" floats over the shooter then.
+## Every shot is drawn from its recorded flight (BattleRecord "flights"): from
+## the point the sim launched it at to the point where it ended, as far along
+## as the sim had flown it, in every host. Nothing here is estimated, and no
+## path is bent to suit how a unit is drawn (sw-ln92.15).
 ##
-## That flight is drawn, not simulated: where shots are hit rolls, the battle
-## fires and hits in one tick. A record with "exact_shots" (the workshop's)
-## shows just that instead: a tracer from shooter to victim on the tick itself.
+## Timing: frame i shows the state after the i-th tick. A shot fired in that
+## tick leaves its muzzle as the tick begins (frame i - 1) and has flown one
+## step by frame i; its hit's flash, number and HP drop show on the frame of
+## the tick it ended in. "miss" floats over the shooter then.
 
-## Projectile speed, metres per tick, and its flight-time bounds (ticks).
-const SPEED: float = 3.0
-const MIN_FLIGHT: float = 4.0
-const MAX_FLIGHT: float = 12.0
-## A burst's later rounds leave this many beats after the first.
-const BURST_GAP: float = 0.6
-## A miss flies on this much of its range past the target, this far aside (m).
-const MISS_PAST: float = 0.7
-const MISS_ASIDE: float = 1.4
 const RECOIL_BEATS: float = 4.0
 const RECOIL_ANGLE: float = 0.3
 const FLASH_BEATS: float = 4.0
@@ -41,9 +32,6 @@ const USE_BEATS: float = 10.0
 const TRACER_BEATS: float = 3.0
 const TRACER_MIN: float = 4.5
 
-## Shots and hits are drawn as the battle resolved them (see above): damage
-## then stands beside the unit hit, where no neighbour can be taken for it.
-var exact_shots: bool = false
 const LOB_RISE: float = 0.3
 const LOB_RISE_MIN: float = 2.0
 const LOB_RISE_MAX: float = 10.0
@@ -53,10 +41,13 @@ const LOB_RISE_MAX: float = 10.0
 var pace: float = 1.0
 ## Per frame: unit ID -> [point (metres), template ID, player].
 var _units: Array = []
-## [{"launch", "land", "end" (frames), "from", "to", "past" (metres),
-## "shooter", "victim", "hit", "covered", "player"}]. "covered": the victim
-## was already doomed (queued damage >= HP) when the shot was fired (sim's
-## shot trace, sw-pd2l.11); a 4-element volley row reads as not covered.
+## [{"launch" (the frame it leaves at), "land" (the frame it ended by), "from",
+## "to" (metres), "step" (metres per frame, 0: its whole path at once),
+## "shooter", "victim", "hit", "covered", "player", "kind", "aoe"}]. "covered":
+## the victim was already doomed (queued damage >= HP) when the shot was fired
+## (sw-pd2l.11). "kind": "strike" (a blow: instant and near), "tracer" (its
+## whole path within a tick), "bolt" (direct) or "lob" (drawn as an arc with a
+## landing marker).
 var shots: Array = []
 ## [{"at" (frame), "unit", "damage" (fixed), "stack"}]
 var hits: Array = []
@@ -109,10 +100,8 @@ static func from_playback(rec: Dictionary) -> BattleFx:
 				c += p
 			sm[sid] = [c / pts.size(), frame[sid]["player"]]
 		fx._squads.append(sm)
-	var flights: Array = rec.get("flights", [])
-	# Simulated projectiles replace the drawn-backwards volleys (sw-l1su.67).
-	fx._build([] if not flights.is_empty() else rec.get("volleys", []), rec.get("hits", []), rec.get("exact_shots", false))
-	fx._build_flights(flights)
+	fx._build_hits(rec.get("hits", []))
+	fx._build_flights(rec.get("flights", []))
 	for u: Array in rec.get("abilities", []):
 		fx.uses.append({"at": float(u[0]), "squad": u[1], "ability": u[2], "target": u[3], "point": u[4],
 			"radius": u[5], "affects": u[6], "flying": u[7] if u.size() > 7 else false})
@@ -163,21 +152,24 @@ func comings(f: float) -> Array:
 	return out
 
 
-## Flights as they were simulated: they fly from where they were launched
-## to where they ended, on the real ticks. "kind": "strike" (instant),
-## "bolt" (direct) or "lob" (lobbed, drawn as an arc with a landing marker).
 func _build_flights(flights: Array) -> void:
 	var miss_n := {}
 	for fl: Array in flights:
-		var launch := float(fl[0])
+		var launch := float(fl[0]) - 1.0
 		var land := float(fl[1])
 		var hit: bool = int(fl[5]) >= 0
-		var kind := "lob" if fl[6] else ("strike" if land <= launch else "bolt")
-		var s := {"launch": launch, "land": land, "end": land, "from": fl[3], "to": fl[4], "past": fl[4],
-			"shooter": fl[2], "victim": fl[5], "hit": hit, "player": _player_of(fl[2], maxi(int(launch) - 1, 0)),
-			"kind": kind, "aoe": float(fl[7]), "covered": false, "true_path": true}
-		shots.append(s)
-		if not hit and float(fl[7]) <= 0.0:
+		var dist := (fl[3] as Vector2).distance_to(fl[4])
+		var step := float(fl[8]) if fl.size() > 8 else (dist / (land - launch) if land > launch + 1.0 else 0.0)
+		var how := String(fl[10]) if fl.size() > 10 else ("hit" if hit else "miss")
+		var kind := "bolt"
+		if fl[6]:
+			kind = "lob"
+		elif land - launch <= 1.0:
+			kind = "strike" if step <= 0.0 and dist < TRACER_MIN else "tracer"
+		shots.append({"launch": launch, "land": land, "from": fl[3], "to": fl[4], "step": step,
+			"shooter": fl[2], "victim": fl[5], "hit": hit, "player": int(fl[11]) if fl.size() > 11 else _player_of(fl[2], maxi(int(launch), 0)),
+			"kind": kind, "aoe": float(fl[7]), "covered": fl.size() > 9 and bool(fl[9])})
+		if how in ["miss", "wall"] and float(fl[7]) <= 0.0:
 			var mk := "%d|%d" % [int(land), fl[2]]
 			misses.append({"at": land, "unit": fl[2], "stack": miss_n.get(mk, 0)})
 			miss_n[mk] = int(miss_n.get(mk, 0)) + 1
@@ -199,45 +191,7 @@ func _squad_player(sid: int, f: float) -> int:
 	return int(e[1]) if e != null else 0
 
 
-func _build(volleys: Array, hit_list: Array, exact: bool = false) -> void:
-	exact_shots = exact
-	var burst := {}
-	var miss_n := {}
-	var n := 0
-	for v: Array in volleys:
-		var land := float(v[0])
-		var before := maxi(int(v[0]) - 1, 0)
-		var from: Variant = point(v[1], before)
-		var to: Variant = point(v[2], before)
-		if exact:  # where both stand on the frame that shows the shot
-			from = _on_frame(v[1], int(v[0]), from)
-			to = _on_frame(v[2], int(v[0]), to)
-		if from == null or to == null:
-			continue
-		var key := "%d|%d" % [v[0], v[1]]
-		var k: int = burst.get(key, 0)
-		burst[key] = k + 1
-		var dist := (from as Vector2).distance_to(to)
-		var flight := maxf((clampf(dist / SPEED, MIN_FLIGHT, MAX_FLIGHT) - k * BURST_GAP) * pace, 1.0)
-		var s := {"launch": maxf(land - flight, 0.0), "land": land, "end": land, "from": from, "to": to,
-			"past": to, "shooter": v[1], "victim": v[2], "hit": bool(v[3]),
-			"covered": v.size() > 4 and bool(v[4]), "player": _player_of(v[1], before)}
-		if exact:
-			s["launch"] = land
-			s["kind"] = "tracer"
-		if not s["hit"]:
-			# Past the target and a little aside, alternating sides.
-			var dir := ((to as Vector2) - (from as Vector2)).normalized()
-			var side := 1.0 if n % 2 == 0 else -1.0
-			s["past"] = (to as Vector2) + dir * dist * MISS_PAST + dir.orthogonal() * MISS_ASIDE * side
-			if exact:
-				s["to"] = s["past"]
-			s["end"] = land + (land - float(s["launch"])) * MISS_PAST
-			var mk := "%d|%d" % [v[0], v[1]]
-			misses.append({"at": land, "unit": v[1], "stack": miss_n.get(mk, 0)})
-			miss_n[mk] = int(miss_n.get(mk, 0)) + 1
-		shots.append(s)
-		n += 1
+func _build_hits(hit_list: Array) -> void:
 	var stack := {}
 	var sums := {}  # the first of a unit's hits on a frame carries them all
 	for h: Array in hit_list:
@@ -261,12 +215,6 @@ func _player_of(uid: int, i: int) -> int:
 		if u != null:
 			return int(u[2])
 	return 0
-
-
-## Where unit `uid` stands on frame `i` exactly, else `or_else` (it died there).
-func _on_frame(uid: int, i: int, or_else: Variant) -> Variant:
-	var u: Variant = (_units[clampi(i, 0, _units.size() - 1)] as Dictionary).get(uid)
-	return u[0] if u != null else or_else
 
 
 ## A unit's body size (m) around frame `f` (0 if unknown).
@@ -309,59 +257,41 @@ func point(uid: int, f: float) -> Variant:
 	return (a[0] as Vector2).lerp(b[0], clampf(f - i, 0.0, 1.0))
 
 
-## Projectiles in flight at frame `f`: [{"at", "tail" (metres), "alpha",
-## "player", "hit", "covered"}]. The tail trails the head toward where it
-## came from; "covered" marks a shot into an already-doomed unit (overkill).
-## Also "shooter", "victim" (unit IDs) and how far from one to the other its
-## head ("part") and its tail ("back") are, 0 to 1. "kind" "tracer": the whole
-## path at once, from "tail" to "at".
+## Projectiles in flight at frame `f`: [{"at" (metres: where the sim has it),
+## "tail" (where it was a tick before), "alpha", "player", "hit", "covered",
+## "kind", "height" (m, lobs), "shooter", "victim" (unit IDs)}]. "covered"
+## marks a shot into an already-doomed unit (overkill). "kind" "tracer": the
+## whole path at once, from "tail" to "at", fading.
 func projectiles(f: float) -> Array:
 	var out := []
 	for s: Dictionary in shots:
-		if s.get("kind", "") in ["strike", "tracer"]:
+		var kind: String = s["kind"]
+		if kind == "strike":
+			continue
+		var p := {"at": s["to"], "tail": s["from"], "alpha": 1.0, "player": s["player"], "hit": s["hit"], "covered": s["covered"],
+			"kind": kind, "height": 0.0, "shooter": s["shooter"], "victim": s["victim"]}
+		if kind == "tracer":
 			var age := f - float(s["land"])
-			if age < 0.0 or age >= TRACER_BEATS * pace or (s["kind"] == "strike" and (s["from"] as Vector2).distance_to(s["to"]) < TRACER_MIN):
+			if age < 0.0 or age >= TRACER_BEATS * pace:
 				continue
-			out.append({"at": s["to"], "tail": s["from"], "alpha": 1.0 - age / (TRACER_BEATS * pace), "player": s["player"],
-				"hit": s["hit"], "covered": s["covered"], "kind": "tracer", "shooter": s["shooter"], "victim": s["victim"], "part": 1.0, "back": 0.0})
+			p["alpha"] = 1.0 - age / (TRACER_BEATS * pace)
+			out.append(p)
 			continue
-		if s.get("true_path", false):
-			if f < s["launch"] or f >= s["land"]:
-				continue
-			var q := (f - float(s["launch"])) / maxf(float(s["land"]) - float(s["launch"]), 0.001)
-			var head := (s["from"] as Vector2).lerp(s["to"], q)
-			var d := (s["from"] as Vector2).distance_to(s["to"])
-			var lob: bool = s["kind"] == "lob"
-			var rise := clampf(d * LOB_RISE, LOB_RISE_MIN, LOB_RISE_MAX) * 4.0 * q * (1.0 - q) if lob else 0.0
-			out.append({"at": head, "tail": head + ((s["from"] as Vector2) - head).limit_length(0.6 if lob else 1.6),
-				"alpha": 1.0, "player": s["player"], "hit": s["hit"], "covered": s["covered"], "kind": s["kind"], "height": rise,
-				"shooter": s["shooter"], "victim": s["victim"], "part": q, "back": q})
+		if f < s["launch"] or f >= s["land"]:
 			continue
-		if f < s["launch"] or f >= s["end"] or (s["hit"] and f >= s["land"]):
-			continue
-		var at: Vector2
-		var back: Vector2
-		var alpha := 1.0
-		var part := 1.0
-		if f < s["land"]:
-			var p := (f - float(s["launch"])) / maxf(float(s["land"]) - float(s["launch"]), 0.001)
-			# Aim at where the victim is now, so it lands on the unit.
-			var to: Vector2 = s["to"]
-			if s["hit"]:
-				var now: Variant = point(s["victim"], f)
-				if now != null:
-					to = now
-			at = (s["from"] as Vector2).lerp(to, p)
-			part = p
-			back = s["from"]
+		var path: Vector2 = (s["to"] as Vector2) - (s["from"] as Vector2)
+		var d := path.length()
+		var ticks := f - float(s["launch"])
+		if kind == "lob":
+			var q := ticks / maxf(float(s["land"]) - float(s["launch"]), 0.001)
+			p["height"] = clampf(d * LOB_RISE, LOB_RISE_MIN, LOB_RISE_MAX) * 4.0 * q * (1.0 - q)
+			p["at"] = (s["from"] as Vector2) + path * q
+			p["tail"] = p["at"] - (path * q).limit_length(0.6)
 		else:
-			var q := (f - float(s["land"])) / maxf(float(s["end"]) - float(s["land"]), 0.001)
-			at = (s["to"] as Vector2).lerp(s["past"], q)
-			back = s["to"]
-			alpha = 1.0 - q
-		var tail := at + (back - at).limit_length(1.6)
-		out.append({"at": at, "tail": tail, "alpha": alpha, "player": s["player"], "hit": s["hit"], "covered": s["covered"],
-			"shooter": s["shooter"], "victim": s["victim"], "part": part, "back": part})
+			var dir := path.normalized()
+			p["at"] = (s["from"] as Vector2) + dir * minf(float(s["step"]) * ticks, d)
+			p["tail"] = (s["from"] as Vector2) + dir * minf(float(s["step"]) * maxf(ticks - 1.0, 0.0), d)
+		out.append(p)
 	return out
 
 

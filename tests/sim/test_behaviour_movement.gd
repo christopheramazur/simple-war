@@ -56,6 +56,7 @@ func _dummy(s: BattleState, x: int, y: int) -> int:
 		s.units.set_value(id, &"weapon", -1)
 		s.units.set_value(id, &"hp", 1000 * ONE)
 		s.units.set_value(id, &"hp_max", 1000 * ONE)
+		s.units.set_value(id, &"hp_base", 1000 * ONE)
 	return sid
 
 

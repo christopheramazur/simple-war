@@ -211,7 +211,7 @@ static func place(state: BattleState, sid: int, x: int, y: int, facing: int, rec
 			Fixed.clamp_fixed(ay + off[1], 0, Fixed.from_int(r.height) - 1))
 		u.set_value(uid, &"x", p[0])
 		u.set_value(uid, &"y", p[1])
-		u.set_value(uid, &"facing", facing)
+		u.set_value(uid, &"facing", (facing + r.sq_looks[st][u.slot[urow]]) & Fixed.ANGLE_MASK)
 
 
 ## Like BattleSetup.open_point, but the snapped point stays inside `rect`

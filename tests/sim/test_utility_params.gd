@@ -10,8 +10,8 @@ const ONE := Fixed.ONE
 ## sw-txnj.20 (squad-mates keep their separation; was 807cbc1a..., 5a4428a1...).
 ## Repinned by sw-d5za: centroid ties round away from the deployment-box centre.
 ## Repinned by sw-mv0m.8: fair sides (GDD 02 §2.4).
-const DUEL_HASH := {1: "610cdf27578833af9af7f9ed021966de73f52556a9833e2197a1439cfc29c831",
-	2: "b539512ded01cbebd6c2990e5bf43cd0c4bbfce071cb3d706c05ef8e2a04be4c"}
+const DUEL_HASH := {1: "1bf12e6e47318767d20cdc02b6b12956403ce0aaeccfaeeafcacc3ee56357331",
+	2: "1b9b3e07546032dd95dd92d0f164cd83ef0ba907c58ff64b0b1f1477844080a2"}
 
 static var _loader: PackageLoader
 

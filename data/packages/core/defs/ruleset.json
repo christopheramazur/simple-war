@@ -9,7 +9,7 @@
 			"flank_reserve_turn": 2,
 			"separation_m": {"small": "0.4", "medium": "0.6", "large": "1.2", "huge": "2.4"},
 			"chase_leash_m": 15,
-			"fire": {"policy": "prowess", "discipline_pct": 58, "coordination_pct": 90},
+			"fire": {"resolution": "projectile", "policy": "prowess", "discipline_pct": 58, "coordination_pct": 90},
 			"pool_defaults": {
 				"stamina": {"capacity": 100, "start_pct": 52, "neutral_pct": 52, "drift_pct_per_s": "1"},
 				"instinct": {"capacity": 100, "start_pct": 52, "neutral_pct": 52, "drift_pct_per_s": "1"},

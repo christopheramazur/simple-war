@@ -10,8 +10,8 @@ const PATH := "user://test_arena_saves/turn_length.arena"
 ## 4 Normal turns (seed 5, autoplay). Repinned by sw-ln92.1 for 20 ticks per
 ## second; the hashes from before the option existed still held at 10.
 const BEFORE := {
-	"format_1v1": "64e3ccde378461e9388d26b8b0203fe928a2499d47df6014977d0a38caac3c97",
-	"format_2v2": "613d1b169986806d2bd0822d4114f530d7725e7b9d144a0ffc6d63a637c61832",
+	"format_1v1": "a761d4faf457d1e4e2aab713efaed7a52a13b9b1c743bbcb6f5a8c465b70dc51",
+	"format_2v2": "1ddff3297d1b70703892bf6cc2212d5214e50e40754b3d1e3ea5f8def32db713",
 }
 
 

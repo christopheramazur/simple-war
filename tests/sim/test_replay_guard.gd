@@ -20,7 +20,7 @@ const CORE_TURNS := 6
 ## state_hash_hex after CORE_TURNS turns of HeadlessDuel with the zone controllers.
 ## Repinned by sw-d5za: centroid ties round away from the deployment-box centre.
 ## Repinned by sw-mv0m.8: fair sides (GDD 02 §2.4).
-const CORE_PIN := "915a72cb5c1c7ba7ad8771f29a167fe26328d8ad00fd12fb2ff1413fa8d5aad0"
+const CORE_PIN := "b119ce83d41937171c4d8f4294e4ed3525cca6fb3b5a1313794aca27ee1ce2f3"
 
 const ARENA_MINE := ["cindermole", "tidewisp", "mossbound"]
 const ARENA_THEIRS := ["shellguard", "mossbound", "tidewisp"]
@@ -31,7 +31,7 @@ const ARENA_TURNS := 8
 ## two cells from its own end.
 ## Repinned by sw-mg7p: creatures fire their moves through the strike op.
 ## Repinned by sw-ln92.1: 20 ticks per second.
-const ARENA_PIN := "3f9818612c748c70e067dec163a954bdc8bda9ff59f7bf81ffb0c99e710f2682"
+const ARENA_PIN := "73a68e086a6252900ed4e42bdbae8b69a01253e7b4bff14f9a0d50eb1c9b2dc0"
 
 static var _loader: PackageLoader
 

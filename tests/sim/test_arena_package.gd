@@ -23,7 +23,7 @@ const TMP := "user://test_arena_package"
 ## centred on their maps (sw-mv0m.8), and the Hard difficulty (sw-mv0m.7).
 ## Repinned by sw-mv0m.9: field_map is its own half-turn image, so its cells changed.
 ## Repinned by sw-2080.3: ruleset flank_reserve_turn and the scouts' deploy_forward_m.
-const CORE_HASH := "b776f321676c31ace76354a53907643c8ced5310b66180332b5c66886a07c241"
+const CORE_HASH := "399578faf714b1909f6cd796379f854a7a99e2d5c485fcb6f5b76e4407abd90e"
 
 
 func _write(path: String, data: Variant) -> void:

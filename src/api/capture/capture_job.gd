@@ -9,7 +9,7 @@ extends RefCounted
 ##   pass 1 records the battle's playback and finds its stages
 ##          (CaptureStages);
 ##   pass 2 runs it again and takes the truth (BattleProbe with each
-##          viewer's fog, the observation, the WorkshopDebug frame) at exactly
+##          viewer's fog, the observation, the BattleLayers frame) at exactly
 ##          the frames the shots show.
 ## Both passes must end on the same state hash, and a source that recorded
 ## hashes (a battle save, a match log) must reproduce them, so the picture is
@@ -414,7 +414,7 @@ func _wanted() -> Dictionary:
 
 
 ## One frame's recorded truth, per view key: {"probe": {key: snapshot}, "obs":
-## {key: ...}, "debug": {key: WorkshopDebug frame}} (sw-tho3.20).
+## {key: ...}, "debug": {key: BattleLayers frame}} (sw-tho3.20).
 func truth_at(turn: int, frame: int) -> Dictionary:
 	return truth.get(Vector2i(turn - 1, frame), {})
 

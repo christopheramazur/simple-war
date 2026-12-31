@@ -466,6 +466,7 @@ class _BattleWatch extends RefCounted:
 	var arena: Dictionary = {}  # "player|metric" -> arena counter (ARENA)
 	var fell_back: Dictionary = {}  # squad ID -> player: FALL_BACK at some tick of this turn
 	var last_pos: Dictionary = {}  # squad ID -> Vector2i (fixed) where it stood on the last sample
+	var last_alive: Dictionary = {}  # squad ID -> living units at that sample
 	var turn_counted := -1  # the last turn whose end the per-turn counters took
 	var first_contact := -1
 	var first_casualty := -1
@@ -519,6 +520,9 @@ class _BattleWatch extends RefCounted:
 		var sid := sq.id_at(row)
 		var p := sq.player[row]
 		var at := Vector2i(sq.cx[row], sq.cy[row])
+		if last_alive.get(sid, -1) != sq.alive[row]:
+			last_pos.erase(sid)  # the centre of fewer units is elsewhere: nobody walked there
+			last_alive[sid] = sq.alive[row]
 		if last_pos.has(sid):
 			var was: Vector2i = last_pos[sid]
 			if was != at:
@@ -596,6 +600,10 @@ class _BattleWatch extends RefCounted:
 					_add_fire(fp, "shots", int(e.data["shots"]))
 					_add_fire(fp, "hits", int(e.data["hits"]))
 					_add_fire(fp, "victims", int(e.data.get("victims", 0)))
+			&"shots_landed":  # projectiles count as hits where they land
+				var lrow := sq.row_of(int(e.data["squad"]))
+				if lrow >= 0:
+					_add_fire(sq.player[lrow], "hits", int(e.data["hits"]))
 			&"squad_damaged":
 				# The event's "squad" is the ATTACKER (HealthSystem's "attacker|target" key);
 				# "target" is the damaged squad. Fire counters credit the attacker (U1 D1).

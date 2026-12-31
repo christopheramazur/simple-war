@@ -144,7 +144,7 @@ func _push_maxima(state: BattleState) -> void:
 	var r := state.rules
 	var u := state.units
 	for urow in u.count():
-		var want: int = r.ut_hp[u.tmpl[urow]]
+		var want: int = u.base_hp(urow, r)
 		# Without a modifier on the stat, unit() is its base: skip the lookup.
 		if Stats.unit_has_mods(state, urow, HP_STAT):
 			want = Stats.unit(state, urow, HP_STAT, want)

@@ -22,8 +22,9 @@ enum Squad { IDLE, MOVING, CLOSING_IN, ENGAGED, READY, HOLDING, FALLING_BACK, WI
 ## MOVING_TO_FIRE (sw-txnj.5): under an attack order it is walking to its
 ## firing position and has no shot on the way (GDD 02 §2.15). TARGET_LOST
 ## (sw-iase, arena 01 §2.10 rule 1): the squad's attack target was recalled.
+## OUT_OF_ARC: its weapon cannot swing that far (Muzzle).
 enum Hold { NONE, UNARMED, FALLING_BACK, RELOADING, COOLDOWN,
-	NO_MOVING_FIRE, MIN_RANGE, OUT_OF_RANGE, NO_LOS, NOT_SPOTTED, NO_TARGET, MOVING_TO_FIRE, LANDING, TARGET_LOST }
+	NO_MOVING_FIRE, MIN_RANGE, OUT_OF_RANGE, NO_LOS, NOT_SPOTTED, NO_TARGET, MOVING_TO_FIRE, LANDING, TARGET_LOST, OUT_OF_ARC }
 
 
 static func squad(state: BattleState, row: int) -> int:
@@ -209,4 +210,6 @@ static func _target_hold(state: BattleState, urow: int, trow: int, w: int, m: in
 			return Hold.MIN_RANGE
 		CombatSystem.GATE_NO_LOS:
 			return Hold.NO_LOS
+		CombatSystem.GATE_OUT_OF_ARC:
+			return Hold.OUT_OF_ARC
 	return Hold.OUT_OF_RANGE

@@ -132,27 +132,6 @@ static func arriving(rules: BattleRules, sample: PackedInt64Array) -> Array:
 	return out
 
 
-## Marks of `events` (SimEvents) with their playback frame (tick - first_tick
-## + 1, clamped to [0, last]).
-static func marks_of_log(events: Array, first_tick: int, last: int) -> Array:
-	var out := []
-	for e: SimEvent in events:
-		var m := mark_of(clampi(e.tick - first_tick + 1, 0, last), e.type, e.data)
-		if not m.is_empty():
-			out.append(m)
-	return out
-
-
-## Facts of `events` (SimEvents), framed as marks_of_log does.
-static func facts_of_log(events: Array, first_tick: int, last: int) -> Array:
-	var out := []
-	for e: SimEvent in events:
-		var m := fact_of(clampi(e.tick - first_tick + 1, 0, last), e.type, e.data)
-		if not m.is_empty():
-			out.append(m)
-	return out
-
-
 ## A fact for event type `type` at playback frame `frame`, or [] when
 ## playback does not tell that kind.
 static func fact_of(frame: int, type: StringName, data: Dictionary) -> Array:

@@ -29,6 +29,7 @@ hold.not_spotted,Target not spotted by our side
 hold.no_target,No target in reach
 hold.moving_to_fire,Moving to its firing position
 hold.landing,Landing: cannot act yet
+hold.out_of_arc,Turning: target outside its weapon's arc
 hold.target_lost,Target recalled: attack lost
 fx.flat,{sign}{amount}{unit} {stat}
 fx.increased,{amount}% increased {stat}
@@ -870,6 +871,7 @@ workshop.shape.ring,Ring
 workshop.shape.disc,Disc
 workshop.shape.box,Box
 workshop.shape.area,Ground
+workshop.shape.arc,Slice of a circle
 workshop.shape.text,Text
 workshop.mark.ranges.reach,the squad's longest weapon range
 workshop.mark.fire.shot,a clear shot at that squad
@@ -901,6 +903,9 @@ workshop.mark.clearance.no_walk,where the inspected squad cannot walk
 workshop.mark.clearance.fold,where its formation has to fold
 workshop.mark.clearance.folded,a squad that is folded now
 workshop.mark.masks.reason,"why a unit holds its fire, in words"
+workshop.mark.weapons.arc,what its weapon can turn to
+workshop.mark.weapons.barrel,from the unit to its muzzle
+workshop.mark.weapons.muzzle,where its shots leave
 workshop.layer.opacity,Opacity of {layer}
 workshop.layer.scale,Scale of {layer}
 workshop.layer.waiting,Not built yet: {bead}

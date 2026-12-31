@@ -96,7 +96,7 @@ What still depends on the tick:
 
 It runs, and three things break (6 duels, 10 ticks per second):
 
-- **Evasion and cover are ignored.** A shot is about twice as deadly: the same 34.3 kills from 168 shots instead of 384. The first kill comes at 48.0 s instead of 50.9 s and battles last 83 s instead of 93 s.
+- **Evasion and cover did not stop shots from reaching their target as often as expected.** (Since sw-ln92.15 both cut the damage of every hit instead, and every mode uses projectiles; retuning is sw-ln92.16.) A shot is about twice as deadly: the same 34.3 kills from 168 shots instead of 384. The first kill comes at 48.0 s instead of 50.9 s and battles last 83 s instead of 93 s.
 - **No core weapon has a `speed_mps`**, so rounds land the instant they are fired.
 - **`squad_fired.hits` is always 0**, so hit rates read 0% in reports.
 

@@ -10,3 +10,7 @@ fixed = false
 4. **`RefCounted` for logic packets, `Resource` for data, `Node` only for spatial or per-frame work.** In practice gameplay data is JSON content packages (`data/packages/`) compiled into packed arrays at load, never `Resource` files or scenes; that is what makes Workshop mods possible without running code.
 5. **Determinism:** same inputs plus same seed gives the same result. Ranked multiplayer depends on it.
 6. **F6 principle:** every scene runs standalone.
+7. **One feature, many hosts:** build a feature as data, sim logic and API that don't know who uses them, then expose it. The workshop, war room, arena, Angelfall and headless tools are hosts: they differ in which controls and information they offer, never in the rules, the turn pipeline or how a thing is drawn.
+   - **Never build it for one host and port it to another.** If a host needs something the shared part lacks, extend the shared part.
+   - **Presentation draws what the sim recorded**, through shared views and tables (`BattleRecord`, `BattleFx`, `ContextView`, `data/ui/`). It never invents a value (a flight path, a hit) and has no host-only drawing mode. Anything the workshop shows could be shown in any battle.
+   - **A change to shared data or rules reaches every host.** Expect tests to break when it does: settle how the scenario should behave first, then update them or list them in `tests/quarantine.json`.

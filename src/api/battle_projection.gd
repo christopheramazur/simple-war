@@ -310,9 +310,7 @@ static func owners(st: BattleState) -> Dictionary:
 
 
 ## One recorded turn (OverworldSession.record_turn) or run (WorkshopRun) as
-## `of_view` saw it. `rec` is unfiltered: "rules", "players", "owners",
-## "frames" (`frame` per tick), "shots", "volleys", "hits", "flights",
-## "abilities", "marks" and BattleOngoing's samples per frame. The entry:
+## `of_view` saw it. `rec` is a BattleRecord's, unfiltered. The entry:
 ## {"rules" (BattleRules), "width", "height", "player", "perspective",
 ## "all_seeing" (omniscient),
 ## "frames": one Dictionary per tick (the first is the start), squad ID ->
@@ -321,11 +319,11 @@ static func owners(st: BattleState) -> Dictionary:
 ## (BattleRules.ut_body), "hp": HP fractions (0..1), "acts": ACT_* bits,
 ## "activity": BattleActivity.Squad code}; squads shown in full also have per
 ## unit "holds" (BattleActivity.Hold), "reload", "cooldown", "ammo",
-## "shots": [[frame, squad, target]] where one looking player saw both ends,
 ## "volleys": [[frame, shooter unit, victim unit, hit, covered]] every shot where one
 ## saw both units, landing (or passing) at that frame, "hits": [[frame,
 ## victim unit, damage (fixed), by unit]] every hit on a unit it saw,
-## "flights" whose shooter it saw, "abilities" used by or on a squad it saw,
+## "flights" whose shooter it saw, or its own (BattleRecord),
+## "abilities" used by or on a squad it saw,
 ## "marks" naming one, and the samples of BattleOngoing.FRAME_KEYS}.
 static func entry(rec: Dictionary, of_view: Variant) -> Dictionary:
 	var view := Perspective.of(of_view)
@@ -381,17 +379,15 @@ static func entry(rec: Dictionary, of_view: Variant) -> Dictionary:
 		squad_sight.append(seen)
 	var out := {"rules": r, "width": r.width, "height": r.height, "player": view.player, "perspective": view.key(),
 		"all_seeing": view.is_omniscient(), "frames": frames, "ground": rec.get("ground", []), "weather": rec.get("weather", [])}
-	out["shots"] = (rec["shots"] as Array).filter(func(x: Array) -> bool:
-		return _together(squad_sight[x[0]], x[1], x[2]))
 	# A shot is shown when both units were seen the tick before it (a victim
 	# it killed is gone from the frame it lands in).
 	out["volleys"] = (rec.get("volleys", []) as Array).filter(func(x: Array) -> bool:
 		return _together(unit_sight[maxi(x[0] - 1, 0)], x[1], x[2]))
 	out["hits"] = (rec.get("hits", []) as Array).filter(func(x: Array) -> bool:
 		return (unit_sight[maxi(x[0] - 1, 0)] as Dictionary).has(x[1]))
-	# Flights (simulated projectiles): the shooter seen the tick before launch.
+	# Flights: its own, and those whose shooter it saw the tick before launch.
 	out["flights"] = (rec.get("flights", []) as Array).filter(func(x: Array) -> bool:
-		return view.is_omniscient() or (unit_sight[maxi(int(x[0]) - 1, 0)] as Dictionary).has(x[2]))
+		return view.is_omniscient() or view.full(x[11]) or (unit_sight[maxi(int(x[0]) - 1, 0)] as Dictionary).has(x[2]))
 	out["abilities"] = (rec.get("abilities", []) as Array).filter(func(x: Array) -> bool:
 		var at: Dictionary = squad_sight[x[0]]
 		return view.is_omniscient() or at.has(x[1]) or at.has(x[3]))

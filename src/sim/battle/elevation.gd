@@ -133,7 +133,7 @@ static func land(state: BattleState, uid: int, from_level: int, x: int, y: int) 
 		return
 	var u := state.units
 	var squad := u.squad[u.row_of(uid)]
-	Health.queue(state, -1, -1, uid, squad, dmg * Fixed.ONE, r.el_fall_dtype)
+	Health.queue(state, -1, -1, uid, squad, dmg * Fixed.ONE, r.el_fall_dtype, 0, Health.F_UNAIMED)
 	state.events.push(&"unit_fell", {"unit": uid, "squad": squad, "levels": from_level - to_level, "damage": dmg}, state.tick)
 
 

@@ -1,17 +1,17 @@
 {
 	"templates": [
 		{"id": "old_revolver", "kind": "weapon", "values": {
-			"name": "Old revolver", "range": 20, "damage_type": "kinetic", "magazine": 6, "reload_s": 3,
-			"modes": {"snap": {"shots": 1, "cooldown_s": 1, "accuracy": "0.5", "damage": 4, "moving": true}}}},
+			"name": "Old revolver", "range": 20, "muzzle": {"forward_m": "0.6", "side_m": "0.2"}, "damage_type": "kinetic", "magazine": 6, "reload_s": 3,
+			"modes": {"snap": {"shots": 1, "cooldown_s": 1, "accuracy": "0.5", "damage": 4, "speed_mps": 200, "moving": true}}}},
 		{"id": "arc_carbine", "kind": "weapon", "values": {
-			"name": "Arc carbine", "range": 30, "damage_type": "energy", "magazine": 20, "reload_s": 2,
-			"modes": {"burst": {"shots": 2, "cooldown_s": "1.2", "accuracy": "0.5", "damage": 3, "moving": true}}}},
+			"name": "Arc carbine", "range": 30, "muzzle": {"forward_m": "0.8", "side_m": "0.2"}, "damage_type": "energy", "magazine": 20, "reload_s": 2,
+			"modes": {"burst": {"shots": 2, "cooldown_s": "1.2", "accuracy": "0.5", "damage": 3, "speed_mps": 250, "moving": true}}}},
 		{"id": "radiant_lance", "kind": "weapon", "values": {
 			"name": "Radiant lance", "range": 6, "damage_type": "magic", "magazine": 0, "reload_s": 0,
-			"modes": {"strike": {"shots": 1, "cooldown_s": 1, "accuracy": "0.7", "damage": 6, "moving": true}}}},
+			"modes": {"strike": {"shots": 1, "cooldown_s": 1, "accuracy": "0.7", "damage": 6, "speed_mps": 0, "moving": true}}}},
 		{"id": "choir_light", "kind": "weapon", "values": {
-			"name": "Choir light", "range": 35, "damage_type": "magic", "magazine": 0, "reload_s": 0,
-			"modes": {"hymn": {"shots": 2, "cooldown_s": 2, "accuracy": "0.4", "damage": 3}}}},
+			"name": "Choir light", "range": 35, "muzzle": {"forward_m": "0.5", "side_m": "0"}, "damage_type": "magic", "magazine": 0, "reload_s": 0,
+			"modes": {"hymn": {"shots": 2, "cooldown_s": 2, "accuracy": "0.4", "damage": 3, "speed_mps": 120}}}},
 
 		{"id": "cr0_plating", "kind": "defense", "values": {"flat": 1, "resist_pct": {"kinetic": 20}}},
 		{"id": "angelic_veil", "kind": "defense", "values": {"evasion_pct": 20, "resist_pct": {"kinetic": 30, "explosive": 30}}},

@@ -183,9 +183,19 @@ Crits are deterministic "every Nth hit" accumulators (R5Q5). There are no generi
 - Ammunition exists only for consumables.
 - Simple drop-in damage and simple area-of-effect, StarCraft II / Warcraft III style (R3Q6).
 
+### Where shots leave and where weapons point (owner, 2026-12-31)
+Data places every shot; nothing about it is taken from a unit's art. One rule (`Muzzle`) answers for the simulation, the shot gate, line of fire and everything drawn.
+- **Muzzle** (weapon): how far in front of the unit's centre and to its right the shot leaves.
+- **Mount** (unit template): where the weapon sits on the body, which way it rests, and the arc it can swing through.
+- **Arc** (weapon): how far it covers, centred on its rest direction. No arc means all round. The narrower of weapon and mount counts.
+- **Looks** (squad template): each member may face its own way from the squad's facing, such as a rear guard.
+- **Out of arc:** a unit whose arc does not cover its target holds fire ("turning to aim"), and a squad with a limited arc turns toward the enemy it engages.
+- **Every shot flies in every mode of play.** It hits the first body on its path, so a shot that misses its man can hit the next one. Accuracy sets the spread, not a chance to hit.
+- **Shown as it was:** the interface draws the flight the simulation recorded, from muzzle to where it ended.
+
 ### Damage and defence order (R7Q1)
 Each hit passes through the target's **Defensive Profile** (R5Q7) in this order:
-1. **Evasion:** avoid the hit.
+1. **Evasion:** takes its percent off the hit, with the cover the target stands in added to it (95% at most). Neither changes the chance to hit: a shot that reaches a unit always does something. Damage nobody aimed (a status at work, thorns, a fall) ignores both (owner, 2026-12-31, for now; before, every nth hit was avoided).
 2. **Block:** a percentage chance to block a percentage amount, Path of Exile style.
 3. **Resistance:** per damage type.
 4. **Flat** reduction.

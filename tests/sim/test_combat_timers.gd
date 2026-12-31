@@ -42,6 +42,7 @@ func _toughen(s: BattleState, sid: int) -> void:
 	for urow in Centroids.units_of(s, s.squads.row_of(sid)):
 		s.units.set_value(s.units.id_at(urow), &"hp", 1000 * ONE)
 		s.units.set_value(s.units.id_at(urow), &"hp_max", 1000 * ONE)
+		s.units.set_value(s.units.id_at(urow), &"hp_base", 1000 * ONE)
 
 
 ## Teleports a squad (anchor, order point and every unit by the same delta,

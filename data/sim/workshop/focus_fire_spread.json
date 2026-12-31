@@ -61,35 +61,35 @@
 			"over": "all",
 			"squad": "shooters",
 			"target": "prey_a",
-			"first_kill": 10
+			"first_kill": 30
 		},
 		{
 			"id": "mean_kill_a",
 			"over": "all",
 			"squad": "shooters",
 			"target": "prey_a",
-			"mean_kill": 39
+			"mean_kill": 45
 		},
 		{
 			"id": "wipe_a",
 			"over": "all",
 			"squad": "shooters",
 			"target": "prey_a",
-			"wipe": 60
+			"wipe": 70
 		},
 		{
 			"id": "first_kill_b",
 			"over": "all",
 			"squad": "shooters",
 			"target": "prey_b",
-			"first_kill": 80
+			"first_kill": 90
 		},
 		{
 			"id": "wipe_b",
 			"over": "all",
 			"squad": "shooters",
 			"target": "prey_b",
-			"wipe": 130
+			"wipe": 140
 		},
 		{
 			"id": "victims",
@@ -97,8 +97,8 @@
 			"squad": "shooters",
 			"victims": {
 				"distinct": 16,
-				"max_per_victim": 14,
-				"overkill": 4
+				"max_per_victim": 13,
+				"overkill": 9
 			}
 		},
 		{
@@ -106,7 +106,7 @@
 			"over": "all",
 			"squad": "shooters",
 			"target": "prey_a",
-			"waste": 0.146
+			"waste": 0.172
 		},
 		{
 			"id": "focus_first_kill_a",
@@ -123,7 +123,7 @@
 			"over": "all",
 			"squad": "shooters",
 			"target": "prey_a",
-			"mean_kill": 35,
+			"mean_kill": 36,
 			"variants": [
 				"focus"
 			]
@@ -133,7 +133,7 @@
 			"over": "all",
 			"squad": "shooters",
 			"target": "prey_a",
-			"wipe": 60,
+			"wipe": 70,
 			"variants": [
 				"focus"
 			]
@@ -164,8 +164,8 @@
 			"squad": "shooters",
 			"victims": {
 				"distinct": 16,
-				"max_per_victim": 13,
-				"overkill": 4
+				"max_per_victim": 12,
+				"overkill": 2
 			},
 			"variants": [
 				"focus"
@@ -176,7 +176,7 @@
 			"over": "all",
 			"squad": "shooters",
 			"target": "prey_a",
-			"waste": 0.146,
+			"waste": 0.172,
 			"variants": [
 				"focus"
 			]
@@ -196,7 +196,7 @@
 			"over": "all",
 			"squad": "shooters",
 			"target": "prey_a",
-			"mean_kill": 35,
+			"mean_kill": 36,
 			"variants": [
 				"prowess_surging"
 			]
@@ -206,7 +206,7 @@
 			"over": "all",
 			"squad": "shooters",
 			"target": "prey_a",
-			"wipe": 60,
+			"wipe": 70,
 			"variants": [
 				"prowess_surging"
 			]
@@ -237,8 +237,8 @@
 			"squad": "shooters",
 			"victims": {
 				"distinct": 16,
-				"max_per_victim": 13,
-				"overkill": 4
+				"max_per_victim": 12,
+				"overkill": 2
 			},
 			"variants": [
 				"prowess_surging"
@@ -249,7 +249,7 @@
 			"over": "all",
 			"squad": "shooters",
 			"target": "prey_a",
-			"waste": 0.146,
+			"waste": 0.172,
 			"variants": [
 				"prowess_surging"
 			]

@@ -275,6 +275,21 @@ const OBJECTS: Dictionary = {
 		"weight": {"type": "int", "min": 1},
 		"meets": {"type": "bool"},
 	},
+	## Where a shot leaves a weapon, from its mount, in the weapon's own frame
+	## (Muzzle, GDD 03 §3.2): forward the way it points, side to the right.
+	"muzzle": {
+		"forward_m": {"type": "fixed", "min": 0},
+		"side_m": {"type": "fixed"},
+	},
+	## Where a unit carries its weapon, in the body's frame: from its point,
+	## which way the weapon looks at rest (degrees from the facing, clockwise)
+	## and how far the body lets it swing (side to side; default 360).
+	"weapon_mount": {
+		"forward_m": {"type": "fixed"},
+		"side_m": {"type": "fixed"},
+		"facing_deg": {"type": "int", "min": -180, "max": 180},
+		"arc_deg": {"type": "int", "min": 1, "max": 360},
+	},
 	"formation": {
 		"shape": {"type": "string", "enum": ["line", "column", "wedge", "blob"]},
 		"spacing": {"type": "fixed"},
@@ -455,6 +470,9 @@ const OBJECTS: Dictionary = {
 	"squad_member": {
 		"unit": {"type": "ref:unit", "required": true},
 		"count": {"type": "int", "required": true, "min": 1, "stat": false},
+		## Which way these places in the formation look, from the squad's
+		## facing (degrees, clockwise): a rear guard is 180.
+		"facing_deg": {"type": "int", "min": -180, "max": 180, "stat": false},
 	},
 	"stacking": {
 		"policy": {"type": "string", "enum": DataSchema.STACKING},
@@ -636,6 +654,10 @@ const KINDS: Dictionary = {
 		"modes": {"type": "map:obj:fire_mode", "required": true},
 		"magazine": {"type": "int", "min": 0},
 		"reload_s": {"type": "fixed", "unit": "s", "min": 0},
+		## Weapon geometry (Muzzle): where shots leave, and how far it swings
+		## on its mount, side to side (degrees; default 360, all round).
+		"muzzle": {"type": "obj:muzzle", "stat": false},
+		"arc_deg": {"type": "int", "min": 1, "max": 360, "stat": false},
 		## Drawing only: the weapon as a layer over its carrier's body (sw-iqil).
 		"sprite_layer": {"type": "obj:sprite_layer", "look": true},
 		## How it sounds, when its stats should not say (GDD 08 §8.9).
@@ -688,6 +710,7 @@ const KINDS: Dictionary = {
 		"defense": {"type": "ref:defense", "required": true},
 		"movement": {"type": "ref:movement", "required": true},
 		"weapon": {"type": "ref:weapon"},
+		"mount": {"type": "obj:weapon_mount", "stat": false},
 		"proficiency_pct": {"type": "int", "min": 0},
 		"traits": {"type": "list:string"},
 		"tags": {"type": "list:string"},

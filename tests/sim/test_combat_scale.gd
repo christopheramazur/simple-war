@@ -22,7 +22,7 @@ const MIX := ["rifle_squad", "rifle_squad", "heavy_weapons_team", "marksman_team
 ## 9e93234c9cba, db1e34be8cf1, 749c47b258ce). Kept at 10 ticks per second by
 ## sw-ln92.1: timings moved to seconds and the rate to 20 without repinning, so
 ## these still prove that the move changed nothing but the rate.
-const GOLDEN := {40: "04c747cc026e", 80: "967dfa681014", 160: "3d0cf91cbdaf"}
+const GOLDEN := {40: "9478715039ec", 80: "4e4eca01cc57", 160: "9de4a76e0cfb"}
 
 static var _core: PackageLoader
 

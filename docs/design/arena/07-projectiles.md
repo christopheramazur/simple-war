@@ -60,7 +60,7 @@ For example, accuracy 0.9 at 24 m gives σ = 0.23 m, about 9.7 mrad. Closer in t
 
 - **A hit:** the projectile reaches a hit circle (how depends on the option below). The damage goes through the existing pipeline (`Health.queue`, then the DamagePipeline: evasion, block, resistances), on the impact tick.
 - **Area modes** (`aoe`): they hurt everything within the radius of the landing point, so a miss can still splash.
-- **Evasion:** it stays an accumulator for now. A later step can make dodging physical, so that it moves the body instead.
+- **Evasion:** it takes its percent off each hit's damage, cover included (owner, 2026-12-31). A later step can make dodging physical, so that it moves the body instead.
 
 ### In the sim
 
@@ -175,7 +175,7 @@ The pattern is the one asked for:
 
 ## 7.7 What was built (sw-l1su.65, sw-l1su.67)
 
-- **The switch:** `fire.resolution: "projectile"` in `arena_rules`. Every other ruleset stays on the accumulator, and the 969 sim tests still pass unchanged.
+- **The switch:** `fire.resolution: "projectile"` in `arena_rules`. Core followed with sw-ln92.15: every ruleset now simulates its shots, and only frozen test fixtures use the accumulator.
 - **Weapon modes:** they gain `speed_mps`, `arc` and `spread_mrad`. The arena weapons:
 
   | Weapon | Speed | Arc |
@@ -197,6 +197,6 @@ The pattern is the one asked for:
   - Mock: `Game Design Document/Mocks/arena_fx.png`.
 - **Not yet:**
   - Instinct and Precision misjudging the lead (sw-l1su.62).
-  - Dodging that moves the body instead of the evasion accumulator.
+  - Dodging that moves the body instead of cutting its damage.
   - Interception and reflection.
   - The main game.

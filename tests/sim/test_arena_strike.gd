@@ -34,6 +34,7 @@ func _battle() -> Dictionary:
 	var du := _unit(s, d)
 	s.units.set_value(du, &"hp", 120 * ONE)
 	s.units.set_value(du, &"hp_max", 120 * ONE)
+	s.units.set_value(du, &"hp_base", 120 * ONE)
 	s.units.set_value(au, &"hp", 120 * ONE)
 	return {"s": s, "a": a, "d": d, "au": au, "du": du, "r": r}
 

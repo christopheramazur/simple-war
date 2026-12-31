@@ -81,6 +81,8 @@ static func unit_shot(state: BattleState, urow: int, trow: int) -> int:
 			return MIN_RANGE
 		CombatSystem.GATE_NO_LOS:
 			return BLOCKED
+		CombatSystem.GATE_OUT_OF_ARC:
+			return SHOT  # it only has to turn where it stands
 	return OUT_OF_RANGE
 
 

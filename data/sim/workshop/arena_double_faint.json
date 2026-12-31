@@ -8,6 +8,7 @@
 	"seed": 1,
 	"turns": 2,
 	"probe_stride": 5,
+	"tune": {"rifle": {"modes": {"aimed": {"spread_mrad": 0, "meets": false}, "burst": {"spread_mrad": 0, "meets": false}}}},
 	"squads": [
 		{"key": "shooter1", "player": 1, "squad": "rifle_squad", "at": [36, 30], "facing": 0, "slot": 1},
 		{"key": "shooter2", "player": 1, "squad": "rifle_squad", "at": [36, 50], "facing": 0, "slot": 2},

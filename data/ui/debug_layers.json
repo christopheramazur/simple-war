@@ -1,5 +1,5 @@
 {
-	"_doc": "What the behaviour workshop's debug layers draw (DebugMarks): layer -> mark -> its shape and look. The overlay and the legend beside each layer's checkbox are both painted from these entries, so they always agree. shape: line, dashed, arrow, radius (a true distance round a point), ring (a marker round a point), disc, box, area (cells of ground) or text. color: a hex colour, or \"team\" for the side's own. alpha (1), width (px), fill (a radius's inside, alpha), dash and head (px), size (text, px). What a mark means, in words, is workshop.mark.<layer>.<mark> in locales/en.csv.",
+	"_doc": "What the layers over a battlefield draw (DebugMarks): layer -> mark -> its shape and look. The overlay and the legend beside each layer's checkbox are both painted from these entries, so they always agree. shape: line, dashed, arrow, radius (a true distance round a point), ring (a marker round a point), disc, box, area (cells of ground), arc (a slice of a circle) or text. color: a hex colour, or \"team\" for the side's own. alpha (1), width (px), fill (a radius's inside, alpha), dash and head (px), size (text, px). What a mark means, in words, is workshop.mark.<layer>.<mark> in locales/en.csv.",
 	"teams": {"1": "5aa0ff", "2": "ff7a5a", "3": "b98cff", "4": "e6d75a"},
 	"layers": {
 		"ranges": {
@@ -57,6 +57,11 @@
 		},
 		"masks": {
 			"reason": {"shape": "text", "color": "f2f4f8", "size": 11}
+		},
+		"weapons": {
+			"arc": {"shape": "arc", "color": "team", "alpha": 0.5, "fill": 0.05, "width": 1},
+			"barrel": {"shape": "line", "color": "ffd84d", "width": 1.5},
+			"muzzle": {"shape": "disc", "color": "ffd84d"}
 		}
 	}
 }

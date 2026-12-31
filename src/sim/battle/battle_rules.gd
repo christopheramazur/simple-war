@@ -286,6 +286,13 @@ var wp_range: PackedInt64Array = PackedInt64Array()
 var wp_min_range: PackedInt64Array = PackedInt64Array()
 var wp_type: PackedInt64Array = PackedInt64Array()
 var wp_magazine: PackedInt64Array = PackedInt64Array()
+## Weapon geometry (Muzzle): where a shot leaves, forward and right of the
+## weapon's mount (fixed m), and how far the weapon swings (binary angle).
+var wp_muzzle_fwd: PackedInt64Array = PackedInt64Array()
+var wp_muzzle_side: PackedInt64Array = PackedInt64Array()
+var wp_arc: PackedInt64Array = PackedInt64Array()
+## Whether any weapon or mount covers less than all round.
+var has_arcs: bool = false
 var wp_reload: PackedInt64Array = PackedInt64Array()
 ## First mode index for weapon w is wp_mode_start[w], count wp_mode_count[w].
 var wp_mode_start: PackedInt64Array = PackedInt64Array()
@@ -399,6 +406,12 @@ var ut_weapon: PackedInt64Array = PackedInt64Array()
 var weapon_index: Dictionary = {}
 var defense_index: Dictionary = {}
 var ut_proficiency: PackedInt64Array = PackedInt64Array()
+## Where the unit carries its weapon (Muzzle): forward and right of its point
+## (fixed m), which way it looks at rest and how far it may swing (binary angle).
+var ut_mount_fwd: PackedInt64Array = PackedInt64Array()
+var ut_mount_side: PackedInt64Array = PackedInt64Array()
+var ut_mount_face: PackedInt64Array = PackedInt64Array()
+var ut_mount_arc: PackedInt64Array = PackedInt64Array()
 var ut_leader: PackedByteArray = PackedByteArray()
 ## Damage a second to one breakable terrain cell within 1 m (arena 05 R3.6).
 var ut_demolish: PackedInt64Array = PackedInt64Array()
@@ -466,6 +479,8 @@ var bh_stand_reloading: PackedByteArray = PackedByteArray()
 var bh_separate: PackedInt64Array = PackedInt64Array()
 ## Member unit template indices, expanded (one entry per model), leader first.
 var sq_members: Array[PackedInt64Array] = []
+## Per slot, which way it looks from the squad's facing (binary angle).
+var sq_looks: Array[PackedInt64Array] = []
 ## Innate bundles (EffectRules indices) applied at spawn, per template.
 var sq_bundles: Array[PackedInt64Array] = []
 var ut_bundles: Array[PackedInt64Array] = []

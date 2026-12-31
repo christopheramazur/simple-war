@@ -227,9 +227,7 @@ static func _record_turn(s: OverworldSession, eid: int, b: OverworldBattle) -> v
 
 
 static func record_turn(sim: BattleSim, state: BattleState) -> Dictionary:
-	var frames: Array[PackedInt64Array] = []
-	# What lasts, per frame (sw-l1su.94, .114, .116): BattleOngoing samples.
-	var lasting := {}
+	var rec := BattleRecord.new()
 	var first_tick := state.tick
 	var ticks := state.rules.ticks_per_turn
 	var was := sim.tick_hook
@@ -239,42 +237,23 @@ static func record_turn(sim: BattleSim, state: BattleState) -> Dictionary:
 	var capture := func(st: BattleState) -> void:
 		if was.is_valid():
 			was.call(st)
-		if frames.size() <= ticks:
-			frames.append(BattleProjection.frame(st))
-			BattleOngoing.sample_frame(st, lasting)
-			BattleCursor.keyframe(start, st, frames.size() - 1)
-	frames.append(BattleProjection.frame(state))
-	BattleOngoing.sample_frame(state, lasting)
+		if rec.frames.size() <= ticks:
+			rec.sample(st)
+			BattleCursor.keyframe(start, st, rec.frames.size() - 1)
+	rec.sample(state)
 	sim.tick_hook = capture
-	state.trace_shots = true
-	state.shot_trace = PackedInt64Array()
-	state.hit_trace = PackedInt64Array()
+	BattleRecord.open(state)
 	sim.execute_turn(state)
-	state.trace_shots = false
 	sim.tick_hook = was
 	BattleCursor.seal(start, state)
-	var last := frames.size() - 1
-	var shots := []
-	for e in state.turn_log:
-		if e.type == &"squad_fired":
-			shots.append([clampi(e.tick - first_tick + 1, 0, last), int(e.data["squad"]), int(e.data["target"])])
 	# Frame i holds the state after tick first_tick + i - 1, so what happened
 	# in a tick shows from the frame after it.
-	var volleys := []
-	var st := state.shot_trace
-	for o in range(0, st.size(), BattleState.SHOT_STRIDE):
-		volleys.append([clampi(st[o] - first_tick + 1, 0, last), st[o + 1], st[o + 2], st[o + 3] == 1, st[o + 4] == 1])
-	var hits := []
-	var ht := state.hit_trace
-	for o in range(0, ht.size(), BattleState.HIT_STRIDE):
-		hits.append([clampi(ht[o] - first_tick + 1, 0, last), ht[o + 1], ht[o + 2], ht[o + 3]])
-	state.shot_trace = PackedInt64Array()
-	state.hit_trace = PackedInt64Array()
-	var out := {"rules": state.rules, "players": state.players.duplicate(), "owners": BattleProjection.owners(state), "frames": frames,
-		"shots": shots, "volleys": volleys, "hits": hits, "start": start,
-		"marks": BattleOngoing.marks_of_log(state.turn_log, first_tick, last),
-		"facts": BattleOngoing.facts_of_log(state.turn_log, first_tick, last)}
-	out.merge(lasting)
+	var last := rec.frames.size() - 1
+	var events := state.turn_log.map(func(e: SimEvent) -> Array: return [clampi(e.tick - first_tick + 1, 0, last), e.type, e.data])
+	var out := rec.build(state, func(tick: int) -> int:
+		return tick - first_tick + 1 if tick >= first_tick and tick - first_tick < last else -1, events)
+	BattleRecord.close(state)
+	out["start"] = start
 	return out
 
 

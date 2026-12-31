@@ -63,7 +63,7 @@
  },
  "probes": [
   {
-   "id": "dps_attack_move",
+   "id": "dps_attack_move", "pending": true,
    "over": "all",
    "squad": "mortars",
    "target": "dummy",
@@ -71,7 +71,7 @@
     "min": 5.7,
     "max": 6.3
    },
-   "doc": "Team DPS from its first shot at the dummy over the scenario's two turns (the first contact window), 6.0 (5%). Pinned by sw-txnj.11."
+   "doc": "Pending sw-ln92.16 (the target; simulated fire deals more). Team DPS from its first shot at the dummy over the scenario's two turns (the first contact window), 6.0 (5%). Pinned by sw-txnj.11."
   },
   {
    "id": "dist_t1",

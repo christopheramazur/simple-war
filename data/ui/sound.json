@@ -184,22 +184,23 @@
     "ability_missed": "puff"
   },
   "weapons": [
+    {"when": {"indirect": true}, "fire": "mortar", "land": "blast"},
     {"when": {"arc": "lobbed", "aoe_radius": {"min": 3}}, "fire": "mortar", "land": "burst"},
     {"when": {"arc": "lobbed", "aoe_radius": {"min": 0.1}}, "fire": "lob", "land": "splat"},
-    {"when": {"indirect": true}, "fire": "mortar", "land": "blast"},
     {"when": {"aoe_radius": {"min": 0.1}}, "fire": "rocket", "land": "blast"},
     {"when": {"range": {"max": 6}, "damage_type": "kinetic"}, "fire": "bite"},
     {"when": {"range": {"max": 6}}, "fire": "swing"},
     {"when": {"damage_type": "energy"}, "fire": "arc"},
     {"when": {"damage_type": "magic"}, "fire": "light"},
+    {"when": {"magazine": {"min": 60}}, "fire": "gun"},
+    {"when": {"magazine": {"min": 1}, "range": {"max": 18}}, "fire": "shotgun"},
+    {"when": {"magazine": {"min": 1}, "range": {"min": 60}}, "fire": "marksman"},
+    {"when": {"magazine": {"min": 1, "max": 8}}, "fire": "pistol"},
+    {"when": {"magazine": {"min": 1}}, "fire": "rifle"},
     {"when": {"speed_mps": {"min": 130}}, "fire": "beam"},
     {"when": {"speed_mps": {"min": 100}}, "fire": "arc"},
     {"when": {"spread_mrad": {"min": 100}, "speed_mps": {"max": 30}}, "fire": "puff"},
     {"when": {"speed_mps": {"max": 100}}, "fire": "spit"},
-    {"when": {"magazine": {"min": 60}}, "fire": "gun"},
-    {"when": {"range": {"max": 18}}, "fire": "shotgun"},
-    {"when": {"range": {"min": 60}}, "fire": "marksman"},
-    {"when": {"magazine": {"max": 8}}, "fire": "pistol"},
     {"when": {}, "fire": "rifle"}
   ],
   "abilities": [

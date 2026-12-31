@@ -25,7 +25,7 @@ Instructions for every agent client, assembled from `.hx/context/units/` (edit t
 | `GD-Agentic-Skills/godot-skill-distillation.md` | **Godot rules for this project.** Read §1 (architecture), §10 (NEVER list), §14 (top 10) before writing engine code; §12 routes you to skill modules. |
 | `GD-Agentic-Skills/skills/godot-*/` | Skill modules (`SKILL.md`, `references/`, `scripts/`). Load **only** the module §12 names, never all of them. |
 | `data/` | Content packages (official content uses the mod package format). Schema: GDD `03 Data Model.md`. Gameplay data lives here, not in scenes. The old `data/defaults` JSON is archived in `Game Design Document/History/data/`. |
-| `data/ui/` | How the interface looks, moves and sounds, as tables: themes, styles, what each war room panel shows (`panels/`, drawn by `UiPanel`) and where panels stand (`layouts/`), `hex_layout.json`, `terrain_look.json`, `map_marks.json` (the war room's map-mark colours), `debug_layers.json` (the behaviour workshop's layer marks), `motion.json`, `sound.json` (cues; files in `data/ui/sound/`). A new control, terrain or event gets its look and sound here, not in its script. |
+| `data/ui/` | How the interface looks, moves and sounds, as tables: themes, styles, what each war room panel shows (`panels/`, drawn by `UiPanel`) and where panels stand (`layouts/`), `hex_layout.json`, `terrain_look.json`, `map_marks.json` (the war room's map-mark colours), `debug_layers.json` (the marks of the battle layers any view can show), `motion.json`, `sound.json` (cues; files in `data/ui/sound/`). A new control, terrain or event gets its look and sound here, not in its script. |
 | `src/` | Game code (`.gd` + `.tscn`). |
 | `addons/` | `dialogic`, `gut` (tests), `custom_graph_editor`, `guide`, `simple_war_tools` (ours: the War Data editor screen, with the Maps tab that paints battle maps and the World maps tab for overworld maps). Update this row when adding or removing addons. |
 | `%APPDATA%/Godot/app_userdata/Simple War/saves/` | Saved games (`MatchDriver.save_game`; `autosave.sav` is rewritten every turn of a game started from the menu). |
@@ -65,6 +65,10 @@ Instructions for every agent client, assembled from `.hx/context/units/` (edit t
 4. **`RefCounted` for logic packets, `Resource` for data, `Node` only for spatial or per-frame work.** In practice gameplay data is JSON content packages (`data/packages/`) compiled into packed arrays at load, never `Resource` files or scenes; that is what makes Workshop mods possible without running code.
 5. **Determinism:** same inputs plus same seed gives the same result. Ranked multiplayer depends on it.
 6. **F6 principle:** every scene runs standalone.
+7. **One feature, many hosts:** build a feature as data, sim logic and API that don't know who uses them, then expose it. The workshop, war room, arena, Angelfall and headless tools are hosts: they differ in which controls and information they offer, never in the rules, the turn pipeline or how a thing is drawn.
+   - **Never build it for one host and port it to another.** If a host needs something the shared part lacks, extend the shared part.
+   - **Presentation draws what the sim recorded**, through shared views and tables (`BattleRecord`, `BattleFx`, `ContextView`, `data/ui/`). It never invents a value (a flight path, a hit) and has no host-only drawing mode. Anything the workshop shows could be shown in any battle.
+   - **A change to shared data or rules reaches every host.** Expect tests to break when it does: settle how the scenario should behave first, then update them or list them in `tests/quarantine.json`.
 
 ## 6. Working rules: freedom and approvals
 - **Agents may change things freely**, including commits and `git push` to `origin`. Never force-push or rewrite history.

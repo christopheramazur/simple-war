@@ -1,7 +1,7 @@
 class_name DebugOverlay
 extends Control
-## The behaviour workshop's debug overlay (sw-tho3.6, U1 B6, GDD 05 §5.7):
-## draws one WorkshopDebug frame over a ContextView, using the view's camera
+## What a battle knows, drawn over any battlefield view (sw-tho3.6, U1 B6, GDD
+## 05 §5.7; the workshop shows it, any host may): draws one BattleLayers frame over a ContextView, using the view's camera
 ## (battle_area / to_view), so it pans and zooms with the battlefield.
 ##
 ## It reads frame Dictionaries only and holds no sim object: show_frame
@@ -25,6 +25,8 @@ extends Control
 ##   clearance  show_ground's squad: red where it cannot walk, amber where
 ##              its formation has to fold; "folded" on squads that are
 ##   masks      each unit's hold reason, by name
+##   weapons    where each unit's next shot leaves, and the arc its weapon
+##              covers where that is not all round (Muzzle)
 ## Each layer is a canvas of its own, with an opacity and a scale (of its
 ## lines, marks and text; distances stay true) set by set_style. Layers for
 ## systems that are not built yet are listed in WAITING with their bead. What
@@ -41,7 +43,7 @@ extends Control
 signal layers_changed
 
 const LAYERS: PackedStringArray = ["ranges", "fire", "victims", "routes", "spacing", "holds", "labels",
-	"coherency", "motion", "slots", "footprints", "clearance", "masks"]
+	"coherency", "motion", "slots", "footprints", "clearance", "masks", "weapons"]
 ## Layers that wait for the system they show -> its bead.
 const WAITING: Dictionary = {"steering": "sw-ln92.3", "aims": "sw-ln92.6", "aim_error": "sw-ln92.6",
 	"lanes": "sw-ln92.7", "coordination": "sw-ln92.9"}
@@ -49,7 +51,7 @@ const WAITING: Dictionary = {"steering": "sw-ln92.3", "aims": "sw-ln92.6", "aim_
 const HOLD_GLYPH: Dictionary = {
 	"UNARMED": "U", "FALLING_BACK": "F", "RELOADING": "R", "COOLDOWN": "C",
 	"NO_MOVING_FIRE": "M", "MIN_RANGE": "m", "OUT_OF_RANGE": "O", "NO_LOS": "L",
-	"NOT_SPOTTED": "S", "NO_TARGET": "T", "TARGET_LOST": "X",
+	"NOT_SPOTTED": "S", "NO_TARGET": "T", "TARGET_LOST": "X", "OUT_OF_ARC": "A",
 }
 
 ## The view whose camera this overlay follows (may be null).
@@ -59,6 +61,7 @@ var layers: Dictionary = {
 	"ranges": true, "fire": true, "victims": true, "routes": true,
 	"spacing": true, "holds": true, "labels": false,
 	"coherency": false, "motion": false, "slots": false, "footprints": false, "clearance": false, "masks": false,
+	"weapons": false,
 }
 ## Layer name -> how strongly (0 to 1) and how large (1 = as designed).
 var opacity: Dictionary = {}
@@ -112,7 +115,7 @@ func refresh() -> void:
 		c.queue_redraw()
 
 
-## Shows a WorkshopDebug frame ({} clears).
+## Shows a BattleLayers frame ({} clears).
 func show_frame(frame: Dictionary) -> void:
 	_frame = frame.duplicate(true)
 	refresh()
@@ -229,6 +232,8 @@ func _draw_layer(layer: String) -> void:
 			_draw_clearance()
 		"masks":
 			_draw_masks(k)
+		"weapons":
+			_draw_weapons(k)
 
 
 ## The frame with every unit where the view draws it, and each squad's points
@@ -247,6 +252,7 @@ func _follow() -> Dictionary:
 		var d := u.duplicate()
 		if at.has(u["id"]):
 			var by: Vector2 = at[u["id"]] - Vector2(u["x"], u["y"])
+			d["was"] = Vector2(u["x"], u["y"])
 			d["x"] += by.x
 			d["y"] += by.y
 			var m: Array = moved.get(u["squad"], [Vector2.ZERO, 0])
@@ -328,14 +334,9 @@ func _draw_victims(units: Dictionary, k: float) -> void:
 		var v: int = u["victim"]
 		if v < 0 or not units.has(v) or u["hp"] <= 0:
 			continue
-		# At chest height, as the shots are drawn.
-		var b := _p(units[v]) + _chest(v)
-		_put("aim", _p(u) + _chest(u["id"]), b)
+		var b := _p(units[v])
+		_put("aim", _p(u), b)
 		_put("victim", b, maxf(k * 0.6, 3.0))
-
-
-func _chest(uid: int) -> Vector2:
-	return view.chest(uid) if view != null else Vector2.ZERO
 
 
 func _draw_spacing(units: Dictionary, k: float, big: bool) -> void:
@@ -463,6 +464,18 @@ func _draw_masks(k: float) -> void:
 	for u: Dictionary in _live["units"]:
 		if u["hp"] > 0 and not String(u["hold"]).is_empty():
 			_put("reason", _p(u) + off, _words(u["hold"]))
+
+
+func _draw_weapons(k: float) -> void:
+	for u: Dictionary in _live["units"]:
+		if not u.has("muzzle"):
+			continue
+		# The frame's own points, moved with the unit (_follow).
+		var by: Vector2 = Vector2(u["x"], u["y"]) - u.get("was", Vector2(u["x"], u["y"]))
+		if float(u["arc"]) < TAU - 0.001:
+			_put("arc", to_px(u["mount"] + by), [float(u["reach"]) * k, u["aim"] - u["arc"] * 0.5, u["aim"] + u["arc"] * 0.5], u["player"])
+		_put("barrel", _p(u), to_px(u["muzzle"] + by))
+		_put("muzzle", to_px(u["muzzle"] + by), maxf(k * 0.15, 1.5) * _s)
 
 
 static func _words(name: String) -> String:

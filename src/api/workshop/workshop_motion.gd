@@ -70,7 +70,7 @@ func _squad(st: BattleState, row: int, why: Dictionary) -> PackedInt64Array:
 			var turn := (u.facing[urow] - was[2]) & Fixed.ANGLE_MASK
 			out[TURN] += mini(turn, Fixed.ANGLE_FULL - turn)
 			if sq.moving[row] == 1 and went * st.rules.tps < STUCK_PACE:
-				var to := goal(st, urow, row)
+				var to := BattleLayers.goal(st, urow, row)
 				if Fixed.distance(x, y, to[0], to[1]) > MovementSystem.unit_arrive(st.rules):
 					out[STUCK] += 1
 		_last[uid] = PackedInt64Array([x, y, u.facing[urow]])
@@ -78,14 +78,6 @@ func _squad(st: BattleState, row: int, why: Dictionary) -> PackedInt64Array:
 		out[PATH] = Fixed.round_div(out[PATH], living)
 		out[TURN] = Fixed.round_div(out[TURN], living)
 	return out
-
-
-## Where a unit is heading: its firing position, else its slot.
-static func goal(st: BattleState, urow: int, row: int) -> PackedInt64Array:
-	var u := st.units
-	if u.fpos[urow] == FiringPositions.HAS:
-		return PackedInt64Array([u.fx[urow], u.fy[urow]])
-	return MovementSystem.slot_point(st, urow, row)
 
 
 ## The value of a movement probe over `frames` (thousandths), null when the
@@ -146,7 +138,7 @@ func _route_length(run: WorkshopRun, key: String, a: int, b: int) -> int:
 	var x := s[a + AX]
 	var y := s[a + AY]
 	var length := 0
-	for leg_n in WorkshopDebug.MAX_LEGS * 4:
+	for leg_n in BattleLayers.MAX_LEGS * 4:
 		var leg := routes.next_waypoint(run.rules, cls, x, y, s[b + AX], s[b + AY], 0)
 		length += Fixed.distance(x, y, leg[0], leg[1])
 		if leg[2] == 1 or (leg[0] == x and leg[1] == y):

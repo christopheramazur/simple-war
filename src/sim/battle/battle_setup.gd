@@ -138,7 +138,7 @@ static func spawn_squad(state: BattleState, player: int, st: int, ax: int, ay: i
 		var uid := state.units.spawn({
 			"squad": sid, "tmpl": ui, "weapon": w, "defense": defenses[slot], "slot": slot,
 			"x": at[0], "y": at[1],
-			"facing": facing, "hp": r.ut_hp[ui], "hp_max": r.ut_hp[ui],
+			"facing": (facing + r.sq_looks[st][slot]) & Fixed.ANGLE_MASK, "hp": r.ut_hp[ui], "hp_max": r.ut_hp[ui],
 			"ammo": r.wp_magazine[w] if w >= 0 else 0,
 		})
 		for b in r.ut_bundles[ui]:

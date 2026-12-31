@@ -23,7 +23,7 @@ func test_flights_replace_the_drawn_volleys_and_fly_on_their_ticks() -> void:
 	var at2 := fx.projectiles(2.5)
 	assert_eq(at2.size(), 2, "the bolt and the lob are in the air")
 	var bolt: Dictionary = at2.filter(func(p: Dictionary) -> bool: return p["kind"] == "bolt")[0]
-	assert_almost_eq((bolt["at"] as Vector2).x, 10.0 + 20.0 * 0.5, 0.01, "halfway from launch to end")
+	assert_almost_eq((bolt["at"] as Vector2).x, 10.0 + 20.0 * 2.5 / 4.0, 0.01, "it leaves as its first tick begins (frame 0) and ends on frame 4")
 	var lob: Dictionary = at2.filter(func(p: Dictionary) -> bool: return p["kind"] == "lob")[0]
 	assert_gt(float(lob["height"]), 0.0, "a lob is up in the air")
 	assert_true(fx.projectiles(4.0).filter(func(p: Dictionary) -> bool: return p["kind"] == "bolt").is_empty(), "the bolt landed")
@@ -35,7 +35,7 @@ func test_lobs_mark_where_they_land_and_bursts_ring_out() -> void:
 	assert_eq(l.size(), 1)
 	assert_eq(l[0]["at"], Vector2(30, 11))
 	assert_eq(l[0]["radius"], 2.0)
-	assert_almost_eq(float(l[0]["progress"]), 0.5, 0.01)
+	assert_almost_eq(float(l[0]["progress"]), 4.0 / 7.0, 0.01)
 	assert_true(fx.landings(8.0).is_empty(), "landed")
 	var b := fx.bursts(8.5).filter(func(x: Dictionary) -> bool: return x["affects"] == "enemies" and x["at"] == Vector2(30, 11))
 	assert_eq(b.size(), 1, "the lob's burst where it landed")
@@ -86,9 +86,10 @@ func test_flights_in_the_air_are_drawn() -> void:
 			await wait_process_frames(2)
 	assert_gt(drawn, 0, "something flies")
 	var keys := {}
-	for p: Dictionary in BattleFx.from_playback(_rec()).projectiles(2.5) + BattleFx.from_playback({"frames": _rec()["frames"], "hits": [],
-			"volleys": [[3, 1, 2, false]]}).projectiles(2.5):
+	assert_true(BattleFx.from_playback({"frames": _rec()["frames"], "hits": [], "volleys": [[3, 1, 2, false]]}).shots.is_empty(),
+		"without a recorded flight nothing is drawn")
+	for p: Dictionary in BattleFx.from_playback(_rec()).projectiles(2.5):
 		for k: String in ["at", "tail", "alpha", "player", "hit", "covered"]:
 			assert_true(p.has(k), "a projectile says '%s'" % k)
-		keys[p.get("kind", "shot")] = true
-	assert_eq(keys.size(), 3, "bolts, lobs and plain shots: %s" % [keys])
+		keys[p["kind"]] = true
+	assert_eq(keys.size(), 2, "bolts and lobs: %s" % [keys])

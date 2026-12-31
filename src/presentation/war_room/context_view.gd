@@ -537,8 +537,6 @@ func _draw_battle() -> void:
 	if not playing:
 		overlay_layer.draw_forecast(area, k, pos)
 	overlay_layer.draw_drafts(area, k, pos)
-	if playing and not _play.has("volleys"):
-		overlay_layer.draw_shots(pos)
 	var selected: Array = _overlay.get("selected", [])
 	var radii := battle_layer.draw_squads(font, area, k, pos, selected, playing)
 	battle_layer.draw_lasting_over(font, area, k, lasting, pulse)
@@ -1114,17 +1112,6 @@ func unit_points() -> Dictionary:
 ## The squads being dragged now (IDs; [] for none).
 func carried() -> Array:
 	return _drag_ids if _drag_kind == "squad" and _drag_at != Vector2.ZERO else []
-
-
-## From a unit's point to the middle of its art, in pixels: where a shot leaves
-## and strikes it. Zero where units are dots.
-func chest(uid: int) -> Vector2:
-	var area := battle_area()
-	var k := area.size.x / maxf(float(_obs.get("width", 1)), 1.0)
-	if compact or art == null or lod_for(k) == LOD_FAR:
-		return Vector2.ZERO
-	var body := _fx.body_of(uid, _frame_f()) if _fx != null and not _play.is_empty() else 0.0
-	return Vector2(0, -_unit_px(k, body) * 0.5)
 
 
 ## The squads drawn in the last battle draw (playback: the moment shown), by ID.

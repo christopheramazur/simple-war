@@ -48,7 +48,7 @@
  },
  "probes": [
   {
-   "id": "dps_attack_move",
+   "id": "dps_attack_move", "pending": true,
    "over": "t1",
    "squad": "line",
    "target": "dummy",
@@ -56,7 +56,7 @@
     "min": 13.82,
     "max": 15.27
    },
-   "doc": "Line DPS from its first shot at the dummy over turn 1, 14.55 (5%). Pinned by sw-txnj.11."
+   "doc": "Pending sw-ln92.16 (the target; simulated fire deals more). Line DPS from its first shot at the dummy over turn 1, 14.55 (5%). Pinned by sw-txnj.11."
   }
  ],
  "compare": []

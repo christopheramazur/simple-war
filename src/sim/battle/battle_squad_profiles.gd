@@ -123,15 +123,22 @@ static func compile_squad(r: BattleRules, t: TemplateTable, tid: String, v: Dict
 	# Members: leaders first, then template order (R6Q5).
 	var leaders := PackedInt64Array()
 	var others := PackedInt64Array()
+	var leader_looks := PackedInt64Array()
+	var looks := PackedInt64Array()
 	for m: Dictionary in v["members"]:
 		var ui: int = ut[m["unit"]]
+		var look := BattleUnitProfiles.angle(int(m.get("facing_deg", 0)))
 		for _i in int(m["count"]):
 			if r.ut_leader[ui] == 1:
 				leaders.append(ui)
+				leader_looks.append(look)
 			else:
 				others.append(ui)
+				looks.append(look)
 	leaders.append_array(others)
 	r.sq_members.append(leaders)
+	leader_looks.append_array(looks)
+	r.sq_looks.append(leader_looks)
 	var half := Formation.half_width(r.sq_shape[-1], leaders.size(), r.sq_spacing[-1])
 	var default_coherency := half + Fixed.from_int(4)
 	r.sq_coherency.append(DataSchema.to_fixed(form["coherency"]) if form.has("coherency") else default_coherency)

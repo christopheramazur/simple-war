@@ -62,14 +62,14 @@ func test_floor_and_block_accumulator() -> void:
 	assert_eq(blocked_on, 10)
 
 
-func test_cover_evasion_every_nth() -> void:
+func test_evasion_and_cover_cut_every_hit() -> void:
 	var s := _empty()
 	var sid := _place(s, 1, "rifle_squad", 20, 20)
 	var u := _unit_of(s, sid, 1)
-	var pattern := []
 	for _i in 4:
-		pattern.append(DamagePipeline.apply(s, u, ONE, 0, 25)["evaded"])
-	assert_eq(pattern, [false, false, false, true], "flak 5% + cover 25% = every 4th (30,60,90,120)")
+		var res := DamagePipeline.apply(s, u, ONE, 0, 25)
+		assert_eq(res["evaded"], Fixed.round_div(ONE * 30, 100), "flak 5% + cover 25%: 30% off each hit")
+		assert_gt(int(res["through"]), 0, "and the rest lands")
 
 
 func test_pool_flow_clamps_records_and_surges() -> void:

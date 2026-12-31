@@ -106,7 +106,7 @@ static func _unit(state: BattleState, srow: int, urow: int, hidden: Dictionary, 
 	var df := u.defense[urow]
 	var mv := r.ut_movement[ut]
 	var stats := [
-		_entry(state, srow, urow, &"unit.hp", r.ut_hp[ut], hidden),
+		_entry(state, srow, urow, &"unit.hp", u.base_hp(urow, r), hidden),
 		_entry(state, srow, urow, &"unit.proficiency_pct", Fixed.from_int(r.ut_proficiency[ut]), hidden),
 		_entry(state, srow, urow, &"defense.evasion_pct", Fixed.from_int(r.df_evasion[df]), hidden),
 		_entry(state, srow, urow, &"defense.flat", r.df_flat[df], hidden),

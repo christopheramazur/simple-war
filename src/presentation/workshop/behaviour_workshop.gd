@@ -191,7 +191,7 @@ func _play_draft() -> void:
 			run = null
 		_tune.show_groups(WorkshopTuning.groups(sc, name), name, draft.is_dirty(), not draft.promotable().is_empty())
 	if run != null:
-		_rec = _record(run)
+		_rec = run.playback(Perspective.omniscient())
 		_dress(view, run)
 		_slider.max_value = maxi(run.frame_turn.size() - 1, 0)
 		if was != null:
@@ -201,14 +201,6 @@ func _play_draft() -> void:
 		inspected = -1
 	_shown_frame = -1
 	_show()
-
-
-## The run's playback with its shots as the battle resolved them: on the tick
-## they were fired, not flying there ahead of it.
-static func _record(r: WorkshopRun) -> Dictionary:
-	var rec := r.playback(Perspective.omniscient())
-	rec["exact_shots"] = true
-	return rec
 
 
 func _dress(v: ContextView, r: WorkshopRun) -> void:
@@ -492,7 +484,7 @@ func compare_with(variant_name: String) -> void:
 		var r := WorkshopRun.execute(WorkshopScenario.load_file(scenario_path), variant_name, true, true)
 		if not r.frame_turn.is_empty():
 			other = r
-			_other_rec = _record(r)
+			_other_rec = r.playback(Perspective.omniscient())
 			_dress(other_view, r)
 	ToolUi.select_id(_compare_pick, variant_name if other != null else "")
 	other_view.visible = other != null

@@ -26,6 +26,9 @@ const F_TYPED: int = 2
 ## A contact strike (sw-l1su.20): hooks with has_tag "contact" fire for it,
 ## "ranged" ones for any other hit.
 const F_CONTACT: int = 4
+## Nobody aimed it at the unit, so evasion and cover take nothing off: a status
+## at work, a hook's reply (thorns), a fall. Block still counts.
+const F_UNAIMED: int = 8
 
 
 ## Queues one hit of `damage` (fixed) of damage type `dtype` on unit

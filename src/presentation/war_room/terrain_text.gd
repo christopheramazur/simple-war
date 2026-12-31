@@ -29,7 +29,7 @@ static func describe(r: BattleRules, fi: int, label: String) -> Dictionary:
 	elif los > 0:
 		bits.append("Thins sight: %d cells of it in a row block a line of sight." % (BattleRules.LOS_DEPTH + 1))
 	if int(r.f_cover_evasion[fi]) > 0:
-		bits.append("Cover: shots at a unit in it miss %d%% more often." % int(r.f_cover_evasion[fi]))
+		bits.append("Cover: a unit in it takes %d%% less damage from each hit." % int(r.f_cover_evasion[fi]))
 	if int(r.f_concealment[fi]) > 0:
 		bits.append("Concealment: a unit in it is %d%% harder to spot." % int(r.f_concealment[fi]))
 	if int(r.f_hp[fi]) > 0:

@@ -10,7 +10,7 @@ extends SimSystem
 ## accounting (U1 D1): `raw` (positive damage queued, before any defence),
 ## `wasted_hits` / `wasted_damage` (queued on a unit already dead), `overkill`
 ## (post-defence damage past the HP a killing hit needed) and `mitigation`
-## (raw minus what got through the defence; evasion is all mitigation). For
+## (raw minus what got through the defence; evasion and cover are mitigation). For
 ## every live hit, raw = mitigation + damage + overkill.
 ## A `unit_killed` event carries `one_volley`: the unit was at full HP when
 ## this tick's hits began (sw-pd2l.8, the first volley that landed killed it).

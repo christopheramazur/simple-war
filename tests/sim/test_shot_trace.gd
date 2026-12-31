@@ -1,6 +1,6 @@
 extends GutTest
 ## The opt-in shot trace behind readable playback (sw-aba), and BattleFx's
-## timing: projectiles land when the hit is applied, misses fly past.
+## timing: a shot flies its recorded path and lands when its hit is applied.
 
 const ONE := Fixed.ONE
 
@@ -50,8 +50,9 @@ func test_trace_records_shots_and_hits_without_changing_the_battle() -> void:
 	assert_gt(traced.hit_trace.size(), 0, "hits applied are traced with their damage")
 
 
-## Shooter at (0, 0), victim at (30, 0): a hit landing at frame 15 and a
-## miss passing at frame 40; the victim is killed by a hit at frame 65.
+## Shooter at (0, 0), victim at (30, 0), shots of 3 m a tick: a hit landing at
+## frame 15, a miss ending 6 m behind it at frame 42, and a hit that kills at
+## frame 65.
 func _rec() -> Dictionary:
 	var frames := []
 	for i in 66:
@@ -59,19 +60,22 @@ func _rec() -> Dictionary:
 		if i < 65:
 			f[2] = {"player": 2, "facing": 0, "ids": [20], "units": [Vector2(30, 0)], "tmpls": ["trooper"], "hp": [1.0], "acts": [0]}
 		frames.append(f)
-	return {"frames": frames, "volleys": [[15, 10, 20, true], [40, 10, 20, false], [65, 10, 20, true]],
+	return {"frames": frames, "flights": [
+		[6, 15, 10, Vector2.ZERO, Vector2(30, 0), 20, false, 0.0, 3.0, true, "hit", 1],
+		[31, 42, 10, Vector2.ZERO, Vector2(36, 0), -1, false, 0.0, 3.0, false, "miss", 1],
+		[56, 65, 10, Vector2.ZERO, Vector2(30, 0), 20, false, 0.0, 3.0, false, "hit", 1]],
 		"hits": [[15, 20, 3 * ONE, 10], [65, 20, 5 * ONE, 10]]}
 
 
 func test_a_hit_lands_on_its_frame_with_flash_and_number() -> void:
 	var fx := BattleFx.from_playback(_rec())
-	var flight := 30.0 / BattleFx.SPEED
-	assert_eq(fx.projectiles(15.0 - flight - 0.5).size(), 0, "not launched yet")
-	var mid := fx.projectiles(15.0 - flight * 0.5)
-	assert_eq(mid.size(), 1, "in flight")
-	assert_almost_eq((mid[0]["at"] as Vector2).x, 15.0, 0.5, "halfway there halfway through")
+	assert_eq(fx.projectiles(4.5).size(), 0, "not launched yet")
+	for i in range(6, 15):
+		var p := fx.projectiles(float(i))
+		assert_eq(p.size(), 1, "in flight")
+		assert_almost_eq((p[0]["at"] as Vector2).x, 3.0 * (i - 5), 0.001, "where the sim had it after that tick")
 	assert_eq(fx.projectiles(15.0).size(), 0, "gone once it lands")
-	assert_lt(float(fx.recoil(15.0 - flight + 0.5).get(10, 0.0)), 0.0, "shooter tilts back, away from a target on its right")
+	assert_lt(float(fx.recoil(5.5).get(10, 0.0)), 0.0, "shooter tilts back, away from a target on its right")
 	assert_false(fx.flashes(14.9).has(20), "no flash before it lands")
 	assert_gt(float(fx.flashes(15.0).get(20, 0.0)), 0.9, "flash as it lands")
 	var texts := fx.floaters(15.5)
@@ -80,17 +84,17 @@ func test_a_hit_lands_on_its_frame_with_flash_and_number() -> void:
 	assert_almost_eq((texts[0]["at"] as Vector2).x, 30.0, 0.01, "over the unit hit")
 
 
-func test_a_miss_flies_past_and_floats_over_the_shooter() -> void:
+func test_a_miss_flies_its_recorded_path_and_floats_over_the_shooter() -> void:
 	var fx := BattleFx.from_playback(_rec())
 	var after := fx.projectiles(41.0)
 	assert_eq(after.size(), 1, "still flying after passing the target")
-	assert_gt((after[0]["at"] as Vector2).x, 30.0, "behind the target")
-	assert_lt(float(after[0]["alpha"]), 1.0, "fading")
-	var texts := fx.floaters(40.5).filter(func(t: Dictionary) -> bool: return t["miss"])
+	assert_almost_eq((after[0]["at"] as Vector2).x, 33.0, 0.001, "behind the target")
+	assert_eq(fx.projectiles(42.0).size(), 0, "gone where it ended")
+	var texts := fx.floaters(42.5).filter(func(t: Dictionary) -> bool: return t["miss"])
 	assert_eq(texts.size(), 1)
 	assert_eq(texts[0]["text"], "miss")
 	assert_almost_eq((texts[0]["at"] as Vector2).x, 0.0, 0.01, "over the shooter")
-	assert_false(fx.flashes(40.5).has(20), "a miss never flashes the target")
+	assert_false(fx.flashes(42.5).has(20), "a miss never flashes the target")
 
 
 func test_a_killed_unit_topples_where_it_stood() -> void:
@@ -127,13 +131,6 @@ func test_covered_flag_marks_overkill_at_fire_time() -> void:
 
 
 func test_covered_flag_reaches_the_projectile_tint() -> void:
-	# The hit at frame 15 was into a doomed unit; the miss at frame 40 is an
-	# older 4-element row (no flag) and reads as not covered.
-	var rec := _rec()
-	rec["volleys"] = [[15, 10, 20, true, true], [40, 10, 20, false]]
-	var fx := BattleFx.from_playback(rec)
-	var flight := 30.0 / BattleFx.SPEED
-	var mid := fx.projectiles(15.0 - flight * 0.5)
-	assert_eq(mid.size(), 1)
-	assert_true(mid[0]["covered"], "tracer into a doomed unit is flagged")
-	assert_false(fx.projectiles(41.0)[0]["covered"], "a 4-element volley row is not covered")
+	var fx := BattleFx.from_playback(_rec())
+	assert_true(fx.projectiles(10.0)[0]["covered"], "a shot into a doomed unit is flagged")
+	assert_false(fx.projectiles(41.0)[0]["covered"])

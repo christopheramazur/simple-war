@@ -139,6 +139,8 @@ static func run_effect(state: BattleState, eid: int, e: Dictionary, other_squad:
 				var signed := amount if e["op"] == "damage" else -amount
 				var dtype: int = maxi(e["dtype"], 0)
 				var flags := Health.F_UNAVOIDABLE if e["unavoidable"] else 0
+				if e["when"] != "apply":
+					flags |= Health.F_UNAIMED
 				for uid in _units_of(state, ts, tu):
 					Health.queue(state, -1, by, uid, ts, signed, dtype, depth, flags)
 			"stage":

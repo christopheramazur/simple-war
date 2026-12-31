@@ -154,11 +154,13 @@ var shot_trace: PackedInt64Array = PackedInt64Array()
 var hit_trace: PackedInt64Array = PackedInt64Array()
 ## And, under simulated projectiles, every flight when it ends (FLIGHT_STRIDE:
 ## launch tick, end tick, shooter unit, from x, from y, to x, to y (fixed),
-## victim unit or -1, lobbed 0/1, area radius (fixed)).
+## victim unit or -1, lobbed 0/1, area radius (fixed), metres per tick (fixed,
+## 0 instant), covered 0/1, how it ended (END_*), player).
 var flight_trace: PackedInt64Array = PackedInt64Array()
 const SHOT_STRIDE: int = 5
 const HIT_STRIDE: int = 4
-const FLIGHT_STRIDE: int = 10
+const FLIGHT_STRIDE: int = 14
+enum { END_HIT, END_MISS, END_WALL, END_WARD, END_MET, END_ALOFT }
 
 
 func _init(context_id: int, battle_rules: BattleRules, seed_value: int = 0) -> void:

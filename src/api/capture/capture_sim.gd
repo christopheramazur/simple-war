@@ -21,12 +21,12 @@ var want: Dictionary = {}
 ## The perspectives to take truth for (a player not in the battle is
 ## skipped).
 var views: Array[Perspective] = [Perspective.omniscient()]
-## Also take WorkshopDebug frames (the control render's overlay), one per
+## Also take BattleLayers frames (the control render's overlay), one per
 ## view: a player's overlay shows only what that player sees (sw-tho3.20).
 var debug: bool = false
 ## Battle -> {Vector2i(turn index, frame): {"probe": {view key: BattleProbe
 ## snapshot}, "obs": {view key: BattleProjection.observe}, "debug":
-## {view key: WorkshopDebug frame as that view sees it} (when debug)}}.
+## {view key: BattleLayers frame as that view sees it} (when debug)}}.
 var truth: Dictionary = {}
 
 var _inside: bool = false
@@ -82,7 +82,7 @@ func _take(st: BattleState, frame: int) -> void:
 			_routes = BattleRoute.new()
 		var dbg := {}
 		for v in shown:
-			dbg[v.key()] = WorkshopDebug.capture(st, _routes, v)
+			dbg[v.key()] = BattleLayers.capture(st, _routes, v)
 		entry["debug"] = dbg
 	var per: Dictionary = truth.get(_bid, {})
 	per[key] = entry

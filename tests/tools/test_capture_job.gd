@@ -6,7 +6,7 @@ const FIGHT: Dictionary = {
 	"package": "core", "map": "duel_crossroads", "seed": 3, "turns": 2,
 	"squads": [
 		{"key": "gunners", "player": 1, "squad": "rifle_squad", "at": [78, 50], "facing": 0},
-		{"key": "enemy", "player": 2, "squad": "rifle_squad", "at": [98, 52], "facing": 180},
+		{"key": "enemy", "player": 2, "squad": "rifle_squad", "at": [98, 52], "facing": 180, "patch": {"hp": 14}},
 	],
 	"script": {"1": [{"squad": "gunners", "type": "attack_move", "x": 100, "y": 52}]},
 	"probes": [],

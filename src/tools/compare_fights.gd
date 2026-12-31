@@ -176,6 +176,8 @@ class Watch:
 				&"squad_fired":
 					shots += int(e.data["shots"])
 					hits += int(e.data["hits"])
+				&"shots_landed":
+					hits += int(e.data["hits"])
 				&"squad_damaged":
 					var a := sq.row_of(int(e.data["squad"]))
 					var b := sq.row_of(int(e.data["target"]))

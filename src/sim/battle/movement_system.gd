@@ -579,6 +579,8 @@ func _move_units(state: BattleState) -> void:
 	var sq_ax := sq.ax
 	var sq_ay := sq.ay
 	var sq_facing := sq.facing
+	var sq_engaged := sq.engaged
+	var weapons := u.weapon
 	var sq_moving := sq.moving
 	var arrive := unit_arrive(r)
 	var sq_tmpl := sq.tmpl
@@ -661,8 +663,14 @@ func _move_units(state: BattleState) -> void:
 				x[row] = gx
 				y[row] = gy
 			speed[row] = 0
-			# Settle facing toward the squad's facing.
-			facing[row] = _turn(facing[row], sq_facing[srow], mv_turn[profile])
+			# Settle facing toward the way its place in the squad looks, or, for a
+			# weapon that cannot swing all round, toward the squad it fights.
+			var look := (sq_facing[srow] + r.sq_looks[sq_tmpl[srow]][slots[row]]) & Fixed.ANGLE_MASK
+			if r.has_arcs and sq_engaged[srow] >= 0 and weapons[row] >= 0 and Muzzle.arc(r, tmpl[row], weapons[row]) < Fixed.ANGLE_FULL:
+				var foe := sq.row_of(sq_engaged[srow])
+				if foe >= 0 and sq.is_active(foe):
+					look = Muzzle.facing_to(r, tmpl[row], x[row], y[row], sq.cx[foe], sq.cy[foe])
+			facing[row] = _turn(facing[row], look, mv_turn[profile])
 			continue
 		var top := _unit_max_speed(state, srow, row, profile, f0)
 		if not flat:

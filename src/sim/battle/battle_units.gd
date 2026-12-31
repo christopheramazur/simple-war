@@ -18,12 +18,15 @@ var speed := PackedInt64Array()        ## current speed, fixed per tick
 var moving := PackedByteArray()        ## moved this tick
 var hp := PackedInt64Array()            ## fixed; dead at <= 0 (E3Q1)
 var hp_max := PackedInt64Array()        ## fixed; effects change it via Health.set_max
+## The unit's own maximum before effects, 0 for its template's (a workshop
+## dummy or patch, sw-n4gy).
+var hp_base := PackedInt64Array()
 var temp_hp := PackedInt64Array()      ## wards and shields (R7Q1)
 var cooldown := PackedInt64Array()     ## ticks until it may fire
 var ammo := PackedInt64Array()
 var reload := PackedInt64Array()       ## ticks of reload left
 var acc_hit := PackedInt64Array()      ## accuracy accumulator, fixed (R2Q6)
-var acc_evade := PackedInt64Array()    ## evasion accumulator, percent points
+var acc_evade := PackedInt64Array()    ## unused since evasion cuts damage (saves hold it)
 var acc_block := PackedInt64Array()    ## block accumulator, percent points
 ## Prowess fire policy accumulators (TargetPolicy, sw-pd2l.5), fixed: the
 ## carried fraction of the focus width K, and coordination percent points.
@@ -49,6 +52,12 @@ func _init() -> void:
 			&"acc_block", &"acc_focus", &"acc_coord", &"hits", &"fpos", &"fx", &"fy", &"crowded"]:
 		declare(c, 0)
 	declare(&"fired_tick", -1)
+	declare_sparse(&"hp_base")
+
+
+## The maximum HP of unit row `row` before effects.
+func base_hp(row: int, r: BattleRules) -> int:
+	return hp_base[row] if hp_base[row] > 0 else r.ut_hp[tmpl[row]]
 
 
 ## Units leave in order: the rows behind the one that goes move up by one, so

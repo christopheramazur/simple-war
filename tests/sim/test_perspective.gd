@@ -128,10 +128,13 @@ func test_two_things_show_together_only_when_one_player_saw_both() -> void:
 	assert_ne(SquadRelation.facts(s, Perspective.omniscient(), f["a"], f["c"]), [])
 	# The same for a recorded shot between them.
 	var rec := {"rules": s.rules, "players": s.players, "owners": BattleProjection.owners(s),
-		"frames": [BattleProjection.frame(s)], "shots": [[0, f["a"], f["b"]], [0, f["a"], f["c"]], [0, f["c"], f["lost"]]]}
-	assert_eq(BattleProjection.entry(rec, all)["shots"], [[0, f["a"], f["b"]]])
-	assert_eq((BattleProjection.entry(rec, Perspective.omniscient())["shots"] as Array).size(), 3)
-	assert_eq(BattleProjection.entry(rec, 3)["shots"], [], "player 3 saw neither shot whole")
+		"frames": [BattleProjection.frame(s)], "volleys": []}
+	var unit := func(k: String) -> int: return s.units.id_at(Array(s.units.squad).find(f[k]))
+	for pair: Array in [["a", "b"], ["a", "c"], ["c", "lost"]]:
+		rec["volleys"].append([0, unit.call(pair[0]), unit.call(pair[1]), true, false])
+	assert_eq(BattleProjection.entry(rec, all)["volleys"], [rec["volleys"][0]])
+	assert_eq((BattleProjection.entry(rec, Perspective.omniscient())["volleys"] as Array).size(), 3)
+	assert_eq(BattleProjection.entry(rec, 3)["volleys"], [], "player 3 saw neither shot whole")
 
 
 func test_events_and_messages_reach_the_players_they_are_for() -> void:

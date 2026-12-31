@@ -46,6 +46,7 @@ static func set_hp(state: BattleState, sid: int, hp: int) -> void:
 		var uid := state.units.id_at(urow)
 		state.units.set_value(uid, &"hp", hp)
 		state.units.set_value(uid, &"hp_max", hp)
+		state.units.set_value(uid, &"hp_base", hp)
 		total += hp
 	state.squads.set_value(sid, &"hp_max", total)
 

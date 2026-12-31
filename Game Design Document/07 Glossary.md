@@ -57,7 +57,7 @@ Format: **Term**: definition. *(decision IDs; former names)*
 - **Defensive Profile**: the defence layers: Evasion, Block, Resistance, Flat, Percentage, Floor, Temporary HP, Absorption. *(R5Q7, R7Q1)*
 - **Contact forecast**: the planning preview of a coming engagement: who comes out ahead, and at higher verbosity the exact damage dealt and taken. Computed by the same combat code the turn runs, and it assumes the enemy keeps its current orders and shows nothing the player can't see. *(R1Q3, R4Q3, R6Q2)*
 - **Relation**: One fact about what a squad is doing about another (in range, targeting, under fire, fleeing...), shown on hover and in the comparison menu. *(U1Q8)*
-- **Evasion**: avoids a hit entirely. *(R7Q1)*
+- **Evasion**: takes its percent off the damage of every hit; cover adds to it. *(R7Q1)*
 - **Block**: a percentage chance to block a percentage of a hit. *(R6Q7)*
 - **Floor**: the minimum damage a hit can deal after reductions, per damage type. 0 means immunity is possible. *(R7Q1)*
 - **Temporary HP**: wards and shields that soak damage before Hit Points. They don't count toward HP-based thresholds. *(R3Q10, R7Q1)*

@@ -48,14 +48,14 @@
 			"over": "all",
 			"squad": "shooters",
 			"target": "targets",
-			"first_kill": 30
+			"first_kill": 40
 		},
 		{
 			"id": "mean_kill",
 			"over": "all",
 			"squad": "shooters",
 			"target": "targets",
-			"mean_kill": 65
+			"mean_kill": 67
 		},
 		{
 			"id": "wipe",

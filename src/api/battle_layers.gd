@@ -1,7 +1,8 @@
-class_name WorkshopDebug
+class_name BattleLayers
 extends RefCounted
-## Per-tick debug frames for the behaviour workshop's overlay (sw-tho3.6,
-## U1 B6, GDD 05 §5.7). A frame is plain data: Dictionaries, Arrays,
+## What the layers over a battlefield show (DebugOverlay), read from any battle's
+## state as it stands (sw-tho3.6, U1 B6, GDD 05 §5.7; every host's since
+## sw-ln92.15). One reading is a frame. A frame is plain data: Dictionaries, Arrays,
 ## numbers, Strings and Vector2s in battlefield metres. No sim object (state,
 ## rules, route planner) is ever put in one, so a viewer that holds frames
 ## holds no way to change the battle.
@@ -31,7 +32,10 @@ extends RefCounted
 ##             velocity (Vector2, m/s, since the last frame), goal (Vector2:
 ##             its firing position, else its slot), slot, slot_was (its slot a
 ##             frame ago), body and apart (m: how big it is, how far it
-##             keeps from others)
+##             keeps from others); with a weapon: muzzle (Vector2: where its
+##             next shot leaves), mount (Vector2), aim (radians: the way the
+##             weapon looks at rest), arc (radians it covers, side to side) and
+##             reach (m)
 ##   fire:    [{from, to, los}]: the LoF matrix, one pair per squad against
 ##             each enemy it engages or can reach; los is a LOS name
 ##   routes:  [{squad, final (the last point is where it stops), points
@@ -137,7 +141,7 @@ static func _motion(state: BattleState, units: Array, view: Perspective, before:
 			continue
 		var urow := u.row_of(d["id"])
 		var old: Dictionary = was.get(d["id"], d)
-		var to := WorkshopMotion.goal(state, urow, row)
+		var to := goal(state, urow, row)
 		d["facing"] = u.facing[urow] / ONE * TAU
 		d["velocity"] = Vector2(d["x"] - old["x"], d["y"] - old["y"]) * state.rules.tps / ticks if ticks > 0 else Vector2.ZERO
 		d["goal"] = Vector2(to[0], to[1]) / ONE
@@ -145,6 +149,29 @@ static func _motion(state: BattleState, units: Array, view: Perspective, before:
 		d["slot_was"] = old.get("slot", u.slot[urow])
 		d["body"] = state.rules.ut_body[u.tmpl[urow]] / ONE
 		d["apart"] = Separation.radius(state, urow, row) / ONE
+		var w := u.weapon[urow]
+		if w < 0:
+			continue
+		# The shot it would fire now: at its victim, else straight ahead.
+		var rest := Muzzle.rest(state, urow)
+		var v := u.row_of(d["victim"]) if int(d["victim"]) >= 0 else -1
+		var ax := u.x[v] if v >= 0 else u.x[urow] + 10 * Fixed.fcos(rest)
+		var ay := u.y[v] if v >= 0 else u.y[urow] + 10 * Fixed.fsin(rest)
+		var at := Muzzle.point(state, urow, w, ax, ay)
+		var m := Muzzle.mount(state, urow)
+		d["muzzle"] = Vector2(at[0], at[1]) / ONE
+		d["mount"] = Vector2(m[0], m[1]) / ONE
+		d["aim"] = rest / ONE * TAU
+		d["arc"] = Muzzle.arc(state.rules, u.tmpl[urow], w) / ONE * TAU
+		d["reach"] = state.rules.wp_range[w] / ONE
+
+
+## Where a unit is heading: its firing position, else its slot.
+static func goal(st: BattleState, urow: int, row: int) -> PackedInt64Array:
+	var u := st.units
+	if u.fpos[urow] == FiringPositions.HAS:
+		return PackedInt64Array([u.fx[urow], u.fy[urow]])
+	return MovementSystem.slot_point(st, urow, row)
 
 
 ## The route a squad is on: its anchor, its current waypoint, then the

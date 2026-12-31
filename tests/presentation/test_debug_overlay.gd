@@ -88,7 +88,7 @@ func test_units_on_top_of_each_other_are_a_spacing_violation() -> void:
 	var b := st.units.id_at(urows[1])
 	st.units.set_value(b, &"x", st.units.x[urows[0]])
 	st.units.set_value(b, &"y", st.units.y[urows[0]])
-	var fr := WorkshopDebug.capture(st, BattleRoute.new())
+	var fr := BattleLayers.capture(st, BattleRoute.new())
 	var hit: Array = fr["spacing"].filter(func(v: Dictionary) -> bool: return v["a"] in [a, b] and v["b"] in [a, b])
 	assert_eq(hit.size(), 1)
 	assert_almost_eq(float(hit[0]["gap"]), 0.0, 0.01)
@@ -194,6 +194,6 @@ func test_every_layer_has_its_marks_and_words() -> void:
 
 
 func test_the_overlay_has_no_colour_or_shape_of_its_own() -> void:
-	var src := (load("res://src/presentation/workshop/debug_overlay.gd") as GDScript).source_code
+	var src := (load("res://src/presentation/battle/layers/debug_overlay.gd") as GDScript).source_code
 	for own: String in ["Color(\"", "draw_line", "draw_arc", "draw_circle", "draw_string"]:
 		assert_false(src.contains(own), "%s belongs in DebugMarks" % own)

@@ -26,6 +26,7 @@ func _battle(far: int = 2) -> Dictionary:
 		var uid := _unit(s, sid)
 		s.units.set_value(uid, &"x", s.squads.cx[s.squads.row_of(sid)])
 		s.units.set_value(uid, &"hp_max", 120 * ONE)
+		s.units.set_value(uid, &"hp_base", 120 * ONE)
 		s.units.set_value(uid, &"hp", 120 * ONE)
 	Centroids.update(s)
 	return {"s": s, "a": a, "d": d, "au": _unit(s, a), "du": _unit(s, d), "r": r}
@@ -92,8 +93,15 @@ func test_burrow_strike_needs_the_burrow_and_ends_it() -> void:
 	assert_eq(Abilities.can_use(s, aid), "", "usable from underground")
 	Abilities.use(s, aid, t["d"])
 	assert_false(Effects.holds_tag(s, t["a"], "burrowed"), "the strike surfaces it at once")
-	_ticks(s, s.rules.tps + 1)
-	assert_lt(s.units.hp[s.units.row_of(t["du"])], 120 * ONE, "it bites after 1 s on the surface")
+	var sim := BattleSim.new()
+	var bites := func() -> Array: return s.turn_log.filter(func(e: SimEvent) -> bool:
+		return e.type == &"strike" and e.data["element"] == "stone")
+	for _t in s.rules.tps:
+		sim.runner.step(s)
+	assert_eq(bites.call().size(), 0, "not before its second on the surface is over")
+	sim.runner.step(s)
+	assert_eq(bites.call().size(), 1, "then it bites")
+	assert_gt(int(bites.call()[0].data["damage"]), 0)
 
 
 func test_hidden_squads_take_no_burst_unless_it_reveals() -> void:

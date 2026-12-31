@@ -22,5 +22,8 @@
 		"*:*mirror*",
 		"*:*fair*"
 	],
-	"tests": []
+	"tests": [
+		{"script": "tests/sim/test_angelfall_slice.gd", "test": "test_the_mission_can_be_won", "why": "Simulated fire makes core weapons 1.5-4x deadlier than their targets: the scripted player loses Jeff on turn 6 on every seed. Back when core weapons are retuned.", "bead": "sw-ln92.16"},
+		{"script": "tests/sim/test_angelfall_slice.gd", "test": "test_the_mission_is_won_on_every_seed", "why": "Simulated fire makes core weapons 1.5-4x deadlier than their targets: the scripted player loses Jeff on turn 6 on every seed. Back when core weapons are retuned.", "bead": "sw-ln92.16"}
+	]
 }

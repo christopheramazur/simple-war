@@ -4,45 +4,42 @@ extends RefCounted
 ##   Evasion -> Block -> [Matchup] -> Resistance -> Flat -> Percentage -> Floor
 ##   -> Temporary HP -> Hit Points -> Absorption.
 ## The matchup step (arena 04 §2.5 step 6, sw-l1su.17) is for creatures only.
-## Chance-based layers (evasion, block) are deterministic accumulators: a 25%
-## evasion evades exactly every 4th hit (R2Q6). Every step is reported in the
+## Evasion, with the cover a unit stands in, takes its percent off every hit
+## (owner, 2026-12-31): a shot that reaches a unit always does something. Block
+## is chance-based, as a deterministic accumulator: a 25% chance blocks exactly
+## every 4th hit (R2Q6). Every step is reported in the
 ## result so tooltips show the real calculation (R1Q3, R3Q10).
 
 ## Applies one hit of `damage` of `dtype` to unit row `row`. `cover_pct` is
 ## the terrain cover evasion at the target's position.
 ## Returns {evaded, blocked, resisted, flat, percent, floored, through, to_temp,
 ##          to_hp, absorbed, killed, terms: Array[[step, value]]}. `through` is
-## the damage left after every defence (0 when evaded), before temporary HP.
+## the damage left after every defence, before temporary HP; `evaded` is what
+## evasion and cover took off.
 
 
 ## `flags` are Health.F_* bits: F_UNAVOIDABLE skips evasion and block (status
-## damage, arena 04 R2.6.3), F_TYPED skips the matchup step (the strike op's
+## damage, arena 04 R2.6.3), F_UNAIMED skips evasion only, F_TYPED skips the matchup step (the strike op's
 ## formula has it already).
 static func apply(state: BattleState, row: int, damage: int, dtype: int, cover_pct: int, flags: int = 0) -> Dictionary:
 	var r := state.rules
 	var u := state.units
 	var prof := u.defense[row]
 	var nt := r.damage_types.size()
-	var out := {"evaded": false, "blocked": 0, "resisted": 0, "flat": 0, "percent": 0,
+	var out := {"evaded": 0, "blocked": 0, "resisted": 0, "flat": 0, "percent": 0,
 		"floored": 0, "through": 0, "to_temp": 0, "to_hp": 0, "absorbed": 0, "killed": false, "terms": []}
 	var terms: Array = out["terms"]
 	terms.append(["incoming", damage])
 	var avoidable := flags & Health.F_UNAVOIDABLE == 0
 
-	var evasion := mini(Fixed.to_int_round(Stats.unit(state, row, &"defense.evasion_pct", Fixed.from_int(r.df_evasion[prof]))) + cover_pct, 95) if avoidable else 0
-	if evasion > 0:
-		var acc: PackedInt64Array = u.take_column(&"acc_evade")
-		acc[row] += evasion
-		var evaded := acc[row] >= 100
-		if evaded:
-			acc[row] -= 100
-		u.put_column(&"acc_evade", acc)
-		if evaded:
-			out["evaded"] = true
-			terms.append(["evasion", evasion])
-			return out
-
+	var evasion := mini(Fixed.to_int_round(Stats.unit(state, row, &"defense.evasion_pct", Fixed.from_int(r.df_evasion[prof]))) + cover_pct, 95) if avoidable and flags & Health.F_UNAIMED == 0 else 0
 	var d := damage
+	if evasion > 0:
+		var e := Fixed.round_div(d * evasion, 100)
+		d -= e
+		out["evaded"] = e
+		terms.append(["evasion", -e])
+
 	var block_chance := r.df_block_chance[prof] if avoidable else 0
 	if block_chance > 0:
 		var acc: PackedInt64Array = u.take_column(&"acc_block")
@@ -87,8 +84,8 @@ static func apply(state: BattleState, row: int, damage: int, dtype: int, cover_p
 	return out
 
 
-## Expected effective damage of one hit, through every defence except the
-## chance-based ones (evasion, block; R2Q6): the `through` that apply would
+## Expected effective damage of one hit, through every defence except the two a
+## shooter does not know (evasion with cover, and block; GDD 02 §2.6): the `through` that apply would
 ## report with both at zero. Pure: reads state, writes nothing. Fire
 ## distribution sums these per victim (GDD 02 §2.6 Remaining HP), so a
 ## shooter stops on a unit only once its expected damage covers it.

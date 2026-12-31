@@ -28,7 +28,7 @@ static func make(layer_name: String) -> LayerLegend:
 ## "Blue arrow" in words: what shape the mark is and what it means.
 static func words(layer_name: String, mark: String) -> String:
 	var m: Dictionary = DebugMarks.of(layer_name)[mark]
-	return "%s: %s" % [BehaviourWorkshop._tr("workshop.shape." + str(m["shape"])), BehaviourWorkshop._tr("workshop.mark.%s.%s" % [layer_name, mark])]
+	return "%s: %s" % [Words.say("workshop.shape." + str(m["shape"])), Words.say("workshop.mark.%s.%s" % [layer_name, mark])]
 
 
 func _get_tooltip(at: Vector2) -> String:
@@ -63,5 +63,7 @@ func _swatch(m: Dictionary, c: Vector2, player: int) -> void:
 			DebugMarks.paint(self, m, c, 4.0, player)
 		"area":
 			DebugMarks.paint(self, m, c - Vector2(7, 5), Vector2(14, 10), player)
+		"arc":
+			DebugMarks.paint(self, m, c - Vector2(6, 0), [13.0, -0.6, 0.6], player)
 		"text":
 			DebugMarks.paint(self, m, c + Vector2(-5, 5), "a", player)

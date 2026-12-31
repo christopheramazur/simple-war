@@ -1,0 +1,28 @@
+{
+	"id": "mf1_firing_arcs",
+	"component": "behaviour",
+	"doc": "Weapon geometry (sw-ln92.15): a heavy weapons team (2 machine guns, 2 rifles) set up facing away from its enemy. The base is the content as shipped (the gun swings all round), so it opens fire at once. narrow_arc lets it swing 60 degrees on its mount: the gunner first turns its body to bring the gun to bear, and holds with 'out of arc' until then. rear_guard has the same narrow guns in places that look backwards, so they already point at the enemy. Turn on the weapons layer: the slice is what each gun covers, the yellow dot where its shots leave.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"open": true,
+	"seed": 1,
+	"turns": 2,
+	"squads": [
+		{"key": "guns", "player": 1, "squad": "heavy_weapons_team", "at": [40, 100], "facing": 180},
+		{"key": "target", "player": 2, "squad": "rifle_squad", "at": [75, 100], "facing": 180, "dummy": {"armed": false, "hp": 1000, "stationary": true}}
+	],
+	"script": {
+		"1": [{"squad": "guns", "type": "attack", "target": "target"}]
+	},
+	"variants": {
+		"narrow_arc": {"tune": {"lmg": {"arc_deg": 60}}},
+		"rear_guard": {"tune": {"lmg": {"arc_deg": 60}, "heavy_weapons_team": {"members": [{"unit": "gunner", "count": 2, "facing_deg": 180}, {"unit": "trooper", "count": 2}]}}}
+	},
+	"probes": [
+		{"id": "opens_at_once", "over": "t1:0s-0.5s", "squad": "guns", "target": "target", "shots": 12, "variants": ["base", "rear_guard"], "doc": "Both machine guns and both rifles fire in the first half second: the guns swing all round, or already look at the enemy."},
+		{"id": "guns_turn_first", "over": "t1:0s-0.5s", "squad": "guns", "target": "target", "shots": 2, "variants": ["narrow_arc"], "doc": "Only the two rifles fire at once: the machine guns point away."},
+		{"id": "waits_for_the_arc", "at": "t1:0.1s", "squad": "guns", "hold": ["COOLDOWN", "OUT_OF_ARC"], "variants": ["narrow_arc"], "doc": "Every unit waits for one of two reasons: the riflemen cool down, the gunners turn to aim."},
+		{"id": "then_catches_up", "over": "t1", "squad": "guns", "target": "target", "shots": {"min": 60}, "variants": "all", "doc": "Turning costs a moment, not the turn."}
+	]
+}

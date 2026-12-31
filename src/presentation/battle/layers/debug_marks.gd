@@ -5,7 +5,7 @@ extends RefCounted
 ## checkbox (LayerLegend) both come from `paint`, so shape and colour agree.
 
 const PATH := "res://data/ui/debug_layers.json"
-const SHAPES: PackedStringArray = ["line", "dashed", "arrow", "radius", "ring", "disc", "box", "area", "text"]
+const SHAPES: PackedStringArray = ["line", "dashed", "arrow", "radius", "ring", "disc", "box", "area", "arc", "text"]
 const SHADOW: Color = Color(0, 0, 0, 0.75)
 
 static var _table: Dictionary = {}
@@ -35,7 +35,7 @@ static func color(m: Dictionary, player: int = 0) -> Color:
 
 ## Draws mark `m` at `a` on `ci`. `b` is what its shape needs: the other end
 ## (line, dashed, arrow), a radius in pixels (radius, ring, disc), half its
-## side (box), a size (area) or the words (text). `s` scales widths and text.
+## side (box), a size (area), [radius, from, to (radians)] (arc) or the words (text). `s` scales widths and text.
 static func paint(ci: CanvasItem, m: Dictionary, a: Vector2, b: Variant, player: int = 0, s: float = 1.0) -> void:
 	var col := color(m, player)
 	var w := float(m.get("width", 1.0)) * s
@@ -62,6 +62,14 @@ static func paint(ci: CanvasItem, m: Dictionary, a: Vector2, b: Variant, player:
 			ci.draw_rect(Rect2(a - half, half * 2.0), col, false, w)
 		"area":
 			ci.draw_rect(Rect2(a, b), col)
+		"arc":
+			var pts := PackedVector2Array([a])
+			for i in 25:
+				pts.append(a + Vector2.from_angle(lerpf(b[1], b[2], i / 24.0)) * float(b[0]))
+			if m.has("fill"):
+				ci.draw_colored_polygon(pts, Color(col, float(m["fill"])))
+			pts.append(a)
+			ci.draw_polyline(pts, col, w, true)
 		"text":
 			var font := ThemeDB.fallback_font
 			if ci is Control:

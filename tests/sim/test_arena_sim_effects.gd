@@ -27,6 +27,7 @@ func _battle() -> Dictionary:
 	for sid in [a, d]:
 		var urow := s.units.row_of(_unit(s, sid))
 		s.units.set_value(s.units.id_at(urow), &"hp_max", 120 * ONE)
+		s.units.set_value(s.units.id_at(urow), &"hp_base", 120 * ONE)
 		s.units.set_value(s.units.id_at(urow), &"hp", 120 * ONE)
 	return {"s": s, "a": a, "d": d, "au": _unit(s, a), "du": _unit(s, d), "r": r}
 
@@ -87,7 +88,10 @@ func test_strike_queues_typed_and_keeps_its_worked_numbers() -> void:
 	Centroids.update(s)
 	assert_eq(ArenaStrike.strike(s, m, t["d"], t["du"], _strike(55, "ember", s)), 110)
 	HealthSystem.new().run(s)
-	assert_eq(_hp(s, t["du"]), 10 * ONE, "the pipeline does not apply the matchup a second time")
+	var urow := s.units.row_of(t["du"])
+	var evasion := Fixed.to_int_round(Stats.unit(s, urow, &"defense.evasion_pct", Fixed.from_int(s.rules.df_evasion[s.units.defense[urow]]))) \
+		+ s.rules.f_cover_evasion[s.rules.feature_at(s.units.x[urow], s.units.y[urow])]
+	assert_almost_eq(_hp(s, t["du"]), 120 * ONE - 110 * ONE * (100 - evasion) / 100, 2, "only evasion comes off: the pipeline does not apply the matchup a second time")
 
 
 func test_core_units_take_no_matchup_step() -> void:
@@ -194,7 +198,7 @@ func test_status_damage_skips_evasion() -> void:
 	var s: BattleState = t["s"]
 	var row := s.units.row_of(t["du"])
 	var res := DamagePipeline.apply(s, row, 4 * ONE, _dt(s, "kinetic"), 95, Health.F_UNAVOIDABLE)
-	assert_false(res["evaded"], "cover 95 % never evades unavoidable damage")
+	assert_eq(res["evaded"], 0, "cover 95 % takes nothing off unavoidable damage")
 
 
 func test_sleep_locks_fire_and_ends_the_tick_after_a_hit() -> void:

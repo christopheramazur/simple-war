@@ -335,11 +335,11 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 			if r.fire_projectiles:
 				# Simulated projectile (sw-l1su.65): it hits or misses where it
 				# lands. The squad still counts it as covering its victim.
-				ProjectileSystem.launch(state, urow, row, trow, victim, m, w, base_dmg, is_moving)
+				# Covered as on the hits path below: the victim's queued damage
+				# before this shot's own preview is queued.
+				var doomed := TargetPolicy.covered(u, victim, pending)
+				ProjectileSystem.launch(state, urow, row, trow, victim, m, w, base_dmg, is_moving, doomed)
 				if state.trace_shots:
-					# Covered as on the hits path below: the victim's queued
-					# damage before this shot's own preview is queued.
-					var doomed := TargetPolicy.covered(u, victim, pending)
 					state.shot_trace.append_array(PackedInt64Array([state.tick, u.id_at(urow), u.id_at(victim), 0, 1 if doomed else 0]))
 				pending[victim] = int(pending.get(victim, 0)) + DamagePipeline.preview(state, victim, base_dmg, r.wp_type[w])
 				continue
@@ -349,6 +349,11 @@ func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 				# hit is queued) already reached its HP, so the shot is overkill.
 				var doomed := TargetPolicy.covered(u, victim, pending)
 				state.shot_trace.append_array(PackedInt64Array([state.tick, u.id_at(urow), u.id_at(victim), 1 if hit else 0, 1 if doomed else 0]))
+				# A hit roll flies nothing: its shot is the line to its victim.
+				var from := Muzzle.point(state, urow, w, u.x[victim], u.y[victim])
+				state.flight_trace.append_array(PackedInt64Array([state.tick, state.tick, u.id_at(urow), from[0], from[1],
+					u.x[victim], u.y[victim], u.id_at(victim) if hit else -1, 0, r.md_aoe[m] if hit else 0, 0, 1 if doomed else 0,
+					BattleState.END_HIT if hit else BattleState.END_MISS, sq.player[row]]))
 			if not hit:
 				continue
 			hits_total += 1
@@ -412,7 +417,7 @@ func _tick_timers(state: BattleState) -> void:
 ## Range and line-of-fire gate for one target at distance d, shared by the
 ## fire pass and the hold-fire reasons (BattleActivity) so they can never
 ## disagree (sw-ll4.27.2).
-enum { GATE_OK, GATE_OUT_OF_RANGE, GATE_MIN_RANGE, GATE_NO_LOS }
+enum { GATE_OK, GATE_OUT_OF_RANGE, GATE_MIN_RANGE, GATE_NO_LOS, GATE_OUT_OF_ARC }
 
 
 static func shot_gate(state: BattleState, urow: int, t: int, w: int, m: int, d: int) -> int:
@@ -422,6 +427,8 @@ static func shot_gate(state: BattleState, urow: int, t: int, w: int, m: int, d: 
 		return GATE_OUT_OF_RANGE
 	if d < r.wp_min_range[w]:
 		return GATE_MIN_RANGE
+	if not Muzzle.bears(state, urow, w, u.x[t], u.y[t]):
+		return GATE_OUT_OF_ARC
 	if r.md_indirect[m] == 0 and not r.los(u.x[urow], u.y[urow], u.x[t], u.y[t]):
 		return GATE_NO_LOS
 	return GATE_OK

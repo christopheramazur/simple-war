@@ -53,6 +53,11 @@ static func compile_weapons(r: BattleRules, t: TemplateTable, ids: PackedStringA
 		r.wp_range.append(DataSchema.to_fixed(v["range"]))
 		r.wp_min_range.append(DataSchema.to_fixed(v.get("min_range", 0)))
 		r.wp_type.append(r.damage_types.find(v["damage_type"]))
+		var mz: Dictionary = v.get("muzzle", {})
+		r.wp_muzzle_fwd.append(DataSchema.to_fixed(mz.get("forward_m", 0)))
+		r.wp_muzzle_side.append(DataSchema.to_fixed(mz.get("side_m", 0)))
+		r.wp_arc.append(angle(int(v.get("arc_deg", 360))))
+		r.has_arcs = r.has_arcs or r.wp_arc[-1] < Fixed.ANGLE_FULL
 		r.wp_magazine.append(int(v.get("magazine", 0)))
 		r.wp_reload.append(Timing.ticks(v.get("reload_s", 0), r.tps, "%s reload_s" % tid, r.errors))
 		var modes: Dictionary = v["modes"]
@@ -118,6 +123,12 @@ static func compile_unit(r: BattleRules, tid: String, v: Dictionary, mv: Diction
 	r.ut_movement_id.append(str(v["movement"]))
 	r.ut_weapon.append(wp[v["weapon"]] if v.has("weapon") else -1)
 	r.ut_proficiency.append(int(v.get("proficiency_pct", 100)))
+	var mt: Dictionary = v.get("mount", {})
+	r.ut_mount_fwd.append(DataSchema.to_fixed(mt.get("forward_m", 0)))
+	r.ut_mount_side.append(DataSchema.to_fixed(mt.get("side_m", 0)))
+	r.ut_mount_face.append(angle(int(mt.get("facing_deg", 0))))
+	r.ut_mount_arc.append(angle(int(mt.get("arc_deg", 360))))
+	r.has_arcs = r.has_arcs or r.ut_mount_arc[-1] < Fixed.ANGLE_FULL
 	r.ut_leader.append(1 if (v.get("tags", []) as Array).has("leader") else 0)
 	r.ut_demolish.append(int(v.get("demolish_per_s", 0)))
 	var size := str(v.get("size_class", "medium"))
@@ -128,6 +139,11 @@ static func compile_unit(r: BattleRules, tid: String, v: Dictionary, mv: Diction
 	r.sep_cell = maxi(r.sep_cell, sep_r * Separation.CROWD_PCT / 100)
 	r.ut_bundles.append(BattleRules.bundle_list(r, v))
 	return ui
+
+
+## Whole degrees as a binary angle.
+static func angle(deg: int) -> int:
+	return Fixed.round_div(deg * Fixed.ANGLE_FULL, 360)
 
 
 ## Route classes (BattleRoute): cost per feature for a squad as a whole (what

@@ -28,11 +28,13 @@ func _place(s: BattleState, player: int, x: int, y: int, size: int) -> int:
 ## An unarmed, 1000-HP squad that stands still in the enemy's reach.
 func _dummy(s: BattleState, x: int, y: int) -> int:
 	var sid := BattleSetup.spawn_squad(s, 2, _r().squad_index("rifle_squad"), x * ONE, y * ONE, Fixed.ANGLE_HALF)
+	Centroids.update(s)
 	for urow in Centroids.units_of(s, s.squads.row_of(sid)):
 		var id := s.units.id_at(urow)
 		s.units.set_value(id, &"weapon", -1)
 		s.units.set_value(id, &"hp", 1000 * ONE)
 		s.units.set_value(id, &"hp_max", 1000 * ONE)
+		s.units.set_value(id, &"hp_base", 1000 * ONE)
 	Centroids.update(s)
 	return sid
 

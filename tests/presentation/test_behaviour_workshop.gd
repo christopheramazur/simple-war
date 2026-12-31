@@ -31,7 +31,7 @@ static func _state_positions(st: BattleState) -> Dictionary:
 func test_debug_run_records_playback_and_cursors() -> void:
 	var run := _run()
 	assert_true(run.is_ok(), "\n".join(run.errors))
-	assert_eq(run.playback_frames.size(), run.frame_turn.size(), "a playback frame per frame")
+	assert_eq(run.record.frames.size(), run.frame_turn.size(), "a playback frame per frame")
 	assert_eq(run.cursor_records.size(), run.turns_run, "a cursor record per turn")
 	var rec := run.playback(Perspective.omniscient())
 	assert_eq((rec["frames"] as Array).size(), run.frame_turn.size())
@@ -41,7 +41,7 @@ func test_debug_run_records_playback_and_cursors() -> void:
 func test_a_plain_run_keeps_no_playback() -> void:
 	var sc := WorkshopScenario.load_file(SCENARIO)
 	var run := WorkshopRun.execute(sc)
-	assert_true(run.playback_frames.is_empty())
+	assert_true(run.record.frames.is_empty())
 	assert_true(run.playback(Perspective.omniscient()).is_empty())
 
 
@@ -477,16 +477,16 @@ func test_shots_show_on_the_tick_they_are_fired() -> void:
 	var fx := BattleFx.from_playback(w._rec)
 	var by_frame := {}
 	for v: Array in w._rec["volleys"]:
-		by_frame.get_or_add(int(v[0]), []).append([v[1], v[2]])
+		by_frame.get_or_add(int(v[0]), []).append(v[1])
 	assert_false(by_frame.is_empty())
 	var f: int = by_frame.keys().min()
-	assert_eq(fx.projectiles(f - 0.5).size(), 0, "nothing flies before the first shot is fired")
+	assert_eq(fx.projectiles(f - 1.01).size(), 0, "nothing flies before the first shot is fired")
 	var drawn := []
 	for p: Dictionary in fx.projectiles(float(f)):
-		drawn.append([p["shooter"], p["victim"]])
+		drawn.append(p["shooter"])
 	drawn.sort()
 	(by_frame[f] as Array).sort()
-	assert_eq(drawn, by_frame[f], "one tracer per shot, between the units the battle names")
+	assert_eq(drawn, by_frame[f], "one flight per shot, from the units that fired")
 	var sums := {}
 	for h: Array in w._rec["hits"]:
 		if int(h[0]) == f:

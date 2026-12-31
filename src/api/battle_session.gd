@@ -478,16 +478,19 @@ func _cap_forced_planning() -> void:
 ## "forced_default"; a replay skips it and derives it again, as it does for
 ## preview_default. A forfeiting handler gets none.
 func _fill_forced_defaults() -> void:
-	var quitting := HandlerCommands.forfeiting(_handler)
 	for p: int in state.players:
-		if quitting.has(p):
-			continue
-		var held: Array = _handler.get(p, [])
-		var defaults := BattleSwitch.forced_defaults(state, p, held)
+		var defaults := forced_defaults(p)
 		if defaults.is_empty():
 			continue
-		_handler[p] = held + defaults
+		_handler[p] = (_handler.get(p, []) as Array) + defaults
 		_log(p, "forced_default", defaults)
+
+
+## The switches Reveal would fill in for `player` as its commands stand now.
+func forced_defaults(player: int) -> Array:
+	if HandlerCommands.forfeiting(_handler).has(player):
+		return []
+	return BattleSwitch.forced_defaults(state, player, _handler.get(player, []))
 
 
 ## Reveal: the turn's handler commands become public (events, visible to both
