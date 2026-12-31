@@ -119,7 +119,7 @@ static func finished(state: BattleState, row: int) -> bool:
 		BattleSquads.Order.FALL_BACK:
 			return arrived(state, row)
 		BattleSquads.Order.ATTACK_MOVE:
-			return MovementSystem.engaged_row(state, row) < 0 and arrived(state, row)
+			return arrived(state, row) and MovementSystem.engaged_row(state, row) < 0
 		BattleSquads.Order.ATTACK:
 			var trow := sq.row_of(sq.target[row])
 			if trow >= 0 and sq.is_active(trow) and sq.alive[trow] > 0:

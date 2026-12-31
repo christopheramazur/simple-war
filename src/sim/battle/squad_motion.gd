@@ -107,6 +107,9 @@ func run(state: BattleState, went: PackedInt64Array, movement: MovementSystem) -
 		level.resize(n)
 		for row in n:
 			level[row] = Elevation.level_at(r, _x[row], _y[row])
+	var fpos := u.fpos
+	var fx := u.fx
+	var fy := u.fy
 	for srow in sq.count():
 		if not sq.is_active(srow) or sq.alive[srow] == 0:
 			continue
@@ -118,17 +121,18 @@ func run(state: BattleState, went: PackedInt64Array, movement: MovementSystem) -
 		var trail: PackedInt64Array = state.trails.get(sq.id_at(srow), PackedInt64Array())
 		if not all[SquadLayout.OPEN]:
 			rows = _close_up(state, rows, pts)
+		var step := went[srow]
 		for i in rows.size():
 			var row := rows[i]
-			var own := u.fpos[row] == FiringPositions.HAS
-			_gx[row] = u.fx[row] if own else pts[2 * i]
-			_gy[row] = u.fy[row] if own else pts[2 * i + 1]
+			var own := fpos[row] == FiringPositions.HAS
+			_gx[row] = fx[row] if own else pts[2 * i]
+			_gy[row] = fy[row] if own else pts[2 * i + 1]
 			# A firing position stays where it is while the squad walks.
 			_ux[row] = 0 if own else ways[2 * i]
 			_uy[row] = 0 if own else ways[2 * i + 1]
 		rows = _queue(state, srow, rows, lane, trail)
 		for row in rows:
-			_step(state, srow, row, _gx[row], _gy[row], Fixed.mul(_ux[row], went[srow]), Fixed.mul(_uy[row], went[srow]), lane, vx, vy, moving, level)
+			_step(state, srow, row, _gx[row], _gy[row], Fixed.mul(_ux[row], step) if step != 0 else 0, Fixed.mul(_uy[row], step) if step != 0 else 0, lane, vx, vy, moving, level)
 			speed[row] = Fixed.length(vx[row], vy[row])
 	_clear_grid()
 	if not _trades.is_empty():
@@ -176,6 +180,8 @@ func _prepare(state: BattleState, movement: MovementSystem, n: int) -> void:
 	_nudge_x.fill(0)
 	_nudge_y.fill(0)
 	_all_square = true
+	var hp := u.hp
+	var tmpl := u.tmpl
 	var widest := Fixed.ONE
 	var fastest := 0
 	for srow in sq.count():
@@ -183,21 +189,29 @@ func _prepare(state: BattleState, movement: MovementSystem, n: int) -> void:
 			continue
 		var player := sq.player[srow]
 		var air := Altitude.level(state, srow) if r.alt_on else 0
+		var slack := GapCheck.slack(r, r.sq_foot[sq.tmpl[srow]])
+		var last := -1
+		var half := 0
+		var shape := 0
 		for row in Centroids.units_of(state, srow):
-			if u.hp[row] <= 0:
+			if hp[row] <= 0:
 				continue
-			var t := u.tmpl[row]
-			_half[row] = r.ut_foot[t] / 2
-			_slack[row] = GapCheck.slack(r, r.sq_foot[sq.tmpl[srow]])
-			_shape[row] = r.ut_foot_shape[t]
-			_all_square = _all_square and _shape[row] == Footprint.SQUARE
+			var t := tmpl[row]
+			if t != last:
+				last = t
+				half = r.ut_foot[t] / 2
+				shape = r.ut_foot_shape[t]
+				_all_square = _all_square and shape == Footprint.SQUARE
+				widest = maxi(widest, 2 * Footprint.reach(shape, half))
+			_half[row] = half
+			_slack[row] = slack
+			_shape[row] = shape
 			_side[row] = player
 			_squad[row] = srow
 			_air[row] = air
-			var profile := r.ut_movement[t]
-			_top[row] = movement._unit_max_speed(state, srow, row, profile, r.feature_at(_x[row], _y[row]))
-			widest = maxi(widest, 2 * Footprint.reach(_shape[row], _half[row]))
-			fastest = maxi(fastest, _top[row])
+			var top := movement._unit_max_speed(state, srow, row, r.ut_movement[t], r.feature_at(_x[row], _y[row]))
+			_top[row] = top
+			fastest = maxi(fastest, top)
 	# Buckets wide enough that whatever a step can meet is in the next one.
 	_cell = widest + 2 * fastest + 1
 	_cols = Fixed.from_int(r.width) / _cell + 1

@@ -20,6 +20,10 @@ const CORNER: int = Fixed.ANGLE_FULL / 64
 ## How far round a destination a place to stand is looked for, cells.
 const NEAR: int = 8
 
+## Where each squad wants to go this tick, by row (empty: nowhere). Scratch
+## from plan to walk.
+var _dest: Array[PackedInt64Array] = []
+
 
 func plan(state: BattleState, leads: Dictionary, movement: MovementSystem) -> void:
 	var r := state.rules
@@ -27,10 +31,13 @@ func plan(state: BattleState, leads: Dictionary, movement: MovementSystem) -> vo
 	var stale := state.terrain_epoch != state.legs_epoch
 	var on_point := {}
 	var planned := {}
+	_dest.clear()
+	_dest.resize(sq.count())
 	for row in sq.count():
 		if not sq.is_active(row) or sq.alive[row] == 0:
 			continue
 		var dest := movement._destination(state, row)
+		_dest[row] = dest
 		if dest.is_empty():
 			continue
 		if dest[0] == sq.tx[row] and dest[1] == sq.ty[row]:
@@ -217,7 +224,7 @@ func walk(state: BattleState, leads: Dictionary, movement: MovementSystem) -> Pa
 	for row in n:
 		if not sq.is_active(row) or sq.alive[row] == 0:
 			continue
-		var dest := movement._destination(state, row)
+		var dest := _dest[row]
 		if dest.is_empty():
 			continue
 		walks[row] = 1
