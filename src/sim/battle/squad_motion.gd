@@ -121,8 +121,9 @@ func run(state: BattleState, went: PackedInt64Array, movement: MovementSystem) -
 			var own := u.fpos[row] == FiringPositions.HAS
 			_gx[row] = u.fx[row] if own else pts[2 * i]
 			_gy[row] = u.fy[row] if own else pts[2 * i + 1]
-			_ux[row] = ways[2 * i]
-			_uy[row] = ways[2 * i + 1]
+			# A firing position stays where it is while the squad walks.
+			_ux[row] = 0 if own else ways[2 * i]
+			_uy[row] = 0 if own else ways[2 * i + 1]
 		rows = _queue(state, srow, rows, lane, trail)
 		for row in rows:
 			_step(state, srow, row, _gx[row], _gy[row], Fixed.mul(_ux[row], went[srow]), Fixed.mul(_uy[row], went[srow]), lane, vx, vy, moving, level)
