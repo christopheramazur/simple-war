@@ -17,7 +17,8 @@ const ROUGH_STEPS: float = 7.0
 const SURROUND := {"light": 0.6, "tint": 0.55, "woods": 0.45, "fade": 60.0}
 ## The look of hexes out of sight where the table says nothing.
 const FOG := {"memory_light": 0.74, "memory_tint": 0.6, "memory_haze": 0.0, "memory_glyph": 0.68,
-	"survey_light": 0.62, "survey_tint": 0.3, "survey_haze": 0.45, "survey_glyph": 0.5}
+	"survey_light": 0.62, "survey_tint": 0.3, "survey_haze": 0.45, "survey_glyph": 0.5,
+	"field_light": 0.5, "field_tint": 0.45, "field_unknown": "040506"}
 
 static var _table: Dictionary = {}
 static var _fog: Dictionary = {}
@@ -41,7 +42,8 @@ static func table() -> Dictionary:
 	return _table
 
 
-## How hexes out of sight look (HexFog, hex_ground.gdshader).
+## How hexes out of sight look (HexFog, hex_ground.gdshader), and the parts of
+## a battlefield ("field_": FieldFog, terrain.gdshader).
 static func fog() -> Dictionary:
 	if _fog.is_empty():
 		_fog = FOG.merged(table().get("_fog", {}), true)

@@ -47,9 +47,20 @@ func _draw() -> void:
 
 
 ## The battlefield `field` (a texel per metre) with its corner at `o` and `k`
-## px a metre, and the country around it over the rest of the view.
-func show_battle(field: Texture2D, view: Vector2, o: Vector2, k: float, back: Color) -> void:
+## px a metre, and the country around it over the rest of the view, as `fog`
+## lets it show.
+func show_battle(field: Texture2D, view: Vector2, o: Vector2, k: float, back: Color, fog: FieldFog = null) -> void:
 	material = _battle
+	var known: Texture2D = fog.field() if fog != null else null
+	_battle.set_shader_parameter("fog_on", known != null)
+	if known != null:
+		var at := fog.area()
+		var look := GroundLook.fog()
+		var dark := Color.html(str(look["field_unknown"]))
+		_battle.set_shader_parameter("fog", known)
+		_battle.set_shader_parameter("fog_area", Vector4(at.position.x, at.position.y, at.size.x, at.size.y))
+		_battle.set_shader_parameter("memory_look", Vector3(look["field_light"], look["field_tint"], 0.0))
+		_battle.set_shader_parameter("unknown", Vector3(dark.r, dark.g, dark.b))
 	var out := GroundLook.surround()
 	var woods := GroundLook.color("forest", Color("3d5a35"))
 	for p: Array in [["field", field], ["cells", field.get_size()], ["view", view], ["origin", o], ["scale", k],

@@ -460,7 +460,9 @@ func draw_field(font: Font, area: Rect2, k: float) -> bool:
 	var tex := terrain_texture(view._overlay.get("terrain"))
 	if tex != null:
 		# Drawn behind the view's canvas, so nothing here may cover it.
-		view._ground.show_battle(tex, view.size, area.position, k, ContextView.BG)
+		view.field_fog.seconds = view.hex_fog.seconds
+		view.field_fog.sync(_fog_now(), "%s %s" % [view._obs.get("engagement", -1), view._obs.get("perspective", "")])
+		view._ground.show_battle(tex, view.size, area.position, k, ContextView.BG, view.field_fog)
 	else:
 		view.draw_rect(Rect2(Vector2.ZERO, view.size), ContextView.BG)
 		view.draw_rect(area, GroundLook.color("open", ContextView.GROUND))
@@ -469,6 +471,15 @@ func draw_field(font: Font, area: Rect2, k: float) -> bool:
 	if hr != null:
 		draw_height_ground(font, area, k, hr)
 	return tex != null
+
+
+## What the view's player knows of the ground now: the playback frame's fog
+## while a turn plays, else the observation's.
+func _fog_now() -> Dictionary:
+	var frames: Array = view._play.get("fog", [])
+	if not frames.is_empty():
+		return frames[clampi(roundi(view._frame_f()), 0, frames.size() - 1)]
+	return view._obs.get("fog", {}) if view._play.is_empty() else {}
 
 
 ## What lasts on the ground (ContextView.ongoing_items): runtime terrain

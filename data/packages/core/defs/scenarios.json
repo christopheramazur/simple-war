@@ -33,6 +33,12 @@
 		{"id": "ow_field_hills", "parent": "ow_field", "values": {
 			"name": "Overworld field, with height",
 			"ruleset": "standard_elevation"}},
+		{"id": "ow_field_fog", "parent": "ow_field", "values": {
+			"name": "Overworld field, in the fog",
+			"ruleset": "standard_fog"}},
+		{"id": "duel_crossroads_fog", "parent": "duel_crossroads", "values": {
+			"name": "Duel: Crossroads, in the fog",
+			"ruleset": "standard_fog"}},
 		{"id": "deploy_drill", "parent": "duel_crossroads", "values": {
 			"name": "Drill: Deployment",
 			"map": "deploy_drill_map",

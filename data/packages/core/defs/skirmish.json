@@ -50,6 +50,10 @@
 				"avoid": ["hex_lake", "hex_village", "hex_mine", "hex_ore_deposit", "hex_barracks", "hex_depot", "hex_road"]},
 			{"op": "scatter", "feature": "hex_supply_cache", "count": 2, "spacing": 2, "col": 2, "row": 0, "w": 8, "h": 10,
 				"avoid": ["hex_lake", "hex_village", "hex_mine", "hex_ore_deposit", "hex_barracks", "hex_depot", "hex_bandit_camp"]}
-		]}}
+		]}},
+
+	{"id": "skirmish_fog", "parent": "skirmish_seeded", "values": {
+		"name": "Seeded skirmish: fog of war (trial)",
+		"battle_scenario": "ow_field_fog"}}
 ]
 }

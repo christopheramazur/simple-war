@@ -145,6 +145,7 @@ static func forecast_all(state: BattleState, sim: BattleSim, telegraphs_wanted: 
 ## the real turn's result (same inputs, same result), so a caller may keep it
 ## instead of running the turn again. The sim's own tick hook does not run.
 static func forecast_run(state: BattleState, sim: BattleSim, turn: Callable = Callable()) -> Dictionary:
+	var told := _start_known(state)
 	var scratch := state.clone()
 	var scan := Scan.new(state)
 	var was := sim.tick_hook
@@ -158,21 +159,44 @@ static func forecast_run(state: BattleState, sim: BattleSim, turn: Callable = Ca
 		sim.execute_turn(scratch)
 	sim.tick_hook = was
 	sim.start_hook = was_start
-	return {"forecast": scan.result() if state.fog == null else _as_known(state), "state": scratch, "record": rec}
+	return {"forecast": scan.result() if state.fog == null else _known(told), "state": scratch, "record": rec}
 
 
 ## In the fog the true turn would give hidden ground away, so what a player is
-## told comes from the turn run on the ground that player knows.
-static func _as_known(state: BattleState) -> Dictionary:
-	var out := {"opportunities": [], "telegraphs": []}
+## told comes from the turn run on the ground that player knows. Those runs
+## start here, on worker threads unless this is one: each has its own copy and
+## its own BattleSim, as IntentForecast.job.
+static func _start_known(state: BattleState) -> Array:
+	var out := []
+	if state.fog == null:
+		return out
+	Stats.warm(state.rules)
+	Fixed.warm()
+	state.rules.routes.warm(state.rules)
+	var apart := OS.get_thread_caller_id() == OS.get_main_thread_id()
 	for p in state.players:
-		var sim := BattleSim.new()
 		var scan := Scan.new(state)
-		sim.tick_hook = scan.tick
-		sim.execute_turn(IntentForecast.scratch(state, p))
-		var known := scan.result()
+		var scratch := IntentForecast.scratch(state, p)
+		var run := func() -> void:
+			var sim := BattleSim.new()
+			sim.tick_hook = scan.tick
+			sim.execute_turn(scratch)
+		if apart:
+			out.append([p, scan, WorkerThreadPool.add_task(run, true, "what a player foresees")])
+		else:
+			run.call()
+			out.append([p, scan, -1])
+	return out
+
+
+static func _known(runs: Array) -> Dictionary:
+	var out := {"opportunities": [], "telegraphs": []}
+	for run: Array in runs:
+		if run[2] >= 0:
+			WorkerThreadPool.wait_for_task_completion(run[2])
+		var known: Dictionary = (run[1] as Scan).result()
 		for k: String in out:
-			(out[k] as Array).append_array((known[k] as Array).filter(func(o: Dictionary) -> bool: return o["player"] == p))
+			(out[k] as Array).append_array((known[k] as Array).filter(func(o: Dictionary) -> bool: return o["player"] == run[0]))
 	return out
 
 

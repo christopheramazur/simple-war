@@ -20,6 +20,13 @@ uniform float flow = 1.0; // 0 stills the water
 uniform vec3 backdrop = vec3(0.05, 0.07, 0.09);
 // The country around the field (terrain_look.json "_surround").
 uniform vec3 woods = vec3(0.24, 0.35, 0.21);
+// What the player knows of the field (FieldFog): 0 unknown, 2/3 as last seen,
+// 1 in sight; `fog_area` is where it lies, in metres. Looks: terrain_look.json "_fog".
+uniform bool fog_on = false;
+uniform sampler2D fog : filter_linear, repeat_disable;
+uniform vec4 fog_area = vec4(0.0, 0.0, 1.0, 1.0);
+uniform vec3 memory_look = vec3(0.74, 0.6, 0.0); // light, tint, haze
+uniform vec3 unknown = vec3(0.0);
 uniform vec4 surround = vec4(0.5, 0.55, 0.45, 60.0); // light, tint, share of woods, metres to fade out
 
 vec4 cell(vec2 m) {
@@ -94,6 +101,13 @@ void fragment() {
 	} else {
 		float inside = -max(past.x, past.y) * scale;
 		col *= mix(0.9, 1.0, smoothstep(0.0, 10.0, inside));
+	}
+	if (fog_on) {
+		float clear = texture(fog, (m + bend * 3.0 - fog_area.xy) / fog_area.zw).r;
+		vec3 grey = vec3(dot(col, vec3(0.3, 0.59, 0.11)));
+		vec3 remembered = mix(mix(grey, col, memory_look.y) * memory_look.x, backdrop, memory_look.z);
+		col = mix(remembered, col, smoothstep(0.72, 0.95, clear));
+		col = mix(unknown, col, smoothstep(0.15, 0.55, clear));
 	}
 	col = mix(col, vec3(0.80, 0.80, 0.70), line * 0.35);
 	COLOR = vec4(col, 1.0);

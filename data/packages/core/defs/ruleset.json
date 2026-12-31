@@ -43,6 +43,11 @@
 				"legend_scout_reveal": 2,
 				"legend_sapper_per_10_dealt": 2
 			}}},
+		{"id": "standard_fog", "kind": "ruleset", "parent": "standard", "values": {
+			"name": "Standard, Round MF1 trial: new movement and fog of war",
+			"movement": {"model": "momentum"},
+			"bodies": {"blocking": true},
+			"fog": {"enabled": true}}},
 		{"id": "standard_elevation", "kind": "ruleset", "parent": "standard", "values": {
 			"height": {"elevation": true, "level_height_cm": 200, "eye_standing_cm": 150, "levels_max": 3,
 				"range_m_per_level": 2, "range_cap_levels": 2,

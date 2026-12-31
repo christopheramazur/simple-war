@@ -56,6 +56,8 @@ const GROUND: Color = Color("3a4236")
 var hex_camera := HexCamera.new()
 var hex_board := HexBoard.new()
 var hex_fog := HexFog.new()
+## The same for a battlefield.
+var field_fog := FieldFog.new()
 
 ## Battle terrain colours: feature ID -> Color, from the content's own
 ## `color` (GDD 03 §3.5; `feature_colors`). A feature not listed gets a
@@ -781,6 +783,9 @@ func _process(delta: float) -> void:
 	sounds.ambience()
 	if mode == "overworld":
 		_move_map(delta)
+	elif field_fog.step(delta):
+		field_lag.step(delta, _field_goal().z)
+		queue_redraw()
 	elif field_lag.step(delta, _field_goal().z):
 		queue_redraw()
 	if not _animating:
