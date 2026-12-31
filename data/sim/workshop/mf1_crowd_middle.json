@@ -1,0 +1,315 @@
+{
+	"id": "mf1_crowd_middle",
+	"component": "movement",
+	"doc": "Four friendly squads of three to twenty pass through one point from all round (sw-ln92.4). They shear past each other; nobody stops for good and each squad stays readable.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 5,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		},
+		"crossroads_map": {
+			"cells": []
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 20
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"scout_team": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 10
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"marksman_team": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 8
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"assault_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 3
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		}
+	},
+	"squads": [
+		{
+			"key": "east",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				120,
+				75
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "west",
+			"player": 1,
+			"squad": "scout_team",
+			"at": [
+				180,
+				75
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "south",
+			"player": 1,
+			"squad": "marksman_team",
+			"at": [
+				150,
+				45
+			],
+			"facing": 90,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "north",
+			"player": 1,
+			"squad": "assault_squad",
+			"at": [
+				150,
+				105
+			],
+			"facing": 270,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "east",
+				"type": "move",
+				"x": 180,
+				"y": 75
+			},
+			{
+				"squad": "west",
+				"type": "move",
+				"x": 120,
+				"y": 75
+			},
+			{
+				"squad": "south",
+				"type": "move",
+				"x": 150,
+				"y": 105
+			},
+			{
+				"squad": "north",
+				"type": "move",
+				"x": 150,
+				"y": 45
+			}
+		]
+	},
+	"probes": [
+		{
+			"id": "east_arrival",
+			"over": "all",
+			"squad": "east",
+			"arrival": {
+				"max": 35
+			}
+		},
+		{
+			"id": "west_arrival",
+			"over": "all",
+			"squad": "west",
+			"arrival": {
+				"max": 35
+			}
+		},
+		{
+			"id": "south_arrival",
+			"over": "all",
+			"squad": "south",
+			"arrival": {
+				"max": 35
+			}
+		},
+		{
+			"id": "north_arrival",
+			"over": "all",
+			"squad": "north",
+			"arrival": {
+				"max": 35
+			}
+		},
+		{
+			"id": "jam",
+			"over": "all",
+			"squad": "east",
+			"jam": null
+		},
+		{
+			"id": "east_overlap",
+			"over": "all",
+			"squad": "east",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "east_overspeed",
+			"over": "all",
+			"squad": "east",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "east_deadlock",
+			"over": "all",
+			"squad": "east",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "west_overlap",
+			"over": "all",
+			"squad": "west",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "west_overspeed",
+			"over": "all",
+			"squad": "west",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "west_deadlock",
+			"over": "all",
+			"squad": "west",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "south_overlap",
+			"over": "all",
+			"squad": "south",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "south_overspeed",
+			"over": "all",
+			"squad": "south",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "south_deadlock",
+			"over": "all",
+			"squad": "south",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "north_overlap",
+			"over": "all",
+			"squad": "north",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "north_overspeed",
+			"over": "all",
+			"squad": "north",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "north_deadlock",
+			"over": "all",
+			"squad": "north",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		}
+	]
+}

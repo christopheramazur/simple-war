@@ -1,0 +1,117 @@
+{
+ "id": "mf1_steer_distance",
+ "doc": "How far ahead units steer for each other (sw-ln92.4): the same crowds with movement.look_m from none to 12 m. The table behind the recommended distance is in docs/design/mf1/05-many-squads.md.",
+ "component": "movement",
+ "package": "core",
+ "map": "duel_crossroads",
+ "turns": 6,
+ "tune": {
+  "standard": {
+   "movement": {
+    "model": "momentum"
+   },
+   "bodies": {
+    "blocking": true
+   }
+  },
+  "crossroads_map": {
+   "cells": []
+  }
+ },
+ "crowd": {
+  "at": [
+   150,
+   75
+  ],
+  "distance": 25
+ },
+ "axes": {
+  "standard/movement/look_m": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   6,
+   8,
+   12
+  ],
+  "pattern": [
+   "cross",
+   "through",
+   "scatter"
+  ],
+  "squads": [
+   4,
+   6
+  ],
+  "sizes": [
+   [
+    1
+   ],
+   [
+    8
+   ],
+   [
+    3,
+    10,
+    20
+   ]
+  ]
+ },
+ "measure": [
+  {
+   "id": "arrival",
+   "over": "all",
+   "arrival": {
+    "max": 60
+   }
+  },
+  {
+   "id": "overlap",
+   "over": "all",
+   "overlap": {
+    "max": 0
+   }
+  },
+  {
+   "id": "jam",
+   "over": "all",
+   "jam": null
+  },
+  {
+   "id": "deadlock",
+   "over": "all",
+   "deadlock": {
+    "max": 0
+   }
+  },
+  {
+   "id": "locked",
+   "over": "all",
+   "locked": null
+  },
+  {
+   "id": "overspeed",
+   "over": "all",
+   "overspeed": {
+    "max": 0
+   }
+  },
+  {
+   "id": "stuck",
+   "over": "all",
+   "stuck": null
+  },
+  {
+   "id": "path_ratio",
+   "over": "all",
+   "path_ratio": null
+  },
+  {
+   "id": "turning",
+   "over": "all",
+   "turning": null
+  }
+ ]
+}

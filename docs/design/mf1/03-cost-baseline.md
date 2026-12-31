@@ -159,3 +159,7 @@ The working case: 10 battles of 6 squads, projectile rules, 20 ticks per second.
 | Forecast of one battle's turn, ms | 478 | **370** | 400 |
 
 The totals now fit; Movement and Combat are slightly over their own rows. It is also a different battle: squads stand closer, and there is less of each soldier to hit.
+
+## 7. After "many squads move" (sw-ln92.4, 2027-01-01)
+
+Movement 10.8 ms (was 11.3), serial total 25.4 (27.2), 4 threads 11.0 (11.8), forecast 394 ms (359, limit 400), with solid enemies on. One battle of 48 units in contact costs Movement 1 to 2 ms per tick. The table is in `05-many-squads.md` §6.

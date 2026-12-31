@@ -66,7 +66,7 @@ static func resolve(state: BattleState, player: int, o: Variant) -> Variant:
 	if sq.player[row] != player or not sq.is_active(row):
 		return o
 	var basic := _basic(state, player, row, o)
-	for k: String in ["run", "abilities", "cluster"]:
+	for k: String in ["run", "abilities", "cluster", "pace"]:
 		if (o as Dictionary).has(k):
 			basic[k] = (o[k] as Variant)
 	if (o as Dictionary).has("keep") and basic["type"] in ["attack", "attack_move"]:

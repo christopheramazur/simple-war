@@ -99,7 +99,7 @@ func test_the_panel_lists_the_schema() -> void:
 	assert_eq(model["choices"], ["anchor", "momentum"])
 	assert_eq(model.get("unbuilt", {}), {}, "both are built")
 	assert_eq(_field(sc, "base", "standard", "fire/aim_model")["unbuilt"], {"persistent": "sw-ln92.6"}, "a method nobody built names its bead")
-	assert_eq(_field(sc, "base", "standard", "bodies/blocking")["unbuilt"], {"true": "sw-ln92.4"})
+	assert_eq(_field(sc, "base", "standard", "bodies/blocking").get("unbuilt", {}), {}, "solid enemies are built")
 	assert_eq(_field(sc, "base", "rifle_squad", "formation/spacing")["from"], "humanity_squad")
 
 

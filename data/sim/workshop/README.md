@@ -58,7 +58,7 @@ A script entry with a `handler` key is a handler command, not an order: `{"handl
 
 `BattleOrders` format with squad keys instead of IDs: `{"squad": key, "type": "hold"|"move"|"attack_move"|"attack"|"fall_back"|"withdraw", "x": m, "y": m, "target": key, "run": bool, "abilities": [...], "unchecked": bool}`. `attack` targets must be visible at the turn's start, as in a game (a mid-turn order is checked against the sight at its tick).
 
-With the momentum movement model (`"tune": {"<ruleset>": {"movement": {"model": "momentum"}}}`) there is also `"type": "stop"`, `"facing"` (the way to look on arrival, 65536 to a full turn), `"then": [order, ...]` (what follows, without `squad`; positions in metres) and `"queue": true` (join the end of the chain the squad has). Example: `mf1_walk_chain.json`.
+With the momentum movement model (`"tune": {"<ruleset>": {"movement": {"model": "momentum"}}}`) there is also `"type": "stop"`, `"facing"` (the way to look on arrival, 65536 to a full turn), `"then": [order, ...]` (what follows, without `squad`; positions in metres) and `"queue": true` (join the end of the chain the squad has). Example: `mf1_walk_chain.json`. Squads given the same `"cluster": number` are ordered together; `"pace": "own"` lets each walk at its own speed (`mf1_pace.json`).
 
 `unchecked: true` is for cross-checks only. It grants the target's sighting for that one check. 01's table B was measured by setting orders without the sight check; the table B scenarios use it for their attack-from-44 m column, where the assault squad does not see the dummy. No other order uses it.
 
@@ -115,6 +115,9 @@ The workshop's Tune tab writes these. It lists every number, switch and named ch
 | `stuck` | over | unit-seconds under 0.1 m/s with somewhere to go while the squad moves | number |
 | `overlap` | over | seconds, summed over pairs, in which a footprint of the squad's overlaps another unit's, any side's (0 without the momentum model, as are the next two) | number |
 | `overspeed` | over | unit-seconds faster than the unit's own top speed | number |
+| `jam` | over | unit-seconds in a stuck group (`StuckGroups`): wanted to go somewhere, stayed on one spot for 3 s. A jam may come apart again | number |
+| `deadlock` | over | units still in such a group when the window ends: a fault in the rules | number |
+| `locked` | over | the same for groups round two equal enemies on exactly opposed ways, which the rules mean to stay | number |
 | `blocked` | over | seconds the squad is blocked (GDD 02 §2.16 Narrow gaps) | number |
 | `turning` | over | degrees turned per metre walked; `null` under 1 m | number |
 | `held` | over | unit-seconds without a shot by `BattleActivity.Hold` reason | `{REASON: number}` |
@@ -155,6 +158,20 @@ A file in `grids/` (sw-ln92.2) describes many runs at once; each combination of 
 | `order` | the shooter's order in turn 1: `attack` (default), `attack_move`, `move`, `hold`, `none` |
 | `measure` | probes on `shooter`, `target`, `blocker_1`...; an expectation marks the cells that miss it |
 | `package`, `map`, `open`, `seed`, `turns`, `turn_s`, `tune` | as in a scenario |
+
+**Crowds** (`WorkshopCrowd`, sw-ln92.4): a grid with `crowd` instead of `shooter` and `target` places squads round a point and sends them through each other, unarmed. `crowd` holds `at` [x, y] and a fixed value for any axis it has.
+
+| Axis | Meaning |
+|---|---|
+| `pattern` | `cross` (two streams), `through` (from all round to the far side), `converge` (to the middle), `scatter` (one clump outwards) |
+| `squads`, `sizes` | how many, and their unit counts in turn (`[3, 10, 20]`) |
+| `side` | `friends`, or `foes`: every second squad is the enemy's |
+| `distance`, `angle` | metres from the middle; degrees between the streams of `cross` |
+| `door`, `lead` | width of a gap in a wall across the way (0: no wall); how much farther out the second stream starts, m |
+
+Measures run over every squad: the worst for `arrival` and `stretch`, the mean for `path_ratio` and `turning`, else the sum. A cell that ends in an intended lock need not arrive. `mf1_crowd_*.json` and `mf1_steer_distance.json` are the examples.
+
+A big grid can be shared between processes: `--grid <id> --part 0/8` to `--part 7/8`. `--cost` adds the movement system's ms per tick on this machine.
 
 At most 400 cells. `units` retunes the shooter's squad template, so the others must use another.
 

@@ -1,0 +1,225 @@
+{
+	"id": "mf1_locked",
+	"component": "movement",
+	"doc": "Two equal enemies walk at each other on exactly opposed ways and stay locked, as they should (opposed); ten degrees off (base) they slide past each other (sw-ln92.4).",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 3,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		},
+		"crossroads_map": {
+			"cells": []
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 1
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"scout_team": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 1
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		}
+	},
+	"squads": [
+		{
+			"key": "one",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				135,
+				75
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "two",
+			"player": 2,
+			"squad": "scout_team",
+			"at": [
+				165,
+				75
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "one",
+				"type": "move",
+				"x": 165,
+				"y": 75
+			},
+			{
+				"squad": "two",
+				"type": "move",
+				"x": 135.5,
+				"y": 80.2
+			}
+		]
+	},
+	"variants": {
+		"opposed": {
+			"script": {
+				"1": [
+					{
+						"squad": "one",
+						"type": "move",
+						"x": 165,
+						"y": 75
+					},
+					{
+						"squad": "two",
+						"type": "move",
+						"x": 135,
+						"y": 75
+					}
+				]
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "one_arrival",
+			"over": "all",
+			"squad": "one",
+			"arrival": {
+				"max": 25
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "two_arrival",
+			"over": "all",
+			"squad": "two",
+			"arrival": {
+				"max": 25
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "one_locked",
+			"over": "all",
+			"squad": "one",
+			"locked": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "one_stays",
+			"over": "all",
+			"squad": "one",
+			"locked": {
+				"min": 1
+			},
+			"variants": [
+				"opposed"
+			]
+		},
+		{
+			"id": "one_overlap",
+			"over": "all",
+			"squad": "one",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "one_overspeed",
+			"over": "all",
+			"squad": "one",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "one_deadlock",
+			"over": "all",
+			"squad": "one",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "two_overlap",
+			"over": "all",
+			"squad": "two",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "two_overspeed",
+			"over": "all",
+			"squad": "two",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "two_deadlock",
+			"over": "all",
+			"squad": "two",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		}
+	]
+}

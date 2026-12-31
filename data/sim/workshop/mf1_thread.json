@@ -1,0 +1,257 @@
+{
+	"id": "mf1_thread",
+	"component": "movement",
+	"doc": "A squad of ten goes between two enemy squads that stand (sw-ln92.4). They are solid: it goes through the gap where it fits, without touching them, and round both when they stand too close (close).",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 4,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		},
+		"crossroads_map": {
+			"cells": []
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 10
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"scout_team": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 8
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"marksman_team": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 8
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		}
+	},
+	"squads": [
+		{
+			"key": "runner",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				128,
+				75
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "left",
+			"player": 2,
+			"squad": "scout_team",
+			"at": [
+				150,
+				65
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "right",
+			"player": 2,
+			"squad": "marksman_team",
+			"at": [
+				150,
+				85
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "runner",
+				"type": "move",
+				"x": 172,
+				"y": 75
+			}
+		]
+	},
+	"variants": {
+		"close": {
+			"place": {
+				"left": [
+					150,
+					70
+				],
+				"right": [
+					150,
+					79
+				]
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "arrival",
+			"over": "all",
+			"squad": "runner",
+			"arrival": {
+				"max": 30
+			},
+			"variants": "all"
+		},
+		{
+			"id": "path",
+			"over": "all",
+			"squad": "runner",
+			"path_ratio": {
+				"max": 1.35
+			},
+			"variants": "all"
+		},
+		{
+			"id": "left_stays",
+			"over": "all",
+			"squad": "left",
+			"moved": {
+				"max": 0.5
+			},
+			"variants": "all"
+		},
+		{
+			"id": "right_stays",
+			"over": "all",
+			"squad": "right",
+			"moved": {
+				"max": 0.5
+			},
+			"variants": "all"
+		},
+		{
+			"id": "runner_overlap",
+			"over": "all",
+			"squad": "runner",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "runner_overspeed",
+			"over": "all",
+			"squad": "runner",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "runner_deadlock",
+			"over": "all",
+			"squad": "runner",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "left_overlap",
+			"over": "all",
+			"squad": "left",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "left_overspeed",
+			"over": "all",
+			"squad": "left",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "left_deadlock",
+			"over": "all",
+			"squad": "left",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "right_overlap",
+			"over": "all",
+			"squad": "right",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "right_overspeed",
+			"over": "all",
+			"squad": "right",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "right_deadlock",
+			"over": "all",
+			"squad": "right",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		}
+	]
+}

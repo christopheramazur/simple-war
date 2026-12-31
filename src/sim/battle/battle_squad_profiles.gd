@@ -143,6 +143,10 @@ static func compile_squad(r: BattleRules, t: TemplateTable, tid: String, v: Dict
 	for ui in leaders:
 		foot = maxi(foot, r.ut_foot[ui])
 	r.sq_foot.append(foot)
+	var band := 0
+	for ui in leaders:
+		band = maxi(band, r.ut_band[ui])
+	r.sq_band.append(band)
 	if r.motion != null:
 		# Room to pass and to shoot between two footprints (GDD 02 §2.16).
 		r.sq_spacing[-1] = maxi(r.sq_spacing[-1], foot + r.motion.clear_ground)

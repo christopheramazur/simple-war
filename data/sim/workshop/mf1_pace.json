@@ -1,0 +1,216 @@
+{
+	"id": "mf1_pace",
+	"component": "movement",
+	"doc": "A quick squad and a slow one get one order (sw-ln92.4, MF1R21). By default both go at the slow one's pace and arrive together; with own pace (own) the quick one goes ahead.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 4,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		},
+		"crossroads_map": {
+			"cells": []
+		},
+		"scout_team": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 5
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "gunner",
+					"count": 5
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		}
+	},
+	"squads": [
+		{
+			"key": "quick",
+			"player": 1,
+			"squad": "scout_team",
+			"at": [
+				120,
+				70
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "slow",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				120,
+				82
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "quick",
+				"type": "move",
+				"x": 160,
+				"y": 70,
+				"cluster": 1
+			},
+			{
+				"squad": "slow",
+				"type": "move",
+				"x": 160,
+				"y": 82,
+				"cluster": 1
+			}
+		]
+	},
+	"variants": {
+		"own": {
+			"script": {
+				"1": [
+					{
+						"squad": "quick",
+						"type": "move",
+						"x": 160,
+						"y": 70,
+						"cluster": 1,
+						"pace": "own"
+					},
+					{
+						"squad": "slow",
+						"type": "move",
+						"x": 160,
+						"y": 82,
+						"cluster": 1,
+						"pace": "own"
+					}
+				]
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "quick_arrival",
+			"over": "all",
+			"squad": "quick",
+			"arrival": {
+				"min": 15.5
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "slow_arrival",
+			"over": "all",
+			"squad": "slow",
+			"arrival": null,
+			"variants": "all"
+		},
+		{
+			"id": "quick_ahead",
+			"over": "all",
+			"squad": "quick",
+			"arrival": {
+				"max": 15
+			},
+			"variants": [
+				"own"
+			]
+		},
+		{
+			"id": "quick_overlap",
+			"over": "all",
+			"squad": "quick",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "quick_overspeed",
+			"over": "all",
+			"squad": "quick",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "quick_deadlock",
+			"over": "all",
+			"squad": "quick",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "slow_overlap",
+			"over": "all",
+			"squad": "slow",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "slow_overspeed",
+			"over": "all",
+			"squad": "slow",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "slow_deadlock",
+			"over": "all",
+			"squad": "slow",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		}
+	]
+}

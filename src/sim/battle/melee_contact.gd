@@ -15,7 +15,7 @@ extends SimSystem
 ##   Moving toward a foe, and attacks, are not slowed.
 ## - Push (R8.3): the push op moves every living unit of the target squad
 ##   straight away from the pusher's centre by distance_m x (100 - the
-##   ruleset's push_resist_pct for its lead's size class) / 100, onto ground
+##   ruleset's bodies.push_resist_pct for its lead's weight band) / 100, onto ground
 ##   its route class stands on and in sight of where it stood (else half as
 ##   far, else not at all: `push_held`). A holder of a steady bundle (Brace)
 ##   is not pushed. Allies never push allies. Logs `pushed` {squad, by, dx,
@@ -130,7 +130,7 @@ static func push(state: BattleState, by: int, ts: int, dist: int) -> void:
 	if lead < 0:
 		return
 	var u := state.units
-	var resist: int = r.push_resist[r.ut_size[u.tmpl[lead]]] if r.ut_size[u.tmpl[lead]] < r.push_resist.size() else 0
+	var resist: int = r.bodies.push_resist[r.ut_band[u.tmpl[lead]]]
 	var d := dist * (100 - resist) / 100
 	if d <= 0:
 		state.events.push(&"push_held", {"squad": ts, "by": by, "reason": "size"}, state.tick)

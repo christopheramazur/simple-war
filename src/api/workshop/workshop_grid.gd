@@ -8,7 +8,7 @@ extends RefCounted
 
 const DIR := "res://data/sim/workshop/grids"
 const FIELDS: Array[String] = ["id", "component", "doc", "package", "map", "open", "seed", "turns", "turn_s",
-	"shooter", "target", "blocker", "unit", "distance", "angle", "order", "axes", "tune", "measure"]
+	"shooter", "target", "blocker", "unit", "distance", "angle", "order", "axes", "tune", "measure", "crowd", "ground", "far"]
 ## Axes with a meaning of their own; the SIMPL pools and "<template>/<field>"
 ## (any tuned value) are axes too.
 const AXES: Array[String] = ["units", "weapon", "distance", "angle", "blockers"]
@@ -61,7 +61,13 @@ func _read(d: Dictionary) -> void:
 	for k: String in d:
 		if not k in FIELDS:
 			_err(k, "unknown field (known: %s)" % ", ".join(FIELDS))
+	var crowd := d.has("crowd")
+	if crowd:
+		for p in WorkshopCrowd.problems(d):
+			errors.append("%s: %s" % [path, p])
 	for k: String in ["shooter", "target"]:
+		if crowd:
+			break
 		if not d.get(k) is Dictionary or not (d[k] as Dictionary).get("squad") is String:
 			_err(k, "must be an object with a squad template ID in 'squad'")
 	if d.get("shooter") is Dictionary:
@@ -74,7 +80,10 @@ func _read(d: Dictionary) -> void:
 	axes = d["axes"]
 	var count := 1
 	for a: String in axes:
-		if not a in AXES and not a in DataSchema.SIMPL and not a.contains("/"):
+		if crowd:
+			if not a in WorkshopCrowd.AXES and not a.contains("/"):
+				_err("axes." + a, "must be %s or <template>/<field>" % ", ".join(WorkshopCrowd.AXES))
+		elif not a in AXES and not a in DataSchema.SIMPL and not a.contains("/"):
 			_err("axes." + a, "must be %s, a pool (%s) or <template>/<field>" % [", ".join(AXES), ", ".join(DataSchema.SIMPL)])
 		if not axes[a] is Array or (axes[a] as Array).is_empty():
 			_err("axes." + a, "must be a list of values")
@@ -116,7 +125,13 @@ func scenario(name: String) -> WorkshopScenario:
 		bad.path = label
 		bad.errors = errors if not is_valid() else PackedStringArray(["%s: no such cell (%d: %s, ...)" % [label, cells.size(), cells.keys()[0]]])
 		return bad
-	return WorkshopScenario.from_dict(_cell(name, cells[name]), label)
+	if not _d.has("crowd"):
+		return WorkshopScenario.from_dict(_cell(name, cells[name]), label)
+	var out := WorkshopCrowd.cell(_d, name, cells[name])
+	for k: String in ["package", "map", "open", "seed", "turns", "turn_s"]:
+		if _d.has(k):
+			out[k] = _d[k]
+	return WorkshopScenario.from_dict(out, label)
 
 
 func _cell(name: String, v: Dictionary) -> Dictionary:
@@ -182,11 +197,19 @@ static func _tune(tune: Dictionary, at: String, value: Variant) -> void:
 	into[keys[keys.size() - 1]] = value
 
 
+## The column `timed` adds.
+const COST := "move_ms"
+## Time the movement system too (workshop_cli --cost).
+var timed: bool = false
+
+
 ## Runs one cell: {cell, axes, values (measure id -> JSON value), passed
 ## (every expectation met), hash, error}.
 func run_cell(name: String) -> Dictionary:
 	var sc := scenario(name)
-	var run := WorkshopRun.execute(sc)
+	var sim := BattleSim.new()
+	sim.runner.profiling = timed
+	var run := WorkshopRun.execute(sc, WorkshopScenario.BASE, true, false, sim)
 	var row := {"cell": name, "axes": cells.get(name, {}), "values": {}, "passed": true, "hash": run.final_hash,
 		"error": "; ".join(run.errors)}
 	if not run.is_ok():
@@ -196,10 +219,21 @@ func run_cell(name: String) -> Dictionary:
 		if s["x"] < 0 or s["y"] < 0 or s["x"] >= Fixed.from_int(run.rules.width) or s["y"] >= Fixed.from_int(run.rules.height):
 			row["error"] = "'%s' stands off the map" % s["key"]
 			row["passed"] = false
+	var missed := []  # kinds of the probes that miss their bound
 	for p: Dictionary in sc.probes:
 		var m := WorkshopProbes.measure(run, p)
 		row["values"][p["id"]] = WorkshopProbes.to_json(p["kind"], m["value"])
-		row["passed"] = row["passed"] and m["error"] == "" and WorkshopProbes.check(p["kind"], p["expect"], m["value"])
+		if m["error"] != "" or not WorkshopProbes.check(p["kind"], p["expect"], m["value"]):
+			missed.append(p["kind"])
+	if _d.has("crowd"):
+		row["values"] = WorkshopCrowd.gather(_d, row["values"])
+		if WorkshopCrowd.held_by_lock(_d, row["values"]):
+			missed = missed.filter(func(kind: String) -> bool: return kind != "arrival")
+	row["passed"] = row["passed"] and missed.is_empty()
+	if timed:
+		for system: String in sim.runner.profile:
+			if system.contains("Movement"):
+				row["values"][COST] = snappedf(sim.runner.profile[system] / 1000.0 / maxi(run.state.tick, 1), 0.001)
 	return row
 
 
@@ -208,6 +242,8 @@ func measures() -> PackedStringArray:
 	var out := PackedStringArray()
 	for p: Variant in _d.get("measure", []):
 		out.append(str((p as Dictionary).get("id", "")))
+	if timed:
+		out.append(COST)
 	return out
 
 

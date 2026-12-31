@@ -46,6 +46,16 @@ var shuffle: int
 var creep: int
 ## Two units trade places when their ways get this much shorter together.
 var trade: int
+## How far ahead a unit looks for one of another squad on a collision course,
+## and the ground it leaves between them.
+var look: int
+var pass_gap: int
+## Right of way in a gap: how far ahead a squad looks for one, and how far
+## before it the one that waits stands.
+var gap_look: int
+var gap_wait: int
+## Most bodies on ground where three or more friendly squads cross, 0 = any.
+var cross_units: int
 
 
 static func compile(r: BattleRules, v: Dictionary) -> MotionRules:
@@ -71,6 +81,11 @@ static func compile(r: BattleRules, v: Dictionary) -> MotionRules:
 	m.shuffle = _length(r, v, "shuffle_m")
 	m.trade = _length(r, v, "trade_m")
 	m.detour_max = _length(r, v, "detour_max_m")
+	m.look = _length(r, v, "look_m")
+	m.pass_gap = _length(r, v, "pass_gap_m")
+	m.gap_look = _length(r, v, "gap_look_m")
+	m.gap_wait = _length(r, v, "gap_wait_m")
+	m.cross_units = int(_need(r, v, "cross_units"))
 	return m
 
 

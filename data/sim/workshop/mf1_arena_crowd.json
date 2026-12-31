@@ -1,0 +1,240 @@
+{
+	"id": "mf1_arena_crowd",
+	"component": "arena",
+	"doc": "The arena under the same rules (sw-ln92.4): a large creature walks at a small one of the other side and shoves it off its way; two friendly creatures and a rifle squad pass each other. Nothing knows it is the arena.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_barrier_lab",
+	"seed": 1,
+	"turns": 4,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		}
+	},
+	"squads": [
+		{
+			"key": "big",
+			"player": 1,
+			"squad": "pebblewarden",
+			"at": [
+				4,
+				6
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "small",
+			"player": 2,
+			"squad": "cindermole",
+			"at": [
+				12,
+				6
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "friend",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				22,
+				10
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "other",
+			"player": 1,
+			"squad": "cindermole",
+			"at": [
+				4,
+				11
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "big",
+				"type": "move",
+				"x": 20,
+				"y": 6
+			},
+			{
+				"squad": "friend",
+				"type": "move",
+				"x": 8,
+				"y": 10
+			},
+			{
+				"squad": "other",
+				"type": "move",
+				"x": 20,
+				"y": 11
+			}
+		]
+	},
+	"probes": [
+		{
+			"id": "big_arrival",
+			"over": "all",
+			"squad": "big",
+			"arrival": {
+				"max": 35
+			}
+		},
+		{
+			"id": "friend_arrival",
+			"over": "all",
+			"squad": "friend",
+			"arrival": {
+				"max": 35
+			}
+		},
+		{
+			"id": "other_arrival",
+			"over": "all",
+			"squad": "other",
+			"arrival": {
+				"max": 35
+			}
+		},
+		{
+			"id": "small_moved",
+			"over": "all",
+			"squad": "small",
+			"moved": null
+		},
+		{
+			"id": "big_overlap",
+			"over": "all",
+			"squad": "big",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "big_overspeed",
+			"over": "all",
+			"squad": "big",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "big_deadlock",
+			"over": "all",
+			"squad": "big",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "small_overlap",
+			"over": "all",
+			"squad": "small",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "small_overspeed",
+			"over": "all",
+			"squad": "small",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "small_deadlock",
+			"over": "all",
+			"squad": "small",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "friend_overlap",
+			"over": "all",
+			"squad": "friend",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "friend_overspeed",
+			"over": "all",
+			"squad": "friend",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "friend_deadlock",
+			"over": "all",
+			"squad": "friend",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "other_overlap",
+			"over": "all",
+			"squad": "other",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "other_overspeed",
+			"over": "all",
+			"squad": "other",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "other_deadlock",
+			"over": "all",
+			"squad": "other",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		}
+	]
+}

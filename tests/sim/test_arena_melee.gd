@@ -70,7 +70,7 @@ func test_a_push_moves_the_foe_away_cut_by_its_size() -> void:
 	var u := ProjectileSystem.lead_unit(st, rb)
 	var x0 := st.units.x[u]
 	MeleeContact.push(st, b3[1], b3[2], 4 * ONE)
-	var resist: int = st.rules.push_resist[st.rules.ut_size[st.units.tmpl[u]]]
+	var resist: int = st.rules.bodies.push_resist[st.rules.ut_band[st.units.tmpl[u]]]
 	assert_eq(st.units.x[u] - x0, 4 * ONE * (100 - resist) / 100, "pushed straight away, less its size resist")
 	assert_eq(_of(st.events.drain(), &"pushed").size(), 1)
 

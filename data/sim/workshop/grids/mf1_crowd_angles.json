@@ -1,0 +1,112 @@
+{
+ "id": "mf1_crowd_angles",
+ "doc": "Two streams of single units, then of squads, crossing at many angles (sw-ln92.4). 180 with foes is the one that may lock.",
+ "component": "movement",
+ "package": "core",
+ "map": "duel_crossroads",
+ "turns": 7,
+ "tune": {
+  "standard": {
+   "movement": {
+    "model": "momentum"
+   },
+   "bodies": {
+    "blocking": true
+   }
+  },
+  "crossroads_map": {
+   "cells": []
+  }
+ },
+ "crowd": {
+  "at": [
+   150,
+   75
+  ],
+  "distance": 35,
+  "run": false
+ },
+ "axes": {
+  "angle": [
+   30,
+   45,
+   75,
+   90,
+   120,
+   150,
+   172,
+   180
+  ],
+  "squads": [
+   2,
+   4
+  ],
+  "sizes": [
+   [
+    1
+   ],
+   [
+    8
+   ]
+  ],
+  "side": [
+   "friends",
+   "foes"
+  ]
+ },
+ "measure": [
+  {
+   "id": "arrival",
+   "over": "all",
+   "arrival": {
+    "max": 70
+   }
+  },
+  {
+   "id": "overlap",
+   "over": "all",
+   "overlap": {
+    "max": 0
+   }
+  },
+  {
+   "id": "jam",
+   "over": "all",
+   "jam": null
+  },
+  {
+   "id": "deadlock",
+   "over": "all",
+   "deadlock": {
+    "max": 0
+   }
+  },
+  {
+   "id": "locked",
+   "over": "all",
+   "locked": null
+  },
+  {
+   "id": "overspeed",
+   "over": "all",
+   "overspeed": {
+    "max": 0
+   }
+  },
+  {
+   "id": "stuck",
+   "over": "all",
+   "stuck": null
+  },
+  {
+   "id": "path_ratio",
+   "over": "all",
+   "path_ratio": null
+  },
+  {
+   "id": "turning",
+   "over": "all",
+   "turning": null
+  }
+ ]
+}

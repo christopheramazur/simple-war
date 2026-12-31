@@ -749,7 +749,7 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Target choice:** which enemy unit each shooter picks is not a behaviour component; it is §2.6 Fire distribution.
 
 ## 2.16 Movement, aim and firing lanes (Round MF1)
-**Status:** specified 2026-12-30. Built so far: the tick rate, simulated flight for every shot, and one squad's movement (Footprints, A squad in motion, Narrow gaps, Idle, Hold and Stop; sw-ln92.3), which plays only where the ruleset says `movement.model: "momentum"`. No package does yet: it becomes the default at the end of the round. Until a part is built, the section it replaces stays in play and points here. Numbers are starting values held in data, to be tuned in the workshop (Harness §5.7). Build order: `docs/design/mf1/02-prompts.md`.
+**Status:** specified 2026-12-30. Built so far: the tick rate, simulated flight for every shot, and one squad's movement (Footprints, A squad in motion, Narrow gaps, Idle, Hold and Stop; sw-ln92.3), which plays only where the ruleset says `movement.model: "momentum"`, and many squads together (Bodies meeting, opposite flows, pace; sw-ln92.4), which also needs `bodies.blocking: true`. No package does yet: it becomes the default at the end of the round. Until a part is built, the section it replaces stays in play and points here. Numbers are starting values held in data, to be tuned in the workshop (Harness §5.7). Build order: `docs/design/mf1/02-prompts.md`.
 
 **Direction:** battles move toward an autobattler. The player sets intent; squads move, aim and make room for each other by themselves. Player settings for this come after the behaviour feels right (MF1Q9).
 
@@ -782,6 +782,7 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 4. It never strings out silently. Casualties, or a change in what its side knows, reopen the check.
 - *Built (sw-ln92.3):* all four, with everything known (fog of war comes later). Widths a trooper squad needs with the starting values: 1 to 5 units 1 m, 10 units 2 m, 20 units 4 m, 50 units 5 m (deep formations; a line, whose coherency radius is longer, gets through 2 m at any size). The map is made of 1 m cells, so no opening refuses a single 1 m body.
 - **Opposite flows in one gap:** the squad nearer the exit goes first; the other queues outside.
+  - *Built (sw-ln92.4):* a gap is a stretch too narrow for the two squads side by side. The one with less way left to its own exit goes first; the other stands 3 m before its entry (`movement.gap_wait_m`) until all of the first are out, or, going the same way, until all of them are in. A squad caught inside that has to let another through backs out. In the open friends walk through each other, but where three or more squads cross, only as many go in at once as leave it at 20 units (`movement.cross_units`).
 
 ### Fog of war (MF1Q11)
 - **Three states** for each part of a battlefield, per player, named as on the overworld (§2.9):
@@ -814,6 +815,11 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Pushing has a route cost,** so a heavy squad can weigh pushing through four riflemen against walking around them.
 - **Only seen enemies count in a route.** Unseen ones are met by surprise.
 - **Cut off:** a unit separated by enemies fights where it stands and rejoins when a route opens (MF1R18).
+- *Built (sw-ln92.4):* all but the fighting of a unit cut off. The table is data (`bodies.meeting`), by weight band: the unit's size class unless it names a `weight_band`.
+  - **Steering:** a unit looks 4 m ahead (`movement.look_m`) for others it would run into and passes each on the side it is on already, dead ahead on the right, so both of a pair choose sides that part them. An enemy squad that stands is passed on one side as a whole.
+  - **Shoving:** the lighter unit is moved on and aside, up to four in a row, and walks back to its place afterwards. The heavier one keeps 100 % less `bodies.push_resist_pct` of its pace while they touch: 100, 60, 40 or 10 % against small, medium, large or huge. The arena's melee push reads the same table.
+  - **Exactly opposed** means within 3 degrees. Two such equals stay locked until an order or a death parts them.
+  - **Routes:** twice a second a squad looks 16 m along its way for seen enemies that stand there. Solid ones close the ground; ones it can shove make it dearer, by the pace lost and half as much again (`bodies.push_cost_pct`). The enemy it was sent against is not walked round. No way round in reach: it stops at them.
 
 ### Idle, Hold and Stop (MF1Q5)
 - **Idle:** a squad with no order, or whose orders are finished. It notices enemies coming toward it and prepares to fire. How early depends on Instinct and Prowess, within its vision and weapon range. It may shuffle to form a firing line, inside coherency, with its centroid within 3 m of where it went idle.
@@ -822,6 +828,7 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Chained orders:** a squad takes a queue of orders and works through it.
   - *Built (sw-ln92.3):* an order carries what follows it (`then`), or joins the end of the chain (`queue`). The chain stays across the end of a turn, and any new order replaces it. The next order starts when the front arrives, so waypoints flow; a Stop in a chain first lets the squad close up. Nothing can follow Hold or Withdraw. A blocked squad keeps its chain and waits. An order that can no longer be given when its turn comes is skipped. The forecast plays the chain as far as the turn reaches. The game has no buttons for Stop and chains yet.
 - **Pace** (MF1R21): squads ordered together move at the same speed, set by the slowest (default), or at their own speeds.
+  - *Built (sw-ln92.4):* `"pace": "own"` on the orders of a cluster. The game has no button for it yet.
 
 ### The three aims (MF1R10)
 - **Omniscient aim:** the directions in which this shot would hit, given where the target is, its movement and the projectile's speed. Friends in the way take directions out. If none is left, the shot can't succeed.

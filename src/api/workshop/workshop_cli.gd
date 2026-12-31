@@ -3,7 +3,8 @@ extends SceneTree
 ##
 ##   Godot_console --headless --path . -s res://src/api/workshop/workshop_cli.gd -- \
 ##       --scenario <id|path|all> [--variant <name>] [--json] [--verbose]
-##   ... -- --grid <id|path>
+##   ... -- --grid <id|path> [--part <i>/<n>]   (every n-th run from the i-th, to share a grid between processes)
+##       [--cost]   (adds the time the movement system took, ms per tick: this machine's, so no part of a result)
 ##
 ## Text: one header line per scenario, then each probe or comparison that is
 ## not a plain pass (all with --verbose). --json prints one JSON document
@@ -19,7 +20,7 @@ extends SceneTree
 func _initialize() -> void:
 	var args := CliArgs.read()
 	if args.has("grid"):
-		quit(_grid(args["grid"]))
+		quit(_grid(args["grid"], args.get("part", "0/1"), args.has("cost")))
 		return
 	var which: String = args.get("scenario", "")
 	if which == "":
@@ -39,13 +40,18 @@ func _initialize() -> void:
 	quit(0 if out["ok"] else 1)
 
 
-static func _grid(which: String) -> int:
+static func _grid(which: String, part: String = "0/1", cost: bool = false) -> int:
 	var g := WorkshopGrid.load_file(which if which.ends_with(".json") else WorkshopGrid.DIR.path_join(which + ".json"))
 	if not g.is_valid():
 		for e in g.errors:
 			printerr("workshop_cli: ", e)
 		return 1
-	var rows := g.cells.keys().map(g.run_cell)
+	var names := []
+	for i in g.cells.size():
+		if i % maxi(int(part.get_slice("/", 1)), 1) == int(part.get_slice("/", 0)):
+			names.append(g.cells.keys()[i])
+	g.timed = cost
+	var rows := names.map(g.run_cell)
 	for line in g.table(rows):
 		print(line)
 	return 0 if rows.all(func(r: Dictionary) -> bool: return r["passed"]) else 1

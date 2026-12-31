@@ -31,7 +31,7 @@ const BASE := "base"
 const AT_KINDS: Array[String] = ["activity", "hold", "fire", "distance", "within", "spacing", "pool"]
 const OVER_KINDS: Array[String] = ["damage", "dps", "dps_engaged", "first_shot", "shooters", "first_shot_ticks",
 		"shots", "duty", "victims", "kills", "spacing", "moved", "first_kill", "mean_kill", "wipe", "waste",
-		"events", "refusals", "arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked",
+		"events", "refusals", "arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked", "jam", "deadlock", "locked",
 		"friendly_hits", "aim_error"]
 ## Run-wide counts (sw-l1su.45): they name no squad. `events` counts the
 ## events of type `event` in the window whose data equals every `match` entry
@@ -46,7 +46,7 @@ const FIRE_CODES: Array[String] = ["out_of_range", "shot", "blocked", "min_range
 const RELS: Array[String] = [">=", "<=", ">", "<", "=="]
 ## Patch stats: per unit (hp fixed, ammo whole) or a squad pool (fixed).
 const PATCH_STATS: Array[String] = ["hp", "ammo", "stamina", "instinct", "morale", "prowess", "legend", "fire_policy", "pin", "bundle"]
-const ORDER_KEYS: Array[String] = ["squad", "type", "x", "y", "target", "run", "keep", "abilities", "unchecked", "dodge", "when", "facing", "queue", "then"]
+const ORDER_KEYS: Array[String] = ["squad", "type", "x", "y", "target", "run", "keep", "abilities", "unchecked", "dodge", "when", "facing", "queue", "then", "cluster", "pace"]
 const VARIANT_KEYS: Array[String] = ["script", "patch", "place", "doc", "autoplay", "tune"]
 
 ## Handlers (sw-l1su.68): player -> {"command": 1-5}.
@@ -538,6 +538,10 @@ func _read_order(o: Variant, f: String, keys: Dictionary) -> Variant:
 			_err(f + ".facing", "must be a binary angle")
 			return null
 		out["facing"] = int(o["facing"])
+	# Squads ordered together and the pace they walk at (BattleOrders checks).
+	for k: String in ["cluster", "pace"]:
+		if o.has(k):
+			out[k] = int(o[k]) if k == "cluster" and _is_num(o[k]) else o[k]
 	# A chain (OrderChain): orders of the same squad, without its key.
 	if o.has("queue"):
 		out["queue"] = o["queue"]

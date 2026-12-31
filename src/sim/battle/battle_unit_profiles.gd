@@ -145,6 +145,7 @@ static func compile_unit(r: BattleRules, tid: String, v: Dictionary, mv: Diction
 	r.ut_hit_shape.append(struck[0])
 	r.ut_hit.append(struck[1])
 	r.ut_size.append(maxi(DataSchema.SIZE_CLASSES.find(size), 0))
+	r.ut_band.append(maxi(DataSchema.SIZE_CLASSES.find(str(v.get("weight_band", size))), 0))
 	r.sep_cell = maxi(r.sep_cell, sep_r * Separation.CROWD_PCT / 100)
 	r.ut_bundles.append(BattleRules.bundle_list(r, v))
 	return ui

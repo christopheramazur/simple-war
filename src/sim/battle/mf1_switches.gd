@@ -14,7 +14,6 @@ const AIM_MODELS: Array[String] = ["pattern", "persistent"]
 
 ## "field=value" -> the bead that builds it.
 const UNBUILT: Dictionary = {
-	"bodies.blocking=true": "sw-ln92.4",
 	"fire.aim_model=persistent": "sw-ln92.6",
 	"fire.friendly_fire=true": "sw-ln92.7",
 	"fire.lane_discipline=true": "sw-ln92.7",
@@ -29,6 +28,7 @@ static func compile(r: BattleRules, rs: Dictionary) -> void:
 	r.motion = MotionRules.compile(r, rs.get("movement", {})) if r.movement_model == 1 else null
 	r.aim_model = AIM_MODELS.find(_text(r, "fire.aim_model", fire, "aim_model", AIM_MODELS[0]))
 	r.bodies_block = _flag(r, "bodies.blocking", rs.get("bodies", {}), "blocking")
+	r.bodies = BodyRules.compile(r, rs)
 	r.friendly_fire = _flag(r, "fire.friendly_fire", fire, "friendly_fire")
 	r.lane_discipline = _flag(r, "fire.lane_discipline", fire, "lane_discipline")
 	r.coordination = _flag(r, "coordination.enabled", rs.get("coordination", {}), "enabled")

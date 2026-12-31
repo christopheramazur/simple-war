@@ -6,14 +6,18 @@ extends RefCounted
 ## itself runs. A run keeps one only when a probe asks (WorkshopRun).
 
 ## The probe kinds read from these samples.
-const KINDS: Array[String] = ["arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked"]
+const KINDS: Array[String] = ["arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked", "jam", "deadlock", "locked"]
 ## One sample per squad and frame: the anchor moves (0/1), the farthest
 ## unit's distance from it, the coherency radius, the mean ground covered and
 ## turning per living unit in this tick, units stuck, the anchor, pairs of
 ## footprints that overlap (any squad's; each pair once per squad in it),
 ## units that went faster than their own top speed, and whether the squad is
-## blocked. The last three are 0 without the momentum model.
-enum { MOVING, STRETCH, RADIUS, PATH, TURN, STUCK, AX, AY, OVERLAP, OVERSPEED, BLOCKED, STRIDE }
+## blocked; units in a stuck group, and in one that is meant to stay locked
+## (StuckGroups). The last five are 0 without the momentum model.
+## Probes: `jam` is the time units spent in stuck groups of either sort, in
+## unit-seconds; `deadlock` and `locked` are the units still in one when the
+## window ends. A jam that comes apart is slow, a deadlock is a fault.
+enum { MOVING, STRETCH, RADIUS, PATH, TURN, STUCK, AX, AY, OVERLAP, OVERSPEED, BLOCKED, DEADLOCK, LOCKED, STRIDE }
 ## A unit with somewhere to go is stuck below this pace (0.1 m/s).
 const STUCK_PACE: int = Fixed.ONE / 10
 
@@ -26,6 +30,7 @@ var samples: Dictionary = {}
 var holds: Dictionary = {}
 var _last: Dictionary = {}
 var _movement := MovementSystem.new()
+var _stuck := StuckGroups.new()
 
 
 ## Whether any probe of `sc` needs the samples.
@@ -34,10 +39,16 @@ static func wanted(sc: WorkshopScenario) -> bool:
 
 
 func sample(st: BattleState, sids: Dictionary) -> void:
+	var groups := _stuck.feed(st)
 	for key: String in sids:
 		var s: PackedInt64Array = samples.get(key, PackedInt64Array())
 		var why := {}
-		s.append_array(_squad(st, st.squads.row_of(sids[key]), why))
+		var now := _squad(st, st.squads.row_of(sids[key]), why)
+		for g: Dictionary in groups:
+			for uid: int in g["units"]:
+				if st.units.squad[st.units.row_of(uid)] == sids[key]:
+					now[LOCKED if g["locked"] else DEADLOCK] += 1
+		s.append_array(now)
 		samples[key] = s
 		if not holds.has(key):
 			holds[key] = []
@@ -170,8 +181,16 @@ func value(run: WorkshopRun, frames: PackedInt64Array, kind: String, key: String
 				count += s[o + OVERSPEED]
 			"blocked":
 				count += s[o + BLOCKED]
+			"jam":
+				count += s[o + DEADLOCK] + s[o + LOCKED]
+			"deadlock":
+				count = s[o + DEADLOCK]
+			"locked":
+				count = s[o + LOCKED]
 	match kind:
-		"incoherent", "stuck", "overlap", "overspeed", "blocked":
+		"deadlock", "locked":
+			return count * 1000
+		"incoherent", "stuck", "overlap", "overspeed", "blocked", "jam":
 			return Fixed.round_div(count * 1000, tps)
 		"stretch":
 			return WorkshopProbes.milli_of_fixed(most)

@@ -67,8 +67,7 @@ const OBJECTS: Dictionary = {
 	## Melee space (sw-l1su.20, arena 05 §2.8): two squads are in contact
 	## within reach_m plus half of both bodies; a squad stepping away from
 	## the foe it touched in the last lock_release_ticks moves at
-	## lock_speed_pct; a push is cut by push_resist_pct of the target's size
-	## class.
+	## lock_speed_pct; a push is cut by bodies.push_resist_pct.
 	## Conditional orders (sw-l1su.83): how many triggers an order may carry
 	## by training grade 1-5, and the ticks a trigger must hold before it is
 	## noticed by Instinct grade 1-5.
@@ -291,6 +290,18 @@ const OBJECTS: Dictionary = {
 		## The longest way round a gap it doesn't fit, over the way through,
 		## before a squad counts as blocked (0: any).
 		"detour_max_m": {"type": "fixed", "min": 0},
+		## Local steering between squads: a unit looks this far ahead for others
+		## on a collision course and passes them with pass_gap_m between.
+		"look_m": {"type": "fixed", "min": 0},
+		"pass_gap_m": {"type": "fixed", "min": 0},
+		## Right of way in a gap too narrow for two squads (RightOfWay): how far
+		## ahead a squad looks for one, and how far before it the one that lets
+		## the other through stands.
+		"gap_look_m": {"type": "fixed", "min": 0},
+		"gap_wait_m": {"type": "fixed", "min": 0},
+		## Most bodies on ground where three or more friendly squads cross in the
+		## open; the next squad waits its turn (0: any).
+		"cross_units": {"type": "int", "min": 0},
 	},
 	## The ground a unit stands on, or the shape a shot hits (Footprint): one
 	## part today, several linked ones later.
@@ -301,8 +312,32 @@ const OBJECTS: Dictionary = {
 		"shape": {"type": "string", "enum": ["circle", "square", "turning_square"]},
 		"size_m": {"type": "fixed", "required": true, "min": 0},
 	},
+	## When a unit's way leads into an enemy's body (BodyRules, GDD 02 §2.16
+	## Bodies meeting). All of it must be set while blocking is on.
 	"bodies": {
 		"blocking": {"type": "bool"},
+		## Share of a push a body withstands, by weight band: what a melee push
+		## loses, and what the pace of a mover that shoves it loses.
+		"push_resist_pct": {"type": "map:int", "keys": DataSchema.SIZE_CLASSES, "min": 0, "max": 100},
+		"meeting": {"type": "obj:body_meeting"},
+		## Two ways within this of straight against each other are exactly
+		## opposed: equal enemies on them stay locked.
+		"opposed_deg": {"type": "int", "min": 0, "max": 45},
+		## How many bodies in a row one push moves.
+		"push_chain": {"type": "int", "min": 1, "max": 16},
+		## What a route adds for ground it would have to push someone off, on
+		## top of the slower pace there, percent.
+		"push_cost_pct": {"type": "int", "min": 0},
+		## How far ahead a squad looks for enemy bodies to walk around, and how
+		## often it looks again.
+		"detour_look_m": {"type": "fixed", "min": 1},
+		"detour_every_s": {"type": "fixed", "unit": "s", "min": 0},
+	},
+	"body_meeting": {
+		"lighter": {"type": "string", "enum": ["solid", "slide", "shove"]},
+		"similar_still": {"type": "string", "enum": ["solid", "slide"]},
+		"similar_moving": {"type": "string", "enum": ["solid", "slide"]},
+		"heavier": {"type": "string", "enum": ["solid", "slide"]},
 	},
 	"coordination": {
 		"enabled": {"type": "bool"},
@@ -397,7 +432,6 @@ const OBJECTS: Dictionary = {
 		"reach_m": {"type": "fixed", "min": 0},
 		"lock_speed_pct": {"type": "int", "min": 0, "max": 100},
 		"lock_release_s": {"type": "fixed", "unit": "s", "min": 0},
-		"push_resist_pct": {"type": "map:int", "keys": DataSchema.SIZE_CLASSES},
 	},
 	## Stack source: magnitude is multiplied by this count (E4Q2).
 	"per": {
@@ -766,6 +800,8 @@ const KINDS: Dictionary = {
 		"name": {"type": "string"},
 		"hp": {"type": "fixed", "required": true, "min": 1},
 		"size_class": {"type": "string", "enum": DataSchema.SIZE_CLASSES},
+		## Its weight where that is not its size (BodyRules).
+		"weight_band": {"type": "string", "enum": DataSchema.SIZE_CLASSES},
 		## The ground it occupies, and the shape shots hit when that differs
 		## (GDD 02 §2.16; default: the ruleset's movement.footprint_m).
 		"footprint": {"type": "obj:footprint", "stat": false},

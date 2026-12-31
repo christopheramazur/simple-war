@@ -158,7 +158,6 @@ var lead_error_pct: PackedInt64Array = PackedInt64Array()
 var melee_reach: int = -1
 var lock_speed_pct: int = 100
 var lock_release_ticks: int = 0
-var push_resist: PackedInt64Array = PackedInt64Array()
 
 ## Round MF1 switches (GDD 02 §2.16; Mf1Switches): indices in its
 ## MOVEMENT_MODELS and AIM_MODELS, and flags. The defaults are the rules
@@ -167,6 +166,9 @@ var movement_model: int = 0
 ## The momentum model's numbers (MotionRules), null under the anchor model.
 var motion: MotionRules = null
 var aim_model: int = 0
+## What bodies do when they meet (BodyRules); its push_resist also cuts the
+## melee push. The rest is only set while bodies_block is.
+var bodies: BodyRules = null
 var bodies_block: bool = false
 var friendly_fire: bool = false
 var lane_discipline: bool = false
@@ -432,6 +434,8 @@ var ut_hit: PackedInt64Array = PackedInt64Array()
 var ut_hit_shape: PackedInt64Array = PackedInt64Array()
 ## Size class per unit template (index in DataSchema.SIZE_CLASSES).
 var ut_size: PackedInt64Array = PackedInt64Array()
+## Weight band (BodyRules): an index in DataSchema.SIZE_CLASSES too.
+var ut_band: PackedInt64Array = PackedInt64Array()
 ## Movement profile ID per unit template (Altitude.can_fly).
 var ut_movement_id: PackedStringArray = PackedStringArray()
 
@@ -452,6 +456,8 @@ var sq_coherency: PackedInt64Array = PackedInt64Array()
 var sq_footprint: PackedInt64Array = PackedInt64Array()
 ## The largest footprint among the squad's members (momentum model).
 var sq_foot: PackedInt64Array = PackedInt64Array()
+## Heaviest weight band among a squad's members (BodyRules).
+var sq_band: PackedInt64Array = PackedInt64Array()
 var sq_archetype: PackedInt64Array = PackedInt64Array()
 ## Squad behaviours (GDD 02 §2.15, sw-txnj.9), compiled per squad template x
 ## battle order: index bh_at(template, order), order = BattleSquads.Order
@@ -1074,10 +1080,6 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	melee_reach = DataSchema.to_fixed(ml.get("reach_m", "2.5")) if not ml.is_empty() else -1
 	lock_speed_pct = int(ml.get("lock_speed_pct", 50)) if not ml.is_empty() else 100
 	lock_release_ticks = Timing.ticks(ml.get("lock_release_s", 1), tps, "ruleset melee.lock_release_s", errors)
-	push_resist = PackedInt64Array()
-	var pr: Dictionary = ml.get("push_resist_pct", {})
-	for k: String in DataSchema.SIZE_CLASSES:
-		push_resist.append(int(pr.get(k, {"small": 0, "medium": 25, "large": 60, "huge": 90}[k])))
 	fire_reference_body = DataSchema.to_fixed(fire.get("reference_body_m", BODY_DEFAULT["medium"]))
 	_pool_defaults = rs.get("pool_defaults", {})
 	_ruleset_pools = PackedStringArray(rs.get("pools", []))

@@ -43,6 +43,10 @@ const TYPES: Dictionary = {
 	"withdraw": BattleSquads.Order.WITHDRAW,
 	"stop": BattleSquads.Order.HOLD,
 }
+## "pace" (optional, MF1R21): squads ordered together ("cluster") walk at the
+## pace of the slowest ("same", the default) or each at its own ("own"). At
+## their own pace nothing holds them together, so they form no cluster.
+const PACES: Array[String] = ["same", "own"]
 ## Fall back retreats this far from the nearest visible enemy.
 const FALL_BACK_DISTANCE: int = 20 * Fixed.ONE
 
@@ -70,7 +74,7 @@ static func apply(state: BattleState, player: int, orders: Array) -> PackedStrin
 		if o.get("type", "hold") in ["move", "attack_move"]:
 			var row := state.squads.row_of(o["squad"])
 			moved.append(row)
-			if o.has("cluster"):
+			if o.has("cluster") and o.get("pace", "same") == "same":
 				if not clusters.has(o["cluster"]):
 					clusters[o["cluster"]] = PackedInt64Array()
 				clusters[o["cluster"]].append(row)
@@ -247,6 +251,8 @@ static func validate(state: BattleState, player: int, o: Variant) -> String:
 			return "target not visible"
 	if o.has("cluster") and typeof(o["cluster"]) != TYPE_INT:
 		return "cluster must be an integer"
+	if o.has("pace") and not o["pace"] in PACES:
+		return "pace must be one of %s" % ", ".join(PACES)
 	if o.has("keep"):
 		var k: Variant = o["keep"]
 		if typeof(k) != TYPE_ARRAY or (k as Array).size() != 2 or typeof(k[0]) != TYPE_INT or typeof(k[1]) != TYPE_INT:

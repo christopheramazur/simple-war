@@ -8,6 +8,8 @@ extends RefCounted
 ## A squad with no way through or round goes as near as it can and is
 ## `blocked`. The check is made again when its need changes (casualties), its
 ## destination moves, or the terrain does.
+## Enemies standing on a leg are walked round, or through (FoeDetour); a gap two
+## friendly squads want is taken in turn (RightOfWay).
 ## walk(): the anchor steps at its slowest unit's pace, less as units trail:
 ## a unit stretched to the coherency radius stops it. It still counts as
 ## moving while it waits on the way.
@@ -23,6 +25,9 @@ const NEAR: int = 8
 ## Where each squad wants to go this tick, by row (empty: nowhere). Scratch
 ## from plan to walk.
 var _dest: Array[PackedInt64Array] = []
+## RightOfWay's answer by row, from plan to walk.
+var _turn := PackedByteArray()
+var _round := FoeDetour.new()
 
 
 func plan(state: BattleState, leads: Dictionary, movement: MovementSystem) -> void:
@@ -34,10 +39,17 @@ func plan(state: BattleState, leads: Dictionary, movement: MovementSystem) -> vo
 	_dest.clear()
 	_dest.resize(sq.count())
 	for row in sq.count():
-		if not sq.is_active(row) or sq.alive[row] == 0:
-			continue
-		var dest := movement._destination(state, row)
-		_dest[row] = dest
+		if sq.is_active(row) and sq.alive[row] > 0:
+			_dest[row] = movement._destination(state, row)
+	_turn = RightOfWay.of(state, _dest)
+	for row in sq.count():
+		if _turn[row] == RightOfWay.BACK:
+			var out := RightOfWay.way_out(state, row)
+			if not out.is_empty():
+				_dest[row] = out
+	var look_round := r.bodies_block and state.tick % r.bodies.detour_ticks == 0
+	for row in sq.count():
+		var dest := _dest[row]
 		if dest.is_empty():
 			continue
 		if dest[0] == sq.tx[row] and dest[1] == sq.ty[row]:
@@ -54,6 +66,8 @@ func plan(state: BattleState, leads: Dictionary, movement: MovementSystem) -> vo
 				again = sq.route[row] == 1 or moved > (MovementSystem.CHASE_STEP if chasing else MovementSystem.ARRIVE)
 			if stale and not again:
 				again = sq.blocked[row] == 1 or not lane.clear(sq.ax[row], sq.ay[row], sq.wx[row], sq.wy[row])
+			if look_round and not again:
+				again = FoeDetour.near(state, row)
 		# A cluster member walks beside its lead's leg while it can.
 		var lead := MovementSystem._lead_of(state, leads, row)
 		if lead >= 0 and on_point.has(row) and on_point.has(lead) and sq.route[lead] == 1 and (again or planned.has(lead)):
@@ -80,6 +94,10 @@ func _plan_one(state: BattleState, row: int, dest: PackedInt64Array, lane: Route
 		_put(sq, &"facing", row, (sq.facing[row] + Fixed.ANGLE_HALF) & Fixed.ANGLE_MASK)
 		_put(sq, &"about", row, 1 - sq.about[row])
 		way = way_to(state, row, front[0], front[1], dest, lane)
+	if state.rules.bodies_block and way[3] != 1 and FoeDetour.near(state, row):
+		var aside := _round.leg(state, row, way[0], way[1], lane)
+		if not aside.is_empty():
+			way = PackedInt64Array([aside[0], aside[1], 0, way[3]])
 	_take(state, row, way[0], way[1], 2 if way[2] == 1 else 1, dest, lane.wide)
 	if way[3] >= 0 and way[3] != sq.blocked[row]:
 		_put(sq, &"blocked", row, way[3])
@@ -221,6 +239,7 @@ func walk(state: BattleState, leads: Dictionary, movement: MovementSystem) -> Pa
 	var pace := {}
 	var lagging := {}
 	var stragglers := {}
+	var waits := {}
 	for row in n:
 		if not sq.is_active(row) or sq.alive[row] == 0:
 			continue
@@ -229,6 +248,10 @@ func walk(state: BattleState, leads: Dictionary, movement: MovementSystem) -> Pa
 			continue
 		walks[row] = 1
 		if Fixed.distance(sq.ax[row], sq.ay[row], sq.wx[row], sq.wy[row]) <= MovementSystem.ARRIVE:
+			continue
+		if _turn[row] == RightOfWay.STAND or (_turn[row] == RightOfWay.WAIT and _at_the_gap(state, row, dest)):
+			# It lets another through, and holds up nobody it walks with.
+			waits[row] = true
 			continue
 		# On the edge of two cells: the farther one in the side's own frame.
 		var edge := int(r.turned(sq.player[row]))
@@ -252,7 +275,7 @@ func walk(state: BattleState, leads: Dictionary, movement: MovementSystem) -> Pa
 				on = 1
 				var speed := speeds[row]
 				var c := MovementSystem._cluster_of(state, leads, row)
-				if pace.has(c):
+				if pace.has(c) and not waits.has(row):
 					speed = pace[c]
 					if lagging.has(c) and not stragglers.has(row):
 						speed = speed / 2
@@ -279,6 +302,12 @@ func walk(state: BattleState, leads: Dictionary, movement: MovementSystem) -> Pa
 			SquadLayout.forget(state, sq.id_at(row))
 			_put(sq, &"facing", row, sq.end_facing[row])
 	return went
+
+
+## True once a squad that lets another through is gap_wait_m from the gap.
+static func _at_the_gap(state: BattleState, row: int, dest: PackedInt64Array) -> bool:
+	var gap := RightOfWay.stretch(state, row, dest, 2 * GapCheck.need(state, row) + 1)
+	return gap.is_empty() or gap[RightOfWay.ENTRY] <= state.rules.motion.gap_wait
 
 
 ## The share of its pace the front keeps, fixed: all of it while everyone is

@@ -1,0 +1,112 @@
+{
+ "id": "mf1_crowd_doors",
+ "doc": "Friendly squads from both sides through one door (sw-ln92.4): the one nearer its exit goes first, the others queue outside.",
+ "component": "movement",
+ "package": "core",
+ "map": "duel_crossroads",
+ "turns": 8,
+ "tune": {
+  "standard": {
+   "movement": {
+    "model": "momentum"
+   },
+   "bodies": {
+    "blocking": true
+   }
+  },
+  "crossroads_map": {
+   "cells": []
+  }
+ },
+ "crowd": {
+  "at": [
+   150,
+   75
+  ],
+  "distance": 20,
+  "angle": 180
+ },
+ "axes": {
+  "door": [
+   2,
+   4,
+   8
+  ],
+  "squads": [
+   2,
+   4
+  ],
+  "sizes": [
+   [
+    1
+   ],
+   [
+    8
+   ],
+   [
+    3,
+    10,
+    20
+   ]
+  ],
+  "lead": [
+   0,
+   6
+  ]
+ },
+ "measure": [
+  {
+   "id": "arrival",
+   "over": "all",
+   "arrival": {
+    "max": 80
+   }
+  },
+  {
+   "id": "overlap",
+   "over": "all",
+   "overlap": {
+    "max": 0
+   }
+  },
+  {
+   "id": "jam",
+   "over": "all",
+   "jam": null
+  },
+  {
+   "id": "deadlock",
+   "over": "all",
+   "deadlock": {
+    "max": 0
+   }
+  },
+  {
+   "id": "locked",
+   "over": "all",
+   "locked": null
+  },
+  {
+   "id": "overspeed",
+   "over": "all",
+   "overspeed": {
+    "max": 0
+   }
+  },
+  {
+   "id": "stuck",
+   "over": "all",
+   "stuck": null
+  },
+  {
+   "id": "path_ratio",
+   "over": "all",
+   "path_ratio": null
+  },
+  {
+   "id": "turning",
+   "over": "all",
+   "turning": null
+  }
+ ]
+}

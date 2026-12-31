@@ -1,0 +1,287 @@
+{
+	"id": "mf1_crowd_enemies",
+	"component": "movement",
+	"doc": "Two squads of eight and two of the other side walk through each other's ways at a right angle (sw-ln92.4). Enemies are solid: they stop each other, slide past and come out slower than friends would.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 7,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		},
+		"crossroads_map": {
+			"cells": []
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 8
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"scout_team": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 8
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		}
+	},
+	"squads": [
+		{
+			"key": "a1",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				120,
+				70
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "a2",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				120,
+				80
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "b1",
+			"player": 2,
+			"squad": "scout_team",
+			"at": [
+				145,
+				45
+			],
+			"facing": 90,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "b2",
+			"player": 2,
+			"squad": "scout_team",
+			"at": [
+				155,
+				45
+			],
+			"facing": 90,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "a1",
+				"type": "move",
+				"x": 180,
+				"y": 70
+			},
+			{
+				"squad": "a2",
+				"type": "move",
+				"x": 180,
+				"y": 80
+			},
+			{
+				"squad": "b1",
+				"type": "move",
+				"x": 145,
+				"y": 105
+			},
+			{
+				"squad": "b2",
+				"type": "move",
+				"x": 155,
+				"y": 105
+			}
+		]
+	},
+	"probes": [
+		{
+			"id": "a1_arrival",
+			"over": "all",
+			"squad": "a1",
+			"arrival": {
+				"max": 65
+			}
+		},
+		{
+			"id": "a2_arrival",
+			"over": "all",
+			"squad": "a2",
+			"arrival": {
+				"max": 65
+			}
+		},
+		{
+			"id": "b1_arrival",
+			"over": "all",
+			"squad": "b1",
+			"arrival": {
+				"max": 65
+			}
+		},
+		{
+			"id": "b2_arrival",
+			"over": "all",
+			"squad": "b2",
+			"arrival": {
+				"max": 65
+			}
+		},
+		{
+			"id": "a1_overlap",
+			"over": "all",
+			"squad": "a1",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "a1_overspeed",
+			"over": "all",
+			"squad": "a1",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "a1_deadlock",
+			"over": "all",
+			"squad": "a1",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "a2_overlap",
+			"over": "all",
+			"squad": "a2",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "a2_overspeed",
+			"over": "all",
+			"squad": "a2",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "a2_deadlock",
+			"over": "all",
+			"squad": "a2",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "b1_overlap",
+			"over": "all",
+			"squad": "b1",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "b1_overspeed",
+			"over": "all",
+			"squad": "b1",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "b1_deadlock",
+			"over": "all",
+			"squad": "b1",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "b2_overlap",
+			"over": "all",
+			"squad": "b2",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "b2_overspeed",
+			"over": "all",
+			"squad": "b2",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "b2_deadlock",
+			"over": "all",
+			"squad": "b2",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		}
+	]
+}

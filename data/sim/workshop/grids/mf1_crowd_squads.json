@@ -1,0 +1,110 @@
+{
+ "id": "mf1_crowd_squads",
+ "doc": "2 to 6 squads of mixed sizes in the open (sw-ln92.4).",
+ "component": "movement",
+ "package": "core",
+ "map": "duel_crossroads",
+ "turns": 7,
+ "tune": {
+  "standard": {
+   "movement": {
+    "model": "momentum"
+   },
+   "bodies": {
+    "blocking": true
+   }
+  },
+  "crossroads_map": {
+   "cells": []
+  }
+ },
+ "crowd": {
+  "at": [
+   150,
+   75
+  ],
+  "distance": 30
+ },
+ "axes": {
+  "pattern": [
+   "cross",
+   "through",
+   "converge",
+   "scatter"
+  ],
+  "squads": [
+   2,
+   4,
+   6
+  ],
+  "sizes": [
+   [
+    8
+   ],
+   [
+    3,
+    10,
+    20
+   ]
+  ],
+  "side": [
+   "friends",
+   "foes"
+  ]
+ },
+ "measure": [
+  {
+   "id": "arrival",
+   "over": "all",
+   "arrival": {
+    "max": 70
+   }
+  },
+  {
+   "id": "overlap",
+   "over": "all",
+   "overlap": {
+    "max": 0
+   }
+  },
+  {
+   "id": "jam",
+   "over": "all",
+   "jam": null
+  },
+  {
+   "id": "deadlock",
+   "over": "all",
+   "deadlock": {
+    "max": 0
+   }
+  },
+  {
+   "id": "locked",
+   "over": "all",
+   "locked": null
+  },
+  {
+   "id": "overspeed",
+   "over": "all",
+   "overspeed": {
+    "max": 0
+   }
+  },
+  {
+   "id": "stuck",
+   "over": "all",
+   "stuck": null
+  },
+  {
+   "id": "path_ratio",
+   "over": "all",
+   "path_ratio": null
+  },
+  {
+   "id": "turning",
+   "over": "all",
+   "turning": null
+  }
+ ]
+}

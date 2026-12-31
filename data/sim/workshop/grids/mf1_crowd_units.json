@@ -1,0 +1,103 @@
+{
+ "id": "mf1_crowd_units",
+ "doc": "Single units, 2 to 10, over each other's ways (sw-ln92.4): crossing, all through one point, to one point and out of a clump, near enough to steer at once and far enough to start mid-run.",
+ "component": "movement",
+ "package": "core",
+ "map": "duel_crossroads",
+ "turns": 4,
+ "tune": {
+  "standard": {
+   "movement": {
+    "model": "momentum"
+   },
+   "bodies": {
+    "blocking": true
+   }
+  },
+  "crossroads_map": {
+   "cells": []
+  }
+ },
+ "crowd": {
+  "at": [
+   150,
+   75
+  ]
+ },
+ "axes": {
+  "pattern": [
+   "cross",
+   "through",
+   "converge",
+   "scatter"
+  ],
+  "squads": [
+   2,
+   5,
+   10
+  ],
+  "side": [
+   "friends",
+   "foes"
+  ],
+  "distance": [
+   9,
+   25
+  ]
+ },
+ "measure": [
+  {
+   "id": "arrival",
+   "over": "all",
+   "arrival": {
+    "max": 40
+   }
+  },
+  {
+   "id": "overlap",
+   "over": "all",
+   "overlap": {
+    "max": 0
+   }
+  },
+  {
+   "id": "jam",
+   "over": "all",
+   "jam": null
+  },
+  {
+   "id": "deadlock",
+   "over": "all",
+   "deadlock": {
+    "max": 0
+   }
+  },
+  {
+   "id": "locked",
+   "over": "all",
+   "locked": null
+  },
+  {
+   "id": "overspeed",
+   "over": "all",
+   "overspeed": {
+    "max": 0
+   }
+  },
+  {
+   "id": "stuck",
+   "over": "all",
+   "stuck": null
+  },
+  {
+   "id": "path_ratio",
+   "over": "all",
+   "path_ratio": null
+  },
+  {
+   "id": "turning",
+   "over": "all",
+   "turning": null
+  }
+ ]
+}

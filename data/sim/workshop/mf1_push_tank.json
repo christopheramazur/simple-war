@@ -1,0 +1,317 @@
+{
+	"id": "mf1_push_tank",
+	"component": "movement",
+	"doc": "A tank (a machine gunner made huge) meets riflemen that stand in its way (sw-ln92.4). One rifleman in a 4 m lane (one) and a rank of four between walls are shoved aside, at a slower pace; a rank of four with open ground beside it (open) is walked round, for that is cheaper than pushing; a rifleman (rifle) can't push the rank, stays before it and is reported as stuck.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 4,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		},
+		"crossroads_map": {
+			"cells": [
+				{
+					"feature": "wall",
+					"x": 140,
+					"y": 60,
+					"w": 20,
+					"h": 11
+				},
+				{
+					"feature": "wall",
+					"x": 140,
+					"y": 79,
+					"w": 20,
+					"h": 11
+				}
+			]
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 4
+				}
+			],
+			"formation": {
+				"shape": "line"
+			}
+		},
+		"gunner": {
+			"size_class": "huge"
+		},
+		"engineer_team": {
+			"members": [
+				{
+					"unit": "gunner",
+					"count": 1
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		}
+	},
+	"squads": [
+		{
+			"key": "tank",
+			"player": 1,
+			"squad": "engineer_team",
+			"at": [
+				132,
+				75
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "rank",
+			"player": 2,
+			"squad": "rifle_squad",
+			"at": [
+				150,
+				75
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "tank",
+				"type": "move",
+				"x": 168,
+				"y": 75
+			}
+		]
+	},
+	"variants": {
+		"one": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 1
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				},
+				"crossroads_map": {
+					"cells": [
+						{
+							"feature": "wall",
+							"x": 140,
+							"y": 60,
+							"w": 20,
+							"h": 13
+						},
+						{
+							"feature": "wall",
+							"x": 140,
+							"y": 77,
+							"w": 20,
+							"h": 13
+						}
+					]
+				}
+			}
+		},
+		"open": {
+			"place": {
+				"rank": [
+					150,
+					78
+				]
+			},
+			"tune": {
+				"crossroads_map": {
+					"cells": []
+				}
+			}
+		},
+		"rifle": {
+			"tune": {
+				"gunner": {
+					"size_class": "medium"
+				}
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "arrival",
+			"over": "all",
+			"squad": "tank",
+			"arrival": null,
+			"variants": "all"
+		},
+		{
+			"id": "tank_through",
+			"over": "all",
+			"squad": "tank",
+			"arrival": {
+				"max": 25
+			},
+			"variants": [
+				"base",
+				"one",
+				"open"
+			]
+		},
+		{
+			"id": "rifle_held",
+			"over": "all",
+			"squad": "tank",
+			"moved": {
+				"max": 20
+			},
+			"variants": [
+				"rifle"
+			]
+		},
+		{
+			"id": "tank_straight",
+			"over": "all",
+			"squad": "tank",
+			"path_ratio": {
+				"max": 1.005
+			},
+			"variants": [
+				"base",
+				"one"
+			]
+		},
+		{
+			"id": "tank_round",
+			"over": "all",
+			"squad": "tank",
+			"path_ratio": {
+				"min": 1.005
+			},
+			"variants": [
+				"open"
+			]
+		},
+		{
+			"id": "rifle_stuck",
+			"over": "all",
+			"squad": "tank",
+			"deadlock": {
+				"min": 1
+			},
+			"variants": [
+				"rifle"
+			]
+		},
+		{
+			"id": "tank_overlap",
+			"over": "all",
+			"squad": "tank",
+			"overlap": {
+				"max": 0
+			},
+			"variants": [
+				"base",
+				"one",
+				"open"
+			]
+		},
+		{
+			"id": "tank_overspeed",
+			"over": "all",
+			"squad": "tank",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": [
+				"base",
+				"one",
+				"open"
+			]
+		},
+		{
+			"id": "tank_deadlock",
+			"over": "all",
+			"squad": "tank",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": [
+				"base",
+				"one",
+				"open"
+			]
+		},
+		{
+			"id": "rank_overlap",
+			"over": "all",
+			"squad": "rank",
+			"overlap": {
+				"max": 0
+			},
+			"variants": [
+				"base",
+				"one",
+				"open"
+			]
+		},
+		{
+			"id": "rank_overspeed",
+			"over": "all",
+			"squad": "rank",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": [
+				"base",
+				"one",
+				"open"
+			]
+		},
+		{
+			"id": "rank_deadlock",
+			"over": "all",
+			"squad": "rank",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": [
+				"base",
+				"one",
+				"open"
+			]
+		}
+	]
+}
