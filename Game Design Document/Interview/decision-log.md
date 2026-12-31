@@ -474,7 +474,10 @@ The owner's response to five of the calls below.
 - MF1Q12 Friends slipping past each other means they yield and pathfinding offsets them to slide by. They must not overlap or intersect: the 2 × 2 m area is respected.
 - MF1Q13 Confirmed: Stop, chained orders and pace early, drawn formations and attack area last; friendly fire moves no Prowess or Legend.
 
+- MF1Q14 (2026-12-31, replaces the 2 × 2 m of MF1Q2 and MF1Q12) Units are 1 m across with 1 m between them. Movement must scale with the size, so changing it is a change of data; where it needs code, find out why.
+
 ### Our calls (Round MF1; the owner may change any)
+- MF1Q14 names one size. The other size classes were halved with it, to 0.75, 1.5 and 2 m for small, large and huge.
 - The 2 × 2 m footprint is used for both movement and bullets at first. Data can set the two apart, because formations stand 2 to 3 m apart and rear ranks may find no lane at all. Prompt 8 measures it.
 - The proposed exemption for squad-mates within 1.5 m is dropped: MF1R2 says everything can hit friendlies.
 - Friendly fire also moves no Prowess or Legend. The Stamina a victim loses with its health stays, as part of being hurt.

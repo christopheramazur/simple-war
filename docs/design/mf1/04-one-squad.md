@@ -2,44 +2,33 @@
 
 Results and proposals from prompt 4 (sw-ln92.3), 2026-12-31. The rules are GDD 02 §2.16. Everything here plays only with `movement.model: "momentum"`.
 
-## 1. Spacing: a proposal for the owner
+## 1. Size and spacing: 1 m bodies, 1 m between them
 
-A trooper's footprint is 2 x 2 m, and most core formations stand 2 m apart. That is shoulder to shoulder: nobody can pass and nobody can shoot through.
+The owner's decision (MF1Q14), in place of 2 m bodies 4 m apart, which I had proposed.
 
-**Proposal:** at least 2 m of clear ground between soldiers, so about 4 m from centre to centre. The coherency radius grows to match: 6 m past the farthest place.
+![Three squads with 2 m and with 1 m bodies](04-spacing.svg)
 
-![Three squads now and with the proposed spacing](04-spacing.svg)
+Every core squad already stands 2 or 3 m apart, so nobody's place moves: the bodies shrink and the gaps open.
 
-Width is from outer edge to outer edge.
+| 10 battles of 6 squads | 2 m bodies, 4 m apart | 1 m bodies, 2 m apart |
+|---|---|---|
+| Whole battle, ms per tick (budget 30) | 35.2 | **27.0** |
+| Rifle squad's line, outer edge to outer edge | 30 m | 15 m |
 
-| Squad | Units, shape | Spacing, m | Width, m | Coherency radius, m |
-|---|---|---|---|---|
-| `angel_choir` | 4, wedge | 3 → **4** | 11 → **14** | 12 → **17** |
-| `angel_host` | 3, wedge | 3 → **4** | 8 → **10** | 8 → **12** |
-| `assault_squad` | 5, wedge | 2 → **4** | 10 → **18** | 10 → **17** |
-| `chi_operatives` | 6, line | 2 → **4** | 12 → **22** | 9 → **16** |
-| `civilian_group` | 6, blob | 2 → **4** | 6 → **10** | 7 → **12** |
-| `cr0_patrol` | 3, line | 3 → **4** | 8 → **10** | 7 → **10** |
-| `engineer_team` | 4, line | 2 → **4** | 8 → **14** | 7 → **12** |
-| `enlightened_vanguard` | 8, line | 2 → **4** | 16 → **30** | 11 → **20** |
-| `heavy_weapons_team` | 4, blob | 2 → **4** | 4 → **6** | 6 → **10** |
-| `hf_militia` | 10, line | 2 → **4** | 20 → **38** | 13 → **24** |
-| `jeff_squad` | 3, blob | 2 → **4** | 4 → **6** | 6 → **10** |
-| `marksman_team` | 2, line | 2 → **4** | 4 → **6** | 5 → **8** |
-| `mortar_team` | 3, blob | 3 → **4** | 5 → **6** | 7 → **10** |
-| `rifle_squad` | 8, line | 2 → **4** | 16 → **30** | 11 → **20** |
-| `rocket_team` | 3, line | 2 → **4** | 6 → **10** | 6 → **10** |
-| `scout_team` | 4, wedge | 3 → **4** | 11 → **14** | 12 → **17** |
+### Was it only data?
 
-One ruleset number, `movement.clear_ground_m`, does this for every formation, and no squad's own data has changed. A formation that already stands wider keeps its spacing.
+Yes for the size: one line in the core ruleset did it, and 11 of 13 scenarios passed at once. The other two expected doors to refuse squads that now fit. The test turned up four things:
 
-What it costs: a rifle squad's line is 30 m wide instead of 16 m. In the bench, where squads start 16 m apart, neighbouring lines now interlock and the flanks start out of rifle range, so more units are walking at any moment. Maps and starting places may need more room before the switch-over.
+1. **No package stated the size.** The 2 m lived as a fallback in `motion_rules.gd`. All the model's numbers are now in the ruleset, and leaving one out is an error that names it.
+2. **Five lengths were fixed in the code** (when to shuffle, trade places, creep, and how far short of the coherency radius the front stops). They are data now, with the same values.
+3. **Mirrored starts did not always mirror, at any size.** Who counted as "in the way" depended on the map's corner when two units were, and a unit exactly on the edge of two cells read a different cell on each side. The old test used one door and one size. It now covers five sizes and two doors.
+4. **A squad's own `spacing` is a minimum.** Bodies under 1 m would still stand 2 m apart until the squads' data changes.
 
-Closing the gap to 0 m was slower, not faster: about 51 ms per tick against 42 to 45 ms at 2 m, measured before the later speed-ups. Units standing shoulder to shoulder keep getting in each other's way.
+From 0.5 to 3 m bodies, nobody overlaps, loses coherency or gets stuck. 20 units take 35, 38, 47 and 69 s through the comb with bodies of 0.5, 1, 2 and 3 m.
 
 ## 2. Footprint shape: a square that does not turn
 
-Same scenarios and bench with four shapes. Times are seconds to arrive.
+Measured with the earlier 2 m bodies, 4 m apart. Same scenarios and bench with four shapes. Times are seconds to arrive.
 
 | | Square, 2 m | Turning square, 2 m | Circle, 2 m across | Circle with the square's area, 2.26 m |
 |---|---|---|---|---|
@@ -54,15 +43,17 @@ Same scenarios and bench with four shapes. Times are seconds to arrive.
 - **Turning square: rejected.** It is slower everywhere it matters and costs the most. As built, a unit can also turn its corner into a neighbour, which breaks "units never overlap". Preventing that would mean refusing turns in a crowd.
 - **Circle, 2 m:** as good as the square on time and cost. The differences are small, and each is a single run.
 - **Circle, 2.26 m:** refused at doors that the others fit through. Its lower bench cost is partly a different battle, so it is not proof of cheaper code.
-- **Chosen: the square lined up with the map.** It is the 2 x 2 m the owner asked for, it lines up with walls and with the 1 m cells, and the picture in the workshop is exactly what the sim tests. A mod can still choose a circle (`footprint_shape`).
+- **Chosen: the square lined up with the map.** It lines up with walls and with the 1 m cells, and the picture in the workshop is exactly what the sim tests. A mod can still choose a circle (`footprint_shape`).
 
 ## 3. What each size fits through
 
-With the starting numbers, a trooper squad needs a door this wide. Below it, the squad takes a way around, or stops at the wall and shows the blocked sign.
+With 1 m bodies, a squad in a deep formation needs a door this wide. Below it, the squad takes a way around, or stops at the wall and shows the blocked sign.
 
 | Units | 1, 2, 5 | 10 | 20 | 50 |
 |---|---|---|---|---|
-| Door, m | 2 | 4 | 7 | 9 |
+| Door, m | 1 | 2 | 4 | 5 |
+
+The map is made of 1 m cells, so no opening is too narrow for one 1 m body. The refusals for 1, 2 and 5 units are tested with 2 m bodies, set in the scenario's data (`..._big`).
 
 ## 4. How the scenarios were judged
 
@@ -76,6 +67,6 @@ All 13 `mf1_walk_*`, `mf1_door_*` and `mf1_arena_walk_momentum` scenarios pass. 
 
 ## 5. Open points
 
-- **Cost is over budget:** see `03-cost-baseline.md` §6.
+- **Movement and Combat are a little over their budgets**; the totals fit: see `03-cost-baseline.md` §6.
 - **Firing positions reshuffle.** In a long firefight, units keep picking new firing positions, so most of the squad is walking most of the time. Prompts 5 to 8 rework this.
 - **The game has no buttons for Stop or for chaining orders.** The orders work through the API, for AI controllers and in the workshop.

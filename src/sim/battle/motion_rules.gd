@@ -3,8 +3,9 @@ extends RefCounted
 ## The numbers of the momentum model, compiled from the ruleset's `movement`
 ## block (GDD 02 §2.16 A squad in motion, sw-ln92.3). Read-only once built.
 ## Lengths are fixed metres; speeds and rates are per tick.
-
-const SIZES: Dictionary = {"small": "1.5", "medium": 2, "large": 3, "huge": 4}
+##
+## Every number is the ruleset's: none has a value here, so a ruleset that turns
+## the model on without one is refused by name.
 
 ## The footprint of a unit whose template gives none: a shape, and a size by
 ## size class.
@@ -20,11 +21,14 @@ var squeeze: int
 ## Share of the distance to its slot a unit makes up per tick, fixed.
 var pull: int
 ## The front slows once a unit trails its place by `lag_slack`, and stands when
-## it is 2 m short of the coherency radius, or `lag_full` past a place farther
-## out (always 1 m short of the radius: units still move while it brakes). A
-## column in a gap keeps that much of the radius free, or it could only crawl.
+## it is `lag_stop` short of the coherency radius, or `lag_full` past a place
+## farther out (always `lag_keep` short of the radius: units still move while it
+## brakes). A column in a gap keeps `lag_full` of the radius free, or it could
+## only crawl.
 var lag_slack: int
 var lag_full: int
+var lag_stop: int
+var lag_keep: int
 ## Speed of a step at right angles to the way a unit faces, percent.
 var side_pct: int
 ## Local steering: a unit this near its goal does not go round anything.
@@ -36,25 +40,47 @@ var unseen: int
 var coherency_room: int
 ## The longest way round a squad takes over the way through, 0 = any.
 var detour_max: int
+## A unit this near its place shuffles there without turning to face its step.
+var shuffle: int
+## The least pull on a unit off its place while the squad stands, per tick.
+var creep: int
+## Two units trade places when their ways get this much shorter together.
+var trade: int
 
 
 static func compile(r: BattleRules, v: Dictionary) -> MotionRules:
 	var m := MotionRules.new()
-	m.foot_shape = maxi(Footprint.SHAPES.find(str(v.get("footprint_shape", "square"))), 0)
+	m.foot_shape = maxi(Footprint.SHAPES.find(str(_need(r, v, "footprint_shape"))), 0)
 	var sizes: Dictionary = v.get("footprint_m", {})
-	for k: String in SIZES:
-		m.foot[k] = DataSchema.to_fixed(sizes.get(k, SIZES[k]))
-	m.clear_ground = DataSchema.to_fixed(v.get("clear_ground_m", 2))
-	m.file_gap = DataSchema.to_fixed(v.get("file_gap_m", "0.4"))
-	m.rank_gap = DataSchema.to_fixed(v.get("rank_gap_m", "0.4"))
-	m.squeeze = DataSchema.to_fixed(v.get("squeeze_m", "0.2"))
-	m.pull = Fixed.round_div(DataSchema.to_fixed(v.get("pull_per_s", 2)), r.tps)
-	m.lag_slack = DataSchema.to_fixed(v.get("lag_slack_m", "0.5"))
-	m.lag_full = maxi(DataSchema.to_fixed(v.get("lag_full_m", 2)), m.lag_slack)
-	m.side_pct = int(v.get("sidestep_pct", 50))
-	m.steer = DataSchema.to_fixed(v.get("steer_m", 3))
-	m.unseen = Fixed.round_div(Fixed.from_int(int(v.get("unseen_pct", 20))), 100)
-	m.coherency_room = DataSchema.to_fixed(v.get("coherency_room_m", 6))
-	m.detour_max = DataSchema.to_fixed(v.get("detour_max_m", 0))
+	for k: String in DataSchema.SIZE_CLASSES:
+		m.foot[k] = DataSchema.to_fixed(_need(r, sizes, k, "footprint_m."))
+	m.clear_ground = _length(r, v, "clear_ground_m")
+	m.file_gap = _length(r, v, "file_gap_m")
+	m.rank_gap = _length(r, v, "rank_gap_m")
+	m.squeeze = _length(r, v, "squeeze_m")
+	m.pull = Fixed.round_div(_length(r, v, "pull_per_s"), r.tps)
+	m.creep = _length(r, v, "creep_mps") / r.tps
+	m.side_pct = int(_need(r, v, "sidestep_pct"))
+	m.lag_slack = _length(r, v, "lag_slack_m")
+	m.lag_full = maxi(_length(r, v, "lag_full_m"), m.lag_slack)
+	m.lag_stop = _length(r, v, "lag_stop_m")
+	m.lag_keep = _length(r, v, "lag_keep_m")
+	m.unseen = Fixed.round_div(Fixed.from_int(int(_need(r, v, "unseen_pct"))), 100)
+	m.coherency_room = _length(r, v, "coherency_room_m")
+	m.steer = _length(r, v, "steer_m")
+	m.shuffle = _length(r, v, "shuffle_m")
+	m.trade = _length(r, v, "trade_m")
+	m.detour_max = _length(r, v, "detour_max_m")
 	return m
 
+
+static func _length(r: BattleRules, v: Dictionary, key: String) -> int:
+	return DataSchema.to_fixed(_need(r, v, key))
+
+
+## The value of `key`, or 0 and an error that names what is missing.
+static func _need(r: BattleRules, v: Dictionary, key: String, of: String = "") -> Variant:
+	if v.has(key):
+		return v[key]
+	r.errors.append("ruleset: movement.model momentum needs movement.%s%s" % [of, key])
+	return 0

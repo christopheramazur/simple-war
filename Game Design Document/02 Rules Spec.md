@@ -760,7 +760,7 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Not everything runs every tick.** Motion, projectiles and trigger timers do. Lane checks, routes, slot choices and coordination run on staggered cadences, dealt fairly between sides (§2.4). Measurements decide which.
 
 ### Footprints and bodies (MF1Q2, MF1Q8)
-- **Footprint:** the ground a unit occupies. A trooper's is a 2 × 2 m square. Units never overlap, friends included (MF1Q12).
+- **Footprint:** the ground a unit occupies. A trooper's is a 1 × 1 m square (MF1Q14). Units never overlap, friends included (MF1Q12).
 - **Projectiles** have a size of their own, any size, and sweep a path as they fly. A rifle round is 0.1 m wide (MF1Q10).
 - **One shape, separable uses:** movement and hits both read the footprint by default; data may set a separate hit shape. Drawn size (`body_m`) decides neither.
   - *Built (sw-ln92.3):* `footprint` on a unit, or by size class in the ruleset (`movement.footprint_m`). The square keeps to the map's axes and does not turn with the unit. A turning square and a circle can be chosen in data; they are compared in `docs/design/mf1/04-one-squad.md`.
@@ -773,14 +773,14 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Local steering:** near obstacles and crowds, units steer by a small local field or search. Beyond that distance the baked routes decide (§2.14 Navigation data).
 - **Slots may be traded** inside a squad when that clears firing lanes. Trading stops within 2 m of arrival, so units don't dance. This amends §2.14 "slots never swap".
 - *Built (sw-ln92.3):* everything above except trading slots for firing lanes; units of one kind trade places when that shortens both their ways. The formation is laid along the way the front came, so a squad narrows before a gap, files through it and widens behind it. In a crowd, whoever has the least way left goes first and the others make room.
-- **Spacing** (starting value): open formations keep 2 m of clear ground between soldiers, about 4 m from centre to centre (`movement.clear_ground_m`), whatever spacing their data gives. A formation that names no coherency radius gets one that reaches 6 m past its farthest place.
+- **Spacing** (starting value): open formations keep at least 1 m of clear ground between soldiers, 2 m from centre to centre (`movement.clear_ground_m`, MF1Q14). A squad whose own spacing is wider keeps it. A formation that names no coherency radius gets one that reaches 6 m past its farthest place.
 
 ### Narrow gaps (MF1Q6, MF1R14, MF1R15)
 1. When a route is planned, a cheap check compares its narrowest clearance with the squad: how many files fit, how long the column gets, and whether that stays inside coherency.
 2. If the squad doesn't fit, it plans a way around, using what its side knows. The longest acceptable detour is a tunable number, unlimited to start. With no known way, it goes looking through unknown ground (Fog of war, below).
 3. If what it knows rules out every way, it moves as close as it can and is **blocked**: an icon on the squad and an event alert say so. Planning shows it before the turn runs.
 4. It never strings out silently. Casualties, or a change in what its side knows, reopen the check.
-- *Built (sw-ln92.3):* all four, with everything known (fog of war comes later). Widths a trooper squad needs with the starting values: 1 to 5 units 2 m, 10 units 4 m, 20 units 7 m, 50 units 9 m.
+- *Built (sw-ln92.3):* all four, with everything known (fog of war comes later). Widths a trooper squad needs with the starting values: 1 to 5 units 1 m, 10 units 2 m, 20 units 4 m, 50 units 5 m (deep formations; a line, whose coherency radius is longer, gets through 2 m at any size). The map is made of 1 m cells, so no opening refuses a single 1 m body.
 - **Opposite flows in one gap:** the squad nearer the exit goes first; the other queues outside.
 
 ### Fog of war (MF1Q11)

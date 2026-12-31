@@ -9,6 +9,10 @@
 			"flank_reserve_turn": 2,
 			"separation_m": {"small": "0.4", "medium": "0.6", "large": "1.2", "huge": "2.4"},
 			"chase_leash_m": 15,
+			"movement": {"model": "anchor", "footprint_shape": "square", "footprint_m": {"small": "0.75", "medium": 1, "large": "1.5", "huge": 2}, "clear_ground_m": 1,
+				"file_gap_m": "0.4", "rank_gap_m": "0.4", "squeeze_m": "0.2", "pull_per_s": 2, "creep_mps": "0.5", "sidestep_pct": 50,
+				"lag_slack_m": "0.5", "lag_full_m": 2, "lag_stop_m": 2, "lag_keep_m": 1, "unseen_pct": 20, "coherency_room_m": 6,
+				"steer_m": 3, "shuffle_m": "1.5", "trade_m": "0.5", "detour_max_m": 0},
 			"fire": {"resolution": "projectile", "policy": "prowess", "discipline_pct": 58, "coordination_pct": 90},
 			"pool_defaults": {
 				"stamina": {"capacity": 100, "start_pct": 52, "neutral_pct": 52, "drift_pct_per_s": "1"},

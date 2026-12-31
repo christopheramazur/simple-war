@@ -28,13 +28,6 @@ extends RefCounted
 ## step apart, and do.
 
 const STEER: Array[int] = [Fixed.ANGLE_FULL / 12, Fixed.ANGLE_FULL / 6, Fixed.ANGLE_QUARTER]
-## A unit in place faces the way the squad looks; one this near it shuffles
-## there without turning to face its step.
-const SHUFFLE: int = 3 * Fixed.HALF
-## The least pull on a unit off its place while the squad stands, m/s.
-const CREEP: int = Fixed.HALF
-## Two units trade places when their ways get this much shorter together.
-const TRADE: int = Fixed.HALF
 ## A sort key holds a distance above a place in the layout.
 const PLACE_BITS: int = 16
 const PLACE_MASK: int = (1 << PLACE_BITS) - 1
@@ -57,6 +50,10 @@ var _squad := PackedInt64Array()  # squad row
 var _side := PackedInt64Array()   # player, -1 = not on the field
 var _air := PackedInt64Array()
 var _slack := PackedInt64Array()
+# 1 for a side whose frame is turned half round, else 0. A unit exactly on the
+# edge of two cells stands on the farther one in its side's own frame, so the
+# cell under it is read this much nearer the map's corner.
+var _edge := PackedInt64Array()
 var _all_square: bool = true
 var _head := PackedInt32Array()
 var _next := PackedInt32Array()
@@ -76,9 +73,15 @@ var _trades := PackedInt64Array()
 var _traded := {}
 var _nudge_x := PackedInt64Array()
 var _nudge_y := PackedInt64Array()
-# Neighbours of the unit stepping now.
+# Neighbours of the unit stepping now: friends and enemies, each in the order
+# of the unit table. The grid finds them from the map's corner, and who is
+# named first in a unit's way must not depend on that (GDD 02 §2.4).
 var _near := PackedInt64Array()
+var _foes := PackedInt64Array()
 var _blocker: int = -1
+# MotionRules.shuffle and trade, where no rules are at hand.
+var _shuffle: int = 0
+var _trade_by: int = 0
 # Whether one of them may overlap it already.
 var _touches: bool = false
 
@@ -106,7 +109,7 @@ func run(state: BattleState, went: PackedInt64Array, movement: MovementSystem) -
 	if not flat:
 		level.resize(n)
 		for row in n:
-			level[row] = Elevation.level_at(r, _x[row], _y[row])
+			level[row] = Elevation.level_at(r, _x[row] - _edge[row], _y[row] - _edge[row])
 	var fpos := u.fpos
 	var fx := u.fx
 	var fy := u.fy
@@ -165,6 +168,7 @@ func _prepare(state: BattleState, movement: MovementSystem, n: int) -> void:
 	_squad.resize(n)
 	_air.resize(n)
 	_slack.resize(n)
+	_edge.resize(n)
 	_nudge_x.resize(n)
 	_nudge_y.resize(n)
 	_side.fill(-1)
@@ -180,6 +184,8 @@ func _prepare(state: BattleState, movement: MovementSystem, n: int) -> void:
 	_nudge_x.fill(0)
 	_nudge_y.fill(0)
 	_all_square = true
+	_shuffle = r.motion.shuffle
+	_trade_by = r.motion.trade
 	var hp := u.hp
 	var tmpl := u.tmpl
 	var widest := Fixed.ONE
@@ -189,6 +195,7 @@ func _prepare(state: BattleState, movement: MovementSystem, n: int) -> void:
 			continue
 		var player := sq.player[srow]
 		var air := Altitude.level(state, srow) if r.alt_on else 0
+		var edge := int(r.turned(player))
 		var slack := GapCheck.slack(r, r.sq_foot[sq.tmpl[srow]])
 		var last := -1
 		var half := 0
@@ -205,11 +212,12 @@ func _prepare(state: BattleState, movement: MovementSystem, n: int) -> void:
 				widest = maxi(widest, 2 * Footprint.reach(shape, half))
 			_half[row] = half
 			_slack[row] = slack
+			_edge[row] = edge
 			_shape[row] = shape
 			_side[row] = player
 			_squad[row] = srow
 			_air[row] = air
-			var top := movement._unit_max_speed(state, srow, row, r.ut_movement[t], r.feature_at(_x[row], _y[row]))
+			var top := movement._unit_max_speed(state, srow, row, r.ut_movement[t], r.feature_at(_x[row] - edge, _y[row] - edge))
 			_top[row] = top
 			fastest = maxi(fastest, top)
 	# Buckets wide enough that whatever a step can meet is in the next one.
@@ -296,7 +304,7 @@ func _step(state: BattleState, srow: int, row: int, gx: int, gy: int, sx: int, s
 		var pull := Fixed.mul(dist, r.motion.pull)
 		if not walking:
 			# Stops where it belongs: no faster than it can brake from.
-			pull = mini(maxi(pull, CREEP / r.tps), Fixed.isqrt(2 * accel * dist))
+			pull = mini(maxi(pull, r.motion.creep), Fixed.isqrt(2 * accel * dist))
 		pull = mini(mini(pull, dist), top)
 		direct = _via_x[row] < 0
 		if direct:
@@ -320,14 +328,14 @@ func _step(state: BattleState, srow: int, row: int, gx: int, gy: int, sx: int, s
 		wy = Fixed.mul_ratio(wy, top, want)
 		want = top
 	if not level.is_empty() and want > 0:
-		var gain := Elevation.level_at(r, _in_x(r, x + Fixed.mul_ratio(wx, Fixed.ONE, want)), _in_y(r, y + Fixed.mul_ratio(wy, Fixed.ONE, want))) - level[row]
+		var gain := Elevation.level_at(r, _in_x(r, x - _edge[row] + Fixed.mul_ratio(wx, Fixed.ONE, want)), _in_y(r, y - _edge[row] + Fixed.mul_ratio(wy, Fixed.ONE, want))) - level[row]
 		if gain > 0:
 			var pct := Elevation.uphill_pct(r, gain)
 			top = Fixed.round_div(top * pct, 100)
 			wx = Fixed.round_div(wx * pct, 100)
 			wy = Fixed.round_div(wy * pct, 100)
 			want = Fixed.round_div(want * pct, 100)
-	var shuffle := not walking and direct and dist <= SHUFFLE
+	var shuffle := not walking and direct and dist <= r.motion.shuffle
 	if want > 0:
 		# Slower to the side of the way it faces and backwards.
 		var along := Fixed.mul_ratio(wx, Fixed.fcos(_facing[row]), want) + Fixed.mul_ratio(wy, Fixed.fsin(_facing[row]), want)
@@ -452,7 +460,7 @@ func _push(a: int, b: int, wx: int, wy: int, want: int) -> void:
 	if not beside and _squad[a] == _squad[b]:
 		var tx := (_via_x[b] if _via_x[b] >= 0 else _gx[b]) - _x[b]
 		var ty := (_via_y[b] if _via_x[b] >= 0 else _gy[b]) - _y[b]
-		if Fixed.length(tx, ty) > SHUFFLE and Fixed.mul(tx, wx) + Fixed.mul(ty, wy) > 0:
+		if Fixed.length(tx, ty) > _shuffle and Fixed.mul(tx, wx) + Fixed.mul(ty, wy) > 0:
 			return
 	if not beside and _squad[a] != _squad[b]:
 		# Another squad's stands in its place and would come back to it: aside,
@@ -480,7 +488,7 @@ func _close_up(state: BattleState, rows: PackedInt64Array, pts: PackedInt64Array
 		var far := Fixed.length(dx, dy)
 		if far <= Fixed.ONE or u.fpos[a] == FiringPositions.HAS:
 			continue
-		var best := far - TRADE
+		var best := far - _trade_by
 		var who := -1
 		for j in range(i + 1, out.size()):
 			var b := out[j]
@@ -489,7 +497,7 @@ func _close_up(state: BattleState, rows: PackedInt64Array, pts: PackedInt64Array
 			if dx >= best or dy >= best or u.tmpl[a] != u.tmpl[b] or u.weapon[a] != u.weapon[b] or u.fpos[b] == FiringPositions.HAS:
 				continue
 			var near := Fixed.length(dx, dy)
-			if near < best and Fixed.distance(_x[a], _y[a], pts[2 * j], pts[2 * j + 1]) < maxi(far, Fixed.distance(_x[b], _y[b], pts[2 * j], pts[2 * j + 1])) - TRADE:
+			if near < best and Fixed.distance(_x[a], _y[a], pts[2 * j], pts[2 * j + 1]) < maxi(far, Fixed.distance(_x[b], _y[b], pts[2 * j], pts[2 * j + 1])) - _trade_by:
 				best = near
 				who = j
 		if who >= 0:
@@ -513,7 +521,7 @@ func _trade(state: BattleState, a: int, b: int) -> void:
 		return
 	var now := Fixed.distance(_x[a], _y[a], _gx[a], _gy[a]) + Fixed.distance(_x[b], _y[b], _gx[b], _gy[b])
 	var then := Fixed.distance(_x[a], _y[a], _gx[b], _gy[b]) + Fixed.distance(_x[b], _y[b], _gx[a], _gy[a])
-	if then + TRADE < now:
+	if then + _trade_by < now:
 		_traded[a] = true
 		_traded[b] = true
 		_trades.append(a)
@@ -630,6 +638,7 @@ func _settle(state: BattleState, srow: int, row: int, profile: int) -> void:
 ## The units a step of `top` could meet.
 func _gather(row: int, top: int) -> void:
 	_near.resize(0)
+	_foes.resize(0)
 	_touches = not _all_square
 	var half := _half[row]
 	var x := _x[row]
@@ -648,10 +657,17 @@ func _gather(row: int, top: int) -> void:
 					var dx := absi(_x[k] - x)
 					var dy := absi(_y[k] - y)
 					if dx < lim and dy < lim:
-						_near.append(k)
+						if _side[k] == _side[row]:
+							_near.append(k)
+						else:
+							_foes.append(k)
 						if dx < half + _half[k] and dy < half + _half[k]:
 							_touches = true
 				k = _next[k]
+	if _near.size() > 1:
+		_near.sort()
+	if _foes.size() > 1:
+		_foes.sort()
 
 
 ## True if the unit may stand at (nx, ny); else _blocker is who stands there
@@ -667,15 +683,6 @@ func _free(r: BattleRules, lane: RouteLane, row: int, nx: int, ny: int) -> bool:
 	if not lane.fits(nx, ny, _slack[row]) and lane.fits(x, y, _slack[row]):
 		return false
 	for k in _near:
-		if _side[k] != _side[row]:
-			# An enemy: where it stood, and the step it may still take.
-			var lim := ha + _half[k] + _top[k]
-			var dx := absi(_x0[k] - nx)
-			var dy := absi(_y0[k] - ny)
-			if dx < lim and dy < lim and (dx < absi(_x0[k] - x) or dy < absi(_y0[k] - y)):
-				_blocker = k
-				return false
-			continue
 		if _all_square:
 			var lim := ha + _half[k]
 			var dx := absi(_x[k] - nx)
@@ -688,6 +695,14 @@ func _free(r: BattleRules, lane: RouteLane, row: int, nx: int, ny: int) -> bool:
 				_blocker = k
 				return false
 		elif _over(row, k, nx, ny) and not (_over(row, k, x, y) and Fixed.distance(nx, ny, _x[k], _y[k]) > Fixed.distance(x, y, _x[k], _y[k])):
+			_blocker = k
+			return false
+	for k in _foes:
+		# Where it stood, and the step it may still take.
+		var lim := ha + _half[k] + _top[k]
+		var dx := absi(_x0[k] - nx)
+		var dy := absi(_y0[k] - ny)
+		if dx < lim and dy < lim and (dx < absi(_x0[k] - x) or dy < absi(_y0[k] - y)):
 			_blocker = k
 			return false
 	return true
@@ -703,7 +718,7 @@ func _apart(row: int) -> PackedInt64Array:
 	var ox := 0
 	var oy := 0
 	var found := false
-	for k in _near:
+	for k in _near + _foes:
 		if _over(row, k, _x[row], _y[row]):
 			found = true
 			var dx := _x[row] - _x[k]

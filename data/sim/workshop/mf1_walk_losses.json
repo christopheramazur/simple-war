@@ -1,7 +1,7 @@
 {
 	"id": "mf1_walk_losses",
 	"component": "movement",
-	"doc": "The squad walks through a 9 m door under fire and loses units in it. The rest close up, keep going and are not held up by the places of the fallen.",
+	"doc": "The squad walks through a 5 m door under fire and loses units in it. The rest close up, keep going and are not held up by the places of the fallen.",
 	"status": "gate",
 	"package": "core",
 	"map": "duel_crossroads",
@@ -21,14 +21,14 @@
 					"x": 90,
 					"y": 0,
 					"w": 2,
-					"h": 71
+					"h": 73
 				},
 				{
 					"feature": "wall",
 					"x": 90,
-					"y": 80,
+					"y": 78,
 					"w": 2,
-					"h": 70
+					"h": 72
 				}
 			]
 		},

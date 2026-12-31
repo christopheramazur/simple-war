@@ -1,7 +1,7 @@
 {
 	"id": "mf1_door_only",
 	"component": "movement",
-	"doc": "One door in a wall right across the map; dN is its width in metres. A squad goes through when enough files fit for it to stay together. Otherwise it walks up to the wall and is blocked: icon over the squad, alert in the log.",
+	"doc": "One door in a wall right across the map; dN is its width in metres, big means 2 m bodies instead of 1 m. A squad goes through when enough files fit for it to stay together. Otherwise it walks up to the wall and is blocked: icon over the squad, alert in the log.",
 	"status": "gate",
 	"package": "core",
 	"map": "duel_crossroads",
@@ -21,14 +21,14 @@
 					"x": 90,
 					"y": 0,
 					"w": 2,
-					"h": 71
+					"h": 73
 				},
 				{
 					"feature": "wall",
 					"x": 90,
-					"y": 80,
+					"y": 78,
 					"w": 2,
-					"h": 70
+					"h": 72
 				}
 			]
 		},
@@ -114,39 +114,6 @@
 				}
 			}
 		},
-		"n1_d2": {
-			"tune": {
-				"rifle_squad": {
-					"members": [
-						{
-							"unit": "trooper",
-							"count": 1
-						}
-					],
-					"formation": {
-						"shape": "blob"
-					}
-				},
-				"crossroads_map": {
-					"cells": [
-						{
-							"feature": "wall",
-							"x": 90,
-							"y": 0,
-							"w": 2,
-							"h": 74
-						},
-						{
-							"feature": "wall",
-							"x": 90,
-							"y": 76,
-							"w": 2,
-							"h": 74
-						}
-					]
-				}
-			}
-		},
 		"n2_d1": {
 			"tune": {
 				"rifle_squad": {
@@ -168,39 +135,6 @@
 							"y": 0,
 							"w": 2,
 							"h": 75
-						},
-						{
-							"feature": "wall",
-							"x": 90,
-							"y": 76,
-							"w": 2,
-							"h": 74
-						}
-					]
-				}
-			}
-		},
-		"n2_d2": {
-			"tune": {
-				"rifle_squad": {
-					"members": [
-						{
-							"unit": "trooper",
-							"count": 2
-						}
-					],
-					"formation": {
-						"shape": "blob"
-					}
-				},
-				"crossroads_map": {
-					"cells": [
-						{
-							"feature": "wall",
-							"x": 90,
-							"y": 0,
-							"w": 2,
-							"h": 74
 						},
 						{
 							"feature": "wall",
@@ -246,13 +180,13 @@
 				}
 			}
 		},
-		"n5_d2": {
+		"n10_d1": {
 			"tune": {
 				"rifle_squad": {
 					"members": [
 						{
 							"unit": "trooper",
-							"count": 5
+							"count": 10
 						}
 					],
 					"formation": {
@@ -266,7 +200,7 @@
 							"x": 90,
 							"y": 0,
 							"w": 2,
-							"h": 74
+							"h": 75
 						},
 						{
 							"feature": "wall",
@@ -312,13 +246,13 @@
 				}
 			}
 		},
-		"n10_d4": {
+		"n20_d2": {
 			"tune": {
 				"rifle_squad": {
 					"members": [
 						{
 							"unit": "trooper",
-							"count": 10
+							"count": 20
 						}
 					],
 					"formation": {
@@ -332,14 +266,14 @@
 							"x": 90,
 							"y": 0,
 							"w": 2,
-							"h": 73
+							"h": 74
 						},
 						{
 							"feature": "wall",
 							"x": 90,
-							"y": 77,
+							"y": 76,
 							"w": 2,
-							"h": 73
+							"h": 74
 						}
 					]
 				}
@@ -378,40 +312,7 @@
 				}
 			}
 		},
-		"n20_d7": {
-			"tune": {
-				"rifle_squad": {
-					"members": [
-						{
-							"unit": "trooper",
-							"count": 20
-						}
-					],
-					"formation": {
-						"shape": "blob"
-					}
-				},
-				"crossroads_map": {
-					"cells": [
-						{
-							"feature": "wall",
-							"x": 90,
-							"y": 0,
-							"w": 2,
-							"h": 72
-						},
-						{
-							"feature": "wall",
-							"x": 90,
-							"y": 79,
-							"w": 2,
-							"h": 71
-						}
-					]
-				}
-			}
-		},
-		"n50_d7": {
+		"n50_d4": {
 			"tune": {
 				"rifle_squad": {
 					"members": [
@@ -431,20 +332,20 @@
 							"x": 90,
 							"y": 0,
 							"w": 2,
-							"h": 72
+							"h": 73
 						},
 						{
 							"feature": "wall",
 							"x": 90,
-							"y": 79,
+							"y": 77,
 							"w": 2,
-							"h": 71
+							"h": 73
 						}
 					]
 				}
 			}
 		},
-		"n50_d9": {
+		"n50_d5": {
 			"tune": {
 				"rifle_squad": {
 					"members": [
@@ -464,16 +365,142 @@
 							"x": 90,
 							"y": 0,
 							"w": 2,
-							"h": 71
+							"h": 73
 						},
 						{
 							"feature": "wall",
 							"x": 90,
-							"y": 80,
+							"y": 78,
 							"w": 2,
-							"h": 70
+							"h": 72
 						}
 					]
+				}
+			}
+		},
+		"n1_d1_big": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 1
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				},
+				"crossroads_map": {
+					"cells": [
+						{
+							"feature": "wall",
+							"x": 90,
+							"y": 0,
+							"w": 2,
+							"h": 75
+						},
+						{
+							"feature": "wall",
+							"x": 90,
+							"y": 76,
+							"w": 2,
+							"h": 74
+						}
+					]
+				},
+				"standard": {
+					"movement": {
+						"model": "momentum",
+						"footprint_m": {
+							"medium": 2
+						},
+						"clear_ground_m": 2
+					}
+				}
+			}
+		},
+		"n2_d1_big": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 2
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				},
+				"crossroads_map": {
+					"cells": [
+						{
+							"feature": "wall",
+							"x": 90,
+							"y": 0,
+							"w": 2,
+							"h": 75
+						},
+						{
+							"feature": "wall",
+							"x": 90,
+							"y": 76,
+							"w": 2,
+							"h": 74
+						}
+					]
+				},
+				"standard": {
+					"movement": {
+						"model": "momentum",
+						"footprint_m": {
+							"medium": 2
+						},
+						"clear_ground_m": 2
+					}
+				}
+			}
+		},
+		"n5_d1_big": {
+			"tune": {
+				"rifle_squad": {
+					"members": [
+						{
+							"unit": "trooper",
+							"count": 5
+						}
+					],
+					"formation": {
+						"shape": "blob"
+					}
+				},
+				"crossroads_map": {
+					"cells": [
+						{
+							"feature": "wall",
+							"x": 90,
+							"y": 0,
+							"w": 2,
+							"h": 75
+						},
+						{
+							"feature": "wall",
+							"x": 90,
+							"y": 76,
+							"w": 2,
+							"h": 74
+						}
+					]
+				},
+				"standard": {
+					"movement": {
+						"model": "momentum",
+						"footprint_m": {
+							"medium": 2
+						},
+						"clear_ground_m": 2
+					}
 				}
 			}
 		}
@@ -487,69 +514,69 @@
 			"variants": "all"
 		},
 		{
-			"id": "arrival_n1_d2",
+			"id": "arrival_n1_d1",
 			"over": "all",
 			"squad": "walkers",
 			"arrival": {
 				"max": 29
 			},
 			"variants": [
-				"n1_d2"
+				"n1_d1"
 			]
 		},
 		{
-			"id": "arrival_n2_d2",
+			"id": "arrival_n2_d1",
 			"over": "all",
 			"squad": "walkers",
 			"arrival": {
 				"max": 29
 			},
 			"variants": [
-				"n2_d2"
+				"n2_d1"
 			]
 		},
 		{
-			"id": "arrival_n5_d2",
+			"id": "arrival_n5_d1",
 			"over": "all",
 			"squad": "walkers",
 			"arrival": {
 				"max": 29
 			},
 			"variants": [
-				"n5_d2"
+				"n5_d1"
 			]
 		},
 		{
-			"id": "arrival_n10_d4",
+			"id": "arrival_n10_d2",
 			"over": "all",
 			"squad": "walkers",
 			"arrival": {
 				"max": 29
 			},
 			"variants": [
-				"n10_d4"
+				"n10_d2"
 			]
 		},
 		{
-			"id": "arrival_n20_d7",
+			"id": "arrival_n20_d4",
 			"over": "all",
 			"squad": "walkers",
 			"arrival": {
 				"max": 40
 			},
 			"variants": [
-				"n20_d7"
+				"n20_d4"
 			]
 		},
 		{
-			"id": "arrival_n50_d9",
+			"id": "arrival_n50_d5",
 			"over": "all",
 			"squad": "walkers",
 			"arrival": {
 				"max": 55
 			},
 			"variants": [
-				"n50_d9"
+				"n50_d5"
 			]
 		},
 		{
@@ -560,12 +587,12 @@
 				"max": 0
 			},
 			"variants": [
-				"n1_d2",
-				"n2_d2",
-				"n5_d2",
-				"n10_d4",
-				"n20_d7",
-				"n50_d9"
+				"n1_d1",
+				"n2_d1",
+				"n5_d1",
+				"n10_d2",
+				"n20_d4",
+				"n50_d5"
 			]
 		},
 		{
@@ -576,12 +603,12 @@
 				"min": 1
 			},
 			"variants": [
-				"n1_d1",
-				"n2_d1",
-				"n5_d1",
-				"n10_d2",
-				"n20_d4",
-				"n50_d7"
+				"n10_d1",
+				"n20_d2",
+				"n50_d4",
+				"n1_d1_big",
+				"n2_d1_big",
+				"n5_d1_big"
 			]
 		},
 		{
@@ -592,12 +619,12 @@
 				"max": 32
 			},
 			"variants": [
-				"n1_d1",
-				"n2_d1",
-				"n5_d1",
-				"n10_d2",
-				"n20_d4",
-				"n50_d7"
+				"n10_d1",
+				"n20_d2",
+				"n50_d4",
+				"n1_d1_big",
+				"n2_d1_big",
+				"n5_d1_big"
 			]
 		},
 		{
@@ -628,69 +655,69 @@
 			"variants": "all"
 		},
 		{
-			"id": "stuck_n1_d2",
+			"id": "stuck_n1_d1",
 			"over": "all",
 			"squad": "walkers",
 			"stuck": {
 				"max": 3
 			},
 			"variants": [
-				"n1_d2"
+				"n1_d1"
 			]
 		},
 		{
-			"id": "stuck_n2_d2",
+			"id": "stuck_n2_d1",
 			"over": "all",
 			"squad": "walkers",
 			"stuck": {
 				"max": 6
 			},
 			"variants": [
-				"n2_d2"
+				"n2_d1"
 			]
 		},
 		{
-			"id": "stuck_n5_d2",
+			"id": "stuck_n5_d1",
 			"over": "all",
 			"squad": "walkers",
 			"stuck": {
 				"max": 15
 			},
 			"variants": [
-				"n5_d2"
+				"n5_d1"
 			]
 		},
 		{
-			"id": "stuck_n10_d4",
+			"id": "stuck_n10_d2",
 			"over": "all",
 			"squad": "walkers",
 			"stuck": {
 				"max": 30
 			},
 			"variants": [
-				"n10_d4"
+				"n10_d2"
 			]
 		},
 		{
-			"id": "stuck_n20_d7",
+			"id": "stuck_n20_d4",
 			"over": "all",
 			"squad": "walkers",
 			"stuck": {
 				"max": 60
 			},
 			"variants": [
-				"n20_d7"
+				"n20_d4"
 			]
 		},
 		{
-			"id": "stuck_n50_d9",
+			"id": "stuck_n50_d5",
 			"over": "all",
 			"squad": "walkers",
 			"stuck": {
 				"max": 150
 			},
 			"variants": [
-				"n50_d9"
+				"n50_d5"
 			]
 		},
 		{

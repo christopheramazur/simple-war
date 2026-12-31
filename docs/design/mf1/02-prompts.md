@@ -236,7 +236,7 @@ Build:
 
 Generated grid: pool levels x weapons x targets x friends in the way (none, one crossing, a static rank, a moving squad, a melee, an invisible squad) x distance to friend and to target.
 
-Hit size: the 2 x 2 m footprint is the body a 0.1 m round has to miss. Run the grid at several formation spacings, then with smaller hit shapes. Rear ranks may find no lane at tight spacings. Show the owner the table and let them choose.
+Hit size: the 1 x 1 m footprint (MF1Q14) is the body a 0.1 m round has to miss. Run the grid at several formation spacings, then with smaller hit shapes. Rear ranks may find no lane at tight spacings. Show the owner the table and let them choose.
 
 Check: skilled units hit few friends, poor ones measurably more, enemies behind the target get hit, and total damage doesn't collapse from over-holding.
 

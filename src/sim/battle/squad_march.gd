@@ -230,7 +230,9 @@ func walk(state: BattleState, leads: Dictionary, movement: MovementSystem) -> Pa
 		walks[row] = 1
 		if Fixed.distance(sq.ax[row], sq.ay[row], sq.wx[row], sq.wy[row]) <= MovementSystem.ARRIVE:
 			continue
-		speeds[row] = Fixed.mul(movement._squad_speed(state, row, sq.ax[row], sq.ay[row]), slack(state, row))
+		# On the edge of two cells: the farther one in the side's own frame.
+		var edge := int(r.turned(sq.player[row]))
+		speeds[row] = Fixed.mul(movement._squad_speed(state, row, sq.ax[row] - edge, sq.ay[row] - edge), slack(state, row))
 		var c := MovementSystem._cluster_of(state, leads, row)
 		if c < 0:
 			continue
@@ -312,7 +314,7 @@ static func slack(state: BattleState, row: int) -> int:
 		if dx * dx + dy * dy <= near:
 			continue
 		var place := Fixed.distance(pts[2 * i], pts[2 * i + 1], ax, ay)
-		var most := mini(maxi(radius - 2 * Fixed.ONE, place + r.motion.lag_full), radius - Fixed.ONE)
+		var most := mini(maxi(radius - r.motion.lag_stop, place + r.motion.lag_full), radius - r.motion.lag_keep)
 		var now := Fixed.distance(u.x[urow], u.y[urow], ax, ay)
 		if now >= most:
 			return 0

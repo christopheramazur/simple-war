@@ -23,7 +23,8 @@ const TMP := "user://test_arena_package"
 ## centred on their maps (sw-mv0m.8), and the Hard difficulty (sw-mv0m.7).
 ## Repinned by sw-mv0m.9: field_map is its own half-turn image, so its cells changed.
 ## Repinned by sw-2080.3: ruleset flank_reserve_turn and the scouts' deploy_forward_m.
-const CORE_HASH := "399578faf714b1909f6cd796379f854a7a99e2d5c485fcb6f5b76e4407abd90e"
+## Repinned by sw-ln92.3: the ruleset states the momentum model's numbers (MF1Q14); the model stays off, so battles play as before.
+const CORE_HASH := "b689a4a05e2294274115af586d93548eaa279005a80057a160c0f1ed2dc04ca8"
 
 
 func _write(path: String, data: Variant) -> void:

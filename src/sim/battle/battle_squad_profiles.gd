@@ -154,7 +154,7 @@ static func compile_squad(r: BattleRules, t: TemplateTable, tid: String, v: Dict
 		# rear too, with room to stretch; one that data sets still
 		# has to hold everybody.
 		var far := Formation.reach(r.sq_shape[-1], leaders.size(), r.sq_spacing[-1])
-		r.sq_coherency[-1] = maxi(r.sq_coherency[-1], far + Fixed.ONE) if form.has("coherency") else far + r.motion.coherency_room
+		r.sq_coherency[-1] = maxi(r.sq_coherency[-1], far + r.motion.lag_keep) if form.has("coherency") else far + r.motion.coherency_room
 	r.sq_footprint.append(maxi(2 * half, r.sq_spacing[-1]))
 	compile_behaviours(r, t, tid, v.get("behaviours", {}), r.sq_coherency[-1])
 	r.sq_bundles.append(BattleRules.bundle_list(r, v))

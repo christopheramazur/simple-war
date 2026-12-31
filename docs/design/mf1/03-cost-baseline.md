@@ -147,3 +147,15 @@ The working case: 10 battles of 6 squads, projectile rules, 20 ticks per second.
 - Part of the difference is a different battle: with 4 m spacing the flanks start out of range and about three quarters of the units are walking at any time. Moving units cost more in Movement and in Combat's target scan.
 - The anchor model plays exactly as before: 0 of 22 battles differ (`state_hashes.gd`).
 - 2 battles of 2 squads with 50 units each: 1.9 ms per tick, serial (measured shortly before the last fix).
+
+### With 1 m bodies, 2 m apart (MF1Q14)
+
+| ms per tick | 2 m bodies, 4 m apart | 1 m bodies, 2 m apart | Budget |
+|---|---|---|---|
+| Movement | 14.1 | 11.3 | 10.0 |
+| Combat | 13.5 | 9.3 | 9.0 |
+| **Total, serial** | 35.2 | **27.0** | 30 |
+| **Total, 4 threads** | 15.5 | **12.4** | 15 |
+| Forecast of one battle's turn, ms | 478 | **370** | 400 |
+
+The totals now fit; Movement and Combat are slightly over their own rows. It is also a different battle: squads stand closer, and there is less of each soldier to hit.

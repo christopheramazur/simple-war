@@ -1,7 +1,7 @@
 {
 	"id": "mf1_walk_corridor",
 	"component": "movement",
-	"doc": "A corridor 10 m wide and 30 m long. The squad narrows before it and widens after it.",
+	"doc": "A corridor 6 m wide and 30 m long. The squad narrows before it and widens after it.",
 	"status": "gate",
 	"package": "core",
 	"map": "duel_crossroads",
@@ -21,14 +21,14 @@
 					"x": 80,
 					"y": 0,
 					"w": 30,
-					"h": 70
+					"h": 72
 				},
 				{
 					"feature": "wall",
 					"x": 80,
-					"y": 80,
+					"y": 78,
 					"w": 30,
-					"h": 70
+					"h": 72
 				}
 			]
 		},

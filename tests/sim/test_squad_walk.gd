@@ -38,6 +38,11 @@ func _rules(walls: Array = [], n: int = 10, movement: Dictionary = {"model": "mo
 	return r
 
 
+## The momentum model with troopers `foot` m across and `clear` m between them.
+func _sized(foot: Variant, clear: Variant) -> Dictionary:
+	return {"model": "momentum", "footprint_m": {"small": foot, "medium": foot, "large": foot, "huge": foot}, "clear_ground_m": clear}
+
+
 ## A wall right across the map at x = 90, with a door `wide` m wide from y.
 func _wall(y: int, wide: int) -> Array:
 	return [[90, 0, 2, y], [90, y + wide, 2, HEIGHT - y - wide]]
@@ -67,8 +72,8 @@ func _order(s: BattleState, player: int, o: Dictionary) -> PackedStringArray:
 
 ## Two squads with mirrored orders, over ground that is its own mirror image,
 ## stay each other's mirror image.
-func _mirrored(walls: Array, n: int, from: Array, to: Array, ticks: int) -> void:
-	var r := _rules(walls, n)
+func _mirrored(walls: Array, n: int, from: Array, to: Array, ticks: int, movement: Dictionary = {"model": "momentum"}) -> void:
+	var r := _rules(walls, n, movement)
 	var c := Centroids.mirror_centre(r)
 	var s := BattleState.new(1, r, 1)
 	var a := _place(s, 1, from[0] * ONE, from[1] * ONE)
@@ -86,17 +91,21 @@ func _mirrored(walls: Array, n: int, from: Array, to: Array, ticks: int) -> void
 			if s.units.x[mine[i]] + s.units.x[theirs[i]] != 2 * c[0] or s.units.y[mine[i]] + s.units.y[theirs[i]] != 2 * c[1]:
 				broke[0] = s.tick
 				return)
-	assert_eq(broke[0], -1, "the mirror breaks at tick %d" % broke[0])
+	assert_eq(broke[0], -1, "the mirror breaks at tick %d (%s)" % [broke[0], movement])
 	assert_gt(absi(s.units.x[mine[0]] - start), 10 * ONE, "they walked")
 
 
+## At every size, tight and wide: a crowd in a door has more than one unit in a
+## unit's way, and places on whole metres stand on the edge of two cells.
 func test_mirrored_squads_walk_mirrored_through_a_door() -> void:
-	var r := _rules()
-	assert_eq(r.height, HEIGHT)
-	var walls := _wall(73, 4)
-	for w: Array in _wall(73, 4):
-		walls.append([r.width - w[0] - w[2], r.height - w[1] - w[3], w[2], w[3]])
-	_mirrored(walls, 10, [70, 75], [110, 75], 20 * r.tps)
+	for body: Array in [["0.5", "0.5"], [1, 1], ["1.5", 1], [2, 0], [2, 2]]:
+		for wide in [3, 4]:
+			var movement := _sized(body[0], body[1])
+			var r := _rules([], 10, movement)
+			var walls := _wall(73, wide)
+			for w: Array in _wall(73, wide):
+				walls.append([r.width - w[0] - w[2], HEIGHT - w[1] - w[3], w[2], w[3]])
+			_mirrored(walls, 10, [70, 75], [110, 75], 10 * r.tps, movement)
 
 
 func test_mirrored_squads_meet_mirrored() -> void:
@@ -197,7 +206,7 @@ func test_idle_holding_and_stop() -> void:
 # --- blocked ------------------------------------------------------------------
 
 func test_a_blocked_squad_says_so_once_and_to_its_own_side() -> void:
-	var r := _rules(_wall(74, 2), 20)
+	var r := _rules(_wall(75, 1), 20)
 	var s := BattleState.new(1, r, 1)
 	var sid := _place(s, 1, 80 * ONE, 75 * ONE)
 	var row := s.squads.row_of(sid)
@@ -241,3 +250,42 @@ func test_a_new_squad_stands_apart() -> void:
 			for b in a:
 				near = mini(near, maxi(absi(u.x[a] - u.x[b]), absi(u.y[a] - u.y[b])))
 		assert_true(near >= 2 * ONE, "%d units: %.2f m between the nearest two" % [n, float(near) / ONE])
+
+
+# --- sizes are data ----------------------------------------------------------
+
+## Footprint, spacing, coherency and the gap a squad needs all follow the
+## ruleset's two numbers; no other data and no code knows a size.
+func test_everything_follows_the_size_in_the_ruleset() -> void:
+	var before := 0
+	for foot in [1, 2, 3]:
+		var r := _rules([], 10, _sized(foot, foot))
+		var t := r.squad_index("rifle_squad")
+		assert_eq(r.sq_foot[t], foot * ONE)
+		assert_eq(r.sq_spacing[t], 2 * foot * ONE)
+		assert_eq(r.ut_hit[r.sq_members[t][0]], foot * ONE, "shots hit what stands there")
+		assert_eq(r.sq_coherency[t], 9 * foot * ONE + r.motion.coherency_room, "nine half spacings to the end of the line")
+		var files := GapCheck.files(r, r.sq_foot[t], 50, 20 * ONE)
+		var need := GapCheck.cells(r, GapCheck.width(r, r.sq_foot[t], files))
+		assert_gt(need, before, "a bigger body needs a wider gap")
+		before = need
+
+
+func test_a_ruleset_that_leaves_a_number_out_is_told_which() -> void:
+	var r := _rules()
+	var whole: Dictionary = {}
+	for d: Dictionary in _loader.defs:
+		if d.get("id") == "standard":
+			whole = d["values"]["movement"]
+	r.errors = PackedStringArray()
+	MotionRules.compile(r, whole)
+	assert_eq(r.errors, PackedStringArray(), "core sets them all")
+	for key: String in whole:
+		if key == "model":
+			continue
+		var less := whole.duplicate(true)
+		less.erase(key)
+		r.errors = PackedStringArray()
+		MotionRules.compile(r, less)
+		assert_string_contains("\n".join(r.errors), "movement." + key)
+	r.errors = PackedStringArray()
