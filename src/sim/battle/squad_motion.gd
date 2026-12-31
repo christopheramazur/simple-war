@@ -434,6 +434,13 @@ func _push(a: int, b: int, wx: int, wy: int, want: int) -> void:
 		var ty := (_via_y[b] if _via_x[b] >= 0 else _gy[b]) - _y[b]
 		if Fixed.length(tx, ty) > SHUFFLE and Fixed.mul(tx, wx) + Fixed.mul(ty, wy) > 0:
 			return
+	if not beside and _squad[a] != _squad[b]:
+		# Another squad's stands in its place and would come back to it: aside,
+		# to the side it is on already.
+		beside = true
+		if px == 0 and py == 0:
+			px = -wy
+			py = wx
 	_nudge_x[b] = px if beside else wx
 	_nudge_y[b] = py if beside else wy
 
