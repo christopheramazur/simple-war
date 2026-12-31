@@ -58,6 +58,8 @@ A script entry with a `handler` key is a handler command, not an order: `{"handl
 
 `BattleOrders` format with squad keys instead of IDs: `{"squad": key, "type": "hold"|"move"|"attack_move"|"attack"|"fall_back"|"withdraw", "x": m, "y": m, "target": key, "run": bool, "abilities": [...], "unchecked": bool}`. `attack` targets must be visible at the turn's start, as in a game (a mid-turn order is checked against the sight at its tick).
 
+With the momentum movement model (`"tune": {"<ruleset>": {"movement": {"model": "momentum"}}}`) there is also `"type": "stop"`, `"facing"` (the way to look on arrival, 65536 to a full turn), `"then": [order, ...]` (what follows, without `squad`; positions in metres) and `"queue": true` (join the end of the chain the squad has). Example: `mf1_walk_chain.json`.
+
 `unchecked: true` is for cross-checks only. It grants the target's sighting for that one check. 01's table B was measured by setting orders without the sight check; the table B scenarios use it for their attack-from-44 m column, where the assault squad does not see the dummy. No other order uses it.
 
 An `abilities` entry that aims at a point gives `x` and `y` in metres too (`{"id": "boulder_toss", "x": 14, "y": 7}`, sw-l1su.25); they are fixed point in the order. Example: `arena_boulder_doorway.json`.
@@ -87,7 +89,7 @@ The workshop's Tune tab writes these. It lists every number, switch and named ch
 
 | Kind | When | Value | Expectation |
 |---|---|---|---|
-| `activity` | at | the squad's `BattleActivity.Squad` name (`IDLE`, `MOVING`, `CLOSING_IN`, `ENGAGED`, `READY`, `HOLDING`, `FALLING_BACK`, `WITHDRAWING`; `GONE` when out of action) | a name or a list of names |
+| `activity` | at | the squad's `BattleActivity.Squad` name (`IDLE`, `MOVING`, `CLOSING_IN`, `ENGAGED`, `READY`, `HOLDING`, `FALLING_BACK`, `WITHDRAWING`, `BLOCKED`; `GONE` when out of action) | a name or a list of names |
 | `hold` | at | `{reason: units}` over the squad's living units (`BattleActivity.Hold` names) | a name or list: every unit's reason must be in it |
 | `fire` | at | `LineOfFire` code to the target: `SHOT`, `BLOCKED`, `OUT_OF_RANGE`, `MIN_RANGE`, `NO_TARGET` | a name or a list of names |
 | `distance` | at | centroid to centroid, m | number |
@@ -111,6 +113,9 @@ The workshop's Tune tab writes these. It lists every number, switch and named ch
 | `stretch` | over | the farthest a unit was from the anchor, m | number |
 | `path_ratio` | over | ground covered per unit ÷ the planner's route between the anchor's two ends (1 = ideal); `null` under 1 m | number |
 | `stuck` | over | unit-seconds under 0.1 m/s with somewhere to go while the squad moves | number |
+| `overlap` | over | seconds, summed over pairs, in which a footprint of the squad's overlaps another unit's, any side's (0 without the momentum model, as are the next two) | number |
+| `overspeed` | over | unit-seconds faster than the unit's own top speed | number |
+| `blocked` | over | seconds the squad is blocked (GDD 02 §2.16 Narrow gaps) | number |
 | `turning` | over | degrees turned per metre walked; `null` under 1 m | number |
 | `held` | over | unit-seconds without a shot by `BattleActivity.Hold` reason | `{REASON: number}` |
 | `friendly_hits` | over | hits on units of the squad's own side | number |

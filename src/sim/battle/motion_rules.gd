@@ -20,7 +20,8 @@ var squeeze: int
 ## Share of the distance to its slot a unit makes up per tick, fixed.
 var pull: int
 ## The front slows once a unit trails its place by `lag_slack`, and stands when
-## it is at the coherency radius, or `lag_full` past a place farther out. A
+## it is 2 m short of the coherency radius, or `lag_full` past a place farther
+## out (always 1 m short of the radius: units still move while it brakes). A
 ## column in a gap keeps that much of the radius free, or it could only crawl.
 var lag_slack: int
 var lag_full: int

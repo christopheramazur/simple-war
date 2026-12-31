@@ -76,7 +76,7 @@ func test_a_variant_tune_merges_over_the_base_one() -> void:
 
 func test_a_bad_tune_says_why() -> void:
 	for case: Array in [[{"nobody": {"x": 1}}, "nobody"], [{"rifle_squad": {"formation": {"radius": 1}}}, "formation/radius"],
-			[{"standard": {"movement": {"model": "momentum"}}}, "sw-ln92.3"]]:
+			[{"standard": {"fire": {"aim_model": "persistent"}}}, "sw-ln92.6"]]:
 		var d := _base()
 		d["tune"] = case[0]
 		var run := WorkshopRun.execute(WorkshopScenario.from_dict(d))
@@ -97,7 +97,8 @@ func test_the_panel_lists_the_schema() -> void:
 			assert_false(_field(sc, "base", "foot", f).is_empty(), "foot/" + f)
 	var model := _field(sc, "base", "standard", "movement/model")
 	assert_eq(model["choices"], ["anchor", "momentum"])
-	assert_eq(model["unbuilt"], {"momentum": "sw-ln92.3"}, "a method nobody built names its bead")
+	assert_eq(model.get("unbuilt", {}), {}, "both are built")
+	assert_eq(_field(sc, "base", "standard", "fire/aim_model")["unbuilt"], {"persistent": "sw-ln92.6"}, "a method nobody built names its bead")
 	assert_eq(_field(sc, "base", "standard", "bodies/blocking")["unbuilt"], {"true": "sw-ln92.4"})
 	assert_eq(_field(sc, "base", "rifle_squad", "formation/spacing")["from"], "humanity_squad")
 
@@ -141,8 +142,8 @@ func test_a_draft_refuses_what_cannot_run_and_undoes() -> void:
 	var sc := WorkshopScenario.from_dict(_base())
 	var draft := WorkshopDraft.of(sc, "base")
 	assert_eq(draft.variant_name(), "base")
-	var model := _field(sc, "base", "standard", "movement/model")
-	assert_string_contains("\n".join(draft.set_value(model, "momentum")), "not built yet")
+	var model := _field(sc, "base", "standard", "fire/aim_model")
+	assert_string_contains("\n".join(draft.set_value(model, "persistent")), "not built yet")
 	assert_false(draft.is_dirty(), "a refused edit changes nothing")
 	assert_eq(draft.set_value(_field(sc, "base", "rifle_squad", "formation/coherency"), 9), PackedStringArray())
 	assert_eq(draft.variant_name(), WorkshopDraft.EDITED)

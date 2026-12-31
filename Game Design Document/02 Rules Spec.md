@@ -749,7 +749,7 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Target choice:** which enemy unit each shooter picks is not a behaviour component; it is §2.6 Fire distribution.
 
 ## 2.16 Movement, aim and firing lanes (Round MF1)
-**Status:** specified 2026-12-30, **not built**. Until a part is built, the section it replaces stays in play and points here. Numbers are starting values held in data, to be tuned in the workshop (Harness §5.7). Build order: `docs/design/mf1/02-prompts.md`.
+**Status:** specified 2026-12-30. Built so far: the tick rate, simulated flight for every shot, and one squad's movement (Footprints, A squad in motion, Narrow gaps, Idle, Hold and Stop; sw-ln92.3), which plays only where the ruleset says `movement.model: "momentum"`. No package does yet: it becomes the default at the end of the round. Until a part is built, the section it replaces stays in play and points here. Numbers are starting values held in data, to be tuned in the workshop (Harness §5.7). Build order: `docs/design/mf1/02-prompts.md`.
 
 **Direction:** battles move toward an autobattler. The player sets intent; squads move, aim and make room for each other by themselves. Player settings for this come after the behaviour feels right (MF1Q9).
 
@@ -763,6 +763,7 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Footprint:** the ground a unit occupies. A trooper's is a 2 × 2 m square. Units never overlap, friends included (MF1Q12).
 - **Projectiles** have a size of their own, any size, and sweep a path as they fly. A rifle round is 0.1 m wide (MF1Q10).
 - **One shape, separable uses:** movement and hits both read the footprint by default; data may set a separate hit shape. Drawn size (`body_m`) decides neither.
+  - *Built (sw-ln92.3):* `footprint` on a unit, or by size class in the ruleset (`movement.footprint_m`). The square keeps to the map's axes and does not turn with the unit. A turning square and a circle can be chosen in data; they are compared in `docs/design/mf1/04-one-squad.md`.
 - **Body plan:** a unit is one or more parts, each with a shape. Most units have one part. A snake is a chain of tightly linked parts, a swarm many loose ones, a gas cloud a part that doesn't block. A unit has one set of hit points however many parts it has, and one shot hits it at most once unless the weapon says otherwise.
 - **Ways of moving** are data in one system: costs per terrain and height, acceleration, turning, weight band, and which obstacles the unit steps over, climbs, flies over or flows through. Creatures and soldiers use the same system.
 
@@ -771,12 +772,15 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Springy coherency:** a unit is pulled toward its slot harder the farther it is from it. The front slows in proportion to how far the rear trails, until the slowest or most held-back units set the pace. Nobody is ever sped up beyond their own speed, and fast units don't circle while waiting. This replaces the half-speed step in §2.14 Coherency.
 - **Local steering:** near obstacles and crowds, units steer by a small local field or search. Beyond that distance the baked routes decide (§2.14 Navigation data).
 - **Slots may be traded** inside a squad when that clears firing lanes. Trading stops within 2 m of arrival, so units don't dance. This amends §2.14 "slots never swap".
+- *Built (sw-ln92.3):* everything above except trading slots for firing lanes; units of one kind trade places when that shortens both their ways. The formation is laid along the way the front came, so a squad narrows before a gap, files through it and widens behind it. In a crowd, whoever has the least way left goes first and the others make room.
+- **Spacing** (starting value): open formations keep 2 m of clear ground between soldiers, about 4 m from centre to centre (`movement.clear_ground_m`), whatever spacing their data gives. A formation that names no coherency radius gets one that reaches 6 m past its farthest place.
 
 ### Narrow gaps (MF1Q6, MF1R14, MF1R15)
 1. When a route is planned, a cheap check compares its narrowest clearance with the squad: how many files fit, how long the column gets, and whether that stays inside coherency.
 2. If the squad doesn't fit, it plans a way around, using what its side knows. The longest acceptable detour is a tunable number, unlimited to start. With no known way, it goes looking through unknown ground (Fog of war, below).
 3. If what it knows rules out every way, it moves as close as it can and is **blocked**: an icon on the squad and an event alert say so. Planning shows it before the turn runs.
 4. It never strings out silently. Casualties, or a change in what its side knows, reopen the check.
+- *Built (sw-ln92.3):* all four, with everything known (fog of war comes later). Widths a trooper squad needs with the starting values: 1 to 5 units 2 m, 10 units 4 m, 20 units 7 m, 50 units 9 m.
 - **Opposite flows in one gap:** the squad nearer the exit goes first; the other queues outside.
 
 ### Fog of war (MF1Q11)
@@ -816,6 +820,7 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Hold:** never moves. Units may turn, change target or change fire mode.
 - **Stop:** a new order that makes a squad idle where it stands. It can be given directly or queued.
 - **Chained orders:** a squad takes a queue of orders and works through it.
+  - *Built (sw-ln92.3):* an order carries what follows it (`then`), or joins the end of the chain (`queue`). The chain stays across the end of a turn, and any new order replaces it. The next order starts when the front arrives, so waypoints flow; a Stop in a chain first lets the squad close up. Nothing can follow Hold or Withdraw. A blocked squad keeps its chain and waits. An order that can no longer be given when its turn comes is skipped. The forecast plays the chain as far as the turn reaches. The game has no buttons for Stop and chains yet.
 - **Pace** (MF1R21): squads ordered together move at the same speed, set by the slowest (default), or at their own speeds.
 
 ### The three aims (MF1R10)

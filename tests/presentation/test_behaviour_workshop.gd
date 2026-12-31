@@ -269,13 +269,13 @@ func test_a_radius_changes_at_the_same_tick_and_saves_the_same_hash() -> void:
 func test_a_refused_value_keeps_the_battle_and_says_why() -> void:
 	var w := _walk()
 	var before := w.run
-	w.set_value({"id": "standard", "path": "movement/model"}, "momentum")
+	w.set_value({"id": "standard", "path": "fire/aim_model"}, "persistent")
 	assert_eq(w.run, before)
-	assert_string_contains(w._tune.status(), "sw-ln92.3")
-	w._tune.filter("standard movement/model")
-	var pick := w._tune.control_of("standard", "movement/model") as OptionButton
-	assert_true(pick.is_item_disabled(ToolUi.index_of(pick, "momentum")), "an unbuilt method can't be picked")
-	assert_false(pick.is_item_disabled(ToolUi.index_of(pick, "anchor")))
+	assert_string_contains(w._tune.status(), "sw-ln92.6")
+	w._tune.filter("standard fire/aim_model")
+	var pick := w._tune.control_of("standard", "fire/aim_model") as OptionButton
+	assert_true(pick.is_item_disabled(ToolUi.index_of(pick, "persistent")), "an unbuilt method can't be picked")
+	assert_false(pick.is_item_disabled(ToolUi.index_of(pick, "pattern")))
 
 
 func test_two_variants_share_a_clock() -> void:

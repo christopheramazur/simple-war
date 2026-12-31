@@ -263,12 +263,12 @@ const OBJECTS: Dictionary = {
 		## top of the squad's own pace (default 2).
 		"pull_per_s": {"type": "fixed", "min": 0},
 		## The front slows once a unit trails its place by lag_slack_m (0.5)
-		## and stands when it is at the coherency radius, or lag_full_m (2)
-		## past a place that is itself that far out.
+		## and stands when it is 2 m short of the coherency radius, or
+		## lag_full_m (2) past a place farther out, but always 1 m short of it.
 		"lag_slack_m": {"type": "fixed", "min": 0},
 		"lag_full_m": {"type": "fixed", "min": 0},
 		## Share of its pace the front keeps while half the squad or more can't
-		## see their places for walls, percent (default 10).
+		## see their places for walls, percent (default 20).
 		"unseen_pct": {"type": "int", "min": 0, "max": 100},
 		## Coherency radius of a formation that sets none, past its farthest
 		## place (default 6).

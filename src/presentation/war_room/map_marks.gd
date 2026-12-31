@@ -31,6 +31,8 @@ const DEFAULTS := {
 	"bar.back": ["000000", 0.75],
 	"health.high": "74d18a",
 	"health.mid": "e6c450",
+	"blocked.sign": "d8392f",
+	"blocked.bar": "ffffff",
 	"tray.back": ["000000", 0.65],
 	"label.outline": ["000000", 0.8],
 	"pennant.flag": "ffd25a",

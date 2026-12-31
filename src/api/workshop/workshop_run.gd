@@ -574,9 +574,29 @@ func ground_of(sid: int) -> Dictionary:
 	var row := state.squads.row_of(sid)
 	if row < 0:
 		return {}
+	if rules.motion != null:
+		return _lanes_of(row)
 	var tmpl := state.squads.tmpl[row]
 	var nav := (_debug_routes if _debug_routes != null else BattleRoute.new()).nav(rules, rules.sq_route_class[tmpl])
 	return {"w": nav.w, "h": nav.h, "clearance": nav.clearance, "needs": FormationFit.room_needed(rules, tmpl) * 10 / Fixed.ONE}
+
+
+## ground_of under the momentum model, from the lanes the squad is planned on:
+## 0 where not even one of its units can stand, less than `needs` where only
+## part of its files fit (GapCheck), `needs` where the squad keeps together.
+func _lanes_of(row: int) -> Dictionary:
+	var body := KnownGround.body_lane(state, row)
+	var whole := KnownGround.squad_lane(state, row)
+	var clearance := PackedInt32Array()
+	clearance.resize(rules.width * rules.height)
+	for c in clearance.size():
+		var x := Fixed.from_int(c % rules.width) + Fixed.HALF
+		var y := Fixed.from_int(c / rules.width) + Fixed.HALF
+		if whole.costs[whole.cell(x, y)] > 0:
+			clearance[c] = whole.wide * 10
+		elif body.costs[body.cell(x, y)] > 0:
+			clearance[c] = mini(body.wide, whole.wide) * 10 - 1
+	return {"w": rules.width, "h": rules.height, "clearance": clearance, "needs": whole.wide * 10}
 
 
 ## Why frame `f` has no cursor state ("" when it has one).
