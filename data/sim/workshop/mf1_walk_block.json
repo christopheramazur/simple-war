@@ -51,7 +51,7 @@
 		{
 			"key": "far",
 			"player": 2,
-			"squad": "rifle_squad",
+			"squad": "marksman_team",
 			"at": [
 				290,
 				10

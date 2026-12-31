@@ -95,18 +95,37 @@ func _squad(st: BattleState, row: int, why: Dictionary) -> PackedInt64Array:
 static func _overlaps(st: BattleState, row: int) -> int:
 	var r := st.rules
 	var u := st.units
-	var n := 0
-	for a in Centroids.units_of(st, row):
-		if u.hp[a] <= 0:
-			continue
-		var ta := u.tmpl[a]
-		for b in u.count():
-			var other := st.squads.row_of(u.squad[b])
-			if b == a or u.hp[b] <= 0 or other < 0 or not st.squads.is_active(other) or (other == row and b < a):
+	var xs := u.x
+	var ys := u.y
+	# Everyone on the field, and how far apart two footprints surely clear.
+	var rows := PackedInt64Array()
+	var reach := PackedInt64Array()
+	var own := 0
+	for step in 2:
+		for other in st.squads.count():
+			if (other == row) != (step == 0) or not st.squads.is_active(other):
 				continue
+			for b in Centroids.units_of(st, other):
+				if u.hp[b] > 0:
+					var t := u.tmpl[b]
+					rows.append(b)
+					reach.append(Footprint.reach(r.ut_foot_shape[t], r.ut_foot[t] / 2))
+		if step == 0:
+			own = rows.size()
+	var n := 0
+	for i in own:
+		var a := rows[i]
+		var x := xs[a]
+		var y := ys[a]
+		for j in range(i + 1, rows.size()):
+			var b := rows[j]
+			var far := reach[i] + reach[j]
+			if absi(xs[b] - x) >= far or absi(ys[b] - y) >= far:
+				continue
+			var ta := u.tmpl[a]
 			var tb := u.tmpl[b]
 			if Footprint.overlap(r.ut_foot_shape[ta], r.ut_foot[ta] / 2, u.facing[a], r.ut_foot_shape[tb], r.ut_foot[tb] / 2, u.facing[b],
-					u.x[b] - u.x[a], u.y[b] - u.y[a]):
+					xs[b] - x, ys[b] - y):
 				n += 1
 	return n
 
