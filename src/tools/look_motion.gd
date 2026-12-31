@@ -37,6 +37,9 @@ func _initialize() -> void:
 				printerr(e)
 			if not run.is_ok():
 				continue
+			if run.motion == null:
+				printerr("%s has no movement probe, so nothing was measured" % id)
+				continue
 			var frames := PackedInt64Array()
 			for f in range(1, (run.motion.samples[key] as PackedInt64Array).size() / WorkshopMotion.STRIDE):
 				frames.append(f)

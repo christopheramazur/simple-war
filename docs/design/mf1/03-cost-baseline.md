@@ -128,3 +128,22 @@ Limits on the whole:
 | Forecast of one battle's turn, 10 squads | 565 ms | 700 ms |
 
 The large case is the real decision. Reaching 50 ms takes about a third off today's cost while the round adds rules, most of it from Combat and Movement. The alternative is to accept that a war with 50 battles at once resolves slower than real time: 90 ms is an 18 s wait for a 10 s turn.
+
+## 6. After "one squad moves" (sw-ln92.3, 2026-12-31)
+
+The working case: 10 battles of 6 squads, projectile rules, 20 ticks per second.
+
+| ms per tick | Before | Anchor model now | Momentum model | Budget |
+|---|---|---|---|---|
+| Movement | 7.2 | 6.9 | **14.1** | 10.0 |
+| Combat | 10.2 | 8.7 | **13.5** | 9.0 |
+| Projectiles | not noted | 1.8 | 1.8 | 3.0 |
+| **Total, serial** | 24.1 | 22.3 | **35.2** | 30 |
+| **Total, 4 threads** | 11.8 | 10.0 | **15.5** | 15 |
+| Forecast of one battle's turn, ms | 335 | 334 | **478** | 400 |
+
+- **The momentum model is over budget** on movement, combat, both totals and the forecast. It is off by default, so no shipped battle pays for it. It has to fit before the switch-over in prompt 11.
+- It started at 42 to 45 ms serial. Cheaper fixed-point maths, reading columns once a tick, and fewer overlap and target scans took it to 35, with the same results.
+- Part of the difference is a different battle: with 4 m spacing the flanks start out of range and about three quarters of the units are walking at any time. Moving units cost more in Movement and in Combat's target scan.
+- The anchor model plays exactly as before: 0 of 22 battles differ (`state_hashes.gd`).
+- 2 battles of 2 squads with 50 units each: 1.9 ms per tick, serial (measured shortly before the last fix).

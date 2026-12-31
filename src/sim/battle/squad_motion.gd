@@ -357,6 +357,7 @@ func _step(state: BattleState, srow: int, row: int, gx: int, gy: int, sx: int, s
 		vy[row] = 0
 		_settle(state, srow, row, profile)
 		return
+	_blocker = -1
 	if (nx == 0 and ny == 0) or not _free(r, lane, row, x + nx, y + ny):
 		var go := _way(state, lane, row, x, y, nx, ny, wx, wy, want, accel, gx, gy, not walking and direct and dist <= r.motion.steer and not nudged)
 		nx = go[0]

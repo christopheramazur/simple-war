@@ -84,6 +84,8 @@ var _probe_note: Label
 ## Per probe row: the frame it seeks to and the squad key it measures.
 var _probe_frames: PackedInt64Array = PackedInt64Array()
 var _probe_squads: PackedStringArray = PackedStringArray()
+## Per probe row: its place in the scenario's probes.
+var _probe_index: PackedInt64Array = PackedInt64Array()
 var _slider: HSlider
 var _play: Button
 var _hud: Label
@@ -689,9 +691,16 @@ func _fill_probes() -> void:
 	_probe_note.text = ""
 	_probe_frames = PackedInt64Array()
 	_probe_squads = PackedStringArray()
+	_probe_index = PackedInt64Array()
 	if run == null:
 		return
-	for p: Dictionary in run.scenario.probes:
+	for i in run.scenario.probes.size():
+		var p: Dictionary = run.scenario.probes[i]
+		# A bound another variant has to meet says nothing about this one,
+		# unless this is an edit of the base, which no bound names.
+		if p["expect"] != null and run.variant != WorkshopDraft.EDITED \
+				and not run.variant in (p["variants"] as PackedStringArray):
+			continue
 		var m := WorkshopProbes.measure(run, p)
 		var applies: bool = run.variant in (p["variants"] as PackedStringArray) and p["expect"] != null
 		var res := "report"
@@ -715,6 +724,7 @@ func _fill_probes() -> void:
 		_probes.set_item_tooltip(row, text if why.is_empty() else "%s\n%s" % [text, why])
 		_probe_frames.append(f)
 		_probe_squads.append(p["squad"])
+		_probe_index.append(i)
 
 
 ## Seeks to probe `row`'s tick (a window's first) and inspects its squad.
@@ -722,7 +732,7 @@ func pick_probe(row: int) -> void:
 	if run == null or row < 0 or row >= _probe_frames.size():
 		return
 	playing = false
-	_probe_note.text = String(run.scenario.probes[row].get("doc", ""))
+	_probe_note.text = String(run.scenario.probes[_probe_index[row]].get("doc", ""))
 	inspected = int(run.sids.get(_probe_squads[row], -1))
 	_shown_frame = -1
 	if _probe_frames[row] >= 0:

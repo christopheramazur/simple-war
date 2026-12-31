@@ -128,6 +128,16 @@ func test_transport_keys_step_ticks_turns_and_restart() -> void:
 	assert_false(w.playing, "stepping pauses")
 
 
+func test_a_variant_lists_the_bounds_it_has_to_meet() -> void:
+	var w := _walk()
+	w.load_scenario("res://data/sim/workshop/mf1_walk_open.json", "n5")
+	var ids := PackedStringArray()
+	for i in w.probe_count():
+		ids.append(w.run.scenario.probes[w._probe_index[i]]["id"])
+	assert_true(ids.has("arrival_n5"), str(ids))
+	assert_false(ids.has("arrival_n1"), "another size's bound is not this one's")
+
+
 func test_probe_click_seeks_and_inspects_its_squad() -> void:
 	var w := _scene("hold")
 	var sc := w.run.scenario
