@@ -139,9 +139,22 @@ static func compile_squad(r: BattleRules, t: TemplateTable, tid: String, v: Dict
 	r.sq_members.append(leaders)
 	leader_looks.append_array(looks)
 	r.sq_looks.append(leader_looks)
+	var foot := 0
+	for ui in leaders:
+		foot = maxi(foot, r.ut_foot[ui])
+	r.sq_foot.append(foot)
+	if r.motion != null:
+		# Room to pass and to shoot between two footprints (GDD 02 §2.16).
+		r.sq_spacing[-1] = maxi(r.sq_spacing[-1], foot + r.motion.clear_ground)
 	var half := Formation.half_width(r.sq_shape[-1], leaders.size(), r.sq_spacing[-1])
 	var default_coherency := half + Fixed.from_int(4)
 	r.sq_coherency.append(DataSchema.to_fixed(form["coherency"]) if form.has("coherency") else default_coherency)
+	if r.motion != null:
+		# The radius holds the farthest place of the formation, a deep one's
+		# rear too, with room to stretch; one that data sets still
+		# has to hold everybody.
+		var far := Formation.reach(r.sq_shape[-1], leaders.size(), r.sq_spacing[-1])
+		r.sq_coherency[-1] = maxi(r.sq_coherency[-1], far + Fixed.ONE) if form.has("coherency") else far + r.motion.coherency_room
 	r.sq_footprint.append(maxi(2 * half, r.sq_spacing[-1]))
 	compile_behaviours(r, t, tid, v.get("behaviours", {}), r.sq_coherency[-1])
 	r.sq_bundles.append(BattleRules.bundle_list(r, v))

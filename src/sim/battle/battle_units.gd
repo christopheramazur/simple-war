@@ -2,7 +2,7 @@ class_name BattleUnits
 extends SoaTable
 ## One row per simulated model (Unit). GDD 02 §2.1, 03 §3.2.
 ## Files that write its columns (linted by tests/sim/test_column_writers.gd):
-## Writers: arena_shield.gd, arena_strike.gd, arena_terrain.gd, battle_deploy.gd, combat_system.gd, damage_pipeline.gd, firing_positions.gd, health.gd, health_system.gd, movement_system.gd, projectile_system.gd, melee_contact.gd, separation.gd, sidestep.gd, target_policy.gd
+## Writers: arena_shield.gd, arena_strike.gd, arena_terrain.gd, battle_deploy.gd, combat_system.gd, damage_pipeline.gd, firing_positions.gd, health.gd, health_system.gd, movement_system.gd, projectile_system.gd, melee_contact.gd, separation.gd, sidestep.gd, squad_motion.gd, target_policy.gd
 
 var squad := PackedInt64Array()        ## owning squad ID
 var tmpl := PackedInt64Array()         ## BattleRules unit template index
@@ -43,6 +43,10 @@ var fy := PackedInt64Array()
 ## 1 while a unit of another squad stands within 1.5 x their separation
 ## distance (Separation, sw-txnj.12; set by each tick's separation pass).
 var crowded := PackedByteArray()
+## Velocity, fixed metres per tick (momentum model, SquadMotion). Hashed only
+## once set.
+var vx := PackedInt64Array()
+var vy := PackedInt64Array()
 
 
 func _init() -> void:
@@ -53,6 +57,8 @@ func _init() -> void:
 		declare(c, 0)
 	declare(&"fired_tick", -1)
 	declare_sparse(&"hp_base")
+	declare_sparse(&"vx")
+	declare_sparse(&"vy")
 
 
 ## The maximum HP of unit row `row` before effects.

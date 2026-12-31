@@ -20,6 +20,14 @@ static func half_width(shape: int, count: int, spacing: int) -> int:
 	return m
 
 
+## How far the farthest slot is from the anchor, fixed metres.
+static func reach(shape: int, count: int, spacing: int) -> int:
+	var most := 0
+	for slot in count:
+		most = maxi(most, Fixed.length(local_x(shape, slot, count, spacing), local_y(shape, slot, count, spacing)))
+	return most
+
+
 ## World-space offset [dx, dy] (fixed) of `slot` in a formation of `count`.
 static func offset(shape: int, slot: int, count: int, spacing: int, facing: int) -> PackedInt64Array:
 	return offset_cs(shape, slot, count, spacing, Fixed.fcos(facing), Fixed.fsin(facing))

@@ -164,6 +164,8 @@ var push_resist: PackedInt64Array = PackedInt64Array()
 ## MOVEMENT_MODELS and AIM_MODELS, and flags. The defaults are the rules
 ## from before the round.
 var movement_model: int = 0
+## The momentum model's numbers (MotionRules), null under the anchor model.
+var motion: MotionRules = null
 var aim_model: int = 0
 var bodies_block: bool = false
 var friendly_fire: bool = false
@@ -421,6 +423,13 @@ var ut_demolish: PackedInt64Array = PackedInt64Array()
 var ut_sep: PackedInt64Array = PackedInt64Array()
 ## Body size per unit template, fixed metres (its size_class; body_m).
 var ut_body: PackedInt64Array = PackedInt64Array()
+## The ground a unit occupies and the shape a shot hits (Footprint): a shape and
+## a size (fixed m) per unit template. Without the momentum model nothing
+## occupies ground, and a shot hits the circle ut_body draws.
+var ut_foot: PackedInt64Array = PackedInt64Array()
+var ut_foot_shape: PackedInt64Array = PackedInt64Array()
+var ut_hit: PackedInt64Array = PackedInt64Array()
+var ut_hit_shape: PackedInt64Array = PackedInt64Array()
 ## Size class per unit template (index in DataSchema.SIZE_CLASSES).
 var ut_size: PackedInt64Array = PackedInt64Array()
 ## Movement profile ID per unit template (Altitude.can_fly).
@@ -441,6 +450,8 @@ var sq_coherency: PackedInt64Array = PackedInt64Array()
 ## formation's width (twice its half-width), at least one spacing. Friendly
 ## squads ordered to one point are spread one footprint apart.
 var sq_footprint: PackedInt64Array = PackedInt64Array()
+## The largest footprint among the squad's members (momentum model).
+var sq_foot: PackedInt64Array = PackedInt64Array()
 var sq_archetype: PackedInt64Array = PackedInt64Array()
 ## Squad behaviours (GDD 02 §2.15, sw-txnj.9), compiled per squad template x
 ## battle order: index bh_at(template, order), order = BattleSquads.Order

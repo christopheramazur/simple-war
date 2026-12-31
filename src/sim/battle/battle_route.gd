@@ -152,7 +152,128 @@ func warm(r: BattleRules) -> void:
 func bare_copy() -> BattleRoute:
 	var c := BattleRoute.new()
 	c._navs = _navs.duplicate()
+	c._lanes = _lanes.duplicate()
 	return c
+
+
+# --- lanes (GDD 02 §2.16 Narrow gaps, sw-ln92.3) -------------------------------
+
+## (route class, width, turned) -> RouteLane, shared and read-only.
+var _lanes: Dictionary = {}
+## The same key -> {start * cells + goal: waypoint * 2 + final}, and {goal
+## cell: its sector search}, as _cache and _goal_trees hold them.
+var _lane_plans: Dictionary = {}
+var _lane_goals: Dictionary = {}
+## (class, width and frame, region, goal cell) -> the open cell of that region
+## nearest the goal.
+var _lane_near: Dictionary = {}
+
+
+func lane(r: BattleRules, route_class: int, cells: int, flip: bool) -> RouteLane:
+	var key := Vector3i(route_class, cells, 1 if flip else 0)
+	var found: RouteLane = _lanes.get(key)
+	if found == null:
+		found = RouteLane.of(r.terrain, r.rt_cost[route_class], r.width, r.height, cells, flip, not r.terrain_changed)
+		_lanes[key] = found
+	return found
+
+
+## The next leg of a body as wide as `ln` from one point to another:
+## [x, y, final, short, stop x, stop y]. `final` is 1 when this leg ends where
+## the walk stops. `short` is how far that is from the destination (fixed m)
+## when it can't stand on it, 0 when it can.
+## A body that stands where the lane is closed steps out to the nearest open
+## place that one of its units, on its lane `body`, walks to straight: only
+## [x, y, 0, 0]. With none near, empty.
+func lane_leg(r: BattleRules, route_class: int, ln: RouteLane, body: RouteLane, from_x: int, from_y: int, to_x: int, to_y: int) -> PackedInt64Array:
+	var n := ln.w * ln.h
+	var key := Vector3i(route_class, ln.wide, 1 if ln.flip else 0)
+	var start := ln.cell(from_x, from_y)
+	if ln.costs[start] == 0:
+		return _step_out(ln, body, from_x, from_y, start, 2 * ln.wide + 2)
+	var goal := ln.cell(to_x, to_y)
+	var exact := ln.costs[goal] > 0 and ln.regions[goal] == ln.regions[start]
+	if not exact:
+		var ask := Vector4i(key.x, ln.wide * 2 + key.z, ln.regions[start], goal)
+		var near: int = _lane_near.get(ask, -1)
+		if near < 0:
+			near = _nearest(r, ln.costs, ln.regions, goal, ln.regions[start])
+			_lane_near[ask] = near
+		goal = near
+	var stop := PackedInt64Array([to_x, to_y]) if exact else ln.point(goal)
+	var short := 0 if exact else maxi(Fixed.distance(stop[0], stop[1], to_x, to_y), 1)
+	if goal == start:
+		return PackedInt64Array([stop[0], stop[1], 1, short, stop[0], stop[1]])
+	var known: Dictionary = _lane_plans.get_or_add(key, {})
+	var hit: int = known.get(start * n + goal, -1)
+	if hit < 0:
+		if known.size() >= CACHE_MAX:
+			known.clear()
+		hit = _plan_lane(ln, key, start, goal)
+		if hit < 0:
+			return PackedInt64Array([from_x, from_y, 1, short, from_x, from_y])
+		known[start * n + goal] = hit
+		plans += 1
+	if hit & 1 == 1:
+		return PackedInt64Array([stop[0], stop[1], 1, short, stop[0], stop[1]])
+	var at := ln.point(hit >> 1)
+	return PackedInt64Array([at[0], at[1], 0, short, stop[0], stop[1]])
+
+
+func _plan_lane(ln: RouteLane, key: Vector3i, start: int, goal: int) -> int:
+	var goals: Dictionary = _lane_goals.get_or_add(key, {})
+	var search: Array = goals.get(goal, [])
+	if search.is_empty():
+		if goals.size() >= GOAL_MAX:
+			goals.clear()
+		search = ln.gates.search(ln.costs, goal)
+		goals[goal] = search
+	var path := ln.gates.plan(ln.costs, start, goal, search)
+	if not path.is_empty():
+		return _waypoint(ln.costs, ln.w, start, path)
+	return _plan(ln.costs, ln.w, ln.h, start, goal, ln.min_cost)
+
+
+## How far it is along the lane from one point to where a walk to the other
+## stops, fixed metres.
+func lane_length(r: BattleRules, route_class: int, ln: RouteLane, body: RouteLane, from_x: int, from_y: int, to_x: int, to_y: int) -> int:
+	var total := 0
+	for _leg in 256:
+		var leg := lane_leg(r, route_class, ln, body, from_x, from_y, to_x, to_y)
+		if leg.is_empty():
+			break
+		total += Fixed.distance(from_x, from_y, leg[0], leg[1])
+		from_x = leg[0]
+		from_y = leg[1]
+		if leg[2] == 1:
+			break
+	return total
+
+
+## lane_leg's answer from a closed cell of `ln`: rings of cells, then straight
+## distance, then cell index, all in the lane's frame.
+static func _step_out(ln: RouteLane, body: RouteLane, x: int, y: int, start: int, reach: int) -> PackedInt64Array:
+	var cx := start % ln.w
+	var cy := start / ln.w
+	for ring in range(1, reach + 1):
+		var best := PackedInt64Array()
+		var best_d := 0
+		for qy in range(maxi(cy - ring, 0), mini(cy + ring, ln.h - 1) + 1):
+			for qx in range(maxi(cx - ring, 0), mini(cx + ring, ln.w - 1) + 1):
+				if maxi(absi(qx - cx), absi(qy - cy)) != ring or ln.costs[qy * ln.w + qx] == 0:
+					continue
+				var d := (qx - cx) * (qx - cx) + (qy - cy) * (qy - cy)
+				if not best.is_empty() and d >= best_d:
+					continue
+				var p := ln.point(qy * ln.w + qx)
+				if ln == body or body.clear(x, y, p[0], p[1]):
+					best = PackedInt64Array([p[0], p[1], 0, 0])
+					best_d = d
+		if not best.is_empty():
+			return best
+	return PackedInt64Array()
+
+
 
 
 ## Route replans a battle may spend per beat (BattleRules.beat_ticks) on squads whose legs a terrain
@@ -174,6 +295,12 @@ func invalidate(route_classes: PackedInt64Array) -> void:
 	_cache.clear()
 	_goal_trees.clear()
 	fits.clear()
+	for key: Vector3i in _lanes.keys():
+		if route_classes.has(key.x):
+			_lanes.erase(key)
+	_lane_plans.clear()
+	_lane_goals.clear()
+	_lane_near.clear()
 
 
 ## A copy that starts from this cache's answers (they depend only on the
@@ -183,6 +310,8 @@ func fork() -> BattleRoute:
 	var c := bare_copy()
 	c._cache = _cache.duplicate()
 	c._goal_trees = _goal_trees.duplicate()
+	c._lane_plans = _lane_plans.duplicate(true)
+	c._lane_near = _lane_near.duplicate()
 	return c
 
 

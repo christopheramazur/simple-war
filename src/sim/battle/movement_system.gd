@@ -24,6 +24,9 @@ const FOLLOW_STEPS: int = 8
 
 ## Separation between squads (sw-txnj.12); scratch only, no state.
 var _separation := Separation.new()
+## The momentum model (BattleRules.movement_model 1); scratch only, no state.
+var _march := SquadMarch.new()
+var _motion := SquadMotion.new()
 
 
 func system_name() -> StringName:
@@ -41,6 +44,10 @@ func run(ctx: SimContext) -> void:
 	var state := ctx as BattleState
 	FiringPositions.update(state)
 	var leads := cluster_leads(state)
+	if state.rules.motion != null:
+		_march.plan(state, leads, self)
+		_motion.run(state, _march.walk(state, leads, self), self)
+		return
 	_plan_routes(state, leads)
 	_move_anchors(state, leads)
 	_move_units(state)
@@ -471,6 +478,8 @@ static func leash_point(px: int, py: int, ex: int, ey: int, leash: int) -> Packe
 ## the column; fall back to full strength.
 static func slot_point(state: BattleState, urow: int, srow: int) -> PackedInt64Array:
 	var r := state.rules
+	if r.motion != null:
+		return SquadLayout.point(state, urow, srow)
 	var sq := state.squads
 	var st := sq.tmpl[srow]
 	var members := _slot_members(state, srow)

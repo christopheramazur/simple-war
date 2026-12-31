@@ -6,19 +6,26 @@ extends RefCounted
 ## itself runs. A run keeps one only when a probe asks (WorkshopRun).
 
 ## The probe kinds read from these samples.
-const KINDS: Array[String] = ["arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held"]
+const KINDS: Array[String] = ["arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked"]
 ## One sample per squad and frame: the anchor moves (0/1), the farthest
 ## unit's distance from it, the coherency radius, the mean ground covered and
-## turning per living unit in this tick, units stuck, and the anchor.
-enum { MOVING, STRETCH, RADIUS, PATH, TURN, STUCK, AX, AY, STRIDE }
+## turning per living unit in this tick, units stuck, the anchor, pairs of
+## footprints that overlap (any squad's; each pair once per squad in it),
+## units that went faster than their own top speed, and whether the squad is
+## blocked. The last three are 0 without the momentum model.
+enum { MOVING, STRETCH, RADIUS, PATH, TURN, STUCK, AX, AY, OVERLAP, OVERSPEED, BLOCKED, STRIDE }
 ## A unit with somewhere to go is stuck below this pace (0.1 m/s).
 const STUCK_PACE: int = Fixed.ONE / 10
+
+## A step is measured from rounded positions.
+const ROUNDING: int = 8
 
 ## Squad key -> its samples, STRIDE per frame.
 var samples: Dictionary = {}
 ## Squad key -> per frame {BattleActivity.Hold name: units}.
 var holds: Dictionary = {}
 var _last: Dictionary = {}
+var _movement := MovementSystem.new()
 
 
 ## Whether any probe of `sc` needs the samples.
@@ -67,6 +74,8 @@ func _squad(st: BattleState, row: int, why: Dictionary) -> PackedInt64Array:
 			var was: PackedInt64Array = _last[uid]
 			var went := Fixed.distance(was[0], was[1], x, y)
 			out[PATH] += went
+			if st.rules.motion != null and went > _movement._unit_max_speed(st, row, urow, st.rules.ut_movement[u.tmpl[urow]], st.rules.feature_at(was[0], was[1])) + ROUNDING:
+				out[OVERSPEED] += 1
 			var turn := (u.facing[urow] - was[2]) & Fixed.ANGLE_MASK
 			out[TURN] += mini(turn, Fixed.ANGLE_FULL - turn)
 			if sq.moving[row] == 1 and went * st.rules.tps < STUCK_PACE:
@@ -74,10 +83,32 @@ func _squad(st: BattleState, row: int, why: Dictionary) -> PackedInt64Array:
 				if Fixed.distance(x, y, to[0], to[1]) > MovementSystem.unit_arrive(st.rules):
 					out[STUCK] += 1
 		_last[uid] = PackedInt64Array([x, y, u.facing[urow]])
+	if st.rules.motion != null:
+		out[BLOCKED] = sq.blocked[row]
+		out[OVERLAP] = _overlaps(st, row)
 	if living > 0:
 		out[PATH] = Fixed.round_div(out[PATH], living)
 		out[TURN] = Fixed.round_div(out[TURN], living)
 	return out
+
+
+static func _overlaps(st: BattleState, row: int) -> int:
+	var r := st.rules
+	var u := st.units
+	var n := 0
+	for a in Centroids.units_of(st, row):
+		if u.hp[a] <= 0:
+			continue
+		var ta := u.tmpl[a]
+		for b in u.count():
+			var other := st.squads.row_of(u.squad[b])
+			if b == a or u.hp[b] <= 0 or other < 0 or not st.squads.is_active(other) or (other == row and b < a):
+				continue
+			var tb := u.tmpl[b]
+			if Footprint.overlap(r.ut_foot_shape[ta], r.ut_foot[ta] / 2, u.facing[a], r.ut_foot_shape[tb], r.ut_foot[tb] / 2, u.facing[b],
+					u.x[b] - u.x[a], u.y[b] - u.y[a]):
+				n += 1
+	return n
 
 
 ## The value of a movement probe over `frames` (thousandths), null when the
@@ -114,8 +145,14 @@ func value(run: WorkshopRun, frames: PackedInt64Array, kind: String, key: String
 				most = maxi(most, s[o + STRETCH])
 			"stuck":
 				count += s[o + STUCK]
+			"overlap":
+				count += s[o + OVERLAP]
+			"overspeed":
+				count += s[o + OVERSPEED]
+			"blocked":
+				count += s[o + BLOCKED]
 	match kind:
-		"incoherent", "stuck":
+		"incoherent", "stuck", "overlap", "overspeed", "blocked":
 			return Fixed.round_div(count * 1000, tps)
 		"stretch":
 			return WorkshopProbes.milli_of_fixed(most)

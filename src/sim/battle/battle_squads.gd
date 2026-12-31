@@ -4,7 +4,7 @@ extends SoaTable
 ## Squads stay in the table after destruction (destroyed = 1) so IDs held by
 ## events, orders and scores stay meaningful for the whole battle.
 ## Files that write its columns (linted by tests/sim/test_column_writers.gd):
-## Writers: altitude.gd, arena_preview.gd, arena_triggers.gd, melee_contact.gd, sidestep.gd, arena_shield.gd, arena_stages.gd, battle_deploy.gd, battle_orders.gd, battle_switch.gd, centroids.gd, combat_system.gd, firing_positions.gd, health_system.gd, intent_forecast.gd, movement_system.gd, pools.gd, reactions.gd, turn_resolution.gd, vision_system.gd
+## Writers: altitude.gd, arena_preview.gd, arena_triggers.gd, melee_contact.gd, sidestep.gd, arena_shield.gd, arena_stages.gd, battle_deploy.gd, battle_orders.gd, battle_switch.gd, centroids.gd, combat_system.gd, firing_positions.gd, health_system.gd, intent_forecast.gd, movement_system.gd, pools.gd, squad_march.gd, reactions.gd, turn_resolution.gd, vision_system.gd
 
 enum Order { HOLD, MOVE, ATTACK_MOVE, ATTACK, FALL_BACK, WITHDRAW }
 ## Squad slot value for a bench creature (see `slot`).
@@ -137,6 +137,14 @@ var shield_run := PackedInt64Array()
 ## Confusion (sw-l1su.22): volleys the squad began while confused; every
 ## third goes to a friend in reach. Hashed only once set.
 var confuse_n := PackedInt64Array()
+## Momentum model (GDD 02 §2.16, SquadMarch): the width its route was planned
+## for (cells, GapCheck.need); 1 while it can't get to where it is sent; 1
+## while its rear leads (SquadLayout). `held` 1 = ordered to hold, 0 with
+## Order.HOLD = idle (BattleOrders). Hashed only once set.
+var need := PackedInt64Array()
+var blocked := PackedInt64Array()
+var about := PackedInt64Array()
+var held := PackedInt64Array()
 
 
 func _init() -> void:
@@ -163,6 +171,8 @@ func _init() -> void:
 	for c: StringName in [&"lock_tick", &"lock_foe", &"alt_until"]:
 		declare_sparse(c, -1)
 	declare_sparse(&"alt", 0)
+	for c: StringName in [&"need", &"blocked", &"about", &"held"]:
+		declare_sparse(c, 0)
 
 
 func is_active(row: int) -> bool:

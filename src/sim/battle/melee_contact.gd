@@ -185,6 +185,7 @@ static func _move(state: BattleState, trow: int, dx: int, dy: int) -> void:
 	ays[trow] += dy
 	sq.put_column(&"ax", axs)
 	sq.put_column(&"ay", ays)
+	SquadLayout.forget(state, sq.id_at(trow))
 	for m: Array in moved:
 		var urow := u.row_of(m[0])
 		Elevation.land(state, m[0], m[1], u.x[urow], u.y[urow])

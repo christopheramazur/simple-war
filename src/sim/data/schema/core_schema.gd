@@ -245,6 +245,52 @@ const OBJECTS: Dictionary = {
 		## "anchor" (the default: slots around a moving anchor) or
 		## "momentum".
 		"model": {"type": "string", "enum": ["anchor", "momentum"]},
+		## The momentum model's numbers (MotionRules, GDD 02 §2.16); nothing
+		## else reads them. The footprint of units whose template gives none:
+		## a shape (default square, lined up with the map) and a size in
+		## metres by size class (small 1.5, medium 2, large 3, huge 4).
+		"footprint_shape": {"type": "string", "enum": ["circle", "square", "turning_square"]},
+		"footprint_m": {"type": "map:fixed", "keys": DataSchema.SIZE_CLASSES, "min": 0},
+		## Open ground between neighbours of an open formation (default 2; a
+		## formation's own wider spacing stands), and between the files and
+		## the ranks of a squad in a narrow place (default 0.4 each).
+		"clear_ground_m": {"type": "fixed", "min": 0},
+		"file_gap_m": {"type": "fixed", "min": 0},
+		"rank_gap_m": {"type": "fixed", "min": 0},
+		## How far a unit's side may press into a wall (default 0.2).
+		"squeeze_m": {"type": "fixed", "min": 0},
+		## Share of the distance to its slot a unit makes up in a second, on
+		## top of the squad's own pace (default 2).
+		"pull_per_s": {"type": "fixed", "min": 0},
+		## The front slows once a unit trails its place by lag_slack_m (0.5)
+		## and stands when it is at the coherency radius, or lag_full_m (2)
+		## past a place that is itself that far out.
+		"lag_slack_m": {"type": "fixed", "min": 0},
+		"lag_full_m": {"type": "fixed", "min": 0},
+		## Share of its pace the front keeps while half the squad or more can't
+		## see their places for walls, percent (default 10).
+		"unseen_pct": {"type": "int", "min": 0, "max": 100},
+		## Coherency radius of a formation that sets none, past its farthest
+		## place (default 6).
+		"coherency_room_m": {"type": "fixed", "min": 0},
+		## Speed of a step at right angles to the way a unit faces, percent
+		## of its own (default 50).
+		"sidestep_pct": {"type": "int", "min": 1, "max": 100},
+		## Within this distance of its goal a unit waits for its place instead
+		## of going round what stands in it (default 3).
+		"steer_m": {"type": "fixed", "min": 0},
+		## The longest way round a gap it doesn't fit, over the way through,
+		## before a squad counts as blocked (default 0: any).
+		"detour_max_m": {"type": "fixed", "min": 0},
+	},
+	## The ground a unit stands on, or the shape a shot hits (Footprint): one
+	## part today, several linked ones later.
+	"footprint": {
+		"parts": {"type": "list:obj:footprint_part", "required": true},
+	},
+	"footprint_part": {
+		"shape": {"type": "string", "enum": ["circle", "square", "turning_square"]},
+		"size_m": {"type": "fixed", "required": true, "min": 0},
 	},
 	"bodies": {
 		"blocking": {"type": "bool"},
@@ -711,6 +757,10 @@ const KINDS: Dictionary = {
 		"name": {"type": "string"},
 		"hp": {"type": "fixed", "required": true, "min": 1},
 		"size_class": {"type": "string", "enum": DataSchema.SIZE_CLASSES},
+		## The ground it occupies, and the shape shots hit when that differs
+		## (GDD 02 §2.16; default: the ruleset's movement.footprint_m).
+		"footprint": {"type": "obj:footprint", "stat": false},
+		"hit_shape": {"type": "obj:footprint", "stat": false},
 		"defense": {"type": "ref:defense", "required": true},
 		"movement": {"type": "ref:movement", "required": true},
 		"weapon": {"type": "ref:weapon"},
