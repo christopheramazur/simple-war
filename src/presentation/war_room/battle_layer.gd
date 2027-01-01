@@ -470,8 +470,7 @@ func draw_field(font: Font, area: Rect2, k: float) -> bool:
 	var tex := terrain_texture(view._overlay.get("terrain"))
 	if tex != null:
 		# Drawn behind the view's canvas, so nothing here may cover it.
-		view.field_fog.seconds = view.hex_fog.seconds
-		view.field_fog.sync(_fog_now(), "%s %s" % [view._obs.get("engagement", -1), view._obs.get("perspective", "")])
+		view.field_fog.sync(_fog_now(), "%s %s" % [view._obs.get("engagement", -1), view._obs.get("perspective", "")], _fog_tick())
 		view._ground.show_battle(tex, view.size, area.position, k, ContextView.BG, view.field_fog)
 	else:
 		view.draw_rect(Rect2(Vector2.ZERO, view.size), ContextView.BG)
@@ -481,6 +480,15 @@ func draw_field(font: Font, area: Rect2, k: float) -> bool:
 	if hr != null:
 		draw_height_ground(font, area, k, hr)
 	return tex != null
+
+
+## The battle's tick at the moment of the turn being played; below 0 when none is.
+func _fog_tick() -> float:
+	var ticks: PackedInt64Array = view._play.get("ticks", PackedInt64Array())
+	if ticks.is_empty():
+		return -1.0
+	var f := clampf(view._frame_f(), 0.0, ticks.size() - 1)
+	return lerpf(ticks[floori(f)], ticks[ceili(f)], f - floorf(f))
 
 
 ## What the view's player knows of the ground now: the playback frame's fog

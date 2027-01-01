@@ -25,6 +25,8 @@ const ENDS: PackedStringArray = ["hit", "miss", "wall", "ward", "met", "aloft"]
 ## Per frame: BattleProjection.frame, and BattleOngoing's samples.
 var frames: Array[PackedInt64Array] = []
 var lasting: Dictionary = {}
+## Per frame, the battle's tick.
+var ticks := PackedInt64Array()
 ## Per frame, player -> FogSide.shown; empty without fog.
 var fog: Array[Dictionary] = []
 ## Per frame, unit ID -> BattleProjection.parts; empty where no unit has any.
@@ -39,6 +41,7 @@ var _learnt: Dictionary = {}
 ## Takes the state as it stands as the next frame.
 func sample(st: BattleState) -> void:
 	frames.append(BattleProjection.frame(st))
+	ticks.append(st.tick)
 	_sample_ground(st)
 	BattleOngoing.sample_frame(st, lasting)
 	if st.rules.has_plans:
@@ -132,7 +135,7 @@ func build(state: BattleState, frame_of: Callable, events: Array) -> Dictionary:
 		flights.append([launch, end, t[o + 2], Vector2(t[o + 3], t[o + 4]) / one, Vector2(t[o + 5], t[o + 6]) / one,
 			t[o + 7], t[o + 8] == 1, t[o + 9] / one, t[o + 10] / one, t[o + 11] == 1, ENDS[t[o + 12]], t[o + 13]])
 	var out := {"rules": state.rules, "players": state.players.duplicate(), "owners": BattleProjection.owners(state),
-		"frames": frames, "grounds": grounds, "volleys": volleys, "hits": hits, "flights": flights, "abilities": [], "marks": [], "facts": []}
+		"frames": frames, "ticks": ticks, "grounds": grounds, "volleys": volleys, "hits": hits, "flights": flights, "abilities": [], "marks": [], "facts": []}
 	for e: Array in events:
 		var m := BattleOngoing.mark_of(e[0], e[1], e[2])
 		if not m.is_empty():

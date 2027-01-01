@@ -200,10 +200,10 @@ func test_the_overlay_has_no_colour_or_shape_of_its_own() -> void:
 
 
 ## What a unit makes for moves along with it between two frames (sw-ln92.27).
-func test_goals_ease_toward_the_next_frame_but_do_not_slide_far() -> void:
+func test_goals_ease_toward_the_next_frame_unless_the_slot_changed() -> void:
 	var o := DebugOverlay.new()
 	add_child_autofree(o)
-	var at := func(a: Vector2, b: Vector2) -> Dictionary: return {"units": [{"id": 1, "goal": a}, {"id": 2, "goal": b}], "squads": []}
-	o.show_frame(at.call(Vector2(10, 10), Vector2(0, 0)), at.call(Vector2(11, 10), Vector2(50, 0)), 0.5)
+	var at := func(a: Vector2, b: Vector2, slot: int) -> Dictionary: return {"units": [{"id": 1, "goal": a, "slot": 0}, {"id": 2, "goal": b, "slot": slot}], "squads": []}
+	o.show_frame(at.call(Vector2(10, 10), Vector2(0, 0), 1), at.call(Vector2(11, 10), Vector2(2, 0), 2), 0.5)
 	assert_eq(o.frame()["units"][0]["goal"], Vector2(10.5, 10))
-	assert_eq(o.frame()["units"][1]["goal"], Vector2(0, 0), "another place, not a step")
+	assert_eq(o.frame()["units"][1]["goal"], Vector2(0, 0), "the battle gave it another slot")

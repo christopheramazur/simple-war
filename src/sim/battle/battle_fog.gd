@@ -112,7 +112,8 @@ func _look(state: BattleState, s: FogSide) -> void:
 			for y in range(_cell(a[1], r.height), _cell(a[1] + a[3] - 1, r.height) + 1):
 				for x in range(_cell(a[0], r.width), _cell(a[0] + a[2] - 1, r.width) + 1):
 					s.add(now, s.block(r, x, y))
-	s.look(r, now)
+	# Setting up, and a side's first look, show at once.
+	s.look(r, now, state.tick, 0 if state.deploying or s.unlooked() else r.fog.reveal_ticks)
 
 
 static func _cell(at: int, most: int) -> int:

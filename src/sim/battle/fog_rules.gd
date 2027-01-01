@@ -13,6 +13,9 @@ var unknown_pct: int
 ## How often a squad may plan again because of something its side has learnt,
 ## ticks. A leg that turns out to be cut is planned again at once.
 var replan_ticks: int
+## How long the ground takes to come into view, or to go out of it, ticks: what
+## FogSide.reveals tells every view. What a side knows changes at once.
+var reveal_ticks: int
 ## The feature unknown ground is taken for.
 var ground: int
 
@@ -31,6 +34,7 @@ static func compile(r: BattleRules, rs: Dictionary, format: Dictionary) -> FogRu
 		f.cell = 4
 	f.unknown_pct = int(_need(r, v, "unknown_cost_pct"))
 	f.replan_ticks = maxi(Timing.ticks(_need(r, v, "replan_every_s"), r.tps, "ruleset fog.replan_every_s", r.errors), 1)
+	f.reveal_ticks = Timing.ticks(_need(r, v, "reveal_s"), r.tps, "ruleset fog.reveal_s", r.errors)
 	f.ground = r.feature_ids.find(str(_need(r, v, "unknown_ground")))
 	if f.ground < 0:
 		r.errors.append("ruleset fog.unknown_ground is not a feature")

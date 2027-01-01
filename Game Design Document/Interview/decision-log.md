@@ -506,7 +506,11 @@ The owner's response to five of the calls below.
 - **Recoil's pattern and recoil as a Stamina drain are separate systems.**
 - **Come back later** to the door from both sides, the crossing in the middle and the hang behind enemies (sw-ln92.29). Being stuck on enemies should push units harder to go round them, never above their normal speed.
 
+- **Smoothing is driven from data up through the sim.** "Sim should tell presentation, 'smooth reveal this' rather than presentation making decisions on how to present state on its own." Presentation makes up no fade, length or threshold of its own (sw-ln92.30).
+
 ### Our calls (2027-01-02)
 - A unit's movement pattern has a share that also applies while it stands (`standing_pct`), because scenario 3 asks for misses while both stand still. It is 100 in the four scenarios and 0 by default.
 - Patterns are read by time, not by shot, so they don't change with the tick rate or the rate of fire.
 - Unknown ground costs 3 times open ground (was 1.5), so a squad changes its mind less for a way it only guesses at.
+- A side's first look and setting up show at once, and a square that turns back half way goes on from as far as it had come (sw-ln92.30).
+- The player's reduced-motion setting still shows each change as done: it is the player's choice, not the drawing's.

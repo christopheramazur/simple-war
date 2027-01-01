@@ -35,6 +35,13 @@ var eyes: Dictionary = {}
 ## without them looks again and finds the same.
 var foes: PackedInt64Array
 var foes_known: bool = false
+## What views are told to show coming into sight or going out of it, one after
+## another: [fog cell (row by row on the map), level it starts from, level it
+## comes to, first tick, last tick]. A level is a state below (UNKNOWN to
+## IN_SIGHT) in thousandths, read with `level`. Write-only for the battle: no
+## rule reads it, and it is neither saved nor hashed.
+var reveals: PackedInt64Array
+const REVEAL_STRIDE: int = 5
 ## Map cells whose feature in the picture changed, in order.
 var learnt: PackedInt64Array
 ## Goes up with any change a route could notice.
@@ -108,6 +115,7 @@ func fork() -> FogSide:
 	s.sight = sight.duplicate()
 	s.picture = picture.duplicate()
 	s.learnt = learnt.duplicate()
+	s.reveals = reveals.duplicate()
 	s.price = price.duplicate()
 	s.eyes = eyes.duplicate(true)
 	s.routes = routes.fork_lanes()
@@ -167,10 +175,12 @@ func area(r: BattleRules, b: int) -> PackedInt64Array:
 	return PackedInt64Array([x0, y0, x1, y1])
 
 
-## Takes `now` as what is in sight. What came into sight is seen as it is.
-func look(r: BattleRules, now: PackedInt64Array) -> void:
+## Takes `now` as what is in sight. What came into sight is seen as it is;
+## views show it over the next `over` ticks.
+func look(r: BattleRules, now: PackedInt64Array, tick: int = 0, over: int = 0) -> void:
 	if now == sight:
 		return
+	_tell(now, tick, over)
 	var walkable := false
 	var news := false
 	for i in now.size():
@@ -193,6 +203,47 @@ func look(r: BattleRules, now: PackedInt64Array) -> void:
 		_price(r)
 	if walkable:
 		epoch += 1
+
+
+## Whether the side has never seen anything.
+func unlooked() -> bool:
+	return explored.count(0) == explored.size()
+
+
+## Adds to `reveals` what `now` changes. A cell still changing goes on from as far
+## as it has come.
+func _tell(now: PackedInt64Array, tick: int, over: int) -> void:
+	var going := {}
+	for o in range(0, reveals.size(), REVEAL_STRIDE):
+		if reveals[o + 4] > tick:
+			going[reveals[o]] = reveals.slice(o, o + REVEAL_STRIDE)
+	for i in now.size():
+		var turns := now[i] ^ sight[i]
+		while turns != 0:
+			var bit := _lowest(turns)
+			turns &= turns - 1
+			var c := (i / words) * w + (i % words) * WORD + bit
+			if turned:
+				c = w * h - 1 - c
+			var from := 1000 * (IN_SIGHT if sight[i] >> bit & 1 == 1 else EXPLORED if explored[i] >> bit & 1 == 1 else UNKNOWN)
+			if going.has(c):
+				from = level(going[c], 0, tick * 1000)
+				going.erase(c)
+			if over > 0:
+				going[c] = PackedInt64Array([c, from, 1000 * (IN_SIGHT if now[i] >> bit & 1 == 1 else EXPLORED), tick, tick + over])
+	reveals = PackedInt64Array()
+	for one: PackedInt64Array in going.values():
+		reveals.append_array(one)
+
+
+## How far the change at `o` in `list` (reveals) has come at a time, in
+## thousandths of a tick.
+static func level(list: PackedInt64Array, o: int, time: int) -> int:
+	var first := list[o + 3] * 1000
+	var last := list[o + 4] * 1000
+	if time >= last:
+		return list[o + 2]
+	return list[o + 1] + (list[o + 2] - list[o + 1]) * maxi(time - first, 0) / (last - first)
 
 
 ## Takes map cell `c` as it is now. True when that changes where a squad can
@@ -253,11 +304,12 @@ enum { UNKNOWN, EXPLORED, IN_SIGHT }
 
 ## The fog for drawing and filtering, in map metres: {"cell" (m), "w", "h"
 ## (fog cells), "x", "y" (where the first one starts), "words", "turned",
-## "explored", "sight"}. Read it with `state_at` and `mask`.
+## "explored", "sight", "reveals", "tps" (ticks per second)}. Read it with `state_at` and `mask`.
 func shown(r: BattleRules) -> Dictionary:
 	return {"cell": r.fog.cell, "w": w, "h": h, "words": words, "turned": turned,
 		"x": r.width - w * r.fog.cell if turned else 0, "y": r.height - h * r.fog.cell if turned else 0,
-		"explored": explored.duplicate(), "sight": sight.duplicate()}
+		"explored": explored.duplicate(), "sight": sight.duplicate(),
+		"reveals": reveals.duplicate(), "tps": r.tps}
 
 
 ## What `fog` (shown) says of map cell (x, y); all is in sight without fog.

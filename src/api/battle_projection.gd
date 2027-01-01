@@ -312,11 +312,11 @@ static func event_visible(e: SimEvent, view: Perspective, players: Variant, sigh
 	return false
 
 
-## The fog as `view` has it (FogSide.shown): {} without fog, and for a view of
+## The fog as `view` has it (FogSide.shown, with the battle's "tick"): {} without fog, and for a view of
 ## more than one player.
 static func fog_of(state: BattleState, view: Perspective) -> Dictionary:
 	var s := KnownGround.side(state, view.player) if view.is_player() else null
-	return s.shown(state.rules) if s != null else {}
+	return s.shown(state.rules).merged({"tick": state.tick}) if s != null else {}
 
 
 ## Whether terrain event `type` is `view`'s to know: what its own squads did,
@@ -473,6 +473,7 @@ static func entry(rec: Dictionary, of_view: Variant) -> Dictionary:
 	# The fog of each frame, and the runtime terrain in sight in it.
 	var fogs: Array = (rec.get("fog", []) as Array).map(func(of: Dictionary) -> Dictionary: return of.get(view.player, {})) if view.is_player() else []
 	out["fog"] = fogs
+	out["ticks"] = rec.get("ticks", PackedInt64Array())
 	out["ground"] = _per_frame(rec, "ground", func(smp: PackedInt64Array, i: int) -> PackedInt64Array:
 		return BattleOngoing.filter_ground(smp, fogs[i] if i < fogs.size() else {}, r.width))
 	out["readying"] = _per_frame(rec, "readying", func(smp: PackedInt64Array, i: int) -> PackedInt64Array:

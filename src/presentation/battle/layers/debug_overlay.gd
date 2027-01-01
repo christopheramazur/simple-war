@@ -136,18 +136,16 @@ func show_frame(frame: Dictionary, next: Dictionary = {}, part: float = 0.0) -> 
 	refresh()
 
 
-## Farther than this (metres) in one frame is another place, not a step.
-const STEP: float = 3.0
-
-
+## Between two frames, as units are drawn. One whose slot the battle changed makes
+## for another place, and is not led there.
 static func _ease(now: Array, then: Array, key: String, part: float) -> void:
 	var to := {}
 	for d: Dictionary in then:
 		if d.has(key):
-			to[d["id"]] = d[key]
+			to[d["id"]] = d
 	for d: Dictionary in now:
-		if d.has(key) and to.has(d["id"]) and (d[key] as Vector2).distance_to(to[d["id"]]) <= STEP:
-			d[key] = (d[key] as Vector2).lerp(to[d["id"]], part)
+		if d.has(key) and to.has(d["id"]) and d.get("slot") == (to[d["id"]] as Dictionary).get("slot"):
+			d[key] = (d[key] as Vector2).lerp(to[d["id"]][key], part)
 
 
 ## The ground the clearance layer shows (WorkshopRun.ground_of; {} = none).

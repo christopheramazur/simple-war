@@ -249,3 +249,48 @@ func _walk(s: BattleState, ticks: int, to: Vector2) -> int:
 			if a.length() > 2.0 and b.length() > 2.0 and a.dot(b) < -0.5 * a.length() * b.length():
 				backs[0] += 1)
 	return backs[0]
+
+
+## The sim tells views how to show what changes (sw-ln92.30).
+func test_what_changes_is_told_with_its_times() -> void:
+	var l := WorkshopRun.execute(WorkshopScenario.load_file("res://data/sim/workshop/mf1_fog_wall.json"), WorkshopScenario.BASE, true, true)
+	var ticks: int = l.rules.fog.reveal_ticks
+	assert_eq(ticks, l.rules.tps, "the ruleset's 1 s")
+	var was := PackedByteArray()
+	var told := 0
+	for f in l.record.fog.size():
+		var fog: Dictionary = l.record.fog[f][1]
+		var list: PackedInt64Array = fog["reveals"]
+		var ends := {}
+		for o in range(0, list.size(), FogSide.REVEAL_STRIDE):
+			assert_eq(list[o + 4] - list[o + 3], ticks)
+			ends[list[o]] = list[o + 2]
+		var now := FogSide.mask(fog)
+		if was.is_empty():
+			assert_true(ends.is_empty(), "the first look shows at once")
+		elif now != was:
+			for c in now.size():
+				if now[c] != was[c]:
+					told += 1
+					if ends.get(c, -1) != now[c] * 1000:
+						assert_eq(ends.get(c, -1), now[c] * 1000, "frame %d cell %d" % [f, c])
+		was = now
+	assert_gt(told, 100)
+
+
+## A cell that turns back half way goes on from where it is.
+func test_a_change_cut_short_goes_on_from_there() -> void:
+	var s := FogSide.new()
+	s.w = 4
+	s.h = 1
+	s.words = 1
+	s.explored = PackedInt64Array([1])
+	s.sight = PackedInt64Array([1])
+	s._tell(PackedInt64Array([0]), 100, 20)
+	assert_eq(s.reveals, PackedInt64Array([0, 2000, 1000, 100, 120]))
+	s.sight = PackedInt64Array([0])
+	s._tell(PackedInt64Array([1]), 110, 20)
+	assert_eq(s.reveals, PackedInt64Array([0, 1500, 2000, 110, 130]))
+	s.sight = PackedInt64Array([1])
+	s._tell(PackedInt64Array([0]), 140, 0)
+	assert_eq(s.reveals, PackedInt64Array(), "at once: nothing to tell")

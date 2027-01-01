@@ -530,6 +530,8 @@ const OBJECTS: Dictionary = {
 		## The least time between two plans a squad makes because of what its
 		## side has learnt. A way that is cut is planned again at once.
 		"replan_every_s": {"type": "fixed", "unit": "s", "min": 0},
+		## How long ground takes to come into view or go out of it, as shown.
+		"reveal_s": {"type": "fixed", "unit": "s", "min": 0},
 		## The feature a side takes unknown ground for.
 		"unknown_ground": {"type": "ref:feature"},
 	},

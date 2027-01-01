@@ -803,6 +803,7 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Nothing leaks:** a client receives only its player's view, terrain included. Forecasts, route previews, refused orders, blocked alerts and AI controllers all work from that same view.
 - **What each side knows is battle state:** saved and hashed, because routes depend on it.
 - **Formats may switch it off.** The Creature Arena's handlers watch the whole field.
+- **How ground comes into view is the sim's to say** (owner, 2027-01-02). What a side knows changes at once. For showing it, the sim records each change: which square, from and to what, and over which ticks (`fog.reveal_s`, 1 s). Every view draws that at the battle's own time, so pausing, seeking or speeding up shows the same fog at the same moment.
 - *Built (sw-ln92.12):* all of it, behind the ruleset's `fog.enabled` (off in `standard`), which a battle format's `fog` outranks. What a side has seen is kept in 4 m squares; unknown ground costs 3 times open ground; a squad plans again at most every 2 s when something new changes its way, and at once when its way is cut. Try it: main menu, Skirmish, the map "Seeded skirmish: fog of war (trial)". Measurements: `docs/design/mf1/06-fog-of-war.md`.
 
 ### Bodies meeting (MF1Q7, MF1Q12)
