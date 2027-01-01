@@ -237,6 +237,88 @@ const OBJECTS: Dictionary = {
 		"aim_model": {"type": "string", "enum": ["pattern", "persistent"]},
 		"friendly_fire": {"type": "bool"},
 		"lane_discipline": {"type": "bool"},
+		"aim": {"type": "obj:aim_rules"},
+	},
+	## Persistent aim (GDD 02 §2.16 Aiming, AimRules); the persistent aim model
+	## needs all of them, nothing else reads them. A list is the value with the
+	## pool empty, at Neutral and full.
+	"aim_rules": {
+		"on_new_target": {"type": "string", "enum": ["reset", "carry"]},
+		"corrections_per_s": {"type": "fixed", "min": 0},
+		## Of the corrections, how many head toward true (Instinct); how much
+		## of the way one covers and, in percent of the mode's own spread, how
+		## wide it ends (Prowess).
+		"truth_pct": {"type": "list:int"},
+		"close_pct": {"type": "list:int"},
+		"settled_pct": {"type": "list:int"},
+		## How far off a unit takes its target to be (Instinct and Prowess): its
+		## place, its heading (percent of the lead) and, lobbed, its distance.
+		"misread_mrad": {"type": "list:fixed"},
+		"misread_lead_pct": {"type": "list:int"},
+		"misread_range_pct": {"type": "list:int"},
+		## Time to follow a change of course (Instinct), to see that a target is
+		## down (both), and the error a new target begins with (Instinct).
+		"react_s": {"type": "list:fixed"},
+		"recognise_s": {"type": "list:fixed"},
+		"acquire_mrad": {"type": "list:fixed"},
+		## Recoil by Stamina.
+		"fatigue_pct": {"type": "list:int"},
+		## How far off it may think it is and still begin to fire, percent of
+		## the target's half width; how long it waits for that (Prowess); and
+		## the share of it at which one that is firing lets go.
+		"steady_pct": {"type": "list:int"},
+		"patience_s": {"type": "list:fixed"},
+		"let_go_pct": {"type": "int", "min": 100},
+		## How far back a target's usual course looks, and the flight time at
+		## which a shot is led half by it (what zigzags).
+		"course_s": {"type": "fixed", "unit": "s", "min": 0},
+		"course_trust_s": {"type": "fixed", "unit": "s", "min": 0},
+		## A change of movement smaller than this is not a new course.
+		"course_step_mps": {"type": "fixed", "min": 0},
+		## How often a unit with nothing to hit looks for a target.
+		"look_every_s": {"type": "fixed", "unit": "s", "min": 0},
+		"walk_mrad_per_m": {"type": "fixed", "min": 0},
+		"turn_mrad_per_deg": {"type": "fixed", "min": 0},
+		"range_error_pct": {"type": "int", "min": 0},
+		"error_cap_mrad": {"type": "fixed", "min": 0},
+		"support": {"type": "obj:aim_support"},
+	},
+	"aim_support": {
+		"mounted": {"type": "obj:aim_support_kind"},
+		"braced": {"type": "obj:aim_support_kind"},
+		"stabilised": {"type": "obj:aim_support_kind"},
+	},
+	## What a kind of weapon support leaves of recoil, of Stamina cost and of the
+	## error of walking; `still_s`: how long a unit stands before it is braced.
+	"aim_support_kind": {
+		"recoil_pct": {"type": "int", "min": 0, "max": 100},
+		"stamina_pct": {"type": "int", "min": 0, "max": 100},
+		"walk_pct": {"type": "int", "min": 0, "max": 100},
+		"still_s": {"type": "fixed", "unit": "s", "min": 0},
+	},
+	## How a weapon handles under persistent aim (AimRules).
+	"weapon_handling": {
+		"recoil_mrad": {"type": "fixed", "min": 0},
+		"recoil_cap_mrad": {"type": "fixed", "min": 0},
+		"error_cap_mrad": {"type": "fixed", "min": 0},
+		"corrections_pct": {"type": "int", "min": 0},
+		"walk_pct": {"type": "int", "min": 0},
+		## How fast it swings to a new target (absent: at once).
+		"swing_deg_per_s": {"type": "int", "min": 1},
+		"stamina_per_shot": {"type": "fixed", "min": 0},
+		"support": {"type": "list:string", "enum": ["mounted", "braced", "stabilised"]},
+	},
+	## How a unit handles any weapon, percent of the ordinary.
+	"unit_handling": {
+		"recoil_pct": {"type": "int", "min": 0},
+		"truth_pct": {"type": "int", "min": 0},
+		"close_pct": {"type": "int", "min": 0},
+		"misread_pct": {"type": "int", "min": 0},
+		"walk_pct": {"type": "int", "min": 0},
+		"stamina_pct": {"type": "int", "min": 0},
+		"steady_pct": {"type": "int", "min": 0},
+		"error_cap_pct": {"type": "int", "min": 0},
+		"support": {"type": "list:string", "enum": ["mounted", "braced", "stabilised"]},
 	},
 	## Round MF1 switches outside `fire` (GDD 02 §2.16, Mf1Switches).
 	"movement_rules": {
@@ -405,6 +487,18 @@ const OBJECTS: Dictionary = {
 		## 10, at least 1); meets false keeps this mode out of it.
 		"weight": {"type": "int", "min": 1},
 		"meets": {"type": "bool"},
+		## Persistent aim (AimRules): full auto keeps firing until the unit sees
+		## its target is down; `interval_s` spaces the shots of a burst;
+		## `charge_s` is the wait between committing and the shot;
+		## `scatter_mrad` throws each shot off however good the aim (pellets);
+		## `recoil_pct` and `steady_pct` scale the weapon's recoil and how steady
+		## a unit wants to be.
+		"auto": {"type": "bool", "stat": false},
+		"interval_s": {"type": "fixed", "unit": "s", "min": 0, "stat": false},
+		"charge_s": {"type": "fixed", "unit": "s", "min": 0, "stat": false},
+		"scatter_mrad": {"type": "fixed", "min": 0, "stat": false},
+		"recoil_pct": {"type": "int", "min": 0, "stat": false},
+		"steady_pct": {"type": "int", "min": 0, "stat": false},
 	},
 	## Where a shot leaves a weapon, from its mount, in the weapon's own frame
 	## (Muzzle, GDD 03 §3.2): forward the way it points, side to the right.
@@ -791,6 +885,7 @@ const KINDS: Dictionary = {
 		## Weapon geometry (Muzzle): where shots leave, and how far it swings
 		## on its mount, side to side (degrees; default 360, all round).
 		"muzzle": {"type": "obj:muzzle", "stat": false},
+		"handling": {"type": "obj:weapon_handling", "stat": false},
 		"arc_deg": {"type": "int", "min": 1, "max": 360, "stat": false},
 		## Drawing only: the weapon as a layer over its carrier's body (sw-iqil).
 		"sprite_layer": {"type": "obj:sprite_layer", "look": true},
@@ -867,6 +962,7 @@ const KINDS: Dictionary = {
 		"movement": {"type": "ref:movement", "required": true},
 		"weapon": {"type": "ref:weapon"},
 		"mount": {"type": "obj:weapon_mount", "stat": false},
+		"handling": {"type": "obj:unit_handling", "stat": false},
 		"proficiency_pct": {"type": "int", "min": 0},
 		"traits": {"type": "list:string"},
 		"tags": {"type": "list:string"},

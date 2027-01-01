@@ -23,9 +23,13 @@ enum Squad { IDLE, MOVING, CLOSING_IN, ENGAGED, READY, HOLDING, FALLING_BACK, WI
 ## MOVING_TO_FIRE (sw-txnj.5): under an attack order it is walking to its
 ## firing position and has no shot on the way (GDD 02 §2.15). TARGET_LOST
 ## (sw-iase, arena 01 §2.10 rule 1): the squad's attack target was recalled.
-## OUT_OF_ARC: its weapon cannot swing that far (Muzzle).
+## OUT_OF_ARC: its weapon cannot swing that far (Muzzle). Persistent aim (Aim.hold):
+## SETTLING: it thinks its shot is not good enough yet; SWINGING: its weapon is
+## on its way to a new target; CHARGING: it has committed to a shot that takes
+## a while; KILL_UNSEEN: it has not seen yet that its target is down.
 enum Hold { NONE, UNARMED, FALLING_BACK, RELOADING, COOLDOWN,
-	NO_MOVING_FIRE, MIN_RANGE, OUT_OF_RANGE, NO_LOS, NOT_SPOTTED, NO_TARGET, MOVING_TO_FIRE, LANDING, TARGET_LOST, OUT_OF_ARC }
+	NO_MOVING_FIRE, MIN_RANGE, OUT_OF_RANGE, NO_LOS, NOT_SPOTTED, NO_TARGET, MOVING_TO_FIRE, LANDING, TARGET_LOST, OUT_OF_ARC,
+	SETTLING, SWINGING, CHARGING, KILL_UNSEEN }
 
 
 static func squad(state: BattleState, row: int) -> int:
@@ -97,6 +101,8 @@ static func hold(state: BattleState, urow: int) -> int:
 	var trow := sq.row_of(sq.engaged[row])
 	if trow >= 0 and sq.is_active(trow):
 		var th := _target_hold(state, urow, trow, w, m)
+		if th == Hold.NONE:
+			th = Aim.hold(state, urow)
 		return Hold.MOVING_TO_FIRE if walking and th != Hold.NONE else th
 	# No engagement: is there anything in weapon reach, and is it spotted?
 	var me := BattleSquads.bit(sq.player[row])
@@ -133,6 +139,9 @@ static func victim(state: BattleState, urow: int) -> int:
 	var m := CombatSystem.fire_mode(state, urow, CombatSystem.fires_moving(state, urow))
 	if m < 0:
 		return -1
+	if r.aim != null and u.aim_state[urow] != Aim.OFF:
+		var at := u.row_of(u.aim_t[urow])
+		return at if at >= 0 and u.hp[at] > 0 else -1
 	var best := -1
 	var best_d := 1 << 62
 	for t in Centroids.units_of(state, trow):

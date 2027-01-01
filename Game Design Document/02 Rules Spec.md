@@ -749,7 +749,7 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Target choice:** which enemy unit each shooter picks is not a behaviour component; it is §2.6 Fire distribution.
 
 ## 2.16 Movement, aim and firing lanes (Round MF1)
-**Status:** specified 2026-12-30. Built so far: the tick rate, simulated flight for every shot, and one squad's movement (Footprints, A squad in motion, Narrow gaps, Idle, Hold and Stop; sw-ln92.3), which plays only where the ruleset says `movement.model: "momentum"`, and many squads together (Bodies meeting, opposite flows, pace; sw-ln92.4), which also needs `bodies.blocking: true`. No package does yet: it becomes the default at the end of the round. Until a part is built, the section it replaces stays in play and points here. Numbers are starting values held in data, to be tuned in the workshop (Harness §5.7). Build order: `docs/design/mf1/02-prompts.md`.
+**Status:** specified 2026-12-30. Built so far: the tick rate, simulated flight for every shot, and one squad's movement (Footprints, A squad in motion, Narrow gaps, Idle, Hold and Stop; sw-ln92.3), which plays only where the ruleset says `movement.model: "momentum"`, and many squads together (Bodies meeting, opposite flows, pace; sw-ln92.4), which also needs `bodies.blocking: true`; and the three aims, aiming and trigger control (sw-ln92.6), with `fire.aim_model: "persistent"`. No package does yet: it becomes the default at the end of the round. Until a part is built, the section it replaces stays in play and points here. Numbers are starting values held in data, to be tuned in the workshop (Harness §5.7). Build order: `docs/design/mf1/02-prompts.md`.
 
 **Direction:** battles move toward an autobattler. The player sets intent; squads move, aim and make room for each other by themselves. Player settings for this come after the behaviour feels right (MF1Q9).
 
@@ -848,12 +848,14 @@ Judgement uses speculative aim. Hits use effective aim. Friendly fire comes from
 - **Weapon support is composable:** firing arc, mounted, braced and stabilised are separate properties. A tripod may cut Stamina drain and leave an arc that is slow to swing.
 - **New target:** aim resets and is acquired again (default). Swinging a firing arc counts as repositioning.
 - **Caps** on every growth and correction term keep extremes sensible. A carbine fired slowly by a good shot is hardly affected.
+- *Built (sw-ln92.6):* all of it, as numbers in the ruleset's `fire.aim` and in `handling` on weapons and units. The two qualities make all three characters; no third was needed. Over a long flight a unit leads by the target's usual course of the last 2 s instead of its latest step, so zigzags don't fool good shooters more than bad ones. Measurements: `docs/design/mf1/08-aim.md`.
 
 ### Trigger control (MF1R2, MF1R4)
 - A unit fires while its speculative aim is good enough, holds the trigger until it isn't, then lets the weapon settle.
 - A burst is one attack and always finishes.
 - In full auto, the unit eases off when it recognises a kill, then acquires the next target. Recognition time comes from Instinct and Prowess.
 - A charge-up weapon commits when it starts. Friends who see it charging avoid crossing.
+- *Built (sw-ln92.6):* all except friends avoiding a charging weapon. A unit that can't settle fires anyway after a while (`patience_s`), and the fire mode is chosen by the same values. Hold reasons: settling, swinging, charging, and not having seen that the target is down.
 
 ### Friendly fire (MF1Q3, MF1R3, MF1R5, MF1R6)
 - **Projectiles hit whatever they meet:** friend, target or another enemy, before the target or beyond it. There is no exemption for squad-mates. Lobbed shots pass over bodies and hurt everyone around the landing point.

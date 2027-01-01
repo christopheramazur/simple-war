@@ -149,10 +149,10 @@ Specified in Rules Spec §2.16. Each moves into the lists above, and into `gloss
 
 | Term | Definition | Decisions |
 |---|---|---|
-| Omniscient aim | The directions in which a shot would hit its target. None is left when friends block them all. | MF1R10 |
-| Speculative aim | Where a unit thinks its shot will go. | MF1R10 |
-| Effective aim | Where a shot really goes. | MF1R10 |
-| Trigger control | When a unit starts firing, how long it holds the trigger, and how fast it stops on a kill. | MF1R2 |
+| Omniscient aim | The directions in which a shot would hit its target. None is left when friends block them all. Built, off by default (sw-ln92.6). | MF1R10 |
+| Speculative aim | Where a unit thinks its shot will go. Built, off by default (sw-ln92.6). | MF1R10 |
+| Effective aim | Where a shot really goes. Built, off by default (sw-ln92.6). | MF1R10 |
+| Trigger control | When a unit starts firing, how long it holds the trigger, and how fast it stops on a kill. Built, off by default (sw-ln92.6). | MF1R2 |
 | Firing lane | The space a shot crosses on its way to the target and beyond. | MF1R6 |
 | Lane discipline | How well a unit holds fire, or moves, when friends are in its lane. Not fire discipline, which is about choosing targets. | MF1R9 |
 | Coordination group | Nearby squads of one player that share firing lanes. | MF1R19, MF1R20 |

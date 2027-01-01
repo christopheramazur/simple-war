@@ -171,6 +171,26 @@ static func launch(state: BattleState, urow: int, row: int, trow: int, victim: i
 	state.shots.append_array(rec)
 
 
+## Launches one shot of unit `urow` under persistent aim (Aim): at (ax, ay), the
+## omniscient aim, off by `e` across (fixed radians) and, lobbed, by `along` of
+## the distance.
+static func launch_aimed(state: BattleState, urow: int, row: int, ax: int, ay: int, m: int, w: int, dmg: int, step: int, e: int, along: int, doomed: bool) -> void:
+	var r := state.rules
+	var from := Muzzle.point(state, urow, w, ax, ay)
+	var sx := from[0]
+	var sy := from[1]
+	var lx := ax + Fixed.mul(ax - sx, along) - Fixed.mul(ay - sy, e)
+	var ly := ay + Fixed.mul(ay - sy, along) + Fixed.mul(ax - sx, e)
+	var rec := _record(state, state.units.id_at(urow), row, m, w, dmg, step, sx, sy, r.md_weight[m])
+	rec[S_COVERED] = 1 if doomed else 0
+	var dl := Fixed.distance(sx, sy, lx, ly)
+	if r.md_lobbed[m] == 1:
+		_lob(state, rec, lx, ly, dl, step)
+	else:
+		_aim_direct(rec, sx, sy, lx, ly, dl, dl if r.md_aoe[m] > 0 else maxi(dl + Fixed.ONE, r.wp_range[w] * OVERFLY_PCT / 100))
+	state.shots.append_array(rec)
+
+
 ## Launches delivered ability `ab` of squad row `srow` (sw-l1su.81): at squad
 ## row `trow` (led like a weapon shot), else at the point (px, py) (fixed).
 static func launch_ability(state: BattleState, ab: int, srow: int, trow: int, px: int, py: int) -> void:
@@ -270,9 +290,13 @@ static func lead(state: BattleState, sx: int, sy: int, victim: int, step: int, e
 	var prev: Variant = state.prev_pos.get(u.id_at(victim))
 	if step <= 0 or prev == null:
 		return [tx, ty]
-	var vx: int = tx - int(prev[0])
-	var vy: int = ty - int(prev[1])
-	if vx == 0 and vy == 0:
+	return lead_by(state, sx, sy, tx, ty, tx - int(prev[0]), ty - int(prev[1]), step, err_pct)
+
+
+## Where something at (tx, ty) that moves by (vx, vy) a tick is met by a shot of
+## `step` metres a tick from (sx, sy).
+static func lead_by(state: BattleState, sx: int, sy: int, tx: int, ty: int, vx: int, vy: int, step: int, err_pct: int = 0) -> Array:
+	if step <= 0 or (vx == 0 and vy == 0):
 		return [tx, ty]
 	var cap := Fixed.from_int(MAX_LEAD_S * state.rules.tps)
 	var ax := tx

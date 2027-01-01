@@ -25,7 +25,7 @@ func before_each() -> void:
 ## Plays `scenario` with the same AI on both sides (`profile`, or "" for the
 ## zone controllers the harness measures against), and the same `squads` when
 ## the scenario leaves the armies open.
-func _play(scenario: String, profile: String, squads: Array = []) -> BattleSession:
+func _play(scenario: String, profile: String, squads: Array = [], fire: Dictionary = {}) -> BattleSession:
 	if _loader == null:
 		_loader = PackageLoader.load_dirs(PackedStringArray(["res://data/packages/core"]))
 	var defs := _loader.defs.duplicate(true)
@@ -34,6 +34,9 @@ func _play(scenario: String, profile: String, squads: Array = []) -> BattleSessi
 			if d.get("id") == scenario and d.get("kind") == "scenario":
 				for side: Dictionary in d["values"]["sides"]:
 					side["squads"] = squads.duplicate()
+	for d: Dictionary in defs:
+		if d.get("id") == "standard":
+			(d["values"]["fire"] as Dictionary).merge(fire, true)
 	var t := TemplateTable.build(defs)
 	assert_true(t.is_valid(), "\n".join(t.errors))
 	var s := BattleSession.create(t, PackageLoader._hash(t), scenario, 1)
@@ -92,6 +95,15 @@ func _check_mirror(state: BattleState) -> void:
 ## each, at a run. Before sw-mv0m.8 the east won 14 of the 15 that were decided.
 func test_two_rifle_squads_a_side_at_a_run_are_even() -> void:
 	var s := _play("ow_field", "profile_aggressor", ["rifle_squad", "rifle_squad"])
+	assert_eq(_broken, "", "the battle stays a mirror image")
+	assert_gt(_ticks, 100, "it was a fight, not a stand-off")
+	assert_eq(int(s.state.result["winner"]), 0, "nobody wins it")
+
+
+## The same with aims that move (fire.aim_model persistent, sw-ln92.6): every
+## error a unit carries is its twin's too.
+func test_persistent_aim_is_even() -> void:
+	var s := _play("duel_crossroads", "profile_aggressor", [], {"aim_model": "persistent"})
 	assert_eq(_broken, "", "the battle stays a mirror image")
 	assert_gt(_ticks, 100, "it was a fight, not a stand-off")
 	assert_eq(int(s.state.result["winner"]), 0, "nobody wins it")

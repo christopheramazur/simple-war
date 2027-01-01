@@ -35,7 +35,12 @@ extends RefCounted
 ##             keeps from others); with a weapon: muzzle (Vector2: where its
 ##             next shot leaves), mount (Vector2), aim (radians: the way the
 ##             weapon looks at rest), arc (radians it covers, side to side) and
-##             reach (m)
+##             reach (m); under persistent aim at a target also: aims ({phase,
+##             true, off, seen: Vector2 in m, where a shot that hits, its shot as
+##             it stands and the one it believes would hit go; want (m, how far
+##             off it accepts); shots: the same point of each shot of the last
+##             seconds}) and aim_log (PackedFloat32Array, LOG_STRIDE a tick:
+##             tick, off and seen in mrad, and the shot fired then or NAN)
 ##   fire:    [{from, to, los}]: the LoF matrix, one pair per squad against
 ##             each enemy it engages or can reach; los is a LOS name
 ##   routes:  [{squad, final (the last point is where it stops), points
@@ -57,6 +62,9 @@ const ROUTED: Array = [
 ]
 
 const ONE: float = 65536.0
+## Seconds of a unit's aim kept (aim_log), and the numbers each tick adds.
+const LOG_S: float = 3.0
+const LOG_STRIDE: int = 4
 
 
 ## One debug frame of `state` as it stands, as `view` sees it (a Perspective or
@@ -181,6 +189,33 @@ static func _motion(state: BattleState, units: Array, view: Perspective, before:
 		d["aim"] = rest / ONE * TAU
 		d["arc"] = Muzzle.arc(state.rules, u.tmpl[urow], w) / ONE * TAU
 		d["reach"] = state.rules.wp_range[w] / ONE
+		_aims(state, urow, d, old)
+
+
+## The three aims of unit `urow` (Aim.view) and how they went lately. A new
+## target starts a new log.
+static func _aims(state: BattleState, urow: int, d: Dictionary, old: Dictionary) -> void:
+	var v := Aim.view(state, urow)
+	if v.is_empty():
+		return
+	var from := Vector2(v["x"], v["y"]) / ONE
+	var dir: float = v["true"] / ONE * TAU
+	var far: float = v["distance"] / ONE
+	var point := func(across: float, along: float) -> Vector2:
+		return from + (Vector2.from_angle(dir) * (1.0 + along) + Vector2.from_angle(dir + PI / 2.0) * across) * far
+	var target := state.units.aim_t[urow]
+	var lines: PackedFloat32Array = old["aim_log"].duplicate() if old.has("aim_log") and old["aims"]["target"] == target else PackedFloat32Array()
+	while not lines.is_empty() and lines[0] < state.tick - LOG_S * state.rules.tps:
+		lines = lines.slice(LOG_STRIDE)
+	if lines.is_empty() or lines[lines.size() - LOG_STRIDE] < state.tick:
+		lines.append_array([state.tick, v["e"] / ONE * 1000.0, v["b"] / ONE * 1000.0, NAN if v["shot"] == null else v["shot"] / ONE * 1000.0])
+	var shots := PackedVector2Array()
+	for i in range(3, lines.size(), LOG_STRIDE):
+		if not is_nan(lines[i]):
+			shots.append(point.call(lines[i] / 1000.0, 0.0))
+	d["aim_log"] = lines
+	d["aims"] = {"phase": Aim.PHASES[v["phase"]], "target": target, "true": point.call(0.0, 0.0),
+		"off": point.call(v["e"] / ONE, v["r"] / ONE), "seen": point.call(v["b"] / ONE, v["rb"] / ONE), "shots": shots}
 
 
 ## The footprints of a unit's other parts: [[x, y], size, corners].

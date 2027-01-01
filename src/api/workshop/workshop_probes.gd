@@ -28,7 +28,7 @@ extends RefCounted
 ##   metre), held {hold reason: unit-seconds without a shot}.
 ## Fire: friendly_hits (hits on the squad's own side), aim_error (degrees
 ##   between each simulated shot and its intended victim, mean; null without
-##   simulated projectiles).
+##   simulated projectiles), hit_share (enemy units hit per shot).
 
 
 ## {"value": Variant, "error": String}. value null = not measurable.
@@ -205,6 +205,8 @@ static func _over(run: WorkshopRun, frames: PackedInt64Array, kind: String, key:
 	match kind:
 		"friendly_hits":
 			return _friendly_hits(run, frames, key)
+		"hit_share":
+			return _hit_share(run, frames, key)
 		"aim_error":
 			return _aim_error(run, frames, key, _key_of(run, tid))
 		"damage", "dps", "shots", "kills":
@@ -264,10 +266,12 @@ static func _pool(run: WorkshopRun, p: Dictionary) -> Dictionary:
 	if f < 0 or not run.snapshots.has(f):
 		return {"value": null, "error": "the run has no frame at %s" % _at_text(at)}
 	var pool := run.rules.pool_ids.find(p["pool_id"])
-	if pool < BattleRules.SIMPL_POOLS:
+	if pool < 0 or (pool < BattleRules.SIMPL_POOLS and p["player"] >= 0):
 		return {"value": null, "error": "'%s' is not a registry pool of this ruleset (%s)" % [
 			p["pool_id"], ", ".join(run.rules.pool_ids.slice(BattleRules.SIMPL_POOLS))]}
 	var key: String = "p%d" % p["player"] if p["player"] >= 0 else "s%d" % int(run.sids.get(p["squad"], -1))
+	if pool < BattleRules.SIMPL_POOLS:
+		key = "simpl%d" % int(run.sids.get(p["squad"], -1))
 	var store: Dictionary = run.pool_frames.get(f, {})
 	if not store.has(key):
 		return {"value": null, "error": "no pool store '%s' at %s" % [key, _at_text(at)]}
@@ -438,6 +442,20 @@ static func _friendly_hits(run: WorkshopRun, frames: PackedInt64Array, key: Stri
 		if run.unit_key.get(t[i + 3]) == key and side.get(run.unit_key.get(t[i + 1])) == side[key]:
 			n += 1
 	return n * 1000
+
+
+## Hits by the squad's units on the other side per shot, in milli; null without
+## a shot. A blast that catches several counts each.
+static func _hit_share(run: WorkshopRun, frames: PackedInt64Array, key: String) -> Variant:
+	var lo := run.frame_abs[frames[0]]
+	var hi := run.frame_abs[frames[frames.size() - 1]]
+	var fired := _shots_in(run, lo, hi, key, "").size()
+	var n := 0
+	var t := run.state.hit_trace
+	for i in range(0, t.size(), BattleState.HIT_STRIDE):
+		if t[i] >= lo and t[i] <= hi and run.unit_key.get(t[i + 3]) == key:
+			n += 1
+	return Fixed.round_div(n * 1000000 - _friendly_hits(run, frames, key) * 1000, fired * 1000) if fired > 0 else null
 
 
 ## Mean angle, in milli-degrees, between each flight of the squad's launched in

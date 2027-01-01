@@ -451,6 +451,14 @@ func _snapshot(f: int, st: BattleState) -> void:
 	snapshots[f] = BattleProbe.snapshot(st)
 	if not st.pool_store.is_empty():
 		pool_frames[f] = st.pool_store.duplicate(true)
+	# The five pools every squad has, under a name no store uses.
+	var own: Dictionary = pool_frames.get(f, {})
+	for row in st.squads.count():
+		var held := PackedInt64Array()
+		for pool in BattleRules.SIMPL_POOLS:
+			held.append(Pools.value(st, row, pool))
+		own["simpl%d" % st.squads.id_at(row)] = held
+	pool_frames[f] = own
 
 
 func _key_of_sid(sid: int) -> String:

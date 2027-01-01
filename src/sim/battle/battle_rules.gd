@@ -165,6 +165,10 @@ var movement_model: int = 0
 ## The momentum model's numbers (MotionRules), null under the anchor model.
 var motion: MotionRules = null
 var aim_model: int = 0
+## Persistent aim's numbers (AimRules), null under the fixed pattern; and its
+## skills by pool levels (Aim.skills), a pure function filled lazily.
+var aim: AimRules = null
+var aim_memo: Dictionary = {}
 ## What bodies do when they meet (BodyRules); its push_resist also cuts the
 ## melee push. The rest is only set while bodies_block is.
 var bodies: BodyRules = null
@@ -623,6 +627,7 @@ func forecast_copy() -> BattleRules:
 	c.routes = routes.bare_copy()
 	c.los_cache = PackedInt64Array()
 	c.preview_memo = {}
+	c.aim_memo = {}
 	c.los_ready()
 	return c
 
@@ -643,6 +648,7 @@ func terrain_copy() -> BattleRules:
 	c.los_dist = PackedByteArray()
 	c.los_cache = PackedInt64Array()
 	c.preview_memo = {}
+	c.aim_memo = {}
 	c.terrain_shared = false
 	c.terrain_changed = true
 	return c

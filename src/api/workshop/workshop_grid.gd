@@ -8,10 +8,17 @@ extends RefCounted
 
 const DIR := "res://data/sim/workshop/grids"
 const FIELDS: Array[String] = ["id", "component", "doc", "package", "map", "open", "seed", "turns", "turn_s",
-	"shooter", "target", "blocker", "unit", "distance", "angle", "order", "axes", "tune", "measure", "crowd", "ground", "far"]
+	"shooter", "target", "blocker", "unit", "distance", "angle", "order", "axes", "tune", "measure", "crowd", "ground", "far", "pace_mps"]
 ## Axes with a meaning of their own; the SIMPL pools and "<template>/<field>"
 ## (any tuned value) are axes too.
-const AXES: Array[String] = ["units", "weapon", "distance", "angle", "blockers"]
+const AXES: Array[String] = ["units", "weapon", "distance", "angle", "blockers", "pools", "target_moves", "own_moves"]
+## How a side moves ("target_moves", "own_moves"): it stands, walks across the
+## line of fire, walks toward the other, or zigzags across it.
+const MOVES: Array[String] = ["still", "crossing", "approaching", "weaving"]
+## The pools the "pools" axis sets together.
+const AIM_POOLS: Array[String] = ["instinct", "prowess", "stamina"]
+## Seconds one leg of a zigzag takes.
+const WEAVE_S: float = 1.0
 const MAX_CELLS: int = 400
 
 var path: String = ""
@@ -89,6 +96,10 @@ func _read(d: Dictionary) -> void:
 			_err("axes." + a, "must be a list of values")
 			return
 		count *= (axes[a] as Array).size()
+		if a.ends_with("_moves"):
+			for how: Variant in axes[a]:
+				if not how in MOVES:
+					_err("axes." + a, "'%s' is not one of %s" % [how, ", ".join(MOVES)])
 	if count > MAX_CELLS:
 		_err("axes", "%d combinations; at most %d" % [count, MAX_CELLS])
 	if axes.has("blockers") and not d.get("blocker") is Dictionary:
@@ -150,6 +161,9 @@ func _cell(name: String, v: Dictionary) -> Dictionary:
 			_tune(tune, "%s/weapon" % _d["unit"], v[a])
 		elif a in DataSchema.SIMPL:
 			patch[a] = v[a]
+		elif a == "pools":
+			for pool in AIM_POOLS:
+				patch[pool] = v[a]
 		elif a.contains("/"):
 			_tune(tune, a, v[a])
 	shooter["patch"] = patch
@@ -174,7 +188,43 @@ func _cell(name: String, v: Dictionary) -> Dictionary:
 		elif order != "hold":
 			o.merge({"x": target["at"][0], "y": target["at"][1]})
 		out["script"] = {"1": [o]}
+	for side: Array in [["target", str(v.get("target_moves", "still")), degrees + 180.0, metres], ["shooter", str(v.get("own_moves", "still")), degrees, metres]]:
+		if side[1] != "still":
+			_moves(out, side[0], side[1], side[2], side[3])
 	return out
+
+
+## Adds to cell `out` the orders that keep squad `key` moving in the way `how`
+## all turn; `degrees` is the way it looks at the other, `metres` away. What
+## crosses starts half its way to one side, so the distance stays about the same.
+func _moves(out: Dictionary, key: String, how: String, degrees: float, metres: float) -> void:
+	var script: Dictionary = out.get("script", {})
+	out["script"] = script
+	var seconds := float(_d.get("turn_s", 10)) * int(_d.get("turns", 1))
+	var pace := float(_d.get("pace_mps", 3))
+	var squad: Dictionary
+	for s: Dictionary in out["squads"]:
+		if s["key"] == key:
+			squad = s
+	var at := Vector2(squad["at"][0], squad["at"][1])
+	var ahead := Vector2(_along(degrees, 1000.0)[0] - _along(0.0, 0.0)[0], _along(degrees, 1000.0)[1] - _along(0.0, 0.0)[1]) / 1000.0
+	var across := Vector2(-ahead.y, ahead.x)
+	var legs := PackedVector2Array()
+	match how:
+		"crossing":
+			at -= across * pace * seconds / 2.0
+			legs.append(at + across * pace * seconds)
+		"approaching":
+			legs.append(at + ahead * minf(pace * seconds, metres - 3.0))
+		"weaving":
+			for i in ceili(seconds / WEAVE_S):
+				legs.append(at + across * pace * WEAVE_S * (2.0 if i % 2 == 0 else -2.0))
+	squad["at"] = [snappedf(at.x, 0.001), snappedf(at.y, 0.001)]
+	for i in legs.size():
+		var when := "1" if i == 0 else "1@%ss" % String.num(i * WEAVE_S, 2)
+		var orders: Array = (script.get(when, []) as Array).filter(func(o: Dictionary) -> bool: return o["squad"] != key)
+		orders.append({"squad": key, "type": "move", "x": snappedf(legs[i].x, 0.001), "y": snappedf(legs[i].y, 0.001)})
+		script[when] = orders
 
 
 ## The point `metres` from the shooter towards `degrees`, to the millimetre

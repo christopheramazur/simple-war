@@ -82,6 +82,8 @@ static func compile_weapons(r: BattleRules, t: TemplateTable, ids: PackedStringA
 		r.has_arcs = r.has_arcs or r.wp_arc[-1] < Fixed.ANGLE_FULL
 		r.wp_magazine.append(int(v.get("magazine", 0)))
 		r.wp_reload.append(Timing.ticks(v.get("reload_s", 0), r.tps, "%s reload_s" % tid, r.errors))
+		if r.aim != null:
+			r.aim.add_weapon(r, v)
 		var modes: Dictionary = v["modes"]
 		var names: Array = modes.keys()
 		names.sort()
@@ -105,6 +107,8 @@ static func compile_weapons(r: BattleRules, t: TemplateTable, ids: PackedStringA
 			var heavy := Fixed.to_int_round(DataSchema.to_fixed(m["damage"])) * Fixed.to_int_round(DataSchema.to_fixed(m.get("speed_mps", 0))) / 10
 			r.md_weight.append(int(m["weight"]) if m.has("weight") else maxi(heavy, 1))
 			r.md_meets.append(1 if m.get("meets", true) else 0)
+			if r.aim != null:
+				r.aim.add_mode(r, "%s modes.%s" % [tid, n], m)
 	return index
 
 
@@ -145,6 +149,8 @@ static func compile_unit(r: BattleRules, tid: String, v: Dictionary, mv: Diction
 	r.ut_movement_id.append(str(v["movement"]))
 	r.ut_weapon.append(wp[v["weapon"]] if v.has("weapon") else -1)
 	r.ut_proficiency.append(int(v.get("proficiency_pct", 100)))
+	if r.aim != null:
+		r.aim.add_unit(v)
 	var mt: Dictionary = v.get("mount", {})
 	r.ut_mount_fwd.append(DataSchema.to_fixed(mt.get("forward_m", 0)))
 	r.ut_mount_side.append(DataSchema.to_fixed(mt.get("side_m", 0)))

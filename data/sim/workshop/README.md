@@ -24,7 +24,7 @@ All positions are metres; `at` is `[x, y]` with x east and y south. Unknown fiel
 | `component` | string | required | What behaviour it isolates (free text, e.g. `fire`, `targeting`). |
 | `doc` | string | — | What it shows and why. |
 | `status` | `gate` \| `pending` \| `explore` | `gate` | See Status. |
-| `package` | `rules-fixture` \| `core` | `rules-fixture` | Content. `rules-fixture` (frozen) for gates, `core` for feel work. |
+| `package` | `rules-fixture` \| `core` \| `firing_range` (core plus weapons the game lacks, workshop only) | `rules-fixture` | Content. `rules-fixture` (frozen) for gates, `core` for feel work. |
 | `map` | string | `duel_crossroads` | A battle scenario in the package: its map, ruleset, ticks per turn and sides (players) are used. |
 | `open` | bool | false | Flatten the map to `open` ground. |
 | `seed` | whole ≥ 0 | 1 | The battle seed. |
@@ -123,6 +123,7 @@ The workshop's Tune tab writes these. It lists every number, switch and named ch
 | `blocked` | over | seconds the squad is blocked (GDD 02 §2.16 Narrow gaps) | number |
 | `turning` | over | degrees turned per metre walked; `null` under 1 m | number |
 | `held` | over | unit-seconds without a shot by `BattleActivity.Hold` reason | `{REASON: number}` |
+| `hit_share` | over | enemy units hit per shot the squad fired | number |
 | `friendly_hits` | over | hits on units of the squad's own side | number |
 | `aim_error` | over | mean degrees between a simulated shot and its intended victim; `null` without simulated projectiles | number |
 | `wipe` | over | battle tick of the squad's last kill of `target`, when no unit of `target` is alive at the window's last tick; else `null` | number |
@@ -154,7 +155,7 @@ A file in `grids/` (sw-ln92.2) describes many runs at once; each combination of 
 | Field | Meaning |
 |---|---|
 | `shooter`, `target`, `blocker` | squads as above, without `key`, `player` and `facing`; only the shooter has `at` |
-| `axes` | `{axis: [values]}`: `distance` (m), `angle` (degrees), `blockers` (friendly squads spread between them), `units` (how many of `unit` the shooter has), `weapon` (`unit`'s), a pool (`prowess`, ...), or `<template>/<field>` for any tuned value |
+| `axes` | `{axis: [values]}`: `distance` (m), `angle` (degrees), `blockers` (friendly squads spread between them), `units` (how many of `unit` the shooter has), `weapon` (`unit`'s), a pool (`prowess`, ...), `pools` (Instinct, Prowess and Stamina at once), `target_moves` and `own_moves` (`still`, `crossing`, `approaching`, `weaving`, at `pace_mps`), or `<template>/<field>` for any tuned value |
 | `unit` | the unit template `units` and `weapon` change |
 | `distance`, `angle` | used when they are not axes (30, 0) |
 | `order` | the shooter's order in turn 1: `attack` (default), `attack_move`, `move`, `hold`, `none` |

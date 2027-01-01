@@ -28,6 +28,11 @@ extends Control
 ##   masks      each unit's hold reason, by name
 ##   weapons    where each unit's next shot leaves, and the arc its weapon
 ##              covers where that is not all round (Muzzle)
+##   aims       persistent aim at the target: where a shot goes that hits, where
+##              the unit believes that is, where its shot goes now, and its
+##              last shots (each where it crossed the target's distance)
+##   aim_error  the same over the last seconds, as a strip beside the unit: off
+##              true across, time downward, its shots as dots
 ## Each layer is a canvas of its own, with an opacity and a scale (of its
 ## lines, marks and text; distances stay true) set by set_style. Layers for
 ## systems that are not built yet are listed in WAITING with their bead. What
@@ -44,15 +49,15 @@ extends Control
 signal layers_changed
 
 const LAYERS: PackedStringArray = ["ranges", "fire", "victims", "routes", "spacing", "holds", "labels",
-	"coherency", "motion", "slots", "footprints", "clearance", "masks", "weapons"]
+	"coherency", "motion", "slots", "footprints", "clearance", "masks", "weapons", "aims", "aim_error"]
 ## Layers that wait for the system they show -> its bead.
-const WAITING: Dictionary = {"aims": "sw-ln92.6", "aim_error": "sw-ln92.6",
-	"lanes": "sw-ln92.7", "coordination": "sw-ln92.9"}
+const WAITING: Dictionary = {"lanes": "sw-ln92.7", "coordination": "sw-ln92.9"}
 ## Short hold glyphs (BattleActivity.Hold names); large labels spell them out.
 const HOLD_GLYPH: Dictionary = {
 	"UNARMED": "U", "FALLING_BACK": "F", "RELOADING": "R", "COOLDOWN": "C",
 	"NO_MOVING_FIRE": "M", "MIN_RANGE": "m", "OUT_OF_RANGE": "O", "NO_LOS": "L",
 	"NOT_SPOTTED": "S", "NO_TARGET": "T", "TARGET_LOST": "X", "OUT_OF_ARC": "A",
+	"SETTLING": "a", "SWINGING": "w", "CHARGING": "c", "KILL_UNSEEN": "k",
 }
 
 ## The view whose camera this overlay follows (may be null).
@@ -62,7 +67,7 @@ var layers: Dictionary = {
 	"ranges": true, "fire": true, "victims": true, "routes": true,
 	"spacing": true, "holds": true, "labels": false,
 	"coherency": false, "motion": false, "slots": false, "footprints": false, "clearance": false, "masks": false,
-	"weapons": false,
+	"weapons": false, "aims": false, "aim_error": false,
 }
 ## Layer name -> how strongly (0 to 1) and how large (1 = as designed).
 var opacity: Dictionary = {}
@@ -235,6 +240,10 @@ func _draw_layer(layer: String) -> void:
 			_draw_masks(k)
 		"weapons":
 			_draw_weapons(k)
+		"aims":
+			_draw_aims(k)
+		"aim_error":
+			_draw_aim_error()
 
 
 ## The frame with every unit where the view draws it, and each squad's points
@@ -490,6 +499,50 @@ func _draw_weapons(k: float) -> void:
 			_put("arc", to_px(u["mount"] + by), [float(u["reach"]) * k, u["aim"] - u["arc"] * 0.5, u["aim"] + u["arc"] * 0.5], u["player"])
 		_put("barrel", _p(u), to_px(u["muzzle"] + by))
 		_put("muzzle", to_px(u["muzzle"] + by), maxf(k * 0.15, 1.5) * _s)
+
+
+func _draw_aims(k: float) -> void:
+	for u: Dictionary in _live["units"]:
+		if not u.has("aims"):
+			continue
+		var a: Dictionary = u["aims"]
+		var by: Vector2 = Vector2(u["x"], u["y"]) - u.get("was", Vector2(u["x"], u["y"]))
+		var from := to_px(u["muzzle"] + by)
+		_put("true", from, to_px(a["true"]))
+		_put("seen", from, to_px(a["seen"]))
+		_put("off", from, to_px(a["off"]))
+		for p: Vector2 in a["shots"]:
+			_put("shot", to_px(p), maxf(k * 0.12, 2.0) * _s)
+
+
+## Pixels a strip is wide and high, and the error its half width stands for.
+const STRIP := Vector2(120, 84)
+const STRIP_MRAD: float = 100.0
+
+
+func _draw_aim_error() -> void:
+	for u: Dictionary in _live["units"]:
+		if not u.has("aim_log"):
+			continue
+		var t: PackedFloat32Array = u["aim_log"]
+		var box := STRIP * _s
+		var at := _p(u) + Vector2(-box.x - 14.0, -box.y * 0.5)
+		var mid := at.x + box.x * 0.5
+		_put("strip", at, box)
+		_put("zero", Vector2(mid, at.y), Vector2(mid, at.y + box.y))
+		var last := t[t.size() - BattleLayers.LOG_STRIDE]
+		var rows := maxf(last - t[0], 1.0)
+		var was := []
+		for i in range(0, t.size(), BattleLayers.LOG_STRIDE):
+			var y := at.y + box.y * (t[i] - t[0]) / rows
+			var now := []
+			for c in [1, 3]:  # the error, and the same where it fired
+				now.append(Vector2(mid + clampf(t[i + c] / STRIP_MRAD, -1.0, 1.0) * box.x * 0.5, y) if not is_nan(t[i + c]) else null)
+			if not was.is_empty():
+				_put("error", was[0], now[0])
+			if now[1] != null:
+				_put("fired", now[1], 2.5 * _s)
+			was = now
 
 
 static func _words(name: String) -> String:

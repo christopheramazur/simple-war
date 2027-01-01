@@ -18,11 +18,14 @@ const PACKAGES: Dictionary = {
 	"rules-fixture": "res://tests/fixtures/rules",
 	"core": "res://data/packages/core",
 	"arena": "res://data/packages/arena",
+	# Weapons and shooters for the firing range only (sw-ln92.6).
+	"firing_range": "res://data/sim/packages/firing_range",
 }
 ## Packages a package needs loaded beside it (its manifest's dependencies),
 ## so the workshop can run it: arena builds on core (sw-l1su.2).
 const PACKAGE_NEEDS: Dictionary = {
 	"arena": ["core"],
+	"firing_range": ["core"],
 }
 ## The variant every scenario has: the file's own script and patches.
 const BASE := "base"
@@ -32,7 +35,7 @@ const AT_KINDS: Array[String] = ["activity", "hold", "fire", "distance", "within
 const OVER_KINDS: Array[String] = ["damage", "dps", "dps_engaged", "first_shot", "shooters", "first_shot_ticks",
 		"shots", "duty", "victims", "kills", "spacing", "moved", "first_kill", "mean_kill", "wipe", "waste",
 		"events", "refusals", "arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked", "jam", "deadlock", "locked", "explored", "backs", "parted",
-		"friendly_hits", "aim_error"]
+		"friendly_hits", "aim_error", "hit_share"]
 ## Run-wide counts (sw-l1su.45): they name no squad. `events` counts the
 ## events of type `event` in the window whose data equals every `match` entry
 ## (a string naming a squad key reads as that squad's ID); `refusals` counts

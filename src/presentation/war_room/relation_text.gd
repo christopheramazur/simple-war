@@ -66,6 +66,10 @@ const EN: Dictionary = {
 	"relation.hold.landing": "Landing: cannot act yet",
 	"relation.hold.out_of_arc": "Turning to aim",
 	"relation.hold.target_lost": "Target recalled",
+	"relation.hold.settling": "Steadying its aim",
+	"relation.hold.swinging": "Swinging to a new target",
+	"relation.hold.charging": "Charging a shot",
+	"relation.hold.kill_unseen": "Has not seen its target fall",
 }
 
 

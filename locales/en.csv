@@ -32,6 +32,10 @@ hold.moving_to_fire,Moving to its firing position
 hold.landing,Landing: cannot act yet
 hold.out_of_arc,Turning: target outside its weapon's arc
 hold.target_lost,Target recalled: attack lost
+hold.settling,Steadying its aim
+hold.swinging,Swinging its weapon to a new target
+hold.charging,Charging its shot
+hold.kill_unseen,Has not seen its target fall
 fx.flat,{sign}{amount}{unit} {stat}
 fx.increased,{amount}% increased {stat}
 fx.reduced,{amount}% reduced {stat}
@@ -916,6 +920,14 @@ workshop.mark.masks.reason,"why a unit holds its fire, in words"
 workshop.mark.weapons.arc,what its weapon can turn to
 workshop.mark.weapons.barrel,from the unit to its muzzle
 workshop.mark.weapons.muzzle,where its shots leave
+workshop.mark.aims.true,the shot that would hit
+workshop.mark.aims.seen,the shot it believes would hit
+workshop.mark.aims.off,where its shot goes now
+workshop.mark.aims.shot,where its last shots went
+workshop.mark.aim_error.strip,the last 3 seconds; newest at the bottom
+workshop.mark.aim_error.zero,true
+workshop.mark.aim_error.error,where its weapon points
+workshop.mark.aim_error.fired,a shot
 workshop.layer.opacity,Opacity of {layer}
 workshop.layer.scale,Scale of {layer}
 workshop.layer.waiting,Not built yet: {bead}

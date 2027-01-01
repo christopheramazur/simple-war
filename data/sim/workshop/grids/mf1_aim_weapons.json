@@ -1,0 +1,93 @@
+{
+	"id": "mf1_aim_weapons",
+	"component": "fire",
+	"doc": "Persistent aim (sw-ln92.6): pool levels x weapons x how the target moves x distance. The package firing_range holds the weapons the game lacks.",
+	"package": "firing_range",
+	"map": "duel_crossroads",
+	"open": true,
+	"turns": 1,
+	"turn_s": 10,
+	"unit": "range_shooter",
+	"shooter": {
+		"squad": "range_team",
+		"at": [
+			70,
+			100
+		],
+		"patch": {
+			"pin": [
+				"instinct",
+				"prowess"
+			]
+		}
+	},
+	"target": {
+		"squad": "range_target",
+		"dummy": {
+			"armed": false
+		}
+	},
+	"tune": {
+		"standard": {
+			"fire": {
+				"aim_model": "persistent"
+			}
+		}
+	},
+	"axes": {
+		"weapon": [
+			"range_automatic_rifle",
+			"range_carbine",
+			"range_marksman_rifle",
+			"range_automatic_shotgun",
+			"range_lmg",
+			"range_lmg_tripod",
+			"range_charge_rifle",
+			"range_slow_bolt",
+			"range_lobber",
+			"range_vehicle_gun"
+		],
+		"pools": [
+			10,
+			52,
+			95
+		],
+		"target_moves": [
+			"still",
+			"crossing",
+			"approaching",
+			"weaving"
+		],
+		"distance": [
+			20,
+			40
+		]
+	},
+	"measure": [
+		{
+			"id": "shots",
+			"over": "all",
+			"squad": "shooter",
+			"shots": null
+		},
+		{
+			"id": "hit_share",
+			"over": "all",
+			"squad": "shooter",
+			"hit_share": null
+		},
+		{
+			"id": "aim_error",
+			"over": "all",
+			"squad": "shooter",
+			"aim_error": null
+		},
+		{
+			"id": "stamina",
+			"at": "t1:9.9s",
+			"squad": "shooter",
+			"pool_id": "stamina",
+			"pool": null
+		}
+	]
+}

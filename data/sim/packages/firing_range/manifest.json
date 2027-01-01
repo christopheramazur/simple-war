@@ -1,0 +1,15 @@
+{
+	"format": 1,
+	"id": "firing_range",
+	"version": "0.1.0",
+	"name": "Firing range (workshop only)",
+	"dependencies": [
+		{
+			"id": "core",
+			"min_version": "0.1.0"
+		}
+	],
+	"data": [
+		"defs/range.json"
+	]
+}

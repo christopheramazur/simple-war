@@ -171,3 +171,7 @@ Movement 10.8 ms (was 11.3), serial total 25.4 (27.2), 4 threads 11.0 (11.8), fo
 ## 9. With bodies of several parts (sw-ln92.5, 2027-01-01)
 
 10 battles of 6 squads, one-part bodies, no fog: Movement 11.2 ms (11.0 before), serial total 26.0 (25.6), 4 threads 11.1 (11.8), forecast 403 to 407 ms (423). Same battle hash. Multi-part bodies are not in the bench. The table is in `07-bodies.md` §7.
+
+## 9. With aim that moves (sw-ln92.6, 2027-01-01)
+
+Combat with aim 9.5 to 9.8 ms (9.3 without; budget 9.0), serial total 31.5 to 31.9 (29.7; budget 30), 4 threads 13.8 to 14.5 (13.1; budget 15), forecast 446 to 459 ms (452; limit 400). Combat and the serial total are over. The table is in `08-aim.md` §5.

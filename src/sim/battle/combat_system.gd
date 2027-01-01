@@ -48,10 +48,12 @@ func run(ctx: SimContext) -> void:
 	_tick_timers(state)
 	for row in sq.count():
 		var target := sq.engaged[row]
-		if target < 0 or BattleSwitch.landing(state, row):  # a landing creature cannot act (sw-l1su.10)
+		if BattleSwitch.landing(state, row):  # a landing creature cannot act (sw-l1su.10)
 			continue
-		var trow := sq.row_of(target)
+		var trow := sq.row_of(target) if target >= 0 else -1
 		if trow < 0 or not sq.is_active(trow):
+			if state.rules.aim != null:
+				AimFire.finish(state, row)
 			continue
 		if locks:
 			# Sleep, freeze, stagger hold its fire (sw-l1su.22).
@@ -216,6 +218,11 @@ static func fires_moving(state: BattleState, urow: int, living: PackedInt64Array
 static func fire_mode(state: BattleState, urow: int, is_moving: bool) -> int:
 	var r := state.rules
 	var m := r.pick_mode(state.units.weapon[urow], is_moving)
+	if r.aim != null and m >= 0:
+		# The one it chose for its target (Aim.best_mode), while that suits how it moves.
+		var chosen := state.units.aim_mode[urow]
+		if chosen >= 0 and r.md_moving[chosen] == r.md_moving[m]:
+			m = chosen
 	if m < 0 or r.md_moving[m] == 0:
 		return m
 	var row := state.squads.row_of(state.units.squad[urow])
@@ -253,6 +260,9 @@ func _engage(state: BattleState, row: int) -> void:
 
 func _fire_squad(state: BattleState, row: int, trow: int) -> void:
 	var r := state.rules
+	if r.aim != null:
+		AimFire.run(state, row, trow)
+		return
 	var sq := state.squads
 	var u := state.units
 	var targets := Centroids.units_of(state, trow)
@@ -458,7 +468,7 @@ static func _cooldown(state: BattleState, urow: int, base: int) -> int:
 	return maxi(Fixed.to_int_round(Stats.unit(state, urow, COOLDOWN_STAT, Fixed.from_int(base))), 1)
 
 
-func _after_fire(state: BattleState, u: BattleUnits, urow: int, row: int, m: int, w: int) -> void:
+static func _after_fire(state: BattleState, u: BattleUnits, urow: int, row: int, m: int, w: int) -> void:
 	var r := state.rules
 	var cd: PackedInt64Array = u.take_column(&"cooldown")
 	cd[urow] = r.md_cooldown[m]

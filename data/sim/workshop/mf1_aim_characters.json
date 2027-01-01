@@ -1,0 +1,202 @@
+{
+	"id": "mf1_aim_characters",
+	"component": "fire",
+	"doc": "Persistent aim (sw-ln92.6): three shooters, each at a target of its own 25 m away. Turn on the aims and aim_error layers. Top: a line trooper whose machine gun never settles in full auto, its shots fan out. Middle: a snap-shooter whose corrections hit true on a rhythm and miss wide between. Bottom: a brute who rarely finds true, but whose shots stay in one tight group beside the target. The same two numbers make all three: how often a correction heads toward true, and how close it lands; recoil does the rest.",
+	"status": "gate",
+	"package": "firing_range",
+	"map": "duel_crossroads",
+	"open": true,
+	"seed": 1,
+	"turns": 2,
+	"squads": [
+		{
+			"key": "line",
+			"player": 1,
+			"squad": "range_gunner_solo",
+			"at": [
+				60,
+				76
+			],
+			"facing": 0
+		},
+		{
+			"key": "target_line",
+			"player": 2,
+			"squad": "range_target",
+			"at": [
+				85,
+				76
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 10000,
+				"stationary": true
+			}
+		},
+		{
+			"key": "snap",
+			"player": 1,
+			"squad": "range_snap_shooter_solo",
+			"at": [
+				60,
+				100
+			],
+			"facing": 0
+		},
+		{
+			"key": "target_snap",
+			"player": 2,
+			"squad": "range_target",
+			"at": [
+				85,
+				100
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 10000,
+				"stationary": true
+			}
+		},
+		{
+			"key": "brute",
+			"player": 1,
+			"squad": "range_brute_solo",
+			"at": [
+				60,
+				124
+			],
+			"facing": 0
+		},
+		{
+			"key": "target_brute",
+			"player": 2,
+			"squad": "range_target",
+			"at": [
+				85,
+				124
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 10000,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "line",
+				"type": "attack",
+				"target": "target_line"
+			},
+			{
+				"squad": "snap",
+				"type": "attack",
+				"target": "target_snap"
+			},
+			{
+				"squad": "brute",
+				"type": "attack",
+				"target": "target_brute"
+			}
+		]
+	},
+	"tune": {
+		"standard": {
+			"fire": {
+				"aim_model": "persistent"
+			}
+		}
+	},
+	"variants": {
+		"old_pattern": {
+			"tune": {
+				"standard": {
+					"fire": {
+						"aim_model": "pattern"
+					}
+				}
+			},
+			"doc": "The same shooters with a fresh spread for every shot."
+		},
+		"ten_ticks": {
+			"tune": {
+				"standard": {
+					"ticks_per_second": 10
+				}
+			},
+			"doc": "The same at half the ticks: the characters stay who they are."
+		}
+	},
+	"probes": [
+		{
+			"id": "line_hits",
+			"over": "all",
+			"squad": "line",
+			"hit_share": null,
+			"variants": "all"
+		},
+		{
+			"id": "line_shots",
+			"over": "all",
+			"squad": "line",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "line_error",
+			"over": "all",
+			"squad": "line",
+			"target": "target_line",
+			"aim_error": null,
+			"variants": "all"
+		},
+		{
+			"id": "snap_hits",
+			"over": "all",
+			"squad": "snap",
+			"hit_share": null,
+			"variants": "all"
+		},
+		{
+			"id": "snap_shots",
+			"over": "all",
+			"squad": "snap",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "snap_error",
+			"over": "all",
+			"squad": "snap",
+			"target": "target_snap",
+			"aim_error": null,
+			"variants": "all"
+		},
+		{
+			"id": "brute_hits",
+			"over": "all",
+			"squad": "brute",
+			"hit_share": null,
+			"variants": "all"
+		},
+		{
+			"id": "brute_shots",
+			"over": "all",
+			"squad": "brute",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "brute_error",
+			"over": "all",
+			"squad": "brute",
+			"target": "target_brute",
+			"aim_error": null,
+			"variants": "all"
+		}
+	]
+}
