@@ -168,6 +168,8 @@ var aim_model: int = 0
 ## Persistent aim's numbers (AimRules), null under the fixed pattern; and its
 ## skills by pool levels (Aim.skills), a pure function filled lazily.
 var aim: AimRules = null
+## Simple aim, in place of its moving error (AimOffsets; null: another model).
+var offsets: AimOffsets = null
 var aim_memo: Dictionary = {}
 ## What bodies do when they meet (BodyRules); its push_resist also cuts the
 ## melee push. The rest is only set while bodies_block is.

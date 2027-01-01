@@ -176,8 +176,34 @@ func test_an_unchanged_model_keeps_the_controls() -> void:
 	var was := p.get_child(0)
 	p.show_model(spec, {"name": "a", "deep": [{"n": 1}]})
 	assert_eq(p.get_child(0), was)
-	p.show_model(spec, {"name": "a", "deep": [{"n": 2}]})
-	assert_ne(p.get_child(0), was)
+	p.show_model({"id": "t", "sections": sections}, {"name": "a"})
+	assert_ne(p.get_child(0), was, "another spec builds it again")
+
+
+## A panel that follows a battle changes many times a second: what is pressed,
+## folded or pointed at must outlive that (sw-ln92.27).
+func test_a_control_that_does_the_same_stays_as_the_numbers_change() -> void:
+	var sections := [{"kind": "label", "bind": "n"},
+		{"kind": "section", "id": "more", "text": "More", "folded": true, "sections": [
+			{"kind": "button", "bind": "n", "action": "go", "args": ["id"], "disabled": "no"}]}]
+	var p := _panel(sections, {"n": "1", "id": 4, "no": false})
+	var got := _heard(p)
+	var fold := p.get_child(1) as UiFold
+	var b := p.control_for("go")
+	fold.head().button_down.emit()
+	p.show_model(p._spec, {"n": "2", "id": 4, "no": false})
+	assert_eq(p.get_child(1), fold)
+	assert_eq(p.control_for("go"), b)
+	assert_eq([(p.get_child(0) as Label).text, (b as Button).text], ["2", "2"])
+	fold.head().pressed.emit()
+	p.show_model(p._spec, {"n": "3", "id": 4, "no": false})
+	assert_false(fold.is_folded(), "as the player left it")
+	(b as Button).pressed.emit()
+	assert_eq(got, [["go", [4]]], "once")
+	p.show_model(p._spec, {"n": "3", "id": 5, "no": false})
+	assert_ne(p.control_for("go"), b, "it does something else now")
+	p.show_model(p._spec, {"n": "3", "id": 5, "no": true})
+	assert_true((p.control_for("go") as Button).disabled)
 
 
 func test_a_toggle_shows_what_the_model_says_not_that_it_was_pressed() -> void:

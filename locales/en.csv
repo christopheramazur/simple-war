@@ -833,6 +833,8 @@ view.tip,Whose view is shown ({key.next_player}: the next one)
 workshop.error.no_scenario,no workshop scenario to load
 workshop.variant.id,Id: {id}
 workshop.scenario.id_doc,Id: {id}{doc}
+workshop.scenario.revisit," (come back)"
+workshop.scenario.revisit.why,To come back to: {why}
 workshop.title.run,{scenario} · {variant}
 workshop.play,Play
 workshop.pause,Pause
@@ -969,6 +971,7 @@ workshop.promote.none,The package already holds these numbers
 workshop.promote.ok,Write to the package
 workshop.promote.done,The package now holds these numbers
 workshop.edit.toggle,Edit on the map
+workshop.edit.elsewhere,Open the Edit tab to give orders with a right-click
 workshop.edit.hint,"Shows the start of the battle. Drag a squad to move it, drag its handle to turn it, right-click to give the chosen squad an order. Every edit runs the battle again. Undo and Save variant are on the Tune tab."
 workshop.edit.order,Order
 workshop.edit.turn,In turn

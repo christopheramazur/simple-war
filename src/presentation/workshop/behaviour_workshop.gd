@@ -174,7 +174,7 @@ func load_scenario(path: String, variant_name: String = WorkshopScenario.BASE, k
 		ToolUi.select_id(_variant_pick, variant)
 		draft = WorkshopDraft.of(sc, variant)
 		_edit.show_scenario(sc.turns, sc.open)
-	_about.text = sc.doc if sc != null else ""
+	_about.text = "" if sc == null else sc.doc if sc.revisit.is_empty() else _tr("workshop.scenario.revisit.why").format({"why": sc.revisit}) + "\n" + sc.doc
 	_fill_compare(sc)
 	_play_draft()
 	playing = false
@@ -637,7 +637,7 @@ func _show() -> void:
 		view.show_playback(_rec, position_frames / float(maxi(n - 1, 1)), run.moment(seen_by, f), inspected)
 	overlay.show_ground(_ground_for(run, inspected))
 	_show_other(f)
-	overlay.show_frame(run.debug_frames.get(f, {}))
+	overlay.show_frame(run.debug_frames.get(f, {}), run.debug_frames.get(f + 1, {}), 0.0 if editing else position_frames - f)
 	_slider.set_value_no_signal(f)
 	var k := run.frame_tick[f]
 	var when := _tr("workshop.hud.start") if run.frame_turn[f] == 0 else (
@@ -788,7 +788,10 @@ func _fill_paths() -> void:
 		var sc := WorkshopScenario.load_file(p)
 		var id := p.get_file().get_basename()
 		var doc := sc.doc if sc != null else ""
-		ToolUi.add_item(_scenario_pick, scenario_name(id, component_filter), id,
+		var revisit := sc.revisit if sc != null else ""
+		if not revisit.is_empty():
+			doc = _tr("workshop.scenario.revisit.why").format({"why": revisit}) + "\n" + doc
+		ToolUi.add_item(_scenario_pick, scenario_name(id, component_filter) + ("" if revisit.is_empty() else _tr("workshop.scenario.revisit")), id,
 			_tr("workshop.scenario.id_doc").format({"id": id, "doc": "" if doc.is_empty() else "\n" + doc}))
 
 
@@ -1013,5 +1016,11 @@ static func scenario_name(id: String, component: String = "") -> String:
 func _on_pressed(at: Vector2, button: int, _shift: bool, _ctrl: bool, _alt: bool, _double: bool) -> void:
 	if button == MOUSE_BUTTON_LEFT:
 		inspect(view.squad_at(at))
-	elif button == MOUSE_BUTTON_RIGHT and editing:
+	elif button == MOUSE_BUTTON_RIGHT and run != null:
+		# An order is drawn on the battle's start, where editing stands.
+		if not editing:
+			if not _edit.is_visible_in_tree():
+				_hud.text = _tr("workshop.edit.elsewhere")
+				return
+			set_editing(true)
 		draw_order(at)

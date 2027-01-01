@@ -29,7 +29,7 @@ const TMP := "user://test_arena_package"
 ## Repinned by sw-ln92.5: the wall states its height (3 m), which only a movement profile that climbs or flies reads; battles play as before.
 ## Repinned by sw-ln92.7: the ruleset's `round_m` and `lanes` numbers; friendly fire and lane discipline stay off, so battles play as before.
 ## Repinned by sw-ln92.8: the ruleset's `arrange` numbers; lanes inside a squad stay off, so battles play as before.
-const CORE_HASH := "69d6978b05dd19117b1b2fd997f1a85d6e12da8f63bd65f78e4896f7913b08fb"
+const CORE_HASH := "23aa57783c5ca7c91c319ac0ea07250f887646358dd35c8886b0c3b30c1f49d2"
 
 
 func _write(path: String, data: Variant) -> void:

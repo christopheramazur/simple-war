@@ -538,3 +538,31 @@ func test_a_script_changes_the_ground() -> void:
 	assert_eq(run.state.rules.feature_ids[run.state.rules.terrain[c]], "wall", "the door is walled up")
 	var f := run.state.fog.side(1)
 	assert_gt(f.share(), 0)
+
+
+## The ground is drawn as it was at the frame shown, and for a player as that
+## player knew it (sw-ln92.27, mf1_fog_closed: a door that is walled up later).
+func test_the_ground_is_the_shown_frame_s() -> void:
+	var run := WorkshopRun.execute(WorkshopScenario.load_file("res://data/sim/workshop/mf1_fog_closed.json"), WorkshopScenario.BASE, true, true)
+	for view: Variant in [Perspective.omniscient(), 1]:
+		var rec := run.playback(view)
+		assert_gt((rec["grounds"] as Array).size(), 1, "it changes")
+		var first := BattleRecord.ground_at(rec, 0)
+		var last := BattleRecord.ground_at(rec, run.frame_turn.size() - 1)
+		assert_ne(first.terrain, last.terrain)
+		assert_eq(last.terrain, (rec["rules"] as BattleRules).terrain)
+	assert_eq(BattleRecord.ground_at(run.playback(Perspective.omniscient()), 0).terrain, run.rules.terrain, "the true ground at the start")
+
+
+func test_a_right_click_gives_an_order_from_the_edit_tab_only() -> void:
+	var w := _scene()
+	w.inspect(w.run.sids.values()[0])
+	var hash_was := w.run.final_hash
+	w._on_pressed(Vector2(130, 66), MOUSE_BUTTON_RIGHT, false, false, false, false)
+	assert_false(w.editing)
+	assert_string_contains(w._hud.text, "Edit tab")
+	var tabs := w.find_child("Tabs", true, false) as TabContainer
+	tabs.current_tab = tabs.get_tab_idx_from_control(w._edit)
+	w._on_pressed(Vector2(130, 66), MOUSE_BUTTON_RIGHT, false, false, false, false)
+	assert_true(w.editing, "it starts editing by itself")
+	assert_ne(w.run.final_hash, hash_was, "and the squad goes there")

@@ -1,0 +1,138 @@
+{
+	"id": "mf1_aim_simple_3_movement",
+	"component": "fire",
+	"doc": "Scenario 3: as 1, without the boots. The rifleman's own jitter (0.8 and 0.3 m at 100 m, left and right) makes some shots miss. It also runs while the rifleman stands (standing_pct 100); variant moving_only keeps it to the walk. The rifleman stands 5 s, walks away 5 s, stands 5 s; the target stands 6 s, walks 3 s, stands 3 s, walks 3 s. Turn on the aims and aim_error layers.",
+	"status": "gate",
+	"package": "firing_range",
+	"map": "duel_crossroads",
+	"open": true,
+	"seed": 1,
+	"turns": 1,
+	"turn_s": 15,
+	"squads": [
+		{
+			"key": "shooter",
+			"player": 1,
+			"squad": "magic_rifleman_solo",
+			"at": [
+				100,
+				70
+			],
+			"facing": 0
+		},
+		{
+			"key": "target",
+			"player": 2,
+			"squad": "range_target",
+			"at": [
+				200,
+				70
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 10000
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "shooter",
+				"type": "hold"
+			},
+			{
+				"squad": "target",
+				"type": "hold"
+			}
+		],
+		"1@5s": [
+			{
+				"squad": "shooter",
+				"type": "move",
+				"x": 60,
+				"y": 85
+			}
+		],
+		"1@6s": [
+			{
+				"squad": "target",
+				"type": "move",
+				"x": 240,
+				"y": 55
+			}
+		],
+		"1@9s": [
+			{
+				"squad": "target",
+				"type": "hold"
+			}
+		],
+		"1@10s": [
+			{
+				"squad": "shooter",
+				"type": "hold"
+			}
+		],
+		"1@12s": [
+			{
+				"squad": "target",
+				"type": "move",
+				"x": 280,
+				"y": 50
+			}
+		]
+	},
+	"tune": {
+		"standard": {
+			"fire": {
+				"aim_model": "offsets"
+			},
+			"movement": {
+				"model": "momentum"
+			}
+		},
+		"magic_rifleman": {
+			"bundles": [
+				"magic_radar",
+				"magic_dampener"
+			]
+		}
+	},
+	"variants": {
+		"ten_ticks": {
+			"doc": "The same at 10 ticks a second.",
+			"tune": {
+				"standard": {
+					"ticks_per_second": 10
+				}
+			}
+		},
+		"moving_only": {
+			"doc": "The jitter only while the rifleman walks.",
+			"tune": {
+				"magic_rifleman": {
+					"move_pattern": {
+						"standing_pct": 0
+					}
+				}
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "shots",
+			"over": "all",
+			"squad": "shooter",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "hits",
+			"over": "all",
+			"squad": "shooter",
+			"hit_share": null,
+			"variants": "all"
+		}
+	]
+}

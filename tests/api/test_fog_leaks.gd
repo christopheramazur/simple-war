@@ -167,6 +167,8 @@ func test_playback_shows_no_ground_the_player_had_not_seen() -> void:
 		assert_eq((e["fog"] as Array).size(), (e["frames"] as Array).size(), "fog for every frame")
 		var r: BattleRules = e["rules"]
 		e["rules"] = [r.terrain, r.elev]
+		assert_false((e["grounds"] as Array).is_empty())
+		e["grounds"] = (e["grounds"] as Array).map(func(g: Array) -> Array: return [g[0], g[1].terrain, g[1].elev])
 		shown.append(e)
 	assert_eq(_differ(shown[0], shown[1]), [])
 

@@ -86,6 +86,8 @@ static func compile_weapons(r: BattleRules, t: TemplateTable, ids: PackedStringA
 		r.wp_reload.append(Timing.ticks(v.get("reload_s", 0), r.tps, "%s reload_s" % tid, r.errors))
 		if r.aim != null:
 			r.aim.add_weapon(r, v)
+		if r.offsets != null:
+			r.offsets.add_weapon(r, "weapon %s" % tid, v)
 		if r.lanes != null:
 			r.lanes.add_weapon(v)
 		var modes: Dictionary = v["modes"]
@@ -155,6 +157,8 @@ static func compile_unit(r: BattleRules, tid: String, v: Dictionary, mv: Diction
 	r.ut_proficiency.append(int(v.get("proficiency_pct", 100)))
 	if r.aim != null:
 		r.aim.add_unit(v)
+	if r.offsets != null:
+		r.offsets.add_unit(r, "unit %s" % tid, v)
 	var mt: Dictionary = v.get("mount", {})
 	r.ut_mount_fwd.append(DataSchema.to_fixed(mt.get("forward_m", 0)))
 	r.ut_mount_side.append(DataSchema.to_fixed(mt.get("side_m", 0)))

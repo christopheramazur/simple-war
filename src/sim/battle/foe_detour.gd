@@ -27,9 +27,24 @@ var _search := BattleRoute.new()
 ## True if a seen enemy squad stands near enough for a search to matter.
 static func near(state: BattleState, row: int) -> bool:
 	var sq := state.squads
+	if not _solid(state, row):
+		return false
 	var reach := state.rules.bodies.detour + 16 * Fixed.ONE
 	for o in sq.count():
 		if _counts(state, row, o) and absi(sq.cx[o] - sq.ax[row]) < reach and absi(sq.cy[o] - sq.ay[row]) < reach:
+			return true
+	return false
+
+
+## Whether any of the squad's units is in anyone's way. A cloud of gas is not: it
+## passes through enemies, so it walks round none.
+static func _solid(state: BattleState, row: int) -> bool:
+	if not state.rules.has_plans:
+		return true
+	var u := state.units
+	for k in Centroids.units_of(state, row):
+		var plan := state.rules.ut_plan[u.tmpl[k]]
+		if u.hp[k] > 0 and (plan == null or plan.solid):
 			return true
 	return false
 

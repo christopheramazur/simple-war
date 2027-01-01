@@ -5,14 +5,14 @@ Results from prompt 5b (sw-ln92.12), 2027-01-01. The rules are GDD 02 §2.16, Fo
 ## 1. How it works
 
 - **Each side keeps a picture** (`FogSide`): which 4 m squares it has explored, which are in sight, and the terrain as it last saw it. Saved and hashed.
-- **Routes:** the baked navigation comes from the true terrain, so a side doesn't use it directly. It starts from a field that is open everywhere and learns lanes and gates square by square as it sees them (`SideRoutes`, `SideLane`, `SideGates`). Unknown ground costs 150 % of open ground.
+- **Routes:** the baked navigation comes from the true terrain, so a side doesn't use it directly. It starts from a field that is open everywhere and learns lanes and gates square by square as it sees them (`SideRoutes`, `SideLane`, `SideGates`). Unknown ground costs 300 % of open ground (150 % until 2027-01-02, sw-ln92.28).
 - **Planning again:** at most every 2 s when something new changes the way, at once when the way is cut.
 - **Unit steps and shots use the truth.**
 - **One door for everything a player is told:** `KnownGround.as_seen`.
 
 ## 2. Do squads find their way?
 
-84 walks (7 maps, 30 and 80 m sight, unknown ground at 100 to 300 %): all 84 arrive. Against the same walk without fog, the way is 4 % longer at 80 m sight and 35 % longer at 30 m. At most two turn-backs on any walk. The price of unknown ground hardly matters, so it stays at 150 %.
+84 walks (7 maps, 30 and 80 m sight, unknown ground at 100 to 300 %): all 84 arrive. Against the same walk without fog, the way is 4 % longer at 80 m sight and 35 % longer at 30 m. At most two turn-backs on any walk. The price of unknown ground hardly matters, so it stayed at 150 %. In the owner's review the squad of `mf1_fog_wall` changed its mind three times before the wall; at 300 % it does once, and the second squad of `mf1_fog_two` walks 163 m instead of 205. None of the six fog scenarios gets longer.
 
 | Scenario, 30 m sight | With fog | Without | Turn-backs |
 |---|---|---|---|

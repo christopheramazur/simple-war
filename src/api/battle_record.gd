@@ -29,11 +29,17 @@ var lasting: Dictionary = {}
 var fog: Array[Dictionary] = []
 ## Per frame, unit ID -> BattleProjection.parts; empty where no unit has any.
 var parts: Array[Dictionary] = []
+## The ground as it was: [[first frame, BattleRules]], one more whenever it
+## changes; and with fog the same by player, as each knew it.
+var grounds: Array = []
+var known_grounds: Dictionary = {}
+var _learnt: Dictionary = {}
 
 
 ## Takes the state as it stands as the next frame.
 func sample(st: BattleState) -> void:
 	frames.append(BattleProjection.frame(st))
+	_sample_ground(st)
 	BattleOngoing.sample_frame(st, lasting)
 	if st.rules.has_plans:
 		var of := {}
@@ -49,6 +55,32 @@ func sample(st: BattleState) -> void:
 			if not fog.is_empty() and fog[-1][p] == of[p]:
 				of[p] = fog[-1][p]
 		fog.append(of)
+
+
+func _sample_ground(st: BattleState) -> void:
+	var f := frames.size() - 1
+	if grounds.is_empty() or grounds[-1][1] != st.rules:
+		# Held here too, so the battle's next change is made on a copy.
+		st.rules.terrain_shared = true
+		grounds.append([f, st.rules])
+	if st.fog == null:
+		return
+	for p: int in st.fog.sides:
+		var learnt := st.fog.side(p).learnt.size()
+		if _learnt.get(p, -1) == learnt:
+			continue
+		_learnt[p] = learnt
+		(known_grounds.get_or_add(p, []) as Array).append([f, KnownGround.rules(st, p)])
+
+
+## The ground a record (or a view's entry of it) shows at frame `f`.
+static func ground_at(rec: Dictionary, f: int) -> BattleRules:
+	var out: BattleRules = rec["rules"]
+	for g: Array in rec.get("grounds", []):
+		if int(g[0]) > f:
+			break
+		out = g[1]
+	return out
 
 
 ## Starts `state`'s traces afresh.
@@ -100,7 +132,7 @@ func build(state: BattleState, frame_of: Callable, events: Array) -> Dictionary:
 		flights.append([launch, end, t[o + 2], Vector2(t[o + 3], t[o + 4]) / one, Vector2(t[o + 5], t[o + 6]) / one,
 			t[o + 7], t[o + 8] == 1, t[o + 9] / one, t[o + 10] / one, t[o + 11] == 1, ENDS[t[o + 12]], t[o + 13]])
 	var out := {"rules": state.rules, "players": state.players.duplicate(), "owners": BattleProjection.owners(state),
-		"frames": frames, "volleys": volleys, "hits": hits, "flights": flights, "abilities": [], "marks": [], "facts": []}
+		"frames": frames, "grounds": grounds, "volleys": volleys, "hits": hits, "flights": flights, "abilities": [], "marks": [], "facts": []}
 	for e: Array in events:
 		var m := BattleOngoing.mark_of(e[0], e[1], e[2])
 		if not m.is_empty():
@@ -119,6 +151,7 @@ func build(state: BattleState, frame_of: Callable, events: Array) -> Dictionary:
 		for p: int in state.fog.sides:
 			known[p] = KnownGround.rules(state, p)
 		out["known"] = known  # player -> the rules its view is drawn from
+		out["known_grounds"] = known_grounds
 	return out
 
 

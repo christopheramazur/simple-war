@@ -234,12 +234,13 @@ const OBJECTS: Dictionary = {
 		"coordination_pct": {"type": "int", "min": 0, "max": 100},
 		## Round MF1 switches (GDD 02 §2.16, Mf1Switches; defaults: the
 		## fixed spread pattern, foes only, no holding for friends).
-		"aim_model": {"type": "string", "enum": ["pattern", "persistent"]},
+		"aim_model": {"type": "string", "enum": ["pattern", "persistent", "offsets"]},
 		"friendly_fire": {"type": "bool"},
 		## How wide a shot is under friendly fire (m), unless its weapon says.
 		"round_m": {"type": "fixed", "unit": "m", "min": 0},
 		"lane_discipline": {"type": "bool"},
 		"aim": {"type": "obj:aim_rules"},
+		"offsets": {"type": "obj:aim_offsets"},
 		"lanes": {"type": "obj:lane_rules"},
 		"squad_lanes": {"type": "bool"},
 		"arrange": {"type": "obj:squad_lane_rules"},
@@ -339,6 +340,27 @@ const OBJECTS: Dictionary = {
 		"range_error_pct": {"type": "int", "min": 0},
 		"error_cap_mrad": {"type": "fixed", "min": 0},
 		"support": {"type": "obj:aim_support"},
+	},
+	## Simple aim (GDD 02 §2.16, AimOffsets): how much of each offset counts, in
+	## percent, and how long after a shot its recoil pattern starts again.
+	"aim_offsets": {
+		"speculative_pct": {"type": "int", "min": 0},
+		"recoil_pct": {"type": "int", "min": 0},
+		"movement_pct": {"type": "int", "min": 0},
+		"recoil_rest_s": {"type": "fixed", "unit": "s", "min": 0},
+	},
+	## A list of offsets from the line of fire, in metres at 100 m, one every
+	## `every_s`, over and over. `along_m` (lobbed fire only) may be left out.
+	## `standing_pct`: how much of a unit's own pattern applies while it stands.
+	"aim_pattern": {
+		"every_s": {"type": "fixed", "unit": "s", "min": 0, "required": true},
+		"across_m": {"type": "list:fixed", "required": true},
+		"along_m": {"type": "list:fixed"},
+		"standing_pct": {"type": "int", "min": 0},
+	},
+	"aim_offset": {
+		"across_m": {"type": "fixed"},
+		"along_m": {"type": "fixed"},
 	},
 	"aim_support": {
 		"mounted": {"type": "obj:aim_support_kind"},
@@ -951,6 +973,8 @@ const KINDS: Dictionary = {
 		## on its mount, side to side (degrees; default 360, all round).
 		"muzzle": {"type": "obj:muzzle", "stat": false},
 		"handling": {"type": "obj:weapon_handling", "stat": false},
+		## Simple aim: where its shots climb and drift (AimOffsets).
+		"recoil_pattern": {"type": "obj:aim_pattern", "stat": false},
 		"arc_deg": {"type": "int", "min": 1, "max": 360, "stat": false},
 		## Drawing only: the weapon as a layer over its carrier's body (sw-iqil).
 		"sprite_layer": {"type": "obj:sprite_layer", "look": true},
@@ -1028,6 +1052,13 @@ const KINDS: Dictionary = {
 		"weapon": {"type": "ref:weapon"},
 		"mount": {"type": "obj:weapon_mount", "stat": false},
 		"handling": {"type": "obj:unit_handling", "stat": false},
+		## Simple aim (AimOffsets): the pattern of its walk, where it takes its
+		## target to be, from true, and how much of each offset it feels.
+		"move_pattern": {"type": "obj:aim_pattern", "stat": false},
+		"misplaces": {"type": "obj:aim_offset", "stat": false},
+		"aim_speculative_pct": {"type": "int", "min": 0},
+		"aim_recoil_pct": {"type": "int", "min": 0},
+		"aim_movement_pct": {"type": "int", "min": 0},
 		"proficiency_pct": {"type": "int", "min": 0},
 		"traits": {"type": "list:string"},
 		"tags": {"type": "list:string"},

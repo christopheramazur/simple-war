@@ -10,7 +10,7 @@ extends RefCounted
 ## session that builds a value moves it out of UNBUILT.
 
 const MOVEMENT_MODELS: Array[String] = ["anchor", "momentum"]
-const AIM_MODELS: Array[String] = ["pattern", "persistent"]
+const AIM_MODELS: Array[String] = ["pattern", "persistent", "offsets"]
 
 ## "field=value" -> the bead that builds it.
 const UNBUILT: Dictionary = {
@@ -24,6 +24,7 @@ const UNBUILT: Dictionary = {
 ## (WorkshopTuning.with_needs).
 const NEEDS: Dictionary = {
 	"fire.aim_model=persistent": {"set": {"fire.resolution": "projectile"}, "fill": ["fire.aim"]},
+	"fire.aim_model=offsets": {"set": {"fire.resolution": "projectile"}, "fill": ["fire.aim", "fire.offsets"]},
 	"fire.friendly_fire=true": {"set": {"fire.resolution": "projectile"}, "fill": ["fire.round_m"]},
 	"fire.lane_discipline=true": {"set": {"fire.resolution": "projectile", "fire.friendly_fire": true, "fire.aim_model": "persistent"},
 		"fill": ["fire.round_m", "fire.aim", "fire.lanes"]},
@@ -41,7 +42,8 @@ static func compile(r: BattleRules, rs: Dictionary) -> void:
 	r.movement_model = MOVEMENT_MODELS.find(_text(r, "movement.model", rs.get("movement", {}), "model", MOVEMENT_MODELS[0]))
 	r.motion = MotionRules.compile(r, rs.get("movement", {})) if r.movement_model == 1 else null
 	r.aim_model = AIM_MODELS.find(_text(r, "fire.aim_model", fire, "aim_model", AIM_MODELS[0]))
-	r.aim = AimRules.compile(r, fire, rs.get("pool_defaults", {})) if r.aim_model == 1 else null
+	r.aim = AimRules.compile(r, fire, rs.get("pool_defaults", {})) if r.aim_model >= 1 else null
+	r.offsets = AimOffsets.compile(r, fire) if r.aim_model == 2 else null
 	r.bodies_block = _flag(r, "bodies.blocking", rs.get("bodies", {}), "blocking")
 	r.bodies = BodyRules.compile(r, rs)
 	r.friendly_fire = _flag(r, "fire.friendly_fire", fire, "friendly_fire")

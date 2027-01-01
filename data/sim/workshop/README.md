@@ -24,6 +24,7 @@ All positions are metres; `at` is `[x, y]` with x east and y south. Unknown fiel
 | `component` | string | required | What behaviour it isolates (free text, e.g. `fire`, `targeting`). |
 | `doc` | string | — | What it shows and why. |
 | `status` | `gate` \| `pending` \| `explore` | `gate` | See Status. |
+| `revisit` | text | none | Why to come back to a scenario that is fine for now. The list shows "(come back)" after its name. |
 | `package` | `rules-fixture` \| `core` \| `firing_range` (core plus weapons the game lacks, workshop only) | `rules-fixture` | Content. `rules-fixture` (frozen) for gates, `core` for feel work. |
 | `map` | string | `duel_crossroads` | A battle scenario in the package: its map, ruleset, ticks per turn and sides (players) are used. |
 | `open` | bool | false | Flatten the map to `open` ground. |

@@ -184,6 +184,16 @@
 					}
 				}
 			}
+		},
+		"simple": {
+			"doc": "The same creatures on the simple aim (sw-ln92.25). Their weapons have no patterns yet, so shots go down the true line.",
+			"tune": {
+				"arena_rules": {
+					"fire": {
+						"aim_model": "offsets"
+					}
+				}
+			}
 		}
 	}
 }

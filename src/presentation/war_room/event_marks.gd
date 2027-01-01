@@ -5,7 +5,8 @@ extends RefCounted
 ## (BattleOngoing.MARK_TYPES, fogged like squads by BattleProjection.entry).
 ##
 ## - sidestep: a hop from where the squad was, "sidestep";
-## - shots_met: a spark where two shots met;
+## - shots_met: a spark where two shots met (no words: in a long exchange they
+##   would jump from one meeting to the next);
 ## - shot_warded / shot_reflected: a ward ring where the shot stopped;
 ## - ward_broken: a broken ring on the holder; shot_pierced: "pierced";
 ## - ability_landed / ability_missed: the ability's name where it came down;
@@ -49,8 +50,6 @@ static func draw(ci: CanvasItem, say: Callable, origin: Vector2, k: float, marks
 				for i in 4:
 					var dir := Vector2.from_angle(TAU * i / 4.0 + PI / 4.0)
 					ci.draw_line(here + dir * 2.0, here + dir * r, Color(SPARK, a), 2.0)
-				text = Words.say("battle.event.shots_met")
-				col = SPARK
 			&"shot_warded", &"shot_reflected":
 				here = origin + fixed(d, "x", "y") * k
 				ci.draw_arc(here, 9.0, 0.0, TAU, 24, Color(WARD, a), 2.5)

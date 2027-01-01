@@ -126,10 +126,28 @@ func refresh() -> void:
 		c.queue_redraw()
 
 
-## Shows a BattleLayers frame ({} clears).
-func show_frame(frame: Dictionary) -> void:
+## Shows a BattleLayers frame ({} clears), `part` of the way (0..1) to `next`,
+## as the view draws its units: what each makes for moves along with them.
+func show_frame(frame: Dictionary, next: Dictionary = {}, part: float = 0.0) -> void:
 	_frame = frame.duplicate(true)
+	if part > 0.0 and not next.is_empty():
+		_ease(_frame["units"], next["units"], "goal", part)
+		_ease(_frame["squads"], next["squads"], "anchor", part)
 	refresh()
+
+
+## Farther than this (metres) in one frame is another place, not a step.
+const STEP: float = 3.0
+
+
+static func _ease(now: Array, then: Array, key: String, part: float) -> void:
+	var to := {}
+	for d: Dictionary in then:
+		if d.has(key):
+			to[d["id"]] = d[key]
+	for d: Dictionary in now:
+		if d.has(key) and to.has(d["id"]) and (d[key] as Vector2).distance_to(to[d["id"]]) <= STEP:
+			d[key] = (d[key] as Vector2).lerp(to[d["id"]], part)
 
 
 ## The ground the clearance layer shows (WorkshopRun.ground_of; {} = none).
@@ -274,6 +292,11 @@ func _follow() -> Dictionary:
 			d["was"] = Vector2(u["x"], u["y"])
 			d["x"] += by.x
 			d["y"] += by.y
+			for c: String in ["foot_corners", "hit_corners"]:
+				if d.has(c):
+					d[c] = _shifted(d[c], by)
+			if d.has("parts"):
+				d["parts"] = (d["parts"] as Array).map(func(p: Array) -> Array: return [p[0] + by, p[1], _shifted(p[2], by)])
 			var m: Array = moved.get(u["squad"], [Vector2.ZERO, 0])
 			moved[u["squad"]] = [m[0] + by, m[1] + 1]
 			if carried.has(u["squad"]):
@@ -299,6 +322,13 @@ func _follow() -> Dictionary:
 		out["fire"] = (_frame["fire"] as Array).filter(func(f: Dictionary) -> bool: return not (carried.has(f["from"]) or carried.has(f["to"])))
 		for what: String in ["routes", "spacing"]:
 			out[what] = (_frame[what] as Array).filter(func(e: Dictionary) -> bool: return not carried.has(e["squad"]))
+	return out
+
+
+static func _shifted(corners: Variant, by: Vector2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for c: Vector2 in corners:
+		out.append(c + by)
 	return out
 
 

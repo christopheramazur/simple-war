@@ -51,6 +51,8 @@ static func lead(state: BattleState, sx: int, sy: int, t: int, step: int) -> Arr
 ## Unit `t`'s movement a tick as a shot that flies `flight` ticks (fixed) leads it.
 static func course(state: BattleState, t: int, flight: int) -> PackedInt64Array:
 	var u := state.units
+	if state.rules.offsets != null:
+		return PackedInt64Array([u.aim_vx[t], u.aim_vy[t]])  # simple aim: as it moves now
 	var usual := Fixed.ONE - now_share(state.rules.aim, flight)
 	return PackedInt64Array([u.aim_vx[t] + Fixed.mul(u.aim_ux[t] - u.aim_vx[t], usual), u.aim_vy[t] + Fixed.mul(u.aim_uy[t] - u.aim_vy[t], usual)])
 
@@ -120,6 +122,8 @@ static func settled(state: BattleState, urow: int, m: int, sk: PackedInt64Array)
 ## distance]. Its place and, by the time the shot takes, its heading.
 static func misread(state: BattleState, urow: int, t: int, m: int, sk: PackedInt64Array) -> Vector2i:
 	var r := state.rules
+	if r.offsets != null:
+		return AimOffsets.speculative(state, urow, t)
 	var u := state.units
 	var i := posmod(u.aim_read[urow], ProjectileSystem.PATTERN.size() / 2) * 2
 	var px := off(ProjectileSystem.PATTERN[i])
@@ -184,6 +188,8 @@ static func best_mode(state: BattleState, urow: int, is_moving: bool, d: int, ha
 ## How wide the shots of mode `m` go in the long run, one sigma: where
 ## corrections end, the kicks that pile up before they are taken out, and scatter.
 static func wide(state: BattleState, urow: int, m: int, sk: PackedInt64Array) -> int:
+	if state.rules.offsets != null:
+		return AimOffsets.wide(state, urow, m)
 	var a := state.rules.aim
 	var per := Fixed.from_int(state.rules.md_shots[m]) / maxi(state.rules.md_cooldown[m] + a.md_charge[m], 1)
 	var out := maxi(a.corrections * sk[AimRules.CLOSE] / 1000, 1)
@@ -193,6 +199,8 @@ static func wide(state: BattleState, urow: int, m: int, sk: PackedInt64Array) ->
 ## The speculative aim of unit `urow` at unit `t`, from true: [angle, share of
 ## the distance]. What its corrections head for when they don't find true.
 static func belief(state: BattleState, urow: int, t: int) -> Vector2i:
+	if state.rules.offsets != null:
+		return AimOffsets.speculative(state, urow, t)
 	var u := state.units
 	var most := cap(state.rules.aim, u.tmpl[urow], u.weapon[urow])
 	var at := misread(state, urow, t, u.aim_mode[urow], skills(state, state.squads.row_of(u.squad[urow])))
@@ -217,9 +225,12 @@ static func view(state: BattleState, urow: int) -> Dictionary:
 		var at := lead(state, u.x[urow], u.y[urow], t, Fixed.round_div(r.md_speed[u.aim_mode[urow]], r.tps))
 		ax = at[0]
 		ay = at[1]
+	var off := Vector2i(u.aim_e[urow], u.aim_r[urow])
+	if r.offsets != null:
+		off = AimOffsets.total(state, urow, t)
 	var from := Muzzle.point(state, urow, u.weapon[urow], ax, ay)
-	return {"phase": u.aim_state[urow], "true": Fixed.atan2(ay - from[1], ax - from[0]), "e": u.aim_e[urow], "b": null if want == null else want.x,
-		"r": u.aim_r[urow], "rb": null if want == null else want.y, "distance": Fixed.distance(from[0], from[1], ax, ay), "x": from[0], "y": from[1],
+	return {"phase": u.aim_state[urow], "true": Fixed.atan2(ay - from[1], ax - from[0]), "e": off.x, "b": null if want == null else want.x,
+		"r": off.y, "rb": null if want == null else want.y, "distance": Fixed.distance(from[0], from[1], ax, ay), "x": from[0], "y": from[1],
 		"shot": u.aim_shot[urow] if BattleActivity.fired_last_tick(u.fired_tick[urow], state.tick) else null}
 
 

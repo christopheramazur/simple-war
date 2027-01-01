@@ -204,7 +204,9 @@ static func _acquire(state: BattleState, urow: int, t: int, is_moving: bool, d: 
 	Aim.put(u, &"aim_face", urow, u.facing[urow])
 	Aim.put(u, &"aim_mode", urow, m)
 	var e := u.aim_e[urow]
-	if not a.carry:
+	if r.offsets != null:
+		e = 0
+	elif not a.carry:
 		e = sk[AimRules.ACQUIRE] * Aim.off(p.y) / 1000
 		Aim.put(u, &"aim_b", urow, 0)
 		Aim.put(u, &"aim_rb", urow, 0)
@@ -218,7 +220,7 @@ static func _acquire(state: BattleState, urow: int, t: int, is_moving: bool, d: 
 		if by > 0:
 			phase = Aim.SWING
 			Aim.put(u, &"aim_wait", urow, (by + a.wp_swing[w] - 1) / a.wp_swing[w])
-			var push := a.turn * by * 360 / Fixed.ANGLE_FULL
+			var push := a.turn * by * 360 / Fixed.ANGLE_FULL if r.offsets == null else 0
 			e += push if e >= 0 else -push
 	Aim.put(u, &"aim_e", urow, clampi(e, -most, most))
 	Aim.put(u, &"aim_state", urow, phase)
@@ -228,6 +230,10 @@ static func _acquire(state: BattleState, urow: int, t: int, is_moving: bool, d: 
 ## Whether the unit fires now, by its own idea of its shot.
 static func _steady(state: BattleState, urow: int, t: int, m: int, d: int, phase: int, sk: PackedInt64Array) -> bool:
 	var u := state.units
+	if state.rules.offsets != null:
+		if phase != Aim.FIRE:
+			Aim.put(u, &"aim_state", urow, Aim.FIRE)
+		return true  # simple aim: it fires whenever it can
 	var bound := Aim.steady(state, urow, t, m, sk)
 	if Aim.seen_miss(u, urow, d) <= (bound * state.rules.aim.let_go / 1000 if phase == Aim.FIRE else bound):
 		if phase != Aim.FIRE:
@@ -273,6 +279,12 @@ static func _shoot(state: BattleState, urow: int, row: int, t: int, m: int, w: i
 	var e := u.aim_e[urow]
 	var b := u.aim_b[urow]
 	var rg := u.aim_r[urow]
+	if r.offsets != null:
+		AimOffsets.begin(state, urow)
+		var to := AimOffsets.total(state, urow, t)
+		e = to.x
+		rg = to.y
+		kick = 0
 	var preview := DamagePipeline.preview(state, t, dmg, r.wp_type[w]) if t >= 0 else 0
 	for _i in n:
 		var doomed := t < 0 or TargetPolicy.covered(u, t, pending)
@@ -291,8 +303,9 @@ static func _shoot(state: BattleState, urow: int, row: int, t: int, m: int, w: i
 		e = clampi(e, -most, most)
 		if r.md_lobbed[m] == 1:
 			rg = clampi(rg + kick * clampi(p.x, -2000, 2000) / 1000, -most, most)
-	Aim.put(u, &"aim_e", urow, e)
-	Aim.put(u, &"aim_r", urow, rg)
+	if r.offsets == null:
+		Aim.put(u, &"aim_e", urow, e)
+		Aim.put(u, &"aim_r", urow, rg)
 	var left := 0
 	if a.md_interval[m] > 0:
 		left = (u.aim_burst[urow] if u.aim_burst[urow] > 0 else r.md_shots[m]) - 1

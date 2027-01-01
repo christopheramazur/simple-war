@@ -1,0 +1,140 @@
+{
+	"id": "mf1_aim_simple_1_all_magic",
+	"component": "fire",
+	"doc": "Scenario 1: all magic items on, so every offset is 0. Every shot goes down the true line and hits, standing or moving, on either side. The rifleman stands 5 s, walks away 5 s, stands 5 s; the target stands 6 s, walks 3 s, stands 3 s, walks 3 s. Turn on the aims and aim_error layers.",
+	"status": "gate",
+	"package": "firing_range",
+	"map": "duel_crossroads",
+	"open": true,
+	"seed": 1,
+	"turns": 1,
+	"turn_s": 15,
+	"squads": [
+		{
+			"key": "shooter",
+			"player": 1,
+			"squad": "magic_rifleman_solo",
+			"at": [
+				100,
+				70
+			],
+			"facing": 0
+		},
+		{
+			"key": "target",
+			"player": 2,
+			"squad": "range_target",
+			"at": [
+				200,
+				70
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 10000
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "shooter",
+				"type": "hold"
+			},
+			{
+				"squad": "target",
+				"type": "hold"
+			}
+		],
+		"1@5s": [
+			{
+				"squad": "shooter",
+				"type": "move",
+				"x": 60,
+				"y": 85
+			}
+		],
+		"1@6s": [
+			{
+				"squad": "target",
+				"type": "move",
+				"x": 240,
+				"y": 55
+			}
+		],
+		"1@9s": [
+			{
+				"squad": "target",
+				"type": "hold"
+			}
+		],
+		"1@10s": [
+			{
+				"squad": "shooter",
+				"type": "hold"
+			}
+		],
+		"1@12s": [
+			{
+				"squad": "target",
+				"type": "move",
+				"x": 280,
+				"y": 50
+			}
+		]
+	},
+	"tune": {
+		"standard": {
+			"fire": {
+				"aim_model": "offsets"
+			},
+			"movement": {
+				"model": "momentum"
+			}
+		},
+		"magic_rifleman": {
+			"bundles": [
+				"magic_radar",
+				"magic_dampener",
+				"magic_boots"
+			]
+		}
+	},
+	"variants": {
+		"ten_ticks": {
+			"doc": "The same at 10 ticks a second.",
+			"tune": {
+				"standard": {
+					"ticks_per_second": 10
+				}
+			}
+		},
+		"no_radar": {
+			"doc": "Without the radar: the rifleman takes the target to be 0.4 m (at 100 m) beside where it is. Purple leaves green, and shots miss once the two are more than about 125 m apart.",
+			"tune": {
+				"magic_rifleman": {
+					"bundles": [
+						"magic_dampener",
+						"magic_boots"
+					]
+				}
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "shots",
+			"over": "all",
+			"squad": "shooter",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "hits",
+			"over": "all",
+			"squad": "shooter",
+			"hit_share": null,
+			"variants": "all"
+		}
+	]
+}

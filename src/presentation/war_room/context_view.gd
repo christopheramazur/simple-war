@@ -357,10 +357,10 @@ func show_playback(rec: Dictionary, t: float, obs: Dictionary = {}, inspected: i
 	_obs = obs.duplicate()
 	_obs["width"] = rec["width"]
 	_obs["height"] = rec["height"]
-	_overlay = {"terrain": rec["rules"], "inspected": inspected, "selected": selected}
 	_play = rec
 	_play_t = clampf(t, 0.0, 1.0)
 	_play_frame = -1
+	_overlay = {"terrain": BattleRecord.ground_at(rec, floori(_frame_f())), "inspected": inspected, "selected": selected}
 	if _fx == null or not is_same(_fx_src, rec):
 		PerfRecorder.begin(&"fx_build")
 		_fx = BattleFx.from_playback(rec)

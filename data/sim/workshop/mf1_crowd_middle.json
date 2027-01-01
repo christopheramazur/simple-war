@@ -2,6 +2,7 @@
 	"id": "mf1_crowd_middle",
 	"component": "movement",
 	"doc": "Four friendly squads of three to twenty pass through one point from all round (sw-ln92.4). They shear past each other; nobody stops for good and each squad stays readable.",
+	"revisit": "very promising, but it fails when the crossing is slightly off (sw-ln92.29).",
 	"status": "gate",
 	"package": "core",
 	"map": "duel_crossroads",

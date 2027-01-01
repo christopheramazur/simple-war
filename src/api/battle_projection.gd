@@ -438,7 +438,8 @@ static func entry(rec: Dictionary, of_view: Variant) -> Dictionary:
 		unit_sight.append(units)
 		squad_sight.append(seen)
 	var out := {"rules": r, "width": r.width, "height": r.height, "player": view.player, "perspective": view.key(),
-		"all_seeing": view.is_omniscient(), "frames": frames, "weather": rec.get("weather", [])}
+		"all_seeing": view.is_omniscient(), "frames": frames,
+		"grounds": (rec["known_grounds"] as Dictionary).get(view.player, []) if view.is_player() and rec.has("known_grounds") else rec.get("grounds", []), "weather": rec.get("weather", [])}
 	# A shot is shown when both units were seen the tick before it (a victim
 	# it killed is gone from the frame it lands in).
 	out["volleys"] = (rec.get("volleys", []) as Array).filter(func(x: Array) -> bool:

@@ -64,6 +64,9 @@ var id: String = ""
 var component: String = ""
 var doc: String = ""
 var status: String = "gate"
+## Why to come back to it, for one that is fine for now ("" = nothing to do). The
+## scenario list marks it.
+var revisit: String = ""
 var package: String = "rules-fixture"
 ## The battle scenario in the package whose rules and map the run uses.
 var map: String = "duel_crossroads"
@@ -252,7 +255,7 @@ func _read(d: Variant) -> void:
 		_err("(root)", "must be an object")
 		return
 	var known := ["id", "component", "doc", "status", "package", "map", "open", "seed", "turns",
-		"probe_stride", "squads", "script", "variants", "probes", "compare", "handlers", "autoplay", "turn_s", "tune"]
+		"probe_stride", "squads", "script", "variants", "probes", "compare", "handlers", "autoplay", "turn_s", "tune", "revisit"]
 	raw = d
 	for k: String in d:
 		if not k in known:
@@ -262,6 +265,7 @@ func _read(d: Variant) -> void:
 		_err("id", "'%s' must match the file name '%s'" % [id, path.get_file()])
 	component = _str(d, "component", "", true)
 	doc = _str(d, "doc", "", false)
+	revisit = _str(d, "revisit", "", false)
 	status = _str(d, "status", "gate", false)
 	if not status in STATUSES:
 		_err("status", "'%s' is not one of %s" % [status, ", ".join(STATUSES)])

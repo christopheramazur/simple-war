@@ -194,33 +194,123 @@ static func build(id: String, model: Dictionary) -> UiPanel:
 	return p
 
 
-## Shows `model` as `spec_data` says; nothing is built again while neither
+## Shows `model` as `spec_data` says, keeping every control that still does the
+## same (_meet); nothing is done while neither
 ## changed. The keyboard stays on the control that does the same as before.
 ## A model is a new Dictionary each time: the panel keeps it to compare.
 func show_model(spec_data: Dictionary, model: Dictionary) -> void:
 	if is_same(spec_data, _spec) and locked_reason == _lock and model == _model:
 		return
+	var same_spec := is_same(spec_data, _spec)
 	_spec = spec_data
 	_model = model
 	_lock = locked_reason
 	var focus := _focused()
-	for c in get_children():
-		remove_child(c)
-		c.queue_free()
-	if not _hovering.is_empty():
-		_hover(false, _hovering[0], _hovering[1])
+	_light(false)
+	if spec_data.is_empty() or not same_spec:
+		for c in get_children():
+			_drop(c)
 	if spec_data.is_empty():
 		return
 	if spec_data.has("gap"):
 		theme_type_variation = StringName(str(spec_data["gap"]))
 	if spec_data.has("min_width"):
 		custom_minimum_size = Vector2(float(spec_data["min_width"]), 0)
-	_fill(self, spec_data["sections"], model)
+	var made := VBoxContainer.new()
+	_fill(made, spec_data["sections"], model)
+	_meet(self, made)
+	made.free()
 	_light(true)
 	if not focus.is_empty():
 		var c := control_for(focus[0], focus[1])
-		if c != null:
+		if c != null and not c.has_focus():
 			c.grab_focus(focus[2])
+
+
+# --- keeping what stays the same ------------------------------------------------
+
+## What a kept control takes from the one made for the new model.
+const TAKES: Array[StringName] = [&"theme_type_variation", &"tooltip_text", &"mouse_filter", &"size_flags_horizontal",
+	&"size_flags_vertical", &"custom_minimum_size"]
+const TAKES_TEXT: Array[StringName] = [&"text", &"autowrap_mode", &"clip_text", &"text_overrun_behavior"]
+
+
+## Makes `have` show what `want` holds. A control that does the same as before
+## stays and only takes the new words, so a panel whose numbers change many times
+## a second can still be pressed, folded and pointed at. Any other is replaced.
+func _meet(have: Container, want: Container) -> void:
+	var fresh := want.get_children()
+	for i in fresh.size():
+		var now: Node = fresh[i]
+		var old: Node = have.get_child(i) if i < have.get_child_count() else null
+		if old != null and _stays(old, now):
+			_take_from(old, now)
+			continue
+		want.remove_child(now)
+		have.add_child(now)
+		have.move_child(now, i)
+		if old != null:
+			_drop(old)
+	while have.get_child_count() > fresh.size():
+		_drop(have.get_child(have.get_child_count() - 1))
+
+
+static func _stays(old: Node, now: Node) -> bool:
+	if old.get_class() != now.get_class() or old.get_script() != now.get_script():
+		return false
+	if old is UiFold:
+		return (old as UiFold).head().get_meta(&"args") == (now as UiFold).head().get_meta(&"args")
+	if old.get_script() != null:
+		return false
+	if old is BaseButton:
+		var a := old as BaseButton
+		var b := now as BaseButton
+		# Its connections hold these, so a control where one changed is another.
+		for m: StringName in [&"action", &"args", &"hover"]:
+			if a.get_meta(m, false) != b.get_meta(m, false):
+				return false
+		return a.disabled == b.disabled and a.toggle_mode == b.toggle_mode and a.button_pressed == b.button_pressed \
+				and (not a is OptionButton or _same_choices(a as OptionButton, b as OptionButton))
+	# A bar sizes itself once it is shown (UiBars): only rows made here are gone into.
+	return old.get_class() == "Label" or (old.has_meta(&"row") and now.has_meta(&"row"))
+
+
+static func _same_choices(a: OptionButton, b: OptionButton) -> bool:
+	if a.item_count != b.item_count or a.selected != b.selected:
+		return false
+	for i in a.item_count:
+		if a.get_item_text(i) != b.get_item_text(i) or a.get_item_metadata(i) != b.get_item_metadata(i):
+			return false
+	return true
+
+
+func _take_from(old: Node, now: Node) -> void:
+	if old is UiFold:
+		(old as UiFold).take(now as UiFold)
+		_meet((old as UiFold).body, (now as UiFold).body)
+		return
+	_copy(old, now, TAKES)
+	if old is Container:
+		_meet(old as Container, now as Container)
+	elif not old is OptionButton:
+		_copy(old, now, TAKES_TEXT)
+
+
+## Only what differs: setting a size or a text lays the panel out again.
+static func _copy(old: Node, now: Node, keys: Array[StringName]) -> void:
+	for k in keys:
+		if old.get(k) != now.get(k):
+			old.set(k, now.get(k))
+
+
+func _drop(c: Node) -> void:
+	if not _hovering.is_empty():
+		for b: Node in [c] + c.find_children("*", "BaseButton", true, false):
+			if b.get_meta(&"hover", []) == _hovering:
+				_hover(false, _hovering[0], _hovering[1])
+				break
+	c.get_parent().remove_child(c)
+	c.queue_free()
 
 
 ## The first control that does `action` (with these args, unless none are
@@ -308,6 +398,7 @@ func _control(s: Dictionary, model: Dictionary, in_row: bool) -> Control:
 			return UiIcon.make(_str(bound), float(s.get("size", 20.0)), str(model.get("name", "")))
 		"row":
 			var row := HBoxContainer.new()
+			row.set_meta(&"row", true)
 			_fill(row, s["sections"], model)
 			return row
 		"section":
@@ -371,6 +462,7 @@ func _button(s: Dictionary, model: Dictionary, in_row: bool) -> Button:
 	_arm(b, s, model)
 	if s.has("hover"):
 		var at := [str(s["hover"]), b.get_meta(&"args")]
+		b.set_meta(&"hover", at)
 		b.mouse_entered.connect(func() -> void: _hover(true, at[0], at[1]))
 		b.mouse_exited.connect(func() -> void: _hover(false, at[0], at[1]))
 		b.focus_entered.connect(func() -> void:
@@ -417,6 +509,7 @@ func _pick(s: Dictionary, model: Dictionary, choices: Array) -> OptionButton:
 func _chips(s: Dictionary, items: Array) -> Control:
 	var flow := HFlowContainer.new()
 	flow.theme_type_variation = &"CardGap"
+	flow.set_meta(&"row", true)
 	for d: Dictionary in items:
 		var c := UiChip.make(d)
 		# The right-click line goes before the action's reasons, so a refusal
@@ -474,6 +567,7 @@ func _section(s: Dictionary, model: Dictionary) -> UiFold:
 func _kv(s: Dictionary, d: Dictionary) -> HBoxContainer:
 	var styles: Dictionary = s.get("styles", {})
 	var row := HBoxContainer.new()
+	row.set_meta(&"row", true)
 	row.add_child(UiTheme.label(str(d.get("key", "")), str(s.get("key_style", ""))))
 	for v: Dictionary in d.get("values", []):
 		row.add_child(UiTheme.label(str(v.get("text", "")), str(styles.get(str(v.get("tone", "")), ""))))

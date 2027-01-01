@@ -56,7 +56,7 @@ static func line(state: BattleState, urow: int, t: int, m: int, ox: int, oy: int
 
 ## Aim.wide, kept per skills, kind of unit, mode and support (derived).
 static func _wide(state: BattleState, urow: int, m: int, sk: PackedInt64Array) -> int:
-	if Stats.unit_has_mods(state, urow, Aim.PROFICIENCY):
+	if state.rules.offsets != null or Stats.unit_has_mods(state, urow, Aim.PROFICIENCY):
 		return Aim.wide(state, urow, m, sk)
 	var key := [sk, state.units.tmpl[urow], m, Aim.support(state, urow)]
 	var memo := state.rules.lane_memo

@@ -286,3 +286,15 @@ func test_an_opposed_pair_is_reported_as_locked() -> void:
 	if last[0].size() == 1:
 		assert_true(last[0][0]["locked"])
 		assert_eq(last[0][0]["squads"], [a, b])
+
+
+## A cloud passes through enemies, so it walks round none (sw-ln92.28).
+func test_gas_drifts_straight_through_the_enemy() -> void:
+	var run := WorkshopRun.execute(WorkshopScenario.load_file("res://data/sim/workshop/mf1_body_gas.json"), WorkshopScenario.BASE, true, true)
+	assert_eq(run.errors, PackedStringArray())
+	var most := 0.0
+	for f: int in run.debug_frames:
+		for s: Dictionary in run.debug_frames[f]["squads"]:
+			if s["id"] == run.sids["mover"]:
+				most = maxf(most, absf(float(s["y"]) - 75.0))
+	assert_lt(most, 1.0, "metres off its line")

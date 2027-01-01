@@ -2,6 +2,7 @@
 	"id": "mf1_door_both_ways",
 	"component": "movement",
 	"doc": "Four squads of eight want through a 4 m gap, two each way (sw-ln92.4). One way goes first, the others wait clear of the gap and follow; nobody meets in it.",
+	"revisit": "it becomes a mess at the door when the squads are moved slightly; find out why it does not generalise (sw-ln92.29).",
 	"status": "gate",
 	"package": "core",
 	"map": "duel_crossroads",

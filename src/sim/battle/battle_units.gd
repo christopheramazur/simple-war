@@ -78,6 +78,8 @@ var aim_vx := PackedInt64Array()
 var aim_vy := PackedInt64Array()
 var aim_ux := PackedInt64Array()
 var aim_uy := PackedInt64Array()
+## The tick its weapon's recoil pattern began (simple aim, AimOffsets).
+var aim_from := PackedInt64Array()
 ## Its lane of fire (FireLanes, lane discipline): why it is blocked, the tick
 ## that began, the tick it may next do something about it, and the friend whose
 ## body is in the line (-1: none) with a mark of where they all stood.
@@ -102,7 +104,7 @@ func _init() -> void:
 	declare_sparse(&"vx")
 	declare_sparse(&"vy")
 	for c: StringName in [&"aim_e", &"aim_b", &"aim_r", &"aim_rb", &"aim_acc", &"aim_truth", &"aim_read", &"aim_state", &"aim_wait",
-			&"aim_hold", &"aim_still", &"aim_burst", &"aim_x", &"aim_y", &"aim_shot", &"aim_face", &"aim_vx", &"aim_vy", &"aim_ux", &"aim_uy",
+			&"aim_hold", &"aim_still", &"aim_burst", &"aim_x", &"aim_y", &"aim_shot", &"aim_face", &"aim_vx", &"aim_vy", &"aim_ux", &"aim_uy", &"aim_from",
 			&"lane", &"lane_since", &"lane_next", &"lane_by", &"lane_mark", &"lane_again"]:
 		declare_sparse(c)
 	for c: StringName in [&"aim_t", &"aim_mode", &"aim_dir"]:

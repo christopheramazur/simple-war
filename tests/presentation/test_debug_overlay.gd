@@ -197,3 +197,13 @@ func test_the_overlay_has_no_colour_or_shape_of_its_own() -> void:
 	var src := (load("res://src/presentation/battle/layers/debug_overlay.gd") as GDScript).source_code
 	for own: String in ["Color(\"", "draw_line", "draw_arc", "draw_circle", "draw_string"]:
 		assert_false(src.contains(own), "%s belongs in DebugMarks" % own)
+
+
+## What a unit makes for moves along with it between two frames (sw-ln92.27).
+func test_goals_ease_toward_the_next_frame_but_do_not_slide_far() -> void:
+	var o := DebugOverlay.new()
+	add_child_autofree(o)
+	var at := func(a: Vector2, b: Vector2) -> Dictionary: return {"units": [{"id": 1, "goal": a}, {"id": 2, "goal": b}], "squads": []}
+	o.show_frame(at.call(Vector2(10, 10), Vector2(0, 0)), at.call(Vector2(11, 10), Vector2(50, 0)), 0.5)
+	assert_eq(o.frame()["units"][0]["goal"], Vector2(10.5, 10))
+	assert_eq(o.frame()["units"][1]["goal"], Vector2(0, 0), "another place, not a step")

@@ -2,6 +2,7 @@
 	"id": "mf1_crowd_enemies",
 	"component": "movement",
 	"doc": "Two squads of eight and two of the other side walk through each other's ways at a right angle (sw-ln92.4). Enemies are solid: they stop each other, slide past and come out slower than friends would.",
+	"revisit": "a bit too much hang at the back; being stuck on enemies should push units harder to go round them, at normal speed (sw-ln92.29).",
 	"status": "gate",
 	"package": "core",
 	"map": "duel_crossroads",

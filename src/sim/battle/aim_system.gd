@@ -45,6 +45,7 @@ func run(ctx: SimContext) -> void:
 	var engaged := sq.engaged
 	var still_ticks := a.still_ticks
 	var has_arcs := r.has_arcs
+	var simple := r.offsets != null
 	var due := PackedInt64Array()
 	# The squad of the unit at hand, read once a squad.
 	var at_squad := -1
@@ -85,6 +86,8 @@ func run(ctx: SimContext) -> void:
 			continue
 		if now == Aim.SWING and wait[i] == 0:
 			phase[i] = Aim.SETTLE
+		if simple:
+			continue  # no error to grow or correct (AimOffsets)
 		if moved or (has_arcs and facing[i] != face[i]):
 			var ui := tmpl[i]
 			var push := 0

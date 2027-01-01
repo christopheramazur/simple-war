@@ -2,14 +2,14 @@ class_name FieldFog
 extends RefCounted
 ## How clearly each part of a battlefield shows (GDD 02 §2.16 Fog of war):
 ## unknown, as last seen, or in sight. The battle's HexFog: the same states and
-## the same fade ("fog_fade"), a number per fog cell for the ground shader.
+## the same way of fading ("field_fog_fade"), a number per fog cell for the ground shader.
 ## Presentation only: what may be known at all is the observation's
 ## (BattleProjection "fog").
 
 ## HexFog's clarity for each FogSide state, as the shader reads it (0..1).
 const CLARITY: Array[float] = [HexFog.UNKNOWN / HexFog.SEEN, HexFog.REMEMBERED / HexFog.SEEN, 1.0]
 
-## Seconds a change takes; below 0 = the interface's "fog_fade".
+## Seconds a change takes; below 0 = the interface's "field_fog_fade".
 var seconds: float = -1.0
 
 var _of: Dictionary = {}
@@ -51,7 +51,7 @@ func sync(fog: Dictionary, whose: String) -> void:
 func step(delta: float) -> bool:
 	if _moving.is_empty():
 		return false
-	var time := seconds if seconds >= 0.0 else UiMotion.seconds("fog_fade")
+	var time := seconds if seconds >= 0.0 else UiMotion.seconds("field_fog_fade")
 	var k := 1.0 if time <= 0.0 else 1.0 - exp(-4.0 * delta / time)
 	var left := PackedInt32Array()
 	for i in _moving:
