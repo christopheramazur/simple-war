@@ -689,7 +689,7 @@ func _move_units(state: BattleState) -> void:
 			var ahead_y := Fixed.clamp_fixed(py + Fixed.mul_ratio(dy, Fixed.ONE, dist), 0, max_y)
 			var gain := Elevation.level_at(r, ahead_x, ahead_y) - pre_level[row]
 			if gain > 0:
-				top = Fixed.round_div(top * Elevation.uphill_pct(r, gain), 100)
+				top = Fixed.round_div(top * Elevation.uphill_pct(r, gain, profile), 100)
 		speed[row] = mini(speed[row] + mv_accel[profile], top)
 		var step := mini(speed[row], dist)
 		if step <= 0:

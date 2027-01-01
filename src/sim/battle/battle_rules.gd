@@ -148,7 +148,6 @@ var trigger_delay: PackedInt64Array = PackedInt64Array()
 ## Altitude (sw-l1su.85; alt_on false: none): movement profiles that may
 ## stay aloft and the Stamina a second it costs (fixed).
 var alt_on: bool = false
-var alt_fly: PackedStringArray = PackedStringArray()
 var alt_stamina: int = 0
 ## Lead error by Instinct grade, percent (sw-l1su.62; empty: none).
 var lead_error_pct: PackedInt64Array = PackedInt64Array()
@@ -240,6 +239,14 @@ var mv_accel: PackedInt64Array = PackedInt64Array()
 var mv_turn: PackedInt64Array = PackedInt64Array()
 ## [profile * feature_count + feature] -> cost percent (100 = normal, 0 = impassable).
 var mv_cost: PackedInt64Array = PackedInt64Array()
+## 1 where the profile may stay aloft; its cruising height (0: on the ground);
+## speed lost per level uphill, percent; 1 where a drop hurts it; its weight
+## band (-1: the unit's size).
+var mv_can_fly: PackedByteArray = PackedByteArray()
+var mv_cruise: PackedInt64Array = PackedInt64Array()
+var mv_uphill: PackedInt64Array = PackedInt64Array()
+var mv_falls: PackedByteArray = PackedByteArray()
+var mv_band: PackedInt64Array = PackedInt64Array()
 
 # --- routing (BattleRoute, Rules Spec 2.14) ---
 var f_impassable: PackedByteArray = PackedByteArray()
@@ -432,6 +439,10 @@ var ut_body: PackedInt64Array = PackedInt64Array()
 ## a size (fixed m) per unit template. Without the momentum model nothing
 ## occupies ground, and a shot hits the circle ut_body draws.
 var ut_foot: PackedInt64Array = PackedInt64Array()
+## The body of a unit that is more than one solid part, else null (BodyPlan);
+## has_plans: whether any is.
+var ut_plan: Array[BodyPlan] = []
+var has_plans: bool = false
 var ut_foot_shape: PackedInt64Array = PackedInt64Array()
 var ut_hit: PackedInt64Array = PackedInt64Array()
 var ut_hit_shape: PackedInt64Array = PackedInt64Array()
@@ -459,6 +470,8 @@ var sq_coherency: PackedInt64Array = PackedInt64Array()
 var sq_footprint: PackedInt64Array = PackedInt64Array()
 ## The largest footprint among the squad's members (momentum model).
 var sq_foot: PackedInt64Array = PackedInt64Array()
+## Height band all its members fly in all the time (Altitude).
+var sq_cruise: PackedByteArray = PackedByteArray()
 ## Heaviest weight band among a squad's members (BodyRules).
 var sq_band: PackedInt64Array = PackedInt64Array()
 var sq_archetype: PackedInt64Array = PackedInt64Array()
@@ -1073,7 +1086,6 @@ func _compile_ruleset(rs: Dictionary) -> void:
 	step_max_speed = DataSchema.to_fixed(ss.get("max_speed_mps", 0))
 	var al: Dictionary = rs.get("altitude", {})
 	alt_on = not al.is_empty()
-	alt_fly = PackedStringArray(al.get("fly_movement", []))
 	alt_stamina = DataSchema.to_fixed(al.get("stamina_per_s", 0))
 	var tg: Dictionary = rs.get("triggers", {})
 	trigger_slots = PackedInt64Array(tg.get("slots_by_training", []))

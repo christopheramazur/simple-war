@@ -254,8 +254,9 @@ func test_raised_observers_see_further() -> void:
 
 func test_uphill_speed_numbers() -> void:
 	var r := _rules([])
-	assert_eq([Elevation.uphill_pct(r, -1), Elevation.uphill_pct(r, 0), Elevation.uphill_pct(r, 1), Elevation.uphill_pct(r, 2), Elevation.uphill_pct(r, 3)],
-		[100, 100, 85, 70, 60])
+	assert_eq([-1, 0, 1, 2, 3].map(func(gain: int) -> int: return Elevation.uphill_pct(r, gain, 0)), [100, 100, 85, 70, 60])
+	r.mv_uphill[0] = 5
+	assert_eq(Elevation.uphill_pct(r, 2, 0), 90, "a movement profile's own number (sw-ln92.5)")
 
 
 func test_walking_up_a_step_is_slower_than_the_flat() -> void:

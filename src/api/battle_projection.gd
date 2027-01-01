@@ -194,10 +194,31 @@ static func _units(state: BattleState, by_id: Dictionary) -> Array:
 			"fired": BattleActivity.fired_last_tick(u.fired_tick[row], state.tick)}
 		if d["full"]:
 			ud.merge(BattleActivity.unit_report(state, row))
+		if rules.has_plans and rules.ut_plan[ut] != null:
+			ud["parts"] = parts(state, row)
 		out.append(ud)
 		var w := u.weapon[row]
 		if w >= 0 and rules.wp_range[w] > d["range"]:
 			d["range"] = rules.wp_range[w]
+	return out
+
+
+## What there is of a unit's body besides the sprite at its place (BodyPlan):
+## per part x, y and size in metres, and 1 where it blocks the way. A body that
+## blocks nobody is a part itself.
+static func parts(state: BattleState, row: int) -> PackedVector4Array:
+	var out := PackedVector4Array()
+	var t := state.units.tmpl[row]
+	var plan := state.rules.ut_plan[t]
+	var one := float(Fixed.ONE)
+	if plan == null:
+		return out
+	var solid := 1.0 if plan.solid else 0.0
+	if not plan.solid:
+		out.append(Vector4(state.units.x[row] / one, state.units.y[row] / one, state.rules.ut_foot[t] / one, 0.0))
+	var at := UnitBodies.points(state, row)
+	for i in plan.count():
+		out.append(Vector4(at[2 * i] / one, at[2 * i + 1] / one, plan.sizes[i] / one, solid))
 	return out
 
 
@@ -348,7 +369,8 @@ static func owners(st: BattleState) -> Dictionary:
 ## {"player", "facing", "ids": unit IDs, "units": their points in metres,
 ## "tmpls": unit template IDs, "body": their body sizes in metres
 ## (BattleRules.ut_body), "hp": HP fractions (0..1), "acts": ACT_* bits,
-## "activity": BattleActivity.Squad code}; squads shown in full also have per
+## "activity": BattleActivity.Squad code, "parts": unit ID -> parts() of it
+## (bodies of several parts only)}; squads shown in full also have per
 ## unit "holds" (BattleActivity.Hold), "reload", "cooldown", "ammo",
 ## "volleys": [[frame, shooter unit, victim unit, hit, covered]] every shot where one
 ## saw both units, landing (or passing) at that frame, "hits": [[frame,
@@ -371,7 +393,9 @@ static func entry(rec: Dictionary, of_view: Variant) -> Dictionary:
 	for sid: int in owner_of:
 		if view.full(owner_of[sid]):
 			mine[sid] = Perspective.sight(looking, owner_of[sid], 0)
+	var bodies: Array = rec.get("parts", [])
 	for f: PackedInt64Array in rec["frames"]:
+		var body: Dictionary = bodies[frames.size()] if frames.size() < bodies.size() else {}
 		var squads := {}
 		var units := {}
 		var seen := mine.duplicate()
@@ -396,6 +420,8 @@ static func entry(rec: Dictionary, of_view: Variant) -> Dictionary:
 				squads[sid] = made
 			var d: Dictionary = squads[sid]
 			(d["ids"] as Array).append(f[o])
+			if body.has(f[o]):
+				(d.get_or_add("parts", {}) as Dictionary)[f[o]] = body[f[o]]
 			(d["units"] as Array).append(Vector2(f[o + 3], f[o + 4]) / float(Fixed.ONE))
 			var t := f[o + 7]
 			(d["tmpls"] as Array).append(r.unit_ids[t] if t >= 0 and t < r.unit_ids.size() else "")

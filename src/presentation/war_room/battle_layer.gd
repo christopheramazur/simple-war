@@ -86,6 +86,16 @@ func draw_squad(d: Dictionary, area: Rect2, k: float, font: Font, is_selected: b
 	var lod := ContextView.LOD_NEAR if view.compact else ContextView.lod_for(k)
 	var arted := not view.compact and lod != ContextView.LOD_FAR and view.art != null and (sprite != null or squad_anim != null
 		or (not tmpls.is_empty() and (view.art.has_art(String(tmpls[0])) or view.art.has_sprite(String(tmpls[0])))))
+	# The other parts of its units' bodies, under them: a disc each, at the size
+	# it is; only a haze where it blocks nobody.
+	for p: Vector4 in d.get("parts", []):
+		var at := area.position + Vector2(p.x, p.y) * k
+		var wide := maxf(p.z * k * 0.5, 1.5)
+		if p.w > 0.0:
+			view.draw_circle(at, wide, col.darkened(0.35))
+			view.draw_circle(at, wide * 0.72, col)
+		else:
+			view.draw_circle(at, wide, Color(col, 0.25))
 	for p: Vector2 in d["pts"]:
 		var at := area.position + p * k
 		if not arted:  # unit art brings its own team-coloured shadow

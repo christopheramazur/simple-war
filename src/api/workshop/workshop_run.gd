@@ -102,6 +102,15 @@ static func loader_for(package: String) -> PackageLoader:
 	return _loaders[package]
 
 
+## Patches `package`'s templates for this whole process (`tune` as a scenario's),
+## for a tool that plays matches on changed content; returns what was wrong.
+static func retune(package: String, tune: Dictionary) -> PackedStringArray:
+	var v := WorkshopTuning.content(package, tune)
+	if v.errors.is_empty():
+		loader_for(package).templates = v.templates
+	return v.errors
+
+
 ## Forgets the loaded packages: content was written to disk (the workshop's
 ## promotion, the map painter), so the next run reads it again.
 static func forget() -> void:

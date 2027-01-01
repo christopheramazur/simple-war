@@ -1,0 +1,195 @@
+{
+	"id": "mf1_body_flyer",
+	"component": "movement",
+	"doc": "A flyer (sw-ln92.5): it cruises 8 m up, straight over a wall 3 m tall and over the soldiers below. Variant walker: the same unit on foot walks round the wall.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 6,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		},
+		"crossroads_map": {
+			"cells": [
+				{
+					"feature": "wall",
+					"x": 125,
+					"y": 40,
+					"w": 4,
+					"h": 70
+				}
+			]
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 6
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"gunner": {
+			"movement": "angel_flight"
+		},
+		"engineer_team": {
+			"members": [
+				{
+					"unit": "gunner",
+					"count": 1
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"angel_flight": {
+			"walk": 2,
+			"run": 4,
+			"accel": 6,
+			"turn_deg_per_s": 240,
+			"cruise_m": 8
+		}
+	},
+	"squads": [
+		{
+			"key": "mover",
+			"player": 1,
+			"squad": "engineer_team",
+			"at": [
+				100,
+				75
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "below",
+			"player": 2,
+			"squad": "rifle_squad",
+			"at": [
+				140,
+				75
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "mover",
+				"type": "move",
+				"x": 155,
+				"y": 75
+			}
+		]
+	},
+	"variants": {
+		"walker": {
+			"tune": {
+				"angel_flight": {
+					"cruise_m": 0
+				}
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "arrival",
+			"over": "all",
+			"squad": "mover",
+			"arrival": {
+				"max": 32
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "straight",
+			"over": "all",
+			"squad": "mover",
+			"path_ratio": {
+				"max": 1.005
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "walker_round",
+			"over": "all",
+			"squad": "mover",
+			"arrival": {
+				"min": 40
+			},
+			"variants": [
+				"walker"
+			]
+		},
+		{
+			"id": "mover_overlap",
+			"over": "all",
+			"squad": "mover",
+			"overlap": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "mover_overspeed",
+			"over": "all",
+			"squad": "mover",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "mover_deadlock",
+			"over": "all",
+			"squad": "mover",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		}
+	]
+}

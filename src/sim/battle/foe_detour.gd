@@ -66,13 +66,20 @@ func leg(state: BattleState, row: int, wx: int, wy: int, lane: RouteLane) -> Pac
 		for k in Centroids.units_of(state, o):
 			if u.hp[k] <= 0:
 				continue
-			var x := u.x[k]
-			var y := u.y[k]
-			if absi(x - ax) > r.bodies.detour or absi(y - ay) > r.bodies.detour:
+			var plan := r.ut_plan[u.tmpl[k]]
+			if plan != null and not plan.solid:
 				continue
-			var reach := own + r.ut_foot[u.tmpl[k]] / 2
-			bodies.append([x, y, reach, r.ut_band[u.tmpl[k]]])
-			on_leg = on_leg or _off(ax, ay, tx, ty, look, x, y) < reach
+			var at := PackedInt64Array([u.x[k], u.y[k]])
+			if plan != null:
+				at.append_array(UnitBodies.points(state, k))
+			for i in range(0, at.size(), 2):
+				var x := at[i]
+				var y := at[i + 1]
+				if absi(x - ax) > r.bodies.detour or absi(y - ay) > r.bodies.detour:
+					continue
+				var reach := own + (r.ut_foot[u.tmpl[k]] if i == 0 else plan.sizes[i / 2 - 1]) / 2
+				bodies.append([x, y, reach, r.ut_band[u.tmpl[k]]])
+				on_leg = on_leg or _off(ax, ay, tx, ty, look, x, y) < reach
 	if not on_leg:
 		return PackedInt64Array()
 	# The window, in the lane's frame.

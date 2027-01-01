@@ -36,6 +36,9 @@ var _max_rad: int = 0
 ## Whether any unit is aloft (Altitude): only then must a query know if its
 ## shot reaches the air.
 var any_air: bool = false
+## Whether any unit has several parts (BodyPlan): a unit then has an entry per
+## part, all naming its row.
+var any_parts: bool = false
 
 
 func build(state: BattleState) -> void:
@@ -65,6 +68,28 @@ func build(state: BattleState) -> void:
 		if uhp[row] > 0 and side.has(usq[row]):
 			var strip := clampi(uy[row] >> STRIP_BITS, 0, _strips - 1)
 			_keys.append((((strip << X_BITS) | maxi(ux[row], 0)) << ROW_BITS) | row)
+	# The other parts of a body: entries numbered on from the unit table.
+	var whose := PackedInt64Array()
+	var nth := PackedInt64Array()
+	any_parts = false
+	if r.has_plans:
+		var ux2 := PackedInt64Array()
+		var uy2 := PackedInt64Array()
+		for row in u.count():
+			if uhp[row] <= 0 or not side.has(usq[row]) or r.ut_plan[utm[row]] == null:
+				continue
+			var pts := UnitBodies.points(state, row)
+			for i in range(0, pts.size(), 2):
+				var strip := clampi(pts[i + 1] >> STRIP_BITS, 0, _strips - 1)
+				_keys.append((((strip << X_BITS) | maxi(pts[i], 0)) << ROW_BITS) | (u.count() + whose.size()))
+				whose.append(row)
+				nth.append(i / 2)
+				ux2.append(pts[i])
+				uy2.append(pts[i + 1])
+		any_parts = not whose.is_empty()
+		if any_parts:
+			ux = ux + ux2
+			uy = uy + uy2
 	_keys.sort()
 	var n := _keys.size()
 	_row.resize(n)
@@ -77,16 +102,23 @@ func build(state: BattleState) -> void:
 	_player.resize(n)
 	_air.resize(n)
 	for k in n:
-		var row := _keys[k] & ROW_MASK
+		var entry := _keys[k] & ROW_MASK
+		var row := entry
+		if entry >= u.count():
+			row = whose[entry - u.count()]
 		var shape := r.ut_hit_shape[utm[row]]
 		var half := r.ut_hit[utm[row]] / 2
+		if entry >= u.count():
+			var plan := r.ut_plan[utm[row]]
+			shape = plan.hit_shapes[nth[entry - u.count()]]
+			half = plan.hits[nth[entry - u.count()]] / 2
 		var rad := Footprint.reach(shape, half)
 		_shape[k] = shape
 		_half[k] = half
 		_facing[k] = facing[row]
 		_row[k] = row
-		_x[k] = ux[row]
-		_y[k] = uy[row]
+		_x[k] = ux[entry]
+		_y[k] = uy[entry]
 		_rad[k] = rad
 		_player[k] = side[usq[row]]
 		_air[k] = 1 if any_air and aloft.has(usq[row]) else 0
@@ -163,8 +195,8 @@ static func half_chord(rad: int, cx: int, cy: int, dx: int, dy: int) -> int:
 	return Fixed.isqrt(maxi(rad * rad - miss * miss, 0))
 
 
-## The rows of the units, not of `skip_player`, whose centre is within
-## `reach` (fixed) of (x, y), in row order.
+## The rows of the units, not of `skip_player`, whose centre (any part's) is
+## within `reach` (fixed) of (x, y), in row order.
 func within(x: int, y: int, reach: int, skip_player: int, reaches_air: bool) -> PackedInt64Array:
 	var out := PackedInt64Array()
 	var n := _keys.size()
@@ -179,6 +211,13 @@ func within(x: int, y: int, reach: int, skip_player: int, reaches_air: bool) -> 
 				out.append(_row[k])
 			k += 1
 	out.sort()
+	if any_parts:
+		# Each unit once, however many of its parts are in there.
+		var once := PackedInt64Array()
+		for row in out:
+			if once.is_empty() or once[-1] != row:
+				once.append(row)
+		return once
 	return out
 
 
@@ -188,6 +227,15 @@ func body_at(state: BattleState, x: int, y: int, skip_player: int, reaches_air: 
 	var u := state.units
 	var best := -1
 	var best_d := 0
+	if any_parts:
+		for k in _keys.size():
+			if _player[k] == skip_player or (_air[k] == 1 and not reaches_air):
+				continue
+			var d := Fixed.distance(x, y, _x[k], _y[k])
+			if (best < 0 or d < best_d or (d == best_d and _row[k] < best)) and Footprint.covers(_shape[k], _half[k], _facing[k], x - _x[k], y - _y[k]):
+				best = _row[k]
+				best_d = d
+		return best
 	for urow in within(x, y, _max_rad, skip_player, reaches_air):
 		var d := Fixed.distance(x, y, u.x[urow], u.y[urow])
 		var t := u.tmpl[urow]

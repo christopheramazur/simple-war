@@ -6,7 +6,7 @@ extends RefCounted
 ## itself runs. A run keeps one only when a probe asks (WorkshopRun).
 
 ## The probe kinds read from these samples.
-const KINDS: Array[String] = ["arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked", "jam", "deadlock", "locked", "explored", "backs"]
+const KINDS: Array[String] = ["arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked", "jam", "deadlock", "locked", "explored", "backs", "parted"]
 ## One sample per squad and frame: the anchor moves (0/1), the farthest
 ## unit's distance from it, the coherency radius, the mean ground covered and
 ## turning per living unit in this tick, units stuck, the anchor, pairs of
@@ -18,7 +18,7 @@ const KINDS: Array[String] = ["arrival", "incoherent", "stretch", "path_ratio", 
 ## Probes: `jam` is the time units spent in stuck groups of either sort, in
 ## unit-seconds; `deadlock` and `locked` are the units still in one when the
 ## window ends. A jam that comes apart is slow, a deadlock is a fault.
-enum { MOVING, STRETCH, RADIUS, PATH, TURN, STUCK, AX, AY, OVERLAP, OVERSPEED, BLOCKED, DEADLOCK, LOCKED, EXPLORED, STRIDE }
+enum { MOVING, STRETCH, RADIUS, PATH, TURN, STUCK, AX, AY, OVERLAP, OVERSPEED, BLOCKED, DEADLOCK, LOCKED, EXPLORED, PARTED, STRIDE }
 ## `backs`: how often the anchor's way over BACK_S seconds turned back on the
 ## one before (by over 120 degrees, each at least BACK_M long): a squad that
 ## goes to and fro between two guesses.
@@ -102,6 +102,7 @@ func _squad(st: BattleState, row: int, why: Dictionary) -> PackedInt64Array:
 				if Fixed.distance(x, y, to[0], to[1]) > MovementSystem.unit_arrive(st.rules):
 					out[STUCK] += 1
 		_last[uid] = PackedInt64Array([x, y, u.facing[urow]])
+		out[PARTED] = maxi(out[PARTED], _parted(st, urow))
 	if st.rules.motion != null:
 		out[BLOCKED] = sq.blocked[row]
 		out[OVERLAP] = _overlaps(st, row)
@@ -111,40 +112,51 @@ func _squad(st: BattleState, row: int, why: Dictionary) -> PackedInt64Array:
 	return out
 
 
+## The farthest a part of a body is from the one it hangs on (BodyPlan).
+static func _parted(st: BattleState, urow: int) -> int:
+	var plan := st.rules.ut_plan[st.units.tmpl[urow]]
+	var far := 0
+	if plan != null:
+		var pts := UnitBodies.points(st, urow)
+		for i in range(0, pts.size(), 2):
+			var first := i == 0 or not plan.chain
+			far = maxi(far, Fixed.distance(pts[i], pts[i + 1], st.units.x[urow] if first else pts[i - 2], st.units.y[urow] if first else pts[i - 1]))
+	return far
+
+
 static func _overlaps(st: BattleState, row: int) -> int:
 	var r := st.rules
 	var u := st.units
-	var xs := u.x
-	var ys := u.y
-	# Everyone on the field, and how far apart two footprints surely clear.
-	var rows := PackedInt64Array()
-	var reach := PackedInt64Array()
+	# Every part of everyone who can be in the way: [unit row, x, y, shape,
+	# half, height band, how far it reaches], this squad's first.
+	var all := []
 	var own := 0
 	for step in 2:
 		for other in st.squads.count():
 			if (other == row) != (step == 0) or not st.squads.is_active(other):
 				continue
+			var air := Altitude.level(st, other)
 			for b in Centroids.units_of(st, other):
-				if u.hp[b] > 0:
-					var t := u.tmpl[b]
-					rows.append(b)
-					reach.append(Footprint.reach(r.ut_foot_shape[t], r.ut_foot[t] / 2))
+				var t := u.tmpl[b]
+				var plan := r.ut_plan[t]
+				if u.hp[b] <= 0 or (plan != null and not plan.solid):
+					continue
+				all.append([b, u.x[b], u.y[b], r.ut_foot_shape[t], r.ut_foot[t] / 2, air, Footprint.reach(r.ut_foot_shape[t], r.ut_foot[t] / 2)])
+				if plan != null:
+					var pts := UnitBodies.points(st, b)
+					for i in plan.count():
+						all.append([b, pts[2 * i], pts[2 * i + 1], plan.shapes[i], plan.sizes[i] / 2, air, Footprint.reach(plan.shapes[i], plan.sizes[i] / 2)])
 		if step == 0:
-			own = rows.size()
+			own = all.size()
 	var n := 0
 	for i in own:
-		var a := rows[i]
-		var x := xs[a]
-		var y := ys[a]
-		for j in range(i + 1, rows.size()):
-			var b := rows[j]
-			var far := reach[i] + reach[j]
-			if absi(xs[b] - x) >= far or absi(ys[b] - y) >= far:
+		var a: Array = all[i]
+		for j in range(i + 1, all.size()):
+			var b: Array = all[j]
+			var far: int = a[6] + b[6]
+			if absi(b[1] - a[1]) >= far or absi(b[2] - a[2]) >= far or a[0] == b[0] or a[5] != b[5]:
 				continue
-			var ta := u.tmpl[a]
-			var tb := u.tmpl[b]
-			if Footprint.overlap(r.ut_foot_shape[ta], r.ut_foot[ta] / 2, u.facing[a], r.ut_foot_shape[tb], r.ut_foot[tb] / 2, u.facing[b],
-					xs[b] - x, ys[b] - y):
+			if Footprint.overlap(a[3], a[4], u.facing[a[0]], b[3], b[4], u.facing[b[0]], b[1] - a[1], b[2] - a[2]):
 				n += 1
 	return n
 
@@ -183,6 +195,8 @@ func value(run: WorkshopRun, frames: PackedInt64Array, kind: String, key: String
 					return (i + 1) * 1000 / tps
 			"incoherent":
 				count += 1 if s[o + STRETCH] > s[o + RADIUS] else 0
+			"parted":
+				most = maxi(most, s[o + PARTED])
 			"stretch":
 				most = maxi(most, s[o + STRETCH])
 			"stuck":
@@ -204,7 +218,7 @@ func value(run: WorkshopRun, frames: PackedInt64Array, kind: String, key: String
 			return count * 1000
 		"incoherent", "stuck", "overlap", "overspeed", "blocked", "jam":
 			return Fixed.round_div(count * 1000, tps)
-		"stretch":
+		"stretch", "parted":
 			return WorkshopProbes.milli_of_fixed(most)
 		"turning":
 			# Degrees per metre.

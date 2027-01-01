@@ -1,0 +1,221 @@
+{
+	"id": "mf1_body_swarm",
+	"component": "movement",
+	"doc": "A swarm: fourteen small loose parts (sw-ln92.5). It parts before a pillar, closes up behind it and runs through a fence that stops a soldier. Variant soldier: an ordinary body has to walk round the fence.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 5,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		},
+		"crossroads_map": {
+			"cells": [
+				{
+					"feature": "wall",
+					"x": 118,
+					"y": 74,
+					"w": 2,
+					"h": 2
+				},
+				{
+					"feature": "ruins",
+					"x": 134,
+					"y": 55,
+					"w": 1,
+					"h": 40
+				}
+			]
+		},
+		"ruins": {
+			"name": "Fence",
+			"impassable": true,
+			"blocks_los": false,
+			"opening_m": 0.6
+		},
+		"gunner": {
+			"movement": "angel_flight",
+			"footprint": {
+				"parts": [
+					{
+						"size_m": 0.5,
+						"count": 14
+					}
+				],
+				"link": "loose",
+				"link_m": 4,
+				"spread_m": 2.5
+			},
+			"hit_shape": {
+				"parts": [
+					{
+						"size_m": 0.5
+					}
+				]
+			}
+		},
+		"engineer_team": {
+			"members": [
+				{
+					"unit": "gunner",
+					"count": 1
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"angel_flight": {
+			"walk": 2,
+			"run": 4,
+			"accel": 6,
+			"turn_deg_per_s": 240,
+			"crosses": [
+				{
+					"opening_m": 0.5,
+					"cost_pct": 120
+				}
+			]
+		}
+	},
+	"squads": [
+		{
+			"key": "mover",
+			"player": 1,
+			"squad": "engineer_team",
+			"at": [
+				100,
+				75
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "mover",
+				"type": "move",
+				"x": 150,
+				"y": 75
+			}
+		]
+	},
+	"variants": {
+		"soldier": {
+			"tune": {
+				"gunner": {
+					"footprint": {
+						"parts": [
+							{
+								"size_m": 1,
+								"count": 1
+							}
+						],
+						"link": "chain"
+					}
+				},
+				"angel_flight": {
+					"crosses": []
+				}
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "arrival",
+			"over": "all",
+			"squad": "mover",
+			"arrival": {
+				"max": 32
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "straight",
+			"over": "all",
+			"squad": "mover",
+			"path_ratio": {
+				"max": 1.1
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "mover_linked",
+			"over": "all",
+			"squad": "mover",
+			"parted": {
+				"max": 6.5
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "soldier_round",
+			"over": "all",
+			"squad": "mover",
+			"arrival": {
+				"min": 32
+			},
+			"variants": [
+				"soldier"
+			]
+		},
+		{
+			"id": "mover_overlap",
+			"over": "all",
+			"squad": "mover",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "mover_overspeed",
+			"over": "all",
+			"squad": "mover",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "mover_deadlock",
+			"over": "all",
+			"squad": "mover",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		}
+	]
+}

@@ -17,10 +17,32 @@ static func compile_movement(r: BattleRules, t: TemplateTable, ids: PackedString
 		r.mv_run_s.append(DataSchema.to_fixed(v["run"]))
 		r.mv_accel.append(Fixed.round_div(DataSchema.to_fixed(v.get("accel", 1000)), r.tps * r.tps))
 		r.mv_turn.append(maxi(1, Fixed.round_div(int(v.get("turn_deg_per_s", 360)) * Fixed.ANGLE_FULL, 360 * r.tps)))
+		var cruise := DataSchema.to_fixed(v.get("cruise_m", 0))
+		r.mv_cruise.append(cruise)
+		r.mv_can_fly.append(1 if v.get("can_fly", false) else 0)
+		r.mv_uphill.append(0 if cruise > 0 else int(v.get("uphill_speed_pct_per_level", r.el_uphill_pct)))
+		r.mv_falls.append(1 if v.get("falls", true) and cruise == 0 else 0)
+		r.mv_band.append(DataSchema.SIZE_CLASSES.find(str(v.get("weight_band", ""))))
 		var costs: Dictionary = v.get("terrain_cost_pct", {})
 		for fi in r.feature_ids.size():
-			r.mv_cost.append(int(costs.get(r.feature_ids[fi], r.f_cost_default(fi))))
+			var fid := r.feature_ids[fi]
+			r.mv_cost.append(int(costs[fid]) if costs.has(fid) else _crossing(r.f_cost_default(fi), t.values_of(fid), v.get("crosses", []), cruise))
 	return index
+
+
+## What a feature costs a profile that does not name it: `plain`, or less for
+## one that flies over it, steps over it, climbs it or gets through it.
+static func _crossing(plain: int, feature: Dictionary, crosses: Array, cruise: int) -> int:
+	var tall := DataSchema.to_fixed(feature.get("height_m", 0))
+	if cruise > 0:
+		return 100 if tall <= cruise else plain
+	var best := plain
+	for c: Dictionary in crosses:
+		var over: bool = c.has("height_m") and feature.has("height_m") and tall <= DataSchema.to_fixed(c["height_m"])
+		var through: bool = c.has("opening_m") and feature.has("opening_m") and DataSchema.to_fixed(feature["opening_m"]) >= DataSchema.to_fixed(c["opening_m"])
+		if (over or through) and (best <= 0 or int(c["cost_pct"]) < best):
+			best = int(c["cost_pct"])
+	return best
 
 
 static func compile_defense(r: BattleRules, t: TemplateTable, ids: PackedStringArray) -> Dictionary:
@@ -140,12 +162,17 @@ static func compile_unit(r: BattleRules, tid: String, v: Dictionary, mv: Diction
 	if r.motion != null:
 		foot = Footprint.compile(r, tid, v, "footprint", r.motion.foot_shape, r.motion.foot.get(size, 0))
 		struck = Footprint.compile(r, tid, v, "hit_shape", foot[0], foot[1])
+	var plan: BodyPlan = BodyPlan.compile(r, tid, v, foot[1]) if r.motion != null else null
+	r.ut_plan.append(plan)
+	r.has_plans = r.has_plans or plan != null
+	r.alt_on = r.alt_on or r.mv_cruise[r.ut_movement[-1]] > 0
 	r.ut_foot_shape.append(foot[0])
 	r.ut_foot.append(foot[1])
 	r.ut_hit_shape.append(struck[0])
 	r.ut_hit.append(struck[1])
 	r.ut_size.append(maxi(DataSchema.SIZE_CLASSES.find(size), 0))
-	r.ut_band.append(maxi(DataSchema.SIZE_CLASSES.find(str(v.get("weight_band", size))), 0))
+	var band := r.mv_band[r.ut_movement[-1]]
+	r.ut_band.append(maxi(DataSchema.SIZE_CLASSES.find(str(v["weight_band"])) if v.has("weight_band") else (band if band >= 0 else DataSchema.SIZE_CLASSES.find(size)), 0))
 	r.sep_cell = maxi(r.sep_cell, sep_r * Separation.CROWD_PCT / 100)
 	r.ut_bundles.append(BattleRules.bundle_list(r, v))
 	return ui

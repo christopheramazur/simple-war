@@ -161,6 +161,8 @@ static func _motion(state: BattleState, units: Array, view: Perspective, before:
 		var r := state.rules
 		d["foot"] = r.ut_foot[t] / ONE
 		d["foot_corners"] = _corners(r.ut_foot_shape[t], d["foot"], d)
+		if r.ut_plan[t] != null:
+			d["parts"] = _parts(state, urow, d)
 		d["hit"] = r.ut_hit[t] / ONE
 		d["hit_corners"] = _corners(r.ut_hit_shape[t], d["hit"], d)
 		d["apart"] = Separation.radius(state, urow, row) / ONE if r.motion == null else 0.0
@@ -179,6 +181,17 @@ static func _motion(state: BattleState, units: Array, view: Perspective, before:
 		d["aim"] = rest / ONE * TAU
 		d["arc"] = Muzzle.arc(state.rules, u.tmpl[urow], w) / ONE * TAU
 		d["reach"] = state.rules.wp_range[w] / ONE
+
+
+## The footprints of a unit's other parts: [[x, y], size, corners].
+static func _parts(state: BattleState, urow: int, d: Dictionary) -> Array:
+	var out := []
+	var plan := state.rules.ut_plan[state.units.tmpl[urow]]
+	var at := UnitBodies.points(state, urow)
+	for i in plan.count():
+		var p := {"x": at[2 * i] / ONE, "y": at[2 * i + 1] / ONE, "facing": d["facing"]}
+		out.append([Vector2(p["x"], p["y"]), plan.sizes[i] / ONE, _corners(plan.shapes[i], plan.sizes[i] / ONE, p)])
+	return out
 
 
 static func _corners(shape: int, size: float, d: Dictionary) -> PackedVector2Array:

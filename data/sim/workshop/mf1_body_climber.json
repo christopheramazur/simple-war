@@ -1,0 +1,187 @@
+{
+	"id": "mf1_body_climber",
+	"component": "movement",
+	"doc": "A climber (sw-ln92.5): it goes up and over a wall 3 m tall at a fifth of its pace, because that is shorter than walking round. Variant low: the wall has an end close by, and walking round is quicker; walker: it can't climb.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 6,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		},
+		"crossroads_map": {
+			"cells": [
+				{
+					"feature": "wall",
+					"x": 125,
+					"y": 40,
+					"w": 4,
+					"h": 70
+				}
+			]
+		},
+		"gunner": {
+			"movement": "angel_flight"
+		},
+		"engineer_team": {
+			"members": [
+				{
+					"unit": "gunner",
+					"count": 1
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"angel_flight": {
+			"walk": 2,
+			"run": 4,
+			"accel": 6,
+			"turn_deg_per_s": 240,
+			"crosses": [
+				{
+					"height_m": 0.5,
+					"cost_pct": 100
+				},
+				{
+					"height_m": 4,
+					"cost_pct": 500
+				}
+			]
+		}
+	},
+	"squads": [
+		{
+			"key": "mover",
+			"player": 1,
+			"squad": "engineer_team",
+			"at": [
+				100,
+				75
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "mover",
+				"type": "move",
+				"x": 155,
+				"y": 75
+			}
+		]
+	},
+	"variants": {
+		"low": {
+			"tune": {
+				"crossroads_map": {
+					"cells": [
+						{
+							"feature": "wall",
+							"x": 125,
+							"y": 40,
+							"w": 4,
+							"h": 37
+						}
+					]
+				}
+			}
+		},
+		"walker": {
+			"tune": {
+				"angel_flight": {
+					"crosses": []
+				}
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "straight",
+			"over": "all",
+			"squad": "mover",
+			"path_ratio": {
+				"max": 1.005
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "arrival",
+			"over": "all",
+			"squad": "mover",
+			"arrival": {
+				"max": 42
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "low_round",
+			"over": "all",
+			"squad": "mover",
+			"arrival": {
+				"max": 31
+			},
+			"variants": [
+				"low"
+			]
+		},
+		{
+			"id": "mover_overlap",
+			"over": "all",
+			"squad": "mover",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "mover_overspeed",
+			"over": "all",
+			"squad": "mover",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "mover_deadlock",
+			"over": "all",
+			"squad": "mover",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		}
+	]
+}

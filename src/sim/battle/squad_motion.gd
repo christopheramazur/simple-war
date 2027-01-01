@@ -42,6 +42,14 @@ extends RefCounted
 ## room the tick after. A light unit sees where the heavy one now stands. So a
 ## heavy and a light body have an order that no side decides.
 ##
+## A body of several parts (BodyPlan, sw-ln92.5) has its other parts in the same
+## columns, in rows past the unit table's, so everyone meets them like any
+## body. A chain's first part steps only where the parts it drags meet nobody
+## (`_tail_free`), and they follow (`_drag`); loose parts walk to their places
+## after their first part (`_part_step`), which slows for the one farthest from
+## its place. Only ever the unit itself is shoved or trades places: a heavy
+## enemy walks round a chain's parts, and moves loose ones aside.
+##
 ## Units that already overlap (deployed or pushed onto each other) may only
 ## step apart, and do.
 
@@ -124,6 +132,16 @@ var _shuffle: int = 0
 var _trade_by: int = 0
 # Whether one of them may overlap it already.
 var _touches: bool = false
+# Bodies of several parts: unit rows in the table, and per row past it its unit.
+var _units: int = 0
+var _movement: MovementSystem
+var _owner := PackedInt64Array()
+# Unit row -> its record (UnitBodies), plan and first part row.
+var _body := {}
+var _plan := {}
+var _parts := {}
+# Chains only: unit row -> per part [_near, _foes, _foe_lim, _foe_slides].
+var _tail := {}
 
 
 ## `went`: how far each anchor went along its heading this tick (SquadMarch).
@@ -146,6 +164,8 @@ func run(state: BattleState, went: PackedInt64Array, movement: MovementSystem) -
 	_vx0 = vx.duplicate()
 	_vy0 = vy.duplicate()
 	_prepare(state, movement, n)
+	if r.has_plans:
+		_add_parts(state, n)
 	var flat := r.elev.is_empty()
 	var level := PackedInt64Array()
 	if not flat:
@@ -188,6 +208,8 @@ func run(state: BattleState, went: PackedInt64Array, movement: MovementSystem) -
 			_will(row, sq.moving[srow] == 1)
 		turns[srow] = _queue(state, srow, rows, lane, trail)
 		_at_home(turns[srow], went[srow] == 0, home)
+		if not _parts.is_empty():
+			_parts_will(turns[srow])
 		lanes[srow] = KnownGround.true_lane(state, srow)
 	walkers.append_array(standers)
 	_watch(state, walkers, turns, went)
@@ -201,7 +223,11 @@ func run(state: BattleState, went: PackedInt64Array, movement: MovementSystem) -
 						continue
 					_step(state, srow, row, _gx[row], _gy[row], Fixed.mul(_ux[row], step) if step != 0 else 0, Fixed.mul(_uy[row], step) if step != 0 else 0, lanes[srow], vx, vy, moving, level)
 					speed[row] = Fixed.length(vx[row], vy[row])
+					if _parts.has(row) and not _plan[row].chain:
+						_parts_step(r, row, lanes[srow])
 	_clear_grid()
+	if r.has_plans:
+		_keep_parts(state)
 	if not _trades.is_empty():
 		var slot: PackedInt64Array = u.take_column(&"slot")
 		for k in range(0, _trades.size(), 2):
@@ -237,6 +263,16 @@ func _prepare(state: BattleState, movement: MovementSystem, n: int) -> void:
 	_nudge_y.resize(n)
 	_side.fill(-1)
 	_air.fill(0)
+	_movement = movement
+	_units = n
+	_body.clear()
+	_plan.clear()
+	_parts.clear()
+	_tail.clear()
+	_owner.resize(n if r.has_plans else 0)
+	if r.has_plans:
+		for row in n:
+			_owner[row] = row
 	_gx.resize(n)
 	_gy.resize(n)
 	_ux.resize(n)
@@ -286,6 +322,9 @@ func _prepare(state: BattleState, movement: MovementSystem, n: int) -> void:
 				shape = r.ut_foot_shape[t]
 				_all_square = _all_square and shape == Footprint.SQUARE
 				widest = maxi(widest, 2 * Footprint.reach(shape, half))
+				if r.has_plans and r.ut_plan[t] != null:
+					for s in r.ut_plan[t].sizes:
+						widest = maxi(widest, 2 * Footprint.reach(Footprint.SQUARE, s / 2))
 			_half[row] = half
 			if _bodies != null:
 				_band[row] = r.ut_band[t]
@@ -324,6 +363,8 @@ func _put(row: int, b: int) -> void:
 
 
 func _move_to(row: int, x: int, y: int) -> void:
+	if row < _units and _parts.has(row):
+		_drag(row, x, y)
 	_x[row] = x
 	_y[row] = y
 	var b := _bucket_of(x, y)
@@ -414,7 +455,7 @@ func _step(state: BattleState, srow: int, row: int, gx: int, gy: int, sx: int, s
 	if not level.is_empty() and want > 0:
 		var gain := Elevation.level_at(r, _in_x(r, x - _edge[row] + Fixed.mul_ratio(wx, Fixed.ONE, want)), _in_y(r, y - _edge[row] + Fixed.mul_ratio(wy, Fixed.ONE, want))) - level[row]
 		if gain > 0:
-			var pct := Elevation.uphill_pct(r, gain)
+			var pct := Elevation.uphill_pct(r, gain, profile)
 			top = Fixed.round_div(top * pct, 100)
 			wx = Fixed.round_div(wx * pct, 100)
 			wy = Fixed.round_div(wy * pct, 100)
@@ -665,6 +706,8 @@ func _close_up(state: BattleState, rows: PackedInt64Array, pts: PackedInt64Array
 
 
 func _trade(state: BattleState, a: int, b: int) -> void:
+	if b >= _units:
+		return
 	var u := state.units
 	if u.squad[a] != u.squad[b] or u.tmpl[a] != u.tmpl[b] or u.weapon[a] != u.weapon[b] or _traded.has(a) or _traded.has(b) \
 			or u.fpos[a] == FiringPositions.HAS or u.fpos[b] == FiringPositions.HAS:
@@ -873,6 +916,10 @@ func _watch(state: BattleState, squads: PackedInt64Array, turns: Dictionary, wen
 				if _x0[row] <= mine[2] + look and _x0[row] >= mine[0] - look and _y0[row] <= mine[3] + look and _y0[row] >= mine[1] - look:
 					if not foe or _bodies.result(state.rules.sq_band[sq.tmpl[a]], _band[row], _will_x[row] != 0 or _will_y[row] != 0) == BodyRules.SOLID:
 						out.append(row)
+				if not _parts.is_empty() and _parts.has(row):
+					for g in range(_parts[row], int(_parts[row]) + _plan[row].count()):
+						if not foe or _bodies.result(state.rules.sq_band[sq.tmpl[a]], _band[g], _will_x[g] != 0 or _will_y[g] != 0) == BodyRules.SOLID:
+							out.append(g)
 		_watched[a] = out
 
 
@@ -966,6 +1013,8 @@ func _slides(row: int, k: int) -> bool:
 ## True if two enemies in each other's way stay there: alike in weight, both on
 ## their way, and those ways exactly opposed.
 func locked(a: int, b: int) -> bool:
+	if a >= _units or b >= _units:
+		return false
 	var moves := (_will_x[a] != 0 or _will_y[a] != 0) and (_will_x[b] != 0 or _will_y[b] != 0)
 	if not moves or _bodies.result(_band[b], _band[a], true) != BodyRules.SLIDE:
 		return false
@@ -1004,11 +1053,17 @@ func _shove(row: int, nx: int, ny: int, wx: int, wy: int, want: int) -> int:
 		var oy := _y[k] - _y[row]
 		if Fixed.mul(ox, wx) + Fixed.mul(oy, wy) <= 0:
 			continue
+		if k >= _units and _plan[_owner[k]].chain:
+			continue
 		pct = mini(pct, _bodies.pace_pct(_band[k]))
 		var ux := Fixed.div(wx, want)
 		var uy := Fixed.div(wy, want)
 		var off := Fixed.mul(ux, oy) - Fixed.mul(uy, ox)
 		var hand := -1 if off < 0 else 1
+		if k >= _units:
+			_nudge_x[k] += ux - hand * uy
+			_nudge_y[k] += uy + hand * ux
+			continue
 		_demand(row, k, ux, uy, -hand * uy, hand * ux, _bodies.chain)
 	return pct
 
@@ -1031,7 +1086,7 @@ func _demand(by: int, k: int, ux: int, uy: int, sx: int, sy: int, more: int) -> 
 	var dx := ux + sx
 	var dy := uy + sy
 	for c in _beside(k, _top[k]):
-		if _side[c] == _side[k] and _band[c] <= _band[k] and not _pushed.has(c) \
+		if c < _units and _side[c] == _side[k] and _band[c] <= _band[k] and not _pushed.has(c) \
 				and Fixed.mul(_x[c] - _x[k], dx) + Fixed.mul(_y[c] - _y[k], dy) > 0:
 			_demand(by, c, ux, uy, sx, sy, more - 1)
 
@@ -1124,6 +1179,12 @@ func _touch(r: BattleRules, lane: RouteLane, row: int, k: int, nx: int, ny: int)
 
 ## The units a step of `top` could meet.
 func _gather(row: int, top: int) -> void:
+	if _tail.has(row):
+		var all := []
+		for g in range(_parts[row], int(_parts[row]) + _plan[row].count()):
+			_gather(g, top)
+			all.append([_near.duplicate(), _foes.duplicate(), _foe_lim.duplicate(), _foe_slides.duplicate()])
+		_tail[row] = all
 	_near.resize(0)
 	_foes.resize(0)
 	_touches = not _all_square
@@ -1151,6 +1212,8 @@ func _gather(row: int, top: int) -> void:
 						if dx < half + _half[k] and dy < half + _half[k]:
 							_touches = true
 				k = _next[k]
+	if _owner.size() > _units:
+		_near = _not_own(row, _near)
 	if _near.size() > 1:
 		_near.sort()
 	if _foes.size() > 1:
@@ -1215,7 +1278,246 @@ func _free(r: BattleRules, lane: RouteLane, row: int, nx: int, ny: int) -> bool:
 			if (dx < ox and (not along or ox >= oy)) or (dy < oy and (not along or oy >= ox)):
 				_blocker = k
 				return false
-	return true
+	return _tail.is_empty() or not _tail.has(row) or _tail_free(r, lane, row, nx, ny)
+
+
+# --- bodies of several parts ---------------------------------------------------
+
+## Gives every other part of a body a row past the unit table's, and a body
+## nobody is blocked by a height of its own.
+func _add_parts(state: BattleState, n: int) -> void:
+	var u := state.units
+	var r := state.rules
+	for row in n:
+		if _side[row] < 0:
+			continue
+		var plan := r.ut_plan[u.tmpl[row]]
+		if plan == null:
+			continue
+		if not plan.solid:
+			_air[row] = -1 - row
+		if plan.count() == 0:
+			continue
+		# Read from the columns this run holds: the unit table's are out.
+		var record := UnitBodies.at(state, row, _x[row], _y[row], _facing[row])
+		_plan[row] = plan
+		_parts[row] = _owner.size()
+		_body[row] = record
+		if plan.chain:
+			_tail[row] = []
+		else:
+			# The farther its farthest part is from its place, the slower.
+			var far := 0
+			for i in plan.count():
+				var at := _place(r, row, i)
+				far = maxi(far, Fixed.distance(record[2 + 2 * i], record[3 + 2 * i], at[0], at[1]))
+			far = clampi(far - plan.link / 4, 0, plan.link)
+			_top[row] = Fixed.mul_ratio(_top[row], plan.link - far, plan.link)
+		for i in plan.count():
+			_owner.append(row)
+			var x := record[2 + 2 * i]
+			var y := record[3 + 2 * i]
+			_x.append(x)
+			_y.append(y)
+			_x0.append(x)
+			_y0.append(y)
+			_facing.append(_facing[row])
+			_half.append(plan.sizes[i] / 2)
+			_shape.append(plan.shapes[i])
+			_all_square = _all_square and plan.shapes[i] == Footprint.SQUARE
+			_top.append(_part_top(state, row))
+			_squad.append(_squad[row])
+			_side.append(_side[row])
+			_air.append(_air[row])
+			_slack.append(_slack[row])
+			_edge.append(_edge[row])
+			_band.append(_band[row])
+			_vx0.append(_vx0[row])
+			_vy0.append(_vy0[row])
+			_nudge_x.append(0)
+			_nudge_y.append(0)
+			_will_x.append(0)
+			_will_y.append(0)
+			_gx.append(0)
+			_gy.append(0)
+			_ux.append(0)
+			_uy.append(0)
+			_via_x.append(-1)
+			_via_y.append(-1)
+			_next.append(-1)
+			_bucket.append(-1)
+			_put(_x.size() - 1, _bucket_of(x, y))
+
+
+## The pace of a loose part: the unit's own, not slowed for the parts.
+func _part_top(state: BattleState, row: int) -> int:
+	return _movement._unit_max_speed(state, _squad[row], row, state.rules.ut_movement[state.units.tmpl[row]],
+			state.rules.feature_at(_x[row] - _edge[row], _y[row] - _edge[row]))
+
+
+## Notes where the other parts of these units mean to go: with the first.
+func _parts_will(rows: PackedInt64Array) -> void:
+	for row in rows:
+		if _parts.has(row):
+			for g in range(_parts[row], int(_parts[row]) + _plan[row].count()):
+				_will_x[g] = _will_x[row]
+				_will_y[g] = _will_y[row]
+				_gx[g] = _x[g]
+				_gy[g] = _y[g]
+
+
+func _not_own(row: int, list: PackedInt64Array) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	for k in list:
+		if _owner[k] != _owner[row]:
+			out.append(k)
+	return out
+
+
+## True if a chain's other parts meet nobody when its first steps to (nx, ny);
+## else _blocker is who they meet. The ground needs no look: the first part was
+## there.
+func _tail_free(r: BattleRules, lane: RouteLane, row: int, nx: int, ny: int) -> bool:
+	var all: Array = _tail[row]
+	if all.is_empty():
+		return true
+	var to := UnitBodies.along(_plan[row], nx, ny, _trail(row, nx, ny))
+	var near := _near
+	var foes := _foes
+	var lim := _foe_lim
+	var slides := _foe_slides
+	var free := true
+	for i in all.size():
+		_near = all[i][0]
+		_foes = all[i][1]
+		_foe_lim = all[i][2]
+		_foe_slides = all[i][3]
+		if (not _near.is_empty() or not _foes.is_empty()) and not _free(r, lane, int(_parts[row]) + i, to[2 * i], to[2 * i + 1]):
+			free = false
+			break
+	_near = near
+	_foes = foes
+	_foe_lim = lim
+	_foe_slides = slides
+	return free
+
+
+## The way a body's first part came, once it has stepped to (nx, ny).
+func _trail(row: int, nx: int, ny: int) -> PackedInt64Array:
+	var plan: BodyPlan = _plan[row]
+	var keep := plan.link * plan.count() if plan.chain else plan.span + 2 * plan.link
+	return UnitBodies.walked((_body[row] as PackedInt64Array).slice(2 + 2 * plan.count()), _x[row], _y[row], nx, ny, keep)
+
+
+## Brings a body along as its first part steps to (nx, ny).
+func _drag(row: int, nx: int, ny: int) -> void:
+	if nx == _x[row] and ny == _y[row]:
+		return
+	var plan: BodyPlan = _plan[row]
+	var trail := _trail(row, nx, ny)
+	var out := PackedInt64Array([nx, ny])
+	if plan.chain:
+		var to := UnitBodies.along(plan, nx, ny, trail)
+		for i in plan.count():
+			_move_to(int(_parts[row]) + i, to[2 * i], to[2 * i + 1])
+		out.append_array(to)
+	else:
+		out.append_array((_body[row] as PackedInt64Array).slice(2, 2 + 2 * plan.count()))
+	out.append_array(trail)
+	_body[row] = out
+
+
+## Where loose part `i` belongs.
+func _place(r: BattleRules, row: int, i: int) -> PackedInt64Array:
+	var plan: BodyPlan = _plan[row]
+	var turned := -1 if _edge[row] == 1 else 1
+	return PackedInt64Array([clampi(_x[row] + turned * plan.place_x[i], 0, Fixed.from_int(r.width) - 1),
+		clampi(_y[row] + turned * plan.place_y[i], 0, Fixed.from_int(r.height) - 1)])
+
+
+## One tick of a unit's loose parts.
+func _parts_step(r: BattleRules, row: int, lane: RouteLane) -> void:
+	for i in _plan[row].count():
+		_part_step(r, row, i, lane)
+
+
+## A loose part walks to its place when it sees it, else to the first part,
+## else the way that one came, round whatever stands between. So a swarm parts
+## before a pillar and runs through a gap, and none of it is left behind.
+func _part_step(r: BattleRules, row: int, i: int, lane: RouteLane) -> void:
+	var g: int = int(_parts[row]) + i
+	var plan: BodyPlan = _plan[row]
+	var x := _x[g]
+	var y := _y[g]
+	var top := _top[g]
+	var place := _place(r, row, i)
+	var tx := place[0]
+	var ty := place[1]
+	if _nudge_x[g] != 0 or _nudge_y[g] != 0:
+		tx = x + _nudge_x[g]
+		ty = y + _nudge_y[g]
+		var l := maxi(Fixed.length(tx - x, ty - y), 1)
+		tx = x + Fixed.mul_ratio(tx - x, top, l)
+		ty = y + Fixed.mul_ratio(ty - y, top, l)
+	elif not (lane.fits(tx, ty, _slack[g]) and lane.sees(x, y, tx, ty)):
+		var way := PackedInt64Array([_x[row], _y[row]])
+		way.append_array((_body[row] as PackedInt64Array).slice(2 + 2 * plan.count()))
+		for k in range(0, way.size(), 2):
+			tx = way[k]
+			ty = way[k + 1]
+			if lane.sees(x, y, tx, ty):
+				break
+	var far := Fixed.distance(x, y, tx, ty)
+	if far == 0:
+		return
+	var go := mini(far, top)
+	var ux := Fixed.mul_ratio(tx - x, Fixed.ONE, far)
+	var uy := Fixed.mul_ratio(ty - y, Fixed.ONE, far)
+	_gather(g, top)
+	var dx := Fixed.mul_ratio(tx - x, go, far)
+	var dy := Fixed.mul_ratio(ty - y, go, far)
+	if not _may(r, lane, g, place, plan.link, x + dx, y + dy):
+		# Round it, on the side its place is, else on the right.
+		var hand := -1 if Fixed.mul(ux, place[1] - y) - Fixed.mul(uy, place[0] - x) < 0 else 1
+		var found := false
+		for turn in STEER:
+			for side in [hand, -hand]:
+				var c := Fixed.fcos(turn * side)
+				var s := Fixed.fsin(turn * side)
+				dx = Fixed.mul(Fixed.mul(ux, c) - Fixed.mul(uy, s), go)
+				dy = Fixed.mul(Fixed.mul(uy, c) + Fixed.mul(ux, s), go)
+				if (dx != 0 or dy != 0) and _may(r, lane, g, place, plan.link, x + dx, y + dy):
+					found = true
+					break
+			if found:
+				break
+		if not found:
+			return
+	_move_to(g, x + dx, y + dy)
+
+
+## True if a loose part may step there: free, and no farther than `link` from
+## its place unless that is nearer than now.
+func _may(r: BattleRules, lane: RouteLane, g: int, place: PackedInt64Array, link: int, nx: int, ny: int) -> bool:
+	var then := Fixed.distance(nx, ny, place[0], place[1])
+	if then > link and then > Fixed.distance(_x[g], _y[g], place[0], place[1]):
+		return false
+	return _free(r, lane, g, nx, ny)
+
+
+## Writes the bodies back, and gives the columns their own length again.
+func _keep_parts(state: BattleState) -> void:
+	var u := state.units
+	state.bodies.clear()
+	for row: int in _parts:
+		var record: PackedInt64Array = _body[row]
+		for i in _plan[row].count():
+			record[2 + 2 * i] = _x[int(_parts[row]) + i]
+			record[3 + 2 * i] = _y[int(_parts[row]) + i]
+		state.bodies[u.id_at(row)] = record
+	_x.resize(_units)
+	_y.resize(_units)
+	_facing.resize(_units)
 
 
 func _over(row: int, k: int, x: int, y: int) -> bool:

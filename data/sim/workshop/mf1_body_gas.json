@@ -1,0 +1,264 @@
+{
+	"id": "mf1_body_gas",
+	"component": "movement",
+	"doc": "A gas cloud 6 m across that blocks nobody (sw-ln92.5). Soldiers of both sides walk through it and it drifts through them; walls stop it, a 1 m door does not.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 5,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		},
+		"crossroads_map": {
+			"cells": [
+				{
+					"feature": "wall",
+					"x": 154,
+					"y": 40,
+					"w": 2,
+					"h": 35
+				},
+				{
+					"feature": "wall",
+					"x": 154,
+					"y": 76,
+					"w": 2,
+					"h": 35
+				}
+			]
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 6
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"gunner": {
+			"movement": "angel_flight",
+			"footprint": {
+				"parts": [
+					{
+						"shape": "circle",
+						"size_m": 6
+					}
+				],
+				"solid": false,
+				"narrow_m": 1
+			}
+		},
+		"engineer_team": {
+			"members": [
+				{
+					"unit": "gunner",
+					"count": 1
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"angel_flight": {
+			"walk": 2,
+			"run": 4,
+			"accel": 6,
+			"turn_deg_per_s": 240
+		}
+	},
+	"squads": [
+		{
+			"key": "mover",
+			"player": 1,
+			"squad": "engineer_team",
+			"at": [
+				110,
+				75
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "friends",
+			"player": 1,
+			"squad": "rifle_squad",
+			"at": [
+				125,
+				75
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "foes",
+			"player": 2,
+			"squad": "rifle_squad",
+			"at": [
+				140,
+				75
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "mover",
+				"type": "move",
+				"x": 170,
+				"y": 75
+			},
+			{
+				"squad": "friends",
+				"type": "move",
+				"x": 100,
+				"y": 75
+			},
+			{
+				"squad": "foes",
+				"type": "hold"
+			}
+		]
+	},
+	"probes": [
+		{
+			"id": "arrival",
+			"over": "all",
+			"squad": "mover",
+			"arrival": {
+				"max": 36
+			}
+		},
+		{
+			"id": "straight",
+			"over": "all",
+			"squad": "mover",
+			"path_ratio": {
+				"max": 1.02
+			}
+		},
+		{
+			"id": "friends_pass",
+			"over": "all",
+			"squad": "friends",
+			"arrival": {
+				"max": 22
+			}
+		},
+		{
+			"id": "mover_overlap",
+			"over": "all",
+			"squad": "mover",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "mover_overspeed",
+			"over": "all",
+			"squad": "mover",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "mover_deadlock",
+			"over": "all",
+			"squad": "mover",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "friends_overlap",
+			"over": "all",
+			"squad": "friends",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "friends_overspeed",
+			"over": "all",
+			"squad": "friends",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "friends_deadlock",
+			"over": "all",
+			"squad": "friends",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "foes_overlap",
+			"over": "all",
+			"squad": "foes",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "foes_overspeed",
+			"over": "all",
+			"squad": "foes",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "foes_deadlock",
+			"over": "all",
+			"squad": "foes",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		}
+	]
+}

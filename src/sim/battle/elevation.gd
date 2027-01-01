@@ -105,10 +105,10 @@ static func max_sight_bonus(r: BattleRules) -> int:
 
 ## R7.7: the speed percent for a walker whose next cell is `gain` levels
 ## higher than its own (100 on the flat or downhill).
-static func uphill_pct(r: BattleRules, gain: int) -> int:
+static func uphill_pct(r: BattleRules, gain: int, profile: int) -> int:
 	if gain <= 0:
 		return 100
-	return maxi(100 - r.el_uphill_pct * gain, r.el_uphill_floor)
+	return maxi(100 - r.mv_uphill[profile] * gain, r.el_uphill_floor)
 
 
 ## R7.8: impact damage (whole hit points) for a drop of `drop` levels: none
@@ -132,6 +132,8 @@ static func land(state: BattleState, uid: int, from_level: int, x: int, y: int) 
 	if dmg <= 0:
 		return
 	var u := state.units
+	if r.mv_falls[r.ut_movement[u.tmpl[u.row_of(uid)]]] == 0:
+		return
 	var squad := u.squad[u.row_of(uid)]
 	Health.queue(state, -1, -1, uid, squad, dmg * Fixed.ONE, r.el_fall_dtype, 0, Health.F_UNAIMED)
 	state.events.push(&"unit_fell", {"unit": uid, "squad": squad, "levels": from_level - to_level, "damage": dmg}, state.tick)

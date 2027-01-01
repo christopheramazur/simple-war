@@ -1,0 +1,231 @@
+{
+	"id": "mf1_body_heavy",
+	"component": "movement",
+	"doc": "A strong biped (sw-ln92.5): 2 m across and as heavy as a tank by its way of moving alone (weight_band on the movement profile). It shoves four riflemen aside in a lane. Variant light: the same body without the weight is held up by them.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 4,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		},
+		"crossroads_map": {
+			"cells": [
+				{
+					"feature": "wall",
+					"x": 140,
+					"y": 60,
+					"w": 20,
+					"h": 11
+				},
+				{
+					"feature": "wall",
+					"x": 140,
+					"y": 79,
+					"w": 20,
+					"h": 11
+				}
+			]
+		},
+		"rifle_squad": {
+			"members": [
+				{
+					"unit": "trooper",
+					"count": 4
+				}
+			],
+			"formation": {
+				"shape": "line"
+			}
+		},
+		"gunner": {
+			"movement": "angel_flight",
+			"footprint": {
+				"parts": [
+					{
+						"size_m": 2,
+						"count": 1
+					}
+				]
+			}
+		},
+		"engineer_team": {
+			"members": [
+				{
+					"unit": "gunner",
+					"count": 1
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"angel_flight": {
+			"walk": 2,
+			"run": 4,
+			"accel": 6,
+			"turn_deg_per_s": 240,
+			"weight_band": "huge"
+		}
+	},
+	"squads": [
+		{
+			"key": "mover",
+			"player": 1,
+			"squad": "engineer_team",
+			"at": [
+				132,
+				75
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "rank",
+			"player": 2,
+			"squad": "rifle_squad",
+			"at": [
+				150,
+				75
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "mover",
+				"type": "move",
+				"x": 168,
+				"y": 75
+			}
+		]
+	},
+	"variants": {
+		"light": {
+			"tune": {
+				"angel_flight": {
+					"weight_band": "medium"
+				}
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "arrival",
+			"over": "all",
+			"squad": "mover",
+			"arrival": {
+				"max": 28
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "held",
+			"over": "all",
+			"squad": "mover",
+			"moved": {
+				"max": 22
+			},
+			"variants": [
+				"light"
+			]
+		},
+		{
+			"id": "mover_overlap",
+			"over": "all",
+			"squad": "mover",
+			"overlap": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "mover_overspeed",
+			"over": "all",
+			"squad": "mover",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "mover_deadlock",
+			"over": "all",
+			"squad": "mover",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "rank_overlap",
+			"over": "all",
+			"squad": "rank",
+			"overlap": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "rank_overspeed",
+			"over": "all",
+			"squad": "rank",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		},
+		{
+			"id": "rank_deadlock",
+			"over": "all",
+			"squad": "rank",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": [
+				"base"
+			]
+		}
+	]
+}

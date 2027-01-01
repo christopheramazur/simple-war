@@ -245,6 +245,7 @@ Printed as one line between `WORKSHOP_JSON_BEGIN` and `WORKSHOP_JSON_END`. Any c
 ## Examples
 
 - `mf1_fog_*` (gate, sw-ln92.12): squads finding their way with fog of war on; variant `lit` is the same without it. The screen opens on player 1's view; "Seen by" changes it. Probes: `explored` (share of the field the squad's side has explored, at the end) and `backs` (how often its way over 5 s turned back by more than 120 degrees). `mf1_arena_fog_off`: an arena format keeps fog off whatever the ruleset says.
+- `mf1_body_*` (gate, sw-ln92.5): a snake, a swarm, a gas cloud, a flyer, a climber and a heavy biped, each made by `tune` alone. The other variants are the control: a stout snake, an ordinary soldier, a walker, a light body. Probe `parted`: the farthest a part was from the one it hangs on, in metres (loose: from the first part).
 - `mf1_gap_walk` (gate, sw-ln92.2): a 14 m wide rifle squad through an 8 m gap in a wall made by its own `tune`; variants `tight` and `wide` change the coherency radius. `mf1_arena_walk`: a creature and a rifle squad in the arena, the same probes. `grids/mf1_rifle_lanes`: shooters, Prowess, distance and a friend in the way.
 - `rifle_vs_dummy` (gate): a rifle squad against an unarmed, unkillable dummy; variants `run_away` and `tough_dummy`; every probe kind that reads one squad.
 - `rifles_kill_unarmed` (gate): two rifle squads kill an unarmed squad; kills, victims and overkill; a `pending` probe that wants wider fire spread.

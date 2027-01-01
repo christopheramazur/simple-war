@@ -71,10 +71,9 @@ const OBJECTS: Dictionary = {
 	## Conditional orders (sw-l1su.83): how many triggers an order may carry
 	## by training grade 1-5, and the ticks a trigger must hold before it is
 	## noticed by Instinct grade 1-5.
-	## Altitude (sw-l1su.85): the movement profiles that may stay aloft
-	## (a hop needs none) and the Stamina a second staying aloft costs.
+	## Altitude (sw-l1su.85): the Stamina a second staying aloft costs. Who may
+	## is its movement profile's can_fly (a hop needs none).
 	"altitude": {
-		"fly_movement": {"type": "list:string"},
 		"stamina_per_s": {"type": "fixed", "min": 0},
 	},
 	"condition": {
@@ -303,14 +302,37 @@ const OBJECTS: Dictionary = {
 		## open; the next squad waits its turn (0: any).
 		"cross_units": {"type": "int", "min": 0},
 	},
-	## The ground a unit stands on, or the shape a shot hits (Footprint): one
-	## part today, several linked ones later.
+	## A unit's body (BodyPlan, GDD 02 §2.16 Footprints and bodies), or the
+	## shape a shot hits: one part, or several that belong together. The first
+	## is the one that carries the orders.
 	"footprint": {
 		"parts": {"type": "list:obj:footprint_part", "required": true},
+		## How several parts hang together: a chain follows the first along the
+		## ground it walked, link_m from part to part; loose parts each walk to
+		## their own place round the first, and it waits for one that is more
+		## than link_m from there.
+		"link": {"type": "string", "enum": ["chain", "loose"]},
+		"link_m": {"type": "fixed", "min": 0},
+		## Loose: how far from the first the parts' places reach.
+		"spread_m": {"type": "fixed", "min": 0},
+		## False: nobody is blocked by it and it is blocked by nobody, ground
+		## apart (default true).
+		"solid": {"type": "bool"},
+		## The narrowest ground it gets through (default: its widest part).
+		"narrow_m": {"type": "fixed", "min": 0},
 	},
 	"footprint_part": {
+		## So many parts like this one (default 1).
+		"count": {"type": "int", "min": 1, "max": 64},
 		"shape": {"type": "string", "enum": ["circle", "square", "turning_square"]},
 		"size_m": {"type": "fixed", "required": true, "min": 0},
+	},
+	## Steps over or climbs what is up to height_m tall, or passes through what
+	## has openings of opening_m or more, at cost_pct.
+	"crossing": {
+		"height_m": {"type": "fixed", "min": 0},
+		"opening_m": {"type": "fixed", "min": 0},
+		"cost_pct": {"type": "int", "required": true, "min": 1, "max": 1000},
 	},
 	## When a unit's way leads into an enemy's body (BodyRules, GDD 02 §2.16
 	## Bodies meeting). All of it must be set while blocking is on.
@@ -729,6 +751,10 @@ const KINDS: Dictionary = {
 		## No movement type can enter it unless its terrain_cost_pct says so
 		## (Rules Spec 2.14): the default cost becomes 0 instead of 100.
 		"impassable": {"type": "bool"},
+		## How tall it stands, and the size of the openings in it: what a
+		## movement profile's `crosses` and `cruise_m` ask.
+		"height_m": {"type": "fixed", "min": 0},
+		"opening_m": {"type": "fixed", "min": 0},
 		## Drawing only: the colour maps and the map editor show it in ("4a4840").
 		"color": {"type": "string", "look": true},
 		## Drawing only: other features this one joins to, besides itself, so
@@ -787,12 +813,28 @@ const KINDS: Dictionary = {
 		"floor": {"type": "map:fixed", "keys": DataSchema.DYN_DAMAGE_TYPES, "min": 0},
 		"absorb": {"type": "map:obj:absorb", "keys": DataSchema.DYN_DAMAGE_TYPES},
 	},
+	## One way of moving. What it can do is numbers, never a kind of creature.
 	"movement": {
 		"walk": {"type": "fixed", "required": true},
 		"run": {"type": "fixed", "required": true},
 		"accel": {"type": "fixed"},
 		"turn_deg_per_s": {"type": "int", "min": 1},
+		## Cost by feature, before anything below.
 		"terrain_cost_pct": {"type": "map:int"},
+		## Obstacles it gets over or through: the cheapest entry that fits a
+		## feature is its cost, where that beats the feature's own.
+		"crosses": {"type": "list:obj:crossing"},
+		## Flies all the time, this high: over every feature not taller, and in
+		## the low air band (Altitude) for shots and bodies.
+		"cruise_m": {"type": "fixed", "min": 0},
+		## May stay aloft after a take-off (the altitude effect).
+		"can_fly": {"type": "bool"},
+		## Speed lost per level uphill (default: the ruleset's height block),
+		## and whether a drop hurts it (default true).
+		"uphill_speed_pct_per_level": {"type": "int", "min": 0, "max": 100},
+		"falls": {"type": "bool"},
+		## The weight of a unit that names none (default: its size).
+		"weight_band": {"type": "string", "enum": DataSchema.SIZE_CLASSES},
 	},
 	## A bundle plus an activation (E2Q10). Detection, Concealment and
 	## reactions are abilities (E3Q7).

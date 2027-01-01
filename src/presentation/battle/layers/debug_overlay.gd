@@ -455,6 +455,11 @@ func _draw_footprints(k: float) -> void:
 			for c: Vector2 in u[part + "_corners"]:
 				corners.append(to_px(c))
 			_put(part, _p(u), corners if not corners.is_empty() else float(u[part]) * 0.5 * k, u["player"])
+		for part: Array in u.get("parts", []):
+			var corners := PackedVector2Array()
+			for c: Vector2 in part[2]:
+				corners.append(to_px(c))
+			_put("foot", to_px(part[0]), corners if not corners.is_empty() else float(part[1]) * 0.5 * k, u["player"])
 		if float(u["apart"]) > 0.0:
 			_put("apart", _p(u), float(u["apart"]) * k, u["player"])
 

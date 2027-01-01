@@ -93,6 +93,9 @@ var order_queue: Dictionary = {}
 ## -> PackedInt64Array [x, y, ...] fixed, as far back as the squad can stretch.
 ## SquadLayout owns every write; hashed and saved only when non-empty.
 var trails: Dictionary = {}
+## Unit ID -> where the other parts of its body are (UnitBodies); only units of
+## several parts are in it.
+var bodies: Dictionary = {}
 ## Simulated projectiles (ProjectileSystem, sw-l1su.65; ruleset
 ## fire.resolution "projectile"): the shots in flight, SHOTS_STRIDE ints
 ## each (see ProjectileSystem); each unit's next point in its spread pattern
@@ -401,6 +404,8 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		snap["battle"]["order_queue"] = order_queue.duplicate(true)
 	if not trails.is_empty():
 		snap["battle"]["trails"] = trails.duplicate(true)
+	if not bodies.is_empty():
+		snap["battle"]["bodies"] = bodies.duplicate(true)
 	if not deploy_arc.is_empty():
 		snap["battle"]["deploy_arc"] = deploy_arc.duplicate()
 	if not field.is_empty():
@@ -439,6 +444,7 @@ func _restore_extra(snap: Dictionary) -> void:
 	order_when = (b.get("order_when", {}) as Dictionary).duplicate(true)
 	order_queue = (b.get("order_queue", {}) as Dictionary).duplicate(true)
 	trails = (b.get("trails", {}) as Dictionary).duplicate(true)
+	bodies = (b.get("bodies", {}) as Dictionary).duplicate(true)
 	deploy_arc = (b.get("deploy_arc", {}) as Dictionary).duplicate()
 	field = (b.get("field", {}) as Dictionary).duplicate(true)
 	var pj: Dictionary = b.get("projectiles", {})
@@ -575,6 +581,11 @@ func state_hash() -> PackedByteArray:
 			text += "OW%d=%s;" % [k, ",".join(Array(order_when[k]).map(func(x: int) -> String: return str(x)))]
 	if not order_queue.is_empty():
 		text += "OQ" + JSON.stringify(order_queue, "", true)
+	if not bodies.is_empty():
+		var bkeys: Array = bodies.keys()
+		bkeys.sort()
+		for k: int in bkeys:
+			text += "BD%d=%s;" % [k, ",".join(Array(bodies[k]).map(func(x: int) -> String: return str(x)))]
 	if not trails.is_empty():
 		var lkeys: Array = trails.keys()
 		lkeys.sort()

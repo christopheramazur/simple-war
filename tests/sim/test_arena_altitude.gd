@@ -26,7 +26,7 @@ func _battle(gap: int, a_tmpl: String = "tidewisp", b_tmpl: String = "tidewisp")
 	return [st, a, b]
 
 
-## A creature whose body glides (the ruleset's fly_movement).
+## A creature whose body glides (its movement profile's can_fly).
 func _glider() -> String:
 	var t := _l().templates
 	for id: String in t.ids():

@@ -167,3 +167,7 @@ Movement 10.8 ms (was 11.3), serial total 25.4 (27.2), 4 threads 11.0 (11.8), fo
 ## 8. With fog of war (sw-ln92.12, 2027-01-01)
 
 10 battles of 6 squads: Movement 12.0 ms (11.0 without fog), Vision 1.5 (0.6; budget 1.0), serial total 27.5 (25.6; budget 30), forecast 428 ms (423; limit 400). The tables are in `06-fog-of-war.md` §4.
+
+## 9. With bodies of several parts (sw-ln92.5, 2027-01-01)
+
+10 battles of 6 squads, one-part bodies, no fog: Movement 11.2 ms (11.0 before), serial total 26.0 (25.6), 4 threads 11.1 (11.8), forecast 403 to 407 ms (423). Same battle hash. Multi-part bodies are not in the bench. The table is in `07-bodies.md` §7.

@@ -6,8 +6,8 @@ extends RefCounted
 ## size class; compiled into BattleRules.ut_foot / ut_foot_shape and
 ## ut_hit / ut_hit_shape. Every overlap and hit test asks here.
 ##
-## A shape is a list of parts in data; one part is built today (several,
-## linked, come with body plans).
+## A shape is a list of parts in data. This is the first of them, all there is
+## of most units; BodyPlan holds the others.
 ##
 ## SQUARE stays lined up with the map, TURNING_SQUARE turns with the unit,
 ## CIRCLE is round. `size` is the side or the diameter, fixed metres; `half`
@@ -22,12 +22,10 @@ const DIAGONAL: int = 92683
 
 ## [shape, size] of a unit template's `field` ("footprint", "hit_shape"), or
 ## the fallback when it has none.
-static func compile(r: BattleRules, tid: String, v: Dictionary, field: String, shape: int, size: int) -> PackedInt64Array:
+static func compile(_r: BattleRules, _tid: String, v: Dictionary, field: String, shape: int, size: int) -> PackedInt64Array:
 	var parts: Array = (v.get(field, {}) as Dictionary).get("parts", [])
 	if parts.is_empty():
 		return PackedInt64Array([shape, size])
-	if parts.size() > 1:
-		r.errors.append("%s %s: linked parts are not built yet" % [tid, field])
 	var p: Dictionary = parts[0]
 	return PackedInt64Array([maxi(SHAPES.find(str(p.get("shape", SHAPES[shape]))), 0), DataSchema.to_fixed(p["size_m"])])
 

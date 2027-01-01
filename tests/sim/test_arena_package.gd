@@ -26,7 +26,8 @@ const TMP := "user://test_arena_package"
 ## Repinned by sw-ln92.3: the ruleset states the momentum model's numbers (MF1Q14); the model stays off, so battles play as before.
 ## Repinned by sw-ln92.4: the ruleset's `bodies` block and the crowd distances; solid enemies stay off, so battles play as before.
 ## Repinned by sw-ln92.12: the ruleset's `fog` block (off), and the trial of it: standard_fog, ow_field_fog, duel_crossroads_fog, skirmish_fog.
-const CORE_HASH := "6b6f0a13e9453e1c898dc6a5b1018a35f47fceb5df00e58f607774c549d3206f"
+## Repinned by sw-ln92.5: the wall states its height (3 m), which only a movement profile that climbs or flies reads; battles play as before.
+const CORE_HASH := "190ec35ee257622450408c5b78c14594d6f89838209f0dee8342fee0bcc84352"
 
 
 func _write(path: String, data: Variant) -> void:

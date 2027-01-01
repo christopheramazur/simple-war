@@ -27,12 +27,20 @@ var frames: Array[PackedInt64Array] = []
 var lasting: Dictionary = {}
 ## Per frame, player -> FogSide.shown; empty without fog.
 var fog: Array[Dictionary] = []
+## Per frame, unit ID -> BattleProjection.parts; empty where no unit has any.
+var parts: Array[Dictionary] = []
 
 
 ## Takes the state as it stands as the next frame.
 func sample(st: BattleState) -> void:
 	frames.append(BattleProjection.frame(st))
 	BattleOngoing.sample_frame(st, lasting)
+	if st.rules.has_plans:
+		var of := {}
+		for row in st.units.count():
+			if st.rules.ut_plan[st.units.tmpl[row]] != null and st.units.hp[row] > 0 and st.squads.is_active(st.squads.row_of(st.units.squad[row])):
+				of[st.units.id_at(row)] = BattleProjection.parts(st, row)
+		parts.append(of)
 	if st.fog != null:
 		var of := {}
 		for p: int in st.fog.sides:
@@ -103,6 +111,8 @@ func build(state: BattleState, frame_of: Callable, events: Array) -> Dictionary:
 		if e[1] == &"ability_used":
 			out["abilities"].append(_ability(state.rules, e[0], e[2]))
 	out.merge(lasting)
+	if not parts.is_empty():
+		out["parts"] = parts
 	if state.fog != null:
 		out["fog"] = fog
 		var known := {}

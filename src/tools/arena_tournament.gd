@@ -28,13 +28,16 @@ extends SceneTree
 ##   --leads L        sheet (roster order leads), ai (each AI handler picks
 ##                    its leads against the foe sheet at preview, sw-l1su.78)
 ##                    or p1 (only side 1 picks; side 2 keeps roster order)
+##   --set JSON       patches templates of the arena's content, as a workshop
+##                    scenario's "tune" does, e.g. the MF1 movement model:
+##                    {"arena_rules": {"movement": {"model": "momentum"}}}
 
 const TEAMS_PATH := "res://data/sim/arena_teams.json"
 const LINEUP_PATH := "res://data/packages/arena/defs/lineup.json"
 
 var _opts := {"format": "format_2v2", "mode": "teams", "teams": "A,B,C,D,E,F", "seeds": "10",
 	"matches": "20", "pool": "lineup", "shard": "0/1", "out": "", "limit": "0", "sheets": TEAMS_PATH,
-	"loadouts": "default", "leads": "sheet", "turn-s": "0"}
+	"loadouts": "default", "leads": "sheet", "turn-s": "0", "set": ""}
 
 
 func _initialize() -> void:
@@ -47,6 +50,13 @@ func _initialize() -> void:
 			i += 2
 		else:
 			i += 1
+	if not String(_opts["set"]).is_empty():
+		var tune: Variant = JSON.parse_string(String(_opts["set"]))
+		var bad := WorkshopRun.retune("arena", tune) if tune is Dictionary else PackedStringArray(["--set is not a JSON object"])
+		if not bad.is_empty():
+			printerr("SCRIPT ERROR: arena_tournament --set: " + "; ".join(bad))
+			quit(1)
+			return
 	var items := _work()
 	var shard := String(_opts["shard"]).split("/")
 	var si := int(shard[0])

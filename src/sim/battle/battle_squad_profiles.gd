@@ -139,17 +139,24 @@ static func compile_squad(r: BattleRules, t: TemplateTable, tid: String, v: Dict
 	r.sq_members.append(leaders)
 	leader_looks.append_array(looks)
 	r.sq_looks.append(leader_looks)
+	# The ground it needs to get through, and the ground each of it takes up.
 	var foot := 0
+	var span := 0
+	var cruise := 1
 	for ui in leaders:
-		foot = maxi(foot, r.ut_foot[ui])
+		var plan := r.ut_plan[ui]
+		foot = maxi(foot, plan.narrow if plan != null else r.ut_foot[ui])
+		span = maxi(span, plan.span if plan != null else r.ut_foot[ui])
+		cruise = mini(cruise, int(r.mv_cruise[r.ut_movement[ui]] > 0))
 	r.sq_foot.append(foot)
+	r.sq_cruise.append(cruise if not leaders.is_empty() else 0)
 	var band := 0
 	for ui in leaders:
 		band = maxi(band, r.ut_band[ui])
 	r.sq_band.append(band)
 	if r.motion != null:
 		# Room to pass and to shoot between two footprints (GDD 02 §2.16).
-		r.sq_spacing[-1] = maxi(r.sq_spacing[-1], foot + r.motion.clear_ground)
+		r.sq_spacing[-1] = maxi(r.sq_spacing[-1], span + r.motion.clear_ground)
 	var half := Formation.half_width(r.sq_shape[-1], leaders.size(), r.sq_spacing[-1])
 	var default_coherency := half + Fixed.from_int(4)
 	r.sq_coherency.append(DataSchema.to_fixed(form["coherency"]) if form.has("coherency") else default_coherency)

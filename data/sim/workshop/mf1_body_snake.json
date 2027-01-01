@@ -1,0 +1,240 @@
+{
+	"id": "mf1_body_snake",
+	"component": "movement",
+	"doc": "A snake: nine 1 m parts linked in a chain (sw-ln92.5). It follows its head through an L-shaped passage 2 m wide, every part over the ground the head took. Variant slit: the passage is 1 m wide and it still fits; stout: its parts are 3 m wide and it has to go all the way round.",
+	"status": "gate",
+	"package": "core",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 10,
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		},
+		"crossroads_map": {
+			"cells": [
+				{
+					"feature": "wall",
+					"x": 112,
+					"y": 40,
+					"w": 40,
+					"h": 29
+				},
+				{
+					"feature": "wall",
+					"x": 112,
+					"y": 71,
+					"w": 17,
+					"h": 40
+				},
+				{
+					"feature": "wall",
+					"x": 131,
+					"y": 69,
+					"w": 21,
+					"h": 42
+				},
+				{
+					"feature": "wall",
+					"x": 70,
+					"y": 108,
+					"w": 42,
+					"h": 3
+				}
+			]
+		},
+		"gunner": {
+			"movement": "angel_flight",
+			"footprint": {
+				"parts": [
+					{
+						"size_m": 1,
+						"count": 9
+					}
+				],
+				"link": "chain",
+				"link_m": 0.9
+			}
+		},
+		"engineer_team": {
+			"members": [
+				{
+					"unit": "gunner",
+					"count": 1
+				}
+			],
+			"formation": {
+				"shape": "blob"
+			}
+		},
+		"angel_flight": {
+			"walk": 2,
+			"run": 4,
+			"accel": 6,
+			"turn_deg_per_s": 240
+		}
+	},
+	"squads": [
+		{
+			"key": "mover",
+			"player": 1,
+			"squad": "engineer_team",
+			"at": [
+				100,
+				70
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"hp": 1000
+			}
+		},
+		{
+			"key": "far",
+			"player": 2,
+			"squad": "mortar_team",
+			"at": [
+				292,
+				8
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "mover",
+				"type": "move",
+				"x": 130,
+				"y": 118
+			}
+		]
+	},
+	"variants": {
+		"slit": {
+			"tune": {
+				"crossroads_map": {
+					"cells": [
+						{
+							"feature": "wall",
+							"x": 112,
+							"y": 40,
+							"w": 40,
+							"h": 30
+						},
+						{
+							"feature": "wall",
+							"x": 112,
+							"y": 71,
+							"w": 18,
+							"h": 40
+						},
+						{
+							"feature": "wall",
+							"x": 131,
+							"y": 70,
+							"w": 21,
+							"h": 41
+						},
+						{
+							"feature": "wall",
+							"x": 70,
+							"y": 108,
+							"w": 42,
+							"h": 3
+						}
+					]
+				}
+			}
+		},
+		"stout": {
+			"tune": {
+				"gunner": {
+					"footprint": {
+						"parts": [
+							{
+								"size_m": 3,
+								"count": 4
+							}
+						],
+						"link": "chain",
+						"link_m": 2.6
+					}
+				}
+			}
+		}
+	},
+	"probes": [
+		{
+			"id": "arrival",
+			"over": "all",
+			"squad": "mover",
+			"arrival": {
+				"max": 46
+			},
+			"variants": [
+				"base",
+				"slit"
+			]
+		},
+		{
+			"id": "mover_linked",
+			"over": "all",
+			"squad": "mover",
+			"parted": {
+				"max": 0.95
+			},
+			"variants": [
+				"base",
+				"slit"
+			]
+		},
+		{
+			"id": "goes_round",
+			"over": "all",
+			"squad": "mover",
+			"arrival": {
+				"min": 55
+			},
+			"variants": [
+				"stout"
+			]
+		},
+		{
+			"id": "mover_overlap",
+			"over": "all",
+			"squad": "mover",
+			"overlap": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "mover_overspeed",
+			"over": "all",
+			"squad": "mover",
+			"overspeed": {
+				"max": 0
+			},
+			"variants": "all"
+		},
+		{
+			"id": "mover_deadlock",
+			"over": "all",
+			"squad": "mover",
+			"deadlock": {
+				"max": 0
+			},
+			"variants": "all"
+		}
+	]
+}

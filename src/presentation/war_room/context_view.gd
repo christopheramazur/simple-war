@@ -652,7 +652,7 @@ func _units_observed() -> Dictionary:
 	var by := {}
 	for u: Dictionary in _obs.get("units", []):
 		if not by.has(u["squad"]):
-			by[u["squad"]] = {"pts": [], "uids": [], "tmpls": [], "body": [], "uhp": [], "acts": [], "holds": [], "reload": [], "cooldown": [], "fired": []}
+			by[u["squad"]] = {"pts": [], "uids": [], "tmpls": [], "body": [], "uhp": [], "acts": [], "holds": [], "reload": [], "cooldown": [], "fired": [], "parts": []}
 		var b: Dictionary = by[u["squad"]]
 		(b["pts"] as Array).append(Vector2(u["x"], u["y"]) / ONE)
 		(b["uids"] as Array).append(u["id"])
@@ -664,6 +664,7 @@ func _units_observed() -> Dictionary:
 		(b["reload"] as Array).append(int(u.get("reload", 0)))
 		(b["cooldown"] as Array).append(int(u.get("cooldown", 0)))
 		(b["fired"] as Array).append(bool(u.get("fired", false)))
+		(b["parts"] as Array).append_array(Array(u.get("parts", PackedVector4Array())))
 	return by
 
 
@@ -688,12 +689,21 @@ func _units_at_frame() -> Dictionary:
 			for j in pts.size():
 				if to.has(sa["ids"][j]):
 					pts[j] = (pts[j] as Vector2).lerp(to[sa["ids"][j]], f - i)
+		# Their other parts, part of the way too.
+		var parts := []
+		var body: Dictionary = sa.get("parts", {})
+		var next: Dictionary = (b[id] as Dictionary).get("parts", {}) if b.has(id) else {}
+		for uid: int in body:
+			var here: PackedVector4Array = body[uid]
+			var there: PackedVector4Array = next.get(uid, here)
+			for j in here.size():
+				parts.append(here[j].lerp(there[j], f - i) if j < there.size() else here[j])
 		var fired := []
 		for uid: Variant in sa["ids"]:
 			fired.append(shooters.has(uid))
 		by[id] = {"id": id, "player": sa["player"], "facing": sa["facing"], "pts": pts, "alive": pts.size(),
 			"uids": sa["ids"], "tmpls": sa.get("tmpls", []), "body": sa.get("body", []), "uhp": sa.get("hp", []), "acts": sa.get("acts", []),
-			"activity": sa.get("activity", -1), "own": sa.has("holds"), "fired": fired}
+			"activity": sa.get("activity", -1), "own": sa.has("holds"), "fired": fired, "parts": parts}
 		if sa.has("holds"):
 			by[id].merge({"holds": sa["holds"], "reload": sa.get("reload", []), "cooldown": sa.get("cooldown", [])})
 	return by

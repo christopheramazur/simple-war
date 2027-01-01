@@ -6,10 +6,12 @@ extends SimSystem
 ## an `altitude` block (BattleRules.alt_on); core battles do not.
 ##
 ## - Take off and land: level 1 or 2 with ticks 0 stays until changed, and
-##   only a squad whose lead unit's movement profile is in fly_movement may
+##   only a squad whose lead unit's movement profile has can_fly may
 ##   do it (else `altitude_refused`); level 0 lands. Staying aloft costs
 ##   stamina_per_s Stamina each second (charged per tick); a squad that
 ##   cannot pay lands.
+## - Cruise: a squad all of whose movement profiles have a cruise_m flies in
+##   the low band all the time, without a take-off and for free (any ruleset).
 ## - Hop: level 1 with ticks > 0 is a short jump any squad may make; it
 ##   lands on its own `ticks` later (`alt_until`).
 ## - Who hits it: direct shots and delivered abilities pass a squad aloft
@@ -51,13 +53,15 @@ func run(ctx: SimContext) -> void:
 
 ## Squad `sid`'s band now (0 when the battle has none).
 static func level(state: BattleState, row: int) -> int:
-	return state.squads.alt[row] if state.rules.alt_on and row >= 0 else 0
+	if not state.rules.alt_on or row < 0:
+		return 0
+	return maxi(state.squads.alt[row], state.rules.sq_cruise[state.squads.tmpl[row]])
 
 
 ## Whether squad row `row` may stay aloft (its lead's movement can fly).
 static func can_fly(state: BattleState, row: int) -> bool:
 	var urow := ProjectileSystem.lead_unit(state, row)
-	return urow >= 0 and state.rules.alt_fly.has(state.rules.ut_movement_id[state.units.tmpl[urow]])
+	return urow >= 0 and state.rules.mv_can_fly[state.rules.ut_movement[state.units.tmpl[urow]]] == 1
 
 
 ## The altitude op (Effects): squad `sid` goes to `lvl` for `ticks` (0:
