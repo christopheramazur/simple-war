@@ -37,7 +37,7 @@ static func of(state: BattleState, row: int) -> Array:
 	var sid := sq.id_at(row)
 	var trail: PackedInt64Array = state.trails.get(sid, PackedInt64Array())
 	var asked := PackedInt64Array([st, sq.ax[row], sq.ay[row], sq.facing[row], sq.about[row], sq.moving[row],
-		sq.wx[row], sq.wy[row], sq.form_size[row], MovementSystem.coherency_m(state, row), trail.size()])
+		sq.wx[row], sq.wy[row], sq.form_size[row], sq.arranged[row], MovementSystem.coherency_m(state, row), trail.size()])
 	asked.append_array(trail)
 	var members := PackedInt64Array()
 	var hp := u.hp
@@ -71,7 +71,10 @@ static func _lay(state: BattleState, row: int, members: PackedInt64Array, trail:
 	var slots := MovementSystem._slot_members(state, row)
 	var shape := r.sq_shape[st]
 	var spacing := r.sq_spacing[st]
-	var deep := -Formation.local_x(shape, slots - 1, slots, spacing)
+	var place := SquadLanes.places(r, shape, slots, spacing, sq.arranged[row])
+	var deep := 0
+	for k in range(0, place.size(), 2):
+		deep = maxi(deep, place[k])
 	var about := sq.about[row] == 1
 	# Units by how far back their row is, then left to right.
 	var keys := PackedInt64Array()
@@ -80,8 +83,8 @@ static func _lay(state: BattleState, row: int, members: PackedInt64Array, trail:
 	var slot_of := state.units.slot
 	for urow in members:
 		var slot := slot_of[urow]
-		var back := -Formation.local_x(shape, slot, slots, spacing)
-		var side := Formation.local_y(shape, slot, slots, spacing)
+		var back := place[2 * slot]
+		var side := place[2 * slot + 1]
 		if about:
 			back = deep - back
 			side = -side

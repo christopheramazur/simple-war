@@ -32,13 +32,14 @@ func test_absent_switches_keep_the_old_rules() -> void:
 	assert_true(r.is_valid(), "\n".join(r.errors))
 	assert_eq(Mf1Switches.MOVEMENT_MODELS[r.movement_model], "anchor")
 	assert_eq(Mf1Switches.AIM_MODELS[r.aim_model], "pattern")
+	assert_null(r.squad_lanes)
 	for on: bool in [r.bodies_block, r.friendly_fire, r.lane_discipline, r.coordination]:
 		assert_false(on)
 
 
 func test_spelled_out_defaults_change_no_battle() -> void:
 	var r := _rules({"movement": {"model": "anchor"}, "bodies": {"blocking": false}, "coordination": {"enabled": false},
-		"fire": {"aim_model": "pattern", "friendly_fire": false, "lane_discipline": false}})
+		"fire": {"aim_model": "pattern", "friendly_fire": false, "lane_discipline": false, "squad_lanes": false}})
 	assert_true(r.is_valid(), "\n".join(r.errors))
 	assert_eq(_hash_after_a_turn(r), _hash_after_a_turn(_rules({})))
 

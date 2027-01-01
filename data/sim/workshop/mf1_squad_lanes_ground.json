@@ -1,0 +1,337 @@
+{
+	"id": "mf1_squad_lanes_ground",
+	"component": "fire",
+	"doc": "Lanes inside a squad on ground that hinders (sw-ln92.8), blocks of ten. From the top: through a corridor 6 m wide, where there is no room to arrange anything until it is out; round a corner; over a ridge of ruins. Turn on the slots and lanes layers, and compare with the fixed variant.",
+	"status": "gate",
+	"package": "firing_range",
+	"map": "duel_crossroads",
+	"seed": 1,
+	"turns": 3,
+	"squads": [
+		{
+			"key": "corridor",
+			"player": 1,
+			"squad": "range_squad",
+			"at": [
+				50,
+				23
+			],
+			"facing": 0,
+			"patch": {
+				"pin": [
+					"instinct",
+					"prowess"
+				]
+			}
+		},
+		{
+			"key": "corridor_foe",
+			"player": 2,
+			"squad": "range_foes",
+			"at": [
+				120,
+				23
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		},
+		{
+			"key": "corner",
+			"player": 1,
+			"squad": "range_squad",
+			"at": [
+				50,
+				53
+			],
+			"facing": 0,
+			"patch": {
+				"pin": [
+					"instinct",
+					"prowess"
+				]
+			}
+		},
+		{
+			"key": "corner_foe",
+			"player": 2,
+			"squad": "range_foes",
+			"at": [
+				93,
+				92
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		},
+		{
+			"key": "ridge",
+			"player": 1,
+			"squad": "range_squad",
+			"at": [
+				55,
+				120
+			],
+			"facing": 0,
+			"patch": {
+				"pin": [
+					"instinct",
+					"prowess"
+				]
+			}
+		},
+		{
+			"key": "ridge_foe",
+			"player": 2,
+			"squad": "range_foes",
+			"at": [
+				112,
+				120
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "corridor",
+				"type": "attack",
+				"target": "corridor_foe",
+				"unchecked": true
+			},
+			{
+				"squad": "corner",
+				"type": "attack",
+				"target": "corner_foe",
+				"unchecked": true
+			},
+			{
+				"squad": "ridge",
+				"type": "attack",
+				"target": "ridge_foe",
+				"unchecked": true
+			}
+		]
+	},
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			},
+			"fire": {
+				"aim_model": "persistent",
+				"friendly_fire": true,
+				"lane_discipline": true,
+				"squad_lanes": true
+			}
+		},
+		"crossroads_map": {
+			"cells": [
+				{
+					"feature": "wall",
+					"x": 60,
+					"y": 10,
+					"w": 50,
+					"h": 10
+				},
+				{
+					"feature": "wall",
+					"x": 60,
+					"y": 26,
+					"w": 50,
+					"h": 10
+				},
+				{
+					"feature": "wall",
+					"x": 60,
+					"y": 56,
+					"w": 30,
+					"h": 24
+				},
+				{
+					"feature": "wall",
+					"x": 97,
+					"y": 50,
+					"w": 4,
+					"h": 30
+				},
+				{
+					"feature": "wall",
+					"x": 60,
+					"y": 46,
+					"w": 41,
+					"h": 4
+				},
+				{
+					"feature": "ruins",
+					"x": 75,
+					"y": 108,
+					"w": 3,
+					"h": 24
+				}
+			]
+		}
+	},
+	"variants": {
+		"fixed": {
+			"tune": {
+				"standard": {
+					"fire": {
+						"squad_lanes": false
+					}
+				}
+			},
+			"doc": "Everybody keeps to the drawn places; units still hold for a friend and side-step."
+		},
+		"ten_ticks": {
+			"tune": {
+				"standard": {
+					"ticks_per_second": 10
+				}
+			},
+			"doc": "The same at half the ticks."
+		}
+	},
+	"probes": [
+		{
+			"id": "corridor_lanes_clear",
+			"over": "all",
+			"squad": "corridor",
+			"lanes_clear": null,
+			"variants": "all"
+		},
+		{
+			"id": "corridor_first_shot",
+			"over": "all",
+			"squad": "corridor",
+			"first_shot": null,
+			"variants": "all"
+		},
+		{
+			"id": "corridor_shots",
+			"over": "all",
+			"squad": "corridor",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "corridor_friendly_hits",
+			"over": "all",
+			"squad": "corridor",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "corridor_walked",
+			"over": "all",
+			"squad": "corridor",
+			"walked": null,
+			"variants": "all"
+		},
+		{
+			"id": "corridor_damage",
+			"over": "all",
+			"squad": "corridor",
+			"target": "corridor_foe",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "corner_lanes_clear",
+			"over": "all",
+			"squad": "corner",
+			"lanes_clear": null,
+			"variants": "all"
+		},
+		{
+			"id": "corner_first_shot",
+			"over": "all",
+			"squad": "corner",
+			"first_shot": null,
+			"variants": "all"
+		},
+		{
+			"id": "corner_shots",
+			"over": "all",
+			"squad": "corner",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "corner_friendly_hits",
+			"over": "all",
+			"squad": "corner",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "corner_walked",
+			"over": "all",
+			"squad": "corner",
+			"walked": null,
+			"variants": "all"
+		},
+		{
+			"id": "corner_damage",
+			"over": "all",
+			"squad": "corner",
+			"target": "corner_foe",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "ridge_lanes_clear",
+			"over": "all",
+			"squad": "ridge",
+			"lanes_clear": null,
+			"variants": "all"
+		},
+		{
+			"id": "ridge_first_shot",
+			"over": "all",
+			"squad": "ridge",
+			"first_shot": null,
+			"variants": "all"
+		},
+		{
+			"id": "ridge_shots",
+			"over": "all",
+			"squad": "ridge",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "ridge_friendly_hits",
+			"over": "all",
+			"squad": "ridge",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "ridge_walked",
+			"over": "all",
+			"squad": "ridge",
+			"walked": null,
+			"variants": "all"
+		},
+		{
+			"id": "ridge_damage",
+			"over": "all",
+			"squad": "ridge",
+			"target": "ridge_foe",
+			"damage": null,
+			"variants": "all"
+		}
+	]
+}

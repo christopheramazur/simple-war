@@ -42,6 +42,8 @@ static func unit_arrive(r: BattleRules) -> int:
 
 func run(ctx: SimContext) -> void:
 	var state := ctx as BattleState
+	if state.rules.squad_lanes != null:
+		SquadLanes.run(state)
 	FiringPositions.update(state)
 	var leads := cluster_leads(state)
 	if state.rules.motion != null:

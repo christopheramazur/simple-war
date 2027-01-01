@@ -241,6 +241,8 @@ const OBJECTS: Dictionary = {
 		"lane_discipline": {"type": "bool"},
 		"aim": {"type": "obj:aim_rules"},
 		"lanes": {"type": "obj:lane_rules"},
+		"squad_lanes": {"type": "bool"},
+		"arrange": {"type": "obj:squad_lane_rules"},
 	},
 	## Lane discipline (GDD 02 §2.16, LaneRules); fire.lane_discipline needs all
 	## of them. A list is the value with the pool empty, at Neutral and full.
@@ -268,6 +270,31 @@ const OBJECTS: Dictionary = {
 		"sense_m": {"type": "list:fixed"},
 		## How far one side-step goes.
 		"step_m": {"type": "fixed", "unit": "m", "min": 0},
+	},
+	## Lanes inside a squad (GDD 02 §2.16, SquadLaneRules); fire.squad_lanes needs
+	## all of them.
+	"squad_lane_rules": {
+		## How often a squad looks at its arrangement, and how long it keeps one.
+		"every_s": {"type": "fixed", "unit": "s", "min": 0},
+		"settle_s": {"type": "fixed", "unit": "s", "min": 0},
+		## How long a unit that found no clear spot waits before it looks again.
+		"retry_s": {"type": "fixed", "unit": "s", "min": 0},
+		## What a clear lane is worth in metres of walking, and how much of that
+		## on the way.
+		"lane_m": {"type": "fixed", "unit": "m", "min": 0},
+		"moving_pct": {"type": "int", "min": 0},
+		## What a trade of places costs beyond the walking.
+		"swap_m": {"type": "fixed", "unit": "m", "min": 0},
+		## Nothing changes with less than this left to the destination.
+		"freeze_m": {"type": "fixed", "unit": "m", "min": 0},
+		## Ground left beside a squad-mate in a lane.
+		"spare_m": {"type": "fixed", "unit": "m", "min": 0},
+		## How far beyond its reach a foe already counts.
+		"ahead_m": {"type": "fixed", "unit": "m", "min": 0},
+		## The ranks it may stand in, and the rings round its place on which a
+		## unit looks for a clear lane.
+		"ranks": {"type": "list:int"},
+		"rings_m": {"type": "list:fixed"},
 	},
 	## Persistent aim (GDD 02 §2.16 Aiming, AimRules); the persistent aim model
 	## needs all of them, nothing else reads them. A list is the value with the

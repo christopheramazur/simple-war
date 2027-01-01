@@ -2,7 +2,7 @@ class_name BattleUnits
 extends SoaTable
 ## One row per simulated model (Unit). GDD 02 §2.1, 03 §3.2.
 ## Files that write its columns (linted by tests/sim/test_column_writers.gd):
-## Writers: aim.gd, aim_system.gd, arena_shield.gd, arena_strike.gd, arena_terrain.gd, battle_deploy.gd, combat_system.gd, damage_pipeline.gd, firing_positions.gd, health.gd, health_system.gd, movement_system.gd, projectile_system.gd, melee_contact.gd, separation.gd, sidestep.gd, squad_layout.gd, squad_motion.gd, target_policy.gd
+## Writers: squad_lanes.gd, aim.gd, aim_system.gd, arena_shield.gd, arena_strike.gd, arena_terrain.gd, battle_deploy.gd, combat_system.gd, damage_pipeline.gd, firing_positions.gd, health.gd, health_system.gd, movement_system.gd, projectile_system.gd, melee_contact.gd, separation.gd, sidestep.gd, squad_layout.gd, squad_motion.gd, target_policy.gd
 
 var squad := PackedInt64Array()        ## owning squad ID
 var tmpl := PackedInt64Array()         ## BattleRules unit template index
@@ -86,6 +86,9 @@ var lane_since := PackedInt64Array()
 var lane_next := PackedInt64Array()
 var lane_by := PackedInt64Array()
 var lane_mark := PackedInt64Array()
+## The first tick it may look for a firing position out from behind a squad-mate
+## again (FiringPositions, SquadLanes).
+var lane_again := PackedInt64Array()
 
 
 func _init() -> void:
@@ -100,7 +103,7 @@ func _init() -> void:
 	declare_sparse(&"vy")
 	for c: StringName in [&"aim_e", &"aim_b", &"aim_r", &"aim_rb", &"aim_acc", &"aim_truth", &"aim_read", &"aim_state", &"aim_wait",
 			&"aim_hold", &"aim_still", &"aim_burst", &"aim_x", &"aim_y", &"aim_shot", &"aim_face", &"aim_vx", &"aim_vy", &"aim_ux", &"aim_uy",
-			&"lane", &"lane_since", &"lane_next", &"lane_by", &"lane_mark"]:
+			&"lane", &"lane_since", &"lane_next", &"lane_by", &"lane_mark", &"lane_again"]:
 		declare_sparse(c)
 	for c: StringName in [&"aim_t", &"aim_mode", &"aim_dir"]:
 		declare_sparse(c, -1)

@@ -1,0 +1,112 @@
+{
+	"id": "mf1_squad_lanes",
+	"doc": "Lanes inside a squad (sw-ln92.8): squads of 5 to 50 riflemen in a block, a file or a line, sent at a target 30 m off (in reach at once) or 60 m off (it walks there first), with and without arranging themselves. lanes_clear is the share of armed units whose line to what they fire at no squad-mate stands in.",
+	"component": "fire",
+	"package": "firing_range",
+	"map": "duel_crossroads",
+	"open": true,
+	"turns": 2,
+	"turn_s": 10,
+	"unit": "range_shooter",
+	"shooter": {
+		"squad": "range_squad",
+		"at": [
+			60,
+			100
+		],
+		"patch": {
+			"pin": [
+				"instinct",
+				"prowess"
+			]
+		}
+	},
+	"target": {
+		"squad": "range_foes",
+		"dummy": {
+			"armed": false,
+			"stationary": true
+		}
+	},
+	"tune": {
+		"standard": {
+			"fire": {
+				"aim_model": "persistent",
+				"friendly_fire": true,
+				"lane_discipline": true
+			},
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		}
+	},
+	"axes": {
+		"units": [
+			5,
+			10,
+			20,
+			50
+		],
+		"range_squad/formation/shape": [
+			"blob",
+			"column",
+			"line"
+		],
+		"distance": [
+			30,
+			60
+		],
+		"standard/fire/squad_lanes": [
+			false,
+			true
+		]
+	},
+	"measure": [
+		{
+			"id": "shots",
+			"over": "all",
+			"squad": "shooter",
+			"shots": null
+		},
+		{
+			"id": "first_shot",
+			"over": "all",
+			"squad": "shooter",
+			"first_shot": null
+		},
+		{
+			"id": "friendly_hits",
+			"over": "all",
+			"squad": "shooter",
+			"friendly_hits": null
+		},
+		{
+			"id": "lanes_clear",
+			"over": "all",
+			"squad": "shooter",
+			"lanes_clear": null
+		},
+		{
+			"id": "walked",
+			"over": "all",
+			"squad": "shooter",
+			"walked": null
+		},
+		{
+			"id": "incoherent",
+			"over": "all",
+			"squad": "shooter",
+			"incoherent": null
+		},
+		{
+			"id": "damage",
+			"over": "all",
+			"squad": "shooter",
+			"target": "target",
+			"damage": null
+		}
+	]
+}

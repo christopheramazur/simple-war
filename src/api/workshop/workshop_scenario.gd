@@ -34,7 +34,7 @@ const BASE := "base"
 const AT_KINDS: Array[String] = ["activity", "hold", "fire", "distance", "within", "spacing", "pool"]
 const OVER_KINDS: Array[String] = ["damage", "dps", "dps_engaged", "first_shot", "shooters", "first_shot_ticks",
 		"shots", "duty", "victims", "kills", "spacing", "moved", "first_kill", "mean_kill", "wipe", "waste",
-		"events", "refusals", "arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked", "jam", "deadlock", "locked", "explored", "backs", "parted",
+		"events", "refusals", "arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked", "jam", "deadlock", "locked", "explored", "backs", "parted", "lanes_clear", "walked",
 		"friendly_hits", "aim_error", "hit_share"]
 ## Run-wide counts (sw-l1su.45): they name no squad. `events` counts the
 ## events of type `event` in the window whose data equals every `match` entry

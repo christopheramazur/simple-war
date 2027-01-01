@@ -23,6 +23,8 @@
 				"lanes": {"care_pct": [0, 60, 90], "ahead_s": [0, "0.3", "0.6"], "past_m": [0, 3, 8], "act_s": ["1.8", "0.9", "0.4"],
 					"through_s": [2, 20, 60], "moving_act_pct": 150, "recheck_s": "0.2", "search_s": 2, "targets": 3, "look_s": "0.2", "recall_s": [0, 2, 10],
 					"sense_m": [0, 0, 12], "step_m": "0.75"},
+				"arrange": {"every_s": 1, "settle_s": 2, "retry_s": 4, "lane_m": 10, "moving_pct": 50, "swap_m": 1, "freeze_m": 2, "spare_m": "0.05", "ahead_m": 15,
+					"ranks": [1, 2, 3], "rings_m": [1, 2, 4, 6]},
 				"aim": {"on_new_target": "reset", "corrections_per_s": 4,
 					"truth_pct": [10, 45, 90], "close_pct": [30, 60, 92], "settled_pct": [160, 100, 60],
 					"misread_mrad": [30, 12, 3], "misread_lead_pct": [60, 25, 5], "misread_range_pct": [12, 6, 2],

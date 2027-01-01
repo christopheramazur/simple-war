@@ -28,7 +28,8 @@ const TMP := "user://test_arena_package"
 ## Repinned by sw-ln92.12: the ruleset's `fog` block (off), and the trial of it: standard_fog, ow_field_fog, duel_crossroads_fog, skirmish_fog.
 ## Repinned by sw-ln92.5: the wall states its height (3 m), which only a movement profile that climbs or flies reads; battles play as before.
 ## Repinned by sw-ln92.7: the ruleset's `round_m` and `lanes` numbers; friendly fire and lane discipline stay off, so battles play as before.
-const CORE_HASH := "2bff2095f1a28fa0d4cbdcc128e7643975c35dc49c36c445b22cd2ba60636f06"
+## Repinned by sw-ln92.8: the ruleset's `arrange` numbers; lanes inside a squad stay off, so battles play as before.
+const CORE_HASH := "69d6978b05dd19117b1b2fd997f1a85d6e12da8f63bd65f78e4896f7913b08fb"
 
 
 func _write(path: String, data: Variant) -> void:

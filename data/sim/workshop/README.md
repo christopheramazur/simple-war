@@ -125,6 +125,8 @@ The workshop's Tune tab writes these. It lists every number, switch and named ch
 | `held` | over | unit-seconds without a shot by `BattleActivity.Hold` reason | `{REASON: number}` |
 | `hit_share` | over | enemy units hit per shot the squad fired | number |
 | `friendly_hits` | over | hits on units of the squad's own side | number |
+| `lanes_clear` | over | share of the squad's armed units with a lane past their squad-mates to what they fire at, over the ticks it is engaged | number |
+| `walked` | over | metres walked per unit of the squad | number |
 | `aim_error` | over | mean degrees between a simulated shot and its intended victim; `null` without simulated projectiles | number |
 | `wipe` | over | battle tick of the squad's last kill of `target`, when no unit of `target` is alive at the window's last tick; else `null` | number |
 | `waste` | over | share of the squad's raw queued damage on `target` that did not reduce HP: (raw − dealt) ÷ raw, mitigation included (0..1) | number |
@@ -250,6 +252,7 @@ Printed as one line between `WORKSHOP_JSON_BEGIN` and `WORKSHOP_JSON_END`. Any c
 - `mf1_fog_*` (gate, sw-ln92.12): squads finding their way with fog of war on; variant `lit` is the same without it. The screen opens on player 1's view; "Seen by" changes it. Probes: `explored` (share of the field the squad's side has explored, at the end) and `backs` (how often its way over 5 s turned back by more than 120 degrees). `mf1_arena_fog_off`: an arena format keeps fog off whatever the ruleset says.
 - `mf1_body_*` (gate, sw-ln92.5): a snake, a swarm, a gas cloud, a flyer, a climber and a heavy biped, each made by `tune` alone. The other variants are the control: a stout snake, an ordinary soldier, a walker, a light body. Probe `parted`: the farthest a part was from the one it hangs on, in metres (loose: from the first part).
 - `mf1_gap_walk` (gate, sw-ln92.2): a 14 m wide rifle squad through an 8 m gap in a wall made by its own `tune`; variants `tight` and `wide` change the coherency radius. `mf1_arena_walk`: a creature and a rifle squad in the arena, the same probes. `grids/mf1_rifle_lanes`: shooters, Prowess, distance and a friend in the way.
+- `mf1_squad_lanes` (gate, sw-ln92.8): squads that arrange themselves so their units don't block each other: a block, a file, mixed weapons, a foe who walks round to the flank, and fifty. `mf1_squad_lanes_ground`: a corridor, a corner and a ridge. Variants `fixed` (the drawn places) and `ten_ticks`. `mf1_arena_squad_lanes`: creatures are squads of one and must play as in `fixed`. `grids/mf1_squad_lanes`: units, shape and distance with the rule off and on.
 - `rifle_vs_dummy` (gate): a rifle squad against an unarmed, unkillable dummy; variants `run_away` and `tough_dummy`; every probe kind that reads one squad.
 - `rifles_kill_unarmed` (gate): two rifle squads kill an unarmed squad; kills, victims and overkill; a `pending` probe that wants wider fire spread.
 - `dps_orders` (gate, sw-tho3.4): 01 table A's start (44 m) for the rifles under attack, attack-move, move-then-attack, run and move-then-hold; `dps_engaged`, `damage`, `duty` each within 0.9 of `attack`.

@@ -27,6 +27,9 @@ const NEEDS: Dictionary = {
 	"fire.friendly_fire=true": {"set": {"fire.resolution": "projectile"}, "fill": ["fire.round_m"]},
 	"fire.lane_discipline=true": {"set": {"fire.resolution": "projectile", "fire.friendly_fire": true, "fire.aim_model": "persistent"},
 		"fill": ["fire.round_m", "fire.aim", "fire.lanes"]},
+	"fire.squad_lanes=true": {"set": {"fire.resolution": "projectile", "fire.friendly_fire": true, "fire.aim_model": "persistent",
+			"fire.lane_discipline": true, "movement.model": "momentum"},
+		"fill": ["fire.round_m", "fire.aim", "fire.lanes", "fire.arrange", "movement"]},
 	"movement.model=momentum": {"fill": ["movement"]},
 	"bodies.blocking=true": {"set": {"movement.model": "momentum"}, "fill": ["movement", "bodies"]},
 }
@@ -47,6 +50,7 @@ static func compile(r: BattleRules, rs: Dictionary) -> void:
 		r.errors.append("ruleset: fire.friendly_fire needs fire.resolution projectile")
 	r.lane_discipline = _flag(r, "fire.lane_discipline", fire, "lane_discipline")
 	r.lanes = LaneRules.compile(r, fire) if r.lane_discipline else null
+	r.squad_lanes = SquadLaneRules.compile(r, fire) if _flag(r, "fire.squad_lanes", fire, "squad_lanes") else null
 	r.coordination = _flag(r, "coordination.enabled", rs.get("coordination", {}), "enabled")
 
 

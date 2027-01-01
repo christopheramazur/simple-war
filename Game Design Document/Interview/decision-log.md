@@ -497,3 +497,5 @@ The owner's response to five of the calls below.
 - "Waiting for a charging weapon" means the friend in the way is charging: the unit waits, and neither steps aside nor fires through (sw-ln92.7).
 - Abilities that fly as projectiles hit friends too. Creature moves that strike at once don't fly, so friendly fire doesn't touch them (sw-ln92.7).
 - A unit that holds for a friend asks for less and less room, so it isn't stuck for good behind a rank with narrow gaps (sw-ln92.7).
+- Inside a squad, drawing up in fewer ranks waits until the squad fights: on the way it delayed the first shot by about 2 s for a file of ten (sw-ln92.8).
+- A squad told to hold keeps its drawn places, lanes or not (sw-ln92.8).

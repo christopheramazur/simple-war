@@ -6,7 +6,7 @@ extends RefCounted
 ## itself runs. A run keeps one only when a probe asks (WorkshopRun).
 
 ## The probe kinds read from these samples.
-const KINDS: Array[String] = ["arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked", "jam", "deadlock", "locked", "explored", "backs", "parted"]
+const KINDS: Array[String] = ["arrival", "incoherent", "stretch", "path_ratio", "stuck", "turning", "held", "overlap", "overspeed", "blocked", "jam", "deadlock", "locked", "explored", "backs", "parted", "lanes_clear", "walked"]
 ## One sample per squad and frame: the anchor moves (0/1), the farthest
 ## unit's distance from it, the coherency radius, the mean ground covered and
 ## turning per living unit in this tick, units stuck, the anchor, pairs of
@@ -15,10 +15,12 @@ const KINDS: Array[String] = ["arrival", "incoherent", "stretch", "path_ratio", 
 ## blocked; units in a stuck group, and in one that is meant to stay locked
 ## (StuckGroups); how much of the field its side has explored, in thousandths
 ## (1000 without fog). OVERLAP to LOCKED are 0 without the momentum model.
+## LANES and ARMED: of the armed units while the squad fights, those with a lane
+## past their squad-mates, and all (SquadLanes.count; lane discipline only).
 ## Probes: `jam` is the time units spent in stuck groups of either sort, in
 ## unit-seconds; `deadlock` and `locked` are the units still in one when the
 ## window ends. A jam that comes apart is slow, a deadlock is a fault.
-enum { MOVING, STRETCH, RADIUS, PATH, TURN, STUCK, AX, AY, OVERLAP, OVERSPEED, BLOCKED, DEADLOCK, LOCKED, EXPLORED, PARTED, STRIDE }
+enum { MOVING, STRETCH, RADIUS, PATH, TURN, STUCK, AX, AY, OVERLAP, OVERSPEED, BLOCKED, DEADLOCK, LOCKED, EXPLORED, PARTED, LANES, ARMED, STRIDE }
 ## `backs`: how often the anchor's way over BACK_S seconds turned back on the
 ## one before (by over 120 degrees, each at least BACK_M long): a squad that
 ## goes to and fro between two guesses.
@@ -106,6 +108,11 @@ func _squad(st: BattleState, row: int, why: Dictionary) -> PackedInt64Array:
 	if st.rules.motion != null:
 		out[BLOCKED] = sq.blocked[row]
 		out[OVERLAP] = _overlaps(st, row)
+	var foe := sq.row_of(sq.engaged[row]) if sq.engaged[row] >= 0 else -1
+	if foe >= 0 and st.rules.lanes != null:
+		var lanes := SquadLanes.count(st, row, foe)
+		out[LANES] = lanes[0]
+		out[ARMED] = lanes[1]
 	if living > 0:
 		out[PATH] = Fixed.round_div(out[PATH], living)
 		out[TURN] = Fixed.round_div(out[TURN], living)
@@ -207,6 +214,9 @@ func value(run: WorkshopRun, frames: PackedInt64Array, kind: String, key: String
 				count += s[o + OVERSPEED]
 			"blocked":
 				count += s[o + BLOCKED]
+			"lanes_clear":
+				count += s[o + LANES]
+				most += s[o + ARMED]
 			"jam":
 				count += s[o + DEADLOCK] + s[o + LOCKED]
 			"deadlock":
@@ -218,6 +228,10 @@ func value(run: WorkshopRun, frames: PackedInt64Array, kind: String, key: String
 			return count * 1000
 		"incoherent", "stuck", "overlap", "overspeed", "blocked", "jam":
 			return Fixed.round_div(count * 1000, tps)
+		"lanes_clear":
+			return Fixed.round_div(count * 1000, most) if most > 0 else null
+		"walked":
+			return WorkshopProbes.milli_of_fixed(path)
 		"stretch", "parted":
 			return WorkshopProbes.milli_of_fixed(most)
 		"turning":

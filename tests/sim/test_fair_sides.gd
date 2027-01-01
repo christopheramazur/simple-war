@@ -37,6 +37,8 @@ func _play(scenario: String, profile: String, squads: Array = [], fire: Dictiona
 	for d: Dictionary in defs:
 		if d.get("id") == "standard":
 			(d["values"]["fire"] as Dictionary).merge(fire, true)
+			if fire.get("squad_lanes", false):
+				(d["values"]["movement"] as Dictionary)["model"] = "momentum"
 	var t := TemplateTable.build(defs)
 	assert_true(t.is_valid(), "\n".join(t.errors))
 	var s := BattleSession.create(t, PackageLoader._hash(t), scenario, 1)
@@ -113,6 +115,15 @@ func test_persistent_aim_is_even() -> void:
 ## (sw-ln92.7): who is in the way, and which way a unit steps aside.
 func test_lane_discipline_is_even() -> void:
 	var s := _play("duel_crossroads", "profile_aggressor", [], {"aim_model": "persistent", "friendly_fire": true, "lane_discipline": true})
+	assert_eq(_broken, "", "the battle stays a mirror image")
+	assert_gt(_ticks, 100, "it was a fight, not a stand-off")
+	assert_eq(int(s.state.result["winner"]), 0, "nobody wins it")
+
+
+## The same with squads that arrange themselves (sw-ln92.8): who opens up which
+## way, and who trades places with whom.
+func test_lanes_inside_a_squad_are_even() -> void:
+	var s := _play("duel_crossroads", "profile_aggressor", [], {"aim_model": "persistent", "friendly_fire": true, "lane_discipline": true, "squad_lanes": true})
 	assert_eq(_broken, "", "the battle stays a mirror image")
 	assert_gt(_ticks, 100, "it was a fight, not a stand-off")
 	assert_eq(int(s.state.result["winner"]), 0, "nobody wins it")

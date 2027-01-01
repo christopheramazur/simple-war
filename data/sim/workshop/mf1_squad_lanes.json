@@ -1,0 +1,463 @@
+{
+	"id": "mf1_squad_lanes",
+	"component": "fire",
+	"doc": "Lanes inside a squad (sw-ln92.8): squads that stand so their own units don't block each other. Turn on the slots and lanes layers, and compare with the fixed variant. From the top: a block of ten walks up and staggers its rows; a file of ten walks up, then opens to both sides once it fights; a mixed squad whose machine gunners trade their way out of the back rank while the grenadiers, who lob over everybody, let them; a block whose foe walks round to its flank. On the right, fifty at once.",
+	"status": "gate",
+	"package": "firing_range",
+	"map": "duel_crossroads",
+	"open": true,
+	"seed": 1,
+	"turns": 2,
+	"squads": [
+		{
+			"key": "block",
+			"player": 1,
+			"squad": "range_squad",
+			"at": [
+				60,
+				14
+			],
+			"facing": 0,
+			"patch": {
+				"pin": [
+					"instinct",
+					"prowess"
+				]
+			}
+		},
+		{
+			"key": "block_foe",
+			"player": 2,
+			"squad": "range_foes",
+			"at": [
+				115,
+				14
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		},
+		{
+			"key": "file",
+			"player": 1,
+			"squad": "range_file",
+			"at": [
+				60,
+				40
+			],
+			"facing": 0,
+			"patch": {
+				"pin": [
+					"instinct",
+					"prowess"
+				]
+			}
+		},
+		{
+			"key": "file_foe",
+			"player": 2,
+			"squad": "range_foes",
+			"at": [
+				110,
+				40
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		},
+		{
+			"key": "mixed",
+			"player": 1,
+			"squad": "range_mixed",
+			"at": [
+				60,
+				66
+			],
+			"facing": 0,
+			"patch": {
+				"pin": [
+					"instinct",
+					"prowess"
+				]
+			}
+		},
+		{
+			"key": "mixed_foe",
+			"player": 2,
+			"squad": "range_foes",
+			"at": [
+				115,
+				66
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		},
+		{
+			"key": "flank",
+			"player": 1,
+			"squad": "range_squad",
+			"at": [
+				60,
+				98
+			],
+			"facing": 0,
+			"patch": {
+				"pin": [
+					"instinct",
+					"prowess"
+				]
+			}
+		},
+		{
+			"key": "flank_foe",
+			"player": 2,
+			"squad": "range_foes",
+			"at": [
+				90,
+				98
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": false
+			}
+		},
+		{
+			"key": "fifty",
+			"player": 1,
+			"squad": "range_company",
+			"at": [
+				200,
+				75
+			],
+			"facing": 0,
+			"patch": {
+				"pin": [
+					"instinct",
+					"prowess"
+				]
+			}
+		},
+		{
+			"key": "fifty_foe",
+			"player": 2,
+			"squad": "range_foes",
+			"at": [
+				245,
+				75
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "block",
+				"type": "attack",
+				"target": "block_foe",
+				"unchecked": true
+			},
+			{
+				"squad": "file",
+				"type": "attack",
+				"target": "file_foe",
+				"unchecked": true
+			},
+			{
+				"squad": "mixed",
+				"type": "attack",
+				"target": "mixed_foe",
+				"unchecked": true
+			},
+			{
+				"squad": "flank",
+				"type": "attack",
+				"target": "flank_foe",
+				"unchecked": true
+			},
+			{
+				"squad": "fifty",
+				"type": "attack",
+				"target": "fifty_foe",
+				"unchecked": true
+			},
+			{
+				"squad": "flank_foe",
+				"type": "move",
+				"x": 62,
+				"y": 118,
+				"run": true
+			}
+		]
+	},
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			},
+			"fire": {
+				"aim_model": "persistent",
+				"friendly_fire": true,
+				"lane_discipline": true,
+				"squad_lanes": true
+			}
+		},
+		"range_lobber": {
+			"range": 40
+		},
+		"range_lmg": {
+			"range": 40
+		}
+	},
+	"variants": {
+		"fixed": {
+			"tune": {
+				"standard": {
+					"fire": {
+						"squad_lanes": false
+					}
+				}
+			},
+			"doc": "Everybody keeps to the drawn places; units still hold for a friend and side-step."
+		},
+		"ten_ticks": {
+			"tune": {
+				"standard": {
+					"ticks_per_second": 10
+				}
+			},
+			"doc": "The same at half the ticks."
+		}
+	},
+	"probes": [
+		{
+			"id": "block_lanes_clear",
+			"over": "all",
+			"squad": "block",
+			"lanes_clear": null,
+			"variants": "all"
+		},
+		{
+			"id": "block_first_shot",
+			"over": "all",
+			"squad": "block",
+			"first_shot": null,
+			"variants": "all"
+		},
+		{
+			"id": "block_shots",
+			"over": "all",
+			"squad": "block",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "block_friendly_hits",
+			"over": "all",
+			"squad": "block",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "block_walked",
+			"over": "all",
+			"squad": "block",
+			"walked": null,
+			"variants": "all"
+		},
+		{
+			"id": "block_damage",
+			"over": "all",
+			"squad": "block",
+			"target": "block_foe",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "file_lanes_clear",
+			"over": "all",
+			"squad": "file",
+			"lanes_clear": null,
+			"variants": "all"
+		},
+		{
+			"id": "file_first_shot",
+			"over": "all",
+			"squad": "file",
+			"first_shot": null,
+			"variants": "all"
+		},
+		{
+			"id": "file_shots",
+			"over": "all",
+			"squad": "file",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "file_friendly_hits",
+			"over": "all",
+			"squad": "file",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "file_walked",
+			"over": "all",
+			"squad": "file",
+			"walked": null,
+			"variants": "all"
+		},
+		{
+			"id": "file_damage",
+			"over": "all",
+			"squad": "file",
+			"target": "file_foe",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "mixed_lanes_clear",
+			"over": "all",
+			"squad": "mixed",
+			"lanes_clear": null,
+			"variants": "all"
+		},
+		{
+			"id": "mixed_first_shot",
+			"over": "all",
+			"squad": "mixed",
+			"first_shot": null,
+			"variants": "all"
+		},
+		{
+			"id": "mixed_shots",
+			"over": "all",
+			"squad": "mixed",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "mixed_friendly_hits",
+			"over": "all",
+			"squad": "mixed",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "mixed_walked",
+			"over": "all",
+			"squad": "mixed",
+			"walked": null,
+			"variants": "all"
+		},
+		{
+			"id": "mixed_damage",
+			"over": "all",
+			"squad": "mixed",
+			"target": "mixed_foe",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "flank_lanes_clear",
+			"over": "all",
+			"squad": "flank",
+			"lanes_clear": null,
+			"variants": "all"
+		},
+		{
+			"id": "flank_first_shot",
+			"over": "all",
+			"squad": "flank",
+			"first_shot": null,
+			"variants": "all"
+		},
+		{
+			"id": "flank_shots",
+			"over": "all",
+			"squad": "flank",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "flank_friendly_hits",
+			"over": "all",
+			"squad": "flank",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "flank_walked",
+			"over": "all",
+			"squad": "flank",
+			"walked": null,
+			"variants": "all"
+		},
+		{
+			"id": "flank_damage",
+			"over": "all",
+			"squad": "flank",
+			"target": "flank_foe",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "fifty_lanes_clear",
+			"over": "all",
+			"squad": "fifty",
+			"lanes_clear": null,
+			"variants": "all"
+		},
+		{
+			"id": "fifty_first_shot",
+			"over": "all",
+			"squad": "fifty",
+			"first_shot": null,
+			"variants": "all"
+		},
+		{
+			"id": "fifty_shots",
+			"over": "all",
+			"squad": "fifty",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "fifty_friendly_hits",
+			"over": "all",
+			"squad": "fifty",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "fifty_walked",
+			"over": "all",
+			"squad": "fifty",
+			"walked": null,
+			"variants": "all"
+		},
+		{
+			"id": "fifty_damage",
+			"over": "all",
+			"squad": "fifty",
+			"target": "fifty_foe",
+			"damage": null,
+			"variants": "all"
+		}
+	]
+}

@@ -23,6 +23,10 @@ extends RefCounted
 ##   distance; an indirect standing mode needs nothing more, else one line of
 ##   fire trace to the nearest such unit (sw-txnj.3: ~same find rate as tracing
 ##   every unit, 2.3x cheaper).
+## - Lanes inside the squad (fire.squad_lanes, SquadLanes): a unit that has a
+##   position behind a squad-mate looks for a better one, under a cap of its
+##   own (_clear_lanes). It keeps the one it has until it finds it, so
+##   this never stops the squad or its fire.
 ## - Cost (sw-txnj.3 recommendations): a unit is re-evaluated every CADENCE
 ##   ticks, staggered by its slot and its squad's number on its side. A unit
 ##   holding a position re-checks only that point. At most SEARCH_CAP full
@@ -60,6 +64,9 @@ const MAX_RINGS: int = 3
 const ANGLES: int = 7
 const CADENCE: int = BattleRules.BH_CADENCE
 const SEARCH_CAP: int = 2
+## Of the units that look for a clear lane in one tick, one in so many is served
+## even beyond SEARCH_CAP: a squad looks all at once, every `every_s`.
+const LANE_SHARE: int = 3
 ## Re-evaluations (units that already lack a position or can't have one) per
 ## beat (BattleRules.beat_ticks: a tenth of a second) per battle; first
 ## evaluations are never capped (sw-txnj.15, sw-0jm5).
@@ -219,6 +226,7 @@ static func update(state: BattleState) -> void:
 	var shots := {}
 	var due := {}  # player -> unit rows whose ring search is due
 	var again := {}  # player -> unit rows due for another look
+	var placed := {}  # player -> unit rows that may stand behind a squad-mate
 	var number := {}  # player -> squads of that side counted so far
 	var targets := {}
 	var engage := _engaging_rows(state)
@@ -249,6 +257,8 @@ static func update(state: BattleState) -> void:
 		var ax := sq.ax[row]
 		var ay := sq.ay[row]
 		var frame := PackedInt64Array()
+		# The whole squad looks at its lanes at once: one list of where all stand.
+		var looks := r.squad_lanes != null and (tick + nth) % r.squad_lanes.every == 0
 		for urow in units:
 			var w := weapon[urow]
 			if hp[urow] <= 0 or w < 0:
@@ -286,6 +296,9 @@ static func update(state: BattleState) -> void:
 				_add(again, side, urow)
 			if p == LACKS:
 				lacking[row] += 1
+			elif p == HAS and looks and r.md_indirect[m] == 0 and r.md_lobbed[m] == 0 \
+					and tick >= u.lane_again[urow]:
+				_add(placed, side, urow)
 			fpos[urow] = p
 	for urow in _serve(again, EVAL_CAP, beat):
 		var row := sq.row_of(u.squad[urow])
@@ -308,10 +321,95 @@ static func update(state: BattleState) -> void:
 		if p != LACKS:
 			lacking[row] -= 1
 		fpos[urow] = p
+	if not placed.is_empty():
+		_clear_lanes(state, placed, beat, shots, engage, fpos, fx, fy)
 	u.put_column(&"fpos", fpos)
 	u.put_column(&"fx", fx)
 	u.put_column(&"fy", fy)
 	_anchors(state, targets, lacking)
+
+
+## The units of `placed` (by side) that stand behind a squad-mate get a better
+## spot: SEARCH_CAP of them, or one in LANE_SHARE if that is more.
+static func _clear_lanes(state: BattleState, placed: Dictionary, beat: int, shots: Dictionary, engage: PackedInt64Array, fpos: PackedByteArray, fx: PackedInt64Array, fy: PackedInt64Array) -> void:
+	var sq := state.squads
+	var u := state.units
+	var spare := state.rules.squad_lanes.spare
+	var behind := {}
+	var mates := {}
+	for side: int in placed:
+		for urow: int in placed[side]:
+			var row := sq.row_of(u.squad[urow])
+			if not mates.has(row):
+				mates[row] = SquadLanes.mates(state, row, shots[engage[row]], fpos, fx, fy)
+			var at := SquadLanes.aim_point(state, urow, fx[urow], fy[urow], shots[engage[row]])
+			if SquadLanes.blocked(state, urow, fx[urow], fy[urow], at[0], at[1], mates[row], spare):
+				_add(behind, side, urow)
+	var waiting := 0
+	for side: int in behind:
+		waiting += (behind[side] as PackedInt64Array).size()
+	for urow in _serve(behind, maxi(SEARCH_CAP, waiting / LANE_SHARE), beat):
+		var row := sq.row_of(u.squad[urow])
+		var found := _clear_spot(state, urow, row, shots[engage[row]], mates[row], fx, fy)
+		u.set_value(u.id_at(urow), &"lane_again", state.tick + (state.rules.squad_lanes.settle if found else state.rules.squad_lanes.retry))
+		if found:
+			mates[row] = SquadLanes.mates(state, row, shots[engage[row]], fpos, fx, fy)
+
+
+## Moves unit `urow`'s position to its place in the squad's arrangement, or to a
+## spot on a ring round it, that has a shot and a clear lane and where no mate
+## stands: the one with the shortest walk, a lane it closes to a mate counting as
+## the metres a lane is worth. Its place is worth any walk: the squad weighed that
+## when it arranged itself. True if there is one worth it.
+static func _clear_spot(state: BattleState, urow: int, row: int, tgt: PackedInt64Array, mates: PackedInt64Array, fx: PackedInt64Array, fy: PackedInt64Array) -> bool:
+	var r := state.rules
+	var l := r.squad_lanes
+	var sq := state.squads
+	var u := state.units
+	var w := u.weapon[urow]
+	var sh := _shooter(r, w, r.pick_mode(w, false), r.bh_stand_off[bh(state, row)])
+	var slot := _slot_at(_slot_frame(state, row), u.slot[urow])
+	var at := SquadLanes.aim_point(state, urow, fx[urow], fy[urow], tgt)
+	var toward := Fixed.atan2(at[1] - slot[1], at[0] - slot[0])
+	var radius := r.bh_coherency[bh(state, row)]
+	var cls := r.sq_route_class[sq.tmpl[row]]
+	var foot := r.ut_foot[u.tmpl[urow]]
+	var half := r.ut_hit[u.tmpl[urow]] / 2 + l.spare
+	var hid := SquadLanes.hides(urow, fx[urow], fy[urow], half, mates)
+	var best := l.lane
+	var spot := PackedInt64Array()
+	for k in l.rings.size() + 1:
+		for j in (ANGLES if k > 0 else 1):
+			var px := slot[0]
+			var py := slot[1]
+			if k > 0:
+				var ang := (toward + (1 if j % 2 == 1 else -1) * ((j + 1) / 2) * (Fixed.ANGLE_HALF / (ANGLES - 1))) & Fixed.ANGLE_MASK
+				px += Fixed.mul(l.rings[k - 1], Fixed.fcos(ang))
+				py += Fixed.mul(l.rings[k - 1], Fixed.fsin(ang))
+			# The cheap tests first: all are needed, so their order changes nothing.
+			var cost := Fixed.distance(u.x[urow], u.y[urow], px, py)
+			if k == 0 and sq.arranged[row] != 0:
+				cost = mini(cost, best - 1)
+			if cost >= best or px < 0 or py < 0 or px >= Fixed.from_int(r.width) or py >= Fixed.from_int(r.height) \
+					or Fixed.distance(px, py, sq.ax[row], sq.ay[row]) > radius:
+				continue
+			var free := true
+			for o in range(0, mates.size(), SquadLanes.M):
+				if mates[o] != urow and absi(mates[o + 1] - px) < foot and absi(mates[o + 2] - py) < foot:
+					free = false
+					break
+			if not free or SquadLanes.blocked(state, urow, px, py, at[0], at[1], mates, l.spare):
+				continue
+			cost += maxi(SquadLanes.hides(urow, px, py, half, mates) - hid, 0) * l.lane
+			if cost >= best or not r.routes.passable(r, cls, px, py) or not r.los(u.x[urow], u.y[urow], px, py) or not _shot(r, tgt, sh, px, py):
+				continue
+			best = cost
+			spot = PackedInt64Array([px, py])
+	if spot.is_empty():
+		return false
+	fx[urow] = spot[0]
+	fy[urow] = spot[1]
+	return true
 
 
 static func _add(by_side: Dictionary, side: int, urow: int) -> void:

@@ -774,6 +774,7 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Springy coherency:** a unit is pulled toward its slot harder the farther it is from it. The front slows in proportion to how far the rear trails, until the slowest or most held-back units set the pace. Nobody is ever sped up beyond their own speed, and fast units don't circle while waiting. This replaces the half-speed step in §2.14 Coherency.
 - **Local steering:** near obstacles and crowds, units steer by a small local field or search. Beyond that distance the baked routes decide (§2.14 Navigation data).
 - **Slots may be traded** inside a squad when that clears firing lanes. Trading stops within 2 m of arrival, so units don't dance. This amends §2.14 "slots never swap".
+  *Built (sw-ln92.8):* only units of different kinds or weapons trade, one pair a second at most, and never from a firing position.
 - *Built (sw-ln92.3):* everything above except trading slots for firing lanes; units of one kind trade places when that shortens both their ways. The formation is laid along the way the front came, so a squad narrows before a gap, files through it and widens behind it. In a crowd, whoever has the least way left goes first and the others make room.
 - **Spacing** (starting value): open formations keep at least 1 m of clear ground between soldiers, 2 m from centre to centre (`movement.clear_ground_m`, MF1Q14). A squad whose own spacing is wider keeps it. A formation that names no coherency radius gets one that reaches 6 m past its farthest place.
 
@@ -872,6 +873,7 @@ Judgement uses speculative aim. Hits use effective aim. Friendly fire comes from
 
 ### Firing lanes and coordination (brief, MF1R12, MF1R13, MF1R19, MF1R20)
 - **Inside a squad:** units arrange to block each other as little as possible, on the way and on arrival, within coherency, terrain and the facing they will end in. Squads that gain nothing skip it: no enemy in any firing arc, or weapons that can't fire on the move.
+- *Built (sw-ln92.8), behind `fire.squad_lanes`:* once a second a squad with a foe in or near reach weighs staggering its rows or drawing up in one to three ranks: clear lanes against walking, within the room and the coherency. It draws up anew only once it fights. A lane is worth more to the unit that keeps up more damage, and half as much on the way. A unit at its firing position behind a mate looks for a better spot near by. Squads told to hold, lone units and lobbed weapons are left alone. Numbers: `fire.arrange`.
 - **Coordination range:** friendly squads of one player whose coherency areas overlap act as one squad for lanes. They separate again at 1.25 times that distance. Groups chain without a size cap.
 - **Moving together** means roughly the same direction (within 45°) or a similar destination. The pull toward lanes fades to nothing by 90°. Squads crossing or going separate ways put movement first.
 - **Yielding:** squads that aren't shooting make room for those that are. Priority: retreating, charging a weapon, firing, moving, idle. Waits end after 2 seconds, and movement wins.

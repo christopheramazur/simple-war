@@ -4,7 +4,7 @@ extends SoaTable
 ## Squads stay in the table after destruction (destroyed = 1) so IDs held by
 ## events, orders and scores stay meaningful for the whole battle.
 ## Files that write its columns (linted by tests/sim/test_column_writers.gd):
-## Writers: aim_fire.gd, altitude.gd, arena_preview.gd, arena_triggers.gd, melee_contact.gd, sidestep.gd, arena_shield.gd, arena_stages.gd, battle_deploy.gd, battle_orders.gd, battle_switch.gd, centroids.gd, combat_system.gd, firing_positions.gd, health_system.gd, intent_forecast.gd, movement_system.gd, pools.gd, squad_march.gd, reactions.gd, turn_resolution.gd, vision_system.gd
+## Writers: squad_lanes.gd, aim_fire.gd, altitude.gd, arena_preview.gd, arena_triggers.gd, melee_contact.gd, sidestep.gd, arena_shield.gd, arena_stages.gd, battle_deploy.gd, battle_orders.gd, battle_switch.gd, centroids.gd, combat_system.gd, firing_positions.gd, health_system.gd, intent_forecast.gd, movement_system.gd, pools.gd, squad_march.gd, reactions.gd, turn_resolution.gd, vision_system.gd
 
 enum Order { HOLD, MOVE, ATTACK_MOVE, ATTACK, FALL_BACK, WITHDRAW }
 ## Squad slot value for a bench creature (see `slot`).
@@ -145,6 +145,11 @@ var need := PackedInt64Array()
 var blocked := PackedInt64Array()
 var about := PackedInt64Array()
 var held := PackedInt64Array()
+## Lanes inside a squad (SquadLanes): how its places differ from the drawn
+## formation (0: not at all), and the tick that last changed (0: never). Hashed
+## only once set.
+var arranged := PackedInt64Array()
+var arranged_tick := PackedInt64Array()
 
 
 func _init() -> void:
@@ -171,7 +176,7 @@ func _init() -> void:
 	for c: StringName in [&"lock_tick", &"lock_foe", &"alt_until"]:
 		declare_sparse(c, -1)
 	declare_sparse(&"alt", 0)
-	for c: StringName in [&"need", &"blocked", &"about", &"held"]:
+	for c: StringName in [&"need", &"blocked", &"about", &"held", &"arranged", &"arranged_tick"]:
 		declare_sparse(c, 0)
 
 

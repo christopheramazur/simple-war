@@ -1,0 +1,185 @@
+{
+	"id": "mf1_arena_squad_lanes",
+	"component": "arena",
+	"doc": "Lanes inside a squad with creatures (sw-ln92.8, MF1Q8): mf1_arena_lanes with the rule on. Every creature is a squad of one, which has nobody in its way, so it must play exactly as the fixed variant, without the rule.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_format_2v2",
+	"seed": 1,
+	"turns": 4,
+	"probe_stride": 1,
+	"squads": [
+		{
+			"key": "cindermole",
+			"player": 1,
+			"squad": "cindermole",
+			"at": [
+				4,
+				6
+			],
+			"facing": 0,
+			"slot": 1
+		},
+		{
+			"key": "tidewisp",
+			"player": 1,
+			"squad": "tidewisp",
+			"at": [
+				4,
+				10
+			],
+			"facing": 0,
+			"slot": 2
+		},
+		{
+			"key": "mossbound",
+			"player": 1,
+			"squad": "mossbound",
+			"at": [
+				2,
+				14
+			],
+			"facing": 0,
+			"bench": true
+		},
+		{
+			"key": "shellguard",
+			"player": 2,
+			"squad": "shellguard",
+			"at": [
+				19,
+				6
+			],
+			"facing": 180,
+			"slot": 1
+		},
+		{
+			"key": "foe_mossbound",
+			"player": 2,
+			"squad": "mossbound",
+			"at": [
+				19,
+				10
+			],
+			"facing": 180,
+			"slot": 2
+		},
+		{
+			"key": "foe_tidewisp",
+			"player": 2,
+			"squad": "tidewisp",
+			"at": [
+				21,
+				14
+			],
+			"facing": 180,
+			"bench": true
+		}
+	],
+	"script": {},
+	"probes": [
+		{
+			"id": "cindermole_shots",
+			"over": "all",
+			"squad": "cindermole",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "cindermole_damage",
+			"over": "all",
+			"squad": "cindermole",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "tidewisp_shots",
+			"over": "all",
+			"squad": "tidewisp",
+			"shots": {
+				"min": 1
+			},
+			"variants": "all"
+		},
+		{
+			"id": "tidewisp_damage",
+			"over": "all",
+			"squad": "tidewisp",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "shellguard_shots",
+			"over": "all",
+			"squad": "shellguard",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "shellguard_damage",
+			"over": "all",
+			"squad": "shellguard",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "foe_mossbound_shots",
+			"over": "all",
+			"squad": "foe_mossbound",
+			"shots": {
+				"min": 1
+			},
+			"variants": "all"
+		},
+		{
+			"id": "foe_mossbound_damage",
+			"over": "all",
+			"squad": "foe_mossbound",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "cindermole_friendly_hits",
+			"over": "all",
+			"squad": "cindermole",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "tidewisp_friendly_hits",
+			"over": "all",
+			"squad": "tidewisp",
+			"friendly_hits": null,
+			"variants": "all"
+		}
+	],
+	"compare": [],
+	"tune": {
+		"arena_rules": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			},
+			"fire": {
+				"aim_model": "persistent",
+				"friendly_fire": true,
+				"lane_discipline": true,
+				"squad_lanes": true
+			}
+		}
+	},
+	"variants": {
+		"fixed": {
+			"tune": {
+				"arena_rules": {
+					"fire": {
+						"squad_lanes": false
+					}
+				}
+			},
+			"doc": "Without the rule."
+		}
+	}
+}

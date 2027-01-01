@@ -189,3 +189,7 @@ After the owner's first review (shots end at `range + overfly_m`, pools read in 
 | Forecast of one turn, ms | 409 | 414 | 455 to 467 | 400 |
 
 Friendly fire is free. Lane discipline is over budget on Combat and the serial total, and at the edge with 4 threads. The forecast was over before. The bench is its worst case, three squads a side on top of each other, where most units hold for somebody. It began at 24.5 ms for Combat with aim; `09-friendly-fire.md` §5 says what brought it down. The rest is `sw-ln92.22`.
+
+## 12. With lanes inside a squad (sw-ln92.8, 2027-01-01)
+
+Nothing per tick: Movement 13.2 to 13.4 ms (13.5 to 14.0 without), serial total 35.0 to 35.5 (35.3 to 35.8), 4 threads 14.6 to 14.7 (15.2 to 16.6). The forecast takes 486 to 494 ms (459 to 471; limit 400). Two runs each, with lane discipline on. Movement, Combat, the serial total and the forecast were over budget before. The table is in `10-squad-lanes.md` §5.

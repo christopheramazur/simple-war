@@ -182,6 +182,8 @@ var lane_discipline: bool = false
 ## levels (a memo of this copy's own).
 var lanes: LaneRules = null
 var lane_memo: Dictionary = {}
+## The numbers of lanes inside a squad, null without them.
+var squad_lanes: SquadLaneRules = null
 var coordination: bool = false
 
 # --- features / terrain ---
