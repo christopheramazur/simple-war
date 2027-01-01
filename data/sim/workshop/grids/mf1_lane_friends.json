@@ -1,0 +1,106 @@
+{
+	"id": "mf1_lane_friends",
+	"doc": "Friendly fire and lane discipline (sw-ln92.7): pool levels x weapons x who is in the way x how far off they and the target are.",
+	"component": "fire",
+	"package": "firing_range",
+	"map": "duel_crossroads",
+	"open": true,
+	"turns": 1,
+	"turn_s": 10,
+	"unit": "range_shooter",
+	"shooter": {
+		"squad": "range_team",
+		"at": [
+			70,
+			100
+		],
+		"patch": {
+			"pin": [
+				"instinct",
+				"prowess"
+			]
+		}
+	},
+	"target": {
+		"squad": "range_target",
+		"dummy": {
+			"armed": false
+		}
+	},
+	"friend": {
+		"one": "range_friend_one",
+		"rank": "range_friend_rank",
+		"hidden": "range_friend_hidden"
+	},
+	"tune": {
+		"standard": {
+			"fire": {
+				"aim_model": "persistent",
+				"friendly_fire": true,
+				"lane_discipline": true
+			},
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		}
+	},
+	"axes": {
+		"weapon": [
+			"range_automatic_rifle",
+			"range_carbine",
+			"range_lmg",
+			"range_slow_bolt"
+		],
+		"pools": [
+			10,
+			52,
+			95
+		],
+		"friends": [
+			"none",
+			"crossing",
+			"rank",
+			"moving",
+			"melee",
+			"invisible"
+		],
+		"friend_distance": [
+			6,
+			14
+		],
+		"distance": [
+			20,
+			40
+		]
+	},
+	"measure": [
+		{
+			"id": "shots",
+			"over": "all",
+			"squad": "shooter",
+			"shots": null
+		},
+		{
+			"id": "hit_share",
+			"over": "all",
+			"squad": "shooter",
+			"hit_share": null
+		},
+		{
+			"id": "friendly_hits",
+			"over": "all",
+			"squad": "shooter",
+			"friendly_hits": null
+		},
+		{
+			"id": "damage",
+			"over": "all",
+			"squad": "shooter",
+			"target": "target",
+			"damage": null
+		}
+	]
+}

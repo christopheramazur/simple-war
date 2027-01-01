@@ -30,6 +30,12 @@ extends SimSystem
 ##   area hurts every foe within its radius.
 ## - Crits count the shooter's landed hits, as before. Allies are not hit.
 ##
+## Friendly fire (ruleset fire.friendly_fire, GDD 02 §2.16): a shot has a width
+## (round_m) and hits whatever body it meets first, friend or foe, before its
+## target or behind it; only the shooter's own body is passed over. A burst hurts
+## everyone in it. Hits on the shooter's own side are tagged
+## Health.F_FRIENDLY_FIRE, and count toward no crit.
+##
 ## Delivered abilities (sw-l1su.81, arena 11 1a): an ability with a delivery
 ## speed flies as a shot record too (launch_ability; S_MODE is -1 - the
 ## ability index). A squad ability applies its bundle to the foe whose body
@@ -488,7 +494,13 @@ static func _ability_lands(state: BattleState, rec: PackedInt64Array, vrow: int,
 ## The grid of where units stand now.
 func _units(state: BattleState) -> UnitGrid:
 	if _grid_old:
-		_grid.build(state)
+		# The fire pass may have built it already; what an effect or a creature's
+		# move may have shoved since is looked up again.
+		if state.rules.lanes != null and state.fx_listening.is_empty() and state.rules.creature_of.is_empty():
+			_grid = state.units_near()
+		else:
+			_grid = UnitGrid.new()
+			_grid.build(state)
 		_grid_old = false
 	return _grid
 
@@ -499,18 +511,27 @@ func _reaches_air(state: BattleState, rec: PackedInt64Array) -> bool:
 	return not _grid.any_air or rec[S_LAND] >= 0 or Altitude.reaches_air(state, state.squads.row_of(rec[S_SQUAD]))
 
 
-## The living foe unit (of another player than the shooter's) whose body the
+## The side the record's shot can't hurt.
+static func _passes_over(state: BattleState, rec: PackedInt64Array) -> int:
+	return UnitGrid.EVERYONE if state.rules.friendly_fire else rec[S_PLAYER]
+
+
+## The living foe unit (of any side under friendly fire) whose body the
 ## segment from (x0, y0) along the record's direction, `length` long, reaches
 ## first: [unit row, distance along (fixed)], or [-1, 0].
 func _first_crossed(state: BattleState, rec: PackedInt64Array, x0: int, y0: int, length: int) -> Array:
 	var g := _units(state)
-	return g.first_crossed(x0, y0, rec[S_DX], rec[S_DY], length, rec[S_PLAYER], _reaches_air(state, rec), state.rules.hit_by_centre)
+	var r := state.rules
+	if not r.friendly_fire:
+		return g.first_crossed(x0, y0, rec[S_DX], rec[S_DY], length, rec[S_PLAYER], _reaches_air(state, rec), r.hit_by_centre)
+	return g.first_crossed(x0, y0, rec[S_DX], rec[S_DY], length, UnitGrid.EVERYONE, _reaches_air(state, rec), r.hit_by_centre,
+		(r.wp_round[rec[S_WEAPON]] if rec[S_WEAPON] >= 0 else r.round_size) / 2, state.units.row_of(rec[S_SHOOTER]))
 
 
 ## The living foe whose body covers (x, y), the nearest centre first; -1.
 func _body_at(state: BattleState, rec: PackedInt64Array, x: int, y: int) -> int:
 	var g := _units(state)
-	return g.body_at(state, x, y, rec[S_PLAYER], _reaches_air(state, rec))
+	return g.body_at(state, x, y, _passes_over(state, rec), _reaches_air(state, rec))
 
 
 ## Lands the record's damage on unit `vrow`; `direct` counts it for crits.
@@ -520,29 +541,33 @@ static func _hit(state: BattleState, rec: PackedInt64Array, vrow: int, direct: b
 	var m := rec[S_MODE]
 	var dmg := rec[S_DAMAGE]
 	var srow := u.row_of(rec[S_SHOOTER])
-	if direct and srow >= 0:
+	var vs := u.squad[vrow]
+	var friend := state.squads.player[state.squads.row_of(vs)] == rec[S_PLAYER]
+	if friend and r.lanes != null:
+		FireLanes.struck(state, rec[S_SQUAD], vs)
+	if direct and srow >= 0 and not friend:
 		var hits_col: PackedInt64Array = u.take_column(&"hits")
 		hits_col[srow] += 1
 		var nth := hits_col[srow]
 		u.put_column(&"hits", hits_col)
 		if r.md_crit_every[m] > 0 and nth % r.md_crit_every[m] == 0:
 			dmg += Fixed.round_div(dmg * r.md_crit_bonus[m], 100)
-	var vs := u.squad[vrow]
 	var pc := pierce_of(state, vs)
 	if not pc.is_empty() and int(pc["weight"]) > rec[S_WEIGHT]:
 		dmg = dmg * (100 - int(pc["cut"])) / 100
 		state.events.push(&"shot_pierced", {"squad": vs, "by": rec[S_SQUAD]}, state.tick)
 	dmg = BattleSwitch.landed_damage(state, state.squads.row_of(vs), dmg)
-	Health.queue(state, rec[S_SHOOTER], rec[S_SQUAD], u.id_at(vrow), vs, dmg, r.wp_type[rec[S_WEAPON]])
+	Health.queue(state, rec[S_SHOOTER], rec[S_SQUAD], u.id_at(vrow), vs, dmg, r.wp_type[rec[S_WEAPON]], 0, Health.F_FRIENDLY_FIRE if friend else 0)
 
 
-## An area mode's burst at (x, y): every other foe within its radius.
+## An area mode's burst at (x, y): every other foe within its radius, and every
+## friend under friendly fire.
 func _burst(state: BattleState, rec: PackedInt64Array, x: int, y: int, skip: int) -> void:
 	var aoe := state.rules.md_aoe[rec[S_MODE]]
 	if aoe <= 0:
 		return
 	var g := _units(state)
-	for urow in g.within(x, y, aoe, rec[S_PLAYER], _reaches_air(state, rec)):
+	for urow in g.within(x, y, aoe, _passes_over(state, rec), _reaches_air(state, rec)):
 		if urow != skip:
 			_hit(state, rec, urow, false)
 

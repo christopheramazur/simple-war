@@ -1,0 +1,205 @@
+{
+	"id": "mf1_arena_lanes",
+	"component": "arena",
+	"doc": "Friendly fire and lane discipline with creatures (sw-ln92.7, MF1Q8): mf1_arena_aim with both on. Turn on the lanes and holds layers. The no_lanes variant leaves only friendly fire.",
+	"status": "gate",
+	"package": "arena",
+	"map": "arena_format_2v2",
+	"seed": 1,
+	"turns": 4,
+	"probe_stride": 1,
+	"squads": [
+		{
+			"key": "cindermole",
+			"player": 1,
+			"squad": "cindermole",
+			"at": [
+				4,
+				6
+			],
+			"facing": 0,
+			"slot": 1
+		},
+		{
+			"key": "tidewisp",
+			"player": 1,
+			"squad": "tidewisp",
+			"at": [
+				4,
+				10
+			],
+			"facing": 0,
+			"slot": 2
+		},
+		{
+			"key": "mossbound",
+			"player": 1,
+			"squad": "mossbound",
+			"at": [
+				2,
+				14
+			],
+			"facing": 0,
+			"bench": true
+		},
+		{
+			"key": "shellguard",
+			"player": 2,
+			"squad": "shellguard",
+			"at": [
+				19,
+				6
+			],
+			"facing": 180,
+			"slot": 1
+		},
+		{
+			"key": "foe_mossbound",
+			"player": 2,
+			"squad": "mossbound",
+			"at": [
+				19,
+				10
+			],
+			"facing": 180,
+			"slot": 2
+		},
+		{
+			"key": "foe_tidewisp",
+			"player": 2,
+			"squad": "tidewisp",
+			"at": [
+				21,
+				14
+			],
+			"facing": 180,
+			"bench": true
+		}
+	],
+	"script": {},
+	"probes": [
+		{
+			"id": "cindermole_shots",
+			"over": "all",
+			"squad": "cindermole",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "cindermole_hit_share",
+			"over": "all",
+			"squad": "cindermole",
+			"hit_share": null,
+			"variants": "all"
+		},
+		{
+			"id": "cindermole_damage",
+			"over": "all",
+			"squad": "cindermole",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "tidewisp_shots",
+			"over": "all",
+			"squad": "tidewisp",
+			"shots": {
+				"min": 1
+			},
+			"variants": "all"
+		},
+		{
+			"id": "tidewisp_hit_share",
+			"over": "all",
+			"squad": "tidewisp",
+			"hit_share": null,
+			"variants": "all"
+		},
+		{
+			"id": "tidewisp_damage",
+			"over": "all",
+			"squad": "tidewisp",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "shellguard_shots",
+			"over": "all",
+			"squad": "shellguard",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "shellguard_hit_share",
+			"over": "all",
+			"squad": "shellguard",
+			"hit_share": null,
+			"variants": "all"
+		},
+		{
+			"id": "shellguard_damage",
+			"over": "all",
+			"squad": "shellguard",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "foe_mossbound_shots",
+			"over": "all",
+			"squad": "foe_mossbound",
+			"shots": {
+				"min": 1
+			},
+			"variants": "all"
+		},
+		{
+			"id": "foe_mossbound_hit_share",
+			"over": "all",
+			"squad": "foe_mossbound",
+			"hit_share": null,
+			"variants": "all"
+		},
+		{
+			"id": "foe_mossbound_damage",
+			"over": "all",
+			"squad": "foe_mossbound",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "cindermole_friendly_hits",
+			"over": "all",
+			"squad": "cindermole",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "tidewisp_friendly_hits",
+			"over": "all",
+			"squad": "tidewisp",
+			"friendly_hits": null,
+			"variants": "all"
+		}
+	],
+	"compare": [],
+	"tune": {
+		"arena_rules": {
+			"fire": {
+				"aim_model": "persistent",
+				"friendly_fire": true,
+				"lane_discipline": true
+			}
+		}
+	},
+	"variants": {
+		"no_lanes": {
+			"tune": {
+				"arena_rules": {
+					"fire": {
+						"lane_discipline": false
+					}
+				}
+			}
+		}
+	}
+}

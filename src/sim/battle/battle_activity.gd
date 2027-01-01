@@ -26,10 +26,14 @@ enum Squad { IDLE, MOVING, CLOSING_IN, ENGAGED, READY, HOLDING, FALLING_BACK, WI
 ## OUT_OF_ARC: its weapon cannot swing that far (Muzzle). Persistent aim (Aim.hold):
 ## SETTLING: it thinks its shot is not good enough yet; SWINGING: its weapon is
 ## on its way to a new target; CHARGING: it has committed to a shot that takes
-## a while; KILL_UNSEEN: it has not seen yet that its target is down.
+## a while; KILL_UNSEEN: it has not seen yet that its target is down. Lane
+## discipline (FireLanes): FRIEND_IN_LANE: it thinks it would hit a friend;
+## LANE_CLOSING: one is about to walk in; WAIT_CHARGING: the one in its way
+## charges a weapon, so it waits for that.
 enum Hold { NONE, UNARMED, FALLING_BACK, RELOADING, COOLDOWN,
 	NO_MOVING_FIRE, MIN_RANGE, OUT_OF_RANGE, NO_LOS, NOT_SPOTTED, NO_TARGET, MOVING_TO_FIRE, LANDING, TARGET_LOST, OUT_OF_ARC,
-	SETTLING, SWINGING, CHARGING, KILL_UNSEEN }
+	SETTLING, SWINGING, CHARGING, KILL_UNSEEN,
+	FRIEND_IN_LANE, LANE_CLOSING, WAIT_CHARGING }
 
 
 static func squad(state: BattleState, row: int) -> int:
@@ -119,6 +123,27 @@ static func hold(state: BattleState, urow: int) -> int:
 	if not in_reach:
 		return Hold.NO_TARGET
 	return Hold.NOT_SPOTTED if not spotted else Hold.NONE
+
+
+## Every reason unit `urow` has not to fire, one bit (1 << Hold) each: the one
+## hold() names and those behind it. 0: it fires, or nothing stops it.
+static func mask(state: BattleState, urow: int) -> int:
+	var first := hold(state, urow)
+	if first == Hold.NONE:
+		return 0
+	var u := state.units
+	var out := 1 << first
+	if first in [Hold.UNARMED, Hold.LANDING]:
+		return out
+	if u.reload[urow] > 0:
+		out |= 1 << Hold.RELOADING
+	if u.cooldown[urow] > 0:
+		out |= 1 << Hold.COOLDOWN
+	var aimed := Aim.hold(state, urow)
+	if aimed != Hold.NONE:
+		out |= 1 << aimed
+	var phase := Aim.phase_hold(state, urow)
+	return out if phase == Hold.NONE else out | 1 << phase
 
 
 ## The unit's current victim: the nearest living unit of its engaged squad

@@ -608,7 +608,7 @@ class _BattleWatch extends RefCounted:
 				# The event's "squad" is the ATTACKER (HealthSystem's "attacker|target" key);
 				# "target" is the damaged squad. Fire counters credit the attacker (U1 D1).
 				var arow := sq.row_of(int(e.data["squad"]))
-				if arow >= 0:
+				if arow >= 0 and not e.data.get("friendly", false):  # no credit for hitting friends
 					var ap := sq.player[arow]
 					_add_fire(ap, "raw", int(e.data["raw"]), true)
 					_add_fire(ap, "dealt", int(e.data["damage"]), true)

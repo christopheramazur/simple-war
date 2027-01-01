@@ -279,9 +279,9 @@ func test_a_radius_changes_at_the_same_tick_and_saves_the_same_hash() -> void:
 func test_a_refused_value_keeps_the_battle_and_says_why() -> void:
 	var w := _walk()
 	var before := w.run
-	w.set_value({"id": "standard", "path": "fire/lane_discipline"}, true)
+	w.set_value({"id": "standard", "path": "coordination/enabled"}, true)
 	assert_eq(w.run, before)
-	assert_string_contains(w._tune.status(), "sw-ln92.7")
+	assert_string_contains(w._tune.status(), "sw-ln92.9")
 	w._tune.filter("standard fire/aim_model")
 	var pick := w._tune.control_of("standard", "fire/aim_model") as OptionButton
 	for how: String in ["pattern", "persistent"]:

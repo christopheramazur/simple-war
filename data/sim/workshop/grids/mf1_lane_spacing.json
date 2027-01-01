@@ -1,0 +1,119 @@
+{
+	"id": "mf1_lane_spacing",
+	"doc": "The size a shot must enter to hit a unit against how far apart a squad stands (sw-ln92.7, MF1Q14): ten riflemen in a blob at a target 30 m off, alone and behind a rank of five 10 m ahead. Every unit keeps its 1 m of ground; only what a shot hits changes.",
+	"component": "fire",
+	"package": "firing_range",
+	"map": "duel_crossroads",
+	"open": true,
+	"turns": 1,
+	"turn_s": 10,
+	"unit": "range_shooter",
+	"shooter": {
+		"squad": "range_squad",
+		"at": [
+			70,
+			100
+		],
+		"patch": {
+			"pin": [
+				"instinct",
+				"prowess"
+			]
+		}
+	},
+	"target": {
+		"squad": "range_target",
+		"dummy": {
+			"armed": false
+		}
+	},
+	"friend": {
+		"rank": "range_friend_kin"
+	},
+	"tune": {
+		"standard": {
+			"fire": {
+				"aim_model": "persistent",
+				"friendly_fire": true,
+				"lane_discipline": true
+			},
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			}
+		}
+	},
+	"axes": {
+		"weapon": [
+			"range_carbine"
+		],
+		"pools": [
+			10,
+			52,
+			95
+		],
+		"friends": [
+			"none",
+			"rank"
+		],
+		"range_squad/formation/spacing": [
+			2,
+			2.5,
+			3
+		],
+		"range_shooter/hit_shape": [
+			{
+				"parts": [
+					{
+						"size_m": 1
+					}
+				]
+			},
+			{
+				"parts": [
+					{
+						"size_m": 0.75
+					}
+				]
+			},
+			{
+				"parts": [
+					{
+						"size_m": 0.5
+					}
+				]
+			}
+		]
+	},
+	"measure": [
+		{
+			"id": "shots",
+			"over": "all",
+			"squad": "shooter",
+			"shots": null
+		},
+		{
+			"id": "hit_share",
+			"over": "all",
+			"squad": "shooter",
+			"hit_share": null
+		},
+		{
+			"id": "friendly_hits",
+			"over": "all",
+			"squad": "shooter",
+			"friendly_hits": null
+		},
+		{
+			"id": "damage",
+			"over": "all",
+			"squad": "shooter",
+			"target": "target",
+			"damage": null
+		}
+	],
+	"friend_distance": 10,
+	"distance": 30
+}

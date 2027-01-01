@@ -70,6 +70,9 @@ const EN: Dictionary = {
 	"relation.hold.swinging": "Swinging to a new target",
 	"relation.hold.charging": "Charging a shot",
 	"relation.hold.kill_unseen": "Has not seen its target fall",
+	"relation.hold.friend_in_lane": "A friend may be in the way",
+	"relation.hold.lane_closing": "A friend is about to cross",
+	"relation.hold.wait_charging": "Waiting for a friend's charged shot",
 }
 
 

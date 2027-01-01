@@ -14,8 +14,6 @@ const AIM_MODELS: Array[String] = ["pattern", "persistent"]
 
 ## "field=value" -> the bead that builds it.
 const UNBUILT: Dictionary = {
-	"fire.friendly_fire=true": "sw-ln92.7",
-	"fire.lane_discipline=true": "sw-ln92.7",
 	"coordination.enabled=true": "sw-ln92.9",
 }
 
@@ -26,6 +24,9 @@ const UNBUILT: Dictionary = {
 ## (WorkshopTuning.with_needs).
 const NEEDS: Dictionary = {
 	"fire.aim_model=persistent": {"set": {"fire.resolution": "projectile"}, "fill": ["fire.aim"]},
+	"fire.friendly_fire=true": {"set": {"fire.resolution": "projectile"}, "fill": ["fire.round_m"]},
+	"fire.lane_discipline=true": {"set": {"fire.resolution": "projectile", "fire.friendly_fire": true, "fire.aim_model": "persistent"},
+		"fill": ["fire.round_m", "fire.aim", "fire.lanes"]},
 	"movement.model=momentum": {"fill": ["movement"]},
 	"bodies.blocking=true": {"set": {"movement.model": "momentum"}, "fill": ["movement", "bodies"]},
 }
@@ -41,7 +42,11 @@ static func compile(r: BattleRules, rs: Dictionary) -> void:
 	r.bodies_block = _flag(r, "bodies.blocking", rs.get("bodies", {}), "blocking")
 	r.bodies = BodyRules.compile(r, rs)
 	r.friendly_fire = _flag(r, "fire.friendly_fire", fire, "friendly_fire")
+	r.round_size = DataSchema.to_fixed(fire.get("round_m", 0))
+	if r.friendly_fire and str(fire.get("resolution", "")) != "projectile":
+		r.errors.append("ruleset: fire.friendly_fire needs fire.resolution projectile")
 	r.lane_discipline = _flag(r, "fire.lane_discipline", fire, "lane_discipline")
+	r.lanes = LaneRules.compile(r, fire) if r.lane_discipline else null
 	r.coordination = _flag(r, "coordination.enabled", rs.get("coordination", {}), "enabled")
 
 

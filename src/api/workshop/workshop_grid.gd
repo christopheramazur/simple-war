@@ -8,10 +8,14 @@ extends RefCounted
 
 const DIR := "res://data/sim/workshop/grids"
 const FIELDS: Array[String] = ["id", "component", "doc", "package", "map", "open", "seed", "turns", "turn_s",
-	"shooter", "target", "blocker", "unit", "distance", "angle", "order", "axes", "tune", "measure", "crowd", "ground", "far", "pace_mps"]
+	"shooter", "target", "blocker", "unit", "distance", "angle", "order", "axes", "tune", "measure", "friend", "friend_distance", "crowd", "ground", "far", "pace_mps"]
 ## Axes with a meaning of their own; the SIMPL pools and "<template>/<field>"
 ## (any tuned value) are axes too.
-const AXES: Array[String] = ["units", "weapon", "distance", "angle", "blockers", "pools", "target_moves", "own_moves"]
+const AXES: Array[String] = ["units", "weapon", "distance", "angle", "blockers", "pools", "target_moves", "own_moves", "friends", "friend_distance"]
+## Who of the shooter's side is in its way ("friends" axis), friend_distance from
+## it: nobody, one unit crossing, a rank that stands, a squad crossing, a rank
+## that fights the target hand to hand, a rank the shooter can't see.
+const FRIENDS: Dictionary = {"none": "", "crossing": "one", "rank": "rank", "moving": "rank", "melee": "rank", "invisible": "hidden"}
 ## How a side moves ("target_moves", "own_moves"): it stands, walks across the
 ## line of fire, walks toward the other, or zigzags across it.
 const MOVES: Array[String] = ["still", "crossing", "approaching", "weaving"]
@@ -100,6 +104,12 @@ func _read(d: Dictionary) -> void:
 			for how: Variant in axes[a]:
 				if not how in MOVES:
 					_err("axes." + a, "'%s' is not one of %s" % [how, ", ".join(MOVES)])
+	if axes.has("friends"):
+		for who: Variant in axes["friends"]:
+			if not who in FRIENDS:
+				_err("axes.friends", "'%s' is not one of %s" % [who, ", ".join(FRIENDS.keys())])
+			elif FRIENDS[who] != "" and not (d.get("friend", {}) as Dictionary).has(FRIENDS[who]):
+				_err("friend", "needs a squad template in '%s'" % FRIENDS[who])
 	if count > MAX_CELLS:
 		_err("axes", "%d combinations; at most %d" % [count, MAX_CELLS])
 	if axes.has("blockers") and not d.get("blocker") is Dictionary:
@@ -168,6 +178,13 @@ func _cell(name: String, v: Dictionary) -> Dictionary:
 			_tune(tune, a, v[a])
 	shooter["patch"] = patch
 	var squads := [shooter, target]
+	var who := str(v.get("friends", "none"))
+	var away := float(v.get("friend_distance", _d.get("friend_distance", 10)))
+	if who == "melee":
+		away = metres - 1.5
+	if who != "none":
+		squads.append({"key": "friend", "player": 1, "squad": _d["friend"][FRIENDS[who]], "facing": degrees, "at": _along(degrees, away),
+			"dummy": {"armed": false, "stationary": not who in ["crossing", "moving"]}})
 	var n := int(v.get("blockers", 0))
 	for i in n:
 		var b: Dictionary = (_d["blocker"] as Dictionary).duplicate(true)
@@ -191,6 +208,8 @@ func _cell(name: String, v: Dictionary) -> Dictionary:
 	for side: Array in [["target", str(v.get("target_moves", "still")), degrees + 180.0, metres], ["shooter", str(v.get("own_moves", "still")), degrees, metres]]:
 		if side[1] != "still":
 			_moves(out, side[0], side[1], side[2], side[3])
+	if who in ["crossing", "moving"]:
+		_moves(out, "friend", "crossing", degrees, away)
 	return out
 
 

@@ -444,6 +444,13 @@ static func _slot_at(frame: PackedInt64Array, slot: int) -> PackedInt64Array:
 	return PackedInt64Array([mini(maxi(frame[5] + off[0], 0), frame[7]), mini(maxi(frame[6] + off[1], 0), frame[8])])
 
 
+## Moves the firing position unit `urow` holds to (x, y): a side-step out of a
+## blocked lane (FireLanes), which has checked it. It is kept like any other.
+static func shift(state: BattleState, urow: int, x: int, y: int) -> void:
+	state.units.set_value(state.units.id_at(urow), &"fx", x)
+	state.units.set_value(state.units.id_at(urow), &"fy", y)
+
+
 ## True if the unit's slot is too far from the target for any ring to reach.
 static func _too_far(state: BattleState, urow: int, row: int, trow: int) -> bool:
 	var sq := state.squads

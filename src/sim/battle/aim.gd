@@ -172,16 +172,22 @@ static func best_mode(state: BattleState, urow: int, is_moving: bool, d: int, ha
 		if r.md_moving[m] != r.md_moving[first]:
 			continue
 		var every := maxi(r.md_cooldown[m] + r.aim.md_charge[m], 1)
-		# Kicks that pile up before corrections take them out again.
-		var per := Fixed.from_int(r.md_shots[m]) / every
-		var out := maxi(r.aim.corrections * sk[AimRules.CLOSE] / 1000, 1)
-		var wide := Fixed.mul(settled(state, urow, m, sk) + Fixed.mul(recoil(state, urow, m, sk), Fixed.fsqrt(Fixed.div(per, out))) + r.aim.md_scatter[m], d)
-		var share := Fixed.ONE if wide <= half else Fixed.div(half, wide)
+		var off_by := Fixed.mul(wide(state, urow, m, sk), d)
+		var share := Fixed.ONE if off_by <= half else Fixed.div(half, off_by)
 		var v := Fixed.mul(r.md_damage[m] * r.md_shots[m] / every, share)
 		if v > best_v:
 			best_v = v
 			best = m
 	return best
+
+
+## How wide the shots of mode `m` go in the long run, one sigma: where
+## corrections end, the kicks that pile up before they are taken out, and scatter.
+static func wide(state: BattleState, urow: int, m: int, sk: PackedInt64Array) -> int:
+	var a := state.rules.aim
+	var per := Fixed.from_int(state.rules.md_shots[m]) / maxi(state.rules.md_cooldown[m] + a.md_charge[m], 1)
+	var out := maxi(a.corrections * sk[AimRules.CLOSE] / 1000, 1)
+	return settled(state, urow, m, sk) + Fixed.mul(recoil(state, urow, m, sk), Fixed.fsqrt(Fixed.div(per, out))) + a.md_scatter[m]
 
 
 ## The speculative aim of unit `urow` at unit `t`, from true: [angle, share of
@@ -220,6 +226,14 @@ static func view(state: BattleState, urow: int) -> Dictionary:
 ## Why the unit's aim keeps it from firing, as AimFire left it
 ## (BattleActivity.Hold).
 static func hold(state: BattleState, urow: int) -> int:
+	var in_lane := FireLanes.hold(state, urow)
+	if in_lane != BattleActivity.Hold.NONE:
+		return in_lane
+	return phase_hold(state, urow)
+
+
+## The same for its aim alone, whoever stands in its lane.
+static func phase_hold(state: BattleState, urow: int) -> int:
 	match state.units.aim_state[urow] if state.rules.aim != null else OFF:
 		SETTLE:
 			return BattleActivity.Hold.SETTLING

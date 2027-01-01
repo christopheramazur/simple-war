@@ -156,6 +156,8 @@ A file in `grids/` (sw-ln92.2) describes many runs at once; each combination of 
 |---|---|
 | `shooter`, `target`, `blocker` | squads as above, without `key`, `player` and `facing`; only the shooter has `at` |
 | `axes` | `{axis: [values]}`: `distance` (m), `angle` (degrees), `blockers` (friendly squads spread between them), `units` (how many of `unit` the shooter has), `weapon` (`unit`'s), a pool (`prowess`, ...), `pools` (Instinct, Prowess and Stamina at once), `target_moves` and `own_moves` (`still`, `crossing`, `approaching`, `weaving`, at `pace_mps`), or `<template>/<field>` for any tuned value |
+| `friends` (an axis) | who of the shooter's side is in the way, `friend_distance` m from it (an axis or a field, 10): `none`, `crossing` (one unit), `rank` (stands), `moving` (a squad crossing), `melee` (a rank beside the target), `invisible` (a rank the shooter can't see) |
+| `friend` | the squad templates for it: `one`, `rank`, `hidden` |
 | `unit` | the unit template `units` and `weapon` change |
 | `distance`, `angle` | used when they are not axes (30, 0) |
 | `order` | the shooter's order in turn 1: `attack` (default), `attack_move`, `move`, `hold`, `none` |

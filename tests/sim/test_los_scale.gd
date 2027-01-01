@@ -317,7 +317,7 @@ func test_vision_grid_matches_the_pair_rule() -> void:
 	assert_true(seen_some, "squads saw enemies")
 
 
-## The pre-sw-arse loop: every pair of squads through VisionSystem._sees.
+## The pre-sw-arse loop: every pair of squads through VisionSystem.sees.
 func _pair_seen(state: BattleState, vs: VisionSystem) -> PackedInt64Array:
 	var sq := state.squads
 	var n := sq.count()
@@ -327,11 +327,11 @@ func _pair_seen(state: BattleState, vs: VisionSystem) -> PackedInt64Array:
 		if not sq.is_active(t):
 			continue
 		var mask := BattleSquads.bit(sq.player[t])
-		var ct := vs.concealment_pct(state, t)
+		var ct := VisionSystem.concealment_pct(state, t)
 		for o in n:
 			if o == t or not sq.is_active(o) or sq.alive[o] == 0 or sq.player[o] == sq.player[t]:
 				continue
-			if vs._sees(state, o, t, ct):
+			if VisionSystem.sees(state, o, t, ct):
 				mask |= BattleSquads.bit(sq.player[o])
 		out[t] = mask | vs._revealed(state, t)
 	return out

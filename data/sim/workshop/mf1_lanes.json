@@ -1,0 +1,441 @@
+{
+	"id": "mf1_lanes",
+	"component": "fire",
+	"doc": "Friendly fire and lane discipline (sw-ln92.7): five teams with automatic rifles, each at a target 30 m off with friends 10 m ahead. Turn on the lanes, holds and masks layers. From the top: a poor team (pools 10) that fires into the rank; an ordinary one (52) that holds, steps aside and hits a few; a skilled one (95) that finds the gaps; friends who cross, for whom it holds and then goes on; friends a skilled team can't see, whom it knows of only after it hits one.",
+	"status": "gate",
+	"package": "firing_range",
+	"map": "duel_crossroads",
+	"open": true,
+	"seed": 1,
+	"turns": 2,
+	"squads": [
+		{
+			"key": "poor",
+			"player": 1,
+			"squad": "range_team",
+			"at": [
+				60,
+				66
+			],
+			"facing": 0,
+			"patch": {
+				"instinct": 10,
+				"prowess": 10,
+				"stamina": 10,
+				"pin": [
+					"instinct",
+					"prowess"
+				]
+			}
+		},
+		{
+			"key": "poor_friends",
+			"player": 1,
+			"squad": "range_friend_rank",
+			"at": [
+				70,
+				66
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		},
+		{
+			"key": "poor_target",
+			"player": 2,
+			"squad": "range_target",
+			"at": [
+				90,
+				66
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		},
+		{
+			"key": "average",
+			"player": 1,
+			"squad": "range_team",
+			"at": [
+				60,
+				84
+			],
+			"facing": 0,
+			"patch": {
+				"instinct": 52,
+				"prowess": 52,
+				"stamina": 52,
+				"pin": [
+					"instinct",
+					"prowess"
+				]
+			}
+		},
+		{
+			"key": "average_friends",
+			"player": 1,
+			"squad": "range_friend_rank",
+			"at": [
+				70,
+				84
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		},
+		{
+			"key": "average_target",
+			"player": 2,
+			"squad": "range_target",
+			"at": [
+				90,
+				84
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		},
+		{
+			"key": "skilled",
+			"player": 1,
+			"squad": "range_team",
+			"at": [
+				60,
+				102
+			],
+			"facing": 0,
+			"patch": {
+				"instinct": 95,
+				"prowess": 95,
+				"stamina": 95,
+				"pin": [
+					"instinct",
+					"prowess"
+				]
+			}
+		},
+		{
+			"key": "skilled_friends",
+			"player": 1,
+			"squad": "range_friend_rank",
+			"at": [
+				70,
+				102
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		},
+		{
+			"key": "skilled_target",
+			"player": 2,
+			"squad": "range_target",
+			"at": [
+				90,
+				102
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		},
+		{
+			"key": "crossing",
+			"player": 1,
+			"squad": "range_team",
+			"at": [
+				60,
+				122
+			],
+			"facing": 0,
+			"patch": {
+				"instinct": 52,
+				"prowess": 52,
+				"stamina": 52,
+				"pin": [
+					"instinct",
+					"prowess"
+				]
+			}
+		},
+		{
+			"key": "crossing_friends",
+			"player": 1,
+			"squad": "range_friend_rank",
+			"at": [
+				70,
+				114
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"stationary": false
+			}
+		},
+		{
+			"key": "crossing_target",
+			"player": 2,
+			"squad": "range_target",
+			"at": [
+				90,
+				122
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		},
+		{
+			"key": "hidden",
+			"player": 1,
+			"squad": "range_team",
+			"at": [
+				60,
+				142
+			],
+			"facing": 0,
+			"patch": {
+				"instinct": 95,
+				"prowess": 95,
+				"stamina": 95,
+				"pin": [
+					"instinct",
+					"prowess"
+				]
+			}
+		},
+		{
+			"key": "hidden_friends",
+			"player": 1,
+			"squad": "range_friend_hidden",
+			"at": [
+				70,
+				142
+			],
+			"facing": 0,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		},
+		{
+			"key": "hidden_target",
+			"player": 2,
+			"squad": "range_target",
+			"at": [
+				90,
+				142
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"stationary": true
+			}
+		}
+	],
+	"script": {
+		"1": [
+			{
+				"squad": "poor",
+				"type": "attack",
+				"target": "poor_target"
+			},
+			{
+				"squad": "average",
+				"type": "attack",
+				"target": "average_target"
+			},
+			{
+				"squad": "skilled",
+				"type": "attack",
+				"target": "skilled_target"
+			},
+			{
+				"squad": "crossing_friends",
+				"type": "move",
+				"x": 70,
+				"y": 130
+			},
+			{
+				"squad": "crossing",
+				"type": "attack",
+				"target": "crossing_target"
+			},
+			{
+				"squad": "hidden",
+				"type": "attack",
+				"target": "hidden_target"
+			}
+		]
+	},
+	"tune": {
+		"standard": {
+			"movement": {
+				"model": "momentum"
+			},
+			"bodies": {
+				"blocking": true
+			},
+			"fire": {
+				"aim_model": "persistent",
+				"friendly_fire": true,
+				"lane_discipline": true
+			}
+		},
+		"range_shooter": {
+			"weapon": "range_automatic_rifle"
+		}
+	},
+	"variants": {
+		"no_lanes": {
+			"tune": {
+				"standard": {
+					"fire": {
+						"lane_discipline": false
+					}
+				}
+			},
+			"doc": "Shots hit friends, and nobody looks."
+		},
+		"ten_ticks": {
+			"tune": {
+				"standard": {
+					"ticks_per_second": 10
+				}
+			},
+			"doc": "The same at half the ticks."
+		},
+		"carbine": {
+			"tune": {
+				"range_shooter": {
+					"weapon": "range_carbine"
+				}
+			},
+			"doc": "With a carbine, whose own spread is as wide as the gaps in the rank: skill helps less."
+		}
+	},
+	"probes": [
+		{
+			"id": "poor_shots",
+			"over": "all",
+			"squad": "poor",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "poor_friendly_hits",
+			"over": "all",
+			"squad": "poor",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "poor_damage",
+			"over": "all",
+			"squad": "poor",
+			"target": "poor_target",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "average_shots",
+			"over": "all",
+			"squad": "average",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "average_friendly_hits",
+			"over": "all",
+			"squad": "average",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "average_damage",
+			"over": "all",
+			"squad": "average",
+			"target": "average_target",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "skilled_shots",
+			"over": "all",
+			"squad": "skilled",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "skilled_friendly_hits",
+			"over": "all",
+			"squad": "skilled",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "skilled_damage",
+			"over": "all",
+			"squad": "skilled",
+			"target": "skilled_target",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "crossing_shots",
+			"over": "all",
+			"squad": "crossing",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "crossing_friendly_hits",
+			"over": "all",
+			"squad": "crossing",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "crossing_damage",
+			"over": "all",
+			"squad": "crossing",
+			"target": "crossing_target",
+			"damage": null,
+			"variants": "all"
+		},
+		{
+			"id": "hidden_shots",
+			"over": "all",
+			"squad": "hidden",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "hidden_friendly_hits",
+			"over": "all",
+			"squad": "hidden",
+			"friendly_hits": null,
+			"variants": "all"
+		},
+		{
+			"id": "hidden_damage",
+			"over": "all",
+			"squad": "hidden",
+			"target": "hidden_target",
+			"damage": null,
+			"variants": "all"
+		}
+	]
+}

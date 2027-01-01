@@ -109,6 +109,15 @@ func test_persistent_aim_is_even() -> void:
 	assert_eq(int(s.state.result["winner"]), 0, "nobody wins it")
 
 
+## The same with shots that hit friends and units that look out for them
+## (sw-ln92.7): who is in the way, and which way a unit steps aside.
+func test_lane_discipline_is_even() -> void:
+	var s := _play("duel_crossroads", "profile_aggressor", [], {"aim_model": "persistent", "friendly_fire": true, "lane_discipline": true})
+	assert_eq(_broken, "", "the battle stays a mirror image")
+	assert_gt(_ticks, 100, "it was a fight, not a stand-off")
+	assert_eq(int(s.state.result["winner"]), 0, "nobody wins it")
+
+
 ## Five different squads a side over a map with roads, woods and ruins.
 func test_the_stock_duel_is_even() -> void:
 	var s := _play("duel_crossroads", "profile_aggressor")

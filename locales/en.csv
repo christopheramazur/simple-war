@@ -36,6 +36,9 @@ hold.settling,Steadying its aim
 hold.swinging,Swinging its weapon to a new target
 hold.charging,Charging its shot
 hold.kill_unseen,Has not seen its target fall
+hold.friend_in_lane,Holds fire: a friend may be in the way
+hold.lane_closing,Holds fire: a friend is about to cross
+hold.wait_charging,Holds fire: waits for a friend to fire its charged shot
 fx.flat,{sign}{amount}{unit} {stat}
 fx.increased,{amount}% increased {stat}
 fx.reduced,{amount}% reduced {stat}
@@ -551,6 +554,7 @@ event.trigger_failed,{who}'s reaction failed: {reason}.
 event.strike.missed,{who} missed {target}.
 event.strike.aloft,{who} could not reach {target} at another height.
 event.squad_damaged,{who} hit {target} for {n}{how}.
+event.squad_damaged.friendly,{who} hit its own {target} for {n}.
 event.squad_damaged.none,{target} shrugged off {who}'s blow.
 event.squad_healed,{target} recovered {n} HP.
 event.squad_destroyed,{who} fainted.
@@ -924,6 +928,10 @@ workshop.mark.aims.true,the shot that would hit
 workshop.mark.aims.seen,"where it believes the target is and will be, and so wants its shots"
 workshop.mark.aims.off,where its shot goes now
 workshop.mark.aims.shot,where its last shots went
+workshop.mark.lanes.clear,"where it looks for friends before it fires, and sees none"
+workshop.mark.lanes.blocked,it thinks a friend is in the way
+workshop.mark.lanes.closing,a friend is about to walk in
+workshop.mark.lanes.charging,a friend in the way charges a weapon
 workshop.mark.aim_error.strip,the last 3 seconds; newest at the bottom
 workshop.mark.aim_error.zero,true
 workshop.mark.aim_error.error,where its weapon points

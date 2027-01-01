@@ -480,6 +480,7 @@ The owner's response to five of the calls below.
 - MF1Q16 (2027-01-01) A squad with a higher Instinct and Prowess baseline (80 of 160) shoots more accurately than an ordinary one with the same weapon.
 - MF1Q17 (2027-01-01) A weapon says how far past its range its shots fly (`overfly_m`): 10 m for the firing range's machine gun, 4 m for the service rifle, otherwise 0.
 - MF1Q18 (2027-01-01) Interfaces are built from shared, data-driven components that behave the same wherever they are configured the same. Long lists sort alphabetically by default.
+- MF1Q19 (2027-01-01) Morale keeps its rule: it takes from Instinct and Prowess only once it is Broken, not while it sinks.
 
 ### Our calls (Round MF1; the owner may change any)
 - MF1Q14 names one size. The other size classes were halved with it, to 0.75, 1.5 and 2 m for small, large and huge.
@@ -492,3 +493,7 @@ The owner's response to five of the calls below.
 - Stop, chained orders and the pace choice come early, because the behaviour needs them. Drawn formations and the attack-area order come last, after the autobattling feels right (MF1Q9).
 - Squads that are standing also coordinate with their neighbours, as the brief says; MF1R20's condition is read as applying to squads on the move.
 - When a squad holds fire for a friend the player can't see, the shown reason gives no position.
+- Friendly fire feeds no effect on either side ("hit", "kill", "damaged", "casualty"), and no crit count. Wounds from it still end what being hurt ends (sw-ln92.7).
+- "Waiting for a charging weapon" means the friend in the way is charging: the unit waits, and neither steps aside nor fires through (sw-ln92.7).
+- Abilities that fly as projectiles hit friends too. Creature moves that strike at once don't fly, so friendly fire doesn't touch them (sw-ln92.7).
+- A unit that holds for a friend asks for less and less room, so it isn't stuck for good behind a rank with narrow gaps (sw-ln92.7).

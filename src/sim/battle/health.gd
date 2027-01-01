@@ -29,6 +29,38 @@ const F_CONTACT: int = 4
 ## Nobody aimed it at the unit, so evasion and cover take nothing off: a status
 ## at work, a hook's reply (thorns), a fall. Block still counts.
 const F_UNAIMED: int = 8
+## A shot that hit its own side (GDD 02 §2.16 Friendly fire, ProjectileSystem).
+const F_FRIENDLY_FIRE: int = 16
+
+## Who a hit came from, as its victim sees it. OWN: its own side by other means
+## than a stray shot (effects, abilities, a confused squad). NOBODY: no source.
+enum From { ENEMY, OWN, FRIENDLY_FIRE, NOBODY }
+## What can follow a hit. Hit Points, death and the Stamina lost to wounds always
+## do, so they are not listed.
+enum After {
+	DEALER_LEGEND,  ## the attacker's Legend for damage dealt
+	VICTIM_LEGEND,  ## a tank's Legend for damage taken
+	SCORE,          ## the Value of a kill
+	MOMENTUM,       ## the attacker's Morale and Prowess for a hit that lands
+	DEALER_HOOKS,   ## the attacker's effects that listen for "hit" and "kill"
+	VICTIM_HOOKS,   ## the victim's effects that listen for "damaged" and "casualty"
+	ENDS,           ## effects and readied abilities that being hurt ends
+	HEAL_LEGEND,    ## a support's Legend for healing
+}
+## The table (MF1R5). Friendly fire wounds and nothing more: no effect can be fed
+## by shooting friends, on either side of the shot, yet a wound still wakes a
+## sleeper and breaks a held ability, as any does.
+const AFTER: Dictionary = {
+	From.ENEMY: [After.DEALER_LEGEND, After.VICTIM_LEGEND, After.SCORE, After.MOMENTUM, After.DEALER_HOOKS, After.VICTIM_HOOKS, After.ENDS],
+	From.OWN: [After.VICTIM_LEGEND, After.DEALER_HOOKS, After.VICTIM_HOOKS, After.ENDS, After.HEAL_LEGEND],
+	From.FRIENDLY_FIRE: [After.ENDS],
+	From.NOBODY: [After.VICTIM_LEGEND, After.VICTIM_HOOKS, After.ENDS],
+}
+
+
+## Whether `what` follows a hit that came `from` there.
+static func follows(from: int, what: int) -> bool:
+	return (AFTER[from] as Array).has(what)
 
 
 ## Queues one hit of `damage` (fixed) of damage type `dtype` on unit

@@ -200,7 +200,35 @@ static func _motion(state: BattleState, units: Array, view: Perspective, before:
 		d["aim"] = rest / ONE * TAU
 		d["arc"] = Muzzle.arc(state.rules, u.tmpl[urow], w) / ONE * TAU
 		d["reach"] = state.rules.wp_range[w] / ONE
+		d["why"] = reasons(state, urow)
 		_aims(state, urow, d, old)
+		_lane(state, urow, d, at)
+
+
+## Every reason the unit has not to fire (BattleActivity.mask), by name.
+static func reasons(state: BattleState, urow: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	var mask := BattleActivity.mask(state, urow)
+	for name: String in BattleActivity.Hold:
+		if mask & (1 << int(BattleActivity.Hold[name])) != 0:
+			out.append(name)
+	return out
+
+
+## The lane unit `urow` looks along for friends (FireLanes), from `from`: its end,
+## how wide it is there, either side, and why it is blocked ("": it isn't).
+static func _lane(state: BattleState, urow: int, d: Dictionary, from: PackedInt64Array) -> void:
+	var u := state.units
+	if state.rules.lanes == null or u.aim_state[urow] == Aim.OFF or u.aim_mode[urow] < 0:
+		return
+	var l := FireLanes.line(state, urow, u.row_of(u.aim_t[urow]), u.aim_mode[urow], from[0], from[1])
+	var a := Vector2(from[0], from[1]) / ONE
+	var dir := (Vector2(l[FireLanes.L_X], l[FireLanes.L_Y]) / ONE - a).normalized()
+	var far: float = l[FireLanes.L_LENGTH] / ONE
+	var hold := FireLanes.hold(state, urow)
+	var half: float = state.rules.wp_round[u.weapon[urow]] / ONE / 2.0
+	d["lane"] = {"end": a + dir * far, "near": half, "far": half + l[FireLanes.L_ERROR] / ONE * far,
+		"hold": "" if hold == BattleActivity.Hold.NONE else BattleActivity.Hold.find_key(hold)}
 
 
 ## The three aims of unit `urow` (Aim.view) and how they went lately. A new

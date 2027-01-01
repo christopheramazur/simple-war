@@ -177,3 +177,15 @@ Movement 10.8 ms (was 11.3), serial total 25.4 (27.2), 4 threads 11.0 (11.8), fo
 Combat with aim 9.5 to 9.8 ms (9.3 without; budget 9.0), serial total 31.5 to 31.9 (29.7; budget 30), 4 threads 13.8 to 14.5 (13.1; budget 15), forecast 446 to 459 ms (452; limit 400). Combat and the serial total are over. The table is in `08-aim.md` §5.
 
 After the owner's first review (shots end at `range + overfly_m`, pools read in points), one run: Combat with aim 8.4 ms, serial 29.1, 4 threads 12.1, forecast 421. Runs differ by up to 15%, so this does not yet show that Combat is within budget.
+
+## 11. With friendly fire and lane discipline (sw-ln92.7, 2027-01-01)
+
+| ms per tick | Aim that moves | + friendly fire | + lane discipline | Budget |
+|---|---|---|---|---|
+| Combat with aim | 8.4 | 8.3 | 15.2 to 15.3 | 9.0 |
+| Projectiles | 2.1 | 2.0 | 1.1 | 3.0 |
+| Serial total | 28.8 | 28.8 | 34.2 to 34.5 | 30 |
+| 4 threads | 13.1 | 11.9 | 14.2 to 15.7 | 15 |
+| Forecast of one turn, ms | 409 | 414 | 455 to 467 | 400 |
+
+Friendly fire is free. Lane discipline is over budget on Combat and the serial total, and at the edge with 4 threads. The forecast was over before. The bench is its worst case, three squads a side on top of each other, where most units hold for somebody. It began at 24.5 ms for Combat with aim; `09-friendly-fire.md` §5 says what brought it down. The rest is `sw-ln92.22`.

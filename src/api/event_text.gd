@@ -215,6 +215,8 @@ static func battle_line(e: Dictionary, names: Dictionary = {}, facts: bool = fal
 				return ""
 			return _event("event.strike.aloft" if bool(d.get("aloft", false)) else "event.strike.missed").format(f)
 		&"squad_damaged":
+			if bool(d.get("friendly", false)) and int(d.get("damage", 0)) > 0:
+				return _event("event.squad_damaged.friendly").format(f)
 			return _event("event.squad_damaged" if int(d.get("damage", 0)) > 0 else "event.squad_damaged.none").format(f)
 		&"squad_healed":
 			return _event("event.squad_healed").format(f) if int(d.get("amount", 0)) > 0 else ""

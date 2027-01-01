@@ -178,6 +178,10 @@ var bodies_block: bool = false
 var fog: FogRules = null
 var friendly_fire: bool = false
 var lane_discipline: bool = false
+## The numbers of lane discipline, null without it, and its skills by pool
+## levels (a memo of this copy's own).
+var lanes: LaneRules = null
+var lane_memo: Dictionary = {}
 var coordination: bool = false
 
 # --- features / terrain ---
@@ -305,6 +309,10 @@ var df_absorb_pct: PackedInt64Array = PackedInt64Array()
 var wp_range: PackedInt64Array = PackedInt64Array()
 ## How far past its range a direct shot that misses flies on.
 var wp_overfly: PackedInt64Array = PackedInt64Array()
+## How wide its shots are (fixed m; only friendly fire asks), and a shot with no
+## weapon.
+var wp_round: PackedInt64Array = PackedInt64Array()
+var round_size: int = 0
 var wp_min_range: PackedInt64Array = PackedInt64Array()
 var wp_type: PackedInt64Array = PackedInt64Array()
 var wp_magazine: PackedInt64Array = PackedInt64Array()
@@ -630,6 +638,7 @@ func forecast_copy() -> BattleRules:
 	c.los_cache = PackedInt64Array()
 	c.preview_memo = {}
 	c.aim_memo = {}
+	c.lane_memo = {}
 	c.los_ready()
 	return c
 
@@ -651,6 +660,7 @@ func terrain_copy() -> BattleRules:
 	c.los_cache = PackedInt64Array()
 	c.preview_memo = {}
 	c.aim_memo = {}
+	c.lane_memo = {}
 	c.terrain_shared = false
 	c.terrain_changed = true
 	return c

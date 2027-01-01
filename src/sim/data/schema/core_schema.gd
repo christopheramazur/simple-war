@@ -236,8 +236,38 @@ const OBJECTS: Dictionary = {
 		## fixed spread pattern, foes only, no holding for friends).
 		"aim_model": {"type": "string", "enum": ["pattern", "persistent"]},
 		"friendly_fire": {"type": "bool"},
+		## How wide a shot is under friendly fire (m), unless its weapon says.
+		"round_m": {"type": "fixed", "unit": "m", "min": 0},
 		"lane_discipline": {"type": "bool"},
 		"aim": {"type": "obj:aim_rules"},
+		"lanes": {"type": "obj:lane_rules"},
+	},
+	## Lane discipline (GDD 02 §2.16, LaneRules); fire.lane_discipline needs all
+	## of them. A list is the value with the pool empty, at Neutral and full.
+	"lane_rules": {
+		## How much of its weapon's own error a unit leaves room for (Prowess).
+		"care_pct": {"type": "list:int"},
+		## How far ahead it looks for friends walking into its lane (Instinct),
+		## and how far behind its target it looks (both). 0: not at all.
+		"ahead_s": {"type": "list:fixed"},
+		"past_m": {"type": "list:fixed"},
+		## Blocked: the time until it does something about it, and until it fires
+		## all the same (both).
+		"act_s": {"type": "list:fixed"},
+		"through_s": {"type": "list:fixed"},
+		"moving_act_pct": {"type": "int", "min": 1},
+		"recheck_s": {"type": "fixed", "unit": "s", "min": 0},
+		## How long it waits after it found no way out before it looks for one again.
+		"search_s": {"type": "fixed", "unit": "s", "min": 0},
+		## How many of the nearest other targets it considers.
+		"targets": {"type": "int", "min": 0},
+		## Friends out of sight: how often it looks, how long it remembers them
+		## and how near it senses them (both).
+		"look_s": {"type": "fixed", "unit": "s", "min": 0},
+		"recall_s": {"type": "list:fixed"},
+		"sense_m": {"type": "list:fixed"},
+		## How far one side-step goes.
+		"step_m": {"type": "fixed", "unit": "m", "min": 0},
 	},
 	## Persistent aim (GDD 02 §2.16 Aiming, AimRules); the persistent aim model
 	## needs all of them, nothing else reads them. A list is the value with the
@@ -306,6 +336,8 @@ const OBJECTS: Dictionary = {
 		## How fast it swings to a new target (absent: at once).
 		"swing_deg_per_s": {"type": "int", "min": 1},
 		"stamina_per_shot": {"type": "fixed", "min": 0},
+		## How long acting on a blocked lane takes with it, percent.
+		"lane_act_pct": {"type": "int", "min": 1},
 		"support": {"type": "list:string", "enum": ["mounted", "braced", "stabilised"]},
 	},
 	## How a unit handles any weapon, percent of the ordinary.
@@ -881,6 +913,9 @@ const KINDS: Dictionary = {
 		## How far past its range a direct shot that misses flies on, and can
 		## still hit whatever it meets (ProjectileSystem). Default 0.
 		"overfly_m": {"type": "fixed", "unit": "m", "min": 0, "stat": false},
+		## How wide its shots are under friendly fire (default: the ruleset's
+		## fire.round_m).
+		"round_m": {"type": "fixed", "unit": "m", "min": 0, "stat": false},
 		"damage_type": {"type": "string", "required": true, "enum": DataSchema.DYN_DAMAGE_TYPES},
 		"modes": {"type": "map:obj:fire_mode", "required": true},
 		"magazine": {"type": "int", "min": 0},

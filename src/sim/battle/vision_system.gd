@@ -29,7 +29,7 @@ func run(ctx: SimContext) -> void:
 		state.fog.look(state)
 
 
-func concealment_pct(state: BattleState, row: int) -> int:
+static func concealment_pct(state: BattleState, row: int) -> int:
 	var sq := state.squads
 	var base := state.rules.sq_concealment[sq.tmpl[row]]
 	if base == 0 and not Stats.squad_has_mods(state, row, CONCEAL):
@@ -151,7 +151,7 @@ func _revealed(state: BattleState, t: int) -> int:
 ## Whether squad o sees squad t (t's concealment `conceal`), pair by pair:
 ## the rule _compute applies with its per-tick observer columns and grid
 ## (test_vision_grid_matches_the_pair_rule).
-func _sees(state: BattleState, o: int, t: int, conceal: int) -> bool:
+static func sees(state: BattleState, o: int, t: int, conceal: int) -> bool:
 	var r := state.rules
 	var sq := state.squads
 	var d := Fixed.distance(sq.cx[o], sq.cy[o], sq.cx[t], sq.cy[t])

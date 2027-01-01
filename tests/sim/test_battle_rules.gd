@@ -151,10 +151,10 @@ func test_camo_shrinks_sight_and_detection_reveals() -> void:
 	var srow := s.squads.row_of(scout)
 	EffectSystem.new().run(s)
 	# At 90% concealment plain sight reaches 55 * 10% = 5.5; auspex reaches 30.
-	assert_true(vis._sees(s, srow, hrow, 90), "auspex detects within its 30 radius")
+	assert_true(VisionSystem.sees(s, srow, hrow, 90), "auspex detects within its 30 radius")
 	Abilities.set_toggle(s, Abilities.find(s, scout, Abilities.index_of(s, "auspex")), false)
 	EffectSystem.new().run(s)
-	assert_false(vis._sees(s, srow, hrow, 90), "detection off: plain sight only")
+	assert_false(VisionSystem.sees(s, srow, hrow, 90), "detection off: plain sight only")
 
 
 func test_paid_ability_auto_off_at_broken() -> void:

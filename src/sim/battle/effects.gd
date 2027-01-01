@@ -207,6 +207,12 @@ static func on_event(state: BattleState, event: String, squad_id: int, unit_id: 
 			fx.set_value(eid, &"hook_ready", state.tick + cooldown)
 
 
+## Only ends what `event` ends, without firing a hook (Health.AFTER).
+static func end_on(state: BattleState, event: String, squad_id: int, depth: int, dtype: int) -> void:
+	if depth == 0 and state.fx_listening.has(event):
+		_end_on(state, event, squad_id, dtype)
+
+
 ## Statuses that end on an event (sw-l1su.22, arena 04 R2.6.4): an instance
 ## held by `squad_id` whose bundle lists `event` in ends_on (and, with
 ## ends_on_types, only for a hit of one of those types) expires on the next

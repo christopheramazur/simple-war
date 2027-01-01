@@ -13,6 +13,7 @@ extends RefCounted
 ##   auto it keeps firing at the spot.
 ## - Targets come from the squad's targeting policy (TargetPolicy). What counts
 ##   as covering a victim is the next shot of every squadmate that aims at it.
+## - With lane discipline a unit that would fire asks FireLanes first.
 
 
 static func run(state: BattleState, row: int, trow: int) -> void:
@@ -40,14 +41,15 @@ static func run(state: BattleState, row: int, trow: int) -> void:
 		var ready := u.reload[urow] <= 0 and u.cooldown[urow] <= 0
 		var phase := u.aim_state[urow]
 		if phase == Aim.LOST or u.aim_burst[urow] > 0:
-			if ready and (u.aim_burst[urow] > 0 or a.md_auto[u.aim_mode[urow]] == 1):
+			if ready and (u.aim_burst[urow] > 0 or (a.md_auto[u.aim_mode[urow]] == 1 and (r.lanes == null or FireLanes.may_fire(state, urow, row, -1, u.aim_mode[urow], targets, false)))):
 				tired += _go_on(state, urow, row, sk, pending)
 				shots += _leave(r, u.aim_mode[urow])
 			continue
 		if phase == Aim.OFF and u.aim_wait[urow] > 0 and not (creatures and ready):
 			continue  # it has just looked and found nothing
-		if not ready and phase != Aim.OFF and (on_move or u.moving[urow] == 0):
-			# It can't fire and its target is there: nothing to decide.
+		if (not ready or (r.lanes != null and FireLanes.waits(state, urow))) and phase != Aim.OFF and (on_move or u.moving[urow] == 0):
+			# It can't fire, or holds for a friend and looks again later, and its
+			# target is there: nothing to decide.
 			var at := u.row_of(u.aim_t[urow])
 			if at >= 0 and u.hp[at] > 0 and u.squad[at] == tid:
 				continue
@@ -82,6 +84,7 @@ static func run(state: BattleState, row: int, trow: int) -> void:
 			if t < 0:
 				Aim.put(u, &"aim_state", urow, Aim.OFF)
 				Aim.put(u, &"aim_wait", urow, a.look_ticks)
+				FireLanes.clear(state, urow)
 				continue
 			d = Fixed.distance(u.x[urow], u.y[urow], u.x[t], u.y[t])
 			_acquire(state, urow, t, is_moving, d, sk)
@@ -96,10 +99,13 @@ static func run(state: BattleState, row: int, trow: int) -> void:
 		if not ready or phase == Aim.SWING:
 			continue
 		if phase == Aim.CHARGE:
-			if u.aim_wait[urow] > 0:
+			# Ready, it keeps its charge until its lane is clear.
+			if u.aim_wait[urow] > 0 or (r.lanes != null and not FireLanes.may_fire(state, urow, row, t, m, targets, is_moving)):
 				continue
 			Aim.put(u, &"aim_state", urow, Aim.SETTLE)
 		elif not _steady(state, urow, t, m, d, phase, sk):
+			continue
+		elif r.lanes != null and not FireLanes.may_fire(state, urow, row, t, m, targets, is_moving):
 			continue
 		elif a.md_charge[m] > 0:
 			Aim.put(u, &"aim_state", urow, Aim.CHARGE)
@@ -135,7 +141,8 @@ static func finish(state: BattleState, row: int) -> void:
 	for urow in Centroids.units_of(state, row):
 		if u.hp[urow] <= 0 or u.weapon[urow] < 0 or u.reload[urow] > 0 or u.cooldown[urow] > 0:
 			continue
-		if u.aim_burst[urow] > 0 or (u.aim_state[urow] == Aim.LOST and r.aim.md_auto[u.aim_mode[urow]] == 1):
+		if u.aim_burst[urow] > 0 or (u.aim_state[urow] == Aim.LOST and r.aim.md_auto[u.aim_mode[urow]] == 1
+				and (r.lanes == null or FireLanes.may_fire(state, urow, row, -1, u.aim_mode[urow], PackedInt64Array(), false))):
 			tired += _go_on(state, urow, row, sk, {})
 			shots += _leave(r, u.aim_mode[urow])
 			var t := u.row_of(u.aim_t[urow])
@@ -215,6 +222,7 @@ static func _acquire(state: BattleState, urow: int, t: int, is_moving: bool, d: 
 			e += push if e >= 0 else -push
 	Aim.put(u, &"aim_e", urow, clampi(e, -most, most))
 	Aim.put(u, &"aim_state", urow, phase)
+	FireLanes.clear(state, urow)
 
 
 ## Whether the unit fires now, by its own idea of its shot.

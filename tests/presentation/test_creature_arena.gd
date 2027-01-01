@@ -423,7 +423,7 @@ func test_a_saved_match_resumes_and_replays() -> void:
 	assert_true(a.start_battle())
 	assert_true(a.fight_turn())
 	a.finish_playback()
-	var dir := "user://test_arena_saves"
+	var dir := "user://test_creature_arena_saves"
 	var path := a.save_match(dir.path_join("one.arena"))
 	assert_eq(path, dir.path_join("one.arena"), a._notes.text)
 	var list := CreatureArena.saved_matches(dir)

@@ -74,6 +74,7 @@ static func compile_weapons(r: BattleRules, t: TemplateTable, ids: PackedStringA
 		index[tid] = r.wp_range.size()
 		r.wp_range.append(DataSchema.to_fixed(v["range"]))
 		r.wp_overfly.append(DataSchema.to_fixed(v.get("overfly_m", 0)))
+		r.wp_round.append(DataSchema.to_fixed(v["round_m"]) if v.has("round_m") else r.round_size)
 		r.wp_min_range.append(DataSchema.to_fixed(v.get("min_range", 0)))
 		r.wp_type.append(r.damage_types.find(v["damage_type"]))
 		var mz: Dictionary = v.get("muzzle", {})
@@ -85,6 +86,8 @@ static func compile_weapons(r: BattleRules, t: TemplateTable, ids: PackedStringA
 		r.wp_reload.append(Timing.ticks(v.get("reload_s", 0), r.tps, "%s reload_s" % tid, r.errors))
 		if r.aim != null:
 			r.aim.add_weapon(r, v)
+		if r.lanes != null:
+			r.lanes.add_weapon(v)
 		var modes: Dictionary = v["modes"]
 		var names: Array = modes.keys()
 		names.sort()

@@ -19,6 +19,8 @@ func run(ctx: SimContext) -> void:
 	var u := state.units
 	var sq := state.squads
 	var turned := _velocities(state)
+	if r.lanes != null:
+		FireLanes.look(state)
 	var any_turned := not turned.is_empty()
 	var hp := u.hp
 	var weapons := u.weapon

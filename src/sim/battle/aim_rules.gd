@@ -192,11 +192,15 @@ func skills_at(instinct: int, prowess: int, stamina: int) -> PackedInt64Array:
 	var at := PackedInt64Array([instinct, prowess, stamina, (instinct + prowess) / 2])
 	var out := PackedInt64Array()
 	for i in SKILL_COUNT:
-		var l := at[SKILLS[i][1]]
-		var mid := table[i * 3 + 1]
-		var end := table[i * 3] if l < 100 else table[i * 3 + 2]
-		out.append(mid + Fixed.round_div((end - mid) * absi(l - 100), 100))
+		out.append(between(table, i, at[SKILLS[i][1]]))
 	return out
+
+
+## Triple `i` of `of` (empty, Neutral, full) at pool level `l` (0 to 200).
+static func between(of: PackedInt64Array, i: int, l: int) -> int:
+	var mid := of[i * 3 + 1]
+	var end := of[i * 3] if l < 100 else of[i * 3 + 2]
+	return mid + Fixed.round_div((end - mid) * absi(l - 100), 100)
 
 
 static func _bits(h: Dictionary) -> int:

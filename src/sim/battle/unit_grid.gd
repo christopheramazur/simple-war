@@ -19,6 +19,8 @@ const ROW_MASK: int = (1 << ROW_BITS) - 1
 const X_BITS: int = 32
 ## Room for the rounding of a unit direction over a segment (fixed, 6 cm).
 const SLACK: int = Fixed.ONE / 16
+## As `skip_player`: nobody's side is passed over (friendly fire).
+const EVERYONE: int = -(1 << 30)
 
 var _keys := PackedInt64Array()
 # Columns in key order.
@@ -39,6 +41,8 @@ var any_air: bool = false
 ## Whether any unit has several parts (BodyPlan): a unit then has an entry per
 ## part, all naming its row.
 var any_parts: bool = false
+## The most any unit moved over the last tick (fixed m), under persistent aim.
+var fastest: int = 0
 
 
 func build(state: BattleState) -> void:
@@ -48,6 +52,12 @@ func build(state: BattleState) -> void:
 	_strips = maxi((Fixed.from_int(r.height) >> STRIP_BITS) + 1, 1)
 	_max_rad = 0
 	any_air = false
+	fastest = 0
+	if r.aim != null:
+		for v: PackedInt64Array in [u.aim_vx, u.aim_vy]:
+			for c in v:
+				fastest = maxi(fastest, absi(c))
+		fastest = fastest * 3 / 2  # both ways at once
 	_keys.resize(0)
 	var ux := u.x
 	var uy := u.y
@@ -130,11 +140,12 @@ func build(state: BattleState) -> void:
 ## distance along to where it enters (fixed)], or [-1, 0]. Aloft units count
 ## only with `reaches_air`. `by_centre` is the order before sw-ln92.14, kept to
 ## compare with (ruleset fire.hit_order): the body whose centre the segment
-## passes first, at that point.
-func first_crossed(x0: int, y0: int, dx: int, dy: int, length: int, skip_player: int, reaches_air: bool, by_centre: bool = false) -> Array:
+## passes first, at that point. What flies is `2 * wide` across, and never meets
+## unit row `skip_unit`, who fired it.
+func first_crossed(x0: int, y0: int, dx: int, dy: int, length: int, skip_player: int, reaches_air: bool, by_centre: bool = false, wide: int = 0, skip_unit: int = -1) -> Array:
 	var best := -1
 	var best_t := 0
-	var pad := _max_rad + SLACK
+	var pad := _max_rad + wide + SLACK
 	var x1 := x0 + Fixed.mul(dx, length)
 	var y1 := y0 + Fixed.mul(dy, length)
 	var x_lo := mini(x0, x1)
@@ -160,9 +171,9 @@ func first_crossed(x0: int, y0: int, dx: int, dy: int, length: int, skip_player:
 		while k < n and _keys[k] <= stop:
 			var i := k
 			k += 1
-			if _player[i] == skip_player or (_air[i] == 1 and not reaches_air):
+			if _player[i] == skip_player or _row[i] == skip_unit or (_air[i] == 1 and not reaches_air):
 				continue
-			var rad := _rad[i]
+			var rad := _rad[i] + wide
 			var cx := _x[i] - x0
 			var cy := _y[i] - y0
 			if absi(cx * dy - cy * dx) > (rad + SLACK) << Fixed.FRAC_BITS:
@@ -172,7 +183,7 @@ func first_crossed(x0: int, y0: int, dx: int, dy: int, length: int, skip_player:
 				continue
 			var tc := clampi(t, 0, length)
 			if _shape[i] != Footprint.CIRCLE:
-				var enters := Footprint.entry_square(_shape[i], _half[i], _facing[i], cx, cy, dx, dy, length)
+				var enters := Footprint.entry_square(_shape[i], _half[i] + wide, _facing[i], cx, cy, dx, dy, length)
 				if enters < 0:
 					continue
 				if not by_centre:
@@ -186,6 +197,56 @@ func first_crossed(x0: int, y0: int, dx: int, dy: int, length: int, skip_player:
 			best = _row[i]
 			best_t = tc
 	return [best, best_t]
+
+
+## The entries (row_at, x_at, y_at, half_across) of `player`'s units whose body
+## comes within `pad` of the segment from (x0, y0) along (dx, dy), in no order
+## that means anything. Coarse: a caller tests them exactly.
+func near_line(x0: int, y0: int, dx: int, dy: int, length: int, pad: int, player: int) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	var far := _max_rad + pad + SLACK
+	var x1 := x0 + Fixed.mul(dx, length)
+	var y1 := y0 + Fixed.mul(dy, length)
+	var lo := maxi(mini(x0, x1) - far, 0)
+	var hi := maxi(maxi(x0, x1) + far, 0)
+	var n := _keys.size()
+	for s in range(clampi((mini(y0, y1) - far) >> STRIP_BITS, 0, _strips - 1), clampi((maxi(y0, y1) + far) >> STRIP_BITS, 0, _strips - 1) + 1):
+		var k := _keys.bsearch(((s << X_BITS) | lo) << ROW_BITS)
+		var stop := (((s << X_BITS) | hi) << ROW_BITS) | ROW_MASK
+		while k < n and _keys[k] <= stop:
+			if _player[k] == player:
+				var cx := _x[k] - x0
+				var cy := _y[k] - y0
+				if absi(cx * dy - cy * dx) <= far << Fixed.FRAC_BITS:
+					var t := (cx * dx + cy * dy) >> Fixed.FRAC_BITS
+					if t > -far and t < length + far:
+						out.append(k)
+			k += 1
+	return out
+
+
+func row_at(k: int) -> int:
+	return _row[k]
+
+
+func x_at(k: int) -> int:
+	return _x[k]
+
+
+func y_at(k: int) -> int:
+	return _y[k]
+
+
+## Half of how wide entry `k`'s body is across the direction (dx, dy).
+func half_across(k: int, dx: int, dy: int) -> int:
+	match _shape[k]:
+		Footprint.CIRCLE:
+			return _half[k]
+		Footprint.TURNING_SQUARE:
+			var c := Fixed.fcos(_facing[k])
+			var s := Fixed.fsin(_facing[k])
+			return Fixed.mul(_half[k], absi(Fixed.mul(dx, c) + Fixed.mul(dy, s)) + absi(Fixed.mul(dy, c) - Fixed.mul(dx, s)))
+	return Fixed.mul(_half[k], absi(dx) + absi(dy))
 
 
 ## Half the length of the line along (dx, dy) that lies inside a circle of

@@ -25,7 +25,7 @@ extends Control
 ##              shot must enter (outline) and the distance it keeps (ring)
 ##   clearance  show_ground's squad: red where it cannot walk, amber where
 ##              its formation has to fold; "folded" on squads that are
-##   masks      each unit's hold reason, by name
+##   masks      every reason each unit has not to fire, by name
 ##   weapons    where each unit's next shot leaves, and the arc its weapon
 ##              covers where that is not all round (Muzzle)
 ##   aims       persistent aim at the target: where a shot goes that hits, where
@@ -33,6 +33,8 @@ extends Control
 ##              now, and its last shots (each where it crossed the target's distance)
 ##   aim_error  the same over the last seconds, as a strip beside the unit: off
 ##              true across, time downward, its shots as dots
+##   lanes      where each unit looks for friends before it fires, as wide as it
+##              wants the gap; coloured once one is in it, or about to be
 ##   pools      each squad's Stamina, Instinct, Morale and Prowess: points of
 ##              capacity, as a bar with a mark at the edge of Broken
 ## Each layer is a canvas of its own, with an opacity and a scale (of its
@@ -51,15 +53,16 @@ extends Control
 signal layers_changed
 
 const LAYERS: PackedStringArray = ["ranges", "fire", "victims", "routes", "spacing", "holds", "labels",
-	"coherency", "motion", "slots", "footprints", "clearance", "masks", "weapons", "aims", "aim_error", "pools"]
+	"coherency", "motion", "slots", "footprints", "clearance", "masks", "weapons", "aims", "aim_error", "lanes", "pools"]
 ## Layers that wait for the system they show -> its bead.
-const WAITING: Dictionary = {"lanes": "sw-ln92.7", "coordination": "sw-ln92.9"}
+const WAITING: Dictionary = {"coordination": "sw-ln92.9"}
 ## Short hold glyphs (BattleActivity.Hold names); large labels spell them out.
 const HOLD_GLYPH: Dictionary = {
 	"UNARMED": "U", "FALLING_BACK": "F", "RELOADING": "R", "COOLDOWN": "C",
 	"NO_MOVING_FIRE": "M", "MIN_RANGE": "m", "OUT_OF_RANGE": "O", "NO_LOS": "L",
 	"NOT_SPOTTED": "S", "NO_TARGET": "T", "TARGET_LOST": "X", "OUT_OF_ARC": "A",
 	"SETTLING": "a", "SWINGING": "w", "CHARGING": "c", "KILL_UNSEEN": "k",
+	"FRIEND_IN_LANE": "f", "LANE_CLOSING": "l", "WAIT_CHARGING": "W",
 }
 
 ## The view whose camera this overlay follows (may be null).
@@ -69,7 +72,7 @@ var layers: Dictionary = {
 	"ranges": true, "fire": true, "victims": true, "routes": true,
 	"spacing": true, "holds": true, "labels": false,
 	"coherency": false, "motion": false, "slots": false, "footprints": false, "clearance": false, "masks": false,
-	"weapons": false, "aims": false, "aim_error": false, "pools": false,
+	"weapons": false, "aims": false, "lanes": false, "aim_error": false, "pools": false,
 }
 ## Layer name -> how strongly (0 to 1) and how large (1 = as designed).
 var opacity: Dictionary = {}
@@ -240,6 +243,8 @@ func _draw_layer(layer: String) -> void:
 			_draw_clearance()
 		"masks":
 			_draw_masks(k)
+		"lanes":
+			_draw_lanes()
 		"weapons":
 			_draw_weapons(k)
 		"aims":
@@ -489,8 +494,9 @@ func _draw_clearance() -> void:
 func _draw_masks(k: float) -> void:
 	var off := Vector2(maxf(k * 0.6, 4.0), maxf(k * 0.6, 4.0))
 	for u: Dictionary in _live["units"]:
-		if u["hp"] > 0 and not String(u["hold"]).is_empty():
-			_put("reason", _p(u) + off, _words(u["hold"]))
+		var why: PackedStringArray = u.get("why", PackedStringArray() if String(u["hold"]).is_empty() else PackedStringArray([u["hold"]]))
+		if u["hp"] > 0 and not why.is_empty():
+			_put("reason", _p(u) + off, ", ".join(PackedStringArray(Array(why).map(_words))))
 
 
 func _draw_weapons(k: float) -> void:
@@ -518,6 +524,19 @@ func _draw_aims(k: float) -> void:
 		_put("off", from, to_px(a["off"]))
 		for p: Vector2 in a["shots"]:
 			_put("shot", to_px(p), maxf(k * 0.12, 2.0) * _s)
+
+
+func _draw_lanes() -> void:
+	for u: Dictionary in _live["units"]:
+		if not u.has("lane") or u["hp"] <= 0:
+			continue
+		var l: Dictionary = u["lane"]
+		var by: Vector2 = Vector2(u["x"], u["y"]) - u.get("was", Vector2(u["x"], u["y"]))
+		var from: Vector2 = u["muzzle"] + by
+		var across: Vector2 = (l["end"] - u["muzzle"]).normalized().orthogonal()
+		var mark: String = {"": "clear", "FRIEND_IN_LANE": "blocked", "LANE_CLOSING": "closing", "WAIT_CHARGING": "charging"}[l["hold"]]
+		for side: float in [-1.0, 1.0]:
+			_put(mark, to_px(from + across * l["near"] * side), to_px(l["end"] + by + across * l["far"] * side))
 
 
 ## Pixels a strip is wide and high, and the error its half width stands for.

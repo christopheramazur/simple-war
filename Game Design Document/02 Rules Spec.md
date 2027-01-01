@@ -861,12 +861,14 @@ Judgement uses speculative aim. Hits use effective aim. Friendly fire comes from
 - **Projectiles hit whatever they meet:** friend, target or another enemy, before the target or beyond it. There is no exemption for squad-mates. Lobbed shots pass over bodies and hurt everyone around the landing point.
 - **Same damage:** a friendly hit goes through the normal damage order (§2.6), tagged `friendly_fire`.
 - **What follows is a table,** not scattered checks. For friendly fire now: Hit Points, death and Stamina lost to wounds apply; score, Morale, Prowess and Legend don't.
+- *Built (sw-ln92.7), behind `fire.friendly_fire`:* rounds are as wide as `round_m` (0.1 m). The table is `Health.AFTER`. No "hit", "kill", "damaged" or "casualty" effect of either side hears of a friendly hit, so none can be fed by shooting friends, but a wound still ends what being hurt ends (sleep, a held ability). A friendly hit doesn't count toward a crit. Abilities that fly as projectiles follow the same rule.
 
 ### Lane discipline (MF1R4, MF1R8, MF1R9, MF1R11)
 - **Fire mask:** each unit carries one flag per reason not to fire. The per-tick check reads flags; geometry runs only when one may have changed. The player sees the same reasons.
 - **A friend in the lane** normally holds fire. A unit with poor Instinct and Prowess may judge the lane safe when it isn't. Friends fighting an enemy hand to hand count as in the way.
 - **Blocked shot:** the unit takes time to notice and to act (about 1 second for infantry). It may then pick another target, change fire mode, step aside or fire through. Weapon, state, Instinct and Prowess decide. On Hold it doesn't step aside.
 - **Unseen friends** can be hit like any other. A poor squad doesn't know they are there. Squads with high Instinct and Prowess remember or sense them: they keep a last known position and heading, trusted less with time.
+- *Built (sw-ln92.7), behind `fire.lane_discipline`:* the unit tests the line to where it believes its target is, leaving room for its weapon's own error. Prowess decides how much room, Instinct how far ahead in time it looks for friends walking in, both how fast it acts. The longer it holds, the less room it asks for, and in the end it fires through. Behind a friend who charges a weapon it only waits. Hitting a friend it couldn't see tells it where that friend is. Measurements: `docs/design/mf1/09-friendly-fire.md`.
 
 ### Firing lanes and coordination (brief, MF1R12, MF1R13, MF1R19, MF1R20)
 - **Inside a squad:** units arrange to block each other as little as possible, on the way and on arrival, within coherency, terrain and the facing they will end in. Squads that gain nothing skip it: no enemy in any firing arc, or weapons that can't fire on the move.

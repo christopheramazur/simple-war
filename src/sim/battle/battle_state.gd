@@ -113,6 +113,13 @@ var deploy_arc: Dictionary = {}
 var field: Dictionary = {}
 var aim_n: Dictionary = {}
 var prev_pos: Dictionary = {}
+## Friends each squad can't see (FireLanes.look, lane discipline): squad ID ->
+## {friend squad ID: what it remembers}. FireLanes owns every write (replacing
+## the dictionary); hashed and saved only when non-empty.
+var lanes_unseen: Dictionary = {}
+## Where the units stand as this tick's fire pass begins (derived, never saved).
+var _near := UnitGrid.new()
+var _near_tick: int = -1
 ## Runtime terrain overlay (sw-l1su.5, arena 05 R1.2-R1.5): cell index ->
 ## [group, feature, under, hp, expire_tick]. One record per cell. The base
 ## map (BattleRules.terrain as compiled) is never saved; the effective grid
@@ -412,10 +419,27 @@ func _snapshot_extra(snap: Dictionary) -> void:
 		snap["battle"]["field"] = field.duplicate(true)
 	if not shots.is_empty() or not aim_n.is_empty() or not prev_pos.is_empty():
 		snap["battle"]["projectiles"] = {"shots": shots.duplicate(), "aim_n": aim_n.duplicate(), "prev": prev_pos.duplicate(true)}
+	if not lanes_unseen.is_empty():
+		snap["battle"]["lanes_unseen"] = lanes_unseen.duplicate(true)
 	if terrain_epoch > 0:
 		snap["battle"]["terrain"] = {"epoch": terrain_epoch, "legs": legs_epoch, "overlay": terrain_overlay.duplicate(true)}
 	if fog != null:
 		snap["battle"]["fog"] = fog.save()
+
+
+## The fire pass begins: units have moved since whoever asked before.
+func drop_near() -> void:
+	_near_tick = -1
+
+
+## The grid of this tick's fight, built for the first who asks. Nothing moves
+## between the fire pass and the shots it launches, except what an effect or a
+## creature's move shoves.
+func units_near() -> UnitGrid:
+	if _near_tick != tick:
+		_near.build(self)
+		_near_tick = tick
+	return _near
 
 
 func _restore_extra(snap: Dictionary) -> void:
@@ -451,6 +475,8 @@ func _restore_extra(snap: Dictionary) -> void:
 	shots = (pj.get("shots", PackedInt64Array()) as PackedInt64Array).duplicate()
 	aim_n = (pj.get("aim_n", {}) as Dictionary).duplicate()
 	prev_pos = (pj.get("prev", {}) as Dictionary).duplicate(true)
+	lanes_unseen = (b.get("lanes_unseen", {}) as Dictionary).duplicate(true)
+	_near_tick = -1
 	var old_overlay := terrain_overlay
 	var terr: Dictionary = b.get("terrain", {})
 	terrain_epoch = int(terr.get("epoch", 0))
@@ -609,6 +635,8 @@ func state_hash() -> PackedByteArray:
 		pkeys.sort()
 		for k: int in pkeys:
 			text += "PP%d=%d,%d;" % [k, prev_pos[k][0], prev_pos[k][1]]
+	if not lanes_unseen.is_empty():
+		text += "LU" + JSON.stringify(lanes_unseen, "", true)
 	if terrain_epoch > 0:
 		text += "TE%d;LE%d;" % [terrain_epoch, legs_epoch]
 		var cells: Array = terrain_overlay.keys()
