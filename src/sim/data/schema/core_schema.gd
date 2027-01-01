@@ -878,6 +878,9 @@ const KINDS: Dictionary = {
 		"name": {"type": "string"},
 		"range": {"type": "fixed", "required": true},
 		"min_range": {"type": "fixed"},
+		## How far past its range a direct shot that misses flies on, and can
+		## still hit whatever it meets (ProjectileSystem). Default 0.
+		"overfly_m": {"type": "fixed", "unit": "m", "min": 0, "stat": false},
 		"damage_type": {"type": "string", "required": true, "enum": DataSchema.DYN_DAMAGE_TYPES},
 		"modes": {"type": "map:obj:fire_mode", "required": true},
 		"magazine": {"type": "int", "min": 0},

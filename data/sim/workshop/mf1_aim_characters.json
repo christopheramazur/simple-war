@@ -1,13 +1,13 @@
 {
 	"id": "mf1_aim_characters",
 	"component": "fire",
-	"doc": "Persistent aim (sw-ln92.6): three shooters, each at a target of its own 25 m away. Turn on the aims and aim_error layers. Top: a line trooper whose machine gun never settles in full auto, its shots fan out. Middle: a snap-shooter whose corrections hit true on a rhythm and miss wide between. Bottom: a brute who rarely finds true, but whose shots stay in one tight group beside the target. The same two numbers make all three: how often a correction heads toward true, and how close it lands; recoil does the rest.",
+	"doc": "Persistent aim (sw-ln92.6): four shooters, each at a target of its own 25 m away. Turn on the aims, aim_error and pools layers. Purple is where the shooter believes the target is, yellow where its weapon points, green what would hit. From the top: a line trooper whose machine gun never settles in full auto; a snap-shooter who hits true on a rhythm; the same with Instinct and Prowess 80 of 160; a brute with the same machine gun and Stamina 80 of 160, who rarely finds true but keeps a tighter group. Morale pays for the Stamina that recoil takes: the line trooper's breaks after about 95 s and then drags Instinct and Prowess down, the brute's holds.",
 	"status": "gate",
 	"package": "firing_range",
 	"map": "duel_crossroads",
 	"open": true,
 	"seed": 1,
-	"turns": 2,
+	"turns": 8,
 	"squads": [
 		{
 			"key": "line",
@@ -15,7 +15,7 @@
 			"squad": "range_gunner_solo",
 			"at": [
 				60,
-				76
+				70
 			],
 			"facing": 0
 		},
@@ -25,7 +25,7 @@
 			"squad": "range_target",
 			"at": [
 				85,
-				76
+				70
 			],
 			"facing": 180,
 			"dummy": {
@@ -40,7 +40,7 @@
 			"squad": "range_snap_shooter_solo",
 			"at": [
 				60,
-				100
+				90
 			],
 			"facing": 0
 		},
@@ -50,7 +50,32 @@
 			"squad": "range_target",
 			"at": [
 				85,
-				100
+				90
+			],
+			"facing": 180,
+			"dummy": {
+				"armed": false,
+				"hp": 10000,
+				"stationary": true
+			}
+		},
+		{
+			"key": "snap_elite",
+			"player": 1,
+			"squad": "range_snap_shooter_elite",
+			"at": [
+				60,
+				110
+			],
+			"facing": 0
+		},
+		{
+			"key": "target_snap_elite",
+			"player": 2,
+			"squad": "range_target",
+			"at": [
+				85,
+				110
 			],
 			"facing": 180,
 			"dummy": {
@@ -65,7 +90,7 @@
 			"squad": "range_brute_solo",
 			"at": [
 				60,
-				124
+				130
 			],
 			"facing": 0
 		},
@@ -75,7 +100,7 @@
 			"squad": "range_target",
 			"at": [
 				85,
-				124
+				130
 			],
 			"facing": 180,
 			"dummy": {
@@ -96,6 +121,11 @@
 				"squad": "snap",
 				"type": "attack",
 				"target": "target_snap"
+			},
+			{
+				"squad": "snap_elite",
+				"type": "attack",
+				"target": "target_snap_elite"
 			},
 			{
 				"squad": "brute",
@@ -129,6 +159,20 @@
 				}
 			},
 			"doc": "The same at half the ticks: the characters stay who they are."
+		},
+		"brute_ordinary_stamina": {
+			"tune": {
+				"range_brute_solo": {
+					"pools": {
+						"stamina": {
+							"capacity": 100,
+							"start_pct": 52,
+							"neutral_pct": 52
+						}
+					}
+				}
+			},
+			"doc": "The brute with a line trooper's Stamina (52 of 100)."
 		}
 	},
 	"probes": [
@@ -173,6 +217,28 @@
 			"over": "all",
 			"squad": "snap",
 			"target": "target_snap",
+			"aim_error": null,
+			"variants": "all"
+		},
+		{
+			"id": "snap_elite_hits",
+			"over": "all",
+			"squad": "snap_elite",
+			"hit_share": null,
+			"variants": "all"
+		},
+		{
+			"id": "snap_elite_shots",
+			"over": "all",
+			"squad": "snap_elite",
+			"shots": null,
+			"variants": "all"
+		},
+		{
+			"id": "snap_elite_error",
+			"over": "all",
+			"squad": "snap_elite",
+			"target": "target_snap_elite",
 			"aim_error": null,
 			"variants": "all"
 		},

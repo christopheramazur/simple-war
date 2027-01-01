@@ -186,3 +186,9 @@ From the Game Accessibility Guidelines tiers, the items that apply to Simple War
 - **The sounds are made, not recorded:** `.hx/tools/sound/make_sounds.py` synthesises all of them (nothing to license), each equally loud and checked for clicks, clipping, seams in loops and for being heard on small speakers.
 - **Places breathe:** a place's ambience is layers (`data/ui/sound.json` "places") that sound and rest at random: the overworld's wind falls away now and then and birds, insects, leaves, distant water or far thunder take its place. Never all at once, and never silent for more than a few seconds.
 - **Not yet:** music (`data/music/`, `hx music`), voices, and closed captions for sounds (nothing needs them while the first rule holds).
+
+## 8.10 Long lists (MF1Q18)
+- **One component:** `UiListBar` searches, filters and sorts every long list. What a list offers is its entry in `data/ui/lists.json`; the same entry gives the same behaviour in any screen.
+- **A to Z by default,** ignoring capitals and with 2 before 10. Another default needs its reason in the table. "As written" keeps the data's own order.
+- **Words** of sorts and filters are `ui.list.<id>` in `locales/en.csv`, the same in every list.
+- *Built:* the workshop's Tune tab. The other lists follow.

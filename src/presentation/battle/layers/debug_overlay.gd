@@ -29,10 +29,12 @@ extends Control
 ##   weapons    where each unit's next shot leaves, and the arc its weapon
 ##              covers where that is not all round (Muzzle)
 ##   aims       persistent aim at the target: where a shot goes that hits, where
-##              the unit believes that is, where its shot goes now, and its
-##              last shots (each where it crossed the target's distance)
+##              the unit believes that is and so wants it, where its shot goes
+##              now, and its last shots (each where it crossed the target's distance)
 ##   aim_error  the same over the last seconds, as a strip beside the unit: off
 ##              true across, time downward, its shots as dots
+##   pools      each squad's Stamina, Instinct, Morale and Prowess: points of
+##              capacity, as a bar with a mark at the edge of Broken
 ## Each layer is a canvas of its own, with an opacity and a scale (of its
 ## lines, marks and text; distances stay true) set by set_style. Layers for
 ## systems that are not built yet are listed in WAITING with their bead. What
@@ -49,7 +51,7 @@ extends Control
 signal layers_changed
 
 const LAYERS: PackedStringArray = ["ranges", "fire", "victims", "routes", "spacing", "holds", "labels",
-	"coherency", "motion", "slots", "footprints", "clearance", "masks", "weapons", "aims", "aim_error"]
+	"coherency", "motion", "slots", "footprints", "clearance", "masks", "weapons", "aims", "aim_error", "pools"]
 ## Layers that wait for the system they show -> its bead.
 const WAITING: Dictionary = {"lanes": "sw-ln92.7", "coordination": "sw-ln92.9"}
 ## Short hold glyphs (BattleActivity.Hold names); large labels spell them out.
@@ -67,7 +69,7 @@ var layers: Dictionary = {
 	"ranges": true, "fire": true, "victims": true, "routes": true,
 	"spacing": true, "holds": true, "labels": false,
 	"coherency": false, "motion": false, "slots": false, "footprints": false, "clearance": false, "masks": false,
-	"weapons": false, "aims": false, "aim_error": false,
+	"weapons": false, "aims": false, "aim_error": false, "pools": false,
 }
 ## Layer name -> how strongly (0 to 1) and how large (1 = as designed).
 var opacity: Dictionary = {}
@@ -244,6 +246,8 @@ func _draw_layer(layer: String) -> void:
 			_draw_aims(k)
 		"aim_error":
 			_draw_aim_error()
+		"pools":
+			_draw_pools()
 
 
 ## The frame with every unit where the view draws it, and each squad's points
@@ -509,7 +513,8 @@ func _draw_aims(k: float) -> void:
 		var by: Vector2 = Vector2(u["x"], u["y"]) - u.get("was", Vector2(u["x"], u["y"]))
 		var from := to_px(u["muzzle"] + by)
 		_put("true", from, to_px(a["true"]))
-		_put("seen", from, to_px(a["seen"]))
+		if a["seen"] != null:
+			_put("seen", from, to_px(a["seen"]))
 		_put("off", from, to_px(a["off"]))
 		for p: Vector2 in a["shots"]:
 			_put("shot", to_px(p), maxf(k * 0.12, 2.0) * _s)
@@ -543,6 +548,28 @@ func _draw_aim_error() -> void:
 			if now[1] != null:
 				_put("fired", now[1], 2.5 * _s)
 			was = now
+
+
+## Pixels of one pool's bar, and the space for the words beside it.
+const POOL_BAR := Vector2(64, 9)
+## The pools that aiming and Morale's governing move; Legend is apart.
+const POOLS_SHOWN: PackedStringArray = ["stamina", "instinct", "morale", "prowess"]
+
+
+func _draw_pools() -> void:
+	var bar := POOL_BAR * _s
+	for q: Dictionary in _live["squads"]:
+		var at := _p(q) + Vector2(-bar.x * 0.5, 26.0)
+		for p in POOLS_SHOWN:
+			if not (q.get("pools", {}) as Dictionary).has(p):
+				continue
+			var v: Array = q["pools"][p]
+			_put("empty", at, bar)
+			_put("level", at, Vector2(bar.x * v[0] / maxf(v[1], 1.0), bar.y))
+			var edge := at + Vector2(bar.x * v[2] / maxf(v[1], 1.0), 0)
+			_put("broken", edge, edge + Vector2(0, bar.y))
+			_put("points", at + Vector2(bar.x + 4.0, bar.y), "%s %d/%d" % [Words.say("ui.pool." + p), roundi(v[0]), roundi(v[1])])
+			at.y += bar.y + 3.0 * _s
 
 
 static func _words(name: String) -> String:

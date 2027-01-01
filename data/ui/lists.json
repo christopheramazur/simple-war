@@ -1,0 +1,15 @@
+{
+	"_doc": "How each long list is searched, filtered and sorted (UiListBar, GDD 08 §8.10). list -> search: the row keys its words are looked for in; hint: the search box's text key; sorts: [{id, key, down}], the first is the default and \"\" keeps the order the list came in; filters: [{id, key}], only rows where the key is true. Names of sorts and filters are ui.list.<id> in locales/en.csv, the same in every list. Lists sort by name unless there is a reason, written here, not to.",
+	"lists": {
+		"tuning": {
+			"search": ["group", "kind", "id", "label"],
+			"hint": "workshop.tune.filter",
+			"sorts": [{"id": "name", "key": "label"}, {"id": "authored", "key": ""}],
+			"filters": [{"id": "changed", "key": "tuned"}]
+		},
+		"tuning_groups": {
+			"search": ["name"],
+			"sorts": [{"id": "name", "key": "name"}, {"id": "authored", "key": ""}]
+		}
+	}
+}

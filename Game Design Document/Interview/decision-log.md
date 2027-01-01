@@ -476,6 +476,11 @@ The owner's response to five of the calls below.
 
 - MF1Q14 (2026-12-31, replaces the 2 × 2 m of MF1Q2 and MF1Q12) Units are 1 m across with 1 m between them. Movement must scale with the size, so changing it is a change of data; where it needs code, find out why.
 
+- MF1Q15 (2027-01-01) The speculative aim is the shooter's guess of where the target is and where it is going to drift: where it wants to put its shots. It rests on Instinct, Prowess and the target's movement and distance, so it stands still while they do.
+- MF1Q16 (2027-01-01) A squad with a higher Instinct and Prowess baseline (80 of 160) shoots more accurately than an ordinary one with the same weapon.
+- MF1Q17 (2027-01-01) A weapon says how far past its range its shots fly (`overfly_m`): 10 m for the firing range's machine gun, 4 m for the service rifle, otherwise 0.
+- MF1Q18 (2027-01-01) Interfaces are built from shared, data-driven components that behave the same wherever they are configured the same. Long lists sort alphabetically by default.
+
 ### Our calls (Round MF1; the owner may change any)
 - MF1Q14 names one size. The other size classes were halved with it, to 0.75, 1.5 and 2 m for small, large and huge.
 - The 2 × 2 m footprint is used for both movement and bullets at first. Data can set the two apart, because formations stand 2 to 3 m apart and rear ranks may find no lane at all. Prompt 8 measures it.

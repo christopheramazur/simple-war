@@ -22,7 +22,9 @@ const MIX := ["rifle_squad", "rifle_squad", "heavy_weapons_team", "marksman_team
 ## 9e93234c9cba, db1e34be8cf1, 749c47b258ce). Kept at 10 ticks per second by
 ## sw-ln92.1: timings moved to seconds and the rate to 20 without repinning, so
 ## these still prove that the move changed nothing but the rate.
-const GOLDEN := {40: "84166fc924ab", 80: "04dd15762b6f", 160: "c6af19635896"}
+## Repinned by sw-ln92.6: a miss ends at its weapon's range plus overfly_m, no
+## longer at 115% of its range (was 84166fc924ab, 04dd15762b6f, c6af19635896).
+const GOLDEN := {40: "34e15cdadf43", 80: "c95c3cc313ca", 160: "41abc85f900f"}
 
 static var _core: PackageLoader
 

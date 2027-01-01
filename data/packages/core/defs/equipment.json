@@ -12,12 +12,12 @@
 			"resist_pct": {"kinetic": 10, "explosive": 25}, "floor": {"kinetic": 1}}},
 
 		{"id": "rifle", "kind": "weapon", "values": {
-			"name": "Service rifle", "handling": {"recoil_mrad": 8, "recoil_cap_mrad": 40, "stamina_per_shot": "0.05"}, "range": 40, "muzzle": {"forward_m": "0.9", "side_m": "0.2"}, "damage_type": "kinetic", "magazine": 30, "reload_s": 2,
+			"name": "Service rifle", "handling": {"recoil_mrad": 8, "recoil_cap_mrad": 40, "stamina_per_shot": "0.05"}, "range": 40, "overfly_m": 4, "muzzle": {"forward_m": "0.9", "side_m": "0.2"}, "damage_type": "kinetic", "magazine": 30, "reload_s": 2,
 			"sprite_layer": {"slot": "weapon", "anims": {"idle": "sprite_soldier_weapon_idle", "move": "sprite_soldier_weapon_move", "attack": "sprite_soldier_weapon_attack"}},
 			"modes": {
 				"aimed": {"shots": 1, "cooldown_s": 1, "accuracy": "0.6", "damage": 3, "speed_mps": 300, "crit_every": 8, "crit_bonus_pct": 100},
 				"burst": {"interval_s": "0.1", "shots": 3, "cooldown_s": "1.5", "accuracy": "0.3", "damage": 3, "speed_mps": 300, "moving": true}}}},
-		{"id": "carbine", "parent": "rifle", "values": {"name": "Carbine", "handling": {"recoil_mrad": 5, "recoil_cap_mrad": 30, "walk_pct": 70, "stamina_per_shot": "0.03"}, "range": 30}},
+		{"id": "carbine", "parent": "rifle", "values": {"name": "Carbine", "handling": {"recoil_mrad": 5, "recoil_cap_mrad": 30, "walk_pct": 70, "stamina_per_shot": "0.03"}, "range": 30, "overfly_m": 0}},
 		{"id": "lmg", "kind": "weapon", "values": {
 			"name": "Light machine gun", "handling": {"recoil_mrad": 12, "recoil_cap_mrad": 60, "walk_pct": 150, "corrections_pct": 80, "stamina_per_shot": "0.25", "support": ["braced"]}, "range": 50, "muzzle": {"forward_m": "1.0", "side_m": "0.2"}, "damage_type": "kinetic", "magazine": 100, "reload_s": 4,
 			"sprite_layer": {"slot": "weapon", "anims": {"idle": "sprite_placeholder_lmg_weapon_idle", "move": "sprite_placeholder_lmg_weapon_move", "attack": "sprite_placeholder_lmg_weapon_attack"}},

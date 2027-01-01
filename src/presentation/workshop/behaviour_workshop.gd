@@ -256,6 +256,8 @@ func _edited(errs: PackedStringArray) -> void:
 func set_value(field: Dictionary, value: Variant) -> void:
 	if draft != null:
 		_edited(draft.set_value(field, value))
+		if not draft.also.is_empty():
+			_tune.say(_tr("workshop.tune.also").format({"field": field["path"], "others": ", ".join(draft.also)}))
 
 
 func reset_value(field: Dictionary) -> void:

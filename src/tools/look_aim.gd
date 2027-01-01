@@ -4,7 +4,7 @@ extends SceneTree
 ##   hx godot run res://src/tools/look_aim.gd -- --scenario mf1_aim_characters
 ##       [--variant base] [--squad line,snap] [--shots 30]
 ## Then per squad: the share of shots within half a metre, the middle of the
-## group and its spread (one sigma), and the share of time in each phase.
+## group and its spread (one sigma), the time in each phase, and its pools.
 
 
 func _initialize() -> void:
@@ -38,6 +38,14 @@ func _report(run: WorkshopRun, key: String, most: int) -> void:
 			break
 	if fired.is_empty():
 		return
+	var pools := PackedStringArray()
+	for frame: Dictionary in run.debug_frames.values():
+		if int(frame["tick"]) % (5 * run.rules.tps) != 0:
+			continue
+		for q: Dictionary in frame["squads"]:
+			if q["id"] == run.sids[key]:
+				var p: Dictionary = q["pools"]
+				pools.append("%d/%d/%d/%d" % [p["stamina"][0], p["instinct"][0], p["morale"][0], p["prowess"][0]])
 	var mid := 0.0
 	for s: Array in fired:
 		mid += s[0] / fired.size()
@@ -45,4 +53,5 @@ func _report(run: WorkshopRun, key: String, most: int) -> void:
 	for s: Array in fired:
 		spread += (s[0] - mid) ** 2 / fired.size()
 	print("%s: %d shots, %d%% within 0.5 m, middle %.1f, spread %.1f mrad, %s" % [key, fired.size(), near * 100 / fired.size(), mid, sqrt(spread), phases])
+	print("  Stamina/Instinct/Morale/Prowess every 5 s: ", " ".join(pools))
 	print("  ", " ".join(fired.slice(0, most).map(func(s: Array) -> String: return "%.0f(%.0f)" % s)))

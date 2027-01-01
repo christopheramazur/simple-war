@@ -175,3 +175,5 @@ Movement 10.8 ms (was 11.3), serial total 25.4 (27.2), 4 threads 11.0 (11.8), fo
 ## 9. With aim that moves (sw-ln92.6, 2027-01-01)
 
 Combat with aim 9.5 to 9.8 ms (9.3 without; budget 9.0), serial total 31.5 to 31.9 (29.7; budget 30), 4 threads 13.8 to 14.5 (13.1; budget 15), forecast 446 to 459 ms (452; limit 400). Combat and the serial total are over. The table is in `08-aim.md` §5.
+
+After the owner's first review (shots end at `range + overfly_m`, pools read in points), one run: Combat with aim 8.4 ms, serial 29.1, 4 threads 12.1, forecast 421. Runs differ by up to 15%, so this does not yet show that Combat is within budget.

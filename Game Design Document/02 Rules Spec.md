@@ -835,7 +835,7 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 
 ### The three aims (MF1R10)
 - **Omniscient aim:** the directions in which this shot would hit, given where the target is, its movement and the projectile's speed. Friends in the way take directions out. If none is left, the shot can't succeed.
-- **Speculative aim:** where the unit thinks its shot will go: omniscient aim blurred by the squad's Instinct and Prowess misreading the target's position and heading.
+- **Speculative aim:** where the unit believes the target is and will be, and so where it wants its shots (MF1Q15). It comes from the squad's Instinct and Prowess and the target's distance and movement, and from nothing else: while those don't change, it doesn't move.
 - **Effective aim:** where the shot really goes, after recoil, movement, fatigue and corrections.
 
 Judgement uses speculative aim. Hits use effective aim. Friendly fire comes from the gap between them, never from a separate roll.
@@ -848,7 +848,7 @@ Judgement uses speculative aim. Hits use effective aim. Friendly fire comes from
 - **Weapon support is composable:** firing arc, mounted, braced and stabilised are separate properties. A tripod may cut Stamina drain and leave an arc that is slow to swing.
 - **New target:** aim resets and is acquired again (default). Swinging a firing arc counts as repositioning.
 - **Caps** on every growth and correction term keep extremes sensible. A carbine fired slowly by a good shot is hardly affected.
-- *Built (sw-ln92.6):* all of it, as numbers in the ruleset's `fire.aim` and in `handling` on weapons and units. The two qualities make all three characters; no third was needed. Over a long flight a unit leads by the target's usual course of the last 2 s instead of its latest step, so zigzags don't fool good shooters more than bad ones. Measurements: `docs/design/mf1/08-aim.md`.
+- *Built (sw-ln92.6):* all of it, as numbers in the ruleset's `fire.aim` and in `handling` on weapons and units. The two qualities make all three characters; no third was needed. Over a long flight a unit leads by the target's usual course of the last 2 s instead of its latest step, so zigzags don't fool good shooters more than bad ones. Pools count in points against an ordinary squad's (52 of 100), not by their share of the squad's own Neutral, so an elite at 80 of 160 aims better than a line squad at its Neutral (MF1Q16). Measurements: `docs/design/mf1/08-aim.md`.
 
 ### Trigger control (MF1R2, MF1R4)
 - A unit fires while its speculative aim is good enough, holds the trigger until it isn't, then lets the weapon settle.

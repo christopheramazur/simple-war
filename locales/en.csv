@@ -921,18 +921,21 @@ workshop.mark.weapons.arc,what its weapon can turn to
 workshop.mark.weapons.barrel,from the unit to its muzzle
 workshop.mark.weapons.muzzle,where its shots leave
 workshop.mark.aims.true,the shot that would hit
-workshop.mark.aims.seen,the shot it believes would hit
+workshop.mark.aims.seen,"where it believes the target is and will be, and so wants its shots"
 workshop.mark.aims.off,where its shot goes now
 workshop.mark.aims.shot,where its last shots went
 workshop.mark.aim_error.strip,the last 3 seconds; newest at the bottom
 workshop.mark.aim_error.zero,true
 workshop.mark.aim_error.error,where its weapon points
 workshop.mark.aim_error.fired,a shot
+workshop.mark.pools.empty,what the pool can hold
+workshop.mark.pools.level,what is in it
+workshop.mark.pools.broken,below this it is Broken
+workshop.mark.pools.points,its points
 workshop.layer.opacity,Opacity of {layer}
 workshop.layer.scale,Scale of {layer}
 workshop.layer.waiting,Not built yet: {bead}
 workshop.tune.filter,Find a number or a method
-workshop.tune.changed,Changed only
 workshop.tune.default,default
 workshop.tune.from,"{path} · set by {from}"
 workshop.tune.unset,not set
@@ -947,6 +950,7 @@ workshop.tune.save,Save variant
 workshop.tune.save.tip,Write the edits into the scenario's file under this name
 workshop.tune.promote,Promote to package…
 workshop.tune.promote.tip,"Compare the tuned numbers with the package's data, then write them there"
+workshop.tune.also,"{field} needs these too, so they were set with it: {others}"
 workshop.tune.refused,Not changed: {error}
 workshop.tune.group,"{name} · {kind} ({changed}/{count})"
 workshop.saved,"Saved as '{variant}', hash {hash}. The same battle: hx godot run res://src/api/workshop/workshop_cli.gd -- --scenario {id} --variant {variant}"
@@ -1225,6 +1229,16 @@ card.pin.tip,Make this card a panel you can place
 card.pin.tip.key,Make this card a panel you can place ({key})
 card.locked,Locked
 card.locked.tip,Locked. Middle-click to release; Esc or a click outside closes it.
+ui.list.search,Search
+ui.list.sort,Sort by
+ui.list.name,A to Z
+ui.list.authored,As written
+ui.list.changed,Changed only
+ui.pool.stamina,Stamina
+ui.pool.instinct,Instinct
+ui.pool.morale,Morale
+ui.pool.prowess,Prowess
+ui.pool.legend,Legend
 card.keys,middle-click: lock
 card.keys.hold,hold {key} · middle-click: lock
 card.keys.locked,middle-click: unlock

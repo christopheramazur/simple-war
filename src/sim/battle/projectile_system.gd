@@ -71,7 +71,8 @@ const S_FROM_Y := 15
 const S_WEIGHT := 16
 const S_COVERED := 17  ## its victim was already doomed when it was fired (overkill)
 
-## A direct shot that misses flies on this far past its weapon's range (%).
+## A delivered ability that misses flies on this far past its range (%). A
+## weapon says how far its own shots do (overfly_m).
 const OVERFLY_PCT := 115
 ## Lobbed fire spreads along the line this much more than across it (%).
 const LOB_ALONG_PCT := 150
@@ -167,7 +168,7 @@ static func launch(state: BattleState, urow: int, row: int, trow: int, victim: i
 		_lob(state, rec, lx, ly, dl, step)
 	else:
 		_aim_direct(rec, sx, sy, lx, ly, dl,
-			dl if r.md_aoe[m] > 0 else maxi(dl + r.ut_hit[u.tmpl[victim]], r.wp_range[w] * OVERFLY_PCT / 100))
+			dl if r.md_aoe[m] > 0 else maxi(dl + r.ut_hit[u.tmpl[victim]], r.wp_range[w] + r.wp_overfly[w]))
 	state.shots.append_array(rec)
 
 
@@ -187,7 +188,7 @@ static func launch_aimed(state: BattleState, urow: int, row: int, ax: int, ay: i
 	if r.md_lobbed[m] == 1:
 		_lob(state, rec, lx, ly, dl, step)
 	else:
-		_aim_direct(rec, sx, sy, lx, ly, dl, dl if r.md_aoe[m] > 0 else maxi(dl + Fixed.ONE, r.wp_range[w] * OVERFLY_PCT / 100))
+		_aim_direct(rec, sx, sy, lx, ly, dl, dl if r.md_aoe[m] > 0 else maxi(dl + Fixed.ONE, r.wp_range[w] + r.wp_overfly[w]))
 	state.shots.append_array(rec)
 
 

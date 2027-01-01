@@ -16,8 +16,7 @@ const MAX_ROWS: int = 300
 var _groups: Array[Dictionary] = []
 ## Group IDs folded out.
 var _open: Dictionary = {}
-var _filter: LineEdit
-var _changed: CheckBox
+var _bar: UiListBar
 var _rows: VBoxContainer
 var _undo: Button
 var _save: Button
@@ -28,16 +27,9 @@ var _status: Label
 
 func _init() -> void:
 	name = "Tune"
-	_filter = LineEdit.new()
-	_filter.name = "Filter"
-	_filter.placeholder_text = BehaviourWorkshop._tr("workshop.tune.filter")
-	_filter.clear_button_enabled = true
-	_filter.text_changed.connect(func(_t: String) -> void: _fill())
-	add_child(_filter)
-	_changed = CheckBox.new()
-	_changed.text = BehaviourWorkshop._tr("workshop.tune.changed")
-	_changed.toggled.connect(func(_on: bool) -> void: _fill())
-	add_child(_changed)
+	_bar = UiListBar.make("tuning")
+	_bar.changed.connect(_fill)
+	add_child(_bar)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -101,21 +93,22 @@ static func _control_name(id: String, path: String) -> String:
 
 
 func filter(text: String) -> void:
-	_filter.text = text
+	_bar.search.text = text
 	_fill()
+
+
+func list_bar() -> UiListBar:
+	return _bar
 
 
 func _fill() -> void:
 	for c in _rows.get_children():
 		_rows.remove_child(c)
 		c.queue_free()
-	var words := _filter.text.to_lower().split(" ", false)
-	var searching := not words.is_empty() or _changed.button_pressed
+	var searching := _bar.is_narrowed()
 	var left := MAX_ROWS
-	for g in _groups:
-		var fields: Array = (g["fields"] as Array).filter(func(f: Dictionary) -> bool:
-			var text := ("%s %s %s" % [g["name"], f["id"], f["label"]]).to_lower()
-			return (f["tuned"] or not _changed.button_pressed) and Array(words).all(func(w: String) -> bool: return text.contains(w)))
+	for g: Dictionary in UiListBar.ordered("tuning_groups", _groups, _bar.sort_id()):
+		var fields := _bar.arrange((g["fields"] as Array).map(func(f: Dictionary) -> Dictionary: return f.merged({"group": g["name"], "kind": g["kind"]})))
 		if fields.is_empty():
 			continue
 		var id: String = g["id"]

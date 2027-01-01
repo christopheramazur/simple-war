@@ -120,11 +120,22 @@ static func _capture(state: BattleState, routes: BattleRoute, view: Perspective,
 		for d: Dictionary in squads:
 			if d["id"] == sid:
 				d.merge(_formation(state, row))
+				d["pools"] = _pools(state, row)
 	_motion(state, units, view, before)
 	return {
 		"turn": state.turn, "tick": state.tick, "width": r.width, "height": r.height,
 		"squads": squads, "units": units, "fire": fire, "routes": route_list, "spacing": spacing,
 	}
+
+
+## A squad's SIMPL pools: name -> [points, capacity, points under which it is
+## Broken].
+static func _pools(state: BattleState, row: int) -> Dictionary:
+	var out := {}
+	for p in DataSchema.SIMPL.size():
+		var full := Pools.capacity(state, row, p) / ONE
+		out[DataSchema.SIMPL[p]] = [Pools.value(state, row, p) / ONE, full, full * state.rules.band_floor_pct[1] / 100.0]
+	return out
 
 
 ## What holds a squad together: its anchor, coherency radius, farthest unit and
@@ -208,14 +219,14 @@ static func _aims(state: BattleState, urow: int, d: Dictionary, old: Dictionary)
 	while not lines.is_empty() and lines[0] < state.tick - LOG_S * state.rules.tps:
 		lines = lines.slice(LOG_STRIDE)
 	if lines.is_empty() or lines[lines.size() - LOG_STRIDE] < state.tick:
-		lines.append_array([state.tick, v["e"] / ONE * 1000.0, v["b"] / ONE * 1000.0, NAN if v["shot"] == null else v["shot"] / ONE * 1000.0])
+		lines.append_array([state.tick, v["e"] / ONE * 1000.0, NAN if v["b"] == null else v["b"] / ONE * 1000.0, NAN if v["shot"] == null else v["shot"] / ONE * 1000.0])
 	var shots := PackedVector2Array()
 	for i in range(3, lines.size(), LOG_STRIDE):
 		if not is_nan(lines[i]):
 			shots.append(point.call(lines[i] / 1000.0, 0.0))
 	d["aim_log"] = lines
 	d["aims"] = {"phase": Aim.PHASES[v["phase"]], "target": target, "true": point.call(0.0, 0.0),
-		"off": point.call(v["e"] / ONE, v["r"] / ONE), "seen": point.call(v["b"] / ONE, v["rb"] / ONE), "shots": shots}
+		"off": point.call(v["e"] / ONE, v["r"] / ONE), "seen": null if v["b"] == null else point.call(v["b"] / ONE, v["rb"] / ONE), "shots": shots}
 
 
 ## The footprints of a unit's other parts: [[x, y], size, corners].

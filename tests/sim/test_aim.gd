@@ -14,9 +14,12 @@ static var _cells := {}
 
 # --- helpers ------------------------------------------------------------------
 
-func _characters(tune: Dictionary = {}) -> WorkshopRun:
+## The scenario shows the line trooper's Morale break, far longer than a
+## character takes to show: two turns do.
+func _characters(tune: Dictionary = {}, turns: int = 2) -> WorkshopRun:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CHARACTERS))
 	d["tune"] = _merged(d["tune"], tune)
+	d["turns"] = turns
 	var run := WorkshopRun.execute(WorkshopScenario.from_dict(d), WorkshopScenario.BASE, true, true)
 	assert_eq(run.errors, PackedStringArray())
 	return run
@@ -82,7 +85,7 @@ func _assert_characters(run: WorkshopRun, what: String) -> void:
 	var line := _shots(run, "line")
 	var snap := _shots(run, "snap")
 	var brute := _shots(run, "brute")
-	assert_gt(_spread(line), 2.5 * _spread(brute), "%s: the machine gun sprays, the brute's group is tight" % what)
+	assert_gt(_spread(line), 1.4 * _spread(brute), "%s: with the same gun the line trooper sprays, the brute's group is tight" % what)
 	assert_lt(_true_share(brute, 20.0), 0.2, "%s: the brute rarely hits true" % what)
 	assert_gt(absf(_middle(brute)), 2.0 * _spread(brute), "%s: the group lies beside the target" % what)
 	# The snap-shooter: true, then wide, over and over.
@@ -101,6 +104,50 @@ func test_two_axes_make_the_three_characters() -> void:
 
 func test_they_stay_who_they_are_at_ten_ticks_a_second() -> void:
 	_assert_characters(_characters({"standard": {"ticks_per_second": 10}}), "10 ticks a second")
+
+
+## What a unit believes follows its pools and its target: both stand still, so
+## it does, whatever recoil and corrections do to the weapon.
+func test_a_belief_stands_still_while_pools_and_target_do() -> void:
+	var run := _characters()
+	for key: String in ["line", "snap", "snap_elite", "brute"]:
+		var beliefs := {}
+		var aims := {}
+		for frame: Dictionary in run.debug_frames.values():
+			for u: Dictionary in frame["units"]:
+				if u["squad"] == run.sids[key] and u.has("aim_log"):
+					var t: PackedFloat32Array = u["aim_log"]
+					beliefs[snappedf(t[t.size() - BattleLayers.LOG_STRIDE + 2], 0.1)] = true
+					aims[snappedf(t[t.size() - BattleLayers.LOG_STRIDE + 1], 0.1)] = true
+		assert_eq(beliefs.size(), 1, "%s: one belief" % key)
+		assert_gt(aims.size(), 10, "%s: while its aim moves" % key)
+
+
+## Pools count in points: an elite at 80 of 160 beats an ordinary squad at 52
+## of 100, though both stand at their Neutral.
+func test_an_elite_with_the_same_weapon_shoots_better() -> void:
+	var run := _characters()
+	assert_gt(_true_share(_shots(run, "snap_elite"), 20.0), 2.0 * _true_share(_shots(run, "snap"), 20.0))
+	assert_lt(_spread(_shots(run, "snap_elite")), 0.5 * _spread(_shots(run, "snap")))
+
+
+## The governor at work (GDD 02 §2.8): Stamina is paid from Morale, and only
+## Morale that is Broken takes from Instinct and Prowess. A bigger Stamina pool
+## wants less of it.
+func test_morale_pays_for_recoil_and_breaks_for_the_line_trooper_only() -> void:
+	var run := _characters({}, 8)
+	var least := {}
+	for frame: Dictionary in run.debug_frames.values():
+		for q: Dictionary in frame["squads"]:
+			for key: String in ["line", "brute"]:
+				if q["id"] == run.sids[key]:
+					var at: Dictionary = least.get_or_add(key, {"morale": INF, "prowess": INF})
+					for p: String in at:
+						at[p] = minf(at[p], q["pools"][p][0])
+	assert_lt(least["line"]["morale"], 15.0, "the line trooper's Morale breaks")
+	assert_lt(least["line"]["prowess"], 50.0, "and takes from Prowess")
+	assert_gt(least["brute"]["morale"], 30.0, "the brute's holds")
+	assert_almost_eq(float(least["brute"]["prowess"]), 52.0, 0.5)
 
 
 # --- relations ----------------------------------------------------------------

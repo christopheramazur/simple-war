@@ -289,3 +289,23 @@ func test_an_arena_scenario_tunes_the_same_way() -> void:
 	var draft := WorkshopDraft.of(sc, "base")
 	assert_eq(draft.set_value({"id": "rifle_squad", "path": "formation/coherency"}, 4), PackedStringArray())
 	assert_true(WorkshopRun.execute(draft.scenario(), "edited").is_ok())
+
+
+## A switch brings what it needs, in a package that lacks it too (the frozen
+## rules have no fire.aim and no projectiles): one edit, one undo.
+func test_a_switch_brings_what_it_needs() -> void:
+	for case: Array in [["fire/aim_model", "persistent", "fire/resolution"], ["movement/model", "momentum", "movement/pull_per_s"],
+			["bodies/blocking", true, "movement/model"]]:
+		var sc := WorkshopScenario.from_dict(_base())
+		var draft := WorkshopDraft.of(sc, "base")
+		assert_eq(draft.set_value(_field(sc, "base", "standard", case[0]), case[1]), PackedStringArray(), case[0])
+		assert_has(draft.also, case[2], "%s: and it says so" % case[0])
+		draft.undo()
+		assert_eq(draft.changes, {}, "%s: one undo takes it all back" % case[0])
+	# Where the package has it all, nothing else is set.
+	var d := _base()
+	d["package"] = "core"
+	var own := WorkshopScenario.from_dict(d)
+	var plain := WorkshopDraft.of(own, "base")
+	assert_eq(plain.set_value(_field(own, "base", "standard", "fire/aim_model"), "persistent"), PackedStringArray())
+	assert_eq(plain.also, PackedStringArray())

@@ -75,6 +75,12 @@
 			"zero": {"shape": "line", "color": "4cd964", "width": 1},
 			"error": {"shape": "line", "color": "ffd84d", "width": 1.5},
 			"fired": {"shape": "disc", "color": "ffffff"}
+		},
+		"pools": {
+			"empty": {"shape": "area", "color": "10141c", "alpha": 0.8},
+			"level": {"shape": "area", "color": "59b8a8"},
+			"broken": {"shape": "line", "color": "ff5a5a", "width": 1.5},
+			"points": {"shape": "text", "color": "f2f4f8", "size": 11}
 		}
 	}
 }

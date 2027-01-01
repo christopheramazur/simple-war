@@ -231,6 +231,54 @@ static func with_value(tune: Dictionary, t: TemplateTable, id: String, path: Str
 	return out
 
 
+## `tune` with what ruleset `id` lacks for the switch at `path` to run with
+## `value` (Mf1Switches.NEEDS): the other switches it needs, and the numbers
+## its package doesn't give, from core's ruleset. {tune, also: the paths set}.
+static func with_needs(tune: Dictionary, t: TemplateTable, id: String, path: String, value: Variant) -> Dictionary:
+	var out := {"tune": tune, "also": PackedStringArray()}
+	if not t.has(id) or t.kind_of(id) != "ruleset":
+		return out
+	var need: Dictionary = Mf1Switches.NEEDS.get("%s=%s" % [path.replace("/", "."), value], {})
+	var core: Dictionary = WorkshopRun.loader_for("core").templates.values_of("standard")
+	var now: Dictionary = t.values_of(id).duplicate(true)
+	_merge(now, tune.get(id, {}))
+	for f: String in need.get("fill", []):
+		var at := f.replace(".", "/")
+		_fill(out, t, id, at, _at(core, at), _at(now, at), path)
+	for f: String in need.get("set", {}):
+		var at := f.replace(".", "/")
+		if _at(now, at) != need["set"][f]:
+			out["tune"] = with_value(out["tune"], t, id, at, need["set"][f])
+			if not at in out["also"]:
+				out["also"].append(at)
+	return out
+
+
+## Sets what `from` has and `now` lacks at `path`, field by field. The switch
+## being set is left alone.
+static func _fill(out: Dictionary, t: TemplateTable, id: String, path: String, from: Variant, now: Variant, switch: String) -> void:
+	if from is Dictionary and now is Dictionary:
+		for k: String in from:
+			_fill(out, t, id, path + "/" + k, from[k], now.get(k), switch)
+	elif now == null and from != null and path != switch:
+		out["tune"] = with_value(out["tune"], t, id, path, from.duplicate(true) if from is Dictionary or from is Array else from)
+		out["also"].append(path)
+
+
+static func _at(d: Variant, path: String) -> Variant:
+	for k in path.split("/"):
+		d = (d as Dictionary).get(k) if d is Dictionary else null
+	return d
+
+
+static func _merge(into: Dictionary, over: Dictionary) -> void:
+	for k: String in over:
+		if into.get(k) is Dictionary and over[k] is Dictionary:
+			_merge(into[k], over[k])
+		else:
+			into[k] = over[k]
+
+
 static func _set_in(list: Array, keys: PackedStringArray, value: Variant) -> void:
 	var i := keys[0].to_int()
 	if keys.size() == 1:

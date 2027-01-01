@@ -18,6 +18,8 @@ var path: String = ""
 var variant: String = WorkshopScenario.BASE
 ## The edited variant, as its file entry.
 var changes: Dictionary = {}
+## What the last set_value had to set along with the value (paths).
+var also: PackedStringArray = PackedStringArray()
 var _raw: Dictionary = {}
 var _undo: Array[Dictionary] = []
 
@@ -76,11 +78,17 @@ func _take(next: Dictionary) -> PackedStringArray:
 
 # --- edits ---------------------------------------------------------------------
 
-## Sets a WorkshopTuning field (null: back to the default rules).
+## Sets a WorkshopTuning field (null: back to the default rules), along with
+## what a switch needs to run (`also`): one edit, one undo.
 func set_value(field: Dictionary, value: Variant) -> PackedStringArray:
 	var next := changes.duplicate(true)
-	next["tune"] = WorkshopTuning.with_value(WorkshopTuning.plain(next.get("tune", {})), _content(), field["id"], field["path"], value)
-	return _take(next)
+	var t := _content()
+	var got := WorkshopTuning.with_needs(WorkshopTuning.with_value(WorkshopTuning.plain(next.get("tune", {})), t, field["id"], field["path"], value),
+		t, field["id"], field["path"], value)
+	next["tune"] = got["tune"]
+	var errs := _take(next)
+	also = got["also"] if errs.is_empty() else PackedStringArray()
+	return errs
 
 
 ## Drops this variant's change to a field (back to the value it started from).

@@ -7,7 +7,8 @@ extends RefCounted
 ## angle times a distance is the metres it misses by); times are ticks.
 ##
 ## A number that depends on a pool is a triple: its value with the pool empty,
-## at Neutral and full, with straight lines between (`skills_at`). So every one
+## at Neutral and full (of the ruleset's ordinary pool, Aim.level), with
+## straight lines between (`skills_at`). So every one
 ## of them is capped by its own ends, and none names a band (R5Q4).
 
 ## The pools a skill reads. BOTH: the mean of Instinct and Prowess.
@@ -38,6 +39,10 @@ enum { S_RECOIL, S_STAMINA, S_WALK, S_COUNT }
 
 ## SKILL_COUNT x 3: empty, Neutral, full.
 var table: PackedInt64Array = PackedInt64Array()
+## The ordinary pool (ruleset pool_defaults) by pool: its Neutral and when it is
+## full, fixed points. Pools are read against these.
+var pool_neutral: PackedInt64Array = PackedInt64Array()
+var pool_full: PackedInt64Array = PackedInt64Array()
 ## Whether aim carries over to a new target.
 var carry: bool = false
 ## Corrections a tick, fixed.
@@ -96,8 +101,13 @@ var ut_cap: PackedInt64Array = PackedInt64Array()
 var ut_support: PackedInt64Array = PackedInt64Array()
 
 
-static func compile(r: BattleRules, fire: Dictionary) -> AimRules:
+static func compile(r: BattleRules, fire: Dictionary, pools: Dictionary) -> AimRules:
 	var a := AimRules.new()
+	for s in BattleRules.SYSTEMS:
+		var p: Dictionary = pools.get(s, {})
+		var full := Fixed.from_int(maxi(int(p.get("capacity", 100)), 1))
+		a.pool_neutral.append(clampi(Fixed.round_div(full * int(p.get("neutral_pct", 52)), 100), 1, full - 1))
+		a.pool_full.append(full)
 	if str(fire.get("resolution", "")) != "projectile":
 		r.errors.append("ruleset: fire.aim_model persistent needs fire.resolution projectile")
 	var v: Dictionary = fire.get("aim", {})

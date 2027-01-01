@@ -4,7 +4,11 @@ Rules: GDD 02 §2.16 (The three aims, Aiming, Trigger control). Off by default: 
 
 ## 1. How it works
 
-- **Each unit carries one error** (and one in range for lobbed fire) from tick to tick. The omniscient aim is the intercept the game already worked out. The speculative aim adds what the squad misreads. The effective aim is the error itself, and the shot goes there.
+- **Three aims** (the `aims` layer):
+  - **Green, omniscient:** the shot that would hit: the intercept the game already worked out.
+  - **Purple, speculative:** where the unit believes the target is and will be. Only Instinct, Prowess and the target's movement and distance move it.
+  - **Yellow, effective:** where the shot goes. The unit carries this error from tick to tick (and one in range for lobbed fire).
+- **Pools count in points** against an ordinary squad's 52 of 100, not by their share of the squad's own Neutral.
 - **What pushes the error away:** recoil, walking, turning the weapon, and the target changing course. Every term is capped, per unit and per weapon.
 - **What brings it back:** corrections, a few a second. Two numbers describe them: how often one heads for true (`truth_pct`, an accumulator, no dice) and how close it lands (`close_pct`). Instinct drives the first, Prowess the second.
 - **Trigger control:** a unit fires while it believes its aim is good enough, lets go when it isn't, and waits for the weapon to settle. After `patience_s` it fires anyway. A burst always finishes. Full auto goes on until the unit sees that its target is down (`recognise_s`).
@@ -19,13 +23,25 @@ Scenario `mf1_aim_characters`; `hx godot run res://src/tools/look_aim.gd -- --sh
 
 ![The three in the workshop](shots/aim-characters.png)
 
-| | Shots in 20 s | Within 0.5 m of true | Middle of the group | Spread |
-|---|---|---|---|---|
-| Line trooper, machine gun | 161 | 29% | 3.6 mrad | 42.3 mrad |
-| Snap-shooter | 40 | 32%, about every third | 51.2 mrad | 37.5 mrad |
-| Brute | 76 | 6% | 33.1 mrad | 10.8 mrad |
+All over 120 s. The brute carries the line trooper's machine gun, with Stamina 80 of 160; the elite is the snap-shooter with Instinct and Prowess 80 of 160.
 
-The two axes make all three; no third one was needed. At 10 ticks per second the numbers are practically the same.
+| | Shots | Within 0.5 m of true | Middle of the group | Spread |
+|---|---|---|---|---|
+| Line trooper, machine gun | 600 | 27% | 1.8 mrad | 43.4 mrad |
+| Snap-shooter (60 s) | 77 | 28%, about every third | 52.9 mrad | 36.8 mrad |
+| Snap-shooter, elite (60 s) | 77 | 89% | 6.5 mrad | 9.9 mrad |
+| Brute, same machine gun | 600 | 5% | -72.7 mrad | 21.7 mrad |
+
+The two axes make them all; no third one was needed. The brute's group is half as wide as the line trooper's, not a quarter as with its old, more accurate gun.
+
+**Pools over those 120 s** (the `pools` layer; the game's own governor, GDD 02 §2.8, nothing pinned):
+
+| | Stamina | Morale | Instinct, Prowess |
+|---|---|---|---|
+| Line trooper | 52, held at 50 to 52 | 52 down to 12: Broken after about 95 s | 52 until then, 47 after |
+| Brute, 80 of 160 | 80, held at 78 to 80 | 52 down to 37 | 52 throughout |
+
+Morale pays back what recoil takes within a second, so Stamina hardly drops and its fatigue hardly shows. Morale takes from Instinct and Prowess only once it is Broken, and then wins enough back to recover. So a bigger Stamina pool saves the brute's Morale, but it makes no measurable difference to where it hits: 5% and 21.9 mrad with ordinary Stamina (`brute_ordinary_stamina`).
 
 ## 3. The relations
 

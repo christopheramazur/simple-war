@@ -145,3 +145,21 @@ func test_a_snapshot_mid_flight_plays_on_the_same() -> void:
 		sim.runner.step(st)
 		sim.runner.step(copy)
 	assert_eq(copy.state_hash_hex(), st.state_hash_hex(), "and plays on the same")
+
+
+## A miss flies on past the weapon's range by its overfly_m, and ends at its
+## range without one.
+func test_a_miss_flies_on_by_the_weapons_own_distance() -> void:
+	var far := {}
+	for more: int in [0, 10]:
+		var sc := WorkshopScenario.find("mf1_aim_characters")
+		sc.raw["tune"]["range_lmg"] = {"overfly_m": more}
+		sc.raw["turns"] = 1
+		var run := WorkshopRun.execute(WorkshopScenario.from_dict(sc.raw, sc.path), "base", true, true)
+		assert_eq(run.errors, PackedStringArray())
+		var t := run.state.flight_trace
+		for o in range(0, t.size(), BattleState.FLIGHT_STRIDE):
+			if run.state.squads.id_at(0) == run.state.units.squad[run.state.units.row_of(t[o + 2])] and t[o + 7] < 0:
+				far[more] = maxf(far.get(more, 0.0), Fixed.distance(t[o + 3], t[o + 4], t[o + 5], t[o + 6]) / float(Fixed.ONE))
+	assert_almost_eq(float(far.get(0, 0.0)), 50.0, 0.1, "nothing set: its range")
+	assert_almost_eq(float(far.get(10, 0.0)), 60.0, 0.1, "ten metres more")

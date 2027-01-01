@@ -303,6 +303,8 @@ var df_absorb_pct: PackedInt64Array = PackedInt64Array()
 
 # --- weapons and fire modes ---
 var wp_range: PackedInt64Array = PackedInt64Array()
+## How far past its range a direct shot that misses flies on.
+var wp_overfly: PackedInt64Array = PackedInt64Array()
 var wp_min_range: PackedInt64Array = PackedInt64Array()
 var wp_type: PackedInt64Array = PackedInt64Array()
 var wp_magazine: PackedInt64Array = PackedInt64Array()

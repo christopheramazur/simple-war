@@ -73,6 +73,7 @@ static func compile_weapons(r: BattleRules, t: TemplateTable, ids: PackedStringA
 		var v := t.values_of(tid)
 		index[tid] = r.wp_range.size()
 		r.wp_range.append(DataSchema.to_fixed(v["range"]))
+		r.wp_overfly.append(DataSchema.to_fixed(v.get("overfly_m", 0)))
 		r.wp_min_range.append(DataSchema.to_fixed(v.get("min_range", 0)))
 		r.wp_type.append(r.damage_types.find(v["damage_type"]))
 		var mz: Dictionary = v.get("muzzle", {})

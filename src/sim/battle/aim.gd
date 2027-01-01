@@ -3,11 +3,16 @@ extends RefCounted
 ## Where a unit's weapon points, as state that moves (GDD 02 §2.16, sw-ln92.6).
 ##
 ## All angles are measured from the omniscient aim, the direction that hits
-## (`lead`): `aim_e` is how far off it a shot really goes (the
-## effective aim), and `aim_b` is where the unit believes that direction is.
-## The unit sees only the gap between the two, so its own idea of its shot, the
-## speculative aim, is aim_e - aim_b. Lobbed fire has the same pair along the
-## line (aim_r, aim_rb), as a share of the distance.
+## (`lead`):
+## - The speculative aim is where the unit believes the target is and will be,
+##   and so where it wants its shots (`belief`). It follows from the squad's
+##   Instinct and Prowess and the target alone: while those stand still, so
+##   does it.
+## - The effective aim, `aim_e`, is how far off true a shot really goes.
+## - `aim_b` is where its last correction brought the weapon to rest. The unit
+##   judges its shot by the gap between the two: how far it has been knocked
+##   off since. Lobbed fire has the same pair along the line (aim_r, aim_rb),
+##   as a share of the distance.
 ##
 ## - Growth (AimSystem, and each shot): recoil, metres walked, the body turning
 ##   under a limited arc, and the target changing course, which moves the true
@@ -67,13 +72,16 @@ static func skills(state: BattleState, row: int) -> PackedInt64Array:
 	return memo[key]
 
 
-## How full a pool is: 0 empty, 100 at Neutral, 200 full.
+## How much of a pool the squad has, by the ruleset's ordinary pool: 0 none,
+## 100 an ordinary squad's Neutral, 200 an ordinary pool full, and no more above
+## that. It counts points, not the share of the squad's own pool: a squad at 80
+## of 160 aims better than one at 52 of 100, though both stand at Neutral.
 static func level(state: BattleState, row: int, pool: int) -> int:
 	var v := Pools.value(state, row, pool)
-	var n := Pools.neutral(state, row, pool)
+	var n := state.rules.aim.pool_neutral[pool]
 	if v <= n:
-		return Fixed.round_div(v * 100, n) if n > 0 else 100
-	return 100 + Fixed.round_div((v - n) * 100, maxi(Pools.capacity(state, row, pool) - n, 1))
+		return Fixed.round_div(v * 100, n)
+	return mini(100 + Fixed.round_div((v - n) * 100, state.rules.aim.pool_full[pool] - n), 200)
 
 
 ## What holds the weapon of unit `urow` (AimRules.SUPPORT bits): its own and its
@@ -176,8 +184,18 @@ static func best_mode(state: BattleState, urow: int, is_moving: bool, d: int, ha
 	return best
 
 
+## The speculative aim of unit `urow` at unit `t`, from true: [angle, share of
+## the distance]. What its corrections head for when they don't find true.
+static func belief(state: BattleState, urow: int, t: int) -> Vector2i:
+	var u := state.units
+	var most := cap(state.rules.aim, u.tmpl[urow], u.weapon[urow])
+	var at := misread(state, urow, t, u.aim_mode[urow], skills(state, state.squads.row_of(u.squad[urow])))
+	return Vector2i(clampi(at.x, -most, most), clampi(at.y, -most, most))
+
+
 ## The three aims of unit `urow` at its target, for whoever shows them: {phase,
-## true (binary angle), e, b (fixed radians), r, rb, distance, x, y (the muzzle),
+## true (binary angle), e, r (effective), b, rb (speculative; null once its
+## target is gone), distance, x, y (the muzzle),
 ## shot (how far off true it fired on the last tick, null: it did not)}; {} when it aims at nothing.
 static func view(state: BattleState, urow: int) -> Dictionary:
 	var u := state.units
@@ -187,13 +205,15 @@ static func view(state: BattleState, urow: int) -> Dictionary:
 	var t := u.row_of(u.aim_t[urow])
 	var ax := u.aim_x[urow]
 	var ay := u.aim_y[urow]
+	var want: Variant = null
 	if t >= 0:
+		want = belief(state, urow, t)
 		var at := lead(state, u.x[urow], u.y[urow], t, Fixed.round_div(r.md_speed[u.aim_mode[urow]], r.tps))
 		ax = at[0]
 		ay = at[1]
 	var from := Muzzle.point(state, urow, u.weapon[urow], ax, ay)
-	return {"phase": u.aim_state[urow], "true": Fixed.atan2(ay - from[1], ax - from[0]), "e": u.aim_e[urow], "b": u.aim_b[urow],
-		"r": u.aim_r[urow], "rb": u.aim_rb[urow], "distance": Fixed.distance(from[0], from[1], ax, ay), "x": from[0], "y": from[1],
+	return {"phase": u.aim_state[urow], "true": Fixed.atan2(ay - from[1], ax - from[0]), "e": u.aim_e[urow], "b": null if want == null else want.x,
+		"r": u.aim_r[urow], "rb": null if want == null else want.y, "distance": Fixed.distance(from[0], from[1], ax, ay), "x": from[0], "y": from[1],
 		"shot": u.aim_shot[urow] if BattleActivity.fired_last_tick(u.fired_tick[urow], state.tick) else null}
 
 
