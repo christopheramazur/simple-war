@@ -803,7 +803,7 @@ Archetype behaviours, as built in `humanity.json` (sw-txnj.11; the line keeps `l
 - **Nothing leaks:** a client receives only its player's view, terrain included. Forecasts, route previews, refused orders, blocked alerts and AI controllers all work from that same view.
 - **What each side knows is battle state:** saved and hashed, because routes depend on it.
 - **Formats may switch it off.** The Creature Arena's handlers watch the whole field.
-- **How ground comes into view is the sim's to say** (owner, 2027-01-02). What a side knows changes at once. For showing it, the sim records each change: which square, from and to what, and over which ticks (`fog.reveal_s`, 1 s). Every view draws that at the battle's own time, so pausing, seeking or speeding up shows the same fog at the same moment.
+- **How ground comes into view is the sim's to say** (owner, 2027-01-02). What a side knows changes at once. For showing it, the sim records each change: which square, from and to what, and over which ticks. A squad on its way sees farther a square at a time, so each change lasts as long as its walk from the last square did, and the edge moves evenly with it (up to `fog.reveal_most_s`, 4 s). Otherwise a change takes `fog.reveal_s`, 1 s. Every view draws that at the battle's own time, so pausing, seeking or speeding up shows the same fog at the same moment.
 - *Built (sw-ln92.12):* all of it, behind the ruleset's `fog.enabled` (off in `standard`), which a battle format's `fog` outranks. What a side has seen is kept in 4 m squares; unknown ground costs 3 times open ground; a squad plans again at most every 2 s when something new changes its way, and at once when its way is cut. Try it: main menu, Skirmish, the map "Seeded skirmish: fog of war (trial)". Measurements: `docs/design/mf1/06-fog-of-war.md`.
 
 ### Bodies meeting (MF1Q7, MF1Q12)
@@ -846,7 +846,7 @@ Judgement uses speculative aim. Hits use effective aim. Friendly fire comes from
 Shooting is built up again from a few simple parts. This replaces Aiming below if the owner accepts it; until then the two are values of one switch (`fire.aim_model`: `offsets` or `persistent`).
 - **True aim:** the line on which the shot meets the target if the target keeps moving as it does. Unless the target changes its movement, a shot along it hits.
 - **Speculative offset:** how far from true the attacker takes its target to be. One function returns it. For now it is a value of the unit, which may be zero; later it comes from Instinct, Prowess and what the unit has seen of that enemy, and shrinks as it watches. Evasion, cover and ambush will work through it.
-- **Offset patterns:** lists of offsets read by the clock, one for the weapon's recoil and one for the unit's own movement.
+- **Offset patterns:** lists of offsets read by the clock, one for the weapon's recoil and one for the unit's own movement. The movement pattern applies only while the unit moves (owner, 2027-01-02).
 - **Effective aim** is true aim plus those offsets: the path the shot takes.
 - **Recoil's pattern and recoil's Stamina cost are separate systems.**
 - Each offset can be scaled, to zero too: for every unit in the ruleset (`fire.offsets`, for testing), and for one unit by effects (`unit.aim_speculative_pct`, `unit.aim_recoil_pct`, `unit.aim_movement_pct`).

@@ -31,8 +31,11 @@ extends Control
 ##   aims       persistent aim at the target: where a shot goes that hits, where
 ##              the unit believes that is and so wants it, where its shot goes
 ##              now, and its last shots (each where it crossed the target's distance)
-##   aim_error  the same over the last seconds, as a strip beside the unit: off
-##              true across, time downward, its shots as dots
+##   offset_speculative, offset_recoil, offset_movement
+##              simple aim, one source of offset each: every vector of its
+##              pattern, one under another, as far left or right of true as it
+##              goes; a dot at the one the last shot took, where that came to
+##              for the shot (on the line: it did not count)
 ##   lanes      where each unit looks for friends before it fires, as wide as it
 ##              wants the gap; coloured once one is in it, or about to be
 ##   pools      each squad's Stamina, Instinct, Morale and Prowess: points of
@@ -53,7 +56,7 @@ extends Control
 signal layers_changed
 
 const LAYERS: PackedStringArray = ["ranges", "fire", "victims", "routes", "spacing", "holds", "labels",
-	"coherency", "motion", "slots", "footprints", "clearance", "masks", "weapons", "aims", "aim_error", "lanes", "pools"]
+	"coherency", "motion", "slots", "footprints", "clearance", "masks", "weapons", "aims", "offset_speculative", "offset_recoil", "offset_movement", "lanes", "pools"]
 ## Layers that wait for the system they show -> its bead.
 const WAITING: Dictionary = {"coordination": "sw-ln92.9"}
 ## Short hold glyphs (BattleActivity.Hold names); large labels spell them out.
@@ -72,7 +75,7 @@ var layers: Dictionary = {
 	"ranges": true, "fire": true, "victims": true, "routes": true,
 	"spacing": true, "holds": true, "labels": false,
 	"coherency": false, "motion": false, "slots": false, "footprints": false, "clearance": false, "masks": false,
-	"weapons": false, "aims": false, "lanes": false, "aim_error": false, "pools": false,
+	"weapons": false, "aims": false, "lanes": false, "offset_speculative": false, "offset_recoil": false, "offset_movement": false, "pools": false,
 }
 ## Layer name -> how strongly (0 to 1) and how large (1 = as designed).
 var opacity: Dictionary = {}
@@ -265,8 +268,8 @@ func _draw_layer(layer: String) -> void:
 			_draw_weapons(k)
 		"aims":
 			_draw_aims(k)
-		"aim_error":
-			_draw_aim_error()
+		"offset_speculative", "offset_recoil", "offset_movement":
+			_draw_offsets(_layer.trim_prefix("offset_"))
 		"pools":
 			_draw_pools()
 
@@ -567,34 +570,43 @@ func _draw_lanes() -> void:
 			_put(mark, to_px(from + across * l["near"] * side), to_px(l["end"] + by + across * l["far"] * side))
 
 
-## Pixels a strip is wide and high, and the error its half width stands for.
-const STRIP := Vector2(120, 84)
-const STRIP_MRAD: float = 100.0
+## Pixels an offset panel is wide, a vector's row is high and its words take.
+const PANEL_W: float = 132.0
+const ROW_H: float = 6.0
+const PANEL_WORDS: float = 32.0
+## The sources, in the order their panels stand under the unit.
+const SOURCES: PackedStringArray = ["speculative", "recoil", "movement"]
 
 
-func _draw_aim_error() -> void:
+func _draw_offsets(source: String) -> void:
 	for u: Dictionary in _live["units"]:
-		if not u.has("aim_log"):
+		if not u.has("offsets") or u["hp"] <= 0:
 			continue
-		var t: PackedFloat32Array = u["aim_log"]
-		var box := STRIP * _s
-		var at := _p(u) + Vector2(-box.x - 14.0, -box.y * 0.5)
-		var mid := at.x + box.x * 0.5
-		_put("strip", at, box)
-		_put("zero", Vector2(mid, at.y), Vector2(mid, at.y + box.y))
-		var last := t[t.size() - BattleLayers.LOG_STRIDE]
-		var rows := maxf(last - t[0], 1.0)
-		var was := []
-		for i in range(0, t.size(), BattleLayers.LOG_STRIDE):
-			var y := at.y + box.y * (t[i] - t[0]) / rows
-			var now := []
-			for c in [1, 3]:  # the error, and the same where it fired
-				now.append(Vector2(mid + clampf(t[i + c] / STRIP_MRAD, -1.0, 1.0) * box.x * 0.5, y) if not is_nan(t[i + c]) else null)
-			if not was.is_empty():
-				_put("error", was[0], now[0])
-			if now[1] != null:
-				_put("fired", now[1], 2.5 * _s)
-			was = now
+		var o: Dictionary = u["offsets"][source]
+		var across: PackedFloat32Array = o["across"]
+		var most := 0.0
+		for x in across:
+			most = maxf(most, absf(x))
+		var wide := PANEL_W * _s
+		var row := ROW_H * _s
+		var words := PANEL_WORDS * _s
+		var at := _p(u) + Vector2(SOURCES.find(source) * (wide + 8.0 * _s) - wide * 0.5, 30.0)
+		var mid := at.x + wide * 0.5
+		var top := at.y + words
+		_put("panel", at, Vector2(wide, words + row * (maxi(across.size(), 1) + 1)))
+		_put("true", Vector2(mid, top), Vector2(mid, top + row * (maxi(across.size(), 1) + 0.5)))
+		var px := wide * 0.44 / most if most > 0.0 else 0.0
+		for i in across.size():
+			var y := top + row * (i + 0.5)
+			_put("vector", Vector2(mid, y), Vector2(mid + across[i] * px, y))
+		var step: int = o["step"]
+		var took: Vector2 = o["at"]
+		var of := {"source": Words.say("workshop.offset." + source), "step": step + 1, "of": across.size(),
+			"vector": "%+.2f" % (across[step] if step >= 0 else 0.0), "took": "%+.2f" % took.x}
+		_put("words", at + Vector2(4, 12) * _s, Words.say("workshop.offset.step" if step >= 0 else "workshop.offset.none", of))
+		if step >= 0:
+			_put("words", at + Vector2(4, 25) * _s, Words.say("workshop.offset.took", of))
+			_put("used", Vector2(mid + took.x * px, top + row * (step + 0.5)), 4.0 * _s)
 
 
 ## Pixels of one pool's bar, and the space for the words beside it.

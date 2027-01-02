@@ -1,7 +1,7 @@
 {
 	"id": "mf1_aim_simple_2_recoil",
 	"component": "fire",
-	"doc": "Scenario 2: as 1, without the recoil dampener. The rifle's sine wave (0.6 m at 100 m, one wave a second) takes some shots past the target at its peaks, even while both stand. The rifleman stands 5 s, walks away 5 s, stands 5 s; the target stands 6 s, walks 3 s, stands 3 s, walks 3 s. Turn on the aims and aim_error layers.",
+	"doc": "Scenario 2: as 1, without the recoil dampener. The rifle's sine wave (0.6 m at 100 m, one wave a second) takes some shots past the target at its peaks, even while both stand. The rifleman stands 5 s, walks away 5 s, stands 5 s; the target stands 6 s, walks 3 s, stands 3 s, walks 3 s. Turn on the aims layer and offset_speculative, offset_recoil and offset_movement: a dot shows which offset of each list a shot took.",
 	"status": "gate",
 	"package": "firing_range",
 	"map": "duel_crossroads",

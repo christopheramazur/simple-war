@@ -1,7 +1,7 @@
 {
 	"id": "mf1_aim_simple_3_movement",
 	"component": "fire",
-	"doc": "Scenario 3: as 1, without the boots. The rifleman's own jitter (0.8 and 0.3 m at 100 m, left and right) makes some shots miss. It also runs while the rifleman stands (standing_pct 100); variant moving_only keeps it to the walk. The rifleman stands 5 s, walks away 5 s, stands 5 s; the target stands 6 s, walks 3 s, stands 3 s, walks 3 s. Turn on the aims and aim_error layers.",
+	"doc": "Scenario 3: as 1, without the boots. The rifleman's own jitter (0.8 and 0.3 m at 100 m, left and right) makes some shots miss while it walks, and none while it stands; variant standing_too has the jitter at rest as well. The rifleman stands 5 s, walks away 5 s, stands 5 s; the target stands 6 s, walks 3 s, stands 3 s, walks 3 s. Turn on the aims layer and offset_speculative, offset_recoil and offset_movement: a dot shows which offset of each list a shot took.",
 	"status": "gate",
 	"package": "firing_range",
 	"map": "duel_crossroads",
@@ -108,12 +108,12 @@
 				}
 			}
 		},
-		"moving_only": {
-			"doc": "The jitter only while the rifleman walks.",
+		"standing_too": {
+			"doc": "The jitter also while the rifleman stands.",
 			"tune": {
 				"magic_rifleman": {
 					"move_pattern": {
-						"standing_pct": 0
+						"standing_pct": 100
 					}
 				}
 			}

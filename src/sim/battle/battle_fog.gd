@@ -71,6 +71,7 @@ func _look(state: BattleState, s: FogSide) -> void:
 	var kept := {}
 	var foes := PackedInt64Array()
 	var fresh := false
+	var paces := []
 	for row in sq.count():
 		if not sq.is_active(row):
 			continue
@@ -85,9 +86,11 @@ func _look(state: BattleState, s: FogSide) -> void:
 		var y := _cell(sq.cy[row] - edge, r.height)
 		var reach := Stats.squad(state, row, &"squad.sight", r.sq_sight[sq.tmpl[row]]) >> Fixed.FRAC_BITS
 		var eye: PackedInt64Array = s.eyes.get(id, PackedInt64Array())
-		if eye.is_empty() or eye[0] < 0 or eye[1] != reach or s.block(r, eye[0] % r.width, eye[0] / r.width) != s.block(r, x, y):
+		var b := s.block(r, x, y)
+		if eye.is_empty() or eye[0] < 0 or eye[1] != reach or s.block(r, eye[0] % r.width, eye[0] / r.width) != b:
 			eye = PackedInt64Array([y * r.width + x, reach])
 			eye.append_array(_seen_from(r, s, x, y, reach))
+			paces.append([eye, s.pace(r, id, b, state.tick)])
 			fresh = true
 		kept[id] = eye
 	# On most ticks nobody has come to another fog cell: the same is in sight.
@@ -113,7 +116,7 @@ func _look(state: BattleState, s: FogSide) -> void:
 				for x in range(_cell(a[0], r.width), _cell(a[0] + a[2] - 1, r.width) + 1):
 					s.add(now, s.block(r, x, y))
 	# Setting up, and a side's first look, show at once.
-	s.look(r, now, state.tick, 0 if state.deploying or s.unlooked() else r.fog.reveal_ticks)
+	s.look(r, now, state.tick, 0 if state.deploying or s.unlooked() else r.fog.reveal_ticks, paces)
 
 
 static func _cell(at: int, most: int) -> int:

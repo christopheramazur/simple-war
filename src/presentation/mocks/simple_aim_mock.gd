@@ -1,10 +1,10 @@
 extends RefCounted
-## Mock: the four simple-aim scenarios side by side, 2.9 s in, with the aims and
-## aim_error layers on (sw-ln92.25). Render with
+## Mock: the four simple-aim scenarios side by side as the rifleman walks, with the
+## aims and offset layers on (sw-ln92.25). Render with
 ## `hx godot mock res://src/presentation/mocks/simple_aim_mock.gd`.
 
 const NAMES: Array[String] = ["1_all_magic", "2_recoil", "3_movement", "4_both"]
-const FRAME: int = 58
+const FRAME: int = 124
 
 
 static func build() -> Control:
@@ -14,7 +14,7 @@ static func build() -> Control:
 	for n in NAMES:
 		var run := WorkshopRun.execute(WorkshopScenario.find("mf1_aim_simple_" + n), WorkshopScenario.BASE, true, true)
 		var v := ContextView.new()
-		v.art = ArtSet.core()
+		v.art = BehaviourWorkshop.art_for("firing_range")
 		v.terrain_colors = ContextView.feature_colors(WorkshopRun.loader_for("core").templates)
 		v.custom_minimum_size = Vector2(900, 420)
 		v.title = n.capitalize()
@@ -25,8 +25,8 @@ static func build() -> Control:
 		v.add_child(o)
 		o.attach(v)
 		for layer in DebugOverlay.LAYERS:
-			o.set_layer(layer, layer in ["aims", "aim_error"])
+			o.set_layer(layer, layer in ["aims", "offset_speculative", "offset_recoil", "offset_movement"])
 		o.show_frame(run.debug_frames[FRAME])
 		# A view has its size once it is laid out.
-		v.resized.connect(func() -> void: v.set_camera(2.4, Vector2(150, 70), false))
+		v.resized.connect(func() -> void: v.set_camera(2.4, Vector2(145, 70), false))
 	return grid

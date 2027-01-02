@@ -14,7 +14,7 @@
 				"lag_slack_m": "0.5", "lag_full_m": 2, "lag_stop_m": 2, "lag_keep_m": 1, "unseen_pct": 20, "coherency_room_m": 6,
 				"steer_m": 3, "shuffle_m": "1.5", "trade_m": "0.5", "detour_max_m": 0,
 				"look_m": 4, "pass_gap_m": "0.2", "gap_look_m": 15, "gap_wait_m": 3, "cross_units": 20},
-			"fog": {"enabled": false, "cell_m": 4, "unknown_cost_pct": 300, "replan_every_s": 2, "reveal_s": 1, "unknown_ground": "open"},
+			"fog": {"enabled": false, "cell_m": 4, "unknown_cost_pct": 300, "replan_every_s": 2, "reveal_s": 1, "reveal_most_s": 4, "unknown_ground": "open"},
 			"bodies": {"blocking": false, "push_resist_pct": {"small": 0, "medium": 40, "large": 60, "huge": 90},
 				"meeting": {"lighter": "shove", "similar_still": "solid", "similar_moving": "slide", "heavier": "solid"},
 				"opposed_deg": 3, "push_chain": 4, "push_cost_pct": 50, "detour_look_m": 16, "detour_every_s": "0.5"},

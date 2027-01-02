@@ -256,6 +256,7 @@ func test_what_changes_is_told_with_its_times() -> void:
 	var l := WorkshopRun.execute(WorkshopScenario.load_file("res://data/sim/workshop/mf1_fog_wall.json"), WorkshopScenario.BASE, true, true)
 	var ticks: int = l.rules.fog.reveal_ticks
 	assert_eq(ticks, l.rules.tps, "the ruleset's 1 s")
+	var lasts := {}
 	var was := PackedByteArray()
 	var told := 0
 	for f in l.record.fog.size():
@@ -263,7 +264,7 @@ func test_what_changes_is_told_with_its_times() -> void:
 		var list: PackedInt64Array = fog["reveals"]
 		var ends := {}
 		for o in range(0, list.size(), FogSide.REVEAL_STRIDE):
-			assert_eq(list[o + 4] - list[o + 3], ticks)
+			lasts[list[o + 4] - list[o + 3]] = true
 			ends[list[o]] = list[o + 2]
 		var now := FogSide.mask(fog)
 		if was.is_empty():
@@ -276,6 +277,21 @@ func test_what_changes_is_told_with_its_times() -> void:
 						assert_eq(ends.get(c, -1), now[c] * 1000, "frame %d cell %d" % [f, c])
 		was = now
 	assert_gt(told, 100)
+	assert_has(lasts, 27, "as long as the walk from one fog cell to the next")
+	assert_lte(int(lasts.keys().max()), l.rules.fog.reveal_most)
+
+
+func test_a_reveal_keeps_the_pace_of_the_walk() -> void:
+	var l := WorkshopRun.execute(WorkshopScenario.load_file("res://data/sim/workshop/mf1_fog_wall.json"), WorkshopScenario.BASE, false, false)
+	var s := FogSide.new()
+	s.w = 10
+	s.h = 10
+	assert_eq(s.pace(l.rules, 1, 33, 100), 20, "its first look")
+	assert_eq(s.pace(l.rules, 1, 34, 130), 20, "nothing to go by yet")
+	assert_eq(s.pace(l.rules, 1, 35, 157), 27, "another column 27 ticks on")
+	assert_eq(s.pace(l.rules, 1, 45, 160), 20, "its first row")
+	assert_eq(s.pace(l.rules, 1, 46, 184), 27, "columns and rows apart")
+	assert_eq(s.pace(l.rules, 1, 47, 900), 20, "it stood a while")
 
 
 ## A cell that turns back half way goes on from where it is.

@@ -1,7 +1,7 @@
 {
 	"id": "mf1_arena_aim",
 	"component": "arena",
-	"doc": "Persistent aim with creatures (sw-ln92.6, MF1Q8): the double of arena_creature_duel, where every weapon is a creature's own. Turn on the aims and aim_error layers. The old_pattern variant is the same fight with a fresh spread for every shot.",
+	"doc": "Persistent aim with creatures (sw-ln92.6, MF1Q8): the double of arena_creature_duel, where every weapon is a creature's own. Turn on the aims layer. The old_pattern variant is the same fight with a fresh spread for every shot.",
 	"status": "gate",
 	"package": "arena",
 	"map": "arena_format_2v2",

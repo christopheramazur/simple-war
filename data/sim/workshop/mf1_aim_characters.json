@@ -1,7 +1,7 @@
 {
 	"id": "mf1_aim_characters",
 	"component": "fire",
-	"doc": "Persistent aim (sw-ln92.6): four shooters, each at a target of its own 25 m away. Turn on the aims, aim_error and pools layers. Purple is where the shooter believes the target is, yellow where its weapon points, green what would hit. From the top: a line trooper whose machine gun never settles in full auto; a snap-shooter who hits true on a rhythm; the same with Instinct and Prowess 80 of 160; a brute with the same machine gun and Stamina 80 of 160, who rarely finds true but keeps a tighter group. Morale pays for the Stamina that recoil takes: the line trooper's breaks after about 95 s and then drags Instinct and Prowess down, the brute's holds.",
+	"doc": "Persistent aim (sw-ln92.6): four shooters, each at a target of its own 25 m away. Turn on the aims and pools layers. Purple is where the shooter believes the target is, yellow where its weapon points, green what would hit. From the top: a line trooper whose machine gun never settles in full auto; a snap-shooter who hits true on a rhythm; the same with Instinct and Prowess 80 of 160; a brute with the same machine gun and Stamina 80 of 160, who rarely finds true but keeps a tighter group. Morale pays for the Stamina that recoil takes: the line trooper's breaks after about 95 s and then drags Instinct and Prowess down, the brute's holds.",
 	"status": "gate",
 	"package": "firing_range",
 	"map": "duel_crossroads",

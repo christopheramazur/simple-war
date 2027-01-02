@@ -7,7 +7,7 @@ extends Control
 
 const CELL := Vector2(21, 18)
 ## Every legend is as wide as the longest, so the sliders line up.
-const MOST: int = 4
+const MOST: int = 5
 
 var layer: String = ""
 

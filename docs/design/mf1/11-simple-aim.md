@@ -2,14 +2,14 @@
 
 Effective aim = true aim + speculative offset + recoil pattern + movement pattern. Rules: GDD 02 §2.16 Simple aim. Code: `src/sim/battle/aim_offsets.gd`. Switch: `fire.aim_model: "offsets"` (off in `standard`).
 
-![The four scenarios, 2.9 s in](shots/simple-aim.png)
+![The four scenarios while the rifleman walks, 6.2 s in](shots/simple-aim.png)
 
 ## The values
 
 | Value | Where | Meaning |
 |---|---|---|
 | `recoil_pattern` | weapon | `across_m`: offsets in metres at 100 m, one every `every_s`, over and over. Starts at the first shot of a string |
-| `move_pattern` | unit | The same for its walk; `standing_pct` is the share that applies while it stands |
+| `move_pattern` | unit | The same for its walk; it applies only while the unit walks. `standing_pct` (0 by default; variant `standing_too`) is the share that applies at rest too |
 | `misplaces` | unit | The speculative offset, until a model of what it knows replaces it |
 | `aim_speculative_pct`, `aim_recoil_pct`, `aim_movement_pct` | unit stats | What an effect changes: the magic items set them to 0 |
 | `fire.offsets.*_pct` | ruleset | The same for everyone: the debug multipliers in the Tune tab |
@@ -24,12 +24,16 @@ Hits of the shots that ended in the 15 s, by who was walking when the shot left 
 | Scenario | All | Still, still | Still, moving | Moving, still | Moving, moving |
 |---|---|---|---|---|---|
 | 1 all magic items | 148 of 148 | 65 of 65 | 28 of 28 | 20 of 20 | 35 of 35 |
-| 2 no recoil dampener | 84 of 138 | 46 of 65 | 12 of 18 | 12 of 20 | 14 of 35 |
-| 3 no boots | 88 of 141 | 38 of 65 | 17 of 21 | 12 of 20 | 21 of 35 |
-| 4 neither | 80 of 140 | 36 of 65 | 15 of 20 | 11 of 20 | 18 of 35 |
+| 2 no recoil dampener | 89 of 141 | 39 of 65 | 17 of 21 | 12 of 20 | 21 of 35 |
+| 3 no boots | 126 of 148 | 65 of 65 | 28 of 28 | 12 of 20 | 21 of 35 |
+| 4 neither | 77 of 141 | 39 of 65 | 17 of 21 | 8 of 20 | 13 of 35 |
 | 4, debug multipliers at 0 | 148 of 148 | 65 of 65 | 28 of 28 | 20 of 20 | 35 of 35 |
 
-At 10 ticks a second the totals are the same. Fewer shots end when more miss, because a miss flies on for up to 1000 m.
+Fewer shots end when more miss, because a miss flies on for up to 1000 m.
+
+## Seeing it
+
+The layers `offset_speculative`, `offset_recoil` and `offset_movement` (Layers tab) each draw one list under the shooter, an offset to a row. The white dot is the one the last shot took, placed where that came to after items, multipliers and standing still: on the green line it did not count. They come from `AimOffsets.last_shot`, and a test adds the three up against every shot. They replace the `aim_error` strip.
 
 ## Cost
 

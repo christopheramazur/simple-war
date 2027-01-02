@@ -41,11 +41,12 @@ class Pattern:
 	## Its largest offset across.
 	var peak: int = 0
 
-	func at(ticks: int, tps: int, ahead: int = 0) -> Vector2i:
-		if across.is_empty():
-			return Vector2i.ZERO
-		var i := (ticks * 1000000 / tps / every + ahead) % across.size()
-		return Vector2i(across[i], along[i] if i < along.size() else 0)
+	## Which of its offsets applies `ticks` after its start; -1: it has none.
+	func step(ticks: int, tps: int, ahead: int = 0) -> int:
+		return (ticks * 1000000 / tps / every + ahead) % across.size() if not across.is_empty() else -1
+
+	func at(i: int) -> Vector2i:
+		return Vector2i(across[i], along[i] if i < along.size() else 0) if i >= 0 else Vector2i.ZERO
 
 
 var speculative_pct: int = 100
@@ -91,7 +92,8 @@ static func _pattern(r: BattleRules, of: String, d: Dictionary) -> Pattern:
 	var p := Pattern.new()
 	if d.is_empty():
 		return p
-	p.every = Fixed.round_div(DataSchema.to_fixed(d.get("every_s", 0)) * 1000000, Fixed.ONE)
+	# To 0.1 ms: as a fixed number 0.05 s is 3 us too long, and every step late.
+	p.every = Fixed.round_div(DataSchema.to_fixed(d.get("every_s", 0)) * 10000, Fixed.ONE) * 100
 	if p.every <= 0:
 		r.errors.append("%s.every_s must be more than 0" % of)
 		p.every = 1
@@ -129,24 +131,58 @@ static func recoil(state: BattleState, urow: int) -> Vector2i:
 	var u := state.units
 	if not in_string(state, urow):
 		return Vector2i.ZERO
-	var at := o.wp_recoil[u.weapon[urow]].at(state.tick - u.aim_from[urow], state.rules.tps)
+	var at := o.wp_recoil[u.weapon[urow]].at(recoil_step(state, urow, state.tick))
 	return _scaled(state, urow, at, o.recoil_pct, RECOIL, o.ut_recoil[u.tmpl[urow]])
+
+
+## The offset of its weapon's pattern a shot at `tick` of its string takes.
+static func recoil_step(state: BattleState, urow: int, tick: int) -> int:
+	return state.rules.offsets.wp_recoil[state.units.weapon[urow]].step(tick - state.units.aim_from[urow], state.rules.tps)
 
 
 ## Where its own movement takes it now.
 static func movement(state: BattleState, urow: int) -> Vector2i:
+	return _walked(state, urow, state.tick)
+
+
+static func _walked(state: BattleState, urow: int, tick: int) -> Vector2i:
 	var o := state.rules.offsets
 	var u := state.units
 	var p := o.ut_walk[u.tmpl[urow]]
-	var at := p.at(state.tick, state.rules.tps, u.slot[urow] * OUT_OF_STEP)
+	var at := p.at(movement_step(state, urow, tick))
 	if _stands(u, urow):
 		at = at * p.standing / 100
 	return _scaled(state, urow, at, o.movement_pct, MOVEMENT, o.ut_movement[u.tmpl[urow]])
 
 
+static func movement_step(state: BattleState, urow: int, tick: int) -> int:
+	return state.rules.offsets.ut_walk[state.units.tmpl[urow]].step(tick, state.rules.tps, state.units.slot[urow] * OUT_OF_STEP)
+
+
 ## All of them: how far off true a shot of unit `urow` at unit `t` goes now.
 static func total(state: BattleState, urow: int, t: int) -> Vector2i:
 	return speculative(state, urow, t) + recoil(state, urow) + movement(state, urow)
+
+
+## What made up the shot unit `urow` fired on the last tick, for whoever shows
+## it: a source ("speculative", "recoil", "movement") -> {across, along (its
+## offsets), step (the one it took), at (what that came to, Vector2i)}. The
+## same functions the shot was worked out by, at the tick it left.
+static func last_shot(state: BattleState, urow: int) -> Dictionary:
+	var o := state.rules.offsets
+	var u := state.units
+	var ui := u.tmpl[urow]
+	var tick := u.fired_tick[urow]
+	var kick := o.wp_recoil[u.weapon[urow]]
+	var kicked := recoil_step(state, urow, tick)
+	var walk := o.ut_walk[ui]
+	return {
+		"speculative": {"across": PackedInt64Array([o.ut_misplaces[ui].x]), "along": PackedInt64Array([o.ut_misplaces[ui].y]), "step": 0,
+			"at": speculative(state, urow, u.row_of(u.aim_t[urow]))},
+		"recoil": {"across": kick.across, "along": kick.along, "step": kicked,
+			"at": _scaled(state, urow, kick.at(kicked), o.recoil_pct, RECOIL, o.ut_recoil[ui])},
+		"movement": {"across": walk.across, "along": walk.along, "step": movement_step(state, urow, tick), "at": _walked(state, urow, tick)},
+	}
 
 
 static func _stands(u: BattleUnits, urow: int) -> bool:

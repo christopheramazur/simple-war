@@ -42,6 +42,9 @@ var foes_known: bool = false
 ## rule reads it, and it is neither saved nor hashed.
 var reveals: PackedInt64Array
 const REVEAL_STRIDE: int = 5
+## Squad ID -> [the fog cell it was last in, the tick it last came to another
+## column of them, and to another row]: for `pace` alone, like `reveals`.
+var strides: Dictionary = {}
 ## Map cells whose feature in the picture changed, in order.
 var learnt: PackedInt64Array
 ## Goes up with any change a route could notice.
@@ -116,6 +119,7 @@ func fork() -> FogSide:
 	s.picture = picture.duplicate()
 	s.learnt = learnt.duplicate()
 	s.reveals = reveals.duplicate()
+	s.strides = strides.duplicate(true)
 	s.price = price.duplicate()
 	s.eyes = eyes.duplicate(true)
 	s.routes = routes.fork_lanes()
@@ -176,11 +180,12 @@ func area(r: BattleRules, b: int) -> PackedInt64Array:
 
 
 ## Takes `now` as what is in sight. What came into sight is seen as it is;
-## views show it over the next `over` ticks.
-func look(r: BattleRules, now: PackedInt64Array, tick: int = 0, over: int = 0) -> void:
+## views show it over the next `over` ticks, or as `paces` has it: [what a squad
+## that has just looked sees (an entry of `eyes`), its ticks] each.
+func look(r: BattleRules, now: PackedInt64Array, tick: int = 0, over: int = 0, paces: Array = []) -> void:
 	if now == sight:
 		return
-	_tell(now, tick, over)
+	_tell(now, tick, over, paces)
 	var walkable := false
 	var news := false
 	for i in now.size():
@@ -210,9 +215,26 @@ func unlooked() -> bool:
 	return explored.count(0) == explored.size()
 
 
+## How long what squad `id` sees from fog cell `b`, come to at `tick`, takes to
+## show: as long as it took from the last column, or row, to this one.
+func pace(r: BattleRules, id: int, b: int, tick: int) -> int:
+	var was: Array = strides.get(id, [b, -1, -1])
+	var out := 0
+	var now := was.duplicate()
+	now[0] = b
+	for axis in 2:
+		var turned_to: bool = b % w != int(was[0]) % w if axis == 0 else b / w != int(was[0]) / w
+		if turned_to:
+			if int(was[1 + axis]) >= 0 and tick - int(was[1 + axis]) <= r.fog.reveal_most:
+				out = maxi(out, tick - int(was[1 + axis]))
+			now[1 + axis] = tick
+	strides[id] = now
+	return out if out > 0 else r.fog.reveal_ticks
+
+
 ## Adds to `reveals` what `now` changes. A cell still changing goes on from as far
 ## as it has come.
-func _tell(now: PackedInt64Array, tick: int, over: int) -> void:
+func _tell(now: PackedInt64Array, tick: int, over: int, paces: Array = []) -> void:
 	var going := {}
 	for o in range(0, reveals.size(), REVEAL_STRIDE):
 		if reveals[o + 4] > tick:
@@ -229,8 +251,16 @@ func _tell(now: PackedInt64Array, tick: int, over: int) -> void:
 			if going.has(c):
 				from = level(going[c], 0, tick * 1000)
 				going.erase(c)
-			if over > 0:
-				going[c] = PackedInt64Array([c, from, 1000 * (IN_SIGHT if now[i] >> bit & 1 == 1 else EXPLORED), tick, tick + over])
+			# What goes out of sight does so at the pace of whoever left it.
+			var ticks := over
+			if over > 0 and not paces.is_empty():
+				var least := 0
+				for p: Array in paces:
+					if now[i] >> bit & 1 == 0 or p[0][2 + i] >> bit & 1 == 1:
+						least = mini(least, p[1]) if least > 0 else int(p[1])
+				ticks = least if least > 0 else over
+			if ticks > 0:
+				going[c] = PackedInt64Array([c, from, 1000 * (IN_SIGHT if now[i] >> bit & 1 == 1 else EXPLORED), tick, tick + ticks])
 	reveals = PackedInt64Array()
 	for one: PackedInt64Array in going.values():
 		reveals.append_array(one)

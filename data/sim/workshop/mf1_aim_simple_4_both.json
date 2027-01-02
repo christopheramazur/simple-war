@@ -1,7 +1,7 @@
 {
 	"id": "mf1_aim_simple_4_both",
 	"component": "fire",
-	"doc": "Scenario 4: as 1, without the dampener and the boots. Recoil and jitter add up: sometimes they cancel out, more often a shot misses. The rifleman stands 5 s, walks away 5 s, stands 5 s; the target stands 6 s, walks 3 s, stands 3 s, walks 3 s. Turn on the aims and aim_error layers.",
+	"doc": "Scenario 4: as 1, without the dampener and the boots. Recoil always runs, the jitter while the rifleman walks. Then they add up: sometimes they cancel out, more often a shot misses. The rifleman stands 5 s, walks away 5 s, stands 5 s; the target stands 6 s, walks 3 s, stands 3 s, walks 3 s. Turn on the aims layer and offset_speculative, offset_recoil and offset_movement: a dot shows which offset of each list a shot took.",
 	"status": "gate",
 	"package": "firing_range",
 	"map": "duel_crossroads",
@@ -107,12 +107,12 @@
 				}
 			}
 		},
-		"moving_only": {
-			"doc": "The jitter only while the rifleman walks.",
+		"standing_too": {
+			"doc": "The jitter also while the rifleman stands.",
 			"tune": {
 				"magic_rifleman": {
 					"move_pattern": {
-						"standing_pct": 0
+						"standing_pct": 100
 					}
 				}
 			}

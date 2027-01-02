@@ -934,10 +934,27 @@ workshop.mark.lanes.clear,"where it looks for friends before it fires, and sees 
 workshop.mark.lanes.blocked,it thinks a friend is in the way
 workshop.mark.lanes.closing,a friend is about to walk in
 workshop.mark.lanes.charging,a friend in the way charges a weapon
-workshop.mark.aim_error.strip,the last 3 seconds; newest at the bottom
-workshop.mark.aim_error.zero,true
-workshop.mark.aim_error.error,where its weapon points
-workshop.mark.aim_error.fired,a shot
+workshop.mark.offset_speculative.panel,how far off it takes its target to be
+workshop.mark.offset_speculative.true,true aim
+workshop.mark.offset_speculative.vector,an offset of the list
+workshop.mark.offset_speculative.used,"the one its last shot took, where that came to"
+workshop.mark.offset_speculative.words,metres at 100 m
+workshop.mark.offset_recoil.panel,"its weapon's recoil pattern, one offset under another"
+workshop.mark.offset_recoil.true,true aim
+workshop.mark.offset_recoil.vector,an offset of the list
+workshop.mark.offset_recoil.used,"the one its last shot took, where that came to"
+workshop.mark.offset_recoil.words,metres at 100 m
+workshop.mark.offset_movement.panel,"the pattern of its walk, one offset under another"
+workshop.mark.offset_movement.true,true aim
+workshop.mark.offset_movement.vector,an offset of the list
+workshop.mark.offset_movement.used,"the one its last shot took, where that came to"
+workshop.mark.offset_movement.words,metres at 100 m
+workshop.offset.speculative,Speculative
+workshop.offset.recoil,Recoil
+workshop.offset.movement,Movement
+workshop.offset.step,"{source} {step}/{of}: {vector} m"
+workshop.offset.none,{source}: no pattern
+workshop.offset.took,last shot took {took} m
 workshop.mark.pools.empty,what the pool can hold
 workshop.mark.pools.level,what is in it
 workshop.mark.pools.broken,below this it is Broken

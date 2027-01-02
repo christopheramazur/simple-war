@@ -531,7 +531,10 @@ const OBJECTS: Dictionary = {
 		## side has learnt. A way that is cut is planned again at once.
 		"replan_every_s": {"type": "fixed", "unit": "s", "min": 0},
 		## How long ground takes to come into view or go out of it, as shown.
+		## A squad on its way: as long as it took to cross its last fog cell,
+		## where that is no more than `reveal_most_s` (0: never).
 		"reveal_s": {"type": "fixed", "unit": "s", "min": 0},
+		"reveal_most_s": {"type": "fixed", "unit": "s", "min": 0},
 		## The feature a side takes unknown ground for.
 		"unknown_ground": {"type": "ref:feature"},
 	},

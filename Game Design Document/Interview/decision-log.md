@@ -509,7 +509,9 @@ The owner's response to five of the calls below.
 - **Smoothing is driven from data up through the sim.** "Sim should tell presentation, 'smooth reveal this' rather than presentation making decisions on how to present state on its own." Presentation makes up no fade, length or threshold of its own (sw-ln92.30).
 
 ### Our calls (2027-01-02)
-- A unit's movement pattern has a share that also applies while it stands (`standing_pct`), because scenario 3 asks for misses while both stand still. It is 100 in the four scenarios and 0 by default.
+- **The movement offset applies only while the unit moves** (owner, on watching the scenarios, where it also ran at rest). `standing_pct` stays as data, 0 everywhere but the `standing_too` variants.
+- **One layer per source of offset** replaces the `aim_error` strip (owner): its vectors, and a dot at the one each shot took.
+- Fog reveals keep the pace of the walk instead of a fixed second, which left the edge standing still a third of the time (sw-ln92.32).
 - Patterns are read by time, not by shot, so they don't change with the tick rate or the rate of fire.
 - Unknown ground costs 3 times open ground (was 1.5), so a squad changes its mind less for a way it only guesses at.
 - A side's first look and setting up show at once, and a square that turns back half way goes on from as far as it had come (sw-ln92.30).

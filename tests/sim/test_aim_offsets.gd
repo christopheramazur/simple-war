@@ -24,12 +24,38 @@ func test_with_every_offset_off_every_shot_hits() -> void:
 			assert_eq(got[kind][0], got[kind][1], "%s %s: %s" % [at[0], at[1], kind])
 
 
-func test_each_pattern_makes_some_shots_miss_even_standing() -> void:
-	for name: String in ["2_recoil", "3_movement", "4_both"]:
+func test_recoil_makes_some_shots_miss_and_the_walk_only_while_walking() -> void:
+	for name: String in ["2_recoil", "4_both"]:
 		var v: Array = Look.summary(_run(name))["still-still"]
 		assert_between(float(v[1]) / v[0], 0.3, 0.8, name)
-	var v: Array = Look.summary(_run("3_movement", "moving_only"))["still-still"]
-	assert_eq(v[0], v[1], "a pattern of the walk alone leaves a standing shooter steady")
+	var walk := Look.summary(_run("3_movement"))
+	for kind: String in ["still-still", "still-moving"]:
+		assert_eq(walk[kind][0], walk[kind][1], "3: %s: a standing shooter is steady" % kind)
+	assert_lt(int(walk["moving-still"][1]), int(walk["moving-still"][0]))
+	var v: Array = Look.summary(_run("3_movement", "standing_too"))["still-still"]
+	assert_between(float(v[1]) / v[0], 0.3, 0.8, "the share at rest is data")
+
+
+## What the offset layers show of a shot is what the shot was made of, source
+## by source, at any tick rate.
+func test_the_sources_shown_add_up_to_each_shot() -> void:
+	for at: Array in [["1_all_magic", "base"], ["1_all_magic", "no_radar"], ["4_both", "base"], ["4_both", "standing_too"], ["4_both", "ten_ticks"]]:
+		var shots := 0
+		var steps := {}
+		for frame: Dictionary in _run(at[0], at[1]).debug_frames.values():
+			for u: Dictionary in frame["units"]:
+				var t: PackedFloat32Array = u.get("aim_log", PackedFloat32Array())
+				if t.is_empty() or is_nan(t[t.size() - BattleLayers.LOG_STRIDE + 3]):
+					continue
+				var sum := 0.0
+				for source: String in u["offsets"]:
+					sum += u["offsets"][source]["at"].x
+				shots += 1
+				steps[u["offsets"]["recoil"]["step"]] = true
+				if absf(sum * 10.0 - t[t.size() - BattleLayers.LOG_STRIDE + 3]) > 0.05:
+					assert_almost_eq(sum * 10.0, t[t.size() - BattleLayers.LOG_STRIDE + 3], 0.05, "%s %s" % at)
+		assert_gt(shots, 100, "%s %s" % at)
+		assert_eq(steps.size(), 10, "ten shots to a wave, each at its own offset")
 
 
 ## The recoil pattern and what recoil costs in Stamina are two numbers.

@@ -40,7 +40,11 @@ extends RefCounted
 ##             it stands and the one it believes would hit go; want (m, how far
 ##             off it accepts); shots: the same point of each shot of the last
 ##             seconds}) and aim_log (PackedFloat32Array, LOG_STRIDE a tick:
-##             tick, off and seen in mrad, and the shot fired then or NAN)
+##             tick, off and seen in mrad, and the shot fired then or NAN);
+##             under simple aim, once it has fired: offsets (source ->
+##             {across (PackedFloat32Array, m at 100 m: its vectors), step
+##             (the one the last shot took), at (Vector2, across and along:
+##             what that came to for the shot)}, AimOffsets.last_shot)
 ##   fire:    [{from, to, los}]: the LoF matrix, one pair per squad against
 ##             each enemy it engages or can reach; los is a LOS name
 ##   routes:  [{squad, final (the last point is where it stops), points
@@ -202,6 +206,7 @@ static func _motion(state: BattleState, units: Array, view: Perspective, before:
 		d["reach"] = state.rules.wp_range[w] / ONE
 		d["why"] = reasons(state, urow)
 		_aims(state, urow, d, old)
+		_offsets(state, urow, d, old)
 		_lane(state, urow, d, at)
 
 
@@ -229,6 +234,25 @@ static func _lane(state: BattleState, urow: int, d: Dictionary, from: PackedInt6
 	var half: float = state.rules.wp_round[u.weapon[urow]] / ONE / 2.0
 	d["lane"] = {"end": a + dir * far, "near": half, "far": half + l[FireLanes.L_ERROR] / ONE * far,
 		"hold": "" if hold == BattleActivity.Hold.NONE else BattleActivity.Hold.find_key(hold)}
+
+
+## Each source of offset of the unit's last shot; kept until its next.
+static func _offsets(state: BattleState, urow: int, d: Dictionary, old: Dictionary) -> void:
+	if state.rules.offsets == null:
+		return
+	if not BattleActivity.fired_last_tick(state.units.fired_tick[urow], state.tick):
+		if old.has("offsets"):
+			d["offsets"] = old["offsets"]
+		return
+	var out := {}
+	var parts := AimOffsets.last_shot(state, urow)
+	for source: String in parts:
+		var p: Dictionary = parts[source]
+		var across := PackedFloat32Array()
+		for x: int in p["across"]:
+			across.append(x * 100.0 / ONE)
+		out[source] = {"across": across, "step": p["step"], "at": Vector2(p["at"]) * 100.0 / ONE}
+	d["offsets"] = out
 
 
 ## The three aims of unit `urow` (Aim.view) and how they went lately. A new
